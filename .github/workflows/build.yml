@@ -63,9 +63,13 @@ jobs:
         env:
           DEMA4_KHOA_CACHE: ${{ secrets.DEMA4_KHOA_CACHE }}
 
-      # Test phần tách văn bản: chạy thật zxing-cpp (C++) và ONNX Runtime liên kết tĩnh trên từng hệ điều hành
+      # Test phần tách văn bản + lõi PDF / kho: chạy thật zxing-cpp (C++) và ONNX Runtime liên kết tĩnh trên từng hệ điều hành.
+      # Bộ lọc theo đường dẫn module; không test nào khớp (đổi tên module) → báo lỗi thay vì xanh rỗng.
       - name: Test tách văn bản
-        run: cargo test --release tach_vb
+        shell: bash
+        run: |
+          cargo test --release -- tach_van_ban chung::kho chung::pdf chung::du_lieu_an chung::moc_sua chung::duyet_thu_muc 2>&1 | tee test.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' test.log
 
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)

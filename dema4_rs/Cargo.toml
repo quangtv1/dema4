@@ -1,6 +1,7 @@
 [package]
 name = "dema4_rs"
 version = "2.7.0"
+rust-version = "1.88"
 edition = "2021"
 description = "Đếm trang A4 và tách văn bản PDF scan (Giải pháp số Sao Mai)"
 
