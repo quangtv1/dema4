@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype — Cắt &amp; xoay hàng loạt trong Xóa ghim (2 phương án)</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fff}
+body{font-family:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;font-size:12.5px;color:#1f2328}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select{font:inherit;color:inherit}
+input[type=range]{accent-color:#3b82f6;height:14px;margin:0}
+input[type=checkbox],input[type=radio]{accent-color:#2563eb;margin:0}
+.win{width:100vw;height:100vh;min-width:1280px;display:flex;flex-direction:column;overflow:hidden}
+.row{display:flex;align-items:center;gap:8px}
+.col{display:flex;flex-direction:column}
+.grow{flex-grow:1;min-width:0}
+.muted{color:#6b7280}
+.vline{width:1px;align-self:stretch;background:#e2e4e8;margin:0 6px}
+.btn{height:26px;padding:0 10px;border:1px solid #c9ccd1;border-radius:3px;background:#f6f7f8}
+.btn:hover{background:#eceef1}
+.btn.on{background:#dcebfa;border-color:#8db4ea;color:#1f5fbf}
+.run{height:26px;padding:0 16px;border:0;border-radius:3px;font-weight:600;color:#fff;background:#2563eb}
+/* chọn phương án (chỉ có ở prototype) */
+.pa{height:34px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:0 12px;background:#1f2937;color:#e5e7eb;font-size:12px}
+.pa b{color:#fff}
+.pa .seg button{border:1px solid #4b5563;background:#374151;color:#e5e7eb;height:24px;padding:0 12px}
+.pa .seg button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.pa .seg button:first-child{border-radius:3px 0 0 3px}.pa .seg button:last-child{border-radius:0 3px 3px 0}
+.menubar{height:28px;flex-shrink:0;display:flex;align-items:center;padding:0 10px;gap:18px;background:#f7f7f7;border-bottom:1px solid #dcdfe3;font-size:13px}
+/* thanh công cụ */
+.tools{flex-shrink:0;border-bottom:1px solid #dcdfe3;display:flex;align-items:stretch;min-height:96px}
+.nhom{display:flex;flex-direction:column;padding:6px 10px 4px;gap:4px}
+.nhom .ten{font-size:11px;color:#6b7280;text-align:center}
+.nut-row{display:flex;gap:4px;align-items:flex-start}
+.ic{width:50px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 2px;border:1px solid transparent;border-radius:4px;background:transparent;color:#4b5563;font-size:11px;line-height:13px;text-align:center}
+.ic:hover{background:#eef3fb}
+.ic.on{background:#dcebfa;border-color:#8db4ea;color:#1f5fbf;font-weight:600}
+.ic.mo{opacity:.4;pointer-events:none}
+.ic svg{width:24px;height:24px}
+.ranh{width:4px;flex-shrink:0;border-left:1px solid #e2e4e8;border-right:1px solid #e2e4e8;background:#f5f6f8}
+.pv{display:flex;flex-direction:column;gap:3px;padding:6px 10px;width:150px}
+.pv label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.tt{flex:1;min-width:0;padding:6px 12px;display:flex;flex-direction:column;gap:5px}
+.tt .h{font-weight:600}
+.so{width:56px;height:24px;border:1px solid #c9ccd1;border-radius:3px;padding:0 6px;text-align:right}
+.chip{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 7px;border-radius:10px;font-size:11px;background:#eef2f7;color:#374151;border:1px solid #dfe3ea}
+.chip.xoay{background:#fff4e5;border-color:#fcd9a8;color:#9a5b00}
+.chip.ng{background:#f3e8ff;border-color:#e2cdfb;color:#6d28d9}
+.chip.crop{background:#e7f5ec;border-color:#bfe3cb;color:#17663a}
+.chip.ai::before{content:'AI';font-weight:700;margin-right:2px}
+.chip .x{border:0;background:transparent;padding:0 0 0 2px;color:#9ca3af}
+.chip .x:hover{color:#dc2626}
+.mode{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:0 12px}
+.mode .seg{display:flex}
+.mode .seg button{height:30px;padding:0 14px;border:1px solid #c9ccd1;background:#f6f7f8;font-weight:500}
+.mode .seg button:first-child{border-radius:4px 0 0 4px}.mode .seg button:last-child{border-radius:0 4px 4px 0;border-left:0}
+.mode .seg button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+.gia{display:flex;align-items:center;gap:12px;color:#9ca3af;padding:0 10px;font-size:11px}
+/* thân */
+.than{flex:1;min-height:0;display:flex}
+.ds{width:220px;flex-shrink:0;border-right:1px solid #dcdfe3;display:flex;flex-direction:column}
+.ds .hd{height:30px;display:flex;align-items:center;padding:0 10px;background:#f2f3f5;border-bottom:1px solid #dcdfe3;font-weight:600}
+.f{height:26px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px dashed #e6e8eb;cursor:pointer}
+.f.sel{background:#dcebfa;color:#1f5fbf}
+.f .bd{margin-left:auto;display:flex;gap:3px}
+.dot{width:7px;height:7px;border-radius:50%}
+.nho{width:118px;flex-shrink:0;background:#f7f8f9;border-right:1px solid #dcdfe3;overflow:auto;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:10px}
+.tn{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:center;gap:3px;position:relative}
+.tn .k{width:70px;height:96px;display:flex;align-items:center;justify-content:center}
+.tn .p{background:#fbfaf7;box-shadow:0 0 0 1px #cfd3d8;width:60px;height:84px;position:relative;overflow:hidden}
+.tn.on .p{box-shadow:0 0 0 2px #2563eb}
+.tn .so-t{font-size:11px;color:#666}
+.tn.on .so-t{background:#2563eb;color:#fff;padding:0 6px;border-radius:2px}
+.tn .bg{position:absolute;right:-6px;top:-4px;display:flex;flex-direction:column;gap:2px;z-index:2}
+.tn .bg span{font-size:9.5px;line-height:13px;padding:0 3px;border-radius:2px;color:#fff}
+.cot{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid #dcdfe3}
+.cot:last-child{border-right:0}
+.cot .hd{height:30px;flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:8px;background:#f2f3f5;border-bottom:1px solid #dcdfe3}
+.view{flex:1;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:22px 0;background:#e9ebee}
+.khung{position:relative;display:flex;align-items:center;justify-content:center}
+.trang{position:absolute;width:420px;height:594px;background:#f7f5ee;box-shadow:0 1px 3px rgba(0,0,0,.3);overflow:hidden;transform-origin:center center}
+.trang .bien{position:absolute;inset:0;border:14px solid #2b2b2b;border-right-width:22px;border-bottom-width:9px;pointer-events:none}
+.trang .nd{position:absolute;inset:44px 46px;display:flex;flex-direction:column;gap:9px}
+.trang .nd .tde{height:10px;background:#333;opacity:.75;width:60%;align-self:center;margin-bottom:10px}
+.trang .nd .d{height:5px;background:#555;opacity:.55}
+.trang .ghim{position:absolute;left:30px;top:26px;width:46px;height:6px;background:#111;transform:rotate(-12deg);border-radius:2px}
+.trang .so-trang{position:absolute;bottom:22px;left:0;right:0;text-align:center;font:11px 'Times New Roman',serif;color:#444}
+.crop{position:absolute;outline:2px solid #16a34a;background:transparent;box-shadow:0 0 0 2000px rgba(15,23,42,.38);cursor:move;z-index:5}
+.crop .tag{position:absolute;left:-2px;top:-17px;background:#16a34a;color:#fff;font:600 10px/15px Inter,system-ui;padding:0 5px;border-radius:2px;white-space:nowrap}
+.crop .hd2{position:absolute;width:10px;height:10px;background:#fff;border:2px solid #16a34a}
+.ve{cursor:crosshair}
+.luoi{position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(rgba(124,58,237,.25) 1px,transparent 1px),linear-gradient(90deg,rgba(124,58,237,.25) 1px,transparent 1px);background-size:100% 40px,40px 100%;z-index:4}
+.day{height:40px;flex-shrink:0;border-top:1px solid #dcdfe3;background:#f7f8f9;display:flex;align-items:center;gap:12px;padding:0 12px}
+.ghi-chu{position:fixed;right:14px;bottom:52px;width:330px;background:#fffbea;border:1px solid #f3dd8b;border-radius:6px;padding:10px 12px;font-size:12px;line-height:17px;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:30}
+.ghi-chu h4{margin:0 0 4px;font-size:12.5px}
+.ghi-chu ol{margin:4px 0 0;padding-left:18px}
+.toast{position:fixed;left:50%;bottom:60px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:7px 14px;border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:40}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="win" id="app">
+  <div class="pa">
+    <b>Prototype Cắt &amp; xoay</b>
+    <span>Phương án:</span>
+    <div class="seg"><button id="paA" class="on">A · Nhóm "Trang" trên thanh công cụ</button><button id="paB">B · Chế độ riêng "Cắt &amp; xoay"</button></div>
+    <span class="muted" style="color:#9ca3af">Thử: chọn công cụ → bấm / kéo trên trang Gốc · đổi phạm vi trang · Tự nhận hướng · Tự đo nghiêng</span>
+    <label style="margin-left:auto;display:flex;gap:6px;align-items:center"><input type="checkbox" id="anGhiChu"> Ẩn ghi chú</label>
+  </div>
+  <div class="menubar"><span>Tệp tin</span><span>Chức năng</span><span>Trợ giúp</span><span class="muted" style="margin-left:auto">Xóa ghim — Hồ sơ HOP 462</span></div>
+  <div class="tools" id="tools"></div>
+  <div class="than">
+    <div class="ds">
+      <div class="hd">Danh sách (4)</div>
+      <div id="dsFile"></div>
+      <div style="padding:10px;color:#6b7280;font-size:11.5px;line-height:16px">Chấm màu = file có thao tác trang riêng<br><span class="dot" style="display:inline-block;background:#f59e0b"></span> xoay · <span class="dot" style="display:inline-block;background:#7c3aed"></span> nghiêng · <span class="dot" style="display:inline-block;background:#16a34a"></span> cắt</div>
+    </div>
+    <div class="nho" id="nho"></div>
+    <div class="cot"><div class="hd"><b>Gốc</b><span class="muted" id="hdGoc"></span></div><div class="view" id="vGoc"></div></div>
+    <div class="cot"><div class="hd"><b>Đích</b><span class="muted" id="hdDich"></span></div><div class="view" id="vDich"></div></div>
+  </div>
+  <div class="day">
+    <span class="muted" id="tomTat"></span>
+    <span class="grow"></span>
+    <span class="muted">File đích: Thư mục mới</span>
+    <button class="run">▶ Xóa ghim (4)</button>
+  </div>
+</div>
+<div class="ghi-chu" id="ghiChu"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ---------- Mô hình: "thao tác trang" giống vùng xoá: loại + phạm vi trang + cấp (chung thư mục / riêng file) ----------
+// loai: 'xoay' (gia_tri 90/180/270), 'nghieng' (độ, ±), 'cat' ({x,y,w,h} tỉ lệ trang ĐÃ xoay + chỉnh nghiêng)
+// pham_vi: 'tat_ca' | 'le' | 'chan' | 'trang' (kèm so) · cap: 'chung' | 'rieng' · ai: true nếu do máy đề xuất
+const SO_TRANG = 6;
+const FILES = ['4766.pdf', '4767.pdf', '4768 Quyết định.pdf', '4769.pdf'];
+// Nghiêng / hướng "thật" của trang scan mẫu (cho Tự nhận hướng / Tự đo nghiêng)
+const LECH = { 0: [1.6, -0.8, 0, 2.3, -1.2, 0.5], 1: [0, 0.9, -1.7, 0, 0, 1.1], 2: [-2.1, 0, 0, 0.6, 0, 0], 3: [0, 0, 1.4, 0, -0.7, 0] };
+const HUONG = { 0: [0, 0, 180, 0, 90, 0], 1: [0, 270, 0, 0, 0, 0], 2: [0, 0, 0, 180, 0, 0], 3: [0, 0, 0, 0, 0, 0] };
+const st = {
+  pa: 'A', che_do: 'xoa', // B: 'xoa' | 'cat'
+  cong_cu: null,          // 'cat' khi đang vẽ khung
+  file: 0, trang: 0,
+  pham_vi: 'tat_ca', cap: 'chung',
+  thao_tac: [],           // {id, loai, gia_tri, pham_vi, so, cap, file, ai}
+  chon: null,             // id thao tác đang chọn
+};
+let id_moi = 1;
+
+function ap(pv, so, i) { return pv === 'tat_ca' || (pv === 'le' && i % 2 === 0) || (pv === 'chan' && i % 2 === 1) || (pv === 'trang' && so === i); }
+// Hiệu lực của 1 loại trên 1 trang: riêng file thắng chung; từng trang thắng lẻ / chẵn thắng tất cả; mới thắng cũ
+function hieu_luc(loai, f, i) {
+  const uu = t => (t.cap === 'rieng' ? 10 : 0) + (t.pham_vi === 'trang' ? 2 : t.pham_vi === 'tat_ca' ? 0 : 1);
+  let tot = null;
+  for (const t of st.thao_tac) {
+    if (t.loai !== loai || !ap(t.pham_vi, t.so, i) || (t.cap === 'rieng' && t.file !== f)) continue;
+    if (!tot || uu(t) >= uu(tot)) tot = t;
+  }
+  return tot;
+}
+function trang_thai(f, i) {
+  const x = hieu_luc('xoay', f, i), n = hieu_luc('nghieng', f, i), c = hieu_luc('cat', f, i);
+  return { xoay: x ? x.gia_tri : 0, nghieng: n ? n.gia_tri : 0, cat: c ? c.gia_tri : null, tx: x, tn: n, tc: c };
+}
+function them(loai, gia_tri, opt = {}) {
+  const pv = opt.pham_vi || st.pham_vi;
+  const t = { id: id_moi++, loai, gia_tri, pham_vi: pv, so: pv === 'trang' ? (opt.so ?? st.trang) : null, cap: opt.cap || st.cap, file: st.file, ai: !!opt.ai };
+  // Cùng loại, cùng phạm vi, cùng cấp → thay (không chồng nhiều bản)
+  st.thao_tac = st.thao_tac.filter(o => !(o.loai === loai && o.pham_vi === t.pham_vi && o.so === t.so && o.cap === t.cap && (t.cap === 'chung' || o.file === t.file)));
+  st.thao_tac.push(t);
+  st.chon = t.id;
+  return t;
+}
+function ten_pv(t) { return t.pham_vi === 'tat_ca' ? 'mọi trang' : t.pham_vi === 'le' ? 'trang lẻ' : t.pham_vi === 'chan' ? 'trang chẵn' : 'trang ' + (t.so + 1); }
+function ten_tt(t) {
+  if (t.loai === 'xoay') return `Xoay ${t.gia_tri}°`;
+  if (t.loai === 'nghieng') return `Nghiêng ${t.gia_tri > 0 ? '+' : ''}${t.gia_tri.toFixed(1)}°`;
+  return `Cắt ${Math.round(t.gia_tri.w * 100)}×${Math.round(t.gia_tri.h * 100)}%`;
+}
+function toast(s) { const e = document.getElementById('toast'); e.textContent = s; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), 1800); }
+
+// ---------- Biểu tượng ----------
+const SVG = {
+  goc: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="3" width="6" height="6" fill="currentColor"/></svg>',
+  canh: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="5" y="3" width="3" height="18" fill="currentColor"/></svg>',
+  tuy: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="8" y="8" width="8" height="6" fill="none" stroke="currentColor" stroke-dasharray="2 1.5"/></svg>',
+  cat: '<svg viewBox="0 0 24 24"><path d="M7 2v15h15M2 7h15v15" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  trai: '<svg viewBox="0 0 24 24"><path d="M9 5H4v5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4.5 9.5A8 8 0 1 1 6 17" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  phai: '<svg viewBox="0 0 24 24"><path d="M15 5h5v5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19.5 9.5A8 8 0 1 0 18 17" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>',
+  ngua: '<svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  ai: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" fill="none" stroke="currentColor" stroke-width="1.4"/><text x="12" y="15.5" text-anchor="middle" font-size="8" font-weight="700" fill="currentColor">AI</text></svg>',
+  nghieng: '<svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="16" fill="none" stroke="currentColor" stroke-width="1.4" transform="rotate(8 12 12)"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.4"/></svg>',
+  do: '<svg viewBox="0 0 24 24"><path d="M3 18L19 6" stroke="currentColor" stroke-width="1.5"/><path d="M3 18h16" stroke="currentColor" stroke-width="1.5"/><path d="M11 18a8 8 0 0 0-2-5" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+  bo: '<svg viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="1.6"/></svg>',
+};
+function ic(key, chu, on, act, mo) { return `<button class="ic${on ? ' on' : ''}${mo ? ' mo' : ''}" data-act="${act}" title="${chu}">${SVG[key]}<span>${chu}</span></button>`; }
+
+// ---------- Thanh công cụ ----------
+function nhom_xoa(mo) {
+  return `<div class="nhom"><div class="nut-row">${ic('goc', 'Góc', false, 'none', mo)}${ic('canh', 'Cạnh', false, 'none', mo)}${ic('tuy', 'Tùy biến', false, 'none', mo)}</div><div class="ten">Vùng xoá (đã có)</div></div>`;
+}
+function nhom_trang(to) {
+  // to: phương án B có nhãn đầy đủ hơn — giống nhau về thao tác
+  return `
+  <div class="nhom"><div class="nut-row">${ic('cat', 'Cắt khung', st.cong_cu === 'cat', 'cat')}</div><div class="ten">Cắt</div></div>
+  <div class="vline"></div>
+  <div class="nhom"><div class="nut-row">${ic('trai', 'Xoay trái', false, 'xoay270')}${ic('phai', 'Xoay phải', false, 'xoay90')}${ic('ngua', 'Lật 180°', false, 'xoay180')}${ic('ai', 'Tự nhận hướng', false, 'ai')}</div><div class="ten">Xoay 90° · AI nhận hướng</div></div>
+  <div class="vline"></div>
+  <div class="nhom"><div class="nut-row">${ic('do', 'Tự đo nghiêng', false, 'do')}${ic('nghieng', 'Kéo tay', st.cong_cu === 'nghieng', 'nghieng')}</div><div class="ten">Chỉnh nghiêng</div></div>`;
+}
+function cot_pham_vi() {
+  const r = (v, chu) => `<label><input type="radio" name="pv" value="${v}" ${st.pham_vi === v ? 'checked' : ''}> ${chu}</label>`;
+  const c = (v, chu) => `<label><input type="radio" name="cap" value="${v}" ${st.cap === v ? 'checked' : ''}> ${chu}</label>`;
+  return `<div class="pv"><b style="font-size:11px;color:#6b7280">Áp cho</b>${r('tat_ca', 'Tất cả trang')}${r('le', 'Trang lẻ')}${r('chan', 'Trang chẵn')}${r('trang', 'Trang đang xem')}<div style="border-top:1px solid #eceef1;margin:3px 0"></div>${c('chung', 'Cả thư mục')}${c('rieng', 'Riêng file này')}</div>`;
+}
+function khoi_thuoc_tinh() {
+  const t = st.thao_tac.find(o => o.id === st.chon);
+  const ds = st.thao_tac.filter(o => o.cap === 'chung' || o.file === st.file);
+  const chips = ds.map(o => `<span class="chip ${o.loai === 'xoay' ? 'xoay' : o.loai === 'nghieng' ? 'ng' : 'crop'}${o.ai ? ' ai' : ''}" data-chon="${o.id}" style="cursor:pointer;${o.id === st.chon ? 'outline:2px solid #2563eb' : ''}">${ten_tt(o)} · ${ten_pv(o)}${o.cap === 'rieng' ? ' · riêng' : ''}<button class="x" data-xoa="${o.id}">✕</button></span>`).join(' ');
+  let chi_tiet = '<span class="muted">Chọn một thao tác để sửa · Cắt: kéo khung trên trang Gốc · Xoay / Nghiêng áp ngay theo "Áp cho"</span>';
+  if (t && t.loai === 'cat') {
+    const v = t.gia_tri;
+    chi_tiet = `<div class="row">Khung cắt: X <input class="so" data-cat="x" value="${Math.round(v.x * 100)}">% Y <input class="so" data-cat="y" value="${Math.round(v.y * 100)}">% Rộng <input class="so" data-cat="w" value="${Math.round(v.w * 100)}">% Cao <input class="so" data-cat="h" value="${Math.round(v.h * 100)}">%</div><div class="muted">Cắt hẳn: trang ra đúng khung — khổ giấy (và số A4 quy đổi ở Đếm) đổi theo</div>`;
+  } else if (t && t.loai === 'nghieng') {
+    chi_tiet = `<div class="row">Góc nghiêng <input type="range" min="-5" max="5" step="0.1" value="${t.gia_tri}" data-ng style="width:180px"> <b>${t.gia_tri > 0 ? '+' : ''}${t.gia_tri.toFixed(1)}°</b> <button class="btn" data-ng0>0°</button></div><div class="muted">Kéo thanh hoặc dùng "Kéo tay" (lưới tím) — xoay nhỏ ±5°, phần thừa tô trắng</div>`;
+  } else if (t && t.loai === 'xoay') {
+    chi_tiet = `<div class="row">Góc xoay ${[0, 90, 180, 270].map(g => `<button class="btn${t.gia_tri === g ? ' on' : ''}" data-xg="${g}">${g}°</button>`).join('')}</div><div class="muted">${t.ai ? 'Do AI nhận hướng — bấm góc khác để sửa' : 'Xoay vuông góc theo chiều kim đồng hồ'}</div>`;
+  }
+  return `<div class="tt"><div class="h">Thao tác trang <span class="muted" style="font-weight:400">(${ds.length})</span></div><div style="display:flex;flex-wrap:wrap;gap:4px;max-height:44px;overflow:auto">${chips || '<span class="muted">Chưa có — chọn công cụ bên trái</span>'}</div>${chi_tiet}</div>`;
+}
+function ve_tools() {
+  const el = document.getElementById('tools');
+  if (st.pa === 'A') {
+    el.innerHTML = nhom_xoa(false) + '<div class="vline"></div>' + `<div style="position:relative;display:flex;background:#f5f9ff;border-left:2px solid #93c5fd;border-right:2px solid #93c5fd">${nhom_trang()}<span style="position:absolute;right:4px;bottom:3px;font-size:9.5px;background:#2563eb;color:#fff;padding:0 5px;border-radius:2px">MỚI · Trang</span></div>` + '<div class="ranh"></div>' + cot_pham_vi() + '<div class="ranh"></div>' + khoi_thuoc_tinh();
+  } else {
+    const xoa = st.che_do === 'xoa';
+    el.innerHTML = `<div class="mode"><div class="seg"><button data-mode="xoa" class="${xoa ? 'on' : ''}">Xoá ghim</button><button data-mode="cat" class="${xoa ? '' : 'on'}">Cắt &amp; xoay</button></div><span class="muted" style="font-size:11px">Chế độ · Tab</span></div><div class="ranh"></div>` +
+      (xoa ? nhom_xoa(false) + '<div class="gia">(công cụ xoá ghim như hiện tại · Rộng / Cao / Mức xoá…)</div>' : nhom_trang(true)) +
+      '<div class="ranh"></div>' + cot_pham_vi() + '<div class="ranh"></div>' + (xoa ? '<div class="tt"><div class="h">Vùng</div><span class="muted">Khối Vùng / Rộng / Cao / Mức xoá như hiện tại. Thao tác cắt / xoay vẫn hiện ở Đích và cột trang nhỏ.</span></div>' : khoi_thuoc_tinh());
+  }
+}
+
+// ---------- Trang ----------
+function noi_dung_trang(i) {
+  let d = '';
+  for (let k = 0; k < 22; k++) d += `<div class="d" style="width:${60 + ((k * 37 + i * 11) % 40)}%"></div>`;
+  return `<div class="bien"></div><div class="ghim"></div><div class="nd"><div class="tde"></div>${d}</div><div class="so-trang">— ${i + 1} —</div>`;
+}
+// Trang scan "thật": có hướng sai (HUONG) và lệch (LECH) — thao tác xoay / nghiêng bù lại
+function bien_doi(f, i) {
+  const s = trang_thai(f, i);
+  const goc = (HUONG[f][i] + s.xoay) % 360;
+  const nghieng = LECH[f][i] - s.nghieng;
+  return { goc, nghieng, s };
+}
+function ve_trang(cont, f, i, dich, ti_le) {
+  const { goc, nghieng, s } = bien_doi(f, i);
+  const W = 420 * ti_le, H = 594 * ti_le;
+  const ngang = goc % 180 !== 0;
+  let kw = ngang ? H : W, kh = ngang ? W : H;
+  let html = `<div class="trang" style="width:${W}px;height:${H}px;transform:rotate(${goc + nghieng}deg)">${noi_dung_trang(i).replace('class="nd"', `class="nd" style="inset:${44 * ti_le}px ${46 * ti_le}px;gap:${9 * ti_le}px"`)}</div>`;
+  if (!dich && st.cong_cu === 'nghieng') html += '<div class="luoi"></div>';
+  let clip = '';
+  if (s.cat && dich) {
+    const c = s.cat;
+    clip = `clip-path:inset(${c.y * 100}% ${(1 - c.x - c.w) * 100}% ${(1 - c.y - c.h) * 100}% ${c.x * 100}%)`;
+  }
+  cont.innerHTML = `<div class="khung" style="width:${kw}px;height:${kh}px;${clip};${dich ? 'background:#fff' : ''}">${html}</div>`;
+  const khung = cont.firstChild;
+  if (s.cat && dich) {
+    // Đích: phóng phần cắt cho thấy khổ mới
+    khung.style.margin = `-${s.cat.y * kh}px -${(1 - s.cat.x - s.cat.w) * kw}px -${(1 - s.cat.y - s.cat.h) * kh}px -${s.cat.x * kw}px`;
+  }
+  if (!dich && s.cat) {
+    const c = s.cat;
+    const e = document.createElement('div');
+    e.className = 'crop';
+    Object.assign(e.style, { left: c.x * kw + 'px', top: c.y * kh + 'px', width: c.w * kw + 'px', height: c.h * kh + 'px' });
+    e.innerHTML = `<span class="tag">Cắt · ${ten_pv(s.tc)}${s.tc.cap === 'rieng' ? ' · riêng' : ''}</span>` + ['nw', 'ne', 'sw', 'se'].map(h => `<span class="hd2" data-h="${h}" style="${h[0] === 'n' ? 'top:-6px' : 'bottom:-6px'};${h[1] === 'w' ? 'left:-6px' : 'right:-6px'};cursor:${h === 'nw' || h === 'se' ? 'nwse' : 'nesw'}-resize"></span>`).join('');
+    khung.appendChild(e);
+    keo_khung(e, khung, s.tc);
+  }
+  if (!dich) {
+    khung.classList.toggle('ve', st.cong_cu === 'cat');
+    khung.addEventListener('mousedown', ev => bat_dau_ve(ev, khung));
+  }
+  return { kw, kh };
+}
+function ve_khung_xem() {
+  const f = st.file, i = st.trang;
+  ve_trang(document.getElementById('vGoc'), f, i, false, 1);
+  ve_trang(document.getElementById('vDich'), f, i, true, 1);
+  const { s, goc } = bien_doi(f, i);
+  document.getElementById('hdGoc').textContent = `trang ${i + 1}/${SO_TRANG}` + (st.cong_cu === 'cat' ? ' · kéo để vẽ khung cắt' : '');
+  const kho = s.cat ? `khổ mới ≈ ${Math.round(s.cat.w * (goc % 180 ? 297 : 210))}×${Math.round(s.cat.h * (goc % 180 ? 210 : 297))} mm` : 'khổ giữ nguyên';
+  document.getElementById('hdDich').textContent = `xoay ${s.xoay}° · nghiêng ${s.nghieng.toFixed(1)}° · ${kho}`;
+}
+function ve_nho() {
+  const el = document.getElementById('nho');
+  el.innerHTML = '';
+  for (let i = 0; i < SO_TRANG; i++) {
+    const { goc, nghieng, s } = bien_doi(st.file, i);
+    const b = document.createElement('button');
+    b.className = 'tn' + (i === st.trang ? ' on' : '');
+    const bg = [s.xoay ? `<span style="background:#f59e0b">⟳${s.xoay}</span>` : '', s.nghieng ? `<span style="background:#7c3aed">∠${s.nghieng.toFixed(1)}</span>` : '', s.cat ? `<span style="background:#16a34a">✂</span>` : ''].join('');
+    b.innerHTML = `<div class="k"><div class="p" style="transform:rotate(${goc + nghieng}deg)"><div style="position:absolute;inset:3px;border:3px solid #333;border-right-width:4px"></div><div style="position:absolute;left:12px;right:12px;top:14px;height:2px;background:#555"></div><div style="position:absolute;left:12px;right:20px;top:22px;height:1px;background:#888"></div><div style="position:absolute;left:12px;right:16px;top:28px;height:1px;background:#888"></div></div></div><div class="bg">${bg}</div><span class="so-t">${i + 1}</span>`;
+    b.onclick = () => { st.trang = i; ve(); };
+    el.appendChild(b);
+  }
+}
+function ve_ds() {
+  const el = document.getElementById('dsFile');
+  el.innerHTML = FILES.map((t, f) => {
+    const r = st.thao_tac.filter(o => o.cap === 'rieng' && o.file === f);
+    const dot = ['xoay', 'nghieng', 'cat'].filter(l => r.some(o => o.loai === l)).map(l => `<span class="dot" style="background:${l === 'xoay' ? '#f59e0b' : l === 'nghieng' ? '#7c3aed' : '#16a34a'}"></span>`).join('');
+    return `<div class="f${f === st.file ? ' sel' : ''}" data-f="${f}"><input type="checkbox" checked>${t}<span class="bd">${dot}</span></div>`;
+  }).join('');
+}
+function ve_tom_tat() {
+  let xoay = 0, ng = 0, cat = 0;
+  for (let f = 0; f < FILES.length; f++) for (let i = 0; i < SO_TRANG; i++) { const s = trang_thai(f, i); if (s.xoay) xoay++; if (s.nghieng) ng++; if (s.cat) cat++; }
+  document.getElementById('tomTat').textContent = `Khi chạy: ${xoay} trang xoay · ${ng} trang chỉnh nghiêng · ${cat} trang cắt (trên ${FILES.length * SO_TRANG} trang) — thứ tự: xoá ghim → xoay → chỉnh nghiêng → cắt`;
+}
+function ve_ghi_chu() {
+  const el = document.getElementById('ghiChu');
+  el.style.display = document.getElementById('anGhiChu').checked ? 'none' : 'block';
+  el.innerHTML = st.pa === 'A'
+    ? `<h4>Phương án A — nhóm "Trang" trên thanh công cụ</h4>Cắt / Xoay / Nghiêng nằm ngay cạnh Góc · Cạnh · Tùy biến, dùng chung cột <b>Áp cho</b> và khối thuộc tính (đổi theo thao tác đang chọn).<ol><li><b>+</b> Không thêm bước chuyển; một lần chạy làm cả xoá ghim lẫn cắt xoay.</li><li><b>+</b> Hợp khi thường làm cả hai việc trên cùng hồ sơ.</li><li><b>−</b> Thanh công cụ dài hơn ~330 px; màn 1366 px phải thu gọn nhãn.</li><li><b>−</b> Dễ nhầm khung cắt với vùng xoá (đã tách màu: xanh lá viền đậm + phủ tối ngoài khung).</li></ol>`
+    : `<h4>Phương án B — chế độ riêng "Cắt &amp; xoay"</h4>Công tắc <b>Xoá ghim | Cắt &amp; xoay</b> (phím Tab) đổi bộ công cụ; cột <b>Áp cho</b> giữ nguyên vị trí.<ol><li><b>+</b> Thanh công cụ gọn, mỗi chế độ ít nút; không lẫn khung cắt với vùng xoá.</li><li><b>+</b> Dễ thêm việc trang khác sau này (xoá trang trắng, đổi thứ tự).</li><li><b>−</b> Thêm 1 bước chuyển; người mới có thể không thấy tính năng.</li><li><b>−</b> Ở chế độ Xoá ghim vẫn phải hiện kết quả cắt / xoay ở Đích để không bị bất ngờ.</li></ol>`;
+}
+function ve() { ve_tools(); ve_ds(); ve_nho(); ve_khung_xem(); ve_tom_tat(); ve_ghi_chu(); gan(); }
+
+// ---------- Tương tác ----------
+function bat_dau_ve(ev, khung) {
+  if (st.cong_cu !== 'cat' || ev.target.closest('.crop')) return;
+  const r = khung.getBoundingClientRect();
+  const x0 = (ev.clientX - r.left) / r.width, y0 = (ev.clientY - r.top) / r.height;
+  const t = them('cat', { x: x0, y: y0, w: 0.01, h: 0.01 });
+  const mv = e => {
+    const x1 = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y1 = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    t.gia_tri = { x: Math.min(x0, x1), y: Math.min(y0, y1), w: Math.max(0.02, Math.abs(x1 - x0)), h: Math.max(0.02, Math.abs(y1 - y0)) };
+    ve_khung_xem(); ve_nho();
+  };
+  const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); st.cong_cu = null; ve(); toast(`Đã thêm khung cắt — áp cho ${ten_pv(t)}${t.cap === 'rieng' ? ' (riêng file)' : ' (cả thư mục)'}`); };
+  addEventListener('mousemove', mv); addEventListener('mouseup', up);
+}
+function keo_khung(e, khung, t) {
+  e.addEventListener('mousedown', ev => {
+    ev.stopPropagation();
+    st.chon = t.id;
+    const r = khung.getBoundingClientRect();
+    const h = ev.target.dataset.h, g0 = { ...t.gia_tri }, sx = ev.clientX, sy = ev.clientY;
+    const mv = m => {
+      const dx = (m.clientX - sx) / r.width, dy = (m.clientY - sy) / r.height;
+      let { x, y, w, h: hh } = g0;
+      if (!h) { x = Math.min(1 - w, Math.max(0, x + dx)); y = Math.min(1 - hh, Math.max(0, y + dy)); }
+      else {
+        if (h.includes('w')) { x += dx; w -= dx; } if (h.includes('e')) w += dx;
+        if (h.includes('n')) { y += dy; hh -= dy; } if (h.includes('s')) hh += dy;
+      }
+      t.gia_tri = { x, y, w: Math.max(0.05, w), h: Math.max(0.05, hh) };
+      ve_khung_xem(); ve_nho();
+    };
+    const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); ve(); };
+    addEventListener('mousemove', mv); addEventListener('mouseup', up);
+  });
+}
+function hanh_dong(a) {
+  if (a === 'cat') { st.cong_cu = st.cong_cu === 'cat' ? null : 'cat'; if (st.cong_cu) toast('Kéo trên trang Gốc để vẽ khung cắt'); }
+  else if (a.startsWith('xoay')) {
+    const d = +a.slice(4), cu = trang_thai(st.file, st.trang).xoay;
+    const t = them('xoay', (cu + d) % 360);
+    toast(`${ten_tt(t)} — áp cho ${ten_pv(t)}`);
+  } else if (a === 'ai') {
+    // Đề xuất theo mô hình nhận hướng của Tách: mỗi trang sai hướng → thao tác riêng từng trang, gắn nhãn AI
+    let n = 0;
+    for (let i = 0; i < SO_TRANG; i++) {
+      if (!ap(st.pham_vi, st.trang, i) && st.pham_vi !== 'trang') continue;
+      if (st.pham_vi === 'trang' && i !== st.trang) continue;
+      const g = HUONG[st.file][i];
+      if (g) { them('xoay', (360 - g) % 360, { pham_vi: 'trang', so: i, cap: 'rieng', ai: true }); n++; }
+    }
+    toast(n ? `AI nhận hướng: sửa ${n} trang (gắn nhãn AI, bấm để duyệt)` : 'AI: mọi trang đã đúng hướng');
+  } else if (a === 'do') {
+    let n = 0;
+    for (let i = 0; i < SO_TRANG; i++) {
+      if (st.pham_vi === 'trang' ? i !== st.trang : !ap(st.pham_vi, null, i)) continue;
+      const l = LECH[st.file][i];
+      if (Math.abs(l) >= 0.3) { them('nghieng', l, { pham_vi: 'trang', so: i, cap: 'rieng', ai: true }); n++; }
+    }
+    toast(n ? `Đo nghiêng: chỉnh ${n} trang lệch ≥ 0,3°` : 'Không trang nào lệch đáng kể');
+  } else if (a === 'nghieng') {
+    st.cong_cu = st.cong_cu === 'nghieng' ? null : 'nghieng';
+    if (st.cong_cu) { const t = hieu_luc('nghieng', st.file, st.trang) || them('nghieng', 0); st.chon = t.id; toast('Lưới tím: kéo thanh "Góc nghiêng" cho dòng chữ song song lưới'); }
+  }
+  ve();
+}
+function gan() {
+  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => hanh_dong(b.dataset.act));
+  document.querySelectorAll('input[name=pv]').forEach(r => r.onchange = () => { st.pham_vi = r.value; ve(); });
+  document.querySelectorAll('input[name=cap]').forEach(r => r.onchange = () => { st.cap = r.value; ve(); });
+  document.querySelectorAll('[data-chon]').forEach(c => c.onclick = e => { if (e.target.dataset.xoa) return; st.chon = +c.dataset.chon; ve(); });
+  document.querySelectorAll('[data-xoa]').forEach(b => b.onclick = () => { st.thao_tac = st.thao_tac.filter(o => o.id !== +b.dataset.xoa); ve(); });
+  document.querySelectorAll('[data-xg]').forEach(b => b.onclick = () => { const t = st.thao_tac.find(o => o.id === st.chon); t.gia_tri = +b.dataset.xg; t.ai = false; ve(); });
+  const ng = document.querySelector('[data-ng]');
+  if (ng) ng.oninput = () => { const t = st.thao_tac.find(o => o.id === st.chon); t.gia_tri = +ng.value; t.ai = false; ve_khung_xem(); ve_nho(); ve_tom_tat(); };
+  const ng0 = document.querySelector('[data-ng0]');
+  if (ng0) ng0.onclick = () => { st.thao_tac.find(o => o.id === st.chon).gia_tri = 0; ve(); };
+  document.querySelectorAll('[data-cat]').forEach(i => i.onchange = () => { const t = st.thao_tac.find(o => o.id === st.chon); t.gia_tri = { ...t.gia_tri, [i.dataset.cat]: Math.min(1, Math.max(0, +i.value / 100)) }; ve(); });
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { st.che_do = b.dataset.mode; st.cong_cu = null; ve(); });
+  document.querySelectorAll('[data-f]').forEach(r => r.onclick = () => { st.file = +r.dataset.f; st.trang = 0; ve(); });
+}
+document.getElementById('paA').onclick = () => { st.pa = 'A'; document.getElementById('paA').classList.add('on'); document.getElementById('paB').classList.remove('on'); ve(); };
+document.getElementById('paB').onclick = () => { st.pa = 'B'; st.che_do = 'cat'; document.getElementById('paB').classList.add('on'); document.getElementById('paA').classList.remove('on'); ve(); };
+document.getElementById('anGhiChu').onchange = ve_ghi_chu;
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') { st.cong_cu = null; ve(); }
+  if (e.key === 'Tab' && st.pa === 'B') { e.preventDefault(); st.che_do = st.che_do === 'xoa' ? 'cat' : 'xoa'; st.cong_cu = null; ve(); }
+});
+// Mẫu ban đầu: khung cắt chung bỏ viền đen máy scan cho mọi trang
+them('cat', { x: 0.05, y: 0.035, w: 0.89, h: 0.935 }, { pham_vi: 'tat_ca', cap: 'chung' });
+st.chon = null;
+ve();
+</script>
+</body>
+</html>

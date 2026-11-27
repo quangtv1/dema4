@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ý tưởng thanh chức năng Xóa ghim — 4 phương án</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;font-size:13px;color:#1f2328;background:#eef0f3}
+button{font:inherit;color:inherit;cursor:pointer}
+header{padding:18px 28px 6px}
+h1{font-size:19px;margin:0 0 4px}
+.sub{color:#6b7280;max-width:1100px;line-height:19px}
+.board{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:16px 28px 28px}
+.card{background:#fff;border:1px solid #dfe3e8;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card h2{margin:0;font-size:15px;padding:12px 16px 2px}
+.card .y{padding:0 16px 10px;color:#4b5563;line-height:18px}
+.mock{margin:0 16px;border:1px solid #d5d9df;border-radius:6px;overflow:hidden;background:#fff}
+.bar{display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px solid #e3e6ea;background:#fafbfc;min-height:96px}
+.cv{display:flex;height:250px;background:#e9ebee}
+.pg{width:150px;height:208px;margin:20px auto;background:#fbfaf7;box-shadow:0 1px 3px rgba(0,0,0,.25);position:relative}
+.pg .l{position:absolute;left:22px;right:22px;height:3px;background:#9aa0a6}
+.pros{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;padding:10px 16px 14px;font-size:12px;line-height:17px}
+.pros div b{display:block;font-size:11px;letter-spacing:.3px;color:#6b7280;text-transform:uppercase;margin-bottom:2px}
+.ok{color:#15803d}.ko{color:#b91c1c}
+.tag{display:inline-block;font-size:10.5px;padding:1px 6px;border-radius:9px;background:#dbeafe;color:#1e40af;font-weight:600;margin-left:6px;vertical-align:2px}
+/* 1. bản đồ trang */
+.map{width:54px;height:72px;position:relative;background:#fff;border:1.5px solid #4b5563;border-radius:2px;transform:scale(1.15);margin:6px 6px;flex-shrink:0}
+.map i{border:1px solid #fff}
+.map i{position:absolute;background:#e5e7eb;cursor:pointer;transition:background .15s}
+.map i:hover{background:#bfdbfe}
+.map i.x{background:#4ade80}.map i.c{background:repeating-linear-gradient(45deg,#f87171 0 3px,#fecaca 3px 6px)}
+.seg{display:flex;border:1px solid #c9ccd1;border-radius:4px;overflow:hidden}
+.seg button{border:0;background:#f6f7f8;padding:5px 9px;font-size:12px}
+.seg button.on{background:#2563eb;color:#fff}
+.stack{display:flex;gap:4px}
+.stack button{width:44px;height:42px;white-space:nowrap;border:1px solid #c9ccd1;border-radius:3px;background:#fff;position:relative;font-size:10px;color:#6b7280;display:flex;align-items:flex-end;justify-content:center;padding-bottom:2px}
+.stack button.on{border-color:#2563eb;box-shadow:0 0 0 2px #bfdbfe;color:#1d4ed8}
+.stack button::before{content:'';position:absolute;left:4px;top:4px;right:4px;height:14px;border-radius:1px;background:var(--b,#e5e7eb)}
+/* 2. công thức */
+.flow{display:flex;align-items:center;gap:0}
+.st{display:flex;flex-direction:column;gap:1px;padding:5px 12px;border:1px solid #d5d9df;background:#fff;border-radius:18px;min-width:96px;cursor:pointer;position:relative}
+.st:hover{border-color:#93c5fd}
+.st.on{border-color:#2563eb;background:#eff6ff}
+.st small{color:#6b7280;font-size:11px}
+.st b{font-size:12.5px}
+.arrow{width:18px;height:1px;background:#9ca3af;position:relative}
+.arrow::after{content:'';position:absolute;right:-1px;top:-3px;border-left:5px solid #9ca3af;border-top:3.5px solid transparent;border-bottom:3.5px solid transparent}
+.pop{position:absolute;top:calc(100% + 6px);left:0;background:#fff;border:1px solid #d5d9df;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.14);padding:10px;width:230px;z-index:5;display:none;font-size:12px}
+.st.on .pop{display:block}
+/* 3. thanh dọc */
+.rail{width:48px;background:#1f2937;display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0}
+.rail button{width:36px;height:36px;border:0;border-radius:6px;background:transparent;color:#d1d5db;font-size:16px;position:relative}
+.rail button.on{background:#2563eb;color:#fff}
+.rail button:hover::after{content:attr(data-t);position:absolute;left:44px;top:8px;background:#111827;color:#fff;font-size:11px;padding:2px 7px;border-radius:3px;white-space:nowrap;z-index:5}
+.ctx{height:34px;display:flex;align-items:center;gap:10px;padding:0 10px;background:#fff;border-bottom:1px solid #e3e6ea;font-size:12px}
+/* 4. chuột phải */
+.menu{position:absolute;left:96px;top:46px;background:#fff;border:1px solid #d5d9df;border-radius:6px;box-shadow:0 8px 22px rgba(0,0,0,.18);padding:4px 0;width:206px;font-size:12px;z-index:4}
+.menu div{padding:5px 12px;display:flex;gap:8px;align-items:center}
+.menu div:hover{background:#eef3fb}
+.menu hr{border:0;border-top:1px solid #eceef1;margin:3px 0}
+.menu .k{margin-left:auto;color:#9ca3af}
+.hot{position:absolute;border:2px dashed #2563eb;background:rgba(37,99,235,.08)}
+footer{padding:0 28px 30px;color:#374151;line-height:20px;max-width:1200px}
+footer b{color:#111827}
+</style>
+</head>
+<body>
+<header>
+  <h1>Thanh chức năng Xóa ghim — 4 ý tưởng để "nhìn là hiểu"</h1>
+  <div class="sub">Cùng một nội dung: vùng (góc / cạnh / tùy biến) × loại (xoá / bảo vệ / cắt) × phạm vi trang (tất cả / lẻ / chẵn / trang này) + xoay, nghiêng, tự động. Khác nhau ở <b>cách người dùng hình dung</b>. Bấm thử các phần tử — mỗi thẻ đều tương tác được.</div>
+</header>
+
+<div class="board">
+
+  <!-- 1 -->
+  <div class="card">
+    <h2>① "Tờ giấy thu nhỏ" — bấm thẳng vào vị trí trên trang <span class="tag">Khuyến nghị</span></h2>
+    <div class="y">Thay 8 biểu tượng Góc/Cạnh bằng <b>một tờ giấy mini 3×3</b>: bấm góc → vùng góc, bấm mép → vùng cạnh, bấm giữa → vẽ tùy biến. Màu trên tờ mini = loại đang chọn (xanh xoá, sọc đỏ cắt). Phạm vi trang là <b>chồng trang mini</b> (tất cả / lẻ / chẵn / trang này) — nhìn ra ngay áp cho trang nào.</div>
+    <div class="mock">
+      <div class="bar">
+        <div class="seg" id="loai1"><button class="on" data-l="x">Xoá ghim</button><button data-l="b">Bảo vệ</button><button data-l="c">Cắt</button></div>
+        <div class="map" id="map1"></div>
+        <div style="width:1px;height:42px;background:#e3e6ea"></div>
+        <div class="stack" id="stack1"><button class="on" style="--b:#93c5fd">Tất cả</button><button style="--b:linear-gradient(90deg,#93c5fd 50%,#e5e7eb 50%)">Lẻ</button><button style="--b:linear-gradient(90deg,#e5e7eb 50%,#93c5fd 50%)">Chẵn</button><button style="--b:#fde68a">Trang này</button></div>
+        <div style="width:1px;height:42px;background:#e3e6ea"></div>
+        <span style="font-size:12px;color:#4b5563">Tự động: ☑ Xoay ☑ Nghiêng ☐ Layout</span>
+      </div>
+      <div class="cv"><div class="pg" id="pg1"></div></div>
+    </div>
+    <div class="pros"><div><b>Được</b><span class="ok">Dễ hình dung nhất: chỗ bấm = chỗ trên giấy. Thanh ngắn ~520 px. Một tờ mini dùng cho cả xoá, bảo vệ, cắt.</span></div><div><b>Mất</b><span class="ko">Ô mini nhỏ (~18 px/ô) → cần rê chuột phóng to tờ mini hoặc nhãn khi hover.</span></div></div>
+  </div>
+
+  <!-- 2 -->
+  <div class="card">
+    <h2>② "Công thức xử lý" — đi theo thứ tự app làm</h2>
+    <div class="y">Thanh là <b>chuỗi bước</b> đúng thứ tự khi chạy: <b>Xoá ghim → Xoay → Nghiêng → Cắt → Ghi ra</b>. Mỗi bước là một "viên" hiện tóm tắt (vd "3 vùng", "Tự động", "Cạnh 3 %"); bấm viên → mở bảng nhỏ ngay dưới để chỉnh. Ai nhìn cũng biết file ra sẽ qua những gì.</div>
+    <div class="mock">
+      <div class="bar" style="overflow:visible">
+        <div class="flow" id="flow2">
+          <div class="st on"><small>① Xoá ghim</small><b>3 vùng · mọi trang</b><div class="pop">Góc · Cạnh · Tùy biến · Bảo vệ<br>Mức xoá chung ▮▮▮▮▯ 56</div></div><span class="arrow"></span>
+          <div class="st"><small>② Xoay</small><b>Tự động</b><div class="pop">☑ Tự xoay đúng hướng (AI)<br>Trang 3: 180° · Trang 5: 90°</div></div><span class="arrow"></span>
+          <div class="st"><small>③ Nghiêng</small><b>Tự đo ±2,3°</b><div class="pop">☑ Tự chỉnh nghiêng<br>Tay: ⟵ ━━●━━ ⟶ ±5°</div></div><span class="arrow"></span>
+          <div class="st"><small>④ Cắt</small><b>Cạnh 3 % · 4 mép</b><div class="pop">Góc · Cạnh = phần bỏ · Tùy biến = phần giữ<br>Khổ ra ≈ 198×285 mm</div></div><span class="arrow"></span>
+          <div class="st"><small>⑤ Ghi ra</small><b>…_xoaghim</b><div class="pop">Thư mục mới · Cạnh gốc · Ghi đè</div></div>
+        </div>
+      </div>
+      <div class="cv"><div class="pg"></div></div>
+    </div>
+    <div class="pros"><div><b>Được</b><span class="ok">Thấy toàn bộ việc sẽ làm trong 1 dòng; xoay / nghiêng / cắt / ghi ra cùng một mô hình. Hợp người mới.</span></div><div><b>Mất</b><span class="ko">Thêm 1 bấm để mở bước; vẽ vùng vẫn cần công cụ (đặt trong bước ① và ④).</span></div></div>
+  </div>
+
+  <!-- 3 -->
+  <div class="card">
+    <h2>③ "Thanh công cụ dọc" — như phần mềm đồ hoạ</h2>
+    <div class="y">Bỏ thanh ngang, đặt <b>cột công cụ dọc</b> sát trái khung Gốc: Chọn · Xoá · Bảo vệ · Cắt · Xoay · Nghiêng. Chọn công cụ nào thì <b>dải ngữ cảnh</b> mảnh trên khung Gốc hiện đúng tuỳ chọn của nó (góc/cạnh, phạm vi, mức…). Trang được thêm ~60 px chiều cao.</div>
+    <div class="mock">
+      <div class="cv" style="height:306px">
+        <div class="rail" id="rail3"><button data-t="Chọn / kéo (V)" class="on">➤</button><button data-t="Vùng xoá (X)">▣</button><button data-t="Vùng bảo vệ (B)">✚</button><button data-t="Cắt — mép bỏ / khung giữ (C)">✂</button><button data-t="Xoay (R)">⟳</button><button data-t="Nghiêng (N)">∠</button></div>
+        <div style="flex:1;display:flex;flex-direction:column"><div class="ctx" id="ctx3">Chọn / kéo vùng · Delete xoá vùng · Esc bỏ chọn</div><div class="pg" style="margin-top:22px"></div></div>
+      </div>
+    </div>
+    <div class="pros"><div><b>Được</b><span class="ok">Quen với người dùng Photoshop / PDF editor; phím tắt 1 chữ; nhiều chỗ cho trang.</span></div><div><b>Mất</b><span class="ko">Biểu tượng chỉ hình → phải học; người không quen đồ hoạ thấy lạ.</span></div></div>
+  </div>
+
+  <!-- 4 -->
+  <div class="card">
+    <h2>④ "Chuột phải đúng chỗ" — không cần thanh</h2>
+    <div class="y">Rê chuột trên trang: app <b>tự gợi ý vùng</b> theo vị trí con trỏ (gần góc → khung góc, gần mép → dải cạnh). Chuột phải → menu đúng chỗ: xoá ghim / bảo vệ / cắt chỗ này, xoay trang, áp cho trang nào. Thanh trên chỉ còn ô Tự động. Dùng <b>kèm</b> ① hoặc ② như lối tắt.</div>
+    <div class="mock">
+      <div class="cv" style="height:306px;position:relative">
+        <div class="pg" style="margin-top:30px"><div class="hot" style="left:0;top:0;width:38px;height:38px"></div></div>
+        <div class="menu"><div>▣ Xoá ghim góc trên trái<span class="k">X</span></div><div>✚ Bảo vệ vùng này<span class="k">B</span></div><div>✂ Cắt bỏ góc này<span class="k">C</span></div><hr><div>⟳ Xoay trang 90°<span class="k">R</span></div><div>∠ Chỉnh nghiêng trang…</div><hr><div>Áp cho: <b>mọi trang</b> ▸</div></div>
+      </div>
+    </div>
+    <div class="pros"><div><b>Được</b><span class="ok">Nhanh nhất cho người quen; không tốn chỗ; gợi ý theo vị trí rất trực quan.</span></div><div><b>Mất</b><span class="ko">Khó phát hiện nếu đứng một mình → chỉ nên là lối tắt.</span></div></div>
+  </div>
+</div>
+
+<footer>
+  <b>Đề xuất kết hợp:</b> ① làm thanh chính (tờ giấy mini + chồng trang mini — ai cũng hiểu), thêm ④ làm lối tắt chuột phải trên trang, và mượn ý ② cho <b>dòng tóm tắt "công thức" ở thanh dưới</b> (Xoá ghim 3 vùng → Xoay tự động → Nghiêng ±2,3° → Cắt 4 mép → Ghi ra …_xoaghim), bấm vào từng phần để nhảy tới chỗ chỉnh. Thuộc tính vùng vẫn là thanh nổi khi chọn vùng như bản hiện tại.
+</footer>
+
+<script>
+// ① tờ giấy mini 3x3
+const map = document.getElementById('map1'), pg = document.getElementById('pg1');
+const O = [['gtt',0,0,18,18],['ct',18,0,18,10],['gtp',36,0,18,18],['ctr',0,18,10,36],['tb',14,22,26,28],['cp',44,18,10,36],['gdt',0,54,18,18],['cd',18,62,18,10],['gdp',36,54,18,18]];
+const bat = {}; let loai = 'x';
+O.forEach(([k,x,y,w,h]) => { const i = document.createElement('i'); Object.assign(i.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'}); i.title = {gtt:'Góc trên trái',ct:'Cạnh trên',gtp:'Góc trên phải',ctr:'Cạnh trái',tb:'Tùy biến (vẽ trên trang)',cp:'Cạnh phải',gdt:'Góc dưới trái',cd:'Cạnh dưới',gdp:'Góc dưới phải'}[k]; i.onclick = () => { bat[k] = bat[k] === loai ? null : loai; ve1(); }; map.appendChild(i); });
+document.querySelectorAll('#loai1 button').forEach(b => b.onclick = () => { loai = b.dataset.l; document.querySelectorAll('#loai1 button').forEach(x => x.classList.toggle('on', x === b)); });
+document.querySelectorAll('#stack1 button').forEach(b => b.onclick = () => document.querySelectorAll('#stack1 button').forEach(x => x.classList.toggle('on', x === b)));
+function ve1() {
+  [...map.children].forEach((i, n) => { const v = bat[O[n][0]]; i.className = v === 'c' ? 'c' : v ? 'x' : ''; if (v === 'b') i.style.background = '#f0abfc'; else i.style.background = ''; });
+  let h = ''; for (let k = 0; k < 9; k++) h += `<div class="l" style="top:${34 + k * 18}px;right:${22 + (k * 13) % 40}px"></div>`;
+  const S = 150 / 54, T = 208 / 72;
+  O.forEach(([k,x,y,w,hh]) => { const v = bat[k]; if (!v) return; const st = v === 'c' ? 'background:repeating-linear-gradient(45deg,rgba(248,113,113,.55) 0 4px,rgba(254,202,202,.5) 4px 8px)' : v === 'b' ? 'background:rgba(240,171,252,.35);outline:1.5px dashed #c026d3' : 'background:rgba(74,222,128,.35);outline:1px solid #16a34a'; h += `<div style="position:absolute;left:${x*S}px;top:${y*T}px;width:${w*S}px;height:${hh*T}px;${st}"></div>`; });
+  pg.innerHTML = h;
+}
+bat.gtt = 'x'; bat.ct = 'c'; bat.cd = 'c'; ve1();
+// ② công thức
+document.querySelectorAll('#flow2 .st').forEach(s => s.onclick = () => { const mo = !s.classList.contains('on'); document.querySelectorAll('#flow2 .st').forEach(x => x.classList.remove('on')); if (mo) s.classList.add('on'); });
+// ③ thanh dọc
+const CTX = ['Chọn / kéo vùng · Delete xoá vùng · Esc bỏ chọn', 'Vùng xoá: ▣ Góc ▾  ▭ Cạnh ▾  ⬚ Vẽ · Áp cho: Tất cả ▾ · Mức 56', 'Vùng bảo vệ: kéo trên trang · Áp cho: Tất cả ▾', 'Cắt: Góc / Cạnh = phần bỏ · Vẽ = phần giữ · Khổ ra ≈ 198×285 mm', 'Xoay: ⟲ ⟳ 180° · ☑ Tự xoay đúng hướng (AI) · Áp cho: Trang này ▾', 'Nghiêng: ⟵ ━━●━━ ⟶ 0,0° · ☑ Tự chỉnh nghiêng'];
+document.querySelectorAll('#rail3 button').forEach((b, n) => b.onclick = () => { document.querySelectorAll('#rail3 button').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('ctx3').textContent = CTX[n]; });
+</script>
+</body>
+</html>

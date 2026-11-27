@@ -1,0 +1,2384 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Phương án chọn công cụ Xóa ghim / Crop</title><style>*{box-sizing:border-box}body{margin:0;background:#eef0f3;font:13px "Segoe UI",Inter,system-ui,sans-serif;color:#1f2328}
+h1{font-size:18px;margin:18px 24px 2px}.sub{margin:0 24px 10px;color:#6b7280}
+.card{background:#fff;margin:14px 24px;border:1px solid #dfe3e8;border-radius:10px;overflow:hidden}
+.card h2{font-size:14px;margin:0;padding:10px 14px 2px}.card p{margin:0;padding:0 14px 10px;color:#4b5563;line-height:18px}
+.mock{border-top:1px solid #e5e7eb;background:#fff}
+.row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid #e5e7eb}
+.strip{display:flex;align-items:center}.b{width:52px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 2px 4px;border-radius:6px;border:1px solid transparent}
+.b span{font-size:10px;color:#4b5563;white-space:nowrap}.b.on{background:#eff6ff;border-color:#93c5fd}.b.on svg{color:#2563eb!important}.b.on span{color:#2563eb}
+.sep{width:1px;height:34px;background:#e5e7eb;margin:0 5px}
+.seg{display:flex;border:1px solid #c9ccd1;border-radius:6px;overflow:hidden}.seg div{white-space:nowrap;display:flex;align-items:center;gap:6px;padding:7px 12px;font-weight:600;background:#fff}.seg .on{background:#2563eb;color:#fff}.seg .on svg{color:#fff!important}
+.pill{display:flex;align-items:center;background:#f1f3f6;border-radius:999px;padding:3px}.pill div{white-space:nowrap;display:flex;gap:6px;align-items:center;padding:6px 14px;border-radius:999px;font-weight:600;color:#4b5563}.pill .on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.15);color:#1f2328}
+.tabs{display:flex;gap:2px;padding:0 10px;background:#f7f8fa;border-bottom:1px solid #e5e7eb}.tabs div{white-space:nowrap;display:flex;gap:6px;align-items:center;padding:8px 16px 7px;font-weight:600;color:#6b7280;border-bottom:2px solid transparent}.tabs .on{color:#1d4ed8;border-color:#2563eb;background:#fff}
+.ptab{display:flex;align-items:center;gap:8px;padding:5px 10px;background:#f2f3f5;border-bottom:1px solid #dcdfe3;font-size:12px}
+.ptab .t{white-space:nowrap;display:flex;gap:5px;align-items:center;padding:4px 10px;border-radius:4px;font-weight:600;color:#4b5563}.ptab .t.on{background:#2563eb;color:#fff}.ptab .t.on svg{color:#fff!important}
+.page{height:70px;margin:10px auto;width:300px;background:#fbfaf7;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.rail{display:flex}.rail .v{width:72px;background:#f7f8fa;border-right:1px solid #e5e7eb;display:flex;flex-direction:column;gap:4px;padding:8px 6px}
+.rail .v div{white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:8px;font-size:11px;font-weight:600;color:#4b5563}.rail .v .on{background:#2563eb;color:#fff}.rail .v .on svg{color:#fff!important}
+.big{white-space:nowrap;display:flex;flex-direction:column;align-items:center;gap:4px;width:64px;padding:6px 2px;border-radius:8px;font-size:11px;font-weight:600;color:#4b5563;border:1px solid transparent;position:relative}
+.big.on{color:#1d4ed8;background:#eff6ff;border-color:#93c5fd}.big.on svg{color:#2563eb!important}.big.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-7px;height:3px;border-radius:3px;background:#2563eb}
+.step{display:flex;align-items:center;gap:6px}.step div{white-space:nowrap;display:flex;gap:6px;align-items:center;padding:6px 12px;border:1px solid #d5d9df;border-radius:18px;font-weight:600;color:#4b5563;background:#fff}.step div b{width:18px;height:18px;border-radius:50%;background:#e5e7eb;color:#374151;font-size:11px;display:flex;align-items:center;justify-content:center}
+.step .on{border-color:#2563eb;background:#eff6ff;color:#1d4ed8}.step .on b{background:#2563eb;color:#fff}.step .ar{width:16px;height:1px;background:#9ca3af;border:0;padding:0}
+.tag{font-size:10.5px;padding:1px 6px;border-radius:9px;background:#dbeafe;color:#1e40af;font-weight:700;margin-left:6px}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;padding:8px 14px 12px;font-size:12px}.ok{color:#15803d}.ko{color:#b91c1c}.lnk{display:flex;gap:18px;padding:0 6px}.lnk span{font-weight:600;color:#6b7280;padding:6px 0;border-bottom:2px solid transparent;white-space:nowrap}.lnk .on{color:#1d4ed8;border-color:#2563eb}
+.rad{display:flex;gap:14px;padding:0 4px}.rad label{display:flex;align-items:center;gap:6px;white-space:nowrap;font-weight:500}.r{width:15px;height:15px;border-radius:50%;border:1.5px solid #9ca3af;display:inline-block;position:relative}.r.on{border-color:#2563eb}.r.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:#2563eb}
+.tog{display:flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #c9ccd1;border-radius:6px;font-weight:600;white-space:nowrap}.tog .sw{font-weight:500;color:#6b7280;font-size:12px;border-left:1px solid #e5e7eb;padding-left:8px}
+.seg2{display:flex;border:1px solid #cbd5e1;border-radius:6px;overflow:hidden}.seg2 div{padding:6px 14px;font-weight:600;color:#4b5563;white-space:nowrap}.seg2 div+div{border-left:1px solid #cbd5e1}.seg2 .on{background:#eff6ff;color:#1d4ed8}
+.ico2{display:flex;gap:4px}.ico2 div{width:38px;height:38px;display:flex;align-items:center;justify-content:center;border-radius:6px;border:1px solid transparent}.ico2 .on{background:#eff6ff;border-color:#93c5fd}.flip{position:relative;width:60px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 2px 4px;border-radius:6px;border:1px solid #93c5fd;background:#eff6ff}.flip span{font-size:10.5px;font-weight:600;color:#1d4ed8;white-space:nowrap}.flip b{position:absolute;right:-6px;top:-6px;width:17px;height:17px;border-radius:50%;background:#fff;border:1px solid #c9ccd1;font-size:10px;display:flex;align-items:center;justify-content:center;color:#374151}
+.grp{display:flex;align-items:stretch;position:relative;margin-bottom:56px}.grp .m{width:56px;display:flex;flex-direction:column;align-items:center;gap:5px;padding:5px 2px 4px;border:1px solid #93c5fd;background:#eff6ff;border-radius:6px 0 0 6px}.grp .m span{font-size:10.5px;font-weight:600;color:#1d4ed8;white-space:nowrap}.grp .c{width:16px;display:flex;align-items:center;justify-content:center;border:1px solid #93c5fd;border-left:0;border-radius:0 6px 6px 0;font-size:10px;color:#1d4ed8;background:#f8fbff}
+.pop2{position:absolute;top:calc(100% + 4px);left:0;background:#fff;border:1px solid #d5d9df;border-radius:6px;box-shadow:0 6px 16px rgba(0,0,0,.12);padding:3px;width:130px;z-index:2}.pop2 div{display:flex;gap:7px;align-items:center;padding:5px 8px;border-radius:4px;font-weight:500;white-space:nowrap}.pop2 .on{background:#eff6ff;color:#1d4ed8}
+.swt{display:flex;align-items:center;gap:8px;white-space:nowrap}.swt span{font-weight:600;color:#9ca3af}.swt .on{color:#1f2328}.swt .k{width:36px;height:20px;border-radius:10px;background:#d1d5db;position:relative;display:inline-block}.swt .k i{position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25)}
+.ico3{display:flex;gap:4px}.ico3 div{height:38px;min-width:38px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:19px;border:1px solid transparent;padding:0 8px}.ico3 .on{background:#eff6ff;border-color:#93c5fd;padding:0 12px 0 10px}.ico3 span{font-weight:600;color:#1d4ed8;white-space:nowrap}</style></head><body><h1>Cách trình bày chọn công cụ Xóa ghim / Crop — 17 phương án</h1><div class="sub">Cùng hàng icon Lucide mảnh; chỉ khác phần chọn công cụ.</div><div class="card"><h2>A · Nút tách đôi (hiện tại)</h2><p>Hai nút liền nhau, nút đang chọn tô xanh đặc.</p><div class="mock"><div class="row"><div class="seg"><div class="on"><svg style="width:20px;height:20px;color:#fff;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><div><svg style="width:20px;height:20px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Quen thuộc, rõ đang ở chế độ nào</div><div class="ko">− Khối xanh đặc nổi hơn cả các icon, nặng mắt</div></div></div><div class="card"><h2>B · Tab trên đầu như Office / Ribbon <span class="tag">Đề xuất</span></h2><p>Dải tab mảnh nằm TRÊN hàng icon; hàng icon đổi theo tab. Gọn và chuẩn mực nhất cho phần mềm desktop.</p><div class="mock"><div class="tabs"><div class="on"><svg style="width:18px;height:18px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><div><svg style="width:18px;height:18px;color:#6b7280;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div><div class="row"><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Phân cấp rõ: tab = việc lớn, icon = thao tác; không tốn chiều ngang</div><div class="ko">− Thêm ~32 px chiều cao</div></div></div><div class="card"><h2>C · Công tắc viên thuốc (pill)</h2><p>Nền xám nhạt, mục đang chọn là “viên” trắng nổi lên — kiểu macOS / iOS.</p><div class="mock"><div class="row"><div class="pill"><div class="on"><svg style="width:20px;height:20px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><div><svg style="width:20px;height:20px;color:#6b7280;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Nhẹ nhàng, hiện đại, hợp bộ icon nét mảnh</div><div class="ko">− Trạng thái “đang chọn” kém nổi hơn A</div></div></div><div class="card"><h2>D · Icon lớn cùng kiểu với hàng icon</h2><p>Xóa ghim / Crop là 2 nút icon to hơn (30 px) cùng nét mảnh, chữ dưới, vạch xanh dưới nút đang chọn.</p><div class="mock"><div class="row" style="padding-bottom:12px"><div class="big on"><svg style="width:30px;height:30px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg>Xóa ghim</div><div class="big"><svg style="width:30px;height:30px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg>Crop</div><i class="sep" style="height:44px"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Đồng nhất với cả thanh; không có khối màu lớn</div><div class="ko">− Dễ lẫn với nút thao tác nếu thiếu vạch nhấn</div></div></div><div class="card"><h2>E · Tab gắn vào khung Gốc</h2><p>Bỏ khỏi thanh công cụ; đặt ngay đầu khung Gốc (nơi đang vẽ): “Gốc · [Xóa ghim] [Crop]”.</p><div class="mock"><div class="row"><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div><div class="ptab"><b>Gốc:</b> HS_001.pdf <span style="flex:1"></span><div class="t on"><svg style="width:16px;height:16px;color:#fff;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><div class="t"><svg style="width:16px;height:16px;color:#4b5563;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div><div class="page"></div></div><div class="pc"><div class="ok">+ Đặt ngay chỗ thao tác; thanh trên gọn nhất</div><div class="ko">− Xa hàng icon; người mới có thể không thấy</div></div></div><div class="card"><h2>F · Thanh dọc bên trái khung xem</h2><p>Cột hẹp sát trái khung Gốc với 2 nút lớn xếp dọc — kiểu phần mềm đồ hoạ.</p><div class="mock"><div class="row"><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div><div class="rail"><div class="v"><div class="on"><svg style="width:24px;height:24px;color:#fff;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg>Xóa ghim</div><div><svg style="width:24px;height:24px;color:#4b5563;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg>Crop</div></div><div style="flex:1"><div class="page"></div></div></div></div><div class="pc"><div class="ok">+ Giải phóng hàng ngang; rất rõ “đang cầm công cụ nào”</div><div class="ko">− Mất ~70 px chiều ngang khung xem</div></div></div><div class="card"><h2>G · Bước theo thứ tự</h2><p>Hai bước có số thứ tự đúng trình tự xử lý: ① Xóa ghim → ② Crop.</p><div class="mock"><div class="row"><div class="step"><div class="on"><b>1</b><svg style="width:18px;height:18px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><i class="ar"></i><div><b>2</b><svg style="width:18px;height:18px;color:#4b5563;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i></div></div></div><div class="pc"><div class="ok">+ Nói luôn thứ tự app làm (xoá trước, cắt sau)</div><div class="ko">− Chiếm ngang nhiều nhất; gợi cảm giác “phải làm tuần tự”</div></div></div><div class="card"><h2>H · Chữ gạch chân (link)</h2><p>Chỉ chữ, không khung: mục đang chọn đậm + gạch chân xanh; mục kia xám.</p><div class="mock"><div class="row"><div class="lnk"><span class="on">Xóa ghim</span><span>Crop</span></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Đơn giản nhất, gần như không chiếm chỗ</div><div class="ko">− Ít “nút bấm” — người mới có thể không biết bấm được</div></div></div><div class="card"><h2>I · Nút radio</h2><p>Hai lựa chọn kiểu radio quen thuộc của form: ◉ Xóa ghim  ○ Crop.</p><div class="mock"><div class="row"><div class="rad"><label><i class="r on"></i>Xóa ghim</label><label><i class="r"></i>Crop</label></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Ai cũng hiểu “chọn một trong hai”</div><div class="ko">− Trông như ô tuỳ chọn hơn là công cụ</div></div></div><div class="card"><h2>J · Một nút bật qua lại ★</h2><p>Chỉ 1 nút hiện công cụ đang dùng; bấm để đổi sang công cụ kia (có mũi tên ⇄).</p><div class="mock"><div class="row"><div class="tog"><svg style="width:18px;height:18px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim <span class="sw">⇄ Crop</span></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Gọn nhất về chiều ngang</div><div class="ko">− Không thấy cùng lúc cả hai lựa chọn</div></div></div><div class="card"><h2>K · Chữ trong khung viền mảnh (không icon)</h2><p>Hai ô chữ viền mảnh liền nhau; ô đang chọn nền xanh nhạt, chữ xanh — không khối đặc.</p><div class="mock"><div class="row"><div class="seg2"><div class="on">Xóa ghim</div><div>Crop</div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Nhẹ hơn A, vẫn rõ là nút; hợp icon nét mảnh</div><div class="ko">− Không có icon nên kém trực quan hơn chút</div></div></div><div class="card"><h2>L · Chỉ icon, có chú thích khi rê chuột ★</h2><p>Hai icon nhỏ (tẩy / cắt), icon đang chọn có nền xanh nhạt — giống các nút khác trong hàng.</p><div class="mock"><div class="row"><div class="ico2"><div class="on"><svg style="width:22px;height:22px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg></div><div><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg></div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Tiết kiệm chỗ tối đa, đồng bộ hàng icon</div><div class="ko">− Phải rê chuột mới biết tên; người mới dễ bỏ qua</div></div></div><div class="card"><h2>M · Một icon bật qua lại (J + L) <span class="tag">Từ J + L</span></h2><p>Một nút icon giống các nút khác trong hàng, chữ nhỏ dưới; bấm là đổi Xóa ghim ⇄ Crop (icon + chữ đổi theo), góc có dấu ⇄ nhỏ.</p><div class="mock"><div class="row"><div class="flip"><svg style="width:24px;height:24px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg><span>Xóa ghim</span><b>⇄</b></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Gọn như L, có tên như J; hoà vào hàng icon</div><div class="ko">− Chỉ thấy công cụ đang dùng; cần dấu ⇄ để biết bấm được</div></div></div><div class="card"><h2>N · Icon + mũi tên nhỏ (kiểu nhóm công cụ Photoshop)</h2><p>Một icon công cụ đang dùng kèm ▾ nhỏ; bấm icon để dùng, bấm ▾ (hoặc giữ chuột) để chọn công cụ kia.</p><div class="mock"><div class="row"><div class="grp"><div class="m"><svg style="width:24px;height:24px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg><span>Xóa ghim</span></div><div class="c">▾</div><div class="pop2"><div class="on"><svg style="width:18px;height:18px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg> Xóa ghim</div><div><svg style="width:18px;height:18px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg> Crop</div></div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Thêm công cụ sau này không tốn chỗ</div><div class="ko">− Thêm 1 bấm để đổi công cụ</div></div></div><div class="card"><h2>O · Công tắc gạt</h2><p>Công tắc gạt nhỏ giữa hai chữ: Xóa ghim ◯━ Crop — gạt sang là đổi.</p><div class="mock"><div class="row"><div class="swt"><span class="on">Xóa ghim</span><i class="k"><i></i></i><span>Crop</span></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Thấy cả hai lựa chọn mà rất gọn; đổi bằng 1 bấm</div><div class="ko">− Công tắc gạt thường hiểu là bật / tắt, không phải chọn công cụ</div></div></div><div class="card"><h2>P · Hai icon, chỉ icon đang dùng có chữ <span class="tag">Từ L</span></h2><p>Như L nhưng icon đang chọn hiện thêm tên bên cạnh (viên nền xanh nhạt); icon kia chỉ có hình.</p><div class="mock"><div class="row"><div class="ico3"><div class="on"><svg style="width:22px;height:22px;color:#2563eb;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg><span>Xóa ghim</span></div><div><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg></div></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div></div><div class="pc"><div class="ok">+ Vừa biết rõ đang ở đâu, vừa gọn; thấy được cả hai lựa chọn</div><div class="ko">− Rộng hơn L khoảng 60 px</div></div></div><div class="card"><h2>Q · Màu cả thanh theo công cụ + 1 icon đổi</h2><p>Như J/M nhưng cả hàng icon đổi tông: Xóa ghim = viền / nền xanh lá nhạt, Crop = xanh dương nhạt — nhìn màu là biết đang ở công cụ nào.</p><div class="mock"><div class="row" style="background:#f0fdf4;border-left:3px solid #16a34a"><div class="flip"><svg style="width:24px;height:24px;color:#15803d;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21" />
+  <path d="m5.082 11.09 8.828 8.828" />
+</svg><span style="color:#15803d">Xóa ghim</span><b>⇄</b></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg><span>Mọi trang</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">1·3</text></svg><span>Trang lẻ</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><text x="12" y="18" text-anchor="middle" font-family="Inter,system-ui,sans-serif" font-size="6.5" font-weight="700" fill="currentColor" stroke="none">2·4</text></svg><span>Trang chẵn</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg><span>Trang này</span></div></div></div><div class="row" style="background:#eff6ff;border-left:3px solid #2563eb"><div class="flip"><svg style="width:24px;height:24px;color:#1d4ed8;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+  <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+</svg><span style="color:#1d4ed8">Crop</span><b>⇄</b></div><i class="sep"></i><div class="strip"><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="3" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc TP</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="3" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DT</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><rect x="13" y="13" width="8" height="8" rx="1" fill="currentColor" fill-opacity="0.18"/></svg><span>Góc DP</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 9h18" />
+</svg><span>Mép trên</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M3 15h18" />
+</svg><span>Mép dưới</span></div><div class="b on"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M9 3v18" />
+</svg><span>Mép trái</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="18" height="18" x="3" y="3" rx="2" />
+  <path d="M15 3v18" />
+</svg><span>Mép phải</span></div><i class="sep"></i><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z" />
+  <path d="M5 3a2 2 0 0 0-2 2" />
+  <path d="M19 3a2 2 0 0 1 2 2" />
+  <path d="M5 21a2 2 0 0 1-2-2" />
+  <path d="M9 3h1" />
+  <path d="M9 21h2" />
+  <path d="M14 3h1" />
+  <path d="M3 9v1" />
+  <path d="M21 9v2" />
+  <path d="M3 14v1" />
+</svg><span>Vùng xoá</span></div><div class="b"><svg style="width:22px;height:22px;color:#374151;flex-shrink:0"  
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.25"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Bảo vệ</span></div><i class="sep"></i></div></div></div><div class="pc"><div class="ok">+ Không thể nhầm đang ở công cụ nào, kể cả liếc qua</div><div class="ko">− Thêm màu nền cho thanh; cần giữ tông thật nhạt</div></div></div></body></html>
