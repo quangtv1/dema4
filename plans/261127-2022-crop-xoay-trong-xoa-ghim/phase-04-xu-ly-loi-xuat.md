@@ -1,74 +1,81 @@
 ---
 phase: 4
-title: "Xử lý lõi: xoay / nghiêng / cắt / bỏ trang, /Rotate + CropBox nhanh"
+title: "Lõi xuất: xoay / nghiêng / cắt, /Rotate + CropBox, hạ lô khi nghiêng"
 status: pending
 priority: P1
+release: R1
 dependencies: [3]
 ---
 
-# Phase 04 — Xử lý lõi trong `xuat.rs` [Mới, 10h — +2h đường CropBox + thao tác chung]
+# Phase 04 — Lõi xuất trong `xuat.rs` [Mới, 18h, R1]
 
 ## Tổng quan
 
-Mỗi trang: bỏ nếu người duyệt gán Trắng → xoá ghim trên ảnh gốc → xoay 90° → nghiêng quanh tâm 100 % → cắt → tô phần hở. Trang chỉ xoay 90° → chép trang + `/Rotate`; trang chỉ cắt (± xoay 90°, không vùng xoá, không nghiêng) → chép trang + đặt `CropBox` / `MediaBox` (không vẽ lại, giữ chữ vector). Một hàm xử lý ảnh dùng chung cho xuất và xem trước (Đích = file ra).
+Mỗi trang: xoá ghim trên ảnh gốc → xoay 90° → nghiêng quanh tâm 100 % → cắt → tô phần hở. Chỉ xoay → chép + `/Rotate`; chỉ cắt (± xoay, không xoá, không nghiêng) → chép + `CropBox` / `MediaBox`. Một hàm xử lý ảnh dùng chung cho xuất và xem trước. Bỏ trang (nhãn Trắng) và Tự chỉnh nghiêng nối ở R2 (phase 05 / 09).
 
 ## Yêu cầu
 
-- Khổ ra = khung cắt × khổ đã xoay 90° (điểm); không cắt = khổ đã xoay.
-- Phần hở: màu nền trung bình đo ở dải viền; `TuyChon.nen_trang` → trắng.
-- Không thao tác mới → đường xử lý giữ nguyên byte (kiểm thử tải so khớp).
-- Nghiêng tự động (`tu_nghieng`) nhận từ ngoài (phase 05 / 09 nối); phase này nhận `0`.
+- Khổ ra = khung cắt × khổ đã xoay 90°; không cắt = khổ đã xoay.
+- Phần hở: màu nền trung bình dải viền; `nen_trang` → trắng.
+- Không thao tác mới → byte như cũ (kiểm thử tải trùng byte).
+- **Lô 10 tự hạ còn 4 trang** khi file có trang nghiêng (bộ nhớ: A4 600 dpi ~100 MB / ảnh `xuat.rs:23`, nghiêng cần ảnh thứ 2).
 
 ## Kiến trúc
 
-### `loi/bien_doi.rs` (mới, không egui)
+### `loi/bien_doi.rs` (mới)
 
-- `xoay_90(Anh, goc) -> Anh` (không mất mát) · `xoay_nghieng(Anh, do_01, nen) -> Anh` (cùng cỡ, song tuyến; dương = theo kim trên màn: điểm đích lấy mẫu tại R(−θ)) · `mau_nen_vien(&Anh)` (trung vị dải viền 2 %, bỏ điểm xám < 80 — viền đen máy scan; rỗng → trắng; khác `xu_ly.rs:63 mau_nen` dùng cho vết ghim) · `khung_sau_xoay(KhungCat, xoay)` (= `xoayKhung` prototype) · `cat(Anh, KhungCat)` · `kho_ra(kho_goc, &BienDoiTrang)` · `xu_ly_anh(anh, dpi, vung_xoa, trang, bd, tc, ai) -> Anh`.
+`xoay_90` · `xoay_nghieng(Anh, do_01, nen)` (song tuyến; dương = theo kim; đích lấy mẫu R(−θ)) · `mau_nen_vien` (trung vị viền 2 %, bỏ điểm xám < 80) · `khung_sau_xoay` · `cat` · `kho_ra` · `xu_ly_anh(anh, dpi, vung_xoa, trang, bd, tc, ai)`.
 
 ### `loi/xuat.rs`
 
-- `VungChay { chung, rieng, thao_tac_chung, thao_tac_rieng, bo_trang: Vec<u32> }` + `tat_ca()` / `thao_tac()` (chung rồi riêng — cùng thứ tự với `ma_cau_hinh`). `xoa_ghim_pdf_voi` (`:198`) nhận `&VungChay`; giữ vỏ `xoa_ghim_pdf(nguon, vung, …)` (`:191`) → không đổi chỗ gọi `kiem_thu_tai.rs:191`, `doi_chieu.rs:139`, test `xuat.rs:518,533`.
-- Vòng trang (thay `co_vung` `:209`): `bd = giai_trang(..)`; `bd.bo` → không chép trang; `ve = co_vung_xoa || nghieng != 0 || khung` ; `ve = co_vung_xoa || nghieng != 0`; `!ve && khung.is_some()` → `ghep_trang_cat(&src, so, &mut dst, &mut ghep, thu_tu, xoay, khung)` — hàm mới cạnh `ghep_trang` (`chung/pdf/cat.rs:36`): chép trang, đặt `CropBox` = `MediaBox` = khung đổi về toạ độ hộp trang **trước `/Rotate`** (tính ngược `/Rotate` sẵn có + xoay mới), rồi `dat_goc` (`:85`); `!ve && xoay != 0` → `ghep_trang(.., xoay)`; còn lại chép như cũ (`:237`). Chỉ số đích `thu_tu` tách khỏi `so` (vì có trang bỏ). Đã phải vẽ (vùng xoá / nghiêng) thì cắt trên ảnh.
-- `xu_ly_trang` (`:182`): vẽ → `khung_ai` + `xoa_ghim_trang` (chỉ vùng xoá) → `xu_ly_anh` → mã hoá; khổ = `kho_ra`.
-- `KetQuaFile` (`:160`): thêm `so_xoay, so_nghieng, so_cat, so_bo`; `so_trang` = số trang nguồn, thêm `so_trang_ra`. `trang_xu_ly` = trang đã đổi (vẽ lại / `/Rotate`).
-- `xoa_ghim_file_voi` (`:423`): `NhatKy.ma_cau_hinh = ma_cau_hinh(&vc.tat_ca(), &vc.thao_tac, &vc.bo_trang, tc, xuat)`.
+- `VungChay { chung, rieng, tt_chung, tt_rieng }` + `tat_ca()` / `thao_tac()` (chung rồi riêng — cùng thứ tự `ma_cau_hinh`). `xoa_ghim_pdf_voi` (`:198`) nhận `&VungChay`; vỏ `xoa_ghim_pdf` (`:191`) giữ → không đổi `kiem_thu_tai.rs:191`, `doi_chieu.rs:139`, test `:518,533`.
+- Vòng trang (thay `co_vung :209`): `bd = giai_trang(..)`; `ve = co_vung_xoa || bd.nghieng != 0`;
+  - `!ve && bd.khung` → `ghep_trang_cat(&src, so, &mut dst, &mut ghep, thu_tu, xoay, khung)`;
+  - `!ve && xoay != 0` → `ghep_trang(.., xoay)` (`chung/pdf/cat.rs:36`, `dat_goc :85`);
+  - còn lại chép như cũ (`:237`); `ve` → vẽ, cắt trên ảnh.
+  - `thu_tu` (chỉ số đích) tách khỏi `so` để R2 bỏ trang được.
+- Lô (`:212-231`): `buoc = if co_nghieng_trong_file { 4 } else if lo_10 { LO_TRANG } else { 1 }` (hằng `LO_TRANG_NGHIENG = 4`).
+- `KetQuaFile` (`:160`): thêm `so_xoay, so_nghieng, so_cat`, `so_trang_ra`.
+- `xoa_ghim_file_voi` (`:423`): `ma_cau_hinh(&vc.tat_ca(), &vc.thao_tac(), tc, xuat)`.
+
+### `chung/pdf/cat.rs` — `ghep_trang_cat` (mới, cạnh `ghep_trang`)
+
+- `ghep_trang` chép cả `CropBox` / `MediaBox` / `Rotate` kế thừa (`cat.rs:11,49-55`); toạ độ vùng là toạ độ **sau** `/Rotate` + `CropBox` (`ve_trang` lấy `bounds()` — `xuat.rs:149-155`).
+- Đổi khung (tỉ lệ trang đã hiện) → hộp trong toạ độ trang: bỏ `/Rotate` sẵn có, cộng gốc `CropBox` (hoặc `MediaBox`), nhân `UserUnit` nếu có; đặt `CropBox` = `MediaBox` = hộp mới; **kẹp `TrimBox` / `BleedBox` / `ArtBox`** vào hộp mới (bỏ nếu rỗng); rồi `dat_goc` cộng xoay mới.
 
 ### `loi/xu_ly.rs`, `loi/lo.rs`
 
-- `xoa_ghim_trang` (`:254`), `khung_ai` (`:236`) bỏ qua vùng `la_cat()` (phòng thủ — xem trước truyền cả danh sách).
-- `lo.rs chay_voi` (`:41`) dựng `VungChay` (thao tác chung truyền vào cùng vùng chung; riêng + thao tác riêng + trang bỏ từ kho); `TinhTrangFile` (`:77`) thêm `thao_tac`, `bo_trang`; `trang_thai` (`:108`) truyền vào `ma_cau_hinh`.
+- `xoa_ghim_trang :254`, `khung_ai :236` bỏ qua vùng `la_cat()`.
+- `lo.rs chay_voi :41` dựng `VungChay` (thao tác chung truyền vào cùng vùng chung; riêng từ kho); `TinhTrangFile :77` thêm `thao_tac`; `trang_thai :108`.
 
 ## File liên quan
 
-- Tạo `loi/bien_doi.rs` (+1 dòng `pub mod`). Sửa `loi/{xuat, xu_ly, lo}.rs`, `chung/pdf/cat.rs` (thêm `ghep_trang_cat`, không đổi `ghep_trang`).
+- Tạo `loi/bien_doi.rs`. Sửa `loi/{xuat, xu_ly, lo}.rs`, `chung/pdf/cat.rs` (thêm hàm, không đổi `ghep_trang`).
 
 ## Các bước
 
-0. Dùng mốc `kiem_thu_tai::xoa_ghim` chụp trên `$S/kho/pdf_10k` ở `main` trước phase 01 (phase 10 mô tả), giữ ngoài repo.
-1. `bien_doi.rs` + test. 2. `VungChay`, vỏ. 3. Vòng trang: bỏ / `/Rotate` / chép / vẽ. 4. `xu_ly.rs` lọc. 5. `lo.rs`.
+0. Dùng mốc TSV chụp trên `$S/kho/pdf_10k` ở `main` trước R1 (10a).
+1. `bien_doi.rs` + test. 2. `VungChay`, vỏ. 3. Vòng trang + `/Rotate`. 4. `ghep_trang_cat` + test hộp. 5. Hạ lô. 6. `xu_ly.rs`, `lo.rs`.
 
 ## Kiểm thử
 
-- `bien_doi`: `xoay_90` ×4 = gốc; +2° làm đường ngang dốc đúng 2° (± 0,1°), góc ảnh = `nen`; `mau_nen_vien` bỏ viền đen 3 %; `khung_sau_xoay` khứ hồi; `kho_ra` 90° đổi chiều.
-- `xuat` (PDF `chung::thu_nghiem::tao_pdf`): chỉ xoay trang 2 → `/Rotate 90`, `hash_anh_trang` (`chung/pdf/cat.rs:96`) = nguồn, `dpi = 0`; trang bỏ → `so_trang_ra = n−1`, thứ tự còn lại đúng; nghiêng 1,5° + khung → khổ đúng (± 0,5 pt), Nền trắng không viền tối; không thao tác → byte = trước; vùng xoá vẫn đúng toạ độ gốc khi trang xoay 90°; trang nguồn có sẵn `/Rotate 90`.
-- Thao tác chung: Mọi trang xoay 90° + 1 file có Trang chọn 180° ở trang 2 → trang 2 file đó 180°, mọi trang khác của mọi file 90°.
-- Chỉ cắt: trang ra có `CropBox` / `MediaBox` mới, `hash_anh_trang` = nguồn, `dpi = 0`, chữ vector vẫn trích được; cắt + xoay 90° trên trang nguồn `/Rotate 0/90/180/270` → `bounds()` MuPDF khớp khung mong đợi ± 0,5 pt.
-- `lo.rs` (mở rộng `:126`): thêm thao tác → `DaXoa { dung_cau_hinh: false }`, bỏ → `true`.
-- Tải: `DEMA4_TAI=$S/kho/pdf_10k DEMA4_TAI_RA=<ra> cargo test --release kiem_thu_tai::xoa_ghim -- --ignored --test-threads 1` → TSV trùng mốc bước 0, `trang/s` lệch ≤ 5 %.
+- `bien_doi`: `xoay_90` ×4 = gốc; +2° đúng ± 0,1°, góc = `nen`; `mau_nen_vien` bỏ viền đen; `khung_sau_xoay` khứ hồi.
+- `xuat` (PDF `chung::thu_nghiem`):
+  - chỉ xoay → `/Rotate` mới, `hash_anh_trang` (`cat.rs:96`) = nguồn, `dpi = 0`;
+  - chỉ cắt → `CropBox` / `MediaBox` mới, băm ảnh = nguồn, chữ vector trích được; với nguồn `/Rotate 0/90/180/270`, MediaBox gốc ≠ 0, có `TrimBox` / `ArtBox` / `BleedBox`, có `UserUnit 2` → `bounds()` MuPDF khớp khung mong đợi ± 0,5 pt, hộp phụ nằm trong;
+  - nghiêng + cắt → khổ đúng, Nền trắng không viền tối;
+  - xoay chung Mọi 90° + Trang chọn 180° trang 2 file A → đúng từng trang của 2 file;
+  - không thao tác → byte = trước; Lô 10 + file có nghiêng → số trang vẽ đồng thời ≤ 4 (kiểm hàm chọn cỡ lô); RSS đỉnh đo thật ở kiểm thử tải 10a.
+- `lo.rs` (`:126`): thêm thao tác → `DaXoa { dung_cau_hinh: false }`.
+- Tải: `DEMA4_TAI=$S/kho/pdf_10k DEMA4_TAI_RA=<ra> cargo test --release kiem_thu_tai::xoa_ghim -- --ignored --test-threads 1` → trùng byte mốc, `trang/s` lệch ≤ 5 %.
 
 ## Rủi ro
 
 | Rủi ro | K × A | Giảm thiểu |
 |---|---|---|
-| Bộ nhớ: A4 600 dpi ~100 MB / ảnh × bộ đệm nghiêng × Lô 10 | TB × Cao | Nhận `Anh` theo giá trị, nhả ngay; đo RSS ở kiểm thử tải |
-| Nội suy làm ảnh đen trắng thành xám (Nén đen trắng không còn nhận) | Cao × Thấp | Chấp nhận, ghi hướng dẫn |
-| Dấu chiều nghiêng lệch với hiển thị | TB × TB | Quy ước 1 chỗ; phase 07 dùng cùng hằng / test |
-| Khổ đổi → Đếm A4 kết quả khác | Cao × Thấp | Đúng ý; ghi ở hộp kết quả |
-| CropBox sai khi trang nguồn có `/Rotate` / MediaBox lệch gốc | TB × Cao | Đổi toạ độ 1 hàm; test 4 góc `/Rotate` và MediaBox không bắt đầu ở 0 |
-| Cắt bằng CropBox: phần ngoài vẫn nằm trong file (ẩn) | Chắc × Thấp | Đúng ý (giữ vector); ghi hướng dẫn |
+| Hộp trang sai với `/Rotate`, gốc lệch, hộp phụ, `UserUnit` | TB × Cao | 1 hàm đổi toạ độ; ma trận test trên |
+| Bộ nhớ khi nghiêng | TB × Cao | Hạ lô còn 4; nhận `Anh` theo giá trị, nhả ngay; đo RSS ở 10a |
+| Nội suy làm ảnh đen trắng thành xám | Cao × Thấp | Chấp nhận, ghi hướng dẫn |
+| Cắt bằng CropBox: phần ngoài vẫn trong file | Chắc × Thấp | Đúng ý (giữ vector); ghi hướng dẫn |
 
 Rollback: revert; vỏ `xoa_ghim_pdf` giữ đường cũ.
-
-## Câu hỏi mở
-
-- Không còn (user chốt: trang chỉ cắt dùng CropBox / MediaBox).
