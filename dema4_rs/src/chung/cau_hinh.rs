@@ -576,8 +576,8 @@ impl CauHinh {
     }
 
     /// Cấu hình phân tích trang (ngưỡng % → tỷ lệ). Loại mã chưa hỗ trợ → không đọc mã.
-    pub fn cau_hinh_phan_tich(&self) -> crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
-        crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
+    pub fn cau_hinh_phan_tich(&self) -> crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
+        crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
             quet_trang: self.quet_trang,
             quet_ma: self.quet_ma && self.loai_ma == LoaiMa::Code128,
             quet_xoay: self.quet_xoay,

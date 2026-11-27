@@ -4,6 +4,7 @@
 //! `mau2/HOP 462/4766/4766.pdf` → `mau2_vanban/HOP 462/4766/4766/4766.1.pdf`.
 
 use crate::chung::pdf::cat::cat_bang_ghep;
+use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
 use super::nhan::{tinh_dai, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
 use rayon::prelude::*;
@@ -113,8 +114,6 @@ fn so_trang_pdf(pdf: &Path) -> Result<usize, String> {
     crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang)?;
     Ok(so_trang)
 }
-
-pub const LOI_MAT_KHAU: &str = "PDF có mật khẩu — mở bằng mật khẩu, lưu lại bản không mật khẩu rồi làm lại";
 
 /// Diễn giải vài lỗi hay gặp của MuPDF / hệ điều hành cho người dùng; lỗi khác giữ nguyên.
 pub fn ro_loi(e: String) -> String {
@@ -392,8 +391,8 @@ pub(crate) mod tests {
         assert_eq!(chu_cac_trang(&ra.join("mk_owner").join("mk_owner.1.pdf")), ["Trang 1"]);
         assert_eq!(chu_cac_trang(&ra.join("mk_owner").join("mk_owner.2.pdf")), ["Trang 3", "Trang 4"]);
         // Lúc phân tích cũng chặn: hồ sơ báo lỗi, không hiện trang để gán nhãn
-        assert!(super::super::dung_luong::doc_thong_tin_file(&nguon.join("mk_user.pdf")).unwrap_err().contains("mật khẩu"));
-        assert_eq!(super::super::dung_luong::doc_thong_tin_file(&nguon.join("mk_owner.pdf")).unwrap().len(), 4);
+        assert!(crate::chung::phan_tich::dung_luong::doc_thong_tin_file(&nguon.join("mk_user.pdf")).unwrap_err().contains("mật khẩu"));
+        assert_eq!(crate::chung::phan_tich::dung_luong::doc_thong_tin_file(&nguon.join("mk_owner.pdf")).unwrap().len(), 4);
         let _ = std::fs::remove_dir_all(&goc);
     }
 
