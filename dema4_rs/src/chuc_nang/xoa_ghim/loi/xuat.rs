@@ -54,13 +54,13 @@ pub fn dpi_anh_trang(doc: &PdfDocument, so: usize) -> u16 {
 
 /// Ảnh xám cùng công thức với bước xoá ghim (OpenCV).
 fn xam_opencv(a: &Anh) -> Anh {
-    let du_lieu = a.du_lieu.chunks_exact(3).map(|p| super::xu_ly::xam(p[0], p[1], p[2]) as u8).collect();
+    let du_lieu = a.du_lieu.as_chunks::<3>().0.iter().map(|p| super::xu_ly::xam(p[0], p[1], p[2]) as u8).collect();
     Anh { rong: a.rong, cao: a.cao, kenh: 1, du_lieu }
 }
 
 /// Xám (|R−G|, |G−B| ≤ 5 mọi điểm) — như `_is_grayscale_image`.
 fn la_anh_xam(a: &Anh) -> bool {
-    a.du_lieu.chunks_exact(3).all(|p| p[0].abs_diff(p[1]) <= 5 && p[1].abs_diff(p[2]) <= 5)
+    a.du_lieu.as_chunks::<3>().0.iter().all(|p| p[0].abs_diff(p[1]) <= 5 && p[1].abs_diff(p[2]) <= 5)
 }
 
 /// Đen trắng: ≥ 85% điểm rất tối (< 50) hoặc rất sáng (> 205) — như `_is_bw_image`.

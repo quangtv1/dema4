@@ -107,6 +107,7 @@ impl ManXoaGhim {
         match k {
             Icon::Goc | Icon::Canh => {
                 p.rect(o(2.0, 2.0, 50.0, 70.0), 0.0, Color32::WHITE, Stroke::new(1.0, tk::ICON_VIEN), StrokeKind::Middle);
+                #[allow(clippy::type_complexity)]
                 let (ds, ten): (&[(ViTri, f32, f32, f32, f32)], &str) = if k == Icon::Goc {
                     duong(&p, 16.0, 22.0, 14.0);
                     (&[(ViTri::GocTrenTrai, 3.0, 3.0, 12.0, 12.0), (ViTri::GocTrenPhai, 39.0, 3.0, 12.0, 12.0), (ViTri::GocDuoiTrai, 3.0, 59.0, 12.0, 12.0), (ViTri::GocDuoiPhai, 39.0, 59.0, 12.0, 12.0)], "Góc")
