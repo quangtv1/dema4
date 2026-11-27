@@ -58,7 +58,7 @@ pub fn goc_cua(an: &Path) -> Option<PathBuf> {
 /// Đường dẫn tuyệt đối thống nhất (cùng thư mục gõ khác kiểu → cùng chuỗi), giữ nguyên hoa thường.
 fn chuan_hoa(goc: &Path) -> String {
     let p = std::fs::canonicalize(goc).or_else(|_| std::path::absolute(goc)).unwrap_or_else(|_| goc.to_path_buf());
-    let s = super::nhan::nfc(&p.to_string_lossy());
+    let s = crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&p.to_string_lossy());
     s.strip_prefix(r"\\?\").unwrap_or(&s).trim_end_matches(['/', '\\']).to_string()
 }
 
@@ -80,7 +80,7 @@ pub(crate) fn goc_la_tam() -> bool {
 
 fn goc() -> &'static (PathBuf, bool) {
     static GOC: OnceLock<(PathBuf, bool)> = OnceLock::new();
-    GOC.get_or_init(|| chon_goc(crate::cau_hinh::thu_muc_nguoi_dung(), &std::env::temp_dir()))
+    GOC.get_or_init(|| chon_goc(crate::chung::cau_hinh::thu_muc_nguoi_dung(), &std::env::temp_dir()))
 }
 
 /// Chọn gốc: thư mục người dùng nếu ghi được, không thì `<tam>/sm-dema4` (cờ dự phòng = true).
@@ -133,7 +133,7 @@ mod tests {
     #[test]
     fn goc_du_lieu_o_thu_muc_nguoi_dung_khong_canh_exe_test_khong_cham_thu_muc_that() {
         let goc = goc_du_lieu();
-        assert_eq!(Some(goc.to_path_buf()), crate::cau_hinh::thu_muc_nguoi_dung(), "gốc = thư mục người dùng của app");
+        assert_eq!(Some(goc.to_path_buf()), crate::chung::cau_hinh::thu_muc_nguoi_dung(), "gốc = thư mục người dùng của app");
         assert!(goc.starts_with(std::env::temp_dir()), "test chỉ ghi trong thư mục tạm: {}", goc.display());
         let exe = std::env::current_exe().unwrap();
         assert!(!goc.starts_with(exe.parent().unwrap()), "không còn ghi cạnh file chạy");

@@ -45,7 +45,7 @@ pub fn doc(f: &Path) -> BTreeMap<String, Moc> {
 
 /// Ghi lại toàn bộ bảng mốc (gộp phiên).
 pub fn ghi(f: &Path, m: &BTreeMap<String, Moc>) -> std::io::Result<()> {
-    crate::ghi_file::ghi_an_toan(f, noi_dung(m))
+    crate::chung::ghi_file::ghi_an_toan(f, noi_dung(m))
 }
 
 /// Đọc nội dung file mốc (khoá chuẩn hoá NFC); dòng hỏng bỏ qua.
@@ -56,7 +56,7 @@ pub fn doc_chuoi(s: &str) -> BTreeMap<String, Moc> {
             let ck = u64::from_str_radix(c.next()?.trim(), 16).ok()?;
             let luc = c.next()?.trim().parse().ok()?;
             let khoa = c.next()?;
-            (!khoa.is_empty()).then(|| (super::nhan::chuan_duong_dan(khoa), Moc { luc, chu_ky: ck }))
+            (!khoa.is_empty()).then(|| (crate::chuc_nang::tach_van_ban::loi::nhan::chuan_duong_dan(khoa), Moc { luc, chu_ky: ck }))
         })
         .collect()
 }
@@ -84,7 +84,7 @@ pub fn cap_nhat(f: &Path, hien_tai: &BTreeMap<String, u64>, bay_gio: u64) -> std
         }
     }
     if doi {
-        crate::ghi_file::ghi_an_toan(f, noi_dung(&m))?;
+        crate::chung::ghi_file::ghi_an_toan(f, noi_dung(&m))?;
     }
     Ok(doi)
 }
@@ -96,7 +96,7 @@ pub fn danh_dau_xoa_het(f: &Path, bay_gio: u64) -> std::io::Result<bool> {
 }
 
 /// Chữ ký từng hồ sơ chỉ từ nhãn (dòng lệnh: chưa có góc xoay / cờ duyệt). Cùng cách viết với `BangTrang::chu_ky_ho_so`.
-pub fn chu_ky_tu_nhan(bang: &super::nhan::BangNhan) -> BTreeMap<String, u64> {
+pub fn chu_ky_tu_nhan(bang: &crate::chuc_nang::tach_van_ban::loi::nhan::BangNhan) -> BTreeMap<String, u64> {
     bang.iter()
         .map(|(k, trang)| (k.clone(), chu_ky(&trang.iter().filter_map(|(so, n)| n.chu().map(|c| format!("n{so}:{c};"))).collect::<String>())))
         .collect()
