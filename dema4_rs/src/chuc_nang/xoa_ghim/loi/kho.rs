@@ -14,7 +14,7 @@
 
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use super::xu_ly::TuyChon;
-use crate::tach_vb::kho::{Id, Kho, KHAC_TU};
+use crate::chung::kho::{Id, Kho, KHAC_TU};
 use std::path::PathBuf;
 
 pub const VUNG_FILE: u8 = KHAC_TU;
@@ -250,7 +250,7 @@ impl Doc<'_> {
             };
             let v = Vung { vi_tri, loai, ap_trang, x: self.f64()?, y: self.f64()?, rong: self.f64()?, cao: self.f64()?, rong_px: self.u32()?, cao_px: self.u32()?, muc: {
                 let m = self.u8()?;
-                if self.1 == 1 { crate::xoa_ghim::vung::muc_tu_nguong(m) } else { m }
+                if self.1 == 1 { crate::chuc_nang::xoa_ghim::loi::vung::muc_tu_nguong(m) } else { m }
             } };
             hop_le(&v).then_some(())?;
             ds.push(v);
@@ -401,7 +401,7 @@ pub fn ma_cau_hinh(vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
 
 /// Khoá bản ghi vùng chung của thư mục nguồn.
 pub fn khoa_thu_muc(thu_muc: &std::path::Path) -> Id {
-    (crate::tach_vb::kho::khoa_duong_dan(thu_muc), 0)
+    (crate::chung::kho::khoa_duong_dan(thu_muc), 0)
 }
 
 /// Vùng chung + tuỳ chọn + nơi ghi của thư mục (nơi ghi chưa có / hỏng → mặc định).
@@ -447,8 +447,8 @@ pub fn nguon_theo_ket_qua(k: &mut Kho) -> std::collections::HashMap<Id, Id> {
 pub fn chung() -> &'static std::sync::Mutex<Kho> {
     static KHO: std::sync::OnceLock<std::sync::Mutex<Kho>> = std::sync::OnceLock::new();
     KHO.get_or_init(|| {
-        let f = crate::tach_vb::du_lieu_an::goc_du_lieu().join("kho_xoa_ghim.bin");
-        let kho = if crate::tach_vb::kho::giu_khoa_that() == Some(false) { Kho::mo_chi_doc(&f) } else { Kho::mo(&f) };
+        let f = crate::chung::du_lieu_an::goc_du_lieu().join("kho_xoa_ghim.bin");
+        let kho = if crate::chung::kho::giu_khoa_that() == Some(false) { Kho::mo_chi_doc(&f) } else { Kho::mo(&f) };
         std::sync::Mutex::new(kho.unwrap_or_else(|_| Kho::bo_nho()))
     })
 }

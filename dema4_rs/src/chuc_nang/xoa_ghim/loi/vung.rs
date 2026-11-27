@@ -87,7 +87,7 @@ impl ApTrang {
     pub fn ap_dung(self, trang: u32) -> bool {
         match self {
             ApTrang::TatCa => true,
-            ApTrang::Le => trang % 2 == 0,
+            ApTrang::Le => trang.is_multiple_of(2),
             ApTrang::Chan => trang % 2 == 1,
             ApTrang::MotTrang(t) => t == trang,
         }

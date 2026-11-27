@@ -8,11 +8,11 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::{bieu_tuong, ManXoaGhim};
-use crate::cau_hinh::CauHinhXoaGhim;
-use crate::gui_cau_hinh::{self as gc, Pham};
-use crate::xoa_ghim::kho::CauHinhXuat;
-use crate::xoa_ghim::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
-use crate::xoa_ghim::xu_ly::TuyChon;
+use crate::chung::cau_hinh::CauHinhXoaGhim;
+use crate::chuc_nang::cau_hinh::gui::{self as gc, Pham};
+use crate::chuc_nang::xoa_ghim::loi::kho::CauHinhXuat;
+use crate::chuc_nang::xoa_ghim::loi::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
+use crate::chuc_nang::xoa_ghim::loi::xu_ly::TuyChon;
 
 const DPI: [(u16, &str); 4] = [(0, "Gốc"), (300, "300"), (200, "200"), (150, "150")];
 const NEN: [u8; 4] = [95, 90, 80, 70];

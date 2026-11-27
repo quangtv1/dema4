@@ -24,7 +24,7 @@ const HUY: &str = "Đã huỷ";
 
 /// `<thư mục dữ liệu>/mo_hinh/yolov12s-doclaynet.onnx`.
 pub fn duong_dan() -> PathBuf {
-    crate::tach_vb::du_lieu_an::goc_du_lieu().join("mo_hinh").join(TEN_FILE)
+    crate::chung::du_lieu_an::goc_du_lieu().join("mo_hinh").join(TEN_FILE)
 }
 
 /// Đã có file mô hình đúng kích thước (SHA chỉ kiểm lúc tải / chọn file cho nhanh).

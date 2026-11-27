@@ -14,7 +14,7 @@ use ort::session::{builder::GraphOptimizationLevel, Session};
 use ort::value::Tensor;
 
 use super::vung::Hcn;
-use crate::tach_vb::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 
 /// Cạnh ảnh vào mô hình.
 pub const CANH: usize = 1024;

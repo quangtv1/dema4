@@ -498,14 +498,14 @@ impl ManXoaGhim {
         }
         // Logo góc dưới phải + "Trang chủ"
         // Cùng cỡ logo góc của các chức năng khác
-        let kich = crate::logo_sao_mai::kich(64.0);
+        let kich = crate::giao_dien::logo_sao_mai::kich(64.0);
         let o_nut = Rect::from_min_size(egui::pos2(than.right() - 18.0 - kich.x - 12.0, than.bottom() - 14.0 - kich.y - 12.0 - 16.0), kich + egui::vec2(12.0, 12.0 + 16.0));
         if o_nut.top() > goc.y + cot.y + 20.0 {
             let ph = ui.interact(o_nut, ui.scope_id().with("xg_logo"), Sense::click());
             if ph.hovered() {
                 ui.painter().rect_filled(o_nut, 8.0, Color32::from_white_alpha(178));
             }
-            crate::logo_sao_mai::ve_tinh(ui.painter(), Rect::from_min_size(o_nut.min + egui::vec2(6.0, 6.0), kich));
+            crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), Rect::from_min_size(o_nut.min + egui::vec2(6.0, 6.0), kich));
             ui.painter().text(egui::pos2(o_nut.center().x, o_nut.bottom() - 6.0 - 7.0), egui::Align2::CENTER_CENTER, "Trang chủ", font(11.0), tk::CHU_PHU);
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Trang chủ"));
             if ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Về Trang chủ DEMA4").clicked() {

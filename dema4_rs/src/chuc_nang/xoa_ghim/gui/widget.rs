@@ -71,6 +71,7 @@ pub fn nut_bt_chu(ui: &mut Ui, bt: &str, kich: (f32, f32), chu: &str, duoc: bool
 }
 
 /// Nút chỉ có biểu tượng (`.ibtn`), cỡ `rong × cao`; `dang` = đang bật (nền xanh nhạt).
+#[allow(clippy::too_many_arguments)]
 pub fn nut_bt(ui: &mut Ui, bt: &str, kich: (f32, f32), rong: f32, cao: f32, duoc: bool, dang: bool, ten: &str) -> Response {
     let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, cao), if duoc { Sense::click() } else { Sense::hover() });
     if ui.is_rect_visible(o) {
@@ -123,6 +124,7 @@ pub enum DuoiO<'a> {
 }
 
 /// Ô đường dẫn chỉ đọc cao 26: chữ cắt "…", rê hiện đủ; trả `true` khi bấm ⊗.
+#[allow(clippy::too_many_arguments)]
 pub fn o_duong_dan(ui: &mut Ui, rong: f32, chu: &str, goi_y: &str, day_du: &str, mau_chu: Color32, duoi: DuoiO, ten: &str) -> bool {
     let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, tk::CAO_NUT), Sense::hover());
     let p = ui.painter().clone();

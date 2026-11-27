@@ -6,7 +6,7 @@
 
 use super::hinh_thai::{bo_manh_nho, co_nhan, dong_roi_gian, nhan_elip};
 use super::vung::{Hcn, LoaiVung, Vung};
-use crate::tach_vb::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 
 /// Lề an toàn quanh vùng bảo vệ (điểm ảnh).
 pub const LE_BAO_VE: i64 = 5;
@@ -34,7 +34,7 @@ impl Default for TuyChon {
 /// Xám 8 bit đúng `cv2.cvtColor(BGR2GRAY)` (OpenCV 4.12: hệ số 15 bit).
 #[inline]
 pub(super) fn xam(r: u8, g: u8, b: u8) -> i32 {
-    ((r as i32 * 9798 + g as i32 * 19235 + b as i32 * 3735 + (1 << 14)) >> 15) as i32
+    (r as i32 * 9798 + g as i32 * 19235 + b as i32 * 3735 + (1 << 14)) >> 15
 }
 
 /// Điểm đỏ (H < 10 hoặc > 170) hoặc xanh dương (100 < H < 130), S > 50, V > 50 — H/S/V tính như
@@ -55,7 +55,7 @@ fn la_do_xanh(r: u8, g: u8, b: u8) -> bool {
     if h < 0 {
         h += 180;
     }
-    h < 10 || h > 170 || (h > 100 && h < 130)
+    !(10..=170).contains(&h) || (h > 100 && h < 130)
 }
 
 /// Màu nền [R, G, B]: trung vị từng kênh của dải giữa-phải trang (dòng 1/3–2/3, cột 1/2–3/4),
@@ -69,7 +69,7 @@ fn mau_nen(anh: &Anh) -> [u8; 3] {
     }
     let mut dem = [[0u32; 256]; 3];
     for y in y1..y2 {
-        for p in anh.du_lieu[(y * w + x1) * 3..(y * w + x2) * 3].chunks_exact(3) {
+        for p in anh.du_lieu[(y * w + x1) * 3..(y * w + x2) * 3].as_chunks::<3>().0 {
             for c in 0..3 {
                 dem[c][p[c] as usize] += 1;
             }
@@ -135,7 +135,7 @@ fn xoa_trong_khung(anh: &mut Anh, v: &Vung, k: Hcn, dpi: f64, tc: &TuyChon, duoc
     let mut giu_lai = vec![0u8; w * h];
     for y in 0..h {
         let dau = ((k.y1 as usize + y) * anh.rong + k.x1 as usize) * 3;
-        for (x, p) in anh.du_lieu[dau..dau + w * 3].chunks_exact(3).enumerate() {
+        for (x, p) in anh.du_lieu[dau..dau + w * 3].as_chunks::<3>().0.iter().enumerate() {
             let gx = xam(p[0], p[1], p[2]);
             let i = y * w + x;
             let bao_ve = !tc.nen_trang && ((tc.bao_ve_net_den && gx < nguong_den) || (tc.bao_ve_do_xanh && la_do_xanh(p[0], p[1], p[2])));
@@ -168,7 +168,7 @@ fn to_mat_na(anh: &mut Anh, k: Hcn, vet: &[u8], mem: Option<(&[f32], &[u8])>, ph
     let mut doi = false;
     for y in 0..h {
         let dau = ((k.y1 as usize + y) * anh.rong + k.x1 as usize) * 3;
-        for (x, p) in anh.du_lieu[dau..dau + w * 3].chunks_exact_mut(3).enumerate() {
+        for (x, p) in anh.du_lieu[dau..dau + w * 3].as_chunks_mut::<3>().0.iter_mut().enumerate() {
             let i = y * w + x;
             let a = if vet[i] != 0 {
                 1.0
@@ -197,8 +197,8 @@ fn lam_mem(vet: &[u8], w: usize, h: usize, r: usize) -> Vec<f32> {
     for y in 0..h {
         let mut tong = 0u32;
         let dong = &vet[y * w..(y + 1) * w];
-        for x in 0..(r + 1).min(w) {
-            tong += dong[x] as u32;
+        for &v in dong.iter().take((r + 1).min(w)) {
+            tong += v as u32;
         }
         for x in 0..w {
             hang[y * w + x] = tong;
@@ -417,7 +417,7 @@ mod tests {
 #[cfg(test)]
 mod tests_muc_xoa {
     use super::*;
-    use crate::xoa_ghim::vung::{muc_tu_nguong, ApTrang, LoaiVung, ViTri};
+    use crate::chuc_nang::xoa_ghim::loi::vung::{muc_tu_nguong, ApTrang, LoaiVung, ViTri};
 
     const GIAY: [u8; 3] = [236, 230, 214];
 

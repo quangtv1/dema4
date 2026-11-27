@@ -1,7 +1,7 @@
 use super::sua_vung::PhamVi;
 use super::*;
-use crate::xoa_ghim::kho::KieuGhi;
-use crate::xoa_ghim::vung::{ApTrang, LoaiVung, ViTri};
+use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
+use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri};
 use std::time::Duration;
 
 #[test]
@@ -10,8 +10,8 @@ fn vung_chung_va_rieng_luu_kho_mo_lai_thu_muc_thay_lai() {
     let _ = std::fs::remove_dir_all(&d);
     let nguon = d.join("Nguon");
     std::fs::create_dir_all(nguon.join("con")).unwrap();
-    crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 2);
-    crate::tach_vb::tach::tests::tao_pdf(&nguon.join("con/b.pdf"), 1);
+    crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 2);
+    crate::chung::thu_nghiem::tao_pdf(&nguon.join("con/b.pdf"), 1);
     let mut man = ManXoaGhim::default();
     man.mo_thu_muc(nguon.clone());
     assert_eq!(man.ds.len(), 2);
@@ -39,7 +39,7 @@ fn goc_canh_theo_loc_trang_tuy_bien_la_vung_rieng_vo_doi_chi_khi_ve_xoa() {
     let d = std::env::temp_dir().join(format!("dema4_man_xg_tt_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
-    crate::tach_vb::tach::tests::tao_pdf(&d.join("a.pdf"), 3);
+    crate::chung::thu_nghiem::tao_pdf(&d.join("a.pdf"), 3);
     let mut man = ManXoaGhim::default();
     man.mo_thu_muc(d.clone());
     // Góc dưới phải bật khi đang chọn Trang lẻ → vùng chung áp trang lẻ
@@ -84,14 +84,14 @@ fn chup_man_xoa_ghim() {
     let rong: f32 = std::env::var("DEMA4_RONG").ok().and_then(|v| v.parse().ok()).unwrap_or(1440.0);
     let cao: f32 = std::env::var("DEMA4_CAO").ok().and_then(|v| v.parse().ok()).unwrap_or(860.0);
     let mut man = ManXoaGhim::default();
-    man.license = crate::license::KiemTra::gia(std::sync::Arc::new(crate::tram::KhoGia::moi(10)));
+    man.license = crate::chung::license::KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10)));
     // Màn trống (chưa mở thư mục)
     {
         let mut trong = ManXoaGhim::default();
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, cao)).with_pixels_per_point(1.25).build_ui(move |ui| {
             if !std::mem::replace(&mut da_cai, true) {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             trong.ve(ui, &mut CauHinhXoaGhim::default());
         });
@@ -106,12 +106,12 @@ fn chup_man_xoa_ghim() {
     man.bo.them_ve((0.62, 0.035, 0.3, 0.05), LoaiVung::BaoVe, PhamVi::File, ApTrang::TatCa, 0);
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
-    let hop: std::rc::Rc<std::cell::RefCell<Option<crate::gui_tach::hop_cau_hinh::HopCauHinh>>> = Default::default();
+    let hop: std::rc::Rc<std::cell::RefCell<Option<crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh>>> = Default::default();
     let hop2 = hop.clone();
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, cao)).with_pixels_per_point(1.25).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
         if let Some(h) = hop2.borrow_mut().as_mut() {
@@ -129,7 +129,7 @@ fn chup_man_xoa_ghim() {
     h.render().unwrap().save(anh.join("xoa-ghim.png")).unwrap();
     // Cấu hình › Xóa ghim trên nền màn đang mở
     {
-        let mut x = crate::gui_tach::hop_cau_hinh::HopCauHinh::moi(&crate::cau_hinh::CauHinh::default(), crate::gui_tach::hop_cau_hinh::TabCauHinh::XoaGhim);
+        let mut x = crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&crate::chung::cau_hinh::CauHinh::default(), crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::XoaGhim);
         x.xg.thu_muc = man.borrow().cau_hinh_thu_muc();
         *hop.borrow_mut() = Some(x);
         cho(&mut h, 20);
@@ -150,7 +150,7 @@ fn thu_muc_mau(ten: &str, ds: &[(&str, usize)]) -> PathBuf {
     for (f, n) in ds {
         let p = d.join(f);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&p, *n);
+        crate::chung::thu_nghiem::tao_pdf(&p, *n);
     }
     d
 }
@@ -178,7 +178,7 @@ fn loc_so_trang_va_nang_cao() {
     assert!(khop_so("  ").is_none() && khop_so("abc").is_none());
     // Cỡ trang theo điểm PDF như màn Đếm: A4 dọc, A3 ngang, A4 dọc
     let tt = ThongTinFile { so_trang: 3, trang: vec![(595.276, 841.89), (1190.551, 841.89), (595.276, 841.89)] };
-    let qt = crate::dem_pdf::QuyTac::default();
+    let qt = crate::chung::pdf::dem::QuyTac::default();
     let khop = |tt: &ThongTinFile, l: &LocNangCao| khop_nang_cao(tt, l, &qt);
     let mut l = LocNangCao::default();
     assert!(khop(&tt, &l), "mặc định A3 + A4, 2 chiều");
@@ -201,7 +201,7 @@ fn loc_so_trang_va_nang_cao() {
     for (i, r) in rg.iter_mut().enumerate() {
         *r = [1000.0, 700.0, 500.0, 290.0, 250.0, 180.0, 120.0][i];
     }
-    let qt2 = crate::dem_pdf::QuyTac { ranh_gioi_mm: Some(rg), ..Default::default() };
+    let qt2 = crate::chung::pdf::dem::QuyTac { ranh_gioi_mm: Some(rg), ..Default::default() };
     assert!(co_mat(&[Some(tt)], &qt2).0[3] && !co_mat(&[Some(ThongTinFile { so_trang: 1, trang: vec![(595.276, 841.89)] })], &qt2).0[4]);
 }
 
@@ -320,13 +320,13 @@ fn chup_doi_chieu_prototype() {
         let m2 = man.clone();
         let mut da_cai = false;
         let mut hop = cau_hinh.then(|| {
-            let mut h = crate::gui_tach::hop_cau_hinh::HopCauHinh::moi(&crate::cau_hinh::CauHinh::default(), crate::gui_tach::hop_cau_hinh::TabCauHinh::XoaGhim);
+            let mut h = crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&crate::chung::cau_hinh::CauHinh::default(), crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::XoaGhim);
             h.xg.thu_muc = man.borrow().cau_hinh_thu_muc();
             h
         });
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_ui(move |ui| {
             if !std::mem::replace(&mut da_cai, true) {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
             if let Some(hop) = &mut hop {
@@ -360,7 +360,7 @@ fn khoi_vung_khong_tran_sang_nua_phai() {
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 760.0)).build_ui(move |ui| {
             if !std::mem::replace(&mut da_cai, true) {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             man.ve(ui, &mut CauHinhXoaGhim::default());
         });
@@ -394,7 +394,7 @@ fn o_to_nen_trang_bat_tat_duoc() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -424,7 +424,7 @@ fn thanh_mini_du_chuc_nang() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         let mut m = m2.borrow_mut();
         egui::Panel::top("menu").show(ui, |ui| m.nut_thu_gon_cong_cu(ui));
@@ -469,7 +469,7 @@ fn thanh_mini_du_chuc_nang() {
     man.borrow_mut().xac_nhan_xoa = None;
     h.run_steps(1);
     // AI: chưa có mô hình → mờ
-    if !crate::xoa_ghim::mo_hinh::co_san() {
+    if !crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san() {
         assert!(h.get_by_label("Nhận diện layout").accesskit_node().is_disabled());
     }
     if let Some(dd) = std::env::var_os("DEMA4_ANH") {
@@ -496,7 +496,7 @@ fn vua_ngang_theo_trang_dang_xem() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -523,7 +523,7 @@ fn phong_to_giu_truc_giua_trang() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -570,7 +570,7 @@ fn loc_nang_cao_mo_thu_o_day_cot() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -601,7 +601,7 @@ fn loc_nang_cao_tu_ap_va_reset() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -645,7 +645,7 @@ fn phong_thu_lien_tuc_khong_troi() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
@@ -684,7 +684,7 @@ fn vua_ngang_tron_doc_ngang_khong_cuon_ngang() {
     let mut da_cai = false;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });

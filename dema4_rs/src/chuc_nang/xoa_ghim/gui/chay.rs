@@ -11,11 +11,13 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align};
 
 use super::ManXoaGhim;
-use crate::gui::{mo_bang_he_dieu_hanh, so_nguyen, CHU, CHU_PHU, DO};
-use crate::gui_tach::khung_hop;
-use crate::license::{ChucNang, LanChay};
-use crate::xoa_ghim::lo::{self, TinhTrangFile, DA_DUNG};
-use crate::xoa_ghim::xuat::{KetQuaFile, TrangThai};
+use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::khung_hop;
+use crate::chung::license::{ChucNang, LanChay};
+use crate::chuc_nang::xoa_ghim::loi::lo::{self, TinhTrangFile, DA_DUNG};
+use crate::chuc_nang::xoa_ghim::loi::xuat::{KetQuaFile, TrangThai};
 
 pub struct DangChay {
     nhan: Receiver<(usize, Result<KetQuaFile, String>)>,
@@ -63,7 +65,7 @@ impl ManXoaGhim {
         let viec = self.ds.clone();
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = gui.send(lo::doc_tinh_trang(crate::tach_vb::kho::chung(), crate::xoa_ghim::kho::chung(), &viec));
+            let _ = gui.send(lo::doc_tinh_trang(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &viec));
         });
         self.nhan_tt = Some(nhan);
     }
@@ -129,7 +131,7 @@ impl ManXoaGhim {
         match self.license.bat_dau(ChucNang::XoaGhim) {
             Ok(lan) => self.bat_dau(lan, viec, ra),
             Err(qd) => {
-                self.hop_license = Some(crate::hop_license::HopLicense::moi(qd));
+                self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
                 self.cho_chay = Some(tat_ca);
             }
         }
@@ -139,13 +141,13 @@ impl ManXoaGhim {
         self.ghi_ngay();
         let cap: Vec<(PathBuf, PathBuf)> = viec.iter().map(|&i| self.ds[i].clone()).collect();
         let (chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
-        let chay_ch = crate::xoa_ghim::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
+        let chay_ch = crate::chuc_nang::xoa_ghim::loi::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
         let (gui, nhan) = mpsc::channel();
         let dung = Arc::new(AtomicBool::new(false));
         let dung_nen = dung.clone();
         std::thread::spawn(move || {
             let gui = std::sync::Mutex::new(gui);
-            lo::chay_voi(crate::tach_vb::kho::chung(), crate::xoa_ghim::kho::chung(), &cap, &chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
+            lo::chay_voi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &cap, &chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
                 let _ = gui.lock().unwrap().send((i, kq));
             });
         });
@@ -190,7 +192,7 @@ impl ManXoaGhim {
         let thoi_gian = c.bat_dau.elapsed();
         let co_telegram = c.ok > 0 && {
             let (tong, ok, loi, trang, xu_ly, so_vung, dpi) = (c.viec.len(), c.ok, c.loi.len(), c.trang, c.xu_ly, self.bo.tm.vung.len(), if self.bo.tm.xuat.dpi == 0 { 0 } else { c.dpi });
-            self.license.thong_ke("thong_ke_xoa_ghim", move |_| crate::tram::so_lieu_xoa_ghim(tong, ok, loi, trang, xu_ly, so_vung, dpi, false, thoi_gian))
+            self.license.thong_ke("thong_ke_xoa_ghim", move |_| crate::chung::tram::so_lieu_xoa_ghim(tong, ok, loi, trang, xu_ly, so_vung, dpi, false, thoi_gian))
         };
         self.so_da_xoa = Some((c.ok, c.viec.len()));
         self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung: c.dung.load(Ordering::Relaxed), loi: c.loi, trang: c.trang, xu_ly: c.xu_ly, thoi_gian, ra: c.ra, co_telegram });
@@ -201,7 +203,7 @@ impl ManXoaGhim {
         self.hop_dang_chay(ctx);
         self.hop_da_chay(ctx);
         if let Some(h) = &mut self.hop_license {
-            use crate::hop_license::KetQuaHop;
+            use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(ctx, &self.license) {
                 KetQuaHop::Mo => {}
                 KetQuaHop::Dong => {
@@ -225,8 +227,8 @@ impl ManXoaGhim {
         let phan = c.xong as f32 / tong.max(1) as f32;
         let chu_thanh = format!("{}/{} file · {}%", c.xong, tong, (phan * 100.0) as u32);
         let tg = c.bat_dau.elapsed();
-        let con = if c.xong > 0 && c.xong < tong { format!(" · còn ~{}", crate::gui_tach::gio_phut_giay(tg.mul_f64((tong - c.xong) as f64 / c.xong as f64))) } else { String::new() };
-        let thoi_gian = format!("Đã chạy {}{con}", crate::gui_tach::gio_phut_giay(tg));
+        let con = if c.xong > 0 && c.xong < tong { format!(" · còn ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(tg.mul_f64((tong - c.xong) as f64 / c.xong as f64))) } else { String::new() };
+        let thoi_gian = format!("Đã chạy {}{con}", crate::giao_dien::dinh_dang::gio_phut_giay(tg));
         let ra = c.ra.display().to_string();
         let trang = format!("{} trang · đã xoá ghim {} trang", so_nguyen(c.trang as usize), so_nguyen(c.xu_ly as usize));
         let ten = self.thu_muc.as_ref().and_then(|p| p.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
@@ -234,8 +236,8 @@ impl ManXoaGhim {
         let dang_dung = dung.load(Ordering::Relaxed);
         khung_hop::hop(ctx, "xg_dang_chay", 480.0, khung_hop::tieu_de_dam("Đang xoá ghim ", &ten), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::gui::XAM_TIEN_DO).corner_radius(0));
-                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::gui::VIEN_NHAT), egui::StrokeKind::Inside);
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
+                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
                 ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
             });
             khung_hop::bang_gon_rong(ui, 110.0, &[("Đã làm", &trang, true, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, false, 12.0)]);
@@ -259,7 +261,7 @@ impl ManXoaGhim {
         let trang = format!("{} trang · đã xoá ghim {} trang", so_nguyen(x.trang as usize), so_nguyen(x.xu_ly as usize));
         let loi = x.loi.len().to_string();
         let ra = x.ra.display().to_string();
-        let thoi_gian = crate::gui::thoi_gian_phut_giay(x.thoi_gian);
+        let thoi_gian = crate::giao_dien::dinh_dang::thoi_gian_phut_giay(x.thoi_gian);
         let tieu_de = khung_hop::tieu_de_dam(if x.da_dung { "Đã dừng xoá ghim " } else { "Đã xoá ghim " }, &ten);
         let ph = khung_hop::hop(ctx, "xg_da_chay", 420.0, tieu_de, |ui| {
             khung_hop::bang_gon(ui, &[("File ra", &file, true, 12.0), ("Trang", &trang, true, 12.0), ("Lỗi", &loi, true, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, true, 12.0)]);

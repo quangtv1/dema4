@@ -9,8 +9,8 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 use super::thiet_ke as tk;
 use super::widget::{self, font, DuoiO};
 use super::{ten_pham_vi, LocTrang, ManXoaGhim};
-use crate::xoa_ghim::kho::KieuGhi;
-use crate::xoa_ghim::vung::{ApTrang, LoaiVung, ViTri, DPI_GOC};
+use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
+use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, DPI_GOC};
 
 /// Bề rộng nửa trái (= Gốc: cột thu nhỏ + khung xem) khi tổng `w`, cột thu nhỏ `nho` (0 = không có).
 pub(super) fn chia_doi(w: f32, nho: f32) -> f32 {
@@ -107,6 +107,7 @@ impl ManXoaGhim {
         match k {
             Icon::Goc | Icon::Canh => {
                 p.rect(o(2.0, 2.0, 50.0, 70.0), 0.0, Color32::WHITE, Stroke::new(1.0, tk::ICON_VIEN), StrokeKind::Middle);
+                #[allow(clippy::type_complexity)]
                 let (ds, ten): (&[(ViTri, f32, f32, f32, f32)], &str) = if k == Icon::Goc {
                     duong(&p, 16.0, 22.0, 14.0);
                     (&[(ViTri::GocTrenTrai, 3.0, 3.0, 12.0, 12.0), (ViTri::GocTrenPhai, 39.0, 3.0, 12.0, 12.0), (ViTri::GocDuoiTrai, 3.0, 59.0, 12.0, 12.0), (ViTri::GocDuoiPhai, 39.0, 59.0, 12.0, 12.0)], "Góc")
@@ -405,7 +406,7 @@ impl ManXoaGhim {
         ui.horizontal_wrapped(|ui| {
             ui.add_space(tk::RONG_NHAN + 6.0);
             ui.spacing_mut().item_spacing.x = 10.0;
-            let co_mo_hinh = crate::xoa_ghim::mo_hinh::co_san();
+            let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
             let mut nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
             let tip = if co_mo_hinh { "Bảo vệ khối chữ, bảng — không xoá vào nội dung (cùng tuỳ chọn trong Cấu hình)" } else { "Cần tải mô hình AI trong Cấu hình" };
             if widget::o_tick(ui, &mut nd, "Nhận diện layout", co_mo_hinh, tip) {
@@ -452,7 +453,7 @@ impl ManXoaGhim {
     fn chon_thu_muc_dich(&mut self) {
         let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục ghi kết quả").pick_folder() else { return };
         if let Some(goc) = &self.thu_muc {
-            if crate::tach_vb::tach::nam_trong(&p, goc) {
+            if crate::chung::duong_dan::nam_trong(&p, goc) {
                 self.bao("Thư mục đích nằm trong thư mục nguồn — lần quét sau sẽ lẫn kết quả. Chọn thư mục khác.");
                 return;
             }
