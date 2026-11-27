@@ -417,16 +417,16 @@ fn xoa_ghim_vung_nhat_ky_theo_noi_dung_moc_sau_thang_du_lieu_sai_bo() {
     {
         let mut k = xa.lock().unwrap();
         xg::ghi_thu_muc(&mut k, &a, &ThuMuc { luc: 50, vung: vung(9), ..Default::default() });
-        xg::ghi_vung_file(&mut k, ia, &VungFile { luc: 100, vung: vung(5) });
-        xg::ghi_vung_file(&mut k, ib, &VungFile { luc: 100, vung: vung(5) });
+        xg::ghi_vung_file(&mut k, ia, &VungFile { luc: 100, vung: vung(5), ..Default::default() });
+        xg::ghi_vung_file(&mut k, ib, &VungFile { luc: 100, vung: vung(5), ..Default::default() });
         xg::ghi_nhat_ky(&mut k, ia, &NhatKy { luc: 100, ket_qua: (7, 7), ma_cau_hinh: 1, so_trang: 3, dpi: 300, ai: false, trang: vec![(0, 2)] });
-        xg::ghi_vung_file(&mut k, (42, 42), &VungFile { luc: 100, vung: vung(5) }); // PDF không thuộc thư mục
+        xg::ghi_vung_file(&mut k, (42, 42), &VungFile { luc: 100, vung: vung(5), ..Default::default() }); // PDF không thuộc thư mục
         k.day().unwrap();
     }
     // Máy B đã sửa b.pdf sau (mốc 200) → giữ bản B
     {
         let mut k = xb.lock().unwrap();
-        xg::ghi_vung_file(&mut k, ib, &VungFile { luc: 200, vung: vung(8) });
+        xg::ghi_vung_file(&mut k, ib, &VungFile { luc: 200, vung: vung(8), ..Default::default() });
         k.day().unwrap();
     }
     let goi = d.join("goi.zip");
@@ -454,4 +454,45 @@ fn xoa_ghim_vung_nhat_ky_theo_noi_dung_moc_sau_thang_du_lieu_sai_bo() {
     let kq = xoa_ghim::nhap(&mut xb.lock().unwrap(), &b, &hong, &[ia].into_iter().collect(), u64::MAX / 2);
     assert!(kq.bo >= 1, "{kq:?}");
     assert_eq!(PHIEN_BAN_GOI, 2, "thêm mục Xóa ghim không đổi phiên bản gói (bản 2.4 vẫn nhập được)");
+}
+
+#[test]
+fn xoa_ghim_goi_phien_mang_vung_cat_va_thao_tac_chung_rieng() {
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, ThuMuc, VungFile};
+    use crate::chuc_nang::xoa_ghim::loi::thao_tac::{LoaiThaoTac, ThaoTac};
+    use crate::chuc_nang::xoa_ghim::loi::vung::{co_san_cat, ApTrang, ViTri, Vung};
+    let (d, f_loai) = tam("xoa_ghim_thao_tac");
+    let (a, b) = (thu_muc(&d, "may_a/HS"), thu_muc(&d, "may_b/doi_ten"));
+    let (ka, kb) = (may(&d, "a"), may(&d, "b"));
+    let (xa, xb) = (Mutex::new(Kho::mo(&d.join("a_xg.kho")).unwrap()), Mutex::new(Kho::mo(&d.join("b_xg.kho")).unwrap()));
+    let ia = id(&ka, &a.join("a.pdf"));
+    let tt = |loai, ap_trang, gia_tri| ThaoTac { loai, ap_trang, gia_tri };
+    let chung = ThuMuc { luc: 50, vung: vec![co_san_cat(ViTri::CanhTrai)], thao_tac: vec![tt(LoaiThaoTac::Xoay, ApTrang::Le, 90)], ..Default::default() };
+    let rieng = VungFile { luc: 100, vung: vec![Vung { ap_trang: ApTrang::MotTrang(2), ..co_san_cat(ViTri::CanhTren) }], thao_tac: vec![tt(LoaiThaoTac::Nghieng, ApTrang::MotTrang(2), -35)] };
+    {
+        let mut k = xa.lock().unwrap();
+        xg::ghi_thu_muc(&mut k, &a, &chung);
+        xg::ghi_vung_file(&mut k, ia, &rieng);
+        k.day().unwrap();
+    }
+    let goi = d.join("goi.zip");
+    xuat_trong(&a, &goi, &f_loai, &ka, &xa).unwrap();
+    let bc = nhap_trong(&b, &goi, &f_loai, &kb, &xb).unwrap();
+    assert_eq!(bc.xoa_ghim_nhan, 3, "vùng thư mục, bản ghi thao tác chung, bản ghi thao tác riêng của PDF");
+    let mut k = xb.lock().unwrap();
+    assert_eq!(xg::doc_thu_muc(&mut k, &b).unwrap().thao_tac, chung.thao_tac, "thao tác chung theo thư mục đang mở ở máy nhận");
+    assert_eq!(xg::doc_thu_muc(&mut k, &b).unwrap().vung, chung.vung);
+    assert_eq!(xg::doc_vung_file(&mut k, ia), Some(rieng));
+    drop(k);
+    // Bản ghi thao tác sai phạm vi (Trang chọn trong phần chung) bị bỏ
+    let goi_hong = {
+        let mut kho_hong = Kho::bo_nho();
+        let sai = ThuMuc { luc: 60, thao_tac: vec![tt(LoaiThaoTac::Xoay, ApTrang::MotTrang(1), 90)], ..Default::default() };
+        xg::ghi_thu_muc(&mut kho_hong, &a, &sai);
+        // Ghi thẳng nội dung vi phạm: ghi_thu_muc đã tách thao tác sai phạm vi thành bản ghi thao tác
+        xoa_ghim::dong_goi(&mut kho_hong, &a, &Default::default())
+    };
+    let kq = xoa_ghim::nhap(&mut Kho::bo_nho(), &b, &goi_hong, &Default::default(), u64::MAX / 2);
+    assert_eq!(kq.nhan, 1, "chỉ bản ghi vùng thư mục hợp lệ được nhận; bản ghi thao tác sai phạm vi bị bỏ: {kq:?}");
+    assert_eq!(kq.bo, 1);
 }

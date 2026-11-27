@@ -107,7 +107,7 @@ pub fn doc_tinh_trang(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf,
 /// Trạng thái 1 file theo vùng chung + tuỳ chọn hiện tại.
 pub fn trang_thai(tt: &TinhTrangFile, chung: &[Vung], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> xuat::TrangThai {
     let vung: Vec<Vung> = chung.iter().chain(&tt.vung_rieng).cloned().collect();
-    xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, kho_xg::ma_cau_hinh(&vung, tc, xuat_ch))
+    xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, kho_xg::ma_cau_hinh(&vung, &[], tc, xuat_ch))
 }
 
 #[cfg(test)]
@@ -172,7 +172,7 @@ mod tests {
         // Vùng riêng của a theo id trước khi ghi đè
         let id_a = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
         let rieng = vec![co_san(ViTri::GocDuoiPhai)];
-        kho_xg::ghi_vung_file(&mut kx.lock().unwrap(), id_a, &kho_xg::VungFile { luc: 1, vung: rieng.clone() });
+        kho_xg::ghi_vung_file(&mut kx.lock().unwrap(), id_a, &kho_xg::VungFile { luc: 1, vung: rieng.clone(), ..Default::default() });
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert!(tt.iter().all(|t| trang_thai(t, &chung, &tc, &xc) == TrangThai::ChuaXoa));
         let kq = Mutex::new(Vec::new());

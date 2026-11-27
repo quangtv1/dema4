@@ -23,11 +23,13 @@ pub struct TuyChon {
     pub nen_trang: bool,
     /// Nhận diện layout (chữ / bảng / hình) để không xoá vào nội dung — đổi kết quả nên vào mã cấu hình.
     pub nhan_dien: bool,
+    /// Tự chỉnh nghiêng theo góc đo được khi không có góc nghiêng đặt tay — đổi kết quả nên vào mã cấu hình.
+    pub tu_nghieng: bool,
 }
 
 impl Default for TuyChon {
     fn default() -> Self {
-        TuyChon { bao_ve_net_den: true, bao_ve_do_xanh: false, nen_trang: false, nhan_dien: false }
+        TuyChon { bao_ve_net_den: true, bao_ve_do_xanh: false, nen_trang: false, nhan_dien: false, tu_nghieng: false }
     }
 }
 

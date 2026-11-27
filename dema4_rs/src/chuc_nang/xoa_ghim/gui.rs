@@ -541,7 +541,7 @@ impl ManXoaGhim {
     /// Cấu hình xoá hiện tại + mã của nó (đổi mã → ảnh Đích phải làm lại).
     fn cau_hinh_xem(&self) -> (CauHinhXem, u64) {
         let ch = CauHinhXem { vung: self.bo.vung(), tc: self.bo.tm.tuy_chon, dpi_chon: self.bo.tm.xuat.dpi };
-        let ma = kho_xg::ma_cau_hinh(&ch.vung, &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+        let ma = kho_xg::ma_cau_hinh(&ch.vung, &[], &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
         (ch, ma)
     }
 
@@ -798,6 +798,8 @@ impl ManXoaGhim {
             LoaiVung::Xoa => "Xóa",
             LoaiVung::BaoVe => "Bảo vệ",
             LoaiVung::VoDoi => "Vô đối",
+            LoaiVung::Cat => "Cắt",
+            LoaiVung::Giu => "Giữ",
         };
         format!("{ten} {so}")
     }
