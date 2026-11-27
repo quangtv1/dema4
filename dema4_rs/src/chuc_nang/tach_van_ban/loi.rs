@@ -3,7 +3,7 @@
 pub(crate) use crate::chung::pdf::anh;
 pub(crate) use crate::chung::pdf::cache_trang;
 pub mod chuyen_kho;
-pub mod kho;
+pub(crate) use crate::chung::kho;
 pub(crate) use crate::chung::pdf::cat as cat_pdf;
 pub mod chi_so_trang;
 pub mod doc_ma;
