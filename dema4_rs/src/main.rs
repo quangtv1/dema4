@@ -14,6 +14,8 @@ mod chuc_nang;
 mod chung;
 mod dong_lenh;
 mod giao_dien;
+#[cfg(test)]
+mod kiem_thu_tai;
 
 fn main() {
     match std::env::args().nth(1) {
