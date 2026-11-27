@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::chuc_nang::tach_van_ban::loi::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
+use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
 use crate::chuc_nang::tach_van_ban::loi::nhan;
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, CauHinhPhanTich};
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::gan_nhan;
+use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 use crate::chung::cau_hinh::CauHinh;
 use crate::chung::du_lieu_an::thu_muc_an;
@@ -163,7 +164,7 @@ impl ManTach {
             self.trang_thai = format!("Phân tích xong ({}){}", gio_phut_giay(bat_dau.elapsed()), self.chu_ho_so_loi());
             return;
         }
-        let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(1).max(1);
+        let so_luong = hang_doi::so_luong_mac_dinh();
         let (gui, nhan) = mpsc::channel();
         self.tien_do_hs = cot_trai::TienDoHoSo::moi(phien.ho_so.len(), viec.iter().map(|v| v.file));
         self.hs_pt_cuon = None;

@@ -332,7 +332,7 @@ fn do_hieu_nang_kho() {
     let mau_dir = goc_do.join("mau");
     std::fs::create_dir_all(&mau_dir).unwrap();
     tao_pdf(&mau_dir.join("mau.pdf"), 20);
-    let ch = crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich::default();
+    let ch = crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich::default();
     let trang_mau = crate::chuc_nang::tach_van_ban::loi::phien::phan_tich_thu_muc(&mau_dir, &ch, &|_, _| {}).ho_so.remove(0).trang;
     let mau = std::fs::read(mau_dir.join("mau.pdf")).unwrap();
     // N PDF khác nội dung (dòng chú thích cuối khác nhau)

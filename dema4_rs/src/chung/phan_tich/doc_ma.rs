@@ -200,7 +200,7 @@ mod mau_2 {
             let s = 150.0 / 72.0;
             (1..=doc.page_count().unwrap()).filter_map(|t| {
                 let pix = doc.load_page(t - 1).unwrap().to_pixmap(&mupdf::Matrix::new_scale(s, s), &mupdf::Colorspace::device_gray(), false, false).unwrap();
-                doc_ma_code128(pix.samples(), pix.width(), pix.height()).iter().any(|m| crate::chuc_nang::tach_van_ban::loi::phan_tich::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
+                doc_ma_code128(pix.samples(), pix.width(), pix.height()).iter().any(|m| crate::chung::phan_tich::phan_tich_trang::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
             }).collect::<Vec<_>>().into_iter()
         }).collect();
         let tim: std::collections::HashSet<_> = tim.into_iter().collect();

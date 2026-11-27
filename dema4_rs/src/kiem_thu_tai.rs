@@ -17,7 +17,8 @@ use rayon::prelude::*;
 
 use crate::chuc_nang::boc_tach::loi::anh as anh_bt;
 use crate::chuc_nang::muc_luc::loi::{doc_bang, khop, kiem_tra, mau, sinh, ten_file};
-use crate::chuc_nang::tach_van_ban::loi::{phan_tich, phien, tach};
+use crate::chung::phan_tich::phan_tich_trang as phan_tich;
+use crate::chuc_nang::tach_van_ban::loi::{phien, tach};
 use crate::chuc_nang::xoa_ghim::loi::{kho as kho_xg, vung, xu_ly, xuat};
 use crate::chung::cau_hinh;
 use crate::chung::pdf::dem;

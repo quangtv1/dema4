@@ -3,7 +3,7 @@
 
 use crate::chung::pdf::anh::Anh;
 use super::huong_trang::MoHinhHuong;
-use super::phan_tich::{gan_nhan, phan_tich_trang, CauHinhPhanTich, KetQuaTrang, NhanTuDong};
+use super::phan_tich_trang::{phan_tich_trang, CauHinhPhanTich, KetQuaTrang};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +19,7 @@ pub struct ViecTrang {
 
 pub enum SuKienPhanTich {
     #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
-    Trang { viec: ViecTrang, kq: KetQuaTrang, nhan: NhanTuDong, anh_nho: Option<Anh> },
+    Trang { viec: ViecTrang, kq: KetQuaTrang, anh_nho: Option<Anh> },
     #[allow(dead_code)] // chưa dùng
     Loi { viec: ViecTrang, loi: String },
     /// Mọi luồng đã dừng (hết việc hoặc bị huỷ).
@@ -79,6 +79,11 @@ impl HangDoi {
     }
 }
 
+/// Số luồng phân tích mặc định: số nhân CPU trừ 1 (chừa 1 cho giao diện), tối thiểu 1.
+pub fn so_luong_mac_dinh() -> usize {
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).saturating_sub(1).max(1)
+}
+
 /// Chạy `so_luong` luồng phân tích; trả các handle để chờ (GUI không cần chờ — đọc sự kiện từ `gui`).
 pub fn chay(hang: Arc<HangDoi>, pdf: Arc<Vec<PathBuf>>, ch: CauHinhPhanTich, so_luong: usize, gui: Sender<SuKienPhanTich>) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
@@ -118,7 +123,7 @@ fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<
         let doc = &dang_mo[&viec.file];
         let kq = doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| phan_tich_trang(&t, ch, mo_hinh.as_mut()));
         let su_kien = match kq {
-            Ok((kq, anh_nho)) => SuKienPhanTich::Trang { viec, nhan: gan_nhan(&kq, ch), kq, anh_nho },
+            Ok((kq, anh_nho)) => SuKienPhanTich::Trang { viec, kq, anh_nho },
             Err(loi) => SuKienPhanTich::Loi { viec, loi },
         };
         if gui.send(su_kien).is_err() {
@@ -178,7 +183,7 @@ pub fn viec_ca_thu_muc(so_trang: &[usize]) -> Vec<ViecTrang> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+    use super::super::chi_so_trang::{phan_loai, LoaiTrang};
     use std::sync::mpsc;
 
     fn v(file: usize, trang: usize) -> ViecTrang {
@@ -211,7 +216,7 @@ mod tests {
         assert_eq!(con, vec![7, 2, 4, 5, 6, 9, 10]);
     }
 
-    fn chay_va_gom(pdf: Vec<PathBuf>, so_trang: &[usize], ch: CauHinhPhanTich, truoc: impl FnOnce(&HangDoi)) -> (Vec<(ViecTrang, NhanTuDong, KetQuaTrang)>, usize) {
+    fn chay_va_gom(pdf: Vec<PathBuf>, so_trang: &[usize], ch: CauHinhPhanTich, truoc: impl FnOnce(&HangDoi)) -> (Vec<(ViecTrang, KetQuaTrang)>, usize) {
         let hang = HangDoi::moi(viec_ca_thu_muc(so_trang));
         truoc(&hang);
         let (gui, nhan) = mpsc::channel();
@@ -219,7 +224,7 @@ mod tests {
         let (mut ds, mut loi) = (Vec::new(), 0);
         for sk in nhan {
             match sk {
-                SuKienPhanTich::Trang { viec, nhan, kq, .. } => ds.push((viec, nhan, kq)),
+                SuKienPhanTich::Trang { viec, kq, .. } => ds.push((viec, kq)),
                 SuKienPhanTich::Loi { .. } => loi += 1,
                 SuKienPhanTich::Xong => break,
             }
@@ -240,11 +245,16 @@ mod tests {
         let (ds, loi) = chay_va_gom(vec![a, hong], &[5, 2], CauHinhPhanTich::default(), |h| h.bo(v(0, 4)));
         assert_eq!(ds.iter().map(|x| x.0.trang).collect::<Vec<_>>(), vec![1, 2, 3, 5]);
         assert_eq!(loi, 2, "file hỏng báo lỗi từng trang, không làm dừng file khác");
-        // Trang chỉ có 1 dòng chữ nhỏ "Trang n": đủ trắng → nhãn Trắng, đã quét mã, có chỉ số, không chạy mô hình hướng
-        assert!(ds.iter().all(|x| x.1.nhan == Nhan::Trang && x.2.da_quet_ma && x.2.chi_so.is_some() && x.2.huong.is_none()), "{:?}", ds.iter().map(|x| (x.1, x.2.chi_so)).collect::<Vec<_>>());
-        // Tắt cả 3 loại quét → không render, không nhãn tự động
+        // Trang chỉ có 1 dòng chữ nhỏ "Trang n": đủ trắng → loại Trắng, đã quét mã, có chỉ số, không chạy mô hình hướng
+        let ch = CauHinhPhanTich::default();
+        assert!(
+            ds.iter().all(|x| x.1.da_quet_ma && x.1.huong.is_none() && x.1.chi_so.is_some_and(|cs| phan_loai(cs, ch.nguong_trang, ch.nguong_nghi) == LoaiTrang::Trang)),
+            "{:?}",
+            ds.iter().map(|x| x.1.chi_so).collect::<Vec<_>>()
+        );
+        // Tắt cả 3 loại quét → không render, kết quả rỗng
         let (ds, _) = chay_va_gom(vec![thu_muc.join("a.pdf")], &[5], CauHinhPhanTich { quet_trang: false, quet_ma: false, quet_xoay: false, ..Default::default() }, |_| {});
-        assert!(ds.iter().all(|x| x.2 == KetQuaTrang::default()));
+        assert!(ds.iter().all(|x| x.1 == KetQuaTrang::default()));
         let _ = std::fs::remove_dir_all(&thu_muc);
     }
 
@@ -257,100 +267,5 @@ mod tests {
         chay(hang, Arc::new(vec![PathBuf::from("/khong/co.pdf")]), CauHinhPhanTich::default(), 4, gui).join().unwrap();
         assert!(matches!(nhan.recv().unwrap(), SuKienPhanTich::Xong));
         assert!(t0.elapsed().as_secs_f64() < 1.0);
-    }
-
-    /// Mẫu 1 qua hàng đợi thật: index 209/209, blank 1/1, không thừa.
-    #[test]
-    #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
-    fn phan_tich_mau_1() {
-        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
-        let ten = ["L1_05_13.pdf", "L1_06_14.pdf"];
-        let pdf: Vec<PathBuf> = ten.iter().map(|t| mau.join("pdf_goc").join(t)).collect();
-        let nhan_tay = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
-        let (bang, _) = crate::chuc_nang::tach_van_ban::loi::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
-        let t0 = std::time::Instant::now();
-        let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-        let hang = HangDoi::moi(viec_ca_thu_muc(&[491, 405]));
-        let (gui, nhan) = mpsc::channel();
-        chay(hang, Arc::new(pdf), CauHinhPhanTich::default(), so_luong, gui);
-        let mut sai = Vec::new();
-        let (mut n_index, mut n_trang, mut n_xoay) = (0, 0, 0);
-        for sk in nhan {
-            let SuKienPhanTich::Trang { viec, nhan, kq, .. } = sk else { if matches!(sk, SuKienPhanTich::Xong) { break } else { panic!("lỗi trang") } };
-            let chuan = bang.get(&format!("pdf_goc/{}", ten[viec.file])).and_then(|m| m.get(&viec.trang)).copied().unwrap_or(Nhan::NoiDung);
-            if chuan == Nhan::Trang || nhan.nghi_xoay.is_some() || nhan.nghi_trang {
-                println!("  {} tr.{}: máy {:?}, tay {:?}, chỉ số {:?}, hướng {:?}", ten[viec.file], viec.trang, nhan, chuan, kq.chi_so, kq.huong);
-            }
-            n_index += (nhan.nhan == Nhan::Index) as usize;
-            n_trang += (nhan.nhan == Nhan::Trang) as usize;
-            n_xoay += nhan.nghi_xoay.is_some() as usize;
-            // Trang trắng theo nhãn tay mà có dấu màu → Nghi trắng (người dùng tự phân loại) cũng là đúng
-            let sai_trang = (nhan.nhan == Nhan::Trang && chuan != Nhan::Trang) || (chuan == Nhan::Trang && nhan.nhan != Nhan::Trang && !nhan.nghi_trang);
-            if (nhan.nhan == Nhan::Index) != (chuan == Nhan::Index) || sai_trang {
-                sai.push((ten[viec.file], viec.trang, nhan, chuan));
-            }
-        }
-        println!("896 trang, {} luồng: {:.1} s; index {n_index}, trắng {n_trang}, nghi xoay {n_xoay}", so_luong, t0.elapsed().as_secs_f64());
-        assert!(sai.is_empty(), "{sai:?}");
-        assert_eq!(n_index, 209);
-    }
-
-    /// Mẫu 2 qua hàng đợi thật, so với nhãn tay: index, bảng nhầm lẫn trắng / nghi trắng / nội dung, cờ nghi xoay, thời gian.
-    #[test]
-    #[ignore = "cần DEMA4_MAU2 + DEMA4_MAU2_NHAN, chạy ~10 phút"]
-    fn phan_tich_mau_2() {
-        let thu_muc = PathBuf::from(std::env::var_os("DEMA4_MAU2").expect("đặt DEMA4_MAU2"));
-        let nhan_tay = std::fs::read_to_string(std::env::var_os("DEMA4_MAU2_NHAN").expect("đặt DEMA4_MAU2_NHAN")).unwrap();
-        let ten = |p: &std::path::Path| p.file_stem().unwrap().to_string_lossy().to_string();
-        let mut chuan: HashMap<(String, usize), Nhan> = HashMap::new();
-        for d in nhan_tay.lines() {
-            let c: Vec<&str> = d.trim().split(';').collect();
-            if c.len() == 3 {
-                chuan.insert((ten(std::path::Path::new(c[0])), c[1].parse().unwrap()), if c[2] == "index" { Nhan::Index } else { Nhan::Trang });
-            }
-        }
-        let (gui_tim, _n) = mpsc::channel();
-        let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc.to_string_lossy(), &AtomicBool::new(false), &gui_tim);
-        let so_trang: Vec<usize> = pdf.iter().map(|p| mupdf::Document::open(p.to_string_lossy().as_ref()).unwrap().page_count().unwrap() as usize).collect();
-        let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
-        let t0 = std::time::Instant::now();
-        let (gui, nhan) = mpsc::channel();
-        chay(HangDoi::moi(viec_ca_thu_muc(&so_trang)), Arc::new(pdf.clone()), CauHinhPhanTich::default(), so_luong, gui);
-        // bảng[nhãn tay: 0 nội dung, 1 trắng, 2 index][máy: 0 nội dung, 1 nghi trắng, 2 trắng, 3 index]
-        let mut bang = [[0usize; 4]; 3];
-        let (mut nghi_xoay, mut tang_2, mut tong) = (0, 0, 0);
-        let mut sot_index = Vec::new();
-        // DEMA4_GHI_TSV = đường dẫn → ghi số liệu từng trang để thử ngưỡng không cần render lại
-        let mut tsv = std::env::var_os("DEMA4_GHI_TSV").map(|p| std::fs::File::create(p).unwrap());
-        for sk in nhan {
-            let SuKienPhanTich::Trang { viec, nhan, kq, .. } = sk else { if matches!(sk, SuKienPhanTich::Xong) { break } else { continue } };
-            tong += 1;
-            let tay = match chuan.get(&(ten(&pdf[viec.file]), viec.trang)) { Some(Nhan::Index) => 2, Some(_) => 1, None => 0 };
-            if let Some(f) = tsv.as_mut() {
-                use std::io::Write;
-                let cs = kq.chi_so.unwrap_or_default();
-                let h = kq.huong.map(|h| format!("{:?}|{:?}", h.tang_1, h.tang_2)).unwrap_or_default();
-                writeln!(f, "{}\t{}\t{tay}\t{}\t{}\t{}\t{h}", ten(&pdf[viec.file]), viec.trang, cs.dam, cs.mau, (nhan.nhan == Nhan::Index) as u8).unwrap();
-            }
-            let may = match (nhan.nhan, nhan.nghi_trang) { (Nhan::Index, _) => 3, (Nhan::Trang, _) => 2, (_, true) => 1, _ => 0 };
-            bang[tay][may] += 1;
-            if tay == 2 && may != 3 { sot_index.push((ten(&pdf[viec.file]), viec.trang)); }
-            nghi_xoay += nhan.nghi_xoay.is_some() as usize;
-            tang_2 += kq.huong.is_some_and(|h| h.tang_2.is_some()) as usize;
-        }
-        let tg = t0.elapsed().as_secs_f64();
-        println!("{tong} trang, {so_luong} luồng: {tg:.0} s ({:.1} ms/trang/lõi)", tg * 1e3 * so_luong as f64 / tong as f64);
-        println!("tay \\ máy      nội dung  nghi trắng  trắng  index");
-        for (i, t) in ["nội dung", "trắng", "index"].iter().enumerate() {
-            println!("{t:10} {:>9} {:>11} {:>6} {:>6}", bang[i][0], bang[i][1], bang[i][2], bang[i][3]);
-        }
-        let may_trang: usize = (0..3).map(|i| bang[i][2]).sum();
-        let tay_trang: usize = bang[1].iter().sum();
-        println!("Trắng máy đúng {:.2} %, trắng lọt nội dung {:.2} %, nghi trắng {}, nghi xoay {nghi_xoay} (tầng 2: {tang_2}), sót index {sot_index:?}",
-            bang[1][2] as f64 * 100.0 / may_trang as f64, bang[1][0] as f64 * 100.0 / tay_trang as f64, (0..3).map(|i| bang[i][1]).sum::<usize>());
-        assert_eq!(bang[0][3] + bang[1][3], 0, "gán index thừa");
-        assert!(sot_index.len() <= 2, "sót index {sot_index:?}");
-        assert!(bang[1][2] as f64 / may_trang as f64 >= 0.995);
-        assert!(bang[1][0] as f64 / tay_trang as f64 <= 0.01);
     }
 }

@@ -538,7 +538,7 @@ fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
             match ket_qua {
                 gop::KetQua::LayGoi => {
                     // Chỉ nhận trang có thật trong PDF máy này (gói lạ / hỏng không làm bảng nhãn mở không được)
-                    let n = k.phan_tich(id).map(|t| t.len()).or_else(|| crate::chuc_nang::tach_van_ban::loi::dung_luong::doc_thong_tin_file(pdf).ok().map(|t| t.len())).unwrap_or(0);
+                    let n = k.phan_tich(id).map(|t| t.len()).or_else(|| crate::chung::phan_tich::dung_luong::doc_thong_tin_file(pdf).ok().map(|t| t.len())).unwrap_or(0);
                     bt.nhan.retain(|so, _| *so <= n);
                     bt.xoay.retain(|so, _| *so <= n);
                     bt.duyet.retain(|so, _| *so <= n);

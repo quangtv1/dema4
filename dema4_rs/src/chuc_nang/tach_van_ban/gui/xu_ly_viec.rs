@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use eframe::egui;
 
-use crate::chuc_nang::tach_van_ban::loi::hang_doi::ViecTrang;
+use crate::chung::phan_tich::hang_doi::ViecTrang;
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 

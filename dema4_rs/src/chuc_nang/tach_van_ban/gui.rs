@@ -33,7 +33,7 @@ use std::time::Instant;
 
 use eframe::egui::{Color32, Pos2, Rect};
 
-use crate::chuc_nang::tach_van_ban::loi::hang_doi::{self, HangDoi, SuKienPhanTich};
+use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
@@ -86,7 +86,7 @@ enum Chay {
 
 /// Kết quả 1 trang chờ tới lượt hiển thị (nhiều luồng về lệch thứ tự).
 enum KetQuaVe {
-    Trang(crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
+    Trang(crate::chung::phan_tich::phan_tich_trang::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
     Loi,
 }
 

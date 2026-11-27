@@ -6,6 +6,9 @@
 use mupdf::pdf::{PdfDocument, PdfObject};
 use std::path::Path;
 
+/// Lỗi báo cho PDF đặt mật khẩu người dùng (MuPDF vẫn mở được nhưng dữ liệu đọc ra là rác).
+pub const LOI_MAT_KHAU: &str = "PDF có mật khẩu — mở bằng mật khẩu, lưu lại bản không mật khẩu rồi làm lại";
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct ThongTinTrang {
     /// Byte dữ liệu nén của trang.
@@ -57,7 +60,7 @@ fn kich_thuoc(trang: &PdfObject) -> (f32, f32) {
 pub fn doc_thong_tin_file(pdf: &Path) -> Result<Vec<ThongTinTrang>, String> {
     let doc = PdfDocument::open(pdf.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(loi)?;
     if doc.needs_password().map_err(loi)? {
-        return Err(super::tach::LOI_MAT_KHAU.into());
+        return Err(LOI_MAT_KHAU.into());
     }
     let n = doc.page_count().map_err(loi)?;
     (0..n)

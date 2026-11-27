@@ -2,7 +2,7 @@
 //! histogram chỉ số trắng × nhãn cuối, các sửa của người dùng, ngưỡng đề xuất cho lô, thống kê Nghi xoay.
 //! Chỉ số đếm — không ảnh, không tên file PDF, không nội dung trang.
 
-use super::chi_so_trang::LoaiTrang;
+use crate::chung::phan_tich::chi_so_trang::LoaiTrang;
 use super::nhan::Nhan;
 
 /// 100 ô 0,1 % (0–10 %) + 1 ô gom ≥ 10 %.

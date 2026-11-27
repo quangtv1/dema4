@@ -142,7 +142,7 @@ fn chay_tach(kt: &license::KiemTra, tham_so: &[String]) -> i32 {
         if !co_nhan && xuat_nhan.is_none() {
             // Chưa có nhãn: phân tích tự động (Cấu hình mặc định), ghi nhãn tự động vào kho
             println!("Chưa có nhãn — phân tích tự động…");
-            let ch = loi_tach::phan_tich::CauHinhPhanTich::default();
+            let ch = crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich::default();
             let phien = loi_tach::phien::phan_tich_thu_muc(&thu_muc, &ch, &|xong, tong| {
                 if xong % 500 == 0 || xong == tong { eprintln!("  {xong}/{tong} trang"); }
             });

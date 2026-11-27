@@ -2,13 +2,13 @@
 //! dung lượng, liệt kê trang còn thiếu kết quả, nhận kết quả từ hàng đợi, ghi vào kho, xuất nhãn tự động. Dùng cho
 //! CLI `--tach` và giao diện.
 
-use crate::chung::pdf::cache_trang::{self, TrangCache};
+use crate::chung::pdf::cache_trang::TrangCache;
 use crate::chung::kho::{self, Id};
-use super::dung_luong::doc_thong_tin_file;
-use super::hang_doi::ViecTrang;
-use super::huong_trang::can_tang_2;
+use crate::chung::phan_tich::dung_luong::doc_thong_tin_file;
+use crate::chung::phan_tich::hang_doi::ViecTrang;
 use super::nhan::{duong_dan_ghi, BangNhan, Nhan};
-use super::phan_tich::{gan_nhan, CauHinhPhanTich, KetQuaTrang};
+use super::phan_tich::gan_nhan;
+use crate::chung::phan_tich::phan_tich_trang::{viec_con_thieu, CauHinhPhanTich, KetQuaTrang};
 use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -118,30 +118,10 @@ impl PhienPhanTich {
         self.ho_so.iter().map(|h| h.pdf.clone()).collect()
     }
 
-    /// Trang cần (chạy lại) phân tích với Cấu hình `ch`: chưa có kết quả, thiếu loại quét vừa bật,
-    /// hoặc trang nội dung cần tầng 2 hướng sau khi tăng độ tin cậy. Bỏ trang đã xoá khỏi lưới.
+    /// Trang cần (chạy lại) phân tích với Cấu hình `ch` (xem `viec_con_thieu` của động cơ phân tích); bỏ trang đã xoá
+    /// khỏi lưới.
     pub fn viec_con_thieu(&self, ch: &CauHinhPhanTich) -> Vec<ViecTrang> {
-        let mut ds = Vec::new();
-        for (file, hs) in self.ho_so.iter().enumerate() {
-            for (i, t) in hs.trang.iter().enumerate() {
-                if t.trang_thai & cache_trang::DA_XOA != 0 {
-                    continue;
-                }
-                let thieu = match &t.ket_qua {
-                    None => ch.quet_trang || ch.quet_ma || ch.quet_xoay,
-                    Some(kq) => {
-                        let noi_dung = { let n = gan_nhan(kq, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() }); n.nhan == Nhan::NoiDung && !n.nghi_trang };
-                        (ch.quet_ma && !kq.da_quet_ma)
-                            || (ch.quet_trang && kq.chi_so.is_none())
-                            || (ch.quet_xoay && noi_dung && kq.huong.is_none_or(|h| can_tang_2(&h, ch.tin_cay_xoay)))
-                    }
-                };
-                if thieu {
-                    ds.push(ViecTrang { file, trang: i + 1 });
-                }
-            }
-        }
-        ds
+        viec_con_thieu(self.ho_so.iter().map(|h| h.trang.as_slice()), ch)
     }
 
     /// Ghi kết quả 1 trang từ hàng đợi (giữ trạng thái duyệt của người dùng).
@@ -190,7 +170,7 @@ impl PhienPhanTich {
 
 /// Phân tích cả thư mục không cần giao diện (CLI): chạy hàng đợi cho trang còn thiếu, ghi cache, trả phiên.
 pub fn phan_tich_thu_muc(goc: &Path, ch: &CauHinhPhanTich, tien_do: &dyn Fn(usize, usize)) -> PhienPhanTich {
-    use super::hang_doi::{chay, HangDoi, SuKienPhanTich};
+    use crate::chung::phan_tich::hang_doi::{chay, HangDoi, SuKienPhanTich};
     let dung = AtomicBool::new(false);
     let mut phien = PhienPhanTich::mo(goc, &dung);
     let viec = phien.viec_con_thieu(ch);

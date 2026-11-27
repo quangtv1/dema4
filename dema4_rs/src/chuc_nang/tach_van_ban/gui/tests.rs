@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich;
+use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chung::cau_hinh::CauHinh;
 use crate::chung::du_lieu_an::thu_muc_an;
 
