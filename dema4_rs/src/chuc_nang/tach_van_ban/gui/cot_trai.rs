@@ -165,6 +165,7 @@ fn o_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, rong: f32) 
 
 /// Cột # khi thu gọn: số thứ tự canh giữa, không cuộn tay (chỉ tự cuộn tới `cuon_toi`). Trả hàng vừa bấm.
 /// `chu(i)` = số hiển thị, `chon(i)` = hàng đang chọn (nền xanh).
+#[allow(clippy::too_many_arguments)]
 pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau: f32, chu: impl Fn(usize) -> String, goi_y: impl Fn(usize) -> String, chon: impl Fn(usize) -> bool, tien_do: impl Fn(usize) -> Option<f32>, cuon_toi: Option<usize>) -> Option<usize> {
     let mut bam = None;
     ui.style_mut().interaction.selectable_labels = false;

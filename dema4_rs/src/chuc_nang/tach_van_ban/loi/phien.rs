@@ -133,7 +133,7 @@ impl PhienPhanTich {
                         let noi_dung = { let n = gan_nhan(kq, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() }); n.nhan == Nhan::NoiDung && !n.nghi_trang };
                         (ch.quet_ma && !kq.da_quet_ma)
                             || (ch.quet_trang && kq.chi_so.is_none())
-                            || (ch.quet_xoay && noi_dung && kq.huong.map_or(true, |h| can_tang_2(&h, ch.tin_cay_xoay)))
+                            || (ch.quet_xoay && noi_dung && kq.huong.is_none_or(|h| can_tang_2(&h, ch.tin_cay_xoay)))
                     }
                 };
                 if thieu {

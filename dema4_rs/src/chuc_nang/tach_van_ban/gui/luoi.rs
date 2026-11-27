@@ -159,10 +159,8 @@ impl ManTach {
                     let goc_tren = egui::pos2(anh.right() - 3.0, anh.top() + 3.0);
                     let nhan_goc = if nghi_t {
                         Some(("Trắng?".to_string(), VANG, Loc::NghiTrang))
-                    } else if let Some(g) = nghi_x {
-                        Some((format!("{g}°?"), CAM, Loc::NghiXoay))
                     } else {
-                        None
+                        nghi_x.map(|g| (format!("{g}°?"), CAM, Loc::NghiXoay))
                     };
                     if let Some((chu, mau, l)) = nhan_goc {
                         let r = painter.text(goc_tren, egui::Align2::RIGHT_TOP, &chu, font.clone(), Color32::WHITE);
@@ -229,6 +227,7 @@ pub(crate) struct ChuotLuoi {
 
 /// Chọn kiểu Explorer trên lưới ô đều (dùng chung tab Hồ sơ và tab Văn bản): nhấn chọn ngay, kéo khung
 /// (sát mép tự cuộn), thả, bấm phải chọn riêng ô chưa chọn, bấm đúp. `goc` = gốc toạ độ nội dung trên màn.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn chuot_luoi(ui: &egui::Ui, phan_hoi: &egui::Response, bc: &BoCucLuoi, goc: Pos2, vung_nhin: Rect, thu_tu: &[u32], chon: &mut BoChon, keo_tu: &mut Option<Pos2>) -> ChuotLuoi {
     let n = thu_tu.len();
     let toa_do = |p: Pos2| p - goc.to_vec2();

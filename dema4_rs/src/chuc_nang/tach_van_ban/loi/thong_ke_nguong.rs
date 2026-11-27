@@ -222,13 +222,13 @@ mod tests {
     fn de_xuat_nguong_lo() {
         // 100 trang trắng ở 0–0,8 %, 1000 trang chữ từ 2 %; thêm 1 trang trắng lọt ở 5 %
         let mut o = vec![(0u32, 0u32); SO_O];
-        for i in 0..8 {
-            o[i].0 += 12;
+        for x in &mut o[0..8] {
+            x.0 += 12;
         }
         o[3].0 += 4;
         o[50].0 += 1;
-        for i in 20..100 {
-            o[i].1 += 12;
+        for x in &mut o[20..100] {
+            x.1 += 12;
         }
         o[100].1 += 40;
         // Tách bạch: trắng hết ở 0,8 %, chữ bắt đầu từ 2 % → không cần vùng nghi: (2, 2)

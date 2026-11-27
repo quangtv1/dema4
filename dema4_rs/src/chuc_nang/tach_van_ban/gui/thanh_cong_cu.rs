@@ -136,6 +136,7 @@ impl ManTach {
 
     /// Thanh hỏi duyệt dùng chung cho lưới và hộp phóng to (`trong_hop`: căn giữa, không nhắc tên trang vì tiêu đề đã có).
     /// Nghi trắng: nút nhãn chỉ chọn (nút đang chọn màu xanh), *Xong / Enter* mới áp và sang trang nghi kế.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn thanh_hoi_cua(ui: &mut egui::Ui, b: &BangTrang, ten_hien: &[String], loc: Loc, ds: &[u32], nhan_chon: Nhan, trong_hop: bool, viec: &mut Vec<Viec>) {
         let ten = |k: u32| {
             let t = &b.trang[k as usize];
@@ -310,6 +311,7 @@ pub(super) fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, (het, mot_phan): (bool
 }
 
 /// Thu nhỏ · % · phóng to (trong layout phải → trái: + nằm trước). `vat` = "ảnh" hoặc "" cho tooltip.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn nut_thu_phong(ui: &mut egui::Ui, phan_tram: u32, nho_duoc: bool, lon_duoc: bool, vat: &str, viec: &mut Vec<Viec>, nho: Viec, lon: Viec) {
     let vat = if vat.is_empty() { String::new() } else { format!(" {vat}") };
     if ui.add_enabled(lon_duoc, nut_phang(atom(BieuTuong::KinhCong, 15.0), false)).on_hover_text(format!("Phóng to{vat} (Ctrl + cuộn lên) · tối đa 250 % như khi bấm vào từng trang")).clicked() {

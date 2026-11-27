@@ -351,7 +351,7 @@ pub(crate) mod tests {
         let khoa = super::super::nhan::duong_dan_ghi(&d, &pdf); // NFC
         let mut nhan = super::super::nhan::BangNhan::new();
         nhan.entry(khoa).or_default().insert(2, super::super::nhan::Nhan::Index);
-        let (ho_so, canh_bao) = ghep_ho_so(&[pdf.clone()], nhan, &d, Default::default(), &d);
+        let (ho_so, canh_bao) = ghep_ho_so(std::slice::from_ref(&pdf), nhan, &d, Default::default(), &d);
         assert!(canh_bao.is_empty(), "{canh_bao:?}");
         assert_eq!(ho_so.len(), 1);
         assert_eq!(ho_so[0].nhan.len(), 1, "nhãn khoá NFC gắn đúng file tên NFD trên đĩa");
