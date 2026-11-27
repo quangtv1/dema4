@@ -47,8 +47,7 @@ pub fn chay() -> eframe::Result {
         options,
         Box::new(|cc| {
             cai_giao_dien(&cc.egui_ctx);
-            let mut app = UngDungChinh::default();
-            app.tieu_de_rieng = TIEU_DE_RIENG;
+            let app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, ..Default::default() };
             app.dem.license.mo_app();
             Ok(Box::new(app))
         }),
