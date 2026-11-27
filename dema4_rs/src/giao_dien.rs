@@ -4,6 +4,8 @@ pub(crate) mod bieu_tuong;
 pub(crate) mod chon_thu_muc;
 pub(crate) mod chu_de;
 pub(crate) mod dinh_dang;
+pub(crate) mod doan_van;
+pub(crate) mod gan_day;
 pub(crate) mod hop_license;
 pub(crate) mod khung_hop;
 pub(crate) mod logo_sao_mai;

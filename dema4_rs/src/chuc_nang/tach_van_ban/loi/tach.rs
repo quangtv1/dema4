@@ -260,7 +260,7 @@ fn chuan_hoa_mot_phan(p: &Path) -> PathBuf {
 pub fn ghep_ho_so(pdf: &[PathBuf], nhan: super::nhan::BangNhan, goc_nhan: &Path, xoay: super::nhan::BangXoay, thu_muc: &Path) -> (Vec<HoSoTach>, Vec<String>) {
     use super::nhan::duong_dan_that;
     // Khớp theo đường dẫn tuyệt đối dạng NFC: khoá trong file nhãn đã NFC, tên trên đĩa (Drive trên Mac) có thể NFD
-    let chuan = |p: &Path| super::nhan::nfc(&chuan_hoa_mot_phan(p).to_string_lossy());
+    let chuan = |p: &Path| crate::chung::duong_dan::nfc(&chuan_hoa_mot_phan(p).to_string_lossy());
     let mut theo_file: std::collections::HashMap<String, HoSoTach> = pdf.iter().map(|p| (chuan(p), HoSoTach { pdf: p.clone(), nhan: BTreeMap::new(), xoay: BTreeMap::new(), id: None })).collect();
     let mut canh_bao = Vec::new();
     for (p, n) in nhan {

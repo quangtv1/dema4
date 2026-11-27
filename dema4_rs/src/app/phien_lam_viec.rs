@@ -392,7 +392,7 @@ fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>
     let mut theo_khoa: HashMap<String, Id> = HashMap::new();
     let mut nd = NoiDungGoi { pdf: HashMap::new(), khong_id: Vec::new(), tach: Vec::new(), phan_tich: HashMap::new(), ban_ghi: Vec::new() };
     for p in &goi.manifest.pdf {
-        let k = nhan::chuan_duong_dan(&p.khoa);
+        let k = crate::chung::duong_dan::chuan_duong_dan(&p.khoa);
         let id = p.ma.map(|m| (m, p.kich_thuoc)).or_else(|| may.get(&k).filter(|(_, n, _)| *n == p.kich_thuoc).and_then(|(_, _, id)| *id));
         match id {
             Some(id) => {
@@ -402,7 +402,7 @@ fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>
             None => nd.khong_id.push(k),
         }
     }
-    let id_cua = |k: &str| theo_khoa.get(&nhan::chuan_duong_dan(k)).copied();
+    let id_cua = |k: &str| theo_khoa.get(&crate::chung::duong_dan::chuan_duong_dan(k)).copied();
     if goi.manifest.phien_ban_goi >= 2 {
         let b = goi.doc(F_TACH, TOI_DA_KHO)?.unwrap_or_default();
         nd.tach = doc_ban(&b).into_iter().filter_map(|(id, x)| Some((id, BanTach::giai_ma(x)?))).collect();
@@ -415,8 +415,8 @@ fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>
         let xoay_goi = nhan::doc_file_xoay(&goi.doc_chu(F_XOAY)?, &|_| None).map_err(|_| "file góc xoay trong gói hỏng".to_string())?;
         let khoa: BTreeSet<&String> = moc.keys().chain(nhan_goi.keys()).chain(xoay_goi.keys()).collect();
         for raw in khoa {
-            let Some(id) = id_cua(raw).filter(|_| khoa_hop_le(&nhan::chuan_duong_dan(raw))) else { continue };
-            let trang = goi.doc(&ten_muc_cache(&nhan::chuan_duong_dan(raw)), TOI_DA_BIN).ok().flatten().and_then(|b| cache_trang::giai_ma(&b)).map(|(_, t)| t);
+            let Some(id) = id_cua(raw).filter(|_| khoa_hop_le(&crate::chung::duong_dan::chuan_duong_dan(raw))) else { continue };
+            let trang = goi.doc(&ten_muc_cache(&crate::chung::duong_dan::chuan_duong_dan(raw)), TOI_DA_BIN).ok().flatten().and_then(|b| cache_trang::giai_ma(&b)).map(|(_, t)| t);
             let duyet: BTreeMap<usize, u8> = trang.iter().flatten().enumerate().filter(|(_, t)| t.trang_thai != 0).map(|(i, t)| (i + 1, t.trang_thai)).collect();
             if let Some(t) = &trang {
                 let kf = cache_trang::KhoaFile { duong_dan: String::new(), kich_thuoc: id.1, sua_luc: 0, van_tay: id.0 };

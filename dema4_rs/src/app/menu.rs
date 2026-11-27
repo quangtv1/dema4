@@ -146,11 +146,11 @@ impl UngDungChinh {
             ui.menu_button("      Gần đây", |ui| {
                 for (i, m) in self.gan_day.ds.iter().enumerate() {
                     let cn = match m.cn {
-                        crate::app::gan_day::ChucNang::Dem => "Đếm",
-                        crate::app::gan_day::ChucNang::Tach => "Tách",
-                        crate::app::gan_day::ChucNang::MucLuc => "Mục lục",
-                        crate::app::gan_day::ChucNang::BocTach => "Bóc tách",
-                        crate::app::gan_day::ChucNang::XoaGhim => "Xóa ghim",
+                        crate::giao_dien::gan_day::ChucNang::Dem => "Đếm",
+                        crate::giao_dien::gan_day::ChucNang::Tach => "Tách",
+                        crate::giao_dien::gan_day::ChucNang::MucLuc => "Mục lục",
+                        crate::giao_dien::gan_day::ChucNang::BocTach => "Bóc tách",
+                        crate::giao_dien::gan_day::ChucNang::XoaGhim => "Xóa ghim",
                     };
                     let nut = ui.add_enabled(!self.gan_day.mat(i), egui::Button::new(format!("{cn} · {}", m.ten())).frame(false)).on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {

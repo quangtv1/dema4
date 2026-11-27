@@ -2,14 +2,11 @@
 //! ô đường dẫn chỉ đọc có ⊗ hoặc nhãn, thanh trượt rãnh mảnh + nút tròn, ô số kiểu DragValue, tooltip hiện ngay,
 //! thông báo nhanh (toast).
 
+use crate::giao_dien::chu_de::{HO_FONT_XG, HO_FONT_XG_DAM};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 
 use super::bieu_tuong;
 use super::thiet_ke as tk;
-
-/// Họ phông riêng của màn Xóa ghim (Segoe UI trên Windows; nơi khác = phông giao diện chung).
-pub const HO_FONT_XG: &str = "xoa_ghim";
-pub const HO_FONT_XG_DAM: &str = "xoa_ghim_dam";
 
 pub fn font(co: f32) -> FontId {
     FontId::new(co, egui::FontFamily::Name(HO_FONT_XG.into()))

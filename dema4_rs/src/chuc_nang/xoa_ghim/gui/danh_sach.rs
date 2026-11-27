@@ -23,11 +23,11 @@ impl ManXoaGhim {
     pub(super) fn thu_tu_hien(&self) -> Vec<usize> {
         let goc = self.thu_muc.clone().unwrap_or_default();
         let ten = |i: usize| self.ds[i].0.strip_prefix(&goc).unwrap_or(&self.ds[i].0).to_string_lossy().into_owned();
-        let loc = crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&self.loc_ten.trim().to_lowercase());
+        let loc = crate::chung::duong_dan::nfc(&self.loc_ten.trim().to_lowercase());
         let so = khop_so(&self.loc_so);
         let nc = self.loc_nc_ap.as_ref();
         let mut ds: Vec<usize> = (0..self.ds.len())
-            .filter(|&i| loc.is_empty() || crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&ten(i).to_lowercase()).contains(&loc))
+            .filter(|&i| loc.is_empty() || crate::chung::duong_dan::nfc(&ten(i).to_lowercase()).contains(&loc))
             .filter(|&i| match &so {
                 Some(f) => self.thong_tin.get(i).and_then(Option::as_ref).is_some_and(|t| f(t.so_trang)),
                 None => self.loc_so.trim().is_empty() && self.khop_trang_thai(i),

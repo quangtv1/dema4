@@ -5,7 +5,7 @@
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
-use crate::app::gan_day::{self, MucGanDay};
+use crate::giao_dien::gan_day::{self, MucGanDay};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, NEN, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::app::logo_chuc_nang::{self, Logo};
@@ -174,7 +174,7 @@ impl TrangChu {
                 x += w;
             }
         };
-        let web = crate::app::tro_giup::WEBSITE;
+        let web = crate::giao_dien::logo_sao_mai::WEBSITE;
         let email = crate::giao_dien::hop_license::EMAIL;
         ve_cum(ui, &[("Website:", web.trim_start_matches("https://").into(), Some(web.into())), ("Email:", email.into(), Some(format!("mailto:{email}")))], false);
         ve_cum(
@@ -208,7 +208,7 @@ fn dai_dau(ui: &egui::Ui, r: Rect) {
     crate::giao_dien::logo_sao_mai::ve(&p, o_logo);
     let ph = ui.interact(o_logo, ui.scope_id().with("tc_logo"), Sense::click()).on_hover_text("saomaiso.com");
     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::app::tro_giup::WEBSITE));
+        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::giao_dien::logo_sao_mai::WEBSITE));
     }
     y += kich.y + 6.0;
     p.galley(egui::pos2(r.center().x - ten.size().x / 2.0, y), ten.clone(), CHU);
@@ -469,7 +469,7 @@ fn luoi_thong_tin(ui: &egui::Ui, x0: f32, rong_ke: f32, y: f32, license: &crate:
 mod tests {
     use super::*;
 
-    use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
 
     #[test]
     fn o_can_trai_day_hang_moi_xuong_hang() {

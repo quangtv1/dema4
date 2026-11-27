@@ -321,8 +321,8 @@ impl ManMucLuc {
 
     /// Đọc file ở luồng nền: danh sách sheet, bảng (sheet chọn / sheet đã nhớ / sheet đầu), số giá trị khác nhau.
     /// Dòng Làm tiếp gần đây: file biên mục + sheet + dòng tiêu đề + mẫu; đã sinh bao nhiêu mục lục.
-    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
-        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
+        use crate::giao_dien::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         let d = self.du_lieu.as_ref()?;
         let chu = self.so_da_sinh.map_or_else(|| "Chưa sinh".into(), |n| format!("Đã sinh {} mục lục", so(n)));
         let mut m = MucGanDay::moi(ChucNang::MucLuc, d.duong_dan.display().to_string(), TinhTrang { chu, ..Default::default() });

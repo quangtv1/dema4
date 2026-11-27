@@ -57,7 +57,7 @@ pub fn doc_chuoi(s: &str) -> BTreeMap<String, Moc> {
             let ck = u64::from_str_radix(c.next()?.trim(), 16).ok()?;
             let luc = c.next()?.trim().parse().ok()?;
             let khoa = c.next()?;
-            (!khoa.is_empty()).then(|| (crate::chuc_nang::tach_van_ban::loi::nhan::chuan_duong_dan(khoa), Moc { luc, chu_ky: ck }))
+            (!khoa.is_empty()).then(|| (crate::chung::duong_dan::chuan_duong_dan(khoa), Moc { luc, chu_ky: ck }))
         })
         .collect()
 }

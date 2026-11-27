@@ -464,8 +464,8 @@ impl ManTach {
     }
 
     /// Dòng Làm tiếp gần đây của thư mục đang mở (chỉ khi đã Phân tích): số hồ sơ đã duyệt hết trang nghi, hoặc kết quả tách.
-    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
-        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
+        use crate::giao_dien::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         let (phien, bang) = (self.phien.as_ref()?, self.bang.as_ref()?);
         let tong = bang.ho_so.len();
         let tinh = match self.da_tach {

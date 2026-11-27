@@ -4,6 +4,7 @@
 //! `split` (cắt trước trang này, trang được giữ — khi lúc scan quên chèn tờ index); không nhãn = nội dung.
 //! `index_and_blank.txt` giữ đúng định dạng cũ `đường_dẫn;trang;index|blank` (+ `split`) để script Python dùng tiếp.
 
+use crate::chung::duong_dan::{chuan_duong_dan, nfc};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,18 +54,6 @@ pub struct LoiDong {
 pub type BangNhan = BTreeMap<String, BTreeMap<usize, Nhan>>;
 /// Góc xoay theo hồ sơ: đường dẫn → trang → xoay.
 pub type BangXoay = BTreeMap<String, BTreeMap<usize, Xoay>>;
-
-/// Unicode NFC: Drive trên macOS đặt tên tiếng Việt dạng tách dấu (NFD), Windows dạng dựng sẵn (NFC) —
-/// không chuẩn hoá thì cùng 1 hồ sơ ra 2 khoá khác nhau giữa 2 máy.
-pub fn nfc(s: &str) -> String {
-    use unicode_normalization::UnicodeNormalization;
-    s.nfc().collect()
-}
-
-/// Chuẩn hoá đường dẫn trong file: bỏ khoảng trắng hai đầu, `\` → `/`, NFC.
-pub fn chuan_duong_dan(p: &str) -> String {
-    nfc(&p.trim().replace('\\', "/"))
-}
 
 /// Đường dẫn thật của hồ sơ ghi trong file nhãn: tuyệt đối giữ nguyên; tương đối tính từ `goc`
 /// (app: thư mục đầu vào; file kiểu cũ như mẫu 1: thư mục chứa file nhãn).

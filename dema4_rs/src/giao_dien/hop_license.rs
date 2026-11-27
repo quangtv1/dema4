@@ -76,7 +76,7 @@ impl HopLicense {
                     crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), o);
                     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "saomaiso.com"));
                     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("saomaiso.com").clicked() {
-                        ctx.open_url(egui::OpenUrl::new_tab(crate::app::tro_giup::WEBSITE));
+                        ctx.open_url(egui::OpenUrl::new_tab(crate::giao_dien::logo_sao_mai::WEBSITE));
                     }
                 });
             });
@@ -116,7 +116,7 @@ impl HopLicense {
                     ("Mã máy", &ma, None, true),
                     ("Điện thoại", DIEN_THOAI, None, true),
                     ("Email", EMAIL, Some(&mailto), true),
-                    ("Website", "saomaiso.com", Some(crate::app::tro_giup::WEBSITE), false),
+                    ("Website", "saomaiso.com", Some(crate::giao_dien::logo_sao_mai::WEBSITE), false),
                 ];
                 for (nhan, gia_tri, lien_ket, co_chep) in dong {
                     ui.horizontal(|ui| {

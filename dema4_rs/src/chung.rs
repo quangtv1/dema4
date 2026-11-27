@@ -9,7 +9,6 @@ pub(crate) mod kho;
 pub(crate) mod license;
 pub(crate) mod moc_sua;
 pub(crate) mod pdf;
-pub(crate) mod phien_lam_viec;
 pub(crate) mod telegram;
 #[cfg(test)]
 pub(crate) mod thu_nghiem;

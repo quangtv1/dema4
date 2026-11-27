@@ -3,7 +3,11 @@
 //! 1,5 lần rồi về 1, sau đó đứng yên tới chu kỳ sau. Ảnh nền là logo đã bỏ ngôi sao (`logo-sao-mai-nen.png`), ngôi sao
 //! cam là ảnh riêng (`logo-sao-mai-sao.png`) — tách từ `logo-sao-mai.png`.
 
+
 use eframe::egui::{self, Color32, Painter, Rect, TextureHandle};
+
+/// Website Sao Mai (trang chủ, Thông tin, hộp license).
+pub const WEBSITE: &str = "https://saomaiso.com";
 
 /// Kích thước ảnh logo gốc (toạ độ dưới đây theo pixel ảnh này).
 pub const KICH: [f32; 2] = [300.0, 246.0];

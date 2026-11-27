@@ -123,7 +123,7 @@ fn het_luot_dem_hien_popup_kiem_tra_lai_thi_dem() {
 /// về màn Tách và mở lại thư mục; bấm dòng Bóc tách → đúng thư mục + loại tài liệu + tab Kết quả; thư mục mất → không mở.
 #[test]
 fn lam_tiep_gan_day_ghi_khi_roi_man_va_mo_lai_dung_cho() {
-    use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
     let goc = std::env::temp_dir().join(format!("dema4_gan_day_app_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&goc);
     std::fs::create_dir_all(&goc).unwrap();

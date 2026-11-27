@@ -37,7 +37,6 @@ use sua_vung::{BoVung, Canh, ChonVung};
 use xem_truoc::{CauHinhXem, KetQua, XemTruoc, YeuCau};
 
 pub use the_cau_hinh::{CauHinhThuMuc, TabXoaGhim};
-pub use widget::{HO_FONT_XG, HO_FONT_XG_DAM};
 
 pub const TIEU_DE: &str = "Xóa ghim (Giải pháp số Sao Mai)";
 /// Ghi vùng / tuỳ chọn vào kho sau khi ngừng chỉnh chừng này (kéo thanh trượt không ghi liên tục).
@@ -782,8 +781,8 @@ impl ManXoaGhim {
     }
 
     /// Dòng Làm tiếp gần đây khi rời màn.
-    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
-        use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
+        use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
         let tm = self.thu_muc.as_ref()?;
         let tinh = match self.so_da_xoa {
             Some((ok, tong)) => TinhTrang { chu: format!("Đã xoá ghim {ok}/{tong} file"), xong: ok as u32, tong: tong as u32, loi: ok < tong },

@@ -1,9 +1,9 @@
 //! Vỏ ứng dụng: cửa sổ chính, chuyển màn giữa các chức năng, hộp dùng chung (phiên, Cấu hình, Trợ giúp).
 
-pub(crate) mod gan_day;
 pub(crate) mod gioi_thieu;
 pub(crate) mod logo_chuc_nang;
 pub(crate) mod phien;
+pub(crate) mod phien_lam_viec;
 pub(crate) mod trang_chu;
 pub(crate) mod tro_giup;
 mod dai_tieu_de;
@@ -117,9 +117,9 @@ struct UngDungChinh {
     /// Lúc nhập, màn Tách đang mở đúng thư mục → nhập xong mở lại từ đĩa.
     mo_lai_tach_sau_nhap: bool,
     /// Làm tiếp gần đây (Trang chủ, menu Tệp tin › Gần đây).
-    gan_day: crate::app::gan_day::DanhSach,
+    gan_day: crate::giao_dien::gan_day::DanhSach,
     /// "Chọn lại…" dòng gần đây đang mở hộp chọn: (dòng, kết quả).
-    chon_lai: Option<(crate::app::gan_day::MucGanDay, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
+    chon_lai: Option<(crate::giao_dien::gan_day::MucGanDay, std::sync::mpsc::Receiver<Option<PathBuf>>)>,
     cho_dong: bool,
     /// Tự vẽ dải tiêu đề (macOS, cửa sổ thật — test không bật).
     tieu_de_rieng: bool,
@@ -139,7 +139,7 @@ impl Default for UngDungChinh {
         let mut xoa_ghim = crate::chuc_nang::xoa_ghim::gui::ManXoaGhim::default();
         xoa_ghim.license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::app::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false }
     }
 }
 
@@ -290,7 +290,7 @@ impl UngDungChinh {
     /// Bấm dòng gần đây thứ `i`: mở đúng chức năng với đúng thư mục / file (Bóc tách: + loại tài liệu, tab Kết quả;
     /// Mục lục: + sheet, dòng tiêu đề, mẫu), đưa dòng lên đầu. Thư mục / file không còn → không làm gì.
     fn mo_gan_day(&mut self, i: usize, ctx: &egui::Context) {
-        use crate::app::gan_day::ChucNang;
+        use crate::giao_dien::gan_day::ChucNang;
         let Some(mut m) = self.gan_day.ds.get(i).cloned().filter(|_| !self.gan_day.mat(i)) else { return };
         let man = match m.cn {
             ChucNang::Dem => Man::Dem,
@@ -329,7 +329,7 @@ impl UngDungChinh {
                 }
             }
         }
-        m.luc = crate::app::gan_day::bay_gio_ms();
+        m.luc = crate::giao_dien::gan_day::bay_gio_ms();
         self.gan_day.them(m);
     }
 
@@ -353,7 +353,7 @@ impl UngDungChinh {
             ChonTrangChu::ChonLai(i) => {
                 if self.chon_lai.is_none() {
                     if let Some(m) = self.gan_day.ds.get(i) {
-                        let nhan = if m.cn == crate::app::gan_day::ChucNang::MucLuc {
+                        let nhan = if m.cn == crate::giao_dien::gan_day::ChucNang::MucLuc {
                             crate::chuc_nang::muc_luc::gui::chon_file_nen("", ctx, "Chọn lại file biên mục", &["xlsx", "xlsb", "xls", "xlsm", "csv"])
                         } else {
                             crate::giao_dien::chon_thu_muc::chon_thu_muc_nen("", ctx)

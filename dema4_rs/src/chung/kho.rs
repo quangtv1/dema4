@@ -171,7 +171,7 @@ pub struct DauFile {
 /// Khoá trong bảng đường dẫn: băm FNV-1a 64 của đường dẫn tuyệt đối chuẩn (NFC; Windows chữ thường).
 pub fn khoa_duong_dan(pdf: &Path) -> u64 {
     let p = std::path::absolute(pdf).unwrap_or_else(|_| pdf.to_path_buf());
-    let s = crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&p.to_string_lossy());
+    let s = crate::chung::duong_dan::nfc(&p.to_string_lossy());
     let s = if cfg!(windows) { s.to_lowercase() } else { s };
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }

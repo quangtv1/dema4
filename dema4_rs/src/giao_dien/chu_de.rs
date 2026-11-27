@@ -26,6 +26,9 @@ pub(crate) const VIEN_TAB_CHON: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 
 /// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
+/// Họ phông riêng của màn Xóa ghim (Segoe UI trên Windows; nơi khác = phông giao diện chung).
+pub(crate) const HO_FONT_XG: &str = "xoa_ghim";
+pub(crate) const HO_FONT_XG_DAM: &str = "xoa_ghim_dam";
 pub(crate) const HO_FONT_DAM: &str = "dam";
 pub(crate) const HO_FONT_TRANG: &str = "trang";
 pub(crate) const HO_FONT_TRANG_DAM: &str = "trang_dam";
@@ -92,8 +95,8 @@ pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
         fonts.font_data.insert("xg_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
         xg_dam.insert(0, "xg_dam".into());
     }
-    fonts.families.insert(egui::FontFamily::Name(crate::chuc_nang::xoa_ghim::gui::HO_FONT_XG.into()), xg);
-    fonts.families.insert(egui::FontFamily::Name(crate::chuc_nang::xoa_ghim::gui::HO_FONT_XG_DAM.into()), xg_dam);
+    fonts.families.insert(egui::FontFamily::Name(HO_FONT_XG.into()), xg);
+    fonts.families.insert(egui::FontFamily::Name(HO_FONT_XG_DAM.into()), xg_dam);
     let mut trang_dam = dam;
     if let Some(du_lieu) = doc(&FONT_TRANG_DAM) {
         fonts.font_data.insert("trang_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));

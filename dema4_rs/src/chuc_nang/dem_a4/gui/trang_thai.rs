@@ -27,8 +27,8 @@ impl UngDung {
 
     /// Chọn thư mục mới: xoá kết quả cũ rồi quét nền số file PDF (cùng cách tìm như khi Đếm).
     /// Dòng Làm tiếp gần đây của thư mục đang chọn: kết quả lần đếm gần nhất, chưa đếm thì số file PDF.
-    pub(crate) fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
-        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub(crate) fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
+        use crate::giao_dien::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         let tm = self.thu_muc.trim();
         if tm.is_empty() {
             return None;

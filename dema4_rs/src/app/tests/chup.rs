@@ -342,9 +342,9 @@ fn chup_gioi_thieu() {
 #[test]
 #[ignore = "cần GPU"]
 fn chup_trang_chu_gan_day() {
-    use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
-    let gio = crate::app::gan_day::bay_gio_ms();
+    let gio = crate::giao_dien::gan_day::bay_gio_ms();
     let muc = |cn, p: &str, chu: &str, xong, tong, loi, truoc_phut: u64| MucGanDay { luc: gio - truoc_phut * 60_000, ..MucGanDay::moi(cn, p, TinhTrang { chu: chu.into(), xong, tong, loi }) };
     let mut bt = muc(ChucNang::BocTach, r"D:\SoHoa\Phong_Noi_vu\VB_2023", "60/100 file · 2 lỗi", 62, 100, true, 12);
     bt.loai = Some("Văn bản hành chính".into());

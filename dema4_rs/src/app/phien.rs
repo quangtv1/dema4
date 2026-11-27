@@ -9,7 +9,7 @@ use eframe::egui::{self, Align, Layout, RichText};
 
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
-use crate::chung::phien_lam_viec::{self as plv, BaoCaoGop, TomTatXuat, XemTruoc};
+use crate::app::phien_lam_viec::{self as plv, BaoCaoGop, TomTatXuat, XemTruoc};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Viec {

@@ -116,7 +116,7 @@ pub fn doc_tat_ca(noi_dung: &str) -> HashMap<(String, String), BanGhi> {
     let mut ds: HashMap<(String, String), BanGhi> = HashMap::new();
     for mut b in noi_dung.lines().filter_map(|d| serde_json::from_str::<BanGhi>(d).ok()) {
         // Bản ghi cũ (trước 2.3) có thể giữ `\` (Windows) hoặc tên dạng NFD (Drive trên Mac): chuẩn về khoá chung
-        b.file = crate::chuc_nang::tach_van_ban::loi::nhan::chuan_duong_dan(&b.file);
+        b.file = crate::chung::duong_dan::chuan_duong_dan(&b.file);
         let k = (b.file.clone(), b.loai.clone());
         if !(b.loi.is_some() && ds.get(&k).is_some_and(|cu| cu.loi.is_none())) {
             ds.insert(k, b);

@@ -189,8 +189,8 @@ impl ManBocTach {
     }
 
     /// Dòng Làm tiếp gần đây: số file đã có kết quả của loại đang chọn (+ số lỗi).
-    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
-        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
+        use crate::giao_dien::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         use ket_qua::TrangThai;
         if self.thu_muc.trim().is_empty() || self.files.is_empty() {
             return None;

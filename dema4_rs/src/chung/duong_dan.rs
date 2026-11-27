@@ -20,7 +20,19 @@ pub fn thu_muc_ra_hau_to(nguon: &Path, cha: Option<&Path>, hau_to: &str) -> Resu
 /// `con` nằm trong (hoặc là) `cha`: so từng phần đường dẫn tuyệt đối sau khi chuẩn hoá NFC + chữ thường.
 pub fn nam_trong(con: &Path, cha: &Path) -> bool {
     let chuan = |p: &Path| -> Vec<String> {
-        std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()).components().map(|c| crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&c.as_os_str().to_string_lossy()).to_lowercase()).collect()
+        std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()).components().map(|c| crate::chung::duong_dan::nfc(&c.as_os_str().to_string_lossy()).to_lowercase()).collect()
     };
     chuan(con).starts_with(&chuan(cha))
+}
+
+/// Unicode NFC: Drive trên macOS đặt tên tiếng Việt dạng tách dấu (NFD), Windows dạng dựng sẵn (NFC) —
+/// không chuẩn hoá thì cùng 1 hồ sơ ra 2 khoá khác nhau giữa 2 máy.
+pub fn nfc(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    s.nfc().collect()
+}
+
+/// Chuẩn hoá đường dẫn trong file: bỏ khoảng trắng hai đầu, `\` → `/`, NFC.
+pub fn chuan_duong_dan(p: &str) -> String {
+    nfc(&p.trim().replace('\\', "/"))
 }
