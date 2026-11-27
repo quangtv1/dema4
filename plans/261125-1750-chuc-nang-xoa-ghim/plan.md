@@ -78,3 +78,5 @@ Chuyển XoaGhim (quangtv1/xoaghim) thành chức năng **Xóa ghim** của dema
 ### Whole-Plan Consistency Sweep
 - Viết lại toàn bộ 9 giai đoạn theo thứ tự mới; đã bỏ: `CAU_HINH_XG`, `AI_XG`, N1, tăng `PHIEN_BAN_GOI`, tách module kho, thay ảnh tại chỗ ở bản 1, cổng "< 0,1% điểm khác".
 - Không còn mâu thuẫn chưa giải quyết.
+
+> Đường dẫn mã nguồn đã đổi sau tái cấu trúc module (27/11/2026): xem `plans/261127-1100-tai-cau-truc-module/reports/doi-duong-dan-tai-cau-truc-report.md`.

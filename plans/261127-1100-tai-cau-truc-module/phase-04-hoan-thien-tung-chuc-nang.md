@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Hoàn thiện từng chức năng"
-status: pending
+status: completed
 priority: P2
 effort: "60-90m (song song)"
 dependencies: [2, 3]

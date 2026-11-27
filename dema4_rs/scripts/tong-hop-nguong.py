@@ -8,7 +8,7 @@
 Ví dụ:  python3 tong-hop-nguong.py ~/Downloads/nguong/  nguong-sheet.csv  --t1 1.0 --t2 3.2
 
 In: số lô, tổng trang, t1/t2 đề xuất (toàn bộ + theo máy), tỷ lệ trắng lọt / Trắng sai tại ngưỡng hiện tại.
-Thuật toán đề xuất giống app (src/tach_vb/thong_ke_nguong.rs). Đổi mặc định vẫn do người quyết.
+Thuật toán đề xuất giống app (src/chuc_nang/tach_van_ban/loi/thong_ke_nguong.rs). Đổi mặc định vẫn do người quyết.
 """
 import argparse
 import csv

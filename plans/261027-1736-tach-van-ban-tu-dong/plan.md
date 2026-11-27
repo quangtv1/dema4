@@ -234,3 +234,5 @@ Sửa ~30 điểm: plan.md (Chiều trang 2 bước, cấu hình chiều trang +
 | Báo part cũ không xoá được (A) | Tách lại khi part thừa đang mở (Windows) → không xoá được; trước đây im lặng. Nay báo dòng đỏ trong popup + ghi log — phase 6 (2026-10-29) |
 | Ghi Sheet bằng service account sẵn có | Người dùng chọn dùng khoá `mo.json` (project dongda) thay Apps Script để sau ghi thêm nhiều loại thống kê; đã nêu rủi ro: ai có exe trích được khoá, khoá truy cập được mọi Sheet chia sẻ cho email đó. Khoá không vào repo (CI secret / file gitignore) — phase 6 (2026-10-29) |
 | Giữ độ tin cậy hướng trang 0,8 | Đo lại bằng Rust trên 200 trang mẫu 2 × 4 chiều: quyết 99,1 %, sai 2/800 (tầng 1 tự tin sai). 0,85 hết sai nhưng quyết ~95,9 %. Giữ 0,8 vì mọi gợi ý Nghi xoay đều phải xác nhận bằng mắt — phase 3 (2026-10-29) |
+
+> Đường dẫn mã nguồn đã đổi sau tái cấu trúc module (27/11/2026): xem `plans/261127-1100-tai-cau-truc-module/reports/doi-duong-dan-tai-cau-truc-report.md`.

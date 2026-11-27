@@ -1,7 +1,7 @@
 ---
 title: "Tái cấu trúc module theo chức năng (song song nhiều agent)"
 description: "Gom code dema4_rs theo chức năng (loi + gui), rút giao diện và lõi dùng chung, chia nhỏ file lớn — chạy song song nhiều agent theo quyền sở hữu file, không đổi hành vi"
-status: pending
+status: completed
 priority: P2
 branch: "main"
 tags: [refactor, cau-truc, song-song]
@@ -73,11 +73,11 @@ Tổng thời gian chờ ~3,5 giờ (so với ~5 giờ tuần tự). Tốn token
 
 | Phase | Đợt | Ai | Name | Status |
 |-------|-----|----|------|--------|
-| 1 | 0 | lead | [Mốc so sánh và di chuyển nguyên file](./phase-01-moc-va-di-chuyen-nguyen-file.md) | Pending |
-| 2 | 1 | agent G | [Rút giao diện dùng chung](./phase-02-rut-giao-dien-dung-chung.md) | Pending |
-| 3 | 1 | agent C | [Rút lõi dùng chung](./phase-03-rut-loi-dung-chung.md) | Pending |
-| 4 | 2 | agent P1–P5 | [Hoàn thiện từng chức năng](./phase-04-hoan-thien-tung-chuc-nang.md) | Pending |
-| 5 | 3 | lead | [Gỡ bí danh, dọn dẹp, tài liệu](./phase-05-go-bi-danh-don-dep-tai-lieu.md) | Pending |
+| 1 | 0 | lead | [Mốc so sánh và di chuyển nguyên file](./phase-01-moc-va-di-chuyen-nguyen-file.md) | Completed |
+| 2 | 1 | agent G | [Rút giao diện dùng chung](./phase-02-rut-giao-dien-dung-chung.md) | Completed |
+| 3 | 1 | agent C | [Rút lõi dùng chung](./phase-03-rut-loi-dung-chung.md) | Completed |
+| 4 | 2 | agent P1–P5 | [Hoàn thiện từng chức năng](./phase-04-hoan-thien-tung-chuc-nang.md) | Completed |
+| 5 | 3 | lead | [Gỡ bí danh, dọn dẹp, tài liệu](./phase-05-go-bi-danh-don-dep-tai-lieu.md) | Completed |
 
 Phase 2 ‖ 3 chạy song song; phase 4 chờ cả hai gộp xong.
 

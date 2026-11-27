@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Gỡ bí danh, dọn dẹp, tài liệu"
-status: pending
+status: completed
 priority: P2
 effort: "30m"
 dependencies: [4]

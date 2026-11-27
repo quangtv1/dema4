@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Rút lõi dùng chung"
-status: pending
+status: completed
 priority: P1
 effort: "45m"
 dependencies: [1]

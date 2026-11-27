@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Mốc so sánh và di chuyển nguyên file"
-status: pending
+status: completed
 priority: P1
 effort: "40m"
 dependencies: []

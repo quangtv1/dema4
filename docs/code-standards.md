@@ -12,6 +12,7 @@
 
 Phụ thuộc một chiều: `app → chuc_nang/* → giao_dien → chung`. Chức năng không `use` chức năng khác
 (ngoại lệ: `chuc_nang/cau_hinh` đọc kiểu cấu hình của từng chức năng). Thứ hai chức năng cùng cần → đưa xuống `giao_dien` / `chung`.
+Các ngoại lệ còn lại và hướng gỡ: `docs/system-architecture.md`.
 
 ## Đặt tên
 
