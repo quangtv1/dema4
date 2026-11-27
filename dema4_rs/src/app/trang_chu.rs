@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 use crate::giao_dien::gan_day::{self, MucGanDay};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, NEN, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::app::logo_chuc_nang::{self, Logo};
+use crate::giao_dien::logo_chuc_nang::{self, Logo};
 
 /// Chức năng người dùng bấm trên Trang chủ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

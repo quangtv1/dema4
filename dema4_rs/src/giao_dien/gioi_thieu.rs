@@ -4,7 +4,7 @@
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::app::logo_chuc_nang::{self, Logo};
+use crate::giao_dien::logo_chuc_nang::{self, Logo};
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 
 /// Link người dùng bấm trong lời giới thiệu.

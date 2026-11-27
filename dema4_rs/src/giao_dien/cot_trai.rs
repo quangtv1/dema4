@@ -197,7 +197,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
                 } else if ph.hovered() {
                     p.rect_filled(r, 0.0, Color32::from_rgb(0xF2, 0xF7, 0xFC));
                 }
-                p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, super::VACH_DONG));
+                p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, crate::giao_dien::bang::VACH_DONG));
                 if let Some(f) = tien_do(i) {
                     p.rect_filled(Rect::from_min_size(egui::pos2(r.left(), r.bottom() - 2.0), egui::vec2(f * r.width(), 2.0)), 0.0, VIEN_TAB_CHON);
                 }

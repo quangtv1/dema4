@@ -27,9 +27,9 @@ impl ManTach {
                     self.goi_y_phan_tich(ui, cfg);
                     return;
                 }
-                match crate::app::gioi_thieu::ve(ui, &crate::app::gioi_thieu::TACH) {
-                    Some(crate::app::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                    Some(crate::app::gioi_thieu::Bam::PhanTich) => self.bam_phan_tich(&cfg.cau_hinh_phan_tich()),
+                match crate::giao_dien::gioi_thieu::ve(ui, &crate::giao_dien::gioi_thieu::TACH) {
+                    Some(crate::giao_dien::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
+                    Some(crate::giao_dien::gioi_thieu::Bam::PhanTich) => self.bam_phan_tich(&cfg.cau_hinh_phan_tich()),
                     _ => {}
                 }
             }

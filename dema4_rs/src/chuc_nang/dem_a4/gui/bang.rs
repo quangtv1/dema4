@@ -88,10 +88,10 @@ impl UngDung {
                         ui.label(RichText::new(chu).color(CHU_PHU));
                     });
                 } else {
-                    let bam = crate::app::gioi_thieu::ve(ui, &crate::app::gioi_thieu::DEM);
+                    let bam = crate::giao_dien::gioi_thieu::ve(ui, &crate::giao_dien::gioi_thieu::DEM);
                     // Khung trắng kéo hết chiều cao (như các màn khác), không dừng ngay dưới khối giới thiệu
                     ui.allocate_space(ui.available_size());
-                    if bam == Some(crate::app::gioi_thieu::Bam::Chon) {
+                    if bam == Some(crate::giao_dien::gioi_thieu::Bam::Chon) {
                         // Link "Chọn" trong giới thiệu = nút Chọn
                         if let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục chứa PDF").pick_folder() {
                             self.chon_thu_muc(p.display().to_string(), ui.ctx());

@@ -120,8 +120,8 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Trang đọc mặc định").color(CHU_PHU));
-                    crate::chuc_nang::muc_luc::gui::kieu_o_chon(ui, Color32::WHITE, VIEN);
-                    egui::ComboBox::from_id_salt("bt_trang_doc").icon(crate::chuc_nang::muc_luc::gui::mui_ten_chon).width(ui.available_width()).selected_text(ten_trang_doc(b.loai.trang_doc)).show_ui(ui, |ui| {
+                    crate::giao_dien::widget::kieu_o_chon(ui, Color32::WHITE, VIEN);
+                    egui::ComboBox::from_id_salt("bt_trang_doc").icon(crate::giao_dien::widget::mui_ten_chon).width(ui.available_width()).selected_text(ten_trang_doc(b.loai.trang_doc)).show_ui(ui, |ui| {
                         for t in [TrangDoc::Dau, TrangDoc::DauCuoi, TrangDoc::TatCa] {
                             ui.selectable_value(&mut b.loai.trang_doc, t, ten_trang_doc(t));
                         }
@@ -228,8 +228,8 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                     ui.add(kh::o_nhap(&mut t.bien).desired_width(rong[2]).font(egui::FontId::monospace(11.5)).hint_text("bien"));
                     ui.add(egui::TextEdit::multiline(&mut t.mo_ta).desired_rows(2).desired_width(rong[3]).font(egui::FontId::proportional(12.0)).hint_text("Mô tả: ở trang nào, trông như thế nào, ví dụ"));
                     ui.scope(|ui| {
-                        crate::chuc_nang::muc_luc::gui::kieu_o_chon(ui, Color32::WHITE, VIEN);
-                        egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::chuc_nang::muc_luc::gui::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
+                        crate::giao_dien::widget::kieu_o_chon(ui, Color32::WHITE, VIEN);
+                        egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::giao_dien::widget::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
                             for c in ChuanHoa::TAT_CA {
                                 ui.selectable_value(&mut t.chuan_hoa, c, c.ten());
                             }

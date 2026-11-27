@@ -6,7 +6,6 @@
 pub mod anh_nho;
 pub mod bang_trang;
 pub mod chon;
-pub mod cot_trai;
 pub mod nut_tach;
 pub mod phong_to;
 pub mod tab_van_ban;
@@ -23,9 +22,10 @@ mod xu_ly_viec;
 mod tests;
 
 
-pub(crate) use bang_ho_so::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
 pub(crate) use luoi::{chuot_luoi, ChuotLuoi};
-use bang_ho_so::{cot_trai_panel, LE_O_BANG};
+use bang_ho_so::cot_trai_panel;
+use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, LE_O_BANG, VACH_DONG};
+use crate::giao_dien::cot_trai;
 use thanh_cong_cu::{ngan, ngan_nho, nhom_nut, nut_nhom, nut_thu_phong, nut_xoay, ve_net_dut, NoiDungNut, MAU_S};
 
 use std::path::PathBuf;

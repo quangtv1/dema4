@@ -8,10 +8,11 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, Margin, Rect, Stroke};
+use eframe::egui::{self, Color32, Margin, Stroke};
 
+use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
 use crate::chung::cau_hinh::{CauHinhMucLuc, RONG_TRAI_ML};
-use crate::giao_dien::chu_de::{CHU, CHU_MO, NEN, VIEN, VIEN_NHAT};
+use crate::giao_dien::chu_de::{CHU, NEN, VIEN, VIEN_NHAT};
 use crate::chuc_nang::muc_luc::loi::doc_bang::{self, BangDuLieu};
 use crate::chuc_nang::muc_luc::loi::kiem_tra::{self, KetQuaKiemTra};
 use crate::chuc_nang::muc_luc::loi::mau::{self, MauDaBien};
@@ -44,26 +45,6 @@ const NUT_TAT: Color32 = Color32::from_rgb(0xB8, 0xB8, 0xB8);
 pub enum Tab {
     Mau,
     KetQua,
-}
-
-/// Ô chọn như prototype: nền `nen`, viền `vien`, bo 3 px; rê chuột viền đậm hơn.
-pub(crate) fn kieu_o_chon(ui: &mut egui::Ui, nen: Color32, vien: Color32) {
-    let w = &mut ui.visuals_mut().widgets;
-    for v in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
-        v.weak_bg_fill = nen;
-        v.bg_fill = nen;
-        v.corner_radius = egui::CornerRadius::same(3);
-        v.bg_stroke = Stroke::new(1.0, vien);
-        v.expansion = 0.0;
-    }
-    w.hovered.bg_stroke = Stroke::new(1.0, Color32::from_gray(0x8A));
-}
-
-/// Mũi tên ⌄ nét mảnh của ô chọn (thay tam giác đặc mặc định của egui).
-pub(crate) fn mui_ten_chon(ui: &egui::Ui, r: Rect, _: &egui::style::WidgetVisuals, _: bool) {
-    let c = r.center();
-    let mau = if ui.is_enabled() { Color32::from_gray(0x55) } else { CHU_MO };
-    ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-4.5, -2.0), c + egui::vec2(0.0, 2.5), c + egui::vec2(4.5, -2.0)], Stroke::new(1.3, mau)));
 }
 
 /// Mẫu đang dùng: "" = chưa chọn, "1".."4" = mẫu nhúng sẵn, còn lại = đường dẫn DOCX riêng.
@@ -590,8 +571,8 @@ impl ManMucLuc {
                 self.du_truoc = Some(du);
             }
             let trai = if self.trai_gon {
-                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::chuc_nang::tach_van_ban::gui::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                    crate::chuc_nang::tach_van_ban::gui::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
+                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::giao_dien::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+                    crate::giao_dien::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
                 })
             } else {
                 egui::Panel::left("ml_trai")

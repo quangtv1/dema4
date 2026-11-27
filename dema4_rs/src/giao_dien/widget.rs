@@ -1,8 +1,8 @@
 //! Widget dùng chung: nút chuẩn, nút ⓧ xoá trong ô, định dạng chữ dòng trạng thái.
 
-use eframe::egui::{self, Color32, Margin, RichText, Stroke};
+use eframe::egui::{self, Color32, Margin, Rect, RichText, Stroke};
 
-use super::chu_de::{CHU, HO_FONT_DAM};
+use super::chu_de::{CHU, CHU_MO, HO_FONT_DAM};
 
 pub(crate) const RONG_NUT: f32 = 80.0;
 
@@ -37,4 +37,24 @@ pub(crate) fn nut_mau(chu: &str, nen: Color32) -> egui::Button<'static> {
 pub(crate) fn chu_dong(mau: Color32, dam: bool) -> egui::TextFormat {
     let ho = if dam { egui::FontFamily::Name(HO_FONT_DAM.into()) } else { egui::FontFamily::Proportional };
     egui::TextFormat { color: mau, font_id: egui::FontId::new(12.0, ho), ..Default::default() }
+}
+
+/// Ô chọn như prototype: nền `nen`, viền `vien`, bo 3 px; rê chuột viền đậm hơn.
+pub(crate) fn kieu_o_chon(ui: &mut egui::Ui, nen: Color32, vien: Color32) {
+    let w = &mut ui.visuals_mut().widgets;
+    for v in [&mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+        v.weak_bg_fill = nen;
+        v.bg_fill = nen;
+        v.corner_radius = egui::CornerRadius::same(3);
+        v.bg_stroke = Stroke::new(1.0, vien);
+        v.expansion = 0.0;
+    }
+    w.hovered.bg_stroke = Stroke::new(1.0, Color32::from_gray(0x8A));
+}
+
+/// Mũi tên ⌄ nét mảnh của ô chọn (thay tam giác đặc mặc định của egui).
+pub(crate) fn mui_ten_chon(ui: &egui::Ui, r: Rect, _: &egui::style::WidgetVisuals, _: bool) {
+    let c = r.center();
+    let mau = if ui.is_enabled() { Color32::from_gray(0x55) } else { CHU_MO };
+    ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-4.5, -2.0), c + egui::vec2(0.0, 2.5), c + egui::vec2(4.5, -2.0)], Stroke::new(1.3, mau)));
 }

@@ -101,7 +101,7 @@ impl ManMucLuc {
         }
         // Chân sidebar chỉ ở tab Mẫu: hàng "Nhóm theo"
         if mau_tab {
-            egui::Panel::bottom("ml_day_trai").exact_size(crate::chuc_nang::tach_van_ban::gui::cot_trai::CAO_DAY).frame(egui::Frame::new().fill(Color32::from_gray(0xFA))).show(ui, |ui| {
+            egui::Panel::bottom("ml_day_trai").exact_size(crate::giao_dien::cot_trai::CAO_DAY).frame(egui::Frame::new().fill(Color32::from_gray(0xFA))).show(ui, |ui| {
                 let d = self.du_lieu.as_ref().expect("có dữ liệu");
                 if let Some(c) = bang_bien::hang_nhom_theo(ui, &d.bang.tieu_de, &d.khac_nhau, &self.rb.cot_nhom) {
                     self.dat_nhom(&c);
@@ -139,7 +139,7 @@ impl ManMucLuc {
     }
 
     fn bang_ho_so(&mut self, ui: &mut egui::Ui) {
-        use crate::chuc_nang::tach_van_ban::gui::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
+        use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
         use egui_extras::{Column, TableBuilder};
         let hien: Vec<usize> = (0..self.kq.ho_so.len()).collect();
         // Dải tiêu đề bảng hồ sơ cùng nền tiêu đề bảng biến (tab Mẫu)
@@ -229,7 +229,7 @@ impl ManMucLuc {
             egui::Frame::new().show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 let dang_doc = self.doc_nen.is_some();
-                if let Some(crate::app::gioi_thieu::Bam::Chon) = crate::app::gioi_thieu::ve_noi_bat(ui, &crate::app::gioi_thieu::MUC_LUC, noi_bat) {
+                if let Some(crate::giao_dien::gioi_thieu::Bam::Chon) = crate::giao_dien::gioi_thieu::ve_noi_bat(ui, &crate::giao_dien::gioi_thieu::MUC_LUC, noi_bat) {
                     if !dang_doc && self.chon_file.is_none() {
                         self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", &["xlsx", "xlsb", "xls", "xlsm", "csv"]));
                     }

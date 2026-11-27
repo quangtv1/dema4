@@ -15,7 +15,7 @@ use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::{nut, nut_mau};
-use crate::chuc_nang::muc_luc::gui::{kieu_o_chon, mui_ten_chon};
+use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 pub mod cau_hinh;
@@ -347,18 +347,18 @@ impl ManBocTach {
     /// Màn giới thiệu khi chưa chọn đủ: cột trái trống như prototype, 3 bước (bước xong có dấu ✓).
     fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
         let mut gon = !self.mo_trai_gt;
-        let rong = if gon { crate::chuc_nang::tach_van_ban::gui::cot_trai::RONG_GON } else { 300.0 };
+        let rong = if gon { crate::giao_dien::cot_trai::RONG_GON } else { 300.0 };
         egui::Panel::left(if gon { "bt_trai_gt_gon" } else { "bt_trai_gt" }).exact_size(rong).resizable(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            crate::chuc_nang::tach_van_ban::gui::cot_trai::day(ui, "bt_day_gt", &mut String::new(), "", &mut gon);
+            crate::giao_dien::cot_trai::day(ui, "bt_day_gt", &mut String::new(), "", &mut gon);
         });
         self.mo_trai_gt = !gon;
         let r = ui.available_rect_before_wrap();
         ui.painter().vline(r.left() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            match crate::app::gioi_thieu::ve_trang_thai(ui, &crate::app::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
-                Some(crate::app::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                Some(crate::app::gioi_thieu::Bam::MoHinh) => self.mo_o = Some("bt_mo_hinh"),
-                Some(crate::app::gioi_thieu::Bam::LoaiTaiLieu) | Some(crate::app::gioi_thieu::Bam::TruongDuLieu) => self.mo_o = Some("bt_loai"),
+            match crate::giao_dien::gioi_thieu::ve_trang_thai(ui, &crate::giao_dien::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
+                Some(crate::giao_dien::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
+                Some(crate::giao_dien::gioi_thieu::Bam::MoHinh) => self.mo_o = Some("bt_mo_hinh"),
+                Some(crate::giao_dien::gioi_thieu::Bam::LoaiTaiLieu) | Some(crate::giao_dien::gioi_thieu::Bam::TruongDuLieu) => self.mo_o = Some("bt_loai"),
                 _ => {}
             }
         });

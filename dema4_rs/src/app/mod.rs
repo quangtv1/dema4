@@ -1,7 +1,5 @@
 //! Vỏ ứng dụng: cửa sổ chính, chuyển màn giữa các chức năng, hộp dùng chung (phiên, Cấu hình, Trợ giúp).
 
-pub(crate) mod gioi_thieu;
-pub(crate) mod logo_chuc_nang;
 pub(crate) mod phien;
 pub(crate) mod phien_lam_viec;
 pub(crate) mod trang_chu;
@@ -474,18 +472,18 @@ impl eframe::App for UngDungChinh {
             // Chức năng đang phát triển: chỉ màn giới thiệu (mờ, nhãn ĐANG PHÁT TRIỂN)
             Man::ChuanTen | Man::Ky | Man::Aip => {
                 let gt = match self.man {
-                    Man::ChuanTen => &crate::app::gioi_thieu::CHUAN_TEN,
-                    Man::Aip => &crate::app::gioi_thieu::AIP,
-                    _ => &crate::app::gioi_thieu::KY,
+                    Man::ChuanTen => &crate::giao_dien::gioi_thieu::CHUAN_TEN,
+                    Man::Aip => &crate::giao_dien::gioi_thieu::AIP,
+                    _ => &crate::giao_dien::gioi_thieu::KY,
                 };
                 egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN)).show(ui, |ui| {
-                    crate::app::gioi_thieu::ve(ui, gt);
+                    crate::giao_dien::gioi_thieu::ve(ui, gt);
                 });
             }
         }
         }
         // Bấm logo Sao Mai góc dưới phải màn giới thiệu → về Trang chủ (không đổi màn khi đang chạy)
-        if ctx.data_mut(|d| d.remove_temp::<bool>(crate::app::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
+        if ctx.data_mut(|d| d.remove_temp::<bool>(crate::giao_dien::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
             self.chuyen_man(Man::TrangChu);
         }
         if self.tro_giup.as_mut().is_some_and(|h| h.ve(&ctx)) {
