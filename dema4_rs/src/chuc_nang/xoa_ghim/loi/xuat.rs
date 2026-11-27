@@ -1,13 +1,19 @@
 //! Xuất PDF đã xoá ghim: trang không có vùng áp dụng → chép nguyên trang; trang có vùng → vẽ ở DPI (theo ảnh scan
 //! hoặc chọn), xoá ghim, ghi JPEG (hoặc ảnh đen trắng / xám khi "Nén đen trắng") thành trang mới cùng khổ — như XoaGhim.
 //!
+//! Thao tác hình học theo trang (`thao_tac::giai_trang`): trang gán Trắng bị bỏ; chỉ xoay → chép + `/Rotate`;
+//! chỉ cắt (± xoay, không xoá, không nghiêng) → chép + `CropBox` / `MediaBox` (giữ ảnh / chữ vector, không vẽ lại);
+//! còn lại → vẽ, xoá ghim, xoay 90°, nghiêng, cắt (`bien_doi::xu_ly_anh`) rồi ghi thành trang ảnh mới.
+//!
 //! Nơi ghi theo `CauHinhGhi` (`dich_cua`): mặc định `<tên nguồn>_xoaghim/` giữ thư mục con và tên file; hoặc thư mục
 //! chọn; hoặc cạnh file (`<tên>_xoaghim.pdf`); hoặc ghi đè chính file nguồn. Ghi file tạm → đẩy xuống đĩa → đổi tên
 //! (mất điện không để lại file kết quả dở, ghi đè không làm hỏng nguồn); nhật ký ghi sau khi đổi tên xong.
 
+use super::bien_doi;
 use super::kho::{self as kho_xg, CauHinhGhi, CauHinhXuat, KieuGhi, NhatKy};
+use super::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
 use super::vung::Vung;
-use super::xu_ly::{xoa_ghim_trang, TuyChon};
+use super::xu_ly::TuyChon;
 use crate::chung::pdf::anh::Anh;
 use crate::chung::kho::Id;
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
@@ -19,6 +25,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const HAU_TO: &str = "_xoaghim";
 /// Số trang tối đa của 1 file vẽ + xoá song song khi bật "Lô 10 trang".
 pub const LO_TRANG: usize = 10;
+/// Số trang vẽ song song tối đa khi file có trang nghiêng (nghiêng cần thêm 1 ảnh cùng cỡ — A4 600 dpi ~ 100 MB).
+pub const LO_TRANG_NGHIENG: usize = 4;
 /// DPI khi trang không có ảnh scan (trang chữ / vector) — như XoaGhim.
 const DPI_KHONG_ANH: u16 = 150;
 /// Chặn DPI vẽ trang (bộ nhớ: A4 600 dpi ~ 100 MB / trang).
@@ -163,6 +171,12 @@ pub struct KetQuaFile {
     pub trang_xu_ly: Vec<u32>,
     /// DPI lớn nhất đã vẽ (0 = không trang nào).
     pub dpi: u16,
+    /// Số trang có trong file ra (trừ trang bị bỏ).
+    pub so_trang_ra: u32,
+    /// Số trang ra có xoay 90° / nghiêng / cắt (tính cả trang chỉ đổi `/Rotate` hoặc khung).
+    pub so_xoay: u32,
+    pub so_nghieng: u32,
+    pub so_cat: u32,
 }
 
 /// Tuỳ chọn cách chạy (không đổi nội dung kết quả).
@@ -179,23 +193,79 @@ struct TrangXong {
     kho: (f32, f32),
 }
 
-fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
-    let (mut anh, dpi, kho) = ve_trang(doc, so, xuat.dpi)?;
+/// Vùng + thao tác áp dụng cho 1 file: phần chung của thư mục rồi phần riêng của file (đúng thứ tự `ma_cau_hinh`),
+/// kèm các trang gán Trắng cần bỏ.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct VungChay<'a> {
+    /// Vùng xoá / bảo vệ / cắt chung (Mọi / Lẻ / Chẵn) của thư mục.
+    pub chung: &'a [Vung],
+    /// Vùng riêng của file (Trang chọn).
+    pub rieng: &'a [Vung],
+    pub tt_chung: &'a [ThaoTac],
+    pub tt_rieng: &'a [ThaoTac],
+    /// Trang (từ 0) gán Trắng đã duyệt — không có trong file ra.
+    pub trang_trang: &'a [u32],
+}
+
+impl<'a> VungChay<'a> {
+    /// Chỉ vùng (không thao tác hình học, không bỏ trang) — đường cũ.
+    pub fn chi_vung(vung: &'a [Vung]) -> Self {
+        VungChay { chung: vung, ..Default::default() }
+    }
+
+    /// Mọi vùng: chung rồi riêng.
+    pub fn tat_ca(&self) -> Vec<Vung> {
+        self.chung.iter().chain(self.rieng).cloned().collect()
+    }
+
+    /// Mọi thao tác: chung rồi riêng.
+    pub fn thao_tac(&self) -> Vec<ThaoTac> {
+        self.tt_chung.iter().chain(self.tt_rieng).copied().collect()
+    }
+
+    /// Mã cấu hình của file (vùng + thao tác + tuỳ chọn) — nhật ký và trạng thái dùng chung 1 cách tính.
+    pub fn ma_cau_hinh(&self, tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
+        kho_xg::ma_cau_hinh(&self.tat_ca(), &self.thao_tac(), tc, xuat)
+    }
+
+    /// Biến đổi của trang `so` (từ 0). Tự chỉnh nghiêng chưa có góc đo → chỉ thao tác tay.
+    pub fn bien_doi(&self, so: usize) -> BienDoiTrang {
+        giai_trang(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, None)
+    }
+}
+
+/// Số trang vẽ song song tối đa của 1 lô: tắt Lô 10 → 1; bật → 10, hạ còn 4 khi file có trang nghiêng.
+pub fn co_lo(lo_10: bool, co_nghieng: bool) -> usize {
+    match (lo_10, co_nghieng) {
+        (false, _) => 1,
+        (true, true) => LO_TRANG_NGHIENG,
+        (true, false) => LO_TRANG,
+    }
+}
+
+/// Vùng xoá / bảo vệ / vô đối áp dụng cho `so` (vùng cắt và khung giữ không buộc phải vẽ lại).
+fn co_vung_ve(vung: &[Vung], so: usize) -> bool {
+    vung.iter().any(|v| !v.loai.la_cat() && v.ap_trang.ap_dung(so as u32))
+}
+
+fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], bd: &BienDoiTrang, tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
+    let (anh, dpi, kho_goc) = ve_trang(doc, so, xuat.dpi)?;
     let ai = super::xu_ly::khung_ai(&anh, vung, so as u32, tc);
-    xoa_ghim_trang(&mut anh, vung, so as u32, dpi as f64, tc, &ai);
-    Ok(TrangXong { anh: ma_hoa_anh(&anh, xuat)?, dpi, kho })
+    let anh = bien_doi::xu_ly_anh(anh, dpi, vung, so as u32, bd, tc, &ai);
+    Ok(TrangXong { anh: ma_hoa_anh(&anh, xuat)?, dpi, kho: bien_doi::kho_ra(kho_goc, bd) })
 }
 
 /// Xoá ghim `nguon` → nội dung PDF kết quả (chưa ghi file). `vung`: vùng chung rồi vùng riêng của file, đúng thứ tự.
 #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn xoa_ghim_pdf(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat, dung: &AtomicBool) -> Result<(Vec<u8>, KetQuaFile), String> {
-    xoa_ghim_pdf_voi(nguon, vung, tc, xuat, TuyChonChay::default(), dung)
+    xoa_ghim_pdf_voi(nguon, &VungChay::chi_vung(vung), tc, xuat, TuyChonChay::default(), dung)
 }
 
-/// Như `xoa_ghim_pdf`, theo `chay`. Lô 10 trang: mỗi lô vẽ + xoá + mã hoá song song trên `pool()` (mỗi luồng mở
-/// PDF nguồn riêng — tài liệu MuPDF không dùng chung giữa luồng), rồi ghép vào PDF đích đúng thứ tự trang →
-/// nội dung kết quả giống hệt chạy từng trang.
-pub fn xoa_ghim_pdf_voi(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat, chay: TuyChonChay, dung: &AtomicBool) -> Result<(Vec<u8>, KetQuaFile), String> {
+/// Như `xoa_ghim_pdf`, theo `vc` (vùng + thao tác hình học + trang bỏ) và `chay`. Lô 10 trang: mỗi lô vẽ + xoá +
+/// mã hoá song song trên `pool()` (mỗi luồng mở PDF nguồn riêng — tài liệu MuPDF không dùng chung giữa luồng), rồi
+/// ghép vào PDF đích đúng thứ tự trang → nội dung kết quả giống hệt chạy từng trang. File có trang nghiêng: lô hạ
+/// còn `LO_TRANG_NGHIENG` trang.
+pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHinhXuat, chay: TuyChonChay, dung: &AtomicBool) -> Result<(Vec<u8>, KetQuaFile), String> {
     let ten = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
     let src = PdfDocument::open(ten).map_err(loi)?;
     if src.needs_password().map_err(loi)? {
@@ -203,17 +273,23 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHin
     }
     let so_trang = src.page_count().map_err(loi)? as usize;
     crate::chung::pdf::kiem_tra::trang_hong(&src, so_trang)?;
+    let vung = vc.tat_ca();
     let mut dst = PdfDocument::new();
     let mut ghep = dst.new_graft_map().map_err(loi)?;
-    let mut kq = KetQuaFile { so_trang: so_trang as u32, trang_xu_ly: Vec::new(), dpi: 0 };
-    let co_vung = |so: usize| vung.iter().any(|v| v.ap_trang.ap_dung(so as u32));
-    let buoc = if chay.lo_10 { LO_TRANG } else { 1 };
+    let mut kq = KetQuaFile { so_trang: so_trang as u32, trang_xu_ly: Vec::new(), dpi: 0, so_trang_ra: 0, so_xoay: 0, so_nghieng: 0, so_cat: 0 };
+    // Biến đổi từng trang 1 lần; trang bỏ không tham gia (kể cả khi chọn cỡ lô)
+    let bo = |so: usize| vc.trang_trang.contains(&(so as u32));
+    let bds: Vec<BienDoiTrang> = (0..so_trang).map(|so| vc.bien_doi(so)).collect();
+    let ve: Vec<bool> = (0..so_trang).map(|so| co_vung_ve(&vung, so) || bds[so].nghieng != 0).collect();
+    let co_nghieng = (0..so_trang).any(|so| !bo(so) && bds[so].nghieng != 0);
+    let buoc = co_lo(chay.lo_10, co_nghieng);
+    let mut thu_tu = 0usize;
     for dau in (0..so_trang).step_by(buoc) {
         if dung.load(Ordering::Relaxed) {
             return Err(super::lo::DA_DUNG.into());
         }
         let cuoi = (dau + buoc).min(so_trang);
-        let can: Vec<usize> = (dau..cuoi).filter(|&so| co_vung(so)).collect();
+        let can: Vec<usize> = (dau..cuoi).filter(|&so| ve[so] && !bo(so)).collect();
         let xong: Vec<Result<TrangXong, String>> = if can.len() > 1 {
             pool().install(|| {
                 can.par_iter()
@@ -223,26 +299,37 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHin
                             if dung.load(Ordering::Relaxed) {
                                 return Err(super::lo::DA_DUNG.to_string());
                             }
-                            xu_ly_trang(doc.as_ref().map_err(|e| e.clone())?, so, vung, tc, xuat)
+                            xu_ly_trang(doc.as_ref().map_err(|e| e.clone())?, so, &vung, &bds[so], tc, xuat)
                         },
                     )
                     .collect()
             })
         } else {
-            can.iter().map(|&so| xu_ly_trang(&src, so, vung, tc, xuat)).collect()
+            can.iter().map(|&so| xu_ly_trang(&src, so, &vung, &bds[so], tc, xuat)).collect()
         };
         let mut xong = xong.into_iter();
         for so in dau..cuoi {
-            if !co_vung(so) {
-                crate::chung::pdf::cat::ghep_trang(&src, so, &mut dst, &mut ghep, so, 0)?;
+            if bo(so) {
                 continue;
             }
-            let t = xong.next().ok_or("thiếu trang đã xử lý")??;
-            them_trang_anh(&mut dst, so, t.kho.0, t.kho.1, &thanh_anh_pdf(&t.anh)?)?;
-            kq.trang_xu_ly.push(so as u32);
-            kq.dpi = kq.dpi.max(t.dpi);
+            let bd = &bds[so];
+            if ve[so] {
+                let t = xong.next().ok_or("thiếu trang đã xử lý")??;
+                them_trang_anh(&mut dst, thu_tu, t.kho.0, t.kho.1, &thanh_anh_pdf(&t.anh)?)?;
+                kq.trang_xu_ly.push(so as u32);
+                kq.dpi = kq.dpi.max(t.dpi);
+            } else if let Some(k) = &bd.khung {
+                crate::chung::pdf::cat::ghep_trang_cat(&src, so, &mut dst, &mut ghep, thu_tu, bd.xoay, [k.x, k.y, k.rong, k.cao])?;
+            } else {
+                crate::chung::pdf::cat::ghep_trang(&src, so, &mut dst, &mut ghep, thu_tu, bd.xoay)?;
+            }
+            thu_tu += 1;
+            kq.so_xoay += (bd.xoay != 0) as u32;
+            kq.so_nghieng += (bd.nghieng != 0) as u32;
+            kq.so_cat += bd.khung.is_some() as u32;
         }
     }
+    kq.so_trang_ra = thu_tu as u32;
     let mut tuy_chon = PdfWriteOptions::default();
     tuy_chon.set_compress(true);
     let mut ra = Vec::new();
@@ -414,7 +501,7 @@ pub fn xoa_ghim_file(
     xuat: &CauHinhXuat,
     dung: &AtomicBool,
 ) -> Result<KetQuaFile, String> {
-    xoa_ghim_file_voi(kho, nguon_theo_ket_qua, nguon, id_nguon, dich, vung, tc, xuat, TuyChonChay::default(), dung)
+    xoa_ghim_file_voi(kho, nguon_theo_ket_qua, nguon, id_nguon, dich, &VungChay::chi_vung(vung), tc, xuat, TuyChonChay::default(), dung)
 }
 
 /// Như `xoa_ghim_file`, theo `chay`. `dich == nguon` = ghi đè nguồn: ghi nguyên tử (file tạm cùng thư mục rồi đổi
@@ -426,7 +513,7 @@ pub fn xoa_ghim_file_voi(
     nguon: &Path,
     id_nguon: Id,
     dich: &Path,
-    vung: &[Vung],
+    vc: &VungChay,
     tc: &TuyChon,
     xuat: &CauHinhXuat,
     chay: TuyChonChay,
@@ -440,13 +527,13 @@ pub fn xoa_ghim_file_voi(
     } else {
         id_nguon
     };
-    let (noi_dung, kq) = xoa_ghim_pdf_voi(nguon, vung, tc, xuat, chay, dung)?;
+    let (noi_dung, kq) = xoa_ghim_pdf_voi(nguon, vc, tc, xuat, chay, dung)?;
     ghi_chac(dich, &noi_dung).map_err(|e| format!("không ghi được {}: {e}", dich.display()))?;
     let ket_qua = id_file(dich).ok_or_else(|| format!("không đọc lại được {}", dich.display()))?;
     let nk = NhatKy {
         luc: crate::chung::moc_sua::bay_gio_ms(),
         ket_qua,
-        ma_cau_hinh: kho_xg::ma_cau_hinh(vung, &[], tc, xuat),
+        ma_cau_hinh: vc.ma_cau_hinh(tc, xuat),
         so_trang: kq.so_trang,
         dpi: kq.dpi,
         ai: false,
@@ -516,7 +603,7 @@ mod tests {
         let src = PdfDocument::open(nguon.to_str().unwrap()).unwrap();
         assert_eq!(dpi_anh_trang(&src, 0), 100, "200 điểm ảnh / 144 điểm × 72");
         let (b, kq) = xoa_ghim_pdf(&nguon, &[goc_tren_trai()], &TuyChon::default(), &CauHinhXuat::default(), &AtomicBool::new(false)).unwrap();
-        assert_eq!(kq, KetQuaFile { so_trang: 3, trang_xu_ly: vec![0, 2], dpi: 100 });
+        assert_eq!(kq, KetQuaFile { so_trang: 3, trang_xu_ly: vec![0, 2], dpi: 100, so_trang_ra: 3, so_xoay: 0, so_nghieng: 0, so_cat: 0 });
         let ra = d.join("ra.pdf");
         std::fs::write(&ra, &b).unwrap();
         // Trang 2 (không vùng) giữ nguyên luồng ảnh gốc; trang 1 đổi
@@ -602,13 +689,13 @@ mod tests {
         let vung = [goc_tren_trai(), Vung { ap_trang: ApTrang::MotTrang(12), ..goc_tren_trai() }];
         let dung = AtomicBool::new(false);
         for xuat in [CauHinhXuat::default(), CauHinhXuat { nen_den_trang: true, dpi: 120, ..Default::default() }] {
-            let tung = xoa_ghim_pdf_voi(&nguon, &vung, &TuyChon::default(), &xuat, TuyChonChay { lo_10: false }, &dung).unwrap();
-            let lo = xoa_ghim_pdf_voi(&nguon, &vung, &TuyChon::default(), &xuat, TuyChonChay { lo_10: true }, &dung).unwrap();
+            let tung = xoa_ghim_pdf_voi(&nguon, &VungChay::chi_vung(&vung), &TuyChon::default(), &xuat, TuyChonChay { lo_10: false }, &dung).unwrap();
+            let lo = xoa_ghim_pdf_voi(&nguon, &VungChay::chi_vung(&vung), &TuyChon::default(), &xuat, TuyChonChay { lo_10: true }, &dung).unwrap();
             assert_eq!(tung.1, lo.1);
             assert_eq!(lo.1.trang_xu_ly, (0..23).step_by(2).chain([12]).collect::<std::collections::BTreeSet<u32>>().into_iter().collect::<Vec<_>>());
             assert!(tung.0 == lo.0, "nội dung PDF khác nhau");
         }
-        assert_eq!(xoa_ghim_pdf_voi(&nguon, &vung, &TuyChon::default(), &CauHinhXuat::default(), TuyChonChay { lo_10: true }, &AtomicBool::new(true)).unwrap_err(), super::super::lo::DA_DUNG);
+        assert_eq!(xoa_ghim_pdf_voi(&nguon, &VungChay::chi_vung(&vung), &TuyChon::default(), &CauHinhXuat::default(), TuyChonChay { lo_10: true }, &AtomicBool::new(true)).unwrap_err(), super::super::lo::DA_DUNG);
     }
 
     #[test]
@@ -674,5 +761,243 @@ mod tests {
         std::fs::write(&hong, b"khong phai pdf").unwrap();
         assert!(xoa_ghim_file(&kho, &bang(&kho), &hong, (1, 1), &d.join("ra/hong.pdf"), &vung, &tc, &xuat, &dung).is_err());
         assert!(!d.join("ra/hong.pdf").exists());
+    }
+
+    // ---- Thao tác hình học theo trang ----
+
+    use super::super::thao_tac::{KhungCat, LoaiThaoTac};
+
+    fn xoay(ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
+        ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang, gia_tri }
+    }
+
+    fn nghieng(ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
+        ThaoTac { loai: LoaiThaoTac::Nghieng, ap_trang, gia_tri }
+    }
+
+    /// Khung giữ lại (tỉ lệ trang đã xoay 90°) áp mọi trang.
+    fn khung_giu(x: f64, y: f64, rong: f64, cao: f64) -> Vung {
+        Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Giu, ap_trang: ApTrang::TatCa, x, y, rong, cao, rong_px: 0, cao_px: 0, muc: 0 }
+    }
+
+    fn chay_vc(nguon: &Path, vc: &VungChay, tc: &TuyChon, lo_10: bool) -> (Vec<u8>, KetQuaFile) {
+        xoa_ghim_pdf_voi(nguon, vc, tc, &CauHinhXuat { chat_luong: 95, ..Default::default() }, TuyChonChay { lo_10 }, &AtomicBool::new(false)).unwrap()
+    }
+
+    fn ghi(d: &Path, ten: &str, b: &[u8]) -> PathBuf {
+        let p = d.join(ten);
+        std::fs::write(&p, b).unwrap();
+        p
+    }
+
+    fn goc_rotate(p: &Path, so: i32) -> i32 {
+        let doc = PdfDocument::open(p.to_str().unwrap()).unwrap();
+        doc.find_page(so).unwrap().get_dict_inheritable("Rotate").unwrap().map_or(0, |v| v.as_int().unwrap())
+    }
+
+    fn doc_mang(o: Option<mupdf::pdf::PdfObject>) -> Option<[f32; 4]> {
+        let o = o?;
+        let mut a = [0f32; 4];
+        for (i, v) in a.iter_mut().enumerate() {
+            *v = o.get_array(i as i32).unwrap().unwrap().as_float().unwrap();
+        }
+        Some(a)
+    }
+
+    fn hop_trang(p: &Path, khoa: &str) -> Option<[f32; 4]> {
+        let doc = PdfDocument::open(p.to_str().unwrap()).unwrap();
+        doc_mang(doc.find_page(0).unwrap().get_dict_inheritable(khoa).unwrap())
+    }
+
+    fn kho_trang(p: &Path, so: i32) -> (f32, f32) {
+        let doc = PdfDocument::open(p.to_str().unwrap()).unwrap();
+        let k = doc.load_page(so).unwrap().bounds().unwrap();
+        (k.x1 - k.x0, k.y1 - k.y0)
+    }
+
+    #[test]
+    fn chi_xoay_chep_trang_giu_anh_nhung_va_trang_chon_thang_moi() {
+        let d = tam("chi_xoay");
+        let nguon = d.join("a.pdf");
+        tao_pdf(&nguon, 3);
+        let (tt_chung, tt_rieng) = ([xoay(ApTrang::TatCa, 90)], [xoay(ApTrang::MotTrang(1), 180)]);
+        let vc = VungChay { tt_chung: &tt_chung, tt_rieng: &tt_rieng, ..Default::default() };
+        let (b, kq) = chay_vc(&nguon, &vc, &TuyChon::default(), false);
+        let ra = ghi(&d, "ra.pdf", &b);
+        assert_eq!((goc_rotate(&ra, 0), goc_rotate(&ra, 1), goc_rotate(&ra, 2)), (90, 180, 90), "Trang chọn 180° thắng Mọi 90°, không cộng dồn");
+        for t in 1..=3 {
+            assert_eq!(crate::chung::pdf::cat::hash_anh_trang(&ra, t), crate::chung::pdf::cat::hash_anh_trang(&nguon, t), "trang {t}: ảnh nhúng giữ nguyên byte");
+        }
+        assert_eq!((kq.dpi, kq.trang_xu_ly.len(), kq.so_xoay, kq.so_trang_ra), (0, 0, 3, 3), "không vẽ lại");
+        // Chỉ xoay: bộ lọc lô không đổi kết quả
+        assert!(chay_vc(&nguon, &vc, &TuyChon::default(), true).0 == b);
+    }
+
+    /// PDF 1 trang khổ 600 × 800 (gốc MediaBox lệch), phủ lưới ô xám khác nhau để so vị trí; có `/Rotate`, `UserUnit`
+    /// và 3 hộp phụ (Trim trùm khung, Bleed lớn hơn trang, Art ở góc).
+    fn pdf_luoi(p: &Path, rotate: i32, user_unit: Option<f32>) {
+        crate::chung::thu_nghiem::tao_pdf(p, 1);
+        let mut doc = PdfDocument::open(p.to_str().unwrap()).unwrap();
+        let mut trang = doc.find_page(0).unwrap();
+        let mang = |doc: &PdfDocument, v: [f32; 4]| {
+            let mut a = doc.new_array().unwrap();
+            for x in v {
+                a.array_push(doc.new_real(x).unwrap()).unwrap();
+            }
+            a
+        };
+        for (khoa, v) in [("MediaBox", [50.0, 20.0, 650.0, 820.0]), ("TrimBox", [120.0, 70.0, 580.0, 780.0]), ("BleedBox", [40.0, 10.0, 660.0, 830.0]), ("ArtBox", [50.0, 20.0, 60.0, 30.0])] {
+            trang.dict_put(khoa, mang(&doc, v)).unwrap();
+        }
+        trang.dict_put("Rotate", doc.new_int(rotate).unwrap()).unwrap();
+        if let Some(u) = user_unit {
+            trang.dict_put("UserUnit", doc.new_real(u).unwrap()).unwrap();
+        }
+        let mut lenh = String::new();
+        for i in 0..20 {
+            for j in 0..20 {
+                let g = ((i * 7 + j * 13) % 10) as f32 / 12.5;
+                lenh += &format!("{g} {g} {g} rg {} {} 30 40 re f\n", 50 + 30 * i, 20 + 40 * j);
+            }
+        }
+        let nd = doc.add_stream(&mupdf::Buffer::from_bytes(lenh.as_bytes()).unwrap(), None, false).unwrap();
+        trang.dict_put("Contents", nd).unwrap();
+        let mut b = Vec::new();
+        doc.write_to(&mut b).unwrap();
+        std::fs::write(p, b).unwrap();
+    }
+
+    #[test]
+    fn chi_cat_dat_khung_dung_voi_xoay_nguon_goc_lech_hop_phu_va_user_unit() {
+        let d = tam("chi_cat");
+        let k = KhungCat { x: 0.25, y: 0.125, rong: 0.5, cao: 0.25 };
+        let vung = [khung_giu(k.x, k.y, k.rong, k.cao)];
+        for r0 in [0, 90, 180, 270] {
+            for them in [0i16, 90, 180, 270] {
+                for uu in [None, Some(2.0f32)] {
+                    let nhan = format!("/Rotate {r0} + {them}°, UserUnit {uu:?}");
+                    let nguon = d.join("luoi.pdf");
+                    pdf_luoi(&nguon, r0, uu);
+                    let tt = [xoay(ApTrang::TatCa, them)];
+                    // Đối chứng: chỉ xoay (không cắt); kết quả: xoay + cắt
+                    let (b_ref, _) = chay_vc(&nguon, &VungChay { tt_chung: &tt, ..Default::default() }, &TuyChon::default(), false);
+                    let (b_cat, kq) = chay_vc(&nguon, &VungChay { chung: &vung, tt_chung: &tt, ..Default::default() }, &TuyChon::default(), false);
+                    let (p_ref, p_cat) = (ghi(&d, "ref.pdf", &b_ref), ghi(&d, "cat.pdf", &b_cat));
+                    assert_eq!((kq.dpi, kq.trang_xu_ly.len(), kq.so_cat), (0, 0, 1), "{nhan}: chỉ cắt không vẽ lại");
+                    // Khổ ra = khung × khổ đã xoay (MuPDF đã nhân UserUnit)
+                    let (rw, rh) = kho_trang(&p_ref, 0);
+                    let (cw, ch) = kho_trang(&p_cat, 0);
+                    assert!((cw - rw * 0.5).abs() < 0.5 && (ch - rh * 0.25).abs() < 0.5, "{nhan}: khổ {cw}×{ch}, mong {}×{}", rw * 0.5, rh * 0.25);
+                    // CropBox = MediaBox; hộp phụ nằm trong
+                    let hop = hop_trang(&p_cat, "CropBox").unwrap();
+                    assert_eq!(hop_trang(&p_cat, "MediaBox").unwrap(), hop, "{nhan}");
+                    for khoa in ["TrimBox", "BleedBox", "ArtBox"] {
+                        if let Some(h) = hop_trang(&p_cat, khoa) {
+                            assert!(h[0] >= hop[0] - 1e-3 && h[1] >= hop[1] - 1e-3 && h[2] <= hop[2] + 1e-3 && h[3] <= hop[3] + 1e-3, "{nhan}: {khoa} {h:?} ngoài {hop:?}");
+                        }
+                    }
+                    assert!(hop_trang(&p_cat, "TrimBox").is_some() && hop_trang(&p_cat, "BleedBox").is_some(), "{nhan}: hộp phụ trùm khung được giữ");
+                    assert!(hop_trang(&p_cat, "ArtBox").is_none(), "{nhan}: ArtBox ở góc nằm ngoài khung → bỏ");
+                    // Vị trí: ảnh trang cắt = vùng tương ứng của ảnh trang chỉ xoay (vẽ 72 dpi, lưới ô khác nhau)
+                    let ve = |p: &Path| {
+                        let doc = PdfDocument::open(p.to_str().unwrap()).unwrap();
+                        crate::chung::pdf::render::render_rgb(&doc.load_page(0).unwrap(), 72.0).unwrap()
+                    };
+                    let (a_ref, a_cat) = (ve(&p_ref), ve(&p_cat));
+                    let (x0, y0) = ((k.x * a_ref.rong as f64).round() as usize, (k.y * a_ref.cao as f64).round() as usize);
+                    assert_eq!((a_cat.rong, a_cat.cao), ((k.rong * a_ref.rong as f64).round() as usize, (k.cao * a_ref.cao as f64).round() as usize), "{nhan}");
+                    let mut lech = 0u64;
+                    for y in 0..a_cat.cao {
+                        for x in 0..a_cat.rong {
+                            let (i, j) = ((y * a_cat.rong + x) * 3, ((y0 + y) * a_ref.rong + x0 + x) * 3);
+                            lech += a_cat.du_lieu[i].abs_diff(a_ref.du_lieu[j]) as u64;
+                        }
+                    }
+                    let tb = lech as f64 / (a_cat.rong * a_cat.cao) as f64;
+                    assert!(tb < 2.0, "{nhan}: lệch trung bình {tb}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn chi_cat_giu_anh_nhung_va_chu_vector() {
+        let d = tam("chi_cat_anh");
+        let nguon = d.join("a.pdf");
+        tao_pdf(&nguon, 2);
+        let vung = [khung_giu(0.1, 0.1, 0.5, 0.5)];
+        let (b, kq) = chay_vc(&nguon, &VungChay { chung: &vung, ..Default::default() }, &TuyChon::default(), true);
+        let ra = ghi(&d, "ra.pdf", &b);
+        for t in 1..=2 {
+            assert_eq!(crate::chung::pdf::cat::hash_anh_trang(&ra, t), crate::chung::pdf::cat::hash_anh_trang(&nguon, t));
+        }
+        assert!(kq.trang_xu_ly.is_empty() && kq.so_cat == 2);
+        // Chữ vector vẫn trích được (trang chữ: khung phủ chỗ có chữ "Trang 1")
+        let chu = d.join("chu.pdf");
+        crate::chung::thu_nghiem::tao_pdf(&chu, 1);
+        let (b, _) = chay_vc(&chu, &VungChay { chung: &[khung_giu(0.0, 0.0, 1.0, 0.5)], ..Default::default() }, &TuyChon::default(), false);
+        let doc = PdfDocument::open(ghi(&d, "chu_ra.pdf", &b).to_str().unwrap()).unwrap();
+        let van_ban = doc.load_page(0).unwrap().text(mupdf::TextExtractOptions::default()).unwrap();
+        assert!(van_ban.contains("Trang 1"), "chữ vector còn: {van_ban:?}");
+    }
+
+    #[test]
+    fn nghieng_cat_ra_khung_dung_va_phan_ho_to_nen_trang_hoac_nen_trang_cua_nguon() {
+        let d = tam("nghieng");
+        let nguon = d.join("a.pdf");
+        tao_pdf(&nguon, 1);
+        // Xoay 90° + nghiêng 10°, giữ nửa rộng × 1/4 cao của trang đã xoay (203,76 × 144 điểm)
+        let (tt, vung) = ([xoay(ApTrang::TatCa, 90), nghieng(ApTrang::TatCa, 100)], [khung_giu(0.0, 0.0, 0.5, 0.25)]);
+        let vc = VungChay { chung: &vung, tt_chung: &tt, ..Default::default() };
+        let pixel_goc = |tc: &TuyChon| {
+            let (b, kq) = chay_vc(&nguon, &vc, tc, false);
+            assert_eq!((kq.trang_xu_ly.clone(), kq.so_nghieng, kq.so_xoay, kq.so_cat), (vec![0], 1, 1, 1));
+            let ra = ghi(&d, "ra.pdf", &b);
+            let (w, h) = kho_trang(&ra, 0);
+            assert!((w - 101.88).abs() < 0.01 && (h - 36.0).abs() < 0.01, "khổ ra = khung × khổ đã xoay: {w}×{h}");
+            let doc = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+            let a = crate::chung::pdf::render::render_rgb(&doc.load_page(0).unwrap(), 72.0).unwrap();
+            [a.du_lieu[0], a.du_lieu[1], a.du_lieu[2]]
+        };
+        // Góc trên trái hở do nghiêng: nền trắng → trắng; không thì màu nền ảnh (235, 233, 228), không viền tối
+        assert!(pixel_goc(&TuyChon { nen_trang: true, ..Default::default() }).iter().all(|&v| v >= 250));
+        let mau = pixel_goc(&TuyChon::default());
+        assert!(mau[0].abs_diff(235) <= 6 && mau[1].abs_diff(233) <= 6 && mau[2].abs_diff(228) <= 6, "màu hở {mau:?}");
+    }
+
+    #[test]
+    fn trang_gan_trang_bi_bo_thu_tu_trang_ra_dung_ca_khi_vung_xoa_va_lo() {
+        let d = tam("bo_trang");
+        let nguon = d.join("a.pdf");
+        tao_pdf(&nguon, 5);
+        // Vùng xoá trang lẻ (0, 2, 4); bỏ trang 0 và 3; trang 2 xoay 90° (vẽ lại)
+        let (tt, bo) = ([xoay(ApTrang::MotTrang(2), 90)], [0u32, 3]);
+        let vc = VungChay { chung: &[goc_tren_trai()], tt_rieng: &tt, trang_trang: &bo, ..Default::default() };
+        let (b_tung, kq) = chay_vc(&nguon, &vc, &TuyChon::default(), false);
+        let (b_lo, _) = chay_vc(&nguon, &vc, &TuyChon::default(), true);
+        assert!(b_tung == b_lo);
+        assert_eq!((kq.so_trang, kq.so_trang_ra, kq.trang_xu_ly.clone()), (5, 3, vec![2, 4]));
+        let ra = ghi(&d, "ra.pdf", &b_tung);
+        let doc = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+        assert_eq!(doc.page_count().unwrap(), 3);
+        // Thứ tự ra: nguồn 1 (chép), nguồn 2 (vẽ, xoay 90° → khổ đổi chỗ), nguồn 4 (vẽ)
+        assert_eq!(crate::chung::pdf::cat::hash_anh_trang(&ra, 1), crate::chung::pdf::cat::hash_anh_trang(&nguon, 2));
+        let (w, h) = kho_trang(&ra, 1);
+        assert!((w - 203.76).abs() < 0.01 && (h - 144.0).abs() < 0.01, "{w}×{h}");
+        assert_ne!(crate::chung::pdf::cat::hash_anh_trang(&ra, 3), crate::chung::pdf::cat::hash_anh_trang(&nguon, 5));
+    }
+
+    #[test]
+    fn lo_ha_con_4_khi_co_nghieng_va_ma_cau_hinh_khong_doi_khi_khong_thao_tac() {
+        assert_eq!((co_lo(false, false), co_lo(false, true), co_lo(true, false), co_lo(true, true)), (1, 1, LO_TRANG, LO_TRANG_NGHIENG));
+        assert_eq!(LO_TRANG_NGHIENG, 4);
+        let (vung, tc, xuat) = ([goc_tren_trai()], TuyChon::default(), CauHinhXuat::default());
+        let vc = VungChay::chi_vung(&vung);
+        assert_eq!(vc.ma_cau_hinh(&tc, &xuat), kho_xg::ma_cau_hinh(&vung, &[], &tc, &xuat), "không thao tác → mã như cũ");
+        let tt = [xoay(ApTrang::TatCa, 90)];
+        assert_ne!(VungChay { tt_chung: &tt, ..vc }.ma_cau_hinh(&tc, &xuat), vc.ma_cau_hinh(&tc, &xuat));
+        // Chung rồi riêng: đổi chỗ chung / riêng cùng danh sách → cùng mã (thứ tự nối cố định)
+        let (a, b) = ([xoay(ApTrang::TatCa, 90)], [nghieng(ApTrang::TatCa, 30)]);
+        assert_eq!(VungChay { tt_chung: &a, tt_rieng: &b, ..vc }.ma_cau_hinh(&tc, &xuat), VungChay { tt_chung: &[a[0], b[0]], ..vc }.ma_cau_hinh(&tc, &xuat));
     }
 }
