@@ -6,6 +6,8 @@ mod hinh_thai;
 pub mod kho;
 pub mod lo;
 pub mod mo_hinh;
+pub mod nghieng;
+pub mod quet;
 pub mod thao_tac;
 pub mod vung;
 pub mod xu_ly;
