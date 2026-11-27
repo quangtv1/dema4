@@ -1,8 +1,8 @@
 //! Phần cấu hình mỗi chức năng sửa ở trang Cấu hình — để biết chức năng nào còn thay đổi chưa lưu (chấm cam).
 //! Trường không thuộc chức năng nào là trạng thái giao diện các màn tự nhớ (độ rộng cột, cỡ ảnh, file gần nhất…).
 
-use crate::cau_hinh::{CauHinh, CauHinhMucLuc, CauHinhXoaGhim};
-use crate::gui_tach::hop_cau_hinh::TabCauHinh;
+use crate::chung::cau_hinh::{CauHinh, CauHinhMucLuc, CauHinhXoaGhim};
+use super::hop_cau_hinh::TabCauHinh;
 
 /// Bản cấu hình chỉ giữ các trường của `tab` (còn lại mặc định) — so 2 bản này để biết `tab` có đổi.
 pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {

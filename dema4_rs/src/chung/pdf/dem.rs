@@ -481,7 +481,7 @@ pub(crate) fn tim_file_pdf(thu_muc: &str, dung: &AtomicBool, gui: &Sender<SuKien
         let la_pdf = ten.len() >= 4 && ten.as_bytes()[ten.len() - 4..].eq_ignore_ascii_case(b".pdf");
         if !muc.file_type().is_dir() && la_pdf {
             ds.push((muc.path().to_string_lossy().into_owned(), muc.path()));
-            if ds.len() % 100 == 0 {
+            if ds.len().is_multiple_of(100) {
                 let _ = gui.send(SuKien::DangTim(ds.len()));
             }
         }
@@ -527,8 +527,8 @@ pub fn dem_thu_muc(thu_muc: &str, quy_tac: QuyTac, kiem_tra_dpi: bool, kiem_tra_
                         for dong in &kq.dong_chi_tiet {
                             let _ = gui.send(SuKien::Dong(dong.clone()));
                         }
-                        for k in 0..8 {
-                            dem_tong[k] += kq.dem[k];
+                        for (tong, so) in dem_tong.iter_mut().zip(kq.dem) {
+                            *tong += so;
                         }
                         quy_a4_tong = Some(lam_tron_2(quy_a4_tong.unwrap_or(0.0) + kq.quy_a4));
                         sat_nguong += kq.sat_nguong;

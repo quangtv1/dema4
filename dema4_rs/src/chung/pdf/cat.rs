@@ -128,7 +128,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn cat_dai_trang_giu_nguyen_anh() {
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let nguon = mau.join("pdf_goc/L1_05_13.pdf");
         let b3 = mau.join("pdf_vanban/L1_05_13_part1.pdf");
         let tam = std::env::temp_dir().join("dema4_cat_thu");

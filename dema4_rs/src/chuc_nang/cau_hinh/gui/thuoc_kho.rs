@@ -1,8 +1,8 @@
 //! Thước ranh giới khổ (Cấu hình › Đếm trang A4): 1 thước liên tục A7 → A0 thang log (mỗi khổ rộng gần bằng
 //! nhau), 7 tay ranh giới + 1 tay ngưỡng A0 quy theo diện tích. Hàm thuần ở đây, phần vẽ ở `hop_cau_hinh`.
 
-use crate::cau_hinh::{A0_NGUONG_KHOANG, CANH_CHUAN_MM};
-use crate::dem_pdf::KHO;
+use crate::chung::cau_hinh::{A0_NGUONG_KHOANG, CANH_CHUAN_MM};
+use crate::chung::pdf::dem::KHO;
 
 pub const MM_DAU: f32 = 90.0;
 pub const MM_CUOI: f32 = 2600.0;
@@ -60,7 +60,7 @@ pub fn thu(mm: f64, ranh: &[f64; 7], a0_nguong: f64, co_dinh: Option<&str>) -> S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cau_hinh::RANH_GIOI_MAC_DINH;
+    use crate::chung::cau_hinh::RANH_GIOI_MAC_DINH;
 
     #[test]
     fn thang_log_khu_hoi_va_moi_kho_rong_gan_bang_nhau() {

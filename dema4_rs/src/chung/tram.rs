@@ -1,7 +1,7 @@
 //! Kết nối trạm license (Google Apps Script): gọi HTTPS, kiểm chữ ký RSA câu trả lời, gửi số liệu thống kê.
 //! App không giữ khoá ghi Sheet hay token Telegram — chỉ URL trạm + khoá công khai (`assets/license_pub.pem`).
 
-use crate::license::{LanChay, TraLoiKy, TrangThaiMay};
+use crate::chung::license::{LanChay, TraLoiKy, TrangThaiMay};
 use base64::Engine;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -65,7 +65,7 @@ impl KhoTram {
     }
 
     fn goi_ky(&self, may: &ThongTinMay, hanh_dong: &str, them: Value) -> Result<KetQuaTram, String> {
-        let nonce = crate::license::ngau_nhien_hex();
+        let nonce = crate::chung::license::ngau_nhien_hex();
         let tl = phan_tich_phan_hoi(&self.goi(may, hanh_dong, &nonce, them)?)?;
         doc_tra_loi(&tl, &self.khoa, &may.ma, Some(&nonce))
     }
@@ -82,7 +82,7 @@ impl KhoLicense for KhoTram {
     }
 
     fn thong_ke(&self, may: &ThongTinMay, hanh_dong: &str, them: Value) -> Result<(), String> {
-        let than = self.goi(may, hanh_dong, &crate::license::ngau_nhien_hex(), them)?;
+        let than = self.goi(may, hanh_dong, &crate::chung::license::ngau_nhien_hex(), them)?;
         match serde_json::from_str::<Value>(&than) {
             Ok(v) if v["ok"] == true => Ok(()),
             Ok(v) => Err(v["loi"].as_str().unwrap_or("trạm báo lỗi").to_string()),
@@ -159,7 +159,7 @@ fn giai_du_lieu(tl: &TraLoiKy, ma_may: &str, nonce: Option<&str>) -> Result<KetQ
     let may = TrangThaiMay {
         han: tong("han")?,
         da_dung: tong("da_dung")?,
-        trang_thai: crate::license::trang_thai_tu_ma(v["trang_thai"].as_str().unwrap_or("")),
+        trang_thai: crate::chung::license::trang_thai_tu_ma(v["trang_thai"].as_str().unwrap_or("")),
     };
     let da_ghi = v["da_ghi"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
     Ok(KetQuaTram { ky: tl.clone(), may, da_ghi })
@@ -170,7 +170,7 @@ fn duong_dan_tuyet_doi(thu_muc: &str) -> String {
 }
 
 /// Số liệu 1 lần Đếm gửi trạm (trạm tự soạn tin Telegram).
-pub fn so_lieu_dem(thu_muc: &str, kq: &crate::dem_pdf::KetQuaDem, thoi_gian: Duration) -> Value {
+pub fn so_lieu_dem(thu_muc: &str, kq: &crate::chung::pdf::dem::KetQuaDem, thoi_gian: Duration) -> Value {
     json!({ "so_lieu": {
         "thu_muc": duong_dan_tuyet_doi(thu_muc),
         "so_file": kq.dong_tong_hop.len(),
@@ -183,7 +183,7 @@ pub fn so_lieu_dem(thu_muc: &str, kq: &crate::dem_pdf::KetQuaDem, thoi_gian: Dur
 }
 
 /// Số liệu 1 lần Sinh mục lục gửi trạm (tin 📑 SINH MỤC LỤC).
-pub fn so_lieu_muc_luc(du_lieu: &str, mau: &str, ho_so: usize, van_ban: usize, tk: &crate::muc_luc::sinh::TongKet, pdf: usize) -> Value {
+pub fn so_lieu_muc_luc(du_lieu: &str, mau: &str, ho_so: usize, van_ban: usize, tk: &crate::chuc_nang::muc_luc::loi::sinh::TongKet, pdf: usize) -> Value {
     json!({ "so_lieu": {
         "du_lieu": duong_dan_tuyet_doi(du_lieu),
         "mau": mau,
@@ -249,8 +249,8 @@ pub struct SoLieuSaoLuu {
 }
 
 /// Số liệu 1 lần Tách + thống kê ngưỡng trắng (tin, file CSV, 1 hàng tab "Ngưỡng trắng" — trạm ghi).
-pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::tach_vb::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32)) -> Value {
-    use crate::tach_vb::thong_ke_nguong as tkn;
+pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32)) -> Value {
+    use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong as tkn;
     let mut v = json!({ "so_lieu": {
         "thu_muc": duong_dan_tuyet_doi(thu_muc),
         "ho_so": sl.ho_so, "van_ban": sl.van_ban, "so_trang": sl.so_trang, "bo_index": sl.bo_index, "bo_trang": sl.bo_trang,
@@ -389,7 +389,7 @@ impl KhoLicense for KhoGia {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::license::TrangThai;
+    use crate::chung::license::TrangThai;
     use rsa::pkcs1v15::SigningKey;
     use rsa::signature::{SignatureEncoding, Signer};
     use base64::Engine;
@@ -445,7 +445,7 @@ mod tests {
         let khoa = rsa::RsaPublicKey::from_public_key_pem(KHOA_CONG_KHAI_PEM.trim()).expect("khoá công khai nhúng hợp lệ");
         let tl = TraLoiKy { du_lieu: "{\"ma_may\":\"SM-0000-0000-0000\",\"nonce\":\"thu1\",\"han_dem\":2,\"han_tach\":2,\"da_dung_dem\":0,\"da_dung_tach\":0,\"trang_thai\":\"dung_thu\",\"da_ghi\":[]}".into(), chu_ky: "ZwEMMvTPwXdWL9ADG/PuSChGAlUdWCU7ScsUztQvmFEXXwHAGH/SsGbDyG6U2Z7/5lJ4x0FkifvFekvPDNNOoWpCDeCzR2YkOEcIR784pD0atoW50OQ0948vqCU2kkU2G9p8e7Hye1vPpOHyrRYXdutg+V9N2P+HTpkw6JTj4AcSp0ypp0b801aDNsE10bkOwEDzZqP/xXL/2aJXfRBnhFW7zboCKAUZ6k9Y+Ts1U4DHMa+60CQ+EyOqleRzB1yxWIZpPbJZfE7+xrfq6EF48/f1XBYnusfHrsx/YZiArvuRfEwNHIL7i/HX9BW830rh0mqPPVcTcleNKFSab8viKg==".into() };
         let kq = doc_tra_loi(&tl, &khoa, "SM-0000-0000-0000", Some("thu1")).unwrap();
-        assert_eq!((kq.may.han, kq.may.trang_thai), (4, crate::license::TrangThai::DungThu));
+        assert_eq!((kq.may.han, kq.may.trang_thai), (4, crate::chung::license::TrangThai::DungThu));
         assert!(KhoTram::moi().is_some(), "URL + khoá đã điền");
     }
 
@@ -466,7 +466,7 @@ mod tests {
 
     #[test]
     fn yeu_cau_dung_dinh_dang_tram() {
-        use crate::license::{ChucNang, TrangThaiLan};
+        use crate::chung::license::{ChucNang, TrangThaiLan};
         let lan = |ma: &str| LanChay { ma: ma.into(), cn: ChucNang::Tach, luc: "x".into(), trang_thai: TrangThaiLan::DaChay };
         let v = yeu_cau(&may(), "ghi_lan", "n1", json!({ "lan": ds_lan(&[lan("a"), lan("b")], &["b".to_string()].into()) }));
         assert_eq!((v["hanh_dong"].as_str(), v["ma_may"].as_str(), v["nonce"].as_str()), (Some("ghi_lan"), Some("SM-2145-6787-A9FB"), Some("n1")));
@@ -477,7 +477,7 @@ mod tests {
     /// Đủ trường trạm đọc (loi.js: soanTinDem / soanTinTach / dongNguong / themNguong); chữ tự do chỉ có đường dẫn thư mục.
     #[test]
     fn so_lieu_muc_luc_du_truong() {
-        let tk = crate::muc_luc::sinh::TongKet { docx: 21, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
+        let tk = crate::chuc_nang::muc_luc::loi::sinh::TongKet { docx: 21, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
         let v = so_lieu_muc_luc("/a/Bien muc.xlsx", "Mẫu 01 – Quảng Trị", 22, 326, &tk, 0)["so_lieu"].clone();
         assert_eq!((v["ho_so"].as_u64(), v["van_ban"].as_u64(), v["docx"].as_u64(), v["pdf"].as_u64(), v["loi"].as_u64(), v["thoi_gian_ms"].as_u64()), (Some(22), Some(326), Some(21), Some(0), Some(1), Some(16_400)));
         assert_eq!(v["mau"], "Mẫu 01 – Quảng Trị");
@@ -486,13 +486,13 @@ mod tests {
 
     #[test]
     fn so_lieu_gui_tram_du_truong() {
-        use crate::tach_vb::thong_ke_nguong::ThongKeNguong;
-        let kq = crate::dem_pdf::KetQuaDem { dong_tong_hop: vec![String::new(); 4], dong_chi_tiet: vec![], tong_hop: "bí mật".into(), so_file_loi: 1, tong_so_trang: 78, quy_a4: Some(128.5), so_trang_canh_bao: 2 };
+        use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::ThongKeNguong;
+        let kq = crate::chung::pdf::dem::KetQuaDem { dong_tong_hop: vec![String::new(); 4], dong_chi_tiet: vec![], tong_hop: "bí mật".into(), so_file_loi: 1, tong_so_trang: 78, quy_a4: Some(128.5), so_trang_canh_bao: 2 };
         let d = so_lieu_dem("/a/b", &kq, Duration::from_millis(65_400));
         assert_eq!(d["so_lieu"], json!({ "thu_muc": "/a/b", "so_file": 4, "so_trang": 78, "quy_a4": 128.5, "canh_bao": 2, "file_loi": 1, "thoi_gian_ms": 65_400 }));
         assert!(!d.to_string().contains("bí mật"), "không gửi nội dung kết quả đếm");
 
-        let sl = crate::telegram::SoLieuTach { ho_so: 2, van_ban: 211, so_trang: 476, bo_index: 209, bo_trang: 1, ..Default::default() };
+        let sl = crate::chung::telegram::SoLieuTach { ho_so: 2, van_ban: 211, so_trang: 476, bo_index: 209, bo_trang: 1, ..Default::default() };
         let t = so_lieu_tach(&may(), "/a/ho_so", &sl, Duration::from_secs(2), None, (1.0, 3.2));
         assert_eq!(t["so_lieu"]["van_ban"], 211);
         assert!(t.get("nguong").is_none());
@@ -541,7 +541,7 @@ mod tests {
         if std::env::var("DEMA4_SAO_LUU_THU").is_err() {
             return;
         }
-        let may = ThongTinMay { ma: crate::license::ma_may(), ten: "thu-sao-luu".into(), mac: String::new(), ip_noi_bo: String::new(), ip_public: String::new(), phien_ban: env!("CARGO_PKG_VERSION").into() };
+        let may = ThongTinMay { ma: crate::chung::license::ma_may(), ten: "thu-sao-luu".into(), mac: String::new(), ip_noi_bo: String::new(), ip_public: String::new(), phien_ban: env!("CARGO_PKG_VERSION").into() };
         let td: Vec<String> = ["Tên file", "Hồ sơ", "Số trang", "Số, ký hiệu", "Ngày tháng", "Trích yếu"].map(String::from).to_vec();
         let dong: Vec<Vec<String>> = (1..=3).map(|i| vec![format!("VB{i:02}.pdf"), "HS-01".into(), "2".into(), format!("{i}/QĐ-UBND"), "01/02/2015".into(), format!("Trích yếu văn bản thử {i}")]).collect();
         KhoTram::moi().unwrap().thong_ke(&may, "sao_luu_boc_tach", sao_luu_boc_tach("/tmp/SoHoa/Van_ban_thu", "Văn bản hành chính", "Thử sao lưu", &td, &dong, SoLieuSaoLuu { van_ban: 3, ok: 3, trang: 6, truong_co: 9, truong_tong: 9, thoi_gian: Duration::from_secs(75), ..Default::default() })).unwrap();

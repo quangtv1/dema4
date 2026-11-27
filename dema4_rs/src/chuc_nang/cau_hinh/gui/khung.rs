@@ -9,11 +9,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
 use super::bieu_tuong;
-use crate::gui::ChuDam;
+use crate::giao_dien::chu_de::ChuDam;
 use super::{CHU, CHU_PHU, NEN_TRANG, RONG_COT, XANH, XANH_CHU};
-use crate::cau_hinh::CauHinh;
-use crate::gui_tach::hop_cau_hinh::{HopCauHinh, TabCauHinh};
-use crate::gui_tach::khung_hop as kh;
+use crate::chung::cau_hinh::CauHinh;
+use super::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+use crate::giao_dien::khung_hop as kh;
 
 const RONG_SIDEBAR: f32 = 240.0;
 const RONG_SIDEBAR_THU: f32 = 56.0;
@@ -180,7 +180,7 @@ impl HopCauHinh {
             bieu_tuong::ve(ui, "quay_lai", Rect::from_center_size(egui::pos2(o_lai.left() + 22.0, o_lai.center().y), egui::vec2(16.0, 16.0)), true);
             let mut job = egui::text::LayoutJob::default();
             job.append("Quay lại ", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.5), XANH_CHU));
-            job.append(self.tu, 0.0, egui::TextFormat::simple(egui::FontId::new(12.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), XANH_CHU));
+            job.append(self.tu, 0.0, egui::TextFormat::simple(egui::FontId::new(12.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), XANH_CHU));
             let g = p.layout_job(job);
             p.galley(egui::pos2(o_lai.left() + 38.0, o_lai.center().y - g.size().y / 2.0), g, XANH_CHU);
         }
@@ -245,7 +245,7 @@ impl HopCauHinh {
         let x_bt = if thu { o.center().x } else { o.left() + 18.0 };
         bieu_tuong::ve(ui, t.bieu_tuong(), Rect::from_center_size(egui::pos2(x_bt, o.center().y), egui::vec2(16.0, 16.0)), chon);
         if !thu {
-            let f = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let f = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
             p.text(egui::pos2(o.left() + 36.0, o.center().y), egui::Align2::LEFT_CENTER, t.ten(), f, if chon { XANH_CHU } else { CHU });
         }
         if t != TabCauHinh::DuLieu && self.doi(t) {
@@ -374,11 +374,11 @@ impl HopCauHinh {
             egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 14 }).show(ui, |ui| {
                 let mut job = egui::text::LayoutJob::default();
                 job.append("Có thay đổi chưa lưu ở: ", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.5), CHU));
-                job.append(&ds, 0.0, egui::TextFormat::simple(egui::FontId::new(12.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CHU));
+                job.append(&ds, 0.0, egui::TextFormat::simple(egui::FontId::new(12.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU));
                 job.append(".", 0.0, egui::TextFormat::simple(egui::FontId::proportional(12.5), CHU));
                 ui.label(job);
                 if co_loi {
-                    ui.label(RichText::new("Có ô đang báo đỏ — sửa trước khi lưu, hoặc Không lưu.").size(11.5).color(crate::gui::DO));
+                    ui.label(RichText::new("Có ô đang báo đỏ — sửa trước khi lưu, hoặc Không lưu.").size(11.5).color(crate::giao_dien::chu_de::DO));
                 }
             });
             kh::chan(ui, |ui| {
@@ -445,7 +445,7 @@ mod tests {
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_ui(move |ui| {
             if !std::mem::replace(&mut da_cai, true) {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             let _ = hop.ve_cua_so(ui.ctx());
             if ui.ctx().input(|i| i.key_pressed(egui::Key::B)) {

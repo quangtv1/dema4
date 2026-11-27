@@ -8,11 +8,11 @@ use std::sync::Mutex;
 use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke};
 
 use super::{dong, goi_y, the, CHU, CHU_PHU, KE_DONG};
-use crate::gui::{ChuDam, DO};
-use crate::gui_tach::bieu_tuong::{self as bt, BieuTuong};
-use crate::gui_tach::khung_hop as kh;
-use crate::tach_vb::cache_trang::{self, KhoaFile};
-use crate::tach_vb::kho::{Id, Kho};
+use crate::giao_dien::chu_de::{ChuDam, DO};
+use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
+use crate::giao_dien::khung_hop as kh;
+use crate::chung::pdf::cache_trang::{self, KhoaFile};
+use crate::chung::kho::{Id, Kho};
 
 /// Việc app phải làm sau khung hình (trang chỉ báo, app làm vì cần màn Tách / kho).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,7 +61,7 @@ impl TrangDuLieu {
                 let (gui, nhan) = mpsc::channel();
                 let ctx = ctx.clone();
                 std::thread::spawn(move || {
-                    let _ = gui.send(dung_luong_cache(crate::tach_vb::kho::chung(), &ids));
+                    let _ = gui.send(dung_luong_cache(crate::chung::kho::chung(), &ids));
                     ctx.request_repaint();
                 });
                 (Some(thu_muc), DungLuong::DangTinh(nhan))
@@ -114,7 +114,7 @@ impl TrangDuLieu {
                     )
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Vị trí thư mục dữ liệu"));
                     if ui.add(egui::Button::new("Mở thư mục").min_size(egui::vec2(rong_nut, 24.0))).on_hover_text("Mở thư mục dữ liệu trong trình quản lý file").clicked() {
-                        crate::gui::mo_bang_he_dieu_hanh(&self.thu_muc_du_lieu);
+                        crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&self.thu_muc_du_lieu);
                     }
                 },
             );
@@ -155,7 +155,7 @@ impl TrangDuLieu {
         let mut dong_hop = false;
         let (tieu_de, nut_ok, mau_ok) = match hoi {
             Hoi::XoaCache => ("Xoá cache phân tích?", "Xoá cache", DO),
-            Hoi::DonCu => ("Dọn dữ liệu cũ?", "Dọn", crate::gui::XANH_COBALT),
+            Hoi::DonCu => ("Dọn dữ liệu cũ?", "Dọn", crate::giao_dien::chu_de::XANH_COBALT),
         };
         let phan_hoi = kh::hop(ctx, "hop_du_lieu", 440.0, RichText::new(tieu_de).strong().size(14.0), |ui| {
             egui::Frame::new().inner_margin(Margin { left: 18, right: 18, top: 10, bottom: 16 }).show(ui, |ui| {
@@ -199,6 +199,7 @@ impl TrangDuLieu {
 
 /// Dòng của thẻ Dọn dẹp: biểu tượng · tên + mô tả (các đoạn, đoạn đậm nếu `true`) · nút bên phải.
 /// `nut`: `Ok(gợi ý)` = bấm được, `Err(lý do)` = mờ. `khi_bam` chạy khi bấm.
+#[allow(clippy::too_many_arguments)]
 fn dong_don_dep(ui: &mut egui::Ui, icon: BieuTuong, mau_icon: Color32, ten: &str, mo_ta: Vec<(String, bool)>, nut: &str, bam_duoc: Result<&str, &str>, khi_bam: impl FnOnce()) {
     let y = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, KE_DONG));
@@ -267,7 +268,7 @@ fn dung_luong_cache(kho: &Mutex<Kho>, ids: &[Id]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tach_vb::cache_trang::TrangCache;
+    use crate::chung::pdf::cache_trang::TrangCache;
     use egui_kittest::kittest::Queryable;
 
     fn trang_mau(co_cache: Option<u64>) -> TrangDuLieu {
@@ -281,7 +282,7 @@ mod tests {
     fn harness(trang: TrangDuLieu) -> egui_kittest::Harness<'static, (TrangDuLieu, Vec<ViecDuLieu>)> {
         egui_kittest::Harness::builder().with_size(egui::vec2(900.0, 600.0)).build_ui_state(
             |ui, (trang, viec): &mut (TrangDuLieu, Vec<ViecDuLieu>)| {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
                 let v = trang.ve(ui);
                 if v != ViecDuLieu::Khong {
                     viec.push(v);
@@ -379,10 +380,10 @@ mod tests {
     #[test]
     #[ignore = "cần GPU"]
     fn chup_cau_hinh_bt_xg_du_lieu() {
-        use crate::cau_hinh::{CauHinh, CauHinhXoaGhim};
-        use crate::gui_boc_tach::cau_hinh::{Muc, TabBocTach};
-        use crate::gui_xoa_ghim::TabXoaGhim;
-        use crate::boc_tach::mo_hinh::NhaCungCap;
+        use crate::chung::cau_hinh::{CauHinh, CauHinhXoaGhim};
+        use crate::chuc_nang::boc_tach::gui::cau_hinh::{Muc, TabBocTach};
+        use crate::chuc_nang::xoa_ghim::gui::TabXoaGhim;
+        use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
         use std::collections::BTreeMap;
 
         let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
@@ -396,7 +397,7 @@ mod tests {
 
         struct Trang {
             bt: TabBocTach,
-            ch: crate::cau_hinh::CauHinhBocTach,
+            ch: crate::chung::cau_hinh::CauHinhBocTach,
             khoa: BTreeMap<String, String>,
             xg: TabXoaGhim,
             cfg_xg: CauHinhXoaGhim,
@@ -408,13 +409,13 @@ mod tests {
         let trang = Trang { bt: TabBocTach::moi(&ch), ch, khoa, xg, cfg_xg: CauHinhXoaGhim::default(), dl: trang_mau(Some(190_000_000)), hien: 0 };
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1000.0, 900.0)).with_pixels_per_point(1.5).build_ui_state(
             |ui, t: &mut Trang| {
-                crate::gui::cai_giao_dien(ui.ctx());
-                ui.painter().rect_filled(ui.max_rect(), 0.0, crate::gui_cau_hinh::NEN_TRANG);
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+                ui.painter().rect_filled(ui.max_rect(), 0.0, crate::chuc_nang::cau_hinh::gui::NEN_TRANG);
                 ui.spacing_mut().item_spacing.y = 8.0;
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.add_space(8.0);
                     ui.vertical_centered(|ui| {
-                        ui.allocate_ui_with_layout(egui::vec2(crate::gui_cau_hinh::RONG_COT, 800.0), egui::Layout::top_down(egui::Align::Min), |ui| match t.hien {
+                        ui.allocate_ui_with_layout(egui::vec2(crate::chuc_nang::cau_hinh::gui::RONG_COT, 800.0), egui::Layout::top_down(egui::Align::Min), |ui| match t.hien {
                             0..=3 => t.bt.ve(ui, &mut t.ch, &mut t.khoa),
                             4 => t.xg.ve(ui, &mut t.cfg_xg),
                             _ => {
