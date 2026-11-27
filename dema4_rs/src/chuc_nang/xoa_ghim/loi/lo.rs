@@ -14,7 +14,7 @@ use super::kho::{self as kho_xg, CauHinhXuat, NhatKy};
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
 use super::xuat::{self, KetQuaFile, TuyChonChay};
-use crate::tach_vb::kho::{ids_cua_trong, Id, Kho};
+use crate::chung::kho::{ids_cua_trong, Id, Kho};
 
 /// Lỗi của file bị bỏ vì người dùng bấm Dừng (không tính là lỗi file).
 pub const DA_DUNG: &str = "đã dừng";
@@ -121,8 +121,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         let nguon = d.join("Nguon");
         std::fs::create_dir_all(nguon.join("con")).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 2);
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("con/b.pdf"), 1);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("con/b.pdf"), 1);
         let (kt, kx) = (Mutex::new(Kho::mo(&d.join("tach.bin")).unwrap()), Mutex::new(Kho::mo(&d.join("xg.bin")).unwrap()));
         let ra = d.join("Nguon_xoaghim");
         let viec = xuat::ds_viec(&nguon, &ra, &AtomicBool::new(false));
@@ -160,8 +160,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         let nguon = d.join("Nguon");
         std::fs::create_dir_all(&nguon).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 2);
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("b.pdf"), 1);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("b.pdf"), 1);
         let (kt, kx) = (Mutex::new(Kho::mo(&d.join("tach.bin")).unwrap()), Mutex::new(Kho::mo(&d.join("xg.bin")).unwrap()));
         let ghi = kho_xg::CauHinhGhi { ghi_de: true, ..Default::default() };
         let viec = xuat::ds_viec_ghi(&nguon, &ghi, &AtomicBool::new(false)).unwrap();
@@ -183,7 +183,7 @@ mod tests {
         assert_eq!(trang_thai(&tt[0], &[co_san(ViTri::GocTrenPhai)], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
         assert_eq!(trang_thai(&tt[1], &chung, &tc, &xc), TrangThai::ChuaXoa);
         // File bị thay bằng nội dung khác (không phải kết quả đã biết) → chưa xoá, không "kết quả mất"
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert_eq!(trang_thai(&tt[0], &chung, &tc, &xc), TrangThai::ChuaXoa);
         let _ = std::fs::remove_dir_all(&d);

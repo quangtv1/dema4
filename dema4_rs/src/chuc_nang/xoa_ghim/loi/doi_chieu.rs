@@ -7,7 +7,7 @@
 
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use super::xu_ly::{xoa_ghim_trang, TuyChon};
-use crate::tach_vb::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 use rayon::prelude::*;
 use std::path::Path;
 
@@ -59,7 +59,7 @@ fn vung_tu_json(z: &serde_json::Value) -> Vung {
         cao: f("height"),
         rong_px: z["width_px"].as_u64().unwrap() as u32,
         cao_px: z["height_px"].as_u64().unwrap() as u32,
-        muc: crate::xoa_ghim::vung::muc_tu_nguong(z["threshold"].as_u64().unwrap() as u8),
+        muc: crate::chuc_nang::xoa_ghim::loi::vung::muc_tu_nguong(z["threshold"].as_u64().unwrap() as u8),
     }
 }
 

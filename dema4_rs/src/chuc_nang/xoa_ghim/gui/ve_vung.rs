@@ -12,7 +12,7 @@ use super::sua_vung::{canh_keo_duoc, keo_vung, Canh, ChonVung};
 use super::thiet_ke as tk;
 use super::widget::font;
 use super::{ten_pham_vi, Keo, LocTrang, ManXoaGhim};
-use crate::xoa_ghim::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Khoảng bắt cạnh khi kéo đổi cỡ (điểm màn hình).
 const BAT_CANH: f32 = 6.0;
@@ -33,7 +33,7 @@ fn mau_vung(z: &Vung, chon: bool) -> (Color32, Color32, bool) {
 
 /// Màu khung xem trước khi đang vẽ vùng mới.
 fn mau_ve_moi(loai: LoaiVung) -> (Color32, Color32, bool) {
-    let z = Vung { loai, ..crate::xoa_ghim::vung::co_san(ViTri::GocTrenTrai) };
+    let z = Vung { loai, ..crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::GocTrenTrai) };
     mau_vung(&Vung { vi_tri: ViTri::Tay, ..z }, true)
 }
 

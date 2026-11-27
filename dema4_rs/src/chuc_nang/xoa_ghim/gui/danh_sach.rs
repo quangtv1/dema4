@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{bieu_tuong, khop_nang_cao, khop_so, LocNangCao, LocTrangThai, ManXoaGhim, SapTheo};
-use crate::xoa_ghim::xuat::TrangThai;
+use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
 
 const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
 
@@ -23,11 +23,11 @@ impl ManXoaGhim {
     pub(super) fn thu_tu_hien(&self) -> Vec<usize> {
         let goc = self.thu_muc.clone().unwrap_or_default();
         let ten = |i: usize| self.ds[i].0.strip_prefix(&goc).unwrap_or(&self.ds[i].0).to_string_lossy().into_owned();
-        let loc = crate::tach_vb::nhan::nfc(&self.loc_ten.trim().to_lowercase());
+        let loc = crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&self.loc_ten.trim().to_lowercase());
         let so = khop_so(&self.loc_so);
         let nc = self.loc_nc_ap.as_ref();
         let mut ds: Vec<usize> = (0..self.ds.len())
-            .filter(|&i| loc.is_empty() || crate::tach_vb::nhan::nfc(&ten(i).to_lowercase()).contains(&loc))
+            .filter(|&i| loc.is_empty() || crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&ten(i).to_lowercase()).contains(&loc))
             .filter(|&i| match &so {
                 Some(f) => self.thong_tin.get(i).and_then(Option::as_ref).is_some_and(|t| f(t.so_trang)),
                 None => self.loc_so.trim().is_empty() && self.khop_trang_thai(i),
@@ -35,7 +35,7 @@ impl ManXoaGhim {
             .filter(|&i| nc.is_none_or(|l| self.thong_tin.get(i).and_then(Option::as_ref).is_some_and(|t| khop_nang_cao(t, l, &self.quy_tac))))
             .collect();
         match self.sap_theo {
-            SapTheo::Ten => ds.sort_by(|&a, &b| crate::tach_vb::phien::so_ten_tu_nhien(&ten(a), &ten(b))),
+            SapTheo::Ten => ds.sort_by(|&a, &b| crate::chung::duyet_thu_muc::so_ten_tu_nhien(&ten(a), &ten(b))),
             SapTheo::Trang => ds.sort_by_key(|&i| (self.thong_tin.get(i).and_then(Option::as_ref).map_or(0, |t| t.so_trang), i)),
         }
         if self.sap_giam {
@@ -300,7 +300,7 @@ impl ManXoaGhim {
                 }
             }
         });
-        if self.bo.tm.ghi.kieu == crate::xoa_ghim::kho::KieuGhi::CanhFile && self.mot_file.is_none() {
+        if self.bo.tm.ghi.kieu == crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi::CanhFile && self.mot_file.is_none() {
             ui.label(egui::RichText::new("   Đã ẩn các file kết quả *_xoaghim.pdf nằm cạnh file gốc.").font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
         }
         if let Some(i) = chon {

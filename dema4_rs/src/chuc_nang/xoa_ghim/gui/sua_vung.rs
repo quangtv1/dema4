@@ -1,9 +1,9 @@
 //! Bộ vùng đang sửa của màn Xóa ghim: vùng chung thư mục (+ tuỳ chọn) và vùng riêng của PDF đang xem; thêm vùng vẽ,
 //! bật / tắt vùng có sẵn, chọn / xoá, hoàn tác (chỉ trong phiên làm việc). Không đụng giao diện — test được.
 
-use crate::tach_vb::kho::Id;
-use crate::xoa_ghim::kho::{ThuMuc, VungFile};
-use crate::xoa_ghim::vung::{co_san, ApTrang, Hcn, LoaiVung, ViTri, Vung};
+use crate::chung::kho::Id;
+use crate::chuc_nang::xoa_ghim::loi::kho::{ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Số bước hoàn tác giữ lại (XoaGhim: 79).
 const BUOC_HOAN_TAC: usize = 100;
@@ -82,7 +82,7 @@ impl BoVung {
     }
 
     fn da_doi(&mut self, rieng: bool) {
-        let bay_gio = crate::tach_vb::moc_sua::bay_gio_ms();
+        let bay_gio = crate::chung::moc_sua::bay_gio_ms();
         if rieng {
             self.vf.luc = bay_gio;
             self.doi_rieng = true;
@@ -145,7 +145,7 @@ impl BoVung {
         self.ghi_buoc();
         let rieng = pham_vi != PhamVi::ThuMuc;
         let ds = if rieng { &mut self.vf.vung } else { &mut self.tm.vung };
-        if ds.len() >= crate::xoa_ghim::kho::TOI_DA_VUNG {
+        if ds.len() >= crate::chuc_nang::xoa_ghim::loi::kho::TOI_DA_VUNG {
             return false;
         }
         ds.push(v);
@@ -278,7 +278,7 @@ impl BoVung {
         }
         self.ghi_buoc();
         let ds = if rieng { &mut self.vf.vung } else { &mut self.tm.vung };
-        if ds.len() >= crate::xoa_ghim::kho::TOI_DA_VUNG {
+        if ds.len() >= crate::chuc_nang::xoa_ghim::loi::kho::TOI_DA_VUNG {
             return false;
         }
         ds.push(moi);
@@ -402,7 +402,7 @@ pub fn keo_vung(goc: &Vung, canh: Canh, (dx, dy): (f64, f64), (w, h): (f64, f64)
         (v.x, v.y, v.rong, v.cao) = (x1, y1, x2 - x1, y2 - y1);
         return v;
     }
-    let doi = |px: u32, d: f64| ((px as f64 + d * crate::xoa_ghim::vung::DPI_GOC / dpi).round().clamp(5.0, 10_000.0)) as u32;
+    let doi = |px: u32, d: f64| ((px as f64 + d * crate::chuc_nang::xoa_ghim::loi::vung::DPI_GOC / dpi).round().clamp(5.0, 10_000.0)) as u32;
     let duoc = canh_keo_duoc(goc.vi_tri);
     if canh.phai && duoc.phai {
         v.rong_px = doi(goc.rong_px, dx);

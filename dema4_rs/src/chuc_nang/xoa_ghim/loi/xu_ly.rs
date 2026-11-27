@@ -6,7 +6,7 @@
 
 use super::hinh_thai::{bo_manh_nho, co_nhan, dong_roi_gian, nhan_elip};
 use super::vung::{Hcn, LoaiVung, Vung};
-use crate::tach_vb::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 
 /// Lề an toàn quanh vùng bảo vệ (điểm ảnh).
 pub const LE_BAO_VE: i64 = 5;
@@ -417,7 +417,7 @@ mod tests {
 #[cfg(test)]
 mod tests_muc_xoa {
     use super::*;
-    use crate::xoa_ghim::vung::{muc_tu_nguong, ApTrang, LoaiVung, ViTri};
+    use crate::chuc_nang::xoa_ghim::loi::vung::{muc_tu_nguong, ApTrang, LoaiVung, ViTri};
 
     const GIAY: [u8; 3] = [236, 230, 214];
 

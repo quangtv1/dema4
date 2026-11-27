@@ -29,10 +29,10 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Pos2, TextureHandle};
 
-use crate::cau_hinh::CauHinhXoaGhim;
-use crate::xoa_ghim::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
-use crate::xoa_ghim::vung::{ApTrang, LoaiVung, ViTri, Vung};
-use crate::xoa_ghim::xuat;
+use crate::chung::cau_hinh::CauHinhXoaGhim;
+use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
+use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::loi::xuat;
 use sua_vung::{BoVung, Canh, ChonVung};
 use xem_truoc::{CauHinhXem, KetQua, XemTruoc, YeuCau};
 
@@ -147,7 +147,7 @@ pub struct ThongTinFile {
 
 impl ThongTinFile {
     /// (khổ A0..A7, ngang?) từng trang theo quy tắc `qt` — như màn Đếm: khổ theo cạnh dài, ngang khi rộng > cao.
-    pub fn kho_chieu<'a>(&'a self, qt: &'a crate::dem_pdf::QuyTac) -> impl Iterator<Item = (usize, bool)> + 'a {
+    pub fn kho_chieu<'a>(&'a self, qt: &'a crate::chung::pdf::dem::QuyTac) -> impl Iterator<Item = (usize, bool)> + 'a {
         self.trang.iter().map(move |&(w, h)| (qt.kho(w, h), w > h))
     }
 }
@@ -181,7 +181,7 @@ struct AnhTrang {
     dpi: u16,
     co_anh: (usize, usize),
     /// Khung nhận diện layout (điểm ảnh của `co_anh`) — tô đỏ nhạt trên Gốc.
-    ai: Vec<crate::xoa_ghim::vung::Hcn>,
+    ai: Vec<crate::chuc_nang::xoa_ghim::loi::vung::Hcn>,
 }
 
 pub struct ManXoaGhim {
@@ -239,13 +239,13 @@ pub struct ManXoaGhim {
     ep_cuon: Option<(bool, egui::Vec2)>,
     loi: Option<String>,
     can_ghi: Option<Instant>,
-    pub license: std::sync::Arc<crate::license::KiemTra>,
+    pub license: std::sync::Arc<crate::chung::license::KiemTra>,
     /// Trạng thái từng file (theo `ds`); trống = đang đọc.
-    tinh_trang: Vec<crate::xoa_ghim::lo::TinhTrangFile>,
-    nhan_tt: Option<Receiver<Vec<crate::xoa_ghim::lo::TinhTrangFile>>>,
+    tinh_trang: Vec<crate::chuc_nang::xoa_ghim::loi::lo::TinhTrangFile>,
+    nhan_tt: Option<Receiver<Vec<crate::chuc_nang::xoa_ghim::loi::lo::TinhTrangFile>>>,
     chay: Option<chay::DangChay>,
     da_chay: Option<chay::DaChay>,
-    hop_license: Option<crate::hop_license::HopLicense>,
+    hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     cho_chay: Option<bool>,
     so_da_xoa: Option<(usize, usize)>,
     /// Bấm "Mở ở Tách" ở hộp kết quả → màn chính chuyển sang Tách với thư mục này.
@@ -260,7 +260,7 @@ pub struct ManXoaGhim {
     /// Tuỳ chọn chung (cấu hình app) — đồng bộ ra ngoài khi đổi.
     pub cfg: CauHinhXoaGhim,
     /// Quy tắc xếp khổ của Cấu hình › Đếm trang A4 (Lọc nâng cao xếp khổ giống màn Đếm); app cập nhật khi lưu cấu hình.
-    pub quy_tac: crate::dem_pdf::QuyTac,
+    pub quy_tac: crate::chung::pdf::dem::QuyTac,
     /// Bề rộng Danh sách đang kéo (chưa ghi cấu hình tới khi thả chuột).
     rong_keo: Option<f32>,
     /// Neo trục đứng trang đang xem vào trục giữa khung Gốc / Đích (bỏ khi người dùng tự cuộn ngang).
@@ -275,7 +275,7 @@ pub struct ManXoaGhim {
     cao_nc: f32,
     cfg_doi: bool,
     /// Việc tải / nhập mô hình AI đang chạy (nhận diện layout); `None` = không có việc.
-    pub mo_hinh: Option<crate::xoa_ghim::mo_hinh::TaiMoHinh>,
+    pub mo_hinh: Option<crate::chuc_nang::xoa_ghim::loi::mo_hinh::TaiMoHinh>,
     /// Bấm "tải mô hình" → màn chính mở Cấu hình ở tab Xóa ghim.
     pub mo_cau_hinh: bool,
 }
@@ -322,7 +322,7 @@ impl Default for ManXoaGhim {
             ep_cuon: None,
             loi: None,
             can_ghi: None,
-            license: crate::license::KiemTra::mac_dinh(),
+            license: crate::chung::license::KiemTra::mac_dinh(),
             tinh_trang: Vec::new(),
             nhan_tt: None,
             chay: None,
@@ -336,7 +336,7 @@ impl Default for ManXoaGhim {
             tro_giup: false,
             toast: None,
             cfg: CauHinhXoaGhim::default(),
-            quy_tac: crate::dem_pdf::QuyTac::default(),
+            quy_tac: crate::chung::pdf::dem::QuyTac::default(),
             rong_keo: None,
             cao_nc: 31.0,
             neo_ngang: true,
@@ -453,7 +453,7 @@ impl ManXoaGhim {
         }
         match &ghi.thu_muc {
             Some(d) => Some(d.clone()),
-            None => crate::tach_vb::tach::thu_muc_ra_hau_to(goc, None, xuat::HAU_TO).ok(),
+            None => crate::chung::duong_dan::thu_muc_ra_hau_to(goc, None, xuat::HAU_TO).ok(),
         }
     }
 
@@ -508,7 +508,7 @@ impl ManXoaGhim {
         self.keo = None;
         self.xem.gui(YeuCau::Mo { the_he: self.the_he, pdf: self.ds[i].0.clone() });
         // Id qua bảng đường dẫn của kho Tách (Dọn dữ liệu cũ dựa vào bảng này để biết PDF còn dùng)
-        let id = crate::tach_vb::kho::ids_cua(std::slice::from_ref(&self.ds[i].0))[0];
+        let id = crate::chung::kho::ids_cua(std::slice::from_ref(&self.ds[i].0))[0];
         let mut k = kho_xg::kho();
         // Ghi đè file gốc: nội dung (id) đổi sau mỗi lần chạy — vùng riêng vẫn theo id trước lần ghi đè đầu
         let id = id.map(|id| if self.bo.tm.ghi.ghi_de { xuat::id_goc(&kho_xg::nguon_theo_ket_qua(&mut k), id) } else { id });
@@ -782,8 +782,8 @@ impl ManXoaGhim {
     }
 
     /// Dòng Làm tiếp gần đây khi rời màn.
-    pub fn muc_gan_day(&self) -> Option<crate::gan_day::MucGanDay> {
-        use crate::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
+        use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
         let tm = self.thu_muc.as_ref()?;
         let tinh = match self.so_da_xoa {
             Some((ok, tong)) => TinhTrang { chu: format!("Đã xoá ghim {ok}/{tong} file"), xong: ok as u32, tong: tong as u32, loi: ok < tong },
@@ -856,19 +856,19 @@ pub fn khop_so(txt: &str) -> Option<Box<dyn Fn(u32) -> bool>> {
 }
 
 /// File có ≥ 1 trang (trong dải) khớp khổ + chiều đã chọn; khổ theo quy tắc Đếm trang A4 `qt`.
-pub fn khop_nang_cao(tt: &ThongTinFile, l: &LocNangCao, qt: &crate::dem_pdf::QuyTac) -> bool {
+pub fn khop_nang_cao(tt: &ThongTinFile, l: &LocNangCao, qt: &crate::chung::pdf::dem::QuyTac) -> bool {
     let trong = khop_so(&l.dai);
     tt.kho_chieu(qt).enumerate().any(|(i, (kho, ngang))| trong.as_ref().is_none_or(|f| f(i as u32 + 1)) && l.kho.get(kho).copied().unwrap_or(false) && if ngang { l.ngang } else { l.doc })
 }
 
 /// Khổ (A0..A7) và chiều (ngang, dọc) **có mặt** trong các file đã đọc — ô lọc không có trang nào thì mờ.
-pub fn co_mat(ds: &[Option<ThongTinFile>], qt: &crate::dem_pdf::QuyTac) -> ([bool; 8], bool, bool) {
+pub fn co_mat(ds: &[Option<ThongTinFile>], qt: &crate::chung::pdf::dem::QuyTac) -> ([bool; 8], bool, bool) {
     let (kho, ngang, doc) = dem_file(ds, qt);
     (kho.map(|n| n > 0), ngang > 0, doc > 0)
 }
 
 /// Số file có ít nhất 1 trang mỗi khổ (A0..A7), có trang ngang, có trang dọc — hiện cạnh từng ô lọc.
-pub fn dem_file(ds: &[Option<ThongTinFile>], qt: &crate::dem_pdf::QuyTac) -> ([usize; 8], usize, usize) {
+pub fn dem_file(ds: &[Option<ThongTinFile>], qt: &crate::chung::pdf::dem::QuyTac) -> ([usize; 8], usize, usize) {
     let (mut kho, mut ngang, mut doc) = ([0usize; 8], 0, 0);
     for t in ds.iter().flatten() {
         let (mut k1, mut n1, mut d1) = ([false; 8], false, false);

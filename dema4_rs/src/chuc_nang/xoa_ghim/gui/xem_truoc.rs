@@ -13,9 +13,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui;
 
-use crate::tach_vb::anh::Anh;
-use crate::xoa_ghim::vung::{Hcn, Vung};
-use crate::xoa_ghim::xu_ly::{khung_ai_anh, xoa_ghim_trang, TuyChon};
+use crate::chung::pdf::anh::Anh;
+use crate::chuc_nang::xoa_ghim::loi::vung::{Hcn, Vung};
+use crate::chuc_nang::xoa_ghim::loi::xu_ly::{khung_ai_anh, xoa_ghim_trang, TuyChon};
 
 /// Cạnh dài tối đa của ảnh trang hiển thị (texture); ảnh lớn hơn thu nhỏ **sau** khi xoá ghim.
 const CANH_HIEN_TOI_DA: usize = 1800;
@@ -128,7 +128,7 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                 let Ok(p) = d.load_page(trang as i32) else { continue };
                 let Ok(b) = p.bounds() else { continue };
                 let dpi = RONG_ANH_NHO as f32 * 72.0 / (b.x1 - b.x0).max(1.0);
-                if let Ok(a) = crate::tach_vb::phan_tich::render_rgb(&p, dpi) {
+                if let Ok(a) = crate::chung::pdf::render::render_rgb(&p, dpi) {
                     let _ = gui.send(KetQua::AnhNho { the_he, trang, anh: anh_hien(&a, 4 * RONG_ANH_NHO) });
                 }
             }
@@ -145,7 +145,7 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                         let (_, a, dpi) = nho.back().unwrap();
                         Ok((a.clone(), *dpi))
                     }
-                    None => crate::xoa_ghim::xuat::ve_trang(d, trang as usize, ch.dpi_chon).map(|(a, dpi, _)| {
+                    None => crate::chuc_nang::xoa_ghim::loi::xuat::ve_trang(d, trang as usize, ch.dpi_chon).map(|(a, dpi, _)| {
                         nho.push_back((khoa, a.clone(), dpi));
                         if nho.len() > NHO_TRANG {
                             nho.pop_front();
@@ -172,7 +172,7 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                         } else {
                             Vec::new()
                         };
-                        let co_xoa = ch.vung.iter().any(|v| v.loai == crate::xoa_ghim::vung::LoaiVung::Xoa && v.ap_trang.ap_dung(trang));
+                        let co_xoa = ch.vung.iter().any(|v| v.loai == crate::chuc_nang::xoa_ghim::loi::vung::LoaiVung::Xoa && v.ap_trang.ap_dung(trang));
                         xoa_ghim_trang(&mut dich, &ch.vung, trang, dpi as f64, &ch.tc, if co_xoa { &ai } else { &[] });
                         let _ = gui.send(KetQua::Trang { the_he, trang, ma, dpi, co_anh: (goc.rong, goc.cao), goc: anh_hien(&goc, CANH_HIEN_TOI_DA), dich: anh_hien(&dich, CANH_HIEN_TOI_DA), ai });
                     }

@@ -8,8 +8,8 @@
 use super::kho::{self as kho_xg, CauHinhGhi, CauHinhXuat, KieuGhi, NhatKy};
 use super::vung::Vung;
 use super::xu_ly::{xoa_ghim_trang, TuyChon};
-use crate::tach_vb::anh::Anh;
-use crate::tach_vb::kho::Id;
+use crate::chung::pdf::anh::Anh;
+use crate::chung::kho::Id;
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 use std::path::{Path, PathBuf};
 use rayon::prelude::*;
@@ -151,7 +151,7 @@ pub fn ve_trang(doc: &PdfDocument, so: usize, dpi_chon: u16) -> Result<(Anh, u16
     let dpi = if dpi_chon == 0 { dpi_anh_trang(doc, so) } else { dpi_chon.min(DPI_TOI_DA) };
     let trang = doc.load_page(so as i32).map_err(loi)?;
     let khung = trang.bounds().map_err(loi)?;
-    let anh = crate::tach_vb::phan_tich::render_rgb(&trang, dpi as f32)?;
+    let anh = crate::chung::pdf::render::render_rgb(&trang, dpi as f32)?;
     Ok((anh, dpi, (khung.x1 - khung.x0, khung.y1 - khung.y0)))
 }
 
@@ -232,7 +232,7 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHin
         let mut xong = xong.into_iter();
         for so in dau..cuoi {
             if !co_vung(so) {
-                crate::tach_vb::cat_pdf::ghep_trang(&src, so, &mut dst, &mut ghep, so, 0)?;
+                crate::chung::pdf::cat::ghep_trang(&src, so, &mut dst, &mut ghep, so, 0)?;
                 continue;
             }
             let t = xong.next().ok_or("thiếu trang đã xử lý")??;
@@ -308,8 +308,8 @@ pub fn dich_cua(goc: &Path, file: &Path, ghi: &CauHinhGhi) -> Result<PathBuf, St
             let thu_muc_goc = if mot_file { goc.parent().ok_or("file không có thư mục cha")? } else { goc };
             let tuong_doi = tuong_doi(goc, file).ok_or_else(|| format!("{} không nằm trong {}", file.display(), goc.display()))?;
             let ra = match &ghi.thu_muc {
-                None => crate::tach_vb::tach::thu_muc_ra_hau_to(thu_muc_goc, None, HAU_TO)?,
-                Some(d) if !mot_file && crate::tach_vb::tach::nam_trong(d, thu_muc_goc) => {
+                None => crate::chung::duong_dan::thu_muc_ra_hau_to(thu_muc_goc, None, HAU_TO)?,
+                Some(d) if !mot_file && crate::chung::duong_dan::nam_trong(d, thu_muc_goc) => {
                     return Err(format!("thư mục lưu kết quả {} nằm trong thư mục nguồn — lần quét sau sẽ lẫn kết quả", d.display()));
                 }
                 Some(d) => d.clone(),
@@ -317,7 +317,7 @@ pub fn dich_cua(goc: &Path, file: &Path, ghi: &CauHinhGhi) -> Result<PathBuf, St
             ra.join(tuong_doi)
         }
     };
-    if crate::tach_vb::tach::nam_trong(&dich, file) {
+    if crate::chung::duong_dan::nam_trong(&dich, file) {
         return Err(format!("file kết quả {} trùng file nguồn — chọn nơi lưu khác hoặc bật Ghi đè", dich.display()));
     }
     Ok(dich)
@@ -330,7 +330,7 @@ pub fn ds_pdf(nguon: &Path, dung: &AtomicBool) -> Vec<PathBuf> {
     if nguon.is_file() {
         ds.push(nguon.to_path_buf());
     } else {
-        crate::tach_vb::phien::duyet_pdf_theo_cay(nguon, dung, |lo| ds.extend(lo));
+        crate::chung::duyet_thu_muc::duyet_pdf_theo_cay(nguon, dung, |lo| ds.extend(lo));
     }
     let trong_ket_qua = |p: &Path| tuong_doi(nguon, p).is_some_and(|t| t.parent().is_some_and(|c| c.components().any(|x| x.as_os_str().to_string_lossy().to_lowercase().ends_with(HAU_TO))));
     ds.retain(|p| !trong_ket_qua(p) && !la_file_ket_qua(p));
@@ -390,7 +390,7 @@ pub fn trang_thai(nk: Option<&NhatKy>, id_dich: Option<Id>, ma_cau_hinh_hien_tai
 /// Đường dẫn chưa chắc tồn tại → id nội dung (đọc 64 KB đầu + cuối) mà không ghi nhớ vào bảng đường dẫn.
 pub(crate) fn id_file(p: &Path) -> Option<Id> {
     let n = std::fs::metadata(p).ok()?.len();
-    Some((crate::tach_vb::cache_trang::van_tay_file(p, n).ok()?, n))
+    Some((crate::chung::pdf::cache_trang::van_tay_file(p, n).ok()?, n))
 }
 
 /// Lỗi chặn ghi: file kết quả đã có là kết quả xoá ghim của **nguồn khác** (trùng tên ở nơi khác) — không ghi đè.
@@ -400,7 +400,7 @@ pub const LOI_NGUON_KHAC: &str = "file kết quả đã có là kết quả củ
 /// Không ghi đè file kết quả của nguồn khác (`nguon_theo_ket_qua`: dựng 1 lần / lượt); chạy lại cùng nguồn thì ghi đè.
 #[allow(clippy::too_many_arguments)]
 pub fn xoa_ghim_file(
-    kho: &std::sync::Mutex<crate::tach_vb::kho::Kho>,
+    kho: &std::sync::Mutex<crate::chung::kho::Kho>,
     nguon_theo_ket_qua: &std::collections::HashMap<Id, Id>,
     nguon: &Path,
     id_nguon: Id,
@@ -417,7 +417,7 @@ pub fn xoa_ghim_file(
 /// tên), nhật ký khoá theo id nguồn gốc (`id_goc`) để file đã ghi đè vẫn tra ra nhật ký / vùng riêng.
 #[allow(clippy::too_many_arguments)]
 pub fn xoa_ghim_file_voi(
-    kho: &std::sync::Mutex<crate::tach_vb::kho::Kho>,
+    kho: &std::sync::Mutex<crate::chung::kho::Kho>,
     nguon_theo_ket_qua: &std::collections::HashMap<Id, Id>,
     nguon: &Path,
     id_nguon: Id,
@@ -440,7 +440,7 @@ pub fn xoa_ghim_file_voi(
     ghi_chac(dich, &noi_dung).map_err(|e| format!("không ghi được {}: {e}", dich.display()))?;
     let ket_qua = id_file(dich).ok_or_else(|| format!("không đọc lại được {}", dich.display()))?;
     let nk = NhatKy {
-        luc: crate::tach_vb::moc_sua::bay_gio_ms(),
+        luc: crate::chung::moc_sua::bay_gio_ms(),
         ket_qua,
         ma_cau_hinh: kho_xg::ma_cau_hinh(vung, tc, xuat),
         so_trang: kq.so_trang,
@@ -470,7 +470,7 @@ pub fn pool() -> &'static rayon::ThreadPool {
 mod tests {
     use super::super::vung::{ApTrang, LoaiVung, ViTri};
     use super::*;
-    use crate::tach_vb::kho::Kho;
+    use crate::chung::kho::Kho;
 
     fn tam(ten: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("dema4_xuat_xg_{ten}_{}", std::process::id()));
@@ -516,13 +516,13 @@ mod tests {
         let ra = d.join("ra.pdf");
         std::fs::write(&ra, &b).unwrap();
         // Trang 2 (không vùng) giữ nguyên luồng ảnh gốc; trang 1 đổi
-        assert_eq!(crate::tach_vb::cat_pdf::hash_anh_trang(&ra, 2), crate::tach_vb::cat_pdf::hash_anh_trang(&nguon, 2));
-        assert_ne!(crate::tach_vb::cat_pdf::hash_anh_trang(&ra, 1), crate::tach_vb::cat_pdf::hash_anh_trang(&nguon, 1));
+        assert_eq!(crate::chung::pdf::cat::hash_anh_trang(&ra, 2), crate::chung::pdf::cat::hash_anh_trang(&nguon, 2));
+        assert_ne!(crate::chung::pdf::cat::hash_anh_trang(&ra, 1), crate::chung::pdf::cat::hash_anh_trang(&nguon, 1));
         // Vết ghim trang 1 đã mất: vẽ lại ở 100 dpi, điểm (15, 12) gần màu nền
         let doc = PdfDocument::open(ra.to_str().unwrap()).unwrap();
         let khung = doc.load_page(0).unwrap().bounds().unwrap();
         assert!((khung.x1 - 144.0).abs() < 0.01 && (khung.y1 - 203.76).abs() < 0.01, "giữ khổ trang");
-        let anh = crate::tach_vb::phan_tich::render_rgb(&doc.load_page(0).unwrap(), 100.0).unwrap();
+        let anh = crate::chung::pdf::render::render_rgb(&doc.load_page(0).unwrap(), 100.0).unwrap();
         let k = (12 * anh.rong + 15) * 3;
         assert!(anh.du_lieu[k] > 200, "vết ghim còn: {:?}", &anh.du_lieu[k..k + 3]);
         let dung = AtomicBool::new(true);

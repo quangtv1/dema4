@@ -6,8 +6,8 @@ use eframe::egui::{self, Align, Color32, Rect, Sense};
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::{ten_pham_vi, ManXoaGhim};
-use crate::gui_tach::khung_hop as kh;
-use crate::xoa_ghim::vung::LoaiVung;
+use crate::giao_dien::khung_hop as kh;
+use crate::chuc_nang::xoa_ghim::loi::vung::LoaiVung;
 
 /// Bảng thao tác nhanh (phím / thao tác, việc).
 pub const THAO_TAC: [(&str, &str); 13] = [

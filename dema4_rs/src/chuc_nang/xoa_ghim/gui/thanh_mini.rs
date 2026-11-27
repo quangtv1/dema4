@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{LocTrang, ManXoaGhim};
-use crate::xoa_ghim::vung::{LoaiVung, ViTri};
+use crate::chuc_nang::xoa_ghim::loi::vung::{LoaiVung, ViTri};
 
 /// Cao hàng mini.
 pub(super) const CAO_MINI: f32 = 44.0;
@@ -151,7 +151,7 @@ impl ManXoaGhim {
             self.xac_nhan_xoa = Some(self.bo.moi_vung_ve());
         }
         vach(ui);
-        let co_mo_hinh = crate::xoa_ghim::mo_hinh::co_san();
+        let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
         let nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
         let tip = if co_mo_hinh { "Nhận diện layout — bảo vệ khối chữ, bảng" } else { "Nhận diện layout — cần tải mô hình AI trong Cấu hình" };
         if nut(ui, Hinh::Ai, nd, co_mo_hinh, "Nhận diện layout", tip).clicked() {
