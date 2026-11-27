@@ -1,0 +1,616 @@
+//! Chụp ảnh màn hình các màn (chạy tay: `cargo test --release -- --ignored chup_`).
+
+use std::sync::mpsc;
+
+use super::*;
+
+/// Ảnh màn Xóa ghim (thanh menu + màn, đã mở thư mục mẫu) cùng tỉ lệ ảnh prototype chụp ở 1,25×.
+/// Chạy: DEMA4_MAU_XG=<thư mục PDF mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_xoa_ghim_doi_chieu
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_doi_chieu() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    let mau = PathBuf::from(mau);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(2061.0, 1076.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::XoaGhim, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+        app.xoa_ghim.mo_thu_muc(mau.clone());
+        app
+    });
+    for _ in 0..90 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(40));
+    }
+    h.render().unwrap().save(PathBuf::from(anh).join("app-xoa-ghim.png")).unwrap();
+}
+
+/// Ảnh trang Cấu hình 1600 × 900 để đặt cạnh ảnh prototype (`plans/…prototype-cau-hinh-toan-cua-so/assets/`).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_cau_hinh
+#[test]
+#[ignore = "cần GPU"]
+fn chup_trang_cau_hinh() {
+    use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh;
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    type Sua = fn(&mut crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh);
+    let chup = |ten: &str, man: Man, tab: TabCauHinh, nho: bool, thu: bool, sua: Option<Sua>| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let cfg = crate::chung::cau_hinh::CauHinh { ch_cua_so_nho: nho, ch_thu_ds: thu, ..Default::default() };
+            let mut app = UngDungChinh { man, cfg: cfg.clone(), ..Default::default() };
+            app.mo_cau_hinh(&cc.egui_ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, tab));
+            if let Some(f) = sua {
+                f(app.hop_cau_hinh.as_mut().unwrap());
+            }
+            app
+        });
+        for _ in 0..6 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
+    };
+    // 2 chức năng chưa lưu (Tách, Xóa ghim)
+    let sua: Sua = |h| {
+        h.nhap.nguong_nghi = 3.5;
+        h.nhap.xoa_ghim.lo_10 = false;
+    };
+    chup("ch-dem.png", Man::Dem, TabCauHinh::Dem, false, false, None);
+    chup("ch-tach.png", Man::Tach, TabCauHinh::Tach, false, false, None);
+    chup("ch-ml.png", Man::MucLuc, TabCauHinh::MucLuc, false, false, None);
+    chup("ch-bt.png", Man::BocTach, TabCauHinh::BocTach, false, false, None);
+    chup("ch-bt-gemini.png", Man::BocTach, TabCauHinh::BocTach, false, false, Some(|h| h.bt.ncc = NhaCungCap::Gemini));
+    chup("ch-bt-ghi.png", Man::BocTach, TabCauHinh::BocTach, false, false, Some(|h| h.bt.muc = crate::chuc_nang::boc_tach::gui::cau_hinh::Muc::Ghi));
+    chup("ch-xg.png", Man::XoaGhim, TabCauHinh::XoaGhim, false, false, None);
+    chup("ch-dl.png", Man::Tach, TabCauHinh::DuLieu, false, false, None);
+    chup("ch-chua-luu.png", Man::Tach, TabCauHinh::Tach, false, false, Some(sua));
+    chup("ch-cua-so-nho.png", Man::Tach, TabCauHinh::Tach, true, false, Some(sua));
+    chup("ch-thu-nho.png", Man::Tach, TabCauHinh::Tach, false, true, Some(sua));
+}
+
+/// Chụp màn Đếm sau khi đếm xong thư mục mẫu 1 (cùng biến môi trường như `chup_man_tach`).
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_man_dem() {
+    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::Dem, ..Default::default() };
+        app.cfg = crate::chung::cau_hinh::CauHinh::default();
+        app.dem.thu_muc = mau.join("pdf_goc").display().to_string();
+        app
+    });
+    harness.run_steps(2);
+    harness.render().unwrap().save(thu_muc_anh.join("dem_mo_dau.png")).unwrap();
+    let ctx = harness.ctx.clone();
+    harness.state_mut().dem.bat_dau_dem(&ctx);
+    let bat_dau = Instant::now();
+    while harness.state().dem.dang_dem.is_some() && bat_dau.elapsed() < Duration::from_secs(120) {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("dem_ket_qua.png")).unwrap();
+}
+
+/// Chụp màn Tách sau khi phân tích thư mục mẫu 1.
+/// Chạy: DEMA4_MAU_TACH=<thư mục mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_man_tach
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_man_tach() {
+    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::Tach, ..Default::default() };
+        app.cfg = crate::chung::cau_hinh::CauHinh::default();
+        app.tach.thu_muc = mau.join("pdf_goc").display().to_string();
+        app
+    });
+    // Vừa chọn thư mục, chưa Phân tích: cột trái hiện ngay tên các PDF
+    for _ in 0..30 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.render().unwrap().save(thu_muc_anh.join("tach_0_xem_truoc.png")).unwrap();
+    let ch = harness.state().cfg.cau_hinh_phan_tich();
+    harness.state_mut().tach.bam_phan_tich(&ch);
+    let bat_dau = Instant::now();
+    while harness.state().tach.dang_chay() && bat_dau.elapsed() < Duration::from_secs(120) {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // Chờ luồng ảnh nhỏ render các ô đang hiện
+    for _ in 0..40 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.render().unwrap().save(thu_muc_anh.join("tach_1_tat_ca.png")).unwrap();
+    // Chọn 1 trang ở cuối danh sách → cột trái đánh dấu + tự cuộn tới hồ sơ; rồi thu gọn cột, rồi tìm
+    let cuoi = harness.state().tach.thu_tu_hien().last().copied();
+    if let Some(k) = cuoi {
+        harness.state_mut().tach.chon.chon_rieng(k);
+    }
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_1b_dang_xem.png")).unwrap();
+    harness.state_mut().tach.trai_gon = true;
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_1c_gon.png")).unwrap();
+    harness.state_mut().tach.trai_gon = false;
+    harness.state_mut().tach.tim_hs = "2".into();
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_1d_tim.png")).unwrap();
+    harness.state_mut().tach.tim_hs.clear();
+    harness.state_mut().tach.chon.bo_het();
+    harness.state_mut().tach.loc = crate::chuc_nang::tach_van_ban::gui::bang_trang::Loc::NghiTrang;
+    harness.run_steps(2);
+    let dau = harness.state().tach.thu_tu_hien().first().copied();
+    if let Some(k) = dau {
+        harness.state_mut().tach.chon.chon_rieng(k);
+    }
+    for _ in 0..20 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.render().unwrap().save(thu_muc_anh.join("tach_2_nghi_trang.png")).unwrap();
+    let cfg = harness.state().cfg.clone();
+    harness.state_mut().hop_cau_hinh = Some(crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::Tach));
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_3_cau_hinh.png")).unwrap();
+    let mut cfg_dem = cfg.clone();
+    cfg_dem.ranh_gioi[3] = 380.0;
+    let mut hop = crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg_dem, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::Dem);
+    hop.dat_o_thu("370");
+    harness.state_mut().hop_cau_hinh = Some(hop);
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_4_cau_hinh_dem.png")).unwrap();
+    // Hộp Cấu hình với giá trị mặc định, đủ 3 tab (ảnh README)
+    for (ten, tab) in [("cau_hinh_dem", crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::Dem), ("cau_hinh_tach", crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::Tach), ("cau_hinh_muc_luc", crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::MucLuc)] {
+        harness.state_mut().hop_cau_hinh = Some(crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, tab));
+        harness.run_steps(3);
+        harness.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+    harness.state_mut().hop_cau_hinh = None;
+    harness.state_mut().tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::Tach));
+    harness.run_steps(3);
+    harness.render().unwrap().save(thu_muc_anh.join("tach_5_huong_dan.png")).unwrap();
+    // Tab Văn bản: Lưới, 1 trang 100 %, 2 trang 75 %, hộp phóng to
+    harness.state_mut().tro_giup = None;
+    harness.state_mut().tach.tab = crate::chuc_nang::tach_van_ban::gui::Tab::VanBan;
+    harness.state_mut().tach.vb = std::env::var("DEMA4_VB").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    for (ten, che_do, ty_le) in [("tach_6_vb_luoi", crate::chung::cau_hinh::CheDoVb::Luoi, 100), ("tach_7_vb_1trang", crate::chung::cau_hinh::CheDoVb::MotTrang, 100), ("tach_8_vb_2trang", crate::chung::cau_hinh::CheDoVb::HaiTrang, 75)] {
+        harness.state_mut().cfg.che_do_vb = che_do;
+        harness.state_mut().cfg.ty_le_vb = ty_le;
+        for _ in 0..30 {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        harness.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+    let ds = harness.state().tach.thu_tu_hien().to_vec();
+    harness.state_mut().tach.phong_to = Some(crate::chuc_nang::tach_van_ban::gui::phong_to::PhongTo::moi(ds.clone(), ds[0]));
+    for _ in 0..30 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.render().unwrap().save(thu_muc_anh.join("tach_9_phong_to.png")).unwrap();
+    // Hộp phóng to ở tab Hồ sơ (có S I B)
+    harness.state_mut().tach.phong_to = None;
+    harness.state_mut().tach.tab = crate::chuc_nang::tach_van_ban::gui::Tab::HoSo;
+    harness.state_mut().tach.loc = crate::chuc_nang::tach_van_ban::gui::bang_trang::Loc::TatCa;
+    harness.run_steps(2);
+    let ds = harness.state().tach.thu_tu_hien().to_vec();
+    harness.state_mut().tach.phong_to = Some(crate::chuc_nang::tach_van_ban::gui::phong_to::PhongTo::moi(ds.clone(), ds[ds.len().min(10) - 1]));
+    for _ in 0..20 {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    harness.render().unwrap().save(thu_muc_anh.join("tach_9b_phong_to_hs.png")).unwrap();
+    // Hộp phóng to trong bộ lọc Nghi trắng: có thanh hỏi duyệt như lưới
+    harness.state_mut().tach.phong_to = None;
+    harness.state_mut().tach.loc = crate::chuc_nang::tach_van_ban::gui::bang_trang::Loc::NghiTrang;
+    harness.run_steps(2);
+    let ds = harness.state().tach.thu_tu_hien().to_vec();
+    if let Some(&k) = ds.first() {
+        harness.state_mut().tach.phong_to = Some(crate::chuc_nang::tach_van_ban::gui::phong_to::PhongTo::moi(ds.clone(), k));
+        for _ in 0..30 {
+            harness.run_steps(1);
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        harness.render().unwrap().save(thu_muc_anh.join("tach_9c_phong_to_nghi.png")).unwrap();
+    }
+}
+
+/// Chụp lúc đang Phân tích (bản sao thư mục mẫu không có cache): vạch tiến độ hồ sơ ở cột trái.
+/// Chạy: DEMA4_MAU_TACH=<thư mục mẫu> DEMA4_ANH=<thư mục ảnh> cargo test -- --ignored chup_dang_phan_tich
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_dang_phan_tich() {
+    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let ban_sao = std::env::temp_dir().join(format!("dema4_dang_pt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&ban_sao);
+    std::fs::create_dir_all(&ban_sao).unwrap();
+    for f in std::fs::read_dir(mau.join("pdf_goc")).unwrap().flatten() {
+        if f.path().extension().is_some_and(|e| e == "pdf") {
+            std::fs::copy(f.path(), ban_sao.join(f.file_name())).unwrap();
+        }
+    }
+    let tm = ban_sao.display().to_string();
+    let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::Tach, ..Default::default() };
+        app.cfg = crate::chung::cau_hinh::CauHinh::default();
+        app.tach.thu_muc = tm.clone();
+        let ch = app.cfg.cau_hinh_phan_tich();
+        app.tach.bam_phan_tich(&ch);
+        app
+    });
+    let bat_dau = Instant::now();
+    let mut lan = 0;
+    while harness.state().tach.dang_chay() && bat_dau.elapsed() < Duration::from_secs(120) {
+        harness.run_steps(1);
+        std::thread::sleep(Duration::from_millis(50));
+        lan += 1;
+        if lan % 40 == 0 && lan <= 160 {
+            harness.render().unwrap().save(thu_muc_anh.join(format!("dang_pt_{lan}.png"))).unwrap();
+        }
+    }
+    let _ = std::fs::remove_dir_all(&ban_sao);
+}
+
+/// Vẽ giao diện ra ảnh PNG (không mở cửa sổ) từ một file chi tiết thật để xem bố cục.
+/// Chạy: DEMA4_MAU=<..._dem_chitiet.txt> DEMA4_ANH=<thư mục ảnh> cargo test -- --ignored chup_giao_dien
+/// Chụp hộp Cấu hình (2 tab) và Hướng dẫn để so với prototype. Chạy: DEMA4_ANH=<thư mục ảnh> cargo test -- --ignored chup_hop
+#[test]
+#[ignore = "cần GPU, chỉ chạy tay khi chỉnh giao diện"]
+fn chup_hop() {
+    use egui_kittest::kittest::Queryable;
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    for (ten, tab) in [("ch_dem", "Đếm trang A4"), ("ch_tach", "Tách PDF")] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::Dem, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() }
+        });
+        h.run();
+        h.get_by_label("Cấu hình").click();
+        h.run();
+        h.get_by_label(tab).click();
+        h.run_steps(4);
+        h.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+    use crate::app::tro_giup::{HopTroGiup, TabHuongDan};
+    let hop_mau = |ten: &str| match ten {
+        "hd_dem" => HopTroGiup::HuongDan(TabHuongDan::Dem),
+        "hd_tach" => HopTroGiup::HuongDan(TabHuongDan::Tach),
+        "thong_tin" => HopTroGiup::ThongTin,
+        _ => {
+            let (gui, nhan) = mpsc::channel();
+            gui.send(Ok("v9.9.9".to_string())).unwrap();
+            HopTroGiup::CapNhat { nhan, kq: None }
+        }
+    };
+    for ten in ["hd_dem", "hd_tach", "thong_tin", "cap_nhat"] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::Dem, cfg: crate::chung::cau_hinh::CauHinh::default(), tro_giup: Some(hop_mau(ten)), ..Default::default() }
+        });
+        h.run_steps(4);
+        h.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+    {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::Ky, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() }
+        });
+        h.run_steps(4);
+        h.render().unwrap().save(thu_muc_anh.join("ky_mo_dau.png")).unwrap();
+    }
+    for ten in ["chua_tach", "phan_tich_lai", "dang_tach", "tach_xong", "het_luot", "het_luot_offline"] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let mut app = UngDungChinh { man: Man::Tach, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            app.tach.mo_popup_mau(ten);
+            app
+        });
+        h.run_steps(4);
+        h.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+}
+
+/// Màn giới thiệu 4 chức năng (logo lớn trên tiêu đề).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_gioi_thieu
+#[test]
+#[ignore = "cần GPU"]
+fn chup_gioi_thieu() {
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    for (man, ten) in [(Man::TrangChu, "gt_trang_chu.png"), (Man::Dem, "gt_dem.png"), (Man::Tach, "gt_tach.png"), (Man::MucLuc, "gt_muc_luc.png"), (Man::BocTach, "gt_boc_tach.png"), (Man::ChuanTen, "gt_chuan_ten.png"), (Man::Ky, "gt_ky.png"), (Man::Aip, "gt_aip.png")] {
+        // DEMA4_RONG / DEMA4_CAO: thử cỡ cửa sổ khác (mặc định app 1100 × 720)
+        let rong = std::env::var("DEMA4_RONG").ok().and_then(|v| v.parse().ok()).unwrap_or(1240.0);
+        let cao = std::env::var("DEMA4_CAO").ok().and_then(|v| v.parse().ok()).unwrap_or(820.0);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, cao)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man, cfg: crate::chung::cau_hinh::CauHinh::default(), muc_luc: crate::chuc_nang::muc_luc::gui::ManMucLuc::tu_cau_hinh(&Default::default()), trang_chu: crate::app::trang_chu::TrangChu::thu("192.168.1.5"), ..Default::default() }
+        });
+        h.run_steps(3);
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
+    }
+}
+
+/// Trang chủ có Làm tiếp gần đây (5 dòng mẫu, 1 dòng thư mục không còn) cho `docs/anh/trang-chu.png`.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_chu_gan_day
+#[test]
+#[ignore = "cần GPU"]
+fn chup_trang_chu_gan_day() {
+    use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let gio = crate::app::gan_day::bay_gio_ms();
+    let muc = |cn, p: &str, chu: &str, xong, tong, loi, truoc_phut: u64| MucGanDay { luc: gio - truoc_phut * 60_000, ..MucGanDay::moi(cn, p, TinhTrang { chu: chu.into(), xong, tong, loi }) };
+    let mut bt = muc(ChucNang::BocTach, r"D:\SoHoa\Phong_Noi_vu\VB_2023", "60/100 file · 2 lỗi", 62, 100, true, 12);
+    bt.loai = Some("Văn bản hành chính".into());
+    let mut ml = muc(ChucNang::MucLuc, r"D:\SoHoa\Bien_muc\bien_muc_2024.xlsx", "Đã sinh 35 mục lục", 0, 0, false, 60 * 26);
+    ml.mau = Some("1".into());
+    let ds = vec![
+        muc(ChucNang::Tach, r"D:\SoHoa\Phong_Noi_vu\HS_2024", "42/120 hồ sơ đã duyệt · 3 nghi trắng, 1 xoay", 42, 120, false, 3),
+        bt,
+        muc(ChucNang::XoaGhim, r"D:\SoHoa\Phong_Noi_vu\HS_2025", "Đã xoá ghim 86/86 file", 86, 86, false, 40),
+        ml,
+        muc(ChucNang::Dem, r"E:\USB\Ho_so_ban_giao", "1.234 trang A4 · 87 file", 0, 0, false, 60 * 24 * 3),
+    ];
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 800.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { cfg: crate::chung::cau_hinh::CauHinh::default(), muc_luc: crate::chuc_nang::muc_luc::gui::ManMucLuc::tu_cau_hinh(&Default::default()), trang_chu: crate::app::trang_chu::TrangChu::thu("192.168.1.5"), ..Default::default() };
+        app.gan_day.ds = ds.clone();
+        app.gan_day.mat = vec![false, false, false, false, true];
+        app
+    });
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("trang-chu.png")).unwrap();
+}
+
+/// Cấu hình › Bóc tách: Mô hình đọc (Nội bộ, Gemini có khoá, Nâng cao), Nguồn văn bản, Ghi kết quả.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_cau_hinh_boc_tach
+#[test]
+#[ignore = "cần GPU"]
+fn chup_cau_hinh_boc_tach() {
+    use crate::chuc_nang::boc_tach::gui::cau_hinh::Muc;
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+    let b = &mut cfg.boc_tach;
+    (b.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi, b.mo_hinh_mut(NhaCungCap::NoiBo).model) = ("http://192.168.1.5:8001/v1".into(), "5CD-AI/Vintern-1B-v3_5".into());
+    b.mo_hinh_mut(NhaCungCap::Gemini).model = "gemini-2.5-flash".into();
+    b.mac_dinh = Some(NhaCungCap::NoiBo);
+    b.sheet_link = "https://docs.google.com/spreadsheets/d/1AbC/edit".into();
+    let khoa: std::collections::BTreeMap<String, String> = [("gemini".to_string(), "khoa-minh-hoa".to_string())].into();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 860.0)).with_pixels_per_point(1.5).build_eframe({
+        let cfg = cfg.clone();
+        move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() }
+        }
+    });
+    for (ten, muc, ncc, nang_cao) in [("cau_hinh_bt_noi_bo", Muc::MoHinh, NhaCungCap::NoiBo, false), ("cau_hinh_bt_gemini", Muc::MoHinh, NhaCungCap::Gemini, true), ("cau_hinh_bt_nguon", Muc::Nguon, NhaCungCap::NoiBo, false), ("cau_hinh_bt_ghi", Muc::Ghi, NhaCungCap::NoiBo, false)] {
+        let mut hop = crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::BocTach);
+        hop.khoa = khoa.clone();
+        (hop.bt.muc, hop.bt.ncc) = (muc, ncc);
+        if nang_cao {
+            hop.bt.mo_nang_cao();
+        }
+        h.state_mut().hop_cau_hinh = Some(hop);
+        h.run_steps(3);
+        h.render().unwrap().save(thu_muc_anh.join(format!("{ten}.png"))).unwrap();
+    }
+}
+
+/// Màn Bóc tách với 3 PDF tổng hợp + máy chủ giả: giới thiệu, tab Trường dữ liệu, sau Thử đọc, popup Câu lệnh / Chỉnh sửa loại.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_man_boc_tach
+#[test]
+#[ignore = "cần GPU"]
+fn chup_man_boc_tach() {
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let d = std::env::temp_dir().join(format!("dema4_chup_bt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(d.join("HS-01")).unwrap();
+    for (f, n) in [("HS-01/HS01_VB01.pdf", 4), ("HS-01/HS01_VB02.pdf", 2), ("HS-01/HS01_VB03.pdf", 3)] {
+        crate::chung::thu_nghiem::tao_pdf(&d.join(f), n);
+    }
+    let tl = |s: &str| serde_json::json!({ "choices": [{ "message": { "content": s }, "finish_reason": "stop" }] }).to_string();
+    let dau = r#"{"loai_van_ban": "Tờ trình", "so_ky_hieu": "Số 15/TTr-TCKH", "ngay_thang": "20 tháng 01 năm 2015", "tac_gia": "Phòng Tài chính - Kế hoạch", "trich_yeu": "Phê duyệt dự toán kinh phí", "nguoi_ky": ""}"#;
+    let cuoi = r#"{"loai_van_ban": "", "so_ky_hieu": "", "ngay_thang": "", "tac_gia": "", "trich_yeu": "", "nguoi_ky": "Trần Thị B"}"#;
+    let (dc, _n) = crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia(vec![(200, vec![], tl(dau)), (200, vec![], tl(cuoi))]);
+    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+    (cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi, cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).model) = (dc, "5CD-AI/Vintern-1B-v3_5".into());
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
+    });
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("bt_gioi_thieu.png")).unwrap();
+    let ctx = h.ctx.clone();
+    h.state_mut().boc_tach.chon_thu_muc(r"/tmp/SoHoa/Van_ban".into(), &ctx);
+    h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
+    for _ in 0..40 {
+        h.run_steps(1);
+        if !h.state().boc_tach.files.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.state_mut().boc_tach.ncc = Some(NhaCungCap::NoiBo);
+    h.state_mut().boc_tach.thu_muc = r"D:\SoHoa\Van_ban".into();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("bt_gioi_thieu_2_buoc.png")).unwrap();
+    h.state_mut().boc_tach.loai = Some(0);
+    h.state_mut().boc_tach.truong.i_file = 2;
+    h.state_mut().boc_tach.truong.chon = 1;
+    for _ in 0..20 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.render().unwrap().save(thu_muc_anh.join("bt_truong.png")).unwrap();
+    use egui_kittest::kittest::Queryable;
+    h.get_by_label("Thử đọc").click();
+    for _ in 0..60 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.render().unwrap().save(thu_muc_anh.join("bt_truong_thu.png")).unwrap();
+    h.get_by_label("Câu lệnh").click();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("bt_cau_lenh.png")).unwrap();
+    h.state_mut().boc_tach.hop = None;
+    h.get_by_label("Chỉnh sửa loại tài liệu").click();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("bt_sua_loai.png")).unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Tab Kết quả bóc: popup xong, sau khi đóng, lọc "lỗi", file đang bóc (vòng xoay).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_ket_qua_boc_tach
+#[test]
+#[ignore = "cần GPU"]
+fn chup_ket_qua_boc_tach() {
+    use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
+    use egui_kittest::kittest::Queryable;
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let (d, cfg) = boc_tach_thu("chup_kq", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
+    });
+    let ctx = h.ctx.clone();
+    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d));
+    h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
+    cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
+    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    h.run_steps(2);
+    h.get_by_label("Bắt đầu").click();
+    cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
+    h.state_mut().boc_tach.kq.i_xem = 0;
+    for _ in 0..20 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.render().unwrap().save(thu_muc_anh.join("bt_xong.png")).unwrap();
+    h.state_mut().boc_tach.tong_ket = None;
+    // Ảnh tài liệu: đường dẫn trung tính (chỉ đổi chữ hiển thị, không chạy gì thêm)
+    let that = std::mem::replace(&mut h.state_mut().boc_tach.thu_muc, r"D:\SoHoa\Van_ban".into());
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("bt_ket_qua.png")).unwrap();
+    h.state_mut().boc_tach.thu_muc = that;
+    h.state_mut().boc_tach.kq.xem.hai_trang = true;
+    h.run_steps(5);
+    h.render().unwrap().save(thu_muc_anh.join("bt_hai_trang.png")).unwrap();
+    h.state_mut().boc_tach.kq.xem.hai_trang = false;
+    h.state_mut().boc_tach.kq.loc = "lỗi".into();
+    h.state_mut().boc_tach.kq.i_xem = 1;
+    h.run_steps(5);
+    h.render().unwrap().save(thu_muc_anh.join("bt_loc_loi.png")).unwrap();
+    h.state_mut().boc_tach.kq.loc.clear();
+    h.state_mut().boc_tach.tt[2] = TrangThai::Dang;
+    h.state_mut().boc_tach.kq.i_xem = 2;
+    h.run_steps(5);
+    h.render().unwrap().save(thu_muc_anh.join("bt_dang_boc.png")).unwrap();
+    let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
+    let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+/// Ô thư mục có nút ⓧ ở màn Đếm và Tách (đường dẫn giả, không cần dữ liệu mẫu).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_o_thu_muc
+#[test]
+#[ignore = "cần GPU"]
+fn chup_o_thu_muc() {
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    for (man, ten) in [(Man::Dem, "o_dem.png"), (Man::Tach, "o_tach.png")] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 300.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let mut app = UngDungChinh { man, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            app.dem.thu_muc = r"D:\SoHoa\Ho_so_PDF".into();
+            app.dem.so_pdf = Some(48);
+            app.tach.thu_muc = r"D:\SoHoa\Ho_so_PDF".into();
+            app
+        });
+        h.run_steps(3);
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
+    }
+}
+
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_man_muc_luc
+#[test]
+#[ignore = "cần GPU"]
+fn chup_man_muc_luc() {
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let tao = |nap: bool| {
+        // DEMA4_RONG / DEMA4_PPP: thử bề rộng cửa sổ và tỉ lệ điểm ảnh khác (kiểm tra thẳng hàng)
+        let rong = std::env::var("DEMA4_RONG").ok().and_then(|v| v.parse().ok()).unwrap_or(1240.0);
+        let ppp = std::env::var("DEMA4_PPP").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 820.0)).with_pixels_per_point(ppp).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let mut app = UngDungChinh { man: Man::MucLuc, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            app.muc_luc = if nap { crate::chuc_nang::muc_luc::gui::tests::man_thu(5) } else { crate::chuc_nang::muc_luc::gui::ManMucLuc::tu_cau_hinh(&Default::default()) };
+            if nap {
+                // Ảnh dùng cho README (repo công khai): đường dẫn hiển thị trung tính, không lộ thư mục máy dev
+                app.muc_luc.file = r"D:\SoHoa\Bien_muc\Bien_muc_tong_hop.xlsx".into();
+            }
+            app
+        });
+        h.run_steps(3);
+        h
+    };
+    let mut h = tao(false);
+    h.render().unwrap().save(thu_muc_anh.join("ml_1_mo_dau.png")).unwrap();
+    let mut h = tao(true);
+    h.render().unwrap().save(thu_muc_anh.join("ml_2_mau.png")).unwrap();
+    h.state_mut().muc_luc.mo_xem_dong_thu();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_7_xem_dong.png")).unwrap();
+    let mut h = tao(true);
+    h.state_mut().muc_luc.mo = Some("nguoi_lap".into());
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_3_sua_nguon.png")).unwrap();
+    h.state_mut().muc_luc.mo = None;
+    h.state_mut().muc_luc.tab = crate::chuc_nang::muc_luc::gui::Tab::KetQua;
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_4_ket_qua.png")).unwrap();
+    h.state_mut().muc_luc.mo_hop_ghep_thu();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_5_hop_ghep.png")).unwrap();
+    let mut h = tao(true);
+    let cfg = h.state().cfg.clone();
+    h.state_mut().hop_cau_hinh = Some(crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::MucLuc));
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_6_cau_hinh.png")).unwrap();
+    // Mẫu riêng (đường dẫn + ⓧ), mẫu sai yêu cầu (vẫn xem nội dung), bỏ mẫu (nổi bước 2)
+    let rieng = std::env::temp_dir().join("Mau_rieng_don_vi.docx");
+    std::fs::write(&rieng, crate::chuc_nang::muc_luc::loi::mau::MAU_CO_SAN[1].1).unwrap();
+    let mut h = tao(true);
+    h.state_mut().muc_luc.dat_mau_thu(&rieng.display().to_string());
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_8_mau_rieng.png")).unwrap();
+    let sai = std::env::temp_dir().join("Mau_sai.docx");
+    std::fs::write(&sai, crate::chuc_nang::muc_luc::gui::tests::docx_khong_bang()).unwrap();
+    h.state_mut().muc_luc.dat_mau_thu(&sai.display().to_string());
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_9_mau_sai.png")).unwrap();
+    h.state_mut().muc_luc.bo_mau_thu();
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_10_bo_mau.png")).unwrap();
+    // Chọn mẫu trước file biên mục: tab Mẫu xem ngay
+    let mut h = tao(false);
+    h.state_mut().muc_luc.dat_mau_thu("1");
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_11_chi_mau.png")).unwrap();
+    // Mẫu 04 – Vĩnh Phúc: tab Mẫu và tab Kết quả sau khi ghép biến (ảnh README)
+    let mut h = tao(true);
+    // Dữ liệu minh hoạ tổng hợp (đủ cột cho mọi biến của mẫu 04), đường dẫn hiển thị trung tính
+    h.state_mut().muc_luc.nap_thu(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests_data/muc_luc/bien_muc_minh_hoa.xlsx"), "Bien muc", 1);
+    h.state_mut().muc_luc.file = r"D:\SoHoa\Bien_muc\Bien_muc_tong_hop.xlsx".into();
+    h.state_mut().muc_luc.dat_mau_thu("4");
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_12_mau04_mau.png")).unwrap();
+    h.state_mut().muc_luc.tab = crate::chuc_nang::muc_luc::gui::Tab::KetQua;
+    h.run_steps(3);
+    h.render().unwrap().save(thu_muc_anh.join("ml_13_mau04_ket_qua.png")).unwrap();
+    let _ = std::fs::remove_file(&rieng);
+    let _ = std::fs::remove_file(&sai);
+}
