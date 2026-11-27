@@ -15,45 +15,25 @@ mod chung;
 mod dong_lenh;
 mod giao_dien;
 
-// Bí danh tạm trong lúc tái cấu trúc — giữ đường dẫn cũ `crate::<tên>` chạy được; gỡ ở bước cuối.
-#[allow(unused_imports)]
-pub(crate) use app::{self as gui, gan_day, gioi_thieu, logo_chuc_nang, phien as gui_phien, trang_chu, tro_giup};
-#[allow(unused_imports)]
-pub(crate) use chuc_nang::boc_tach::{gui as gui_boc_tach, loi as boc_tach};
-#[allow(unused_imports)]
-pub(crate) use chuc_nang::cau_hinh::gui as gui_cau_hinh;
-#[allow(unused_imports)]
-pub(crate) use chuc_nang::muc_luc::{gui as gui_muc_luc, loi as muc_luc};
-#[allow(unused_imports)]
-pub(crate) use chuc_nang::tach_van_ban::{gui as gui_tach, loi as tach_vb};
-#[allow(unused_imports)]
-pub(crate) use chuc_nang::xoa_ghim::{gui as gui_xoa_ghim, loi as xoa_ghim};
-#[allow(unused_imports)]
-pub(crate) use chung::pdf::dem as dem_pdf;
-#[allow(unused_imports)]
-pub(crate) use chung::{cau_hinh, ghi_file, license, phien_lam_viec, telegram, tram};
-#[allow(unused_imports)]
-pub(crate) use giao_dien::{hop_license, logo_sao_mai};
-
 fn main() {
     match std::env::args().nth(1) {
         Some(thu_muc) => std::process::exit(dong_lenh::chay(&thu_muc)),
         None => {
             // Chỉ 1 cửa sổ app (1 tiến trình ghi kho dữ liệu)
-            if !tach_vb::kho::giu_khoa_ung_dung() {
+            if !chung::kho::giu_khoa_ung_dung() {
                 rfd::MessageDialog::new().set_title("Sao Mai").set_description("Ứng dụng đang mở ở cửa sổ khác.").set_level(rfd::MessageLevel::Info).show();
                 return;
             }
             // Dọn kho (bỏ bản ghi cũ đã bị thay) khi cần — ở luồng nền, không chậm lúc mở
             std::thread::spawn(|| {
-                for kho in [tach_vb::kho::chung(), xoa_ghim::kho::chung()] {
+                for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::loi::kho::chung()] {
                     let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
                     if k.nen_don() {
                         let _ = k.nen();
                     }
                 }
             });
-            if let Err(e) = gui::chay() {
+            if let Err(e) = app::chay() {
                 let chu = format!("Không mở được giao diện: {e}\n\nThử cập nhật driver card đồ hoạ, hoặc chạy với biến môi trường WGPU_BACKEND=gl.");
                 eprintln!("{chu}");
                 hop_loi_windows(&chu);

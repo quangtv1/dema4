@@ -25,7 +25,7 @@ use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::phan_loai;
 use crate::chuc_nang::tach_van_ban::loi::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
 use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
-use crate::telegram;
+use crate::chung::telegram;
 
 /// Bộ đếm tiến độ tách, luồng nền ghi – giao diện đọc mỗi khung hình.
 #[derive(Default)]

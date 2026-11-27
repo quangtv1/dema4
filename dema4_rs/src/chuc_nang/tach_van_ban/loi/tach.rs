@@ -5,7 +5,7 @@
 
 use crate::chung::pdf::cat::cat_bang_ghep;
 use super::nhan::{tinh_dai, Nhan, Xoay};
-pub(crate) use crate::chung::duong_dan::{nam_trong, thu_muc_ra_hau_to};
+use crate::chung::duong_dan::thu_muc_ra_hau_to;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -305,6 +305,7 @@ pub fn dong_log_loi(loi: &[(PathBuf, String)], canh_bao: &[String]) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::chung::duong_dan::nam_trong;
 
     #[test]
     fn thu_muc_ra_theo_hau_to_chan_ra_trong_nguon_ca_khac_hoa_thuong_va_nfd() {
@@ -359,7 +360,7 @@ pub(crate) mod tests {
     }
     use mupdf::pdf::PdfDocument;
 
-    pub(crate) use crate::chung::thu_nghiem::tao_pdf;
+    use crate::chung::thu_nghiem::tao_pdf;
 
     /// PDF mật khẩu người dùng: báo lỗi, không ghi file (ghi ra sẽ là PDF hỏng); chỉ mật khẩu chủ sở hữu: tách bình thường.
     #[test]

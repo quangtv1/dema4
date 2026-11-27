@@ -22,14 +22,7 @@ use crate::chuc_nang::dem_a4::gui::{UngDung, TIEU_DE};
 use dai_tieu_de::TIEU_DE_RIENG;
 use wgpu::cau_hinh_wgpu;
 
-// Chủ đề, widget, định dạng dùng chung đã chuyển sang `giao_dien`; giữ tên cũ `crate::gui::…` trong lúc tái cấu trúc.
-pub(crate) use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-pub(crate) use crate::giao_dien::chu_de::{
-    cai_giao_dien, ChuDam, CHU, CHU_MO, CHU_PHU, DO, HO_FONT_DAM, HO_FONT_TRANG, HO_FONT_TRANG_DAM, NEN, NEN_TAB, NEN_TAB_CHON, NEN_TIEU_DE, NUT_HOVER, VIEN, VIEN_NHAT,
-    VIEN_TAB_CHON, XAM_TIEN_DO, XANH_COBALT, XANH_LA,
-};
-pub(crate) use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
-pub(crate) use crate::giao_dien::widget::{nut, nut_mau, nut_xoa_trong_o, LE_O_CO_NUT_XOA, RONG_NUT};
+use crate::giao_dien::chu_de::{cai_giao_dien, NEN};
 
 pub fn chay() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(TIEU_DE);

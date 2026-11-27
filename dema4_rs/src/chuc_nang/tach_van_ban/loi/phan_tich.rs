@@ -6,7 +6,7 @@ use super::chi_so_trang::{phan_loai, tinh_chi_so, ChiSoTrang, LoaiTrang};
 use super::doc_ma::{doc_ma_code128, MaDoc};
 use super::huong_trang::{ket_luan, MoHinhHuong, PhanBoHuong};
 use super::nhan::Nhan;
-pub(crate) use crate::chung::pdf::render::render_rgb;
+use crate::chung::pdf::render::render_rgb;
 
 /// Phần Cấu hình ảnh hưởng tới phân tích tự động.
 #[derive(Debug, Clone, PartialEq)]

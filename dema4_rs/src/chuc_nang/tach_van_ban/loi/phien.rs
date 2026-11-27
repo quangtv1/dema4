@@ -13,9 +13,8 @@ use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-pub use crate::chung::du_lieu_an::thu_muc_an;
 use crate::chung::du_lieu_an::chuyen_du_lieu_cu;
-pub(crate) use crate::chung::duyet_thu_muc::{duyet_pdf_theo_cay, so_ten_tu_nhien};
+use crate::chung::duyet_thu_muc::duyet_pdf_theo_cay;
 
 pub struct HoSoPhanTich {
     pub pdf: PathBuf,

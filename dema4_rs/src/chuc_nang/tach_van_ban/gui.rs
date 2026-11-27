@@ -22,13 +22,6 @@ mod xu_ly_viec;
 #[cfg(test)]
 mod tests;
 
-// Đường dẫn cũ `crate::gui_tach::…` của các mục đã chuyển sang `giao_dien` / `cau_hinh` — giữ tạm trong lúc tái cấu trúc.
-pub(crate) use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh;
-pub(crate) use crate::giao_dien::bieu_tuong;
-pub(crate) use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
-pub(crate) use crate::giao_dien::dinh_dang::gio_phut_giay;
-pub(crate) use crate::giao_dien::khung_hop;
-pub(crate) use crate::giao_dien::widget::chu_dong;
 
 pub(crate) use bang_ho_so::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
 pub(crate) use luoi::{chuot_luoi, ChuotLuoi};

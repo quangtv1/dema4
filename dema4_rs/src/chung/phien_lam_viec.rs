@@ -165,7 +165,7 @@ impl Drop for KhoaPhien {
 /// PDF có trên máy: khoá (tương đối, `/`, NFC) → (đường dẫn thật, kích thước).
 fn pdf_tren_may(goc: &Path) -> BTreeMap<String, (PathBuf, u64)> {
     let mut ds = BTreeMap::new();
-    crate::chuc_nang::tach_van_ban::loi::phien::duyet_pdf_theo_cay(goc, &std::sync::atomic::AtomicBool::new(false), |thu_muc| {
+    crate::chung::duyet_thu_muc::duyet_pdf_theo_cay(goc, &std::sync::atomic::AtomicBool::new(false), |thu_muc| {
         for p in thu_muc {
             if let Ok(md) = std::fs::metadata(&p) {
                 ds.insert(nhan::duong_dan_ghi(goc, &p), (p, md.len()));
