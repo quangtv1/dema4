@@ -1,7 +1,6 @@
 //! Giao diện đếm trang A4, tông xám như bản Python (dema4.py):
 //! hàng chọn thư mục, hàng hệ số, dòng tóm tắt, bộ lọc theo khổ, bảng từng trang và thanh tiến độ.
 
-
 pub(crate) mod gan_day;
 pub(crate) mod gioi_thieu;
 pub(crate) mod logo_chuc_nang;
@@ -23,27 +22,20 @@ use crate::dem_pdf::{self, KetQuaDem, SuKien, KHO};
 const TIEU_DE: &str = "Đếm trang A4 (Giải pháp số Sao Mai)";
 /// Số sự kiện xử lý tối đa mỗi khung hình để giao diện không bị đơ khi đếm nhanh
 const SU_KIEN_MOI_KHUNG: usize = 20_000;
-pub(crate) const RONG_NUT: f32 = 80.0;
 /// Dòng báo công khai ở góc dưới khi có cấu hình Telegram; chỉ đổi sang chữ đỏ khi gửi lỗi
 const THONG_BAO_THONG_KE: &str = "Thông tin đếm thư mục đã được ghi lại";
 /// Số cột của bảng chi tiết
 const SO_COT: usize = 10;
 
-// Bảng màu xám kiểu Windows cổ điển; chỉ nút Đếm/Dừng và chữ cảnh báo có màu
-pub(crate) const NEN: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
-pub(crate) const VIEN: Color32 = Color32::from_rgb(0xAD, 0xAD, 0xAD);
-pub(crate) const VIEN_NHAT: Color32 = Color32::from_rgb(0xD4, 0xD4, 0xD4);
-const NUT: Color32 = Color32::from_rgb(0xE1, 0xE1, 0xE1);
-pub(crate) const NUT_HOVER: Color32 = Color32::from_rgb(0xE5, 0xF1, 0xFB);
-pub(crate) const CHU: Color32 = Color32::from_rgb(0x1A, 0x1A, 0x1A);
-pub(crate) const CHU_PHU: Color32 = Color32::from_rgb(0x60, 0x60, 0x60);
-pub(crate) const XANH_LA: Color32 = Color32::from_rgb(0x00, 0x80, 0x00);
-pub(crate) const DO: Color32 = Color32::from_rgb(0xC4, 0x2B, 0x1C);
+// Chủ đề, widget, định dạng dùng chung đã chuyển sang `giao_dien`; giữ tên cũ `crate::gui::…` trong lúc tái cấu trúc.
+pub(crate) use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
+pub(crate) use crate::giao_dien::chu_de::{
+    cai_giao_dien, ChuDam, CHU, CHU_MO, CHU_PHU, DO, HO_FONT_DAM, HO_FONT_TRANG, HO_FONT_TRANG_DAM, NEN, NEN_TAB, NEN_TAB_CHON, NEN_TIEU_DE, NEN_XEN_KE, NUT_HOVER, VIEN, VIEN_NHAT,
+    VIEN_TAB_CHON, XAM_TIEN_DO, XANH_COBALT, XANH_LA,
+};
+pub(crate) use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
+pub(crate) use crate::giao_dien::widget::{nut, nut_mau, nut_xoa_trong_o, LE_O_CO_NUT_XOA, RONG_NUT};
 const DO_SAM: Color32 = Color32::from_rgb(0xA0, 0x10, 0x10);
-pub(crate) const CHU_MO: Color32 = Color32::from_rgb(0xA8, 0xA8, 0xA8);
-/// Màu phần đã chạy của thanh tiến độ (xanh nhạt cho dễ nhìn)
-pub(crate) const XAM_TIEN_DO: Color32 = Color32::from_rgb(0xA8, 0xD1, 0xF5);
-pub(crate) const XANH_COBALT: Color32 = Color32::from_rgb(0x00, 0x47, 0xAB);
 
 /// Kiểu vẽ wgpu được dò lúc mở app. Windows: chỉ DirectX 12 (+ OpenGL dự phòng), **không dò Vulkan** — driver
 /// Vulkan Intel cũ (`igvk64.dll` 31.0.101.x) crash cả tiến trình (0xC0000005) ngay khi wgpu liệt kê adapter,
@@ -931,130 +923,6 @@ impl UngDungChinh {
     }
 }
 
-/// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
-pub(crate) const HO_FONT_DAM: &str = "dam";
-pub(crate) const HO_FONT_TRANG: &str = "trang";
-pub(crate) const HO_FONT_TRANG_DAM: &str = "trang_dam";
-
-/// In đậm thật bằng họ font đậm của hệ thống
-pub(crate) trait ChuDam {
-    fn dam(self) -> Self;
-}
-
-impl ChuDam for RichText {
-    fn dam(self) -> Self {
-        self.family(egui::FontFamily::Name(HO_FONT_DAM.into()))
-    }
-}
-
-/// Tông xám, font hệ thống có dấu tiếng Việt; áp cho cả chế độ sáng và tối của hệ điều hành
-pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
-    // Ưu tiên Arial trên mọi hệ điều hành
-    const FONT_THUONG: [&str; 5] = [
-        r"C:\Windows\Fonts\arial.ttf",
-        r"C:\Windows\Fonts\segoeui.ttf",
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/Library/Fonts/Arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    ];
-    const FONT_DAM: [&str; 5] = [
-        r"C:\Windows\Fonts\arialbd.ttf",
-        r"C:\Windows\Fonts\segoeuib.ttf",
-        "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
-        "/Library/Fonts/Arial Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    ];
-    let doc = |ds: &[&str]| ds.iter().find_map(|p| std::fs::read(p).ok());
-    let mut fonts = egui::FontDefinitions::default();
-    let mac_dinh = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    if let Some(du_lieu) = doc(&FONT_THUONG) {
-        fonts.font_data.insert("he_thong".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        fonts.families.entry(egui::FontFamily::Proportional).or_default().insert(0, "he_thong".into());
-        fonts.families.entry(egui::FontFamily::Monospace).or_default().push("he_thong".into());
-    }
-    // Họ font đậm: font đậm của hệ thống, rồi tới font thường để không thiếu ký tự
-    let mut dam = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or(mac_dinh);
-    if let Some(du_lieu) = doc(&FONT_DAM) {
-        fonts.font_data.insert("he_thong_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        dam.insert(0, "he_thong_dam".into());
-    }
-    fonts.families.insert(egui::FontFamily::Name(HO_FONT_DAM.into()), dam.clone());
-    // Họ font trang mô phỏng (Sinh mục lục): Times New Roman của hệ thống như văn bản Word; thiếu → font giao diện
-    const FONT_TRANG: [&str; 3] = [r"C:\Windows\Fonts\times.ttf", "/System/Library/Fonts/Supplemental/Times New Roman.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf"];
-    const FONT_TRANG_DAM: [&str; 3] = [r"C:\Windows\Fonts\timesbd.ttf", "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"];
-    let mut trang = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    if let Some(du_lieu) = doc(&FONT_TRANG) {
-        fonts.font_data.insert("trang".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        trang.insert(0, "trang".into());
-    }
-    // Màn Xóa ghim: Segoe UI như prototype (Windows); máy khác dùng phông giao diện chung
-    let mut xg = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    if let Some(du_lieu) = doc(&[r"C:\Windows\Fonts\segoeui.ttf"]) {
-        fonts.font_data.insert("xg".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        xg.insert(0, "xg".into());
-    }
-    let mut xg_dam = dam.clone();
-    if let Some(du_lieu) = doc(&[r"C:\Windows\Fonts\segoeuisb.ttf", r"C:\Windows\Fonts\segoeuib.ttf"]) {
-        fonts.font_data.insert("xg_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        xg_dam.insert(0, "xg_dam".into());
-    }
-    fonts.families.insert(egui::FontFamily::Name(crate::gui_xoa_ghim::HO_FONT_XG.into()), xg);
-    fonts.families.insert(egui::FontFamily::Name(crate::gui_xoa_ghim::HO_FONT_XG_DAM.into()), xg_dam);
-    let mut trang_dam = dam;
-    if let Some(du_lieu) = doc(&FONT_TRANG_DAM) {
-        fonts.font_data.insert("trang_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        trang_dam.insert(0, "trang_dam".into());
-    }
-    fonts.families.insert(egui::FontFamily::Name(HO_FONT_TRANG.into()), trang);
-    fonts.families.insert(egui::FontFamily::Name(HO_FONT_TRANG_DAM.into()), trang_dam);
-    ctx.set_fonts(fonts);
-
-    crate::gui_tach::bieu_tuong::dang_ky_svg(ctx);
-    crate::gui_xoa_ghim::dang_ky_bieu_tuong(ctx);
-    crate::gui_cau_hinh::bieu_tuong::dang_ky(ctx);
-    ctx.set_theme(egui::ThemePreference::Light);
-    ctx.all_styles_mut(|style| {
-        use egui::{FontFamily::Proportional, FontId};
-        style.visuals = egui::Visuals::light();
-        style.text_styles = [
-            (TextStyle::Heading, FontId::new(15.0, Proportional)),
-            (TextStyle::Body, FontId::new(12.5, Proportional)),
-            (TextStyle::Button, FontId::new(12.5, Proportional)),
-            (TextStyle::Small, FontId::new(11.0, Proportional)),
-            (TextStyle::Monospace, FontId::new(13.0, egui::FontFamily::Monospace)),
-        ]
-        .into();
-        style.spacing.item_spacing = egui::vec2(6.0, 6.0);
-        style.spacing.button_padding = egui::vec2(10.0, 4.0);
-        style.spacing.interact_size.y = 26.0;
-
-        let v = &mut style.visuals;
-        v.override_text_color = Some(CHU);
-        v.panel_fill = NEN;
-        v.window_fill = NEN;
-        v.extreme_bg_color = Color32::WHITE;
-        v.text_edit_bg_color = Some(Color32::WHITE);
-        v.faint_bg_color = NEN_XEN_KE; // màu dòng xen kẽ của bảng (striped)
-        v.selection.bg_fill = Color32::from_rgb(0xCC, 0xE4, 0xF7);
-        v.selection.stroke = Stroke::new(1.0, CHU);
-        v.hyperlink_color = CHU;
-        v.window_corner_radius = CornerRadius::same(4);
-        v.window_stroke = Stroke::new(1.0, VIEN);
-        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.noninteractive, &mut v.widgets.open] {
-            w.corner_radius = CornerRadius::same(3);
-        }
-        v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, VIEN_NHAT);
-        v.widgets.inactive.weak_bg_fill = NUT;
-        v.widgets.inactive.bg_fill = NUT;
-        v.widgets.inactive.bg_stroke = Stroke::new(1.0, VIEN);
-        v.widgets.hovered.weak_bg_fill = NUT_HOVER;
-        v.widgets.hovered.bg_fill = NUT_HOVER;
-        v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x00, 0x78, 0xD7));
-        v.widgets.active.weak_bg_fill = Color32::from_rgb(0xCC, 0xE4, 0xF7);
-        v.widgets.active.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x00, 0x54, 0x99));
-    });
-}
-
 /// Một dòng trong bảng kết quả
 enum DongBang {
     Trang {
@@ -1202,44 +1070,6 @@ impl Default for UngDung {
     }
 }
 
-/// 5063 -> "5.063"
-pub(crate) fn so_nguyen(n: usize) -> String {
-    let s = n.to_string();
-    let mut kq = String::new();
-    for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
-            kq.push('.');
-        }
-        kq.push(c);
-    }
-    kq
-}
-
-/// 885.5 -> "885,5"; 885.0 -> "885"
-pub(crate) fn so_thuc(x: f64) -> String {
-    let s = format!("{x:.2}");
-    let (nguyen, thap_phan) = s.split_once('.').unwrap_or((&s, ""));
-    let nguyen = nguyen.parse::<usize>().map(so_nguyen).unwrap_or_else(|_| nguyen.to_string());
-    match thap_phan.trim_end_matches('0') {
-        "" => nguyen,
-        tp => format!("{nguyen},{tp}"),
-    }
-}
-
-/// 65,4 giây -> "1 phút, 5,4 giây"
-pub(crate) fn thoi_gian_phut_giay(t: Duration) -> String {
-    let giay = t.as_secs_f64();
-    let phut = (giay / 60.0).floor();
-    let con_lai = format!("{:.1}", giay - phut * 60.0).replace('.', ",");
-    format!("{} phút, {con_lai} giây", phut as u64)
-}
-
-/// Mở file bằng app mặc định (PDF: trình duyệt / Foxit…), hoặc mở thư mục bằng trình quản lý file
-pub(crate) fn mo_bang_he_dieu_hanh(p: &Path) {
-    let lenh = if cfg!(windows) { "explorer" } else if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
-    let _ = std::process::Command::new(lenh).arg(p).spawn();
-}
-
 #[derive(Clone, Copy, PartialEq)]
 enum CanLe {
     Trai,
@@ -1247,11 +1077,6 @@ enum CanLe {
     Phai,
 }
 
-pub(crate) const NEN_TIEU_DE: Color32 = Color32::from_rgb(0xEB, 0xEB, 0xEB);
-pub(crate) const NEN_TAB: Color32 = Color32::from_rgb(0xF7, 0xF7, 0xF7);
-pub(crate) const NEN_TAB_CHON: Color32 = Color32::from_rgb(0xDC, 0xEB, 0xFA);
-pub(crate) const VIEN_TAB_CHON: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
-pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 /// Lề trái/phải trong mỗi ô để chữ không sát mép
 const LE_O: f32 = 8.0;
 const CAO_TIEU_DE: f32 = 26.0;
@@ -1332,33 +1157,6 @@ fn nut_copy(ui: &mut egui::Ui, bat: bool) -> egui::Response {
     } else {
         phan_hoi
     }
-}
-
-/// Lề ô đường dẫn có nút ⓧ ở cuối (chừa chỗ bên phải để chữ không chạy dưới nút).
-pub(crate) const LE_O_CO_NUT_XOA: Margin = Margin { left: 8, right: 26, top: 4, bottom: 4 };
-
-/// Nút ⓧ (x trong vòng tròn) ở cuối ô đường dẫn `o`; true khi bấm. Rê chuột → đậm lên.
-pub(crate) fn nut_xoa_trong_o(ui: &mut egui::Ui, o: egui::Rect, ten: &str) -> bool {
-    nut_xoa_tai(ui, egui::pos2(o.right() - 13.0, o.center().y), ten)
-}
-
-/// Nút ⓧ tâm `c` (dùng khi đuôi ô đã có thứ khác, vd mũi tên ô chọn).
-pub(crate) fn nut_xoa_tai(ui: &mut egui::Ui, c: egui::Pos2, ten: &str) -> bool {
-    let ph = ui.interact(egui::Rect::from_center_size(c, egui::vec2(20.0, 20.0)), ui.scope_id().with(("nut_xoa_o", ten)), egui::Sense::click());
-    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
-    let net = Stroke::new(1.2, if ph.hovered() { CHU } else { Color32::from_gray(0x99) });
-    ui.painter().circle_stroke(c, 7.0, net);
-    ui.painter().line_segment([c + egui::vec2(-3.0, -3.0), c + egui::vec2(3.0, 3.0)], net);
-    ui.painter().line_segment([c + egui::vec2(3.0, -3.0), c + egui::vec2(-3.0, 3.0)], net);
-    ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(ten).clicked()
-}
-
-pub(crate) fn nut(chu: &str) -> egui::Button<'static> {
-    egui::Button::new(chu.to_owned()).min_size(egui::vec2(RONG_NUT, 26.0))
-}
-
-pub(crate) fn nut_mau(chu: &str, nen: Color32) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(chu.to_owned()).color(Color32::WHITE)).fill(nen).min_size(egui::vec2(RONG_NUT, 26.0))
 }
 
 impl UngDung {

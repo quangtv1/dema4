@@ -3,16 +3,14 @@
 
 pub mod anh_nho;
 pub mod bang_trang;
-pub mod bieu_tuong;
+pub(crate) use crate::giao_dien::bieu_tuong;
 pub mod chon;
 pub mod cot_trai;
-pub mod hop_cau_hinh;
-pub mod khung_hop;
+pub(crate) use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh;
+pub(crate) use crate::giao_dien::khung_hop;
 pub mod nut_tach;
 pub mod phong_to;
 pub mod tab_van_ban;
-pub mod thanh_nguong;
-pub mod thuoc_kho;
 pub mod van_ban;
 pub mod xem_trang;
 
@@ -35,6 +33,9 @@ use bang_trang::{ke_tiep, ten_nhan, BangTrang, EnterXoay, Loc, Nhom, Sap};
 use anh_nho::{bac_cho, AnhNho, KhoaAnh, YeuCau};
 use bieu_tuong::{atom, muc_menu_icon, nut_phang, BieuTuong};
 use chon::{BoChon, BoCucLuoi, PhimDiChuyen, PhimPhu};
+pub(crate) use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
+pub(crate) use crate::giao_dien::dinh_dang::gio_phut_giay;
+pub(crate) use crate::giao_dien::widget::chu_dong;
 
 /// Nấc cỡ ảnh lưới (bề ngang ô, px) dùng chung tab Hồ sơ và Văn bản. 100 % = `PX_100` (cỡ trang ở hộp phóng to
 /// của prototype); nấc cuối 1075 px = 250 % như khi bấm vào từng trang. Ô lớn hơn khung thì co vừa bề ngang.
@@ -324,35 +325,6 @@ impl Default for ManTach {
     }
 }
 
-/// Hộp chọn thư mục: Windows chạy ở luồng riêng để cửa sổ app không đứng hình lúc hộp thoại mở / duyệt ổ mạng;
-/// macOS bắt buộc mở trên luồng chính (rfd) nên mở trực tiếp.
-pub(crate) fn chon_thu_muc_nen(hien_tai: &str, ctx: &egui::Context) -> Receiver<Option<PathBuf>> {
-    let (gui, nhan) = mpsc::channel();
-    let dau = PathBuf::from(hien_tai.trim());
-    let ctx = ctx.clone();
-    let mo = move || {
-        let mut hop = rfd::FileDialog::new();
-        if dau.is_dir() {
-            hop = hop.set_directory(&dau);
-        }
-        let _ = gui.send(hop.pick_folder());
-        // Hộp chọn chạy ở luồng riêng (Windows): đánh thức giao diện để nhận thư mục ngay, không chờ người dùng di chuột
-        ctx.request_repaint();
-    };
-    if cfg!(target_os = "windows") {
-        std::thread::spawn(mo);
-    } else {
-        mo();
-    }
-    nhan
-}
-
-/// Thời lượng dạng hh:mm:ss (10 s → 00:00:10, 10 phút 10 s → 00:10:10).
-pub fn gio_phut_giay(d: Duration) -> String {
-    let g = d.as_secs_f64().round() as u64;
-    format!("{:02}:{:02}:{:02}", g / 3600, g % 3600 / 60, g % 60)
-}
-
 fn ten_loc(l: Loc) -> &'static str {
     match l {
         Loc::TatCa => "Tất cả",
@@ -419,7 +391,6 @@ impl ManTach {
     fn bao(&mut self, s: impl Into<String>) {
         self.bao = Some((s.into(), Instant::now()));
     }
-
 
     /// Có sửa tay (nhãn, góc, cờ duyệt) → Phân tích lại phải hỏi.
     fn co_sua_tay(&self) -> bool {
@@ -888,7 +859,6 @@ impl ManTach {
     pub fn mo_lai_tu_dia(&mut self) {
         self.cho_mo_lai = true;
     }
-
 
     /// Cấu hình vừa lưu: đổi ngưỡng / mã index / độ tin cậy → gán lại nhãn tự động ngay (không render lại,
     /// nhãn người đã sửa giữ nguyên).
@@ -2495,12 +2465,6 @@ fn nut_xoay(ui: &mut egui::Ui, co_chon: bool, viec: &mut Vec<Viec>) {
     }
 }
 
-/// Định dạng chữ 12 px của các dòng trạng thái / thông tin.
-pub(crate) fn chu_dong(mau: Color32, dam: bool) -> egui::TextFormat {
-    let ho = if dam { egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into()) } else { egui::FontFamily::Proportional };
-    egui::TextFormat { color: mau, font_id: egui::FontId::new(12.0, ho), ..Default::default() }
-}
-
 /// Viền nét đứt quanh hình chữ nhật.
 pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32) {
     let diem = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
@@ -2858,10 +2822,7 @@ mod tests {
     }
 
     #[test]
-    fn gio_phut_giay_theo_mau() {
-        assert_eq!(gio_phut_giay(Duration::from_secs(10)), "00:00:10");
-        assert_eq!(gio_phut_giay(Duration::from_secs(610)), "00:10:10");
-        assert_eq!(gio_phut_giay(Duration::from_millis(3_725_400)), "01:02:05");
+    fn nac_anh_theo_mau() {
         assert_eq!(phan_tram_nac(3), 26);
         assert_eq!(phan_tram_nac(11), 250);
         assert_eq!(co_vua_khung(11, 600.0), 600.0 - 2.0 * LE - DEM_O);
