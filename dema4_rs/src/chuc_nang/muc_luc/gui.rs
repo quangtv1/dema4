@@ -111,6 +111,9 @@ fn dong_dau(ma_tran: &[Vec<String>], dong_tieu_de: usize) -> Vec<(usize, Vec<Str
     (dau..dau + SO_DONG_XEM).filter_map(|n| ma_tran.get(n - 1).map(|d| (n, d.clone()))).collect()
 }
 
+/// Kết quả đọc file biên mục ở luồng nền: dữ liệu (hoặc lỗi) + các dòng đầu để xem nhanh.
+type KetQuaDoc = (Result<DuLieu, String>, Vec<(usize, Vec<String>)>);
+
 pub struct DuLieu {
     /// File đã đọc (ô đường dẫn có thể đang gõ dở file khác).
     pub duong_dan: PathBuf,
@@ -157,7 +160,7 @@ pub struct ManMucLuc {
     /// Các dòng đầu sheet (số dòng vật lý, ô thô) của lần đọc gần nhất — có cả khi Dòng tiêu đề sai.
     dong_dau: Vec<(usize, Vec<String>)>,
     loi_doc: Option<String>,
-    doc_nen: Option<Receiver<(Result<DuLieu, String>, Vec<(usize, Vec<String>)>)>>,
+    doc_nen: Option<Receiver<KetQuaDoc>>,
     chon_file: Option<Receiver<Option<PathBuf>>>,
     chon_mau: Option<Receiver<Option<PathBuf>>>,
     /// Hộp lưu mẫu đang mở (link "Lưu mẫu" ở đuôi ô chọn mẫu) và kết quả lần lưu gần nhất (hiện ở dòng đáy).

@@ -104,6 +104,7 @@ pub(crate) struct TongKet {
     co_telegram: bool,
 }
 
+#[derive(Default)]
 pub(crate) struct TabKetQua {
     pub i_xem: usize,
     pub loc: String,
@@ -126,12 +127,6 @@ impl TabKetQua {
     /// Đang có giá trị sửa tay chưa Lưu.
     pub(crate) fn dang_sua(&self) -> bool {
         self.sua.as_ref().is_some_and(|(_, g, b)| g != b)
-    }
-}
-
-impl Default for TabKetQua {
-    fn default() -> Self {
-        Self { i_xem: 0, loc: String::new(), gon_trai: false, gon_bang: false, xem: XemPdf::moi(), sua: None, cuon_toi: false, rong_cot: BTreeMap::new(), o_so: String::new(), doc_lai: None, truoc_doc_lai: None, loi_doc_lai: None }
     }
 }
 

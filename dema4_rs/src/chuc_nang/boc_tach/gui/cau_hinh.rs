@@ -80,7 +80,7 @@ fn icon_ncc(n: NhaCungCap) -> BieuTuong {
     }
 }
 
-fn khoa_cua<'a>(khoa: &'a BTreeMap<String, String>, n: NhaCungCap) -> &'a str {
+fn khoa_cua(khoa: &BTreeMap<String, String>, n: NhaCungCap) -> &str {
     khoa.get(n.ma()).map_or("", String::as_str)
 }
 

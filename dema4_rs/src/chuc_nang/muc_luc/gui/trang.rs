@@ -32,10 +32,13 @@ pub struct PhanHoiTrang {
     pub bam: Option<String>,
 }
 
+/// Hàm màu chip biến: tên biến → (nền, chữ).
+type MauChip<'a> = &'a dyn Fn(&str) -> (Color32, Color32);
+
 /// `mau_chip(ten)` = (nền, chữ) của chip biến; `None` → hiển thị chữ thường (trang kết quả đã ghép).
 pub struct KieuVe<'a> {
     pub zoom: f32,
-    pub mau_chip: Option<&'a dyn Fn(&str) -> (Color32, Color32)>,
+    pub mau_chip: Option<MauChip<'a>>,
     pub sang: Option<&'a str>,
 }
 
