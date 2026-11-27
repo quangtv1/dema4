@@ -46,7 +46,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dema4_bt_anh_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         let f = d.join("a.pdf");
-        crate::tach_vb::tach::tests::tao_pdf(&f, 2);
+        crate::chung::thu_nghiem::tao_pdf(&f, 2);
         let doc = mupdf::Document::open(f.to_str().unwrap()).unwrap();
         let ch = CauHinhAnh { dpi: 200.0, canh_toi_da: 800, chat_luong: 80 };
         let j = jpeg_trang(&doc, 2, &ch).unwrap();

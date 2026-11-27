@@ -2,6 +2,7 @@
 //! - khoá service account: ký JWT RS256 (`rsa` + `sha2`) → token OAuth → Sheets API (tạo tab + dòng tiêu đề nếu chưa có,
 //!   `values:append` thêm dòng, ghi đè dòng theo Tên file khi sửa tay);
 //! - Apps Script: POST JSON tới URL web app của đơn vị (script mẫu `apps-script/boc_tach.gs`).
+//!
 //! Hàng đợi chạy nền: mất mạng không chặn bóc tách, dòng chưa gửi được thử lại sau.
 
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -349,7 +350,7 @@ fn luong_dong_bo(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String>, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boc_tach::mo_hinh::tests::may_chu_gia;
+    use crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia;
 
     fn khoa_thu() -> (String, rsa::RsaPublicKey) {
         use rsa::pkcs8::{EncodePrivateKey, LineEnding};

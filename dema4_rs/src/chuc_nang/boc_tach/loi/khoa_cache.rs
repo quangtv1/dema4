@@ -20,7 +20,7 @@ pub fn co_luu() -> bool {
 }
 
 pub fn file_mac_dinh() -> PathBuf {
-    crate::tach_vb::du_lieu_an::goc_du_lieu().join("boc_tach").join("khoa.bin")
+    crate::chung::du_lieu_an::goc_du_lieu().join("boc_tach").join("khoa.bin")
 }
 
 fn khoa(bi_mat: &str, ma_may: &str) -> [u8; 32] {
@@ -74,7 +74,7 @@ pub fn ghi_vao(f: &Path, bi_mat: &str, ma_may: &str, ds: &BTreeMap<String, Strin
 /// Khoá đã lưu của máy này (bản build không có bí mật → rỗng).
 pub fn doc() -> BTreeMap<String, String> {
     match BI_MAT.filter(|s| !s.is_empty()) {
-        Some(b) => doc_tu(&file_mac_dinh(), b, &crate::license::id_goc_may()),
+        Some(b) => doc_tu(&file_mac_dinh(), b, &crate::chung::license::id_goc_may()),
         None => BTreeMap::new(),
     }
 }
@@ -82,7 +82,7 @@ pub fn doc() -> BTreeMap<String, String> {
 /// Ghi khoá; `Ok(false)` = bản build không lưu được (khoá chỉ dùng trong phiên).
 pub fn ghi(ds: &BTreeMap<String, String>) -> std::io::Result<bool> {
     match BI_MAT.filter(|s| !s.is_empty()) {
-        Some(b) => ghi_vao(&file_mac_dinh(), b, &crate::license::id_goc_may(), ds).map(|_| true),
+        Some(b) => ghi_vao(&file_mac_dinh(), b, &crate::chung::license::id_goc_may(), ds).map(|_| true),
         None => Ok(false),
     }
 }

@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::luu::{self, BanGhi};
-use crate::tach_vb::du_lieu_an;
-use crate::tach_vb::kho::{self, Id};
+use crate::chung::du_lieu_an;
+use crate::chung::kho::{self, Id};
 
 /// Ghi 1 kết quả của thư mục `goc` (kèm cập nhật con trỏ trong kho khi có id).
 pub fn ghi(goc: &Path, b: &BanGhi) -> std::io::Result<()> {
@@ -59,7 +59,7 @@ pub fn bo_sung(goc: &Path, files: &[(String, Option<Id>)]) -> usize {
             let id = b.id.or_else(|| {
                 let f = goc_kia.as_ref()?.join(&b.file);
                 let n = std::fs::metadata(&f).ok()?.len();
-                Some((crate::tach_vb::cache_trang::van_tay_file(&f, n).ok()?, n))
+                Some((crate::chung::pdf::cache_trang::van_tay_file(&f, n).ok()?, n))
             });
             if let Some(ten) = id.and_then(|id| can_id.get(&id)) {
                 b.file = ten.clone();

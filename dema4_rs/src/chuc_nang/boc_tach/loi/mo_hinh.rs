@@ -2,6 +2,7 @@
 //! - chuẩn OpenAI `POST {địa chỉ}/chat/completions` (Nội bộ vLLM / Ollama…, GPT, OpenRouter, Gemini AI Studio);
 //! - Gemini Vertex AI (express mode, khoá API) `POST …/publishers/google/models/{model}:generateContent`;
 //! - Anthropic `POST {địa chỉ}/messages` (Claude).
+//!
 //! Mỗi yêu cầu đúng 1 ảnh trang (máy chủ vLLM nhỏ chỉ nhận 1 ảnh / yêu cầu).
 
 use std::time::Duration;

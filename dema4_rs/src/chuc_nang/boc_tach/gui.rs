@@ -9,12 +9,14 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
-use crate::boc_tach::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::boc_tach::mo_hinh::NhaCungCap;
-use crate::cau_hinh::CauHinhBocTach;
-use crate::gui::{nut, nut_mau, so_nguyen, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
-use crate::gui_muc_luc::{kieu_o_chon, mui_ten_chon};
-use crate::gui_tach::bieu_tuong::{self as bt, BieuTuong};
+use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{self, LoaiTaiLieu};
+use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chung::cau_hinh::CauHinhBocTach;
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::widget::{nut, nut_mau};
+use crate::chuc_nang::muc_luc::gui::{kieu_o_chon, mui_ten_chon};
+use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 pub mod cau_hinh;
 mod hop_loai;
@@ -48,7 +50,7 @@ pub struct FilePdf {
     pub ten: String,
     pub so_trang: usize,
     /// Id nội dung PDF (kho) — kết quả tìm lại được khi đổi tên / di chuyển thư mục.
-    pub id: Option<crate::tach_vb::kho::Id>,
+    pub id: Option<crate::chung::kho::Id>,
 }
 
 /// Kết quả kiểm tra kết nối mô hình đang chọn.
@@ -96,9 +98,9 @@ pub struct ManBocTach {
     /// File Excel đã ghi lần gần nhất (hoặc lỗi ghi).
     pub(crate) excel: Option<Result<PathBuf, String>>,
     /// Hàng đợi Google Sheet của lần chạy (giữ sau khi chạy để gửi lại / ghi đè khi Lưu).
-    pub(crate) sheet: Option<crate::boc_tach::sheet::DongBoSheet>,
+    pub(crate) sheet: Option<crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet>,
     /// Sao lưu kết quả lên trạm (Drive của Sao Mai, mỗi máy 1 thư mục) — luôn bật, ngoài cấu hình Sheet người dùng.
-    pub(crate) sao_luu: Option<crate::boc_tach::sheet::DongBoSheet>,
+    pub(crate) sao_luu: Option<crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet>,
     pub(crate) loi_sheet: Option<String>,
     /// Khoảng tối thiểu giữa 2 lần ghi lại cả tab Sheet.
     pub(crate) khoang_sheet: std::time::Duration,
@@ -111,8 +113,8 @@ pub struct ManBocTach {
     yeu_cau_chay: Option<Vec<usize>>,
     /// Đã chọn sẵn mô hình ★ Mặc định (1 lần mỗi lần mở màn).
     da_mac_dinh: bool,
-    pub license: std::sync::Arc<crate::license::KiemTra>,
-    pub(crate) hop_license: Option<crate::hop_license::HopLicense>,
+    pub license: std::sync::Arc<crate::chung::license::KiemTra>,
+    pub(crate) hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     /// Danh sách file chờ chạy khi popup license cho phép chạy.
     cho_chay: Option<Vec<usize>>,
 }
@@ -146,11 +148,11 @@ impl Default for ManBocTach {
             sheet: None,
             sao_luu: None,
             loi_sheet: None,
-            khoang_sheet: crate::boc_tach::sheet::KHOANG_GHI,
+            khoang_sheet: crate::chuc_nang::boc_tach::loi::sheet::KHOANG_GHI,
             tab_sheet: String::new(),
             yeu_cau_chay: None,
             da_mac_dinh: false,
-            license: crate::license::KiemTra::mac_dinh(),
+            license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             cho_chay: None,
         }
@@ -187,8 +189,8 @@ impl ManBocTach {
     }
 
     /// Dòng Làm tiếp gần đây: số file đã có kết quả của loại đang chọn (+ số lỗi).
-    pub fn muc_gan_day(&self) -> Option<crate::gan_day::MucGanDay> {
-        use crate::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
+        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         use ket_qua::TrangThai;
         if self.thu_muc.trim().is_empty() || self.files.is_empty() {
             return None;
@@ -324,7 +326,7 @@ impl ManBocTach {
         }
         self.cac_hop(&ctx, cfg);
         if let Some(h) = &mut self.hop_license {
-            use crate::hop_license::KetQuaHop;
+            use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(&ctx, &self.license) {
                 KetQuaHop::Mo => {}
                 KetQuaHop::Dong => {
@@ -345,18 +347,18 @@ impl ManBocTach {
     /// Màn giới thiệu khi chưa chọn đủ: cột trái trống như prototype, 3 bước (bước xong có dấu ✓).
     fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
         let mut gon = !self.mo_trai_gt;
-        let rong = if gon { crate::gui_tach::cot_trai::RONG_GON } else { 300.0 };
+        let rong = if gon { crate::chuc_nang::tach_van_ban::gui::cot_trai::RONG_GON } else { 300.0 };
         egui::Panel::left(if gon { "bt_trai_gt_gon" } else { "bt_trai_gt" }).exact_size(rong).resizable(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            crate::gui_tach::cot_trai::day(ui, "bt_day_gt", &mut String::new(), "", &mut gon);
+            crate::chuc_nang::tach_van_ban::gui::cot_trai::day(ui, "bt_day_gt", &mut String::new(), "", &mut gon);
         });
         self.mo_trai_gt = !gon;
         let r = ui.available_rect_before_wrap();
         ui.painter().vline(r.left() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            match crate::gioi_thieu::ve_trang_thai(ui, &crate::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
-                Some(crate::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(crate::gui_tach::chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                Some(crate::gioi_thieu::Bam::MoHinh) => self.mo_o = Some("bt_mo_hinh"),
-                Some(crate::gioi_thieu::Bam::LoaiTaiLieu) | Some(crate::gioi_thieu::Bam::TruongDuLieu) => self.mo_o = Some("bt_loai"),
+            match crate::app::gioi_thieu::ve_trang_thai(ui, &crate::app::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
+                Some(crate::app::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
+                Some(crate::app::gioi_thieu::Bam::MoHinh) => self.mo_o = Some("bt_mo_hinh"),
+                Some(crate::app::gioi_thieu::Bam::LoaiTaiLieu) | Some(crate::app::gioi_thieu::Bam::TruongDuLieu) => self.mo_o = Some("bt_loai"),
                 _ => {}
             }
         });
@@ -374,7 +376,7 @@ impl ManBocTach {
     fn hai_dong_dau_vao(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
         let khe = ui.spacing().item_spacing.x;
         let mut cfg_doi = false;
-        let rong_giua = |ui: &egui::Ui| ui.available_width() - crate::gui::RONG_NUT - RONG_KHOI_PHAI - 3.0 * khe - 13.0;
+        let rong_giua = |ui: &egui::Ui| ui.available_width() - crate::giao_dien::widget::RONG_NUT - RONG_KHOI_PHAI - 3.0 * khe - 13.0;
         ui.horizontal(|ui| {
             let nhan = Self::nhan_co_dinh(ui, "Nguồn văn bản:");
             ui.scope(|ui| {
@@ -394,8 +396,8 @@ impl ManBocTach {
             });
             // Bề rộng còn lại đã trừ ô Máy tính → ô đường dẫn kết thúc thẳng ô Mô hình đọc dòng dưới
             let w = rong_giua(ui);
-            let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::gui::LE_O_CO_NUT_XOA }));
-            if !self.thu_muc.is_empty() && crate::gui::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
+            let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
+            if !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
                 self.chon_thu_muc(String::new(), ui.ctx());
             }
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -403,7 +405,7 @@ impl ManBocTach {
                 self.chon_thu_muc(tm, ui.ctx());
             }
             if ui.add_enabled(self.chon_tm.is_none(), nut("Chọn")).clicked() {
-                self.chon_tm = Some(crate::gui_tach::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
+                self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
             }
             ui.add_space(10.0);
             ui.allocate_ui_with_layout(egui::vec2(RONG_KHOI_PHAI, 26.0), Layout::left_to_right(Align::Center), |ui| {
@@ -470,7 +472,7 @@ impl ManBocTach {
                 ph.response.rect
             });
             let o = o.inner;
-            if self.ncc.is_some() && crate::gui::nut_xoa_trong_o(ui, o, "Bỏ chọn mô hình") {
+            if self.ncc.is_some() && crate::giao_dien::widget::nut_xoa_trong_o(ui, o, "Bỏ chọn mô hình") {
                 self.ncc = None;
                 self.ket_noi = None;
                 self.truong.bo_ket_qua_thu();
@@ -511,9 +513,9 @@ impl ManBocTach {
             ui.allocate_ui_with_layout(egui::vec2(RONG_KHOI_PHAI, 26.0), Layout::left_to_right(Align::Center), |ui| {
                 nhan_khoi_phai(ui, "Ghi ra");
                 let mut excel = true;
-                ui.add_enabled_ui(false, |ui| crate::gui_tach::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text("File Excel luôn được tạo");
+                ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text("File Excel luôn được tạo");
                 ui.add_space(14.0);
-                if crate::gui_tach::khung_hop::o_tick(ui, &mut cfg.ghi_sheet, "Google Sheet").changed() {
+                if crate::giao_dien::khung_hop::o_tick(ui, &mut cfg.ghi_sheet, "Google Sheet").changed() {
                     cfg_doi = true;
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -545,12 +547,12 @@ impl ManBocTach {
             let ph = ui.interact(r, ui.scope_id().with(("bt_tab", i)), if san { Sense::click() } else { Sense::hover() });
             ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, san, chon, chu));
             if chon {
-                ui.painter().rect_filled(r, 0.0, crate::gui::NEN_TAB_CHON);
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NEN_TAB_CHON);
                 ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, VIEN_TAB_CHON));
             } else if san && ph.hovered() {
-                ui.painter().rect_filled(r, 0.0, crate::gui::NUT_HOVER);
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
             }
-            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font, CHU);
             if ph.clicked() {
                 self.tab = *tab;
@@ -576,7 +578,7 @@ impl ManBocTach {
         let ten = if self.gon { "Hiện khối đầu vào" } else { "Thu gọn khối đầu vào" };
         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
         if ph.hovered() {
-            ui.painter().rect_filled(o, 3.0, crate::gui::NUT_HOVER);
+            ui.painter().rect_filled(o, 3.0, crate::giao_dien::chu_de::NUT_HOVER);
         }
         bt::ve(ui.painter(), o.shrink(5.0), if self.gon { BieuTuong::HienDong } else { BieuTuong::AnDong }, CHU);
         if ph.on_hover_text(ten).clicked() {
@@ -587,13 +589,13 @@ impl ManBocTach {
     /// Dòng đáy: File PDF · Trang sẽ đọc · Ước tính (song song) + nút Bắt đầu.
     fn dong_day(&mut self, ui: &mut egui::Ui, cfg: &CauHinhBocTach) {
         ui.horizontal(|ui| {
-            let (thuong, dam) = (crate::gui_tach::chu_dong(CHU_PHU, false), crate::gui_tach::chu_dong(CHU, true));
+            let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
             let mut job = egui::text::LayoutJob::default();
             if self.dong_trang_thai(&mut job) {
             } else if self.quet.is_some() {
                 job.append("Đang tìm file PDF…", 0.0, thuong.clone());
             } else if let Some(e) = &self.loi_quet {
-                job.append(e, 0.0, crate::gui_tach::chu_dong(DO, false));
+                job.append(e, 0.0, crate::giao_dien::widget::chu_dong(DO, false));
             } else if !self.files.is_empty() {
                 job.append("File PDF: ", 0.0, thuong.clone());
                 job.append(&so_nguyen(self.files.len()), 0.0, dam.clone());
@@ -604,8 +606,8 @@ impl ManBocTach {
                     if let Some(n) = self.ncc {
                         let ss = cfg.mo_hinh(n).song_song.max(1);
                         let giay = trang as f32 * self.truong.giay_moi_trang().unwrap_or(GIAY_MOI_TRANG) / ss as f32;
-                        job.append(&format!(" · Ước tính ~{}", crate::gui_tach::gio_phut_giay(Duration::from_secs_f32(giay))), 0.0, thuong.clone());
-                        job.append(&format!(" ({ss} yêu cầu song song)"), 0.0, crate::gui_tach::chu_dong(CHU_MO, false));
+                        job.append(&format!(" · Ước tính ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(Duration::from_secs_f32(giay))), 0.0, thuong.clone());
+                        job.append(&format!(" ({ss} yêu cầu song song)"), 0.0, crate::giao_dien::widget::chu_dong(CHU_MO, false));
                     }
                 }
             } else if !self.thu_muc.trim().is_empty() {
@@ -768,19 +770,19 @@ fn quet_pdf(goc: &Path) -> Result<Vec<FilePdf>, String> {
         .map(|e| e.path())
         .collect();
     ds.sort();
-    let ids = crate::tach_vb::kho::ids_cua(&ds);
+    let ids = crate::chung::kho::ids_cua(&ds);
     let files: Vec<FilePdf> = ds
         .into_iter()
         .zip(ids)
         .map(|(p, id)| {
             let so_trang = mupdf::Document::open(p.to_string_lossy().as_ref()).and_then(|d| d.page_count()).map_or(0, |n| n.max(0) as usize);
             // Khoá file dùng chung với Tách: tương đối, `/`, NFC — giống nhau trên Mac và Windows
-            let ten = crate::tach_vb::nhan::duong_dan_ghi(goc, &p);
+            let ten = crate::chuc_nang::tach_van_ban::loi::nhan::duong_dan_ghi(goc, &p);
             FilePdf { duong_dan: p, ten, so_trang, id }
         })
         .collect();
     // Kết quả đã đọc ở thư mục khác (đổi tên, di chuyển, thư mục cha / con) → chép về theo đường dẫn mới
-    crate::boc_tach::theo_id::bo_sung(goc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
+    crate::chuc_nang::boc_tach::loi::theo_id::bo_sung(goc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
     Ok(files)
 }
 
@@ -802,14 +804,14 @@ mod tests {
     /// Kết quả theo id nội dung PDF: đổi tên thư mục → vẫn thấy; kết quả bản cũ (không id) → mở thư mục cha vẫn thấy.
     #[test]
     fn ket_qua_boc_theo_id_doi_ten_va_ban_cu_khong_id() {
-        use crate::boc_tach::luu::{ghi_them, BanGhi};
+        use crate::chuc_nang::boc_tach::loi::luu::{ghi_them, BanGhi};
         let p = std::env::temp_dir().join(format!("dema4_boc_theo_id_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         let (con, cu) = (p.join("Con"), p.join("Cu"));
         std::fs::create_dir_all(&con).unwrap();
         std::fs::create_dir_all(&cu).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&con.join("a.pdf"), 2);
-        crate::tach_vb::tach::tests::tao_pdf(&cu.join("b.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&con.join("a.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&cu.join("b.pdf"), 2);
         let mut man = ManBocTach { loai: Some(0), ..Default::default() };
         let loai = man.loai_chon().unwrap().ten.clone();
         let bg = |file: &str, id| {
@@ -818,9 +820,9 @@ mod tests {
             BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: 1, id }
         };
         // Con: kết quả mới (có id); Cu: kết quả bản cũ (không id)
-        let id_a = crate::tach_vb::kho::ids_cua(&[con.join("a.pdf")])[0];
-        crate::boc_tach::theo_id::ghi(&con, &bg("a.pdf", id_a)).unwrap();
-        ghi_them(&crate::boc_tach::luu::file_jsonl(&cu), &bg("b.pdf", None)).unwrap();
+        let id_a = crate::chung::kho::ids_cua(&[con.join("a.pdf")])[0];
+        crate::chuc_nang::boc_tach::loi::theo_id::ghi(&con, &bg("a.pdf", id_a)).unwrap();
+        ghi_them(&crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&cu), &bg("b.pdf", None)).unwrap();
         mo_cho(&mut man, &cu); // mở thư mục cũ 1 lần: đăng ký kết quả bản cũ vào kho
         let moi = p.join("Con_doi_ten");
         std::fs::rename(&con, &moi).unwrap();
@@ -838,8 +840,8 @@ mod tests {
     fn quet_pdf_gom_thu_muc_con_va_dem_trang() {
         let d = std::env::temp_dir().join(format!("dema4_bt_quet_{}", std::process::id()));
         std::fs::create_dir_all(d.join("HS02")).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&d.join("b.pdf"), 2);
-        crate::tach_vb::tach::tests::tao_pdf(&d.join("HS02/a.PDF"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&d.join("b.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&d.join("HS02/a.PDF"), 3);
         std::fs::write(d.join("ghi_chu.txt"), "x").unwrap();
         let ds = quet_pdf(&d).unwrap();
         let ten: Vec<_> = ds.iter().map(|f| (f.ten.replace('\\', "/"), f.so_trang)).collect();

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align, Color32, Rect, Sense, Stroke};
 
-use crate::muc_luc::mo_phong::{Can, Doan, Khoi};
-use crate::muc_luc::token;
+use crate::chuc_nang::muc_luc::loi::mo_phong::{Can, Doan, Khoi};
+use crate::chuc_nang::muc_luc::loi::token;
 
 /// Bề rộng trang ở 100 % (như prototype: 420 px, tỷ lệ A4 dọc); 1 pt của DOCX = 420 / 595 px.
 const RONG_TRANG: f32 = 420.0;
@@ -23,7 +23,7 @@ pub const CHU_SANG: Color32 = Color32::from_rgb(0x3A, 0x2E, 0x00);
 
 /// Dấu cảnh báo "!" đậm, căn giữa ô `r` (cùng kiểu dấu ! cuối dòng biến chưa ghép).
 pub fn dau_canh_bao(p: &egui::Painter, r: Rect, mau: Color32) {
-    p.text(r.center(), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), mau);
+    p.text(r.center(), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), mau);
 }
 
 #[derive(Default)]
@@ -32,10 +32,13 @@ pub struct PhanHoiTrang {
     pub bam: Option<String>,
 }
 
+/// Hàm màu chip biến: tên biến → (nền, chữ).
+type MauChip<'a> = &'a dyn Fn(&str) -> (Color32, Color32);
+
 /// `mau_chip(ten)` = (nền, chữ) của chip biến; `None` → hiển thị chữ thường (trang kết quả đã ghép).
 pub struct KieuVe<'a> {
     pub zoom: f32,
-    pub mau_chip: Option<&'a dyn Fn(&str) -> (Color32, Color32)>,
+    pub mau_chip: Option<MauChip<'a>>,
     pub sang: Option<&'a str>,
 }
 
@@ -49,7 +52,7 @@ struct ChuDaDan {
 
 fn dan(ui: &egui::Ui, d: &Doan, rong: f32, kieu: &KieuVe) -> ChuDaDan {
     let co = d.co.unwrap_or(CO_MAC_DINH_PT) * PX_MOI_PT * kieu.zoom;
-    let ho = if d.dam { crate::gui::HO_FONT_TRANG_DAM } else { crate::gui::HO_FONT_TRANG };
+    let ho = if d.dam { crate::giao_dien::chu_de::HO_FONT_TRANG_DAM } else { crate::giao_dien::chu_de::HO_FONT_TRANG };
     let font = egui::FontId::new(co, egui::FontFamily::Name(ho.into()));
     let thuong = egui::TextFormat { font_id: font.clone(), color: Color32::from_gray(0x11), ..Default::default() };
     let mut job = egui::text::LayoutJob { halign: match d.can { Can::Trai => Align::LEFT, Can::Giua => Align::Center, Can::Phai => Align::RIGHT }, ..Default::default() };

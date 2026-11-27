@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, TextureHandle};
 
-use crate::gui::{CHU_PHU, VIEN_NHAT};
+use crate::giao_dien::chu_de::{CHU_PHU, VIEN_NHAT};
 
 /// Nấc thu phóng (%).
 pub const NAC: [u16; 8] = [50, 67, 75, 100, 125, 150, 200, 300];
@@ -135,11 +135,8 @@ impl XemPdf {
                 p.rect_filled(o, 0.0, Color32::WHITE);
                 // Bậc ảnh: bề rộng px làm tròn lên bội 256 → kéo khung nhẹ không render lại
                 let bac = ((o.width() * ppp / 256.0).ceil() as u32 * 256).clamp(256, 4096);
-                match self.anh.get(&(i, bac)).or_else(|| self.anh.iter().find(|((t, _), _)| *t == i).map(|(_, tex)| tex)) {
-                    Some(tex) => {
-                        p.image(tex.id(), o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
-                    }
-                    None => {}
+                if let Some(tex) = self.anh.get(&(i, bac)).or_else(|| self.anh.iter().find(|((t, _), _)| *t == i).map(|(_, tex)| tex)) {
+                    p.image(tex.id(), o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                 }
                 if !self.anh.contains_key(&(i, bac)) && !self.cho.contains(&(i, bac)) {
                     can.push((i, bac));

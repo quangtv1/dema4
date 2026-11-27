@@ -10,10 +10,12 @@ use std::time::Instant;
 use eframe::egui::{self, Align};
 
 use super::{ten_mau, DaSinh, DangSinh, ManMucLuc};
-use crate::cau_hinh::CauHinhMucLuc;
-use crate::gui::{mo_bang_he_dieu_hanh, so_nguyen, CHU, CHU_PHU, DO};
-use crate::gui_tach::khung_hop;
-use crate::muc_luc::sinh;
+use crate::chung::cau_hinh::CauHinhMucLuc;
+use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::khung_hop;
+use crate::chuc_nang::muc_luc::loi::sinh;
 
 impl ManMucLuc {
     /// Thư mục ra: Cấu hình (gõ đường dẫn) hoặc mặc định `<thư mục dữ liệu app>/muc_luc/<tên file dữ liệu>`.
@@ -21,7 +23,7 @@ impl ManMucLuc {
         let rieng = cfg.thu_muc_ra.trim();
         if rieng.is_empty() {
             let file = self.du_lieu.as_ref().map_or_else(|| PathBuf::from(self.file.trim()), |d| d.duong_dan.clone());
-            sinh::thu_muc_mac_dinh(crate::tach_vb::du_lieu_an::goc_du_lieu(), &file)
+            sinh::thu_muc_mac_dinh(crate::chung::du_lieu_an::goc_du_lieu(), &file)
         } else {
             PathBuf::from(rieng)
         }
@@ -31,13 +33,13 @@ impl ManMucLuc {
         if !self.co_the_sinh() {
             return;
         }
-        match self.license.bat_dau(crate::license::ChucNang::MucLuc) {
+        match self.license.bat_dau(crate::chung::license::ChucNang::MucLuc) {
             Ok(lan) => self.bat_dau_sinh(lan, cfg),
-            Err(qd) => self.hop_license = Some(crate::hop_license::HopLicense::moi(qd)),
+            Err(qd) => self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd)),
         }
     }
 
-    fn bat_dau_sinh(&mut self, lan: crate::license::LanChay, cfg: &CauHinhMucLuc) {
+    fn bat_dau_sinh(&mut self, lan: crate::chung::license::LanChay, cfg: &CauHinhMucLuc) {
         let (Some(m), Some(d)) = (&self.mau, &self.du_lieu) else {
             self.license.ket_thuc(&lan, false);
             return;
@@ -90,7 +92,7 @@ impl ManMucLuc {
         let co_telegram = tk.docx > 0 && {
             let du_lieu = self.du_lieu.as_ref().map_or_else(|| self.file.trim().to_string(), |d| d.duong_dan.display().to_string());
             let (mau, ho_so, van_ban, tk2) = (ten_mau(&self.mau_chon), s.tong, s.van_ban, tk.clone());
-            self.license.thong_ke("thong_ke_muc_luc", move |_| crate::tram::so_lieu_muc_luc(&du_lieu, &mau, ho_so, van_ban, &tk2, 0))
+            self.license.thong_ke("thong_ke_muc_luc", move |_| crate::chung::tram::so_lieu_muc_luc(&du_lieu, &mau, ho_so, van_ban, &tk2, 0))
         };
         self.so_da_sinh = Some(tk.docx);
         self.da_sinh = Some(DaSinh { tk, tong: s.tong, van_ban: s.van_ban, thu_muc: s.thu_muc, co_telegram });
@@ -101,7 +103,7 @@ impl ManMucLuc {
         self.hop_dang_sinh(ctx);
         self.hop_da_sinh(ctx);
         if let Some(h) = &mut self.hop_license {
-            use crate::hop_license::KetQuaHop;
+            use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(ctx, &self.license) {
                 KetQuaHop::Mo => {}
                 KetQuaHop::Dong => self.hop_license = None,
@@ -119,16 +121,16 @@ impl ManMucLuc {
         let phan = xong as f32 / s.tong.max(1) as f32;
         let chu_thanh = format!("{}/{} hồ sơ · {}%", xong, s.tong, (phan * 100.0) as u32);
         let tg = s.bat_dau.elapsed();
-        let con = if xong > 0 { format!(" · còn ~{}", crate::gui_tach::gio_phut_giay(tg.mul_f64((s.tong - xong) as f64 / xong as f64))) } else { String::new() };
-        let thoi_gian = format!("Đã chạy {}{con}", crate::gui_tach::gio_phut_giay(tg));
+        let con = if xong > 0 { format!(" · còn ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(tg.mul_f64((s.tong - xong) as f64 / xong as f64))) } else { String::new() };
+        let thoi_gian = format!("Đã chạy {}{con}", crate::giao_dien::dinh_dang::gio_phut_giay(tg));
         let mau = format!("{} · nhóm theo {}", ten_mau(&self.mau_chon), self.rb.cot_nhom);
         let ra = s.thu_muc.display().to_string();
         let ten_file = std::path::Path::new(self.file.trim()).file_name().map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
         let dung = s.dung.clone();
         khung_hop::hop(ctx, "ml_dang_sinh", 480.0, khung_hop::tieu_de_dam("Đang sinh mục lục ", &ten_file), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::gui::XAM_TIEN_DO).corner_radius(0));
-                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::gui::VIEN_NHAT), egui::StrokeKind::Inside);
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
+                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
                 ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
             });
             khung_hop::bang_gon_rong(ui, 110.0, &[("Đang tạo", &s.ten, true, 12.0), ("Mẫu", &mau, false, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, false, 12.0)]);
@@ -152,7 +154,7 @@ impl ManMucLuc {
         let file_ra = format!("{} DOCX{}", so_nguyen(tk.docx), if tk.bo_qua > 0 { format!(" · bỏ qua {} file đã có", so_nguyen(tk.bo_qua)) } else { String::new() });
         let loi = tk.loi.len().to_string();
         let ra = x.thu_muc.display().to_string();
-        let thoi_gian = crate::gui::thoi_gian_phut_giay(tk.thoi_gian);
+        let thoi_gian = crate::giao_dien::dinh_dang::thoi_gian_phut_giay(tk.thoi_gian);
         let tieu_de = khung_hop::tieu_de_dam(if tk.da_dung { "Đã dừng sinh mục lục " } else { "Đã sinh mục lục " }, &ten_file);
         let ph = khung_hop::hop(ctx, "ml_da_sinh", 400.0, tieu_de, |ui| {
             khung_hop::bang_gon(ui, &[("Hồ sơ", &ho_so, true, 12.0), ("Văn bản", &van_ban, true, 12.0), ("File ra", &file_ra, true, 12.0), ("Lỗi", &loi, true, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, true, 12.0)]);
