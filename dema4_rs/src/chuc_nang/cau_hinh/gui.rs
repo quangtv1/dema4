@@ -13,7 +13,7 @@ pub mod thuoc_kho;
 
 use eframe::egui::{self, Color32, Margin, RichText, Stroke};
 
-use crate::gui::ChuDam;
+use crate::giao_dien::chu_de::ChuDam;
 
 /// Bề rộng cột nội dung — cố định cho mọi chức năng (cửa sổ thu nhỏ: hết bề ngang trừ lề).
 pub const RONG_COT: f32 = 880.0;
@@ -49,7 +49,7 @@ pub fn the(ui: &mut egui::Ui, tieu_de: &str, giai_thich: Option<&str>, pham: Opt
         |ui| {
             ui.label(RichText::new(tieu_de).size(13.5).color(CHU).dam());
             if let Some(g) = giai_thich {
-                crate::gui_tach::bieu_tuong::thong_tin(ui, g);
+                crate::giao_dien::bieu_tuong::thong_tin(ui, g);
             }
             if let Some(p) = pham {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| nhan_pham(ui, p));

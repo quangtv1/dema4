@@ -202,7 +202,7 @@ pub fn tieu_de_dam(truoc: &str, dam: &str) -> egui::text::LayoutJob {
 pub fn than_chu(ui: &mut egui::Ui, chu: &str) {
     egui::Frame::new().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        crate::tro_giup::ve_doan(ui, chu, 12.0, CHU);
+        crate::app::tro_giup::ve_doan(ui, chu, 12.0, CHU);
     });
 }
 

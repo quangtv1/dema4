@@ -8,8 +8,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, Sense, Stroke};
 
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, XANH_COBALT, XANH_LA};
-use crate::gui_tach::khung_hop as kh;
-use crate::license::{ChucNang, KiemTra, QuyetDinh};
+use crate::giao_dien::khung_hop as kh;
+use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 
 pub const DIEN_THOAI: &str = "0979824615";
 pub const EMAIL: &str = "hotro@saomaiso.com";
@@ -72,11 +72,11 @@ impl HopLicense {
             egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 14, bottom: 0 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.vertical_centered(|ui| {
-                    let (o, ph) = ui.allocate_exact_size(crate::logo_sao_mai::kich(64.0), Sense::click());
-                    crate::logo_sao_mai::ve_tinh(ui.painter(), o);
+                    let (o, ph) = ui.allocate_exact_size(crate::giao_dien::logo_sao_mai::kich(64.0), Sense::click());
+                    crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), o);
                     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "saomaiso.com"));
                     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("saomaiso.com").clicked() {
-                        ctx.open_url(egui::OpenUrl::new_tab(crate::tro_giup::WEBSITE));
+                        ctx.open_url(egui::OpenUrl::new_tab(crate::app::tro_giup::WEBSITE));
                     }
                 });
             });
@@ -116,7 +116,7 @@ impl HopLicense {
                     ("Mã máy", &ma, None, true),
                     ("Điện thoại", DIEN_THOAI, None, true),
                     ("Email", EMAIL, Some(&mailto), true),
-                    ("Website", "saomaiso.com", Some(crate::tro_giup::WEBSITE), false),
+                    ("Website", "saomaiso.com", Some(crate::app::tro_giup::WEBSITE), false),
                 ];
                 for (nhan, gia_tri, lien_ket, co_chep) in dong {
                     ui.horizontal(|ui| {
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     fn may_chua_kich_hoat_popup_bao_can_mang_khong_bao_het_luot() {
         use egui_kittest::kittest::Queryable;
-        let kt = KiemTra::gia(std::sync::Arc::new(crate::tram::KhoGia::moi(10)));
+        let kt = KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10)));
         let mut hop = HopLicense::moi(QuyetDinh::CanMangLanDau(ChucNang::Dem));
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(700.0, 600.0)).build_ui(move |ui| {

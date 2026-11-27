@@ -1103,7 +1103,7 @@ mod tests {
         let mau = goc.join("mau");
         std::fs::create_dir_all(&mau).unwrap();
         crate::chung::thu_nghiem::tao_pdf(&mau.join("mau.pdf"), 20);
-        let trang = crate::tach_vb::phien::phan_tich_thu_muc(&mau, &Default::default(), &|_, _| {}).ho_so.remove(0).trang;
+        let trang = crate::chuc_nang::tach_van_ban::loi::phien::phan_tich_thu_muc(&mau, &Default::default(), &|_, _| {}).ho_so.remove(0).trang;
         let f = goc.join("kho.bin");
         let t = Instant::now();
         let mut k = Kho::mo(&f).unwrap();

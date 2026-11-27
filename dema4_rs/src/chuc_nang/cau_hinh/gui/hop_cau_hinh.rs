@@ -9,8 +9,8 @@ use crate::giao_dien::bieu_tuong::thong_tin;
 use crate::giao_dien::khung_hop as kh;
 use super::thanh_nguong::{self as tn, Mep};
 use super::thuoc_kho as tk;
-use crate::cau_hinh::{A0Lon, CauHinh, LoaiMa, LoiCauHinh, LuuNhan, CANH_CHUAN_MM, RANH_GIOI_MAC_DINH, TIN_CAY_KHOANG};
-use crate::dem_pdf::{KHO, PT_MOI_MM};
+use crate::chung::cau_hinh::{A0Lon, CauHinh, LoaiMa, LoiCauHinh, LuuNhan, CANH_CHUAN_MM, RANH_GIOI_MAC_DINH, TIN_CAY_KHOANG};
+use crate::chung::pdf::dem::{KHO, PT_MOI_MM};
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, HO_FONT_DAM, VIEN_TAB_CHON};
 use super::{dong, goi_y, the};
 
@@ -100,17 +100,17 @@ pub struct HopCauHinh {
     pub xoa_cache: bool,
     /// Vừa bấm "Dọn dữ liệu cũ" (PDF không thấy lại quá 12 tháng).
     pub don_cu: bool,
-    pub bt: crate::gui_boc_tach::cau_hinh::TabBocTach,
+    pub bt: crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach,
     /// Khoá API / bí mật Bóc tách đang sửa (app nạp vào khi mở, lấy ra khi Lưu; không nằm trong `CauHinh`).
     pub khoa: std::collections::BTreeMap<String, String>,
     /// Tab Xóa ghim: tuỳ chọn thư mục đang mở + việc tải mô hình AI (app nạp vào khi mở, lấy ra khi đóng).
-    pub xg: crate::gui_xoa_ghim::TabXoaGhim,
+    pub xg: crate::chuc_nang::xoa_ghim::gui::TabXoaGhim,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
     pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
     pub goc: CauHinh,
     khoa_goc: std::collections::BTreeMap<String, String>,
-    xg_goc: Option<crate::gui_xoa_ghim::CauHinhThuMuc>,
+    xg_goc: Option<crate::chuc_nang::xoa_ghim::gui::CauHinhThuMuc>,
     /// Tên màn sẽ quay lại ("Quay lại <màn>").
     pub tu: &'static str,
     /// Dạng hiển thị (nhớ trong cấu hình app, đổi là ghi ngay — không qua Lưu).
@@ -161,8 +161,8 @@ pub fn mac_dinh_tach(c: &CauHinh) -> CauHinh {
 
 /// Mặc định tab Sinh mục lục: chỉ phần kết quả (thư mục ra, mẫu tên, ghi đè); giữ lựa chọn gần nhất (file, mẫu, biến).
 pub fn mac_dinh_muc_luc(c: &CauHinh) -> CauHinh {
-    let md = crate::cau_hinh::CauHinhMucLuc::default();
-    CauHinh { muc_luc: crate::cau_hinh::CauHinhMucLuc { thu_muc_ra: md.thu_muc_ra, mau_ten: md.mau_ten, ghi_de: md.ghi_de, ..c.muc_luc.clone() }, ..c.clone() }
+    let md = crate::chung::cau_hinh::CauHinhMucLuc::default();
+    CauHinh { muc_luc: crate::chung::cau_hinh::CauHinhMucLuc { thu_muc_ra: md.thu_muc_ra, mau_ten: md.mau_ten, ghi_de: md.ghi_de, ..c.muc_luc.clone() }, ..c.clone() }
 }
 
 /// Đưa các mục Đếm trang A4 về mặc định.
@@ -205,7 +205,7 @@ impl HopCauHinh {
             co_cache: false,
             xoa_cache: false,
             don_cu: false,
-            bt: crate::gui_boc_tach::cau_hinh::TabBocTach::moi(&cfg.boc_tach),
+            bt: crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach::moi(&cfg.boc_tach),
             khoa: Default::default(),
             xg: Default::default(),
             du_lieu: None,
@@ -246,7 +246,7 @@ impl HopCauHinh {
         self.nhap = self.goc.clone();
         self.khoa = self.khoa_goc.clone();
         self.xg.thu_muc = self.xg_goc.clone();
-        self.bt = crate::gui_boc_tach::cau_hinh::TabBocTach::moi(&self.goc.boc_tach);
+        self.bt = crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach::moi(&self.goc.boc_tach);
         self.dong_bo_o();
     }
 
@@ -262,7 +262,7 @@ impl HopCauHinh {
             TabCauHinh::Tach => mac_dinh_tach(&self.nhap),
             TabCauHinh::Dem => mac_dinh_dem(&self.nhap),
             TabCauHinh::MucLuc => mac_dinh_muc_luc(&self.nhap),
-            TabCauHinh::BocTach => crate::gui_boc_tach::cau_hinh::mac_dinh(&self.nhap),
+            TabCauHinh::BocTach => crate::chuc_nang::boc_tach::gui::cau_hinh::mac_dinh(&self.nhap),
             TabCauHinh::XoaGhim => {
                 let mut n = self.nhap.clone();
                 self.xg.mac_dinh(&mut n.xoa_ghim);
@@ -318,7 +318,7 @@ impl HopCauHinh {
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
-                let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::tach_vb::du_lieu_an::goc_du_lieu().to_path_buf(), None));
+                let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
                 match trang.ve(ui) {
                     ViecDuLieu::XoaCache => self.xoa_cache = true,
                     ViecDuLieu::DonCu => self.don_cu = true,
@@ -483,7 +483,7 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::MauTen) {
                 goi_y(ui, "Mẫu phải có {n} hoặc {n3} / {n7}…", Some(DO));
             } else if focus_ten {
-                let vd = |n| crate::tach_vb::tach::ten_van_ban(&self.nhap.mau_ten, "HS001", n);
+                let vd = |n| crate::chuc_nang::tach_van_ban::loi::tach::ten_van_ban(&self.nhap.mau_ten, "HS001", n);
                 goi_y(ui, &format!("Vd: {}, {}", vd(1), vd(2)), None);
             }
             dong(
@@ -541,7 +541,7 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::MauTenMucLuc) {
                 goi_y(ui, "Nhập mẫu tên, vd MLHS_{so_ho_so}", Some(DO));
             } else {
-                goi_y(ui, &format!("Vd: {}.docx", crate::muc_luc::token::thay(&m.mau_ten, &|t| Some(if t == "so_ho_so" { "HS-01".into() } else { format!("<{t}>") }))), None);
+                goi_y(ui, &format!("Vd: {}.docx", crate::chuc_nang::muc_luc::loi::token::thay(&m.mau_ten, &|t| Some(if t == "so_ho_so" { "HS-01".into() } else { format!("<{t}>") }))), None);
             }
             dong(
                 ui,
@@ -588,7 +588,7 @@ impl HopCauHinh {
                                 ui.label(RichText::new(KHO[k]).size(11.5).color(CHU_PHU))
                             });
                             let sai = loi.contains(&LoiCauHinh::HeSo(k));
-                            let khac = (self.nhap.he_so[k] - crate::dem_pdf::HE_SO_MAC_DINH[k]).abs() > 1e-9;
+                            let khac = (self.nhap.he_so[k] - crate::chung::pdf::dem::HE_SO_MAC_DINH[k]).abs() > 1e-9;
                             let o = kh::o_so(&mut self.o_he_so[k]).desired_width(o_rong).text_color(if sai { DO } else if khac { VIEN_TAB_CHON } else { CHU });
                             if ui.add(o).labelled_by(nhan.inner.id).changed() {
                                 if let Some(v) = doc_so64(&self.o_he_so[k]).filter(|v| *v > 0.0) {
@@ -754,7 +754,7 @@ impl HopCauHinh {
             p.vline(xt, (dai.top() - 4.0)..=(dai.top() + 26.0), Stroke::new(2.0, mau));
             let (dinh, day) = (dai.top() + 29.0, dai.top() + 34.0);
             p.add(egui::Shape::convex_polygon(vec![egui::pos2(xt, dinh), egui::pos2(xt + 5.0, day), egui::pos2(xt - 5.0, day)], mau, Stroke::NONE));
-            let md = if i == 7 { crate::cau_hinh::A0_NGUONG_MAC_DINH as f32 } else { RANH_GIOI_MAC_DINH[i] as f32 };
+            let md = if i == 7 { crate::chung::cau_hinh::A0_NGUONG_MAC_DINH as f32 } else { RANH_GIOI_MAC_DINH[i] as f32 };
             let doi = (v - md).abs() > 1e-3;
             let chu = if doi { egui::FontId::new(10.5, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(10.5) };
             p.text(egui::pos2(xt, dai.top() + 36.0), egui::Align2::CENTER_TOP, tn::so_vn(v), chu, if doi { VIEN_TAB_CHON } else { CHU });
@@ -981,7 +981,7 @@ mod tests {
 
     #[test]
     fn mac_dinh_muc_luc_giu_lua_chon_gan_nhat() {
-        use crate::cau_hinh::CauHinhMucLuc;
+        use crate::chung::cau_hinh::CauHinhMucLuc;
         let c = CauHinh { nguong_trang: 2.0, muc_luc: CauHinhMucLuc { thu_muc_ra: "/ra".into(), mau_ten: "X_{so_ho_so}".into(), ghi_de: false, file: "/a.xlsx".into(), bien: "{}".into(), ..Default::default() }, ..Default::default() };
         let m = mac_dinh_muc_luc(&c);
         assert_eq!((m.muc_luc.thu_muc_ra.as_str(), m.muc_luc.mau_ten.as_str(), m.muc_luc.ghi_de), ("", "MLHS_{so_ho_so}", true));
@@ -995,7 +995,7 @@ mod tests {
     fn mac_dinh_dem_va_o_he_so_sai() {
         let c = CauHinh { he_so: [2.0; 8], nguong_trang: 2.0, ..Default::default() };
         let m = mac_dinh_dem(&c);
-        assert_eq!((m.he_so, m.nguong_trang), (crate::dem_pdf::HE_SO_MAC_DINH, 2.0));
+        assert_eq!((m.he_so, m.nguong_trang), (crate::chung::pdf::dem::HE_SO_MAC_DINH, 2.0));
         let mut h = HopCauHinh::moi(&CauHinh::default(), TabCauHinh::Dem);
         assert_eq!(h.o_he_so[5], "0,5");
         h.o_he_so[5] = "x".into();

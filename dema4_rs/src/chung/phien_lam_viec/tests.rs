@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use super::*;
-use crate::tach_vb::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chung::thu_nghiem::tao_pdf;
 
 fn tam(ten: &str) -> (PathBuf, PathBuf) {
@@ -319,7 +319,7 @@ fn goi_ban_cu_theo_duong_dan_van_nhap_duoc() {
 #[test]
 #[ignore = "đo hiệu năng — tạo vài trăm MB dữ liệu thử"]
 fn do_hieu_nang_kho() {
-    use crate::tach_vb::phien::PhienPhanTich;
+    use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
     use std::time::Instant;
     let goc_do = PathBuf::from(std::env::var("DEMA4_DO").expect("DEMA4_DO"));
     let n: usize = std::env::var("DEMA4_SO_FILE").ok().and_then(|v| v.parse().ok()).unwrap_or(100_000);
@@ -332,8 +332,8 @@ fn do_hieu_nang_kho() {
     let mau_dir = goc_do.join("mau");
     std::fs::create_dir_all(&mau_dir).unwrap();
     tao_pdf(&mau_dir.join("mau.pdf"), 20);
-    let ch = crate::tach_vb::phan_tich::CauHinhPhanTich::default();
-    let trang_mau = crate::tach_vb::phien::phan_tich_thu_muc(&mau_dir, &ch, &|_, _| {}).ho_so.remove(0).trang;
+    let ch = crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich::default();
+    let trang_mau = crate::chuc_nang::tach_van_ban::loi::phien::phan_tich_thu_muc(&mau_dir, &ch, &|_, _| {}).ho_so.remove(0).trang;
     let mau = std::fs::read(mau_dir.join("mau.pdf")).unwrap();
     // N PDF khác nội dung (dòng chú thích cuối khác nhau)
     let p = goc_do.join("P");
@@ -406,8 +406,8 @@ fn do_hieu_nang_kho() {
 
 #[test]
 fn xoa_ghim_vung_nhat_ky_theo_noi_dung_moc_sau_thang_du_lieu_sai_bo() {
-    use crate::xoa_ghim::kho::{self as xg, NhatKy, ThuMuc, VungFile};
-    use crate::xoa_ghim::vung::{ApTrang, LoaiVung, ViTri, Vung};
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, NhatKy, ThuMuc, VungFile};
+    use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
     let (d, f_loai) = tam("xoa_ghim");
     let (a, b) = (thu_muc(&d, "may_a/HS"), thu_muc(&d, "may_b/doi_ten"));
     let (ka, kb) = (may(&d, "a"), may(&d, "b"));

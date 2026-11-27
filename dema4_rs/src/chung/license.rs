@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::tram::{KetQuaTram, KhoLicense, ThongTinMay};
+use crate::chung::tram::{KetQuaTram, KhoLicense, ThongTinMay};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChucNang {
@@ -114,7 +114,7 @@ pub fn ma_may() -> String {
 /// gửi trạm, in vào tin Telegram), dùng làm thành phần khoá mã hoá cache.
 pub(crate) fn id_goc_may() -> String {
     static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    ID.get_or_init(|| id_he_dieu_hanh().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| id_du_phong(crate::tach_vb::du_lieu_an::goc_du_lieu()))).clone()
+    ID.get_or_init(|| id_he_dieu_hanh().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| id_du_phong(crate::chung::du_lieu_an::goc_du_lieu()))).clone()
 }
 
 #[cfg(windows)]
@@ -237,7 +237,7 @@ impl SoLuot {
     /// Sổ lượt chỉ 1 nơi: gốc dữ liệu của app (không đọc / ghi chỗ cũ cạnh file chạy). Số lượt thật nằm trên trạm;
     /// xoá sổ thì mất câu trả lời ký → `CanMangLanDau`, nên không cần nơi lưu thứ 2 để chống xoá.
     pub fn mac_dinh() -> Self {
-        Self { noi: vec![crate::tach_vb::du_lieu_an::goc_du_lieu().to_path_buf()] }
+        Self { noi: vec![crate::chung::du_lieu_an::goc_du_lieu().to_path_buf()] }
     }
 
     /// Đọc hợp các nơi: lần chạy gộp theo mã (DaChay thắng DatCho); câu trả lời lấy nơi đầu tiên có.
@@ -456,8 +456,8 @@ impl KiemTra {
     pub(crate) fn that() -> Arc<KiemTra> {
         static KT: OnceLock<Arc<KiemTra>> = OnceLock::new();
         KT.get_or_init(|| {
-            let kho = crate::tram::KhoTram::moi().map(|k| Arc::new(k) as Arc<dyn KhoLicense>);
-            use crate::telegram::{dia_chi_mac, ip_noi_bo, ip_public, ten_pc};
+            let kho = crate::chung::tram::KhoTram::moi().map(|k| Arc::new(k) as Arc<dyn KhoLicense>);
+            use crate::chung::telegram::{dia_chi_mac, ip_noi_bo, ip_public, ten_pc};
             Arc::new(KiemTra::moi(kho, SoLuot::mac_dinh(), ma_may(), ten_pc(), dia_chi_mac(), Box::new(|| (ip_noi_bo(), ip_public()))))
         })
         .clone()
@@ -465,7 +465,7 @@ impl KiemTra {
 
     /// Kho giả hạn mức lớn + sổ lượt trong thư mục tạm riêng: test không gọi trạm thật, không đụng sổ thật.
     #[cfg(test)]
-    pub fn gia(kho: Arc<crate::tram::KhoGia>) -> Arc<KiemTra> {
+    pub fn gia(kho: Arc<crate::chung::tram::KhoGia>) -> Arc<KiemTra> {
         use std::sync::atomic::{AtomicUsize, Ordering};
         static DEM: AtomicUsize = AtomicUsize::new(0);
         let d = std::env::temp_dir().join(format!("dema4_kiem_tra_{}_{}", std::process::id(), DEM.fetch_add(1, Ordering::SeqCst)));
@@ -476,7 +476,7 @@ impl KiemTra {
     /// Mặc định của giao diện: app thật dùng trạm thật; test dùng kho giả hạn mức lớn.
     pub fn mac_dinh() -> Arc<KiemTra> {
         #[cfg(test)]
-        return KiemTra::gia(Arc::new(crate::tram::KhoGia::moi(1_000_000)));
+        return KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(1_000_000)));
         #[cfg(not(test))]
         KiemTra::that()
     }
@@ -654,7 +654,7 @@ mod tests {
 
     #[test]
     fn so_luot_chi_luu_1_noi_o_goc_du_lieu() {
-        assert_eq!(SoLuot::mac_dinh().noi, vec![crate::tach_vb::du_lieu_an::goc_du_lieu().to_path_buf()]);
+        assert_eq!(SoLuot::mac_dinh().noi, vec![crate::chung::du_lieu_an::goc_du_lieu().to_path_buf()]);
     }
 
     #[test]
@@ -727,7 +727,7 @@ mod tests {
 
     mod kiem_tra {
         use super::super::*;
-        use crate::tram::KhoGia;
+        use crate::chung::tram::KhoGia;
         use std::sync::atomic::Ordering::SeqCst;
         use std::time::{Duration, Instant};
 

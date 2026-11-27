@@ -17,13 +17,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::boc_tach::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::boc_tach::luu::{self, BanGhi};
-use crate::tach_vb::cache_trang;
-use crate::tach_vb::du_lieu_an::thu_muc_an;
-use crate::tach_vb::kho::{self, BanTach, Id, Kho};
-use crate::tach_vb::moc_sua::{self, Moc};
-use crate::tach_vb::nhan;
+use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{self, LoaiTaiLieu};
+use crate::chuc_nang::boc_tach::loi::luu::{self, BanGhi};
+use crate::chung::pdf::cache_trang;
+use crate::chung::du_lieu_an::thu_muc_an;
+use crate::chung::kho::{self, BanTach, Id, Kho};
+use crate::chung::moc_sua::{self, Moc};
+use crate::chuc_nang::tach_van_ban::loi::nhan;
 
 /// Gói từ bản app mới hơn (phiên bản gói lớn hơn) → từ chối, không đoán.
 pub const PHIEN_BAN_GOI: u32 = 2;
@@ -165,7 +165,7 @@ impl Drop for KhoaPhien {
 /// PDF có trên máy: khoá (tương đối, `/`, NFC) → (đường dẫn thật, kích thước).
 fn pdf_tren_may(goc: &Path) -> BTreeMap<String, (PathBuf, u64)> {
     let mut ds = BTreeMap::new();
-    crate::tach_vb::phien::duyet_pdf_theo_cay(goc, &std::sync::atomic::AtomicBool::new(false), |thu_muc| {
+    crate::chuc_nang::tach_van_ban::loi::phien::duyet_pdf_theo_cay(goc, &std::sync::atomic::AtomicBool::new(false), |thu_muc| {
         for p in thu_muc {
             if let Ok(md) = std::fs::metadata(&p) {
                 ds.insert(nhan::duong_dan_ghi(goc, &p), (p, md.len()));
@@ -206,7 +206,7 @@ fn khoa_hop_le(k: &str) -> bool {
 
 /// Đóng gói phần việc của các PDF trong thư mục `goc` vào `file_zip`. Nơi gọi đã ghi hết trạng thái trong bộ nhớ.
 pub fn xuat(goc: &Path, file_zip: &Path) -> Result<TomTatXuat, String> {
-    xuat_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::xoa_ghim::kho::chung())
+    xuat_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung())
 }
 
 fn ghi_ban(b: &mut Vec<u8>, id: Id, nd: &[u8]) {
@@ -484,7 +484,7 @@ fn xem_truoc_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::syn
 /// Nhập gói vào thư mục `goc` đang mở, gộp theo nội dung PDF. Nơi gọi đã ghi hết trạng thái trong bộ nhớ xuống đĩa và
 /// sẽ nạp lại sau khi nhập (không ghi bản cũ trong bộ nhớ đè lên).
 pub fn nhap(goc: &Path, file_zip: &Path) -> Result<BaoCaoGop, String> {
-    nhap_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::xoa_ghim::kho::chung())
+    nhap_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung())
 }
 
 fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mutex<Kho>, kho_xg: &std::sync::Mutex<Kho>) -> Result<BaoCaoGop, String> {
@@ -538,7 +538,7 @@ fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
             match ket_qua {
                 gop::KetQua::LayGoi => {
                     // Chỉ nhận trang có thật trong PDF máy này (gói lạ / hỏng không làm bảng nhãn mở không được)
-                    let n = k.phan_tich(id).map(|t| t.len()).or_else(|| crate::tach_vb::dung_luong::doc_thong_tin_file(pdf).ok().map(|t| t.len())).unwrap_or(0);
+                    let n = k.phan_tich(id).map(|t| t.len()).or_else(|| crate::chuc_nang::tach_van_ban::loi::dung_luong::doc_thong_tin_file(pdf).ok().map(|t| t.len())).unwrap_or(0);
                     bt.nhan.retain(|so, _| *so <= n);
                     bt.xoay.retain(|so, _| *so <= n);
                     bt.duyet.retain(|so, _| *so <= n);
@@ -596,7 +596,7 @@ fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
     }
     luu::ghi_them_nhieu(&f_jsonl, &moi).map_err(|e| format!("không ghi được kết quả bóc tách: {e}"))?;
     if !moi.is_empty() {
-        crate::tach_vb::du_lieu_an::ghi_goc(goc);
+        crate::chung::du_lieu_an::ghi_goc(goc);
         let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
         for b in &moi {
             if let Some(id) = b.id {

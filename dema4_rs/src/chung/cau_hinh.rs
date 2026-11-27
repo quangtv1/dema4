@@ -4,9 +4,9 @@
 //! Đặt trong thư mục người dùng của app (`%LOCALAPPDATA%\sm-dema4\`, macOS `~/Library/Application Support/sm-dema4/`),
 //! không phụ thuộc chỗ đặt file chạy. Khoá thiếu / sai → giá trị mặc định, không báo lỗi.
 
-use crate::boc_tach::mo_hinh::NhaCungCap;
-use crate::dem_pdf::HE_SO_MAC_DINH;
-use crate::tach_vb::tach::MAU_TEN_MAC_DINH;
+use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chung::pdf::dem::HE_SO_MAC_DINH;
+use crate::chuc_nang::tach_van_ban::loi::tach::MAU_TEN_MAC_DINH;
 use std::path::{Path, PathBuf};
 
 /// Cùng tên ứng dụng, ẩn: dấu chấm đầu (macOS / Linux) + thuộc tính Hidden khi ghi (Windows).
@@ -230,15 +230,15 @@ impl CauHinhBocTach {
         !m.model.trim().is_empty() && if n.la_dam_may() { !khoa.trim().is_empty() } else { !m.dia_chi.trim().is_empty() }
     }
 
-    pub fn anh(&self) -> crate::boc_tach::anh::CauHinhAnh {
-        crate::boc_tach::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
+    pub fn anh(&self) -> crate::chuc_nang::boc_tach::loi::anh::CauHinhAnh {
+        crate::chuc_nang::boc_tach::loi::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
     }
 
     /// Địa chỉ trống → mặc định của nhà cung cấp (Gemini: Vertex AI hoặc AI Studio theo kiểu khoá).
-    pub fn ket_noi(&self, n: NhaCungCap, khoa: &str) -> crate::boc_tach::mo_hinh::KetNoi {
+    pub fn ket_noi(&self, n: NhaCungCap, khoa: &str) -> crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi {
         let m = self.mo_hinh(n);
         let dia_chi = if dia_chi_hop_le(n, &m.dia_chi) { m.dia_chi.as_str() } else { "" };
-        let mut k = crate::boc_tach::mo_hinh::KetNoi::moi(n, dia_chi, khoa, &m.model);
+        let mut k = crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi::moi(n, dia_chi, khoa, &m.model);
         if n == NhaCungCap::Gemini && m.vertex {
             k = k.vertex();
         }
@@ -252,7 +252,7 @@ impl Default for CauHinhMucLuc {
     fn default() -> Self {
         Self {
             thu_muc_ra: String::new(),
-            mau_ten: crate::muc_luc::ten_file::MAU_MAC_DINH.into(),
+            mau_ten: crate::chuc_nang::muc_luc::loi::ten_file::MAU_MAC_DINH.into(),
             ghi_de: true,
             rong_trai: 290.0,
             file: String::new(),
@@ -397,7 +397,7 @@ impl CauHinh {
         if !(TIN_CAY_KHOANG.0 - 1e-6..=TIN_CAY_KHOANG.1 + 1e-6).contains(&self.tin_cay_xoay) {
             loi.push(LoiCauHinh::TinCay);
         }
-        if crate::tach_vb::tach::kiem_mau_ten(&self.mau_ten).is_err() {
+        if crate::chuc_nang::tach_van_ban::loi::tach::kiem_mau_ten(&self.mau_ten).is_err() {
             loi.push(LoiCauHinh::MauTen);
         }
         if self.muc_luc.mau_ten.trim().is_empty() {
@@ -562,8 +562,8 @@ impl CauHinh {
     }
 
     /// Quy tắc xếp khổ / quy A4 cho màn Đếm và CLI đếm. Giá trị mặc định → đúng công thức cũ (kết quả giống hệt).
-    pub fn quy_tac(&self) -> crate::dem_pdf::QuyTac {
-        use crate::dem_pdf::{A0Lon as A0, QuyTac, NGUONG_A0_THEO_DIEN_TICH, PT_MOI_MM};
+    pub fn quy_tac(&self) -> crate::chung::pdf::dem::QuyTac {
+        use crate::chung::pdf::dem::{A0Lon as A0, QuyTac, NGUONG_A0_THEO_DIEN_TICH, PT_MOI_MM};
         QuyTac {
             he_so: self.he_so,
             ranh_gioi_mm: (self.ranh_gioi != RANH_GIOI_MAC_DINH).then_some(self.ranh_gioi),
@@ -576,8 +576,8 @@ impl CauHinh {
     }
 
     /// Cấu hình phân tích trang (ngưỡng % → tỷ lệ). Loại mã chưa hỗ trợ → không đọc mã.
-    pub fn cau_hinh_phan_tich(&self) -> crate::tach_vb::phan_tich::CauHinhPhanTich {
-        crate::tach_vb::phan_tich::CauHinhPhanTich {
+    pub fn cau_hinh_phan_tich(&self) -> crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
+        crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
             quet_trang: self.quet_trang,
             quet_ma: self.quet_ma && self.loai_ma == LoaiMa::Code128,
             quet_xoay: self.quet_xoay,
@@ -592,7 +592,7 @@ impl CauHinh {
 /// File cấu hình: chỉ 1 chỗ, cùng gốc với dữ liệu app (thư mục người dùng; không ghi được thì thư mục tạm dự phòng),
 /// không phụ thuộc chỗ đặt file chạy. Bản trước 2.3 đặt cạnh file chạy — không đọc nữa (cài mới bắt đầu bằng mặc định).
 fn file_cau_hinh() -> Option<PathBuf> {
-    Some(crate::tach_vb::du_lieu_an::goc_du_lieu().join(TEN_FILE))
+    Some(crate::chung::du_lieu_an::goc_du_lieu().join(TEN_FILE))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -746,7 +746,7 @@ mod tests {
                 sheet: "Sheet 2".into(),
                 dong_tieu_de: 4,
                 mau: r"D:\Mẫu riêng.docx".into(),
-                bien: crate::muc_luc::RangBuoc { cot_nhom: "Số HS".into(), bien: vec![("a".into(), crate::muc_luc::Nguon::Hang("x=y".into()))] }.json(),
+                bien: crate::chuc_nang::muc_luc::loi::RangBuoc { cot_nhom: "Số HS".into(), bien: vec![("a".into(), crate::chuc_nang::muc_luc::loi::Nguon::Hang("x=y".into()))] }.json(),
             },
             boc_tach: {
                 let mut b = CauHinhBocTach { mac_dinh: Some(NhaCungCap::Gemini), dpi: 150, canh_toi_da: 1600, jpeg: 85, ..Default::default() };
@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(c.boc_tach.ket_noi(NhaCungCap::Claude, "k").dia_chi, "https://api.anthropic.com/v1", "http → bỏ, dùng mặc định");
         assert_eq!(c.boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, "https://proxy.example/v1/publishers/google/models");
         assert!(c.noi_dung().contains("bt_gemini_dia_chi=https://proxy.example"), "địa chỉ dịch vụ đám mây được lưu");
-        assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::boc_tach::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
+        assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::chuc_nang::boc_tach::loi::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Claude).model, "claude-haiku-4-5", "có sẵn model mặc định");
         assert_eq!(CauHinh::phan_tich("bt_gemini_model=\n").boc_tach.mo_hinh(NhaCungCap::Gemini).model, "gemini-3.7-flash", "model trống → mặc định");
     }
@@ -844,7 +844,7 @@ mod tests {
     fn cau_hinh_chi_o_thu_muc_nguoi_dung_khong_doc_canh_exe() {
         assert!(TEN_FILE.starts_with('.') && TEN_FILE.contains("dema4_saomai"), "ẩn trên macOS / Linux, cùng tên ứng dụng");
         let f = file_cau_hinh().unwrap();
-        assert_eq!(f, crate::tach_vb::du_lieu_an::goc_du_lieu().join(TEN_FILE), "cùng gốc với dữ liệu (cả khi rơi về thư mục tạm)");
+        assert_eq!(f, crate::chung::du_lieu_an::goc_du_lieu().join(TEN_FILE), "cùng gốc với dữ liệu (cả khi rơi về thư mục tạm)");
         let exe = std::env::current_exe().unwrap();
         assert!(!f.starts_with(exe.parent().unwrap()), "không đặt cạnh file chạy");
         // doc() / ghi() chỉ dùng đúng file này (không còn danh sách chỗ cạnh exe / tên cũ) — đọc ghi thử ở test ghi_vao_cho_dau_tien_ghi_duoc_va_doc_lai
@@ -865,7 +865,7 @@ mod tests {
 
     #[test]
     fn quy_tac_dem_theo_cau_hinh() {
-        use crate::dem_pdf::{A0Lon as A0, QuyTac, PT_MOI_MM};
+        use crate::chung::pdf::dem::{A0Lon as A0, QuyTac, PT_MOI_MM};
         assert_eq!(CauHinh::default().quy_tac(), QuyTac::default(), "mặc định → đúng công thức cũ");
         // Dời ranh giới A3|A4 lên 380 mm → trang cạnh dài 370 mm thành A4
         let mut c = CauHinh::default();
