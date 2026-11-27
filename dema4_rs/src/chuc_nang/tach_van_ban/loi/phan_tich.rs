@@ -6,6 +6,7 @@ use super::chi_so_trang::{phan_loai, tinh_chi_so, ChiSoTrang, LoaiTrang};
 use super::doc_ma::{doc_ma_code128, MaDoc};
 use super::huong_trang::{ket_luan, MoHinhHuong, PhanBoHuong};
 use super::nhan::Nhan;
+pub(crate) use crate::chung::pdf::render::render_rgb;
 
 /// Phần Cấu hình ảnh hưởng tới phân tích tự động.
 #[derive(Debug, Clone, PartialEq)]
@@ -91,15 +92,6 @@ pub fn gan_nhan(kq: &KetQuaTrang, ch: &CauHinhPhanTich) -> NhanTuDong {
             NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay }
         }
     }
-}
-
-/// Render trang thành ảnh RGB ở `dpi`.
-pub fn render_rgb(trang: &mupdf::Page, dpi: f32) -> Result<Anh, String> {
-    let s = dpi / 72.0;
-    let pix = trang.to_pixmap(&mupdf::Matrix::new_scale(s, s), &mupdf::Colorspace::device_rgb(), false, false).map_err(|e| e.to_string())?;
-    let (rong, cao, n) = (pix.width() as usize, pix.height() as usize, pix.n() as usize);
-    let du_lieu = if n == 3 { pix.samples().to_vec() } else { pix.samples().chunks_exact(n).flat_map(|p| [p[0], p[1], p[2]]).collect() };
-    Ok(Anh { rong, cao, kenh: 3, du_lieu })
 }
 
 /// Ảnh nhỏ xám cạnh dài `CANH_ANH_NHO`.

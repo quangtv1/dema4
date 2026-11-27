@@ -5,11 +5,11 @@
 //! của người dùng (giữ nội dung, đã xoá khỏi lưới, đang chỉnh xoay) → mở lại thư mục giữ nguyên trạng thái cuối,
 //! đổi Cấu hình gán lại nhãn không cần render. Ghi file tạm rồi đổi tên; file hỏng → coi như chưa có.
 
-use super::chi_so_trang::ChiSoTrang;
-use super::doc_ma::MaDoc;
-use super::dung_luong::ThongTinTrang;
-use super::huong_trang::PhanBoHuong;
-use super::phan_tich::KetQuaTrang;
+use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::ChiSoTrang;
+use crate::chuc_nang::tach_van_ban::loi::doc_ma::MaDoc;
+use crate::chuc_nang::tach_van_ban::loi::dung_luong::ThongTinTrang;
+use crate::chuc_nang::tach_van_ban::loi::huong_trang::PhanBoHuong;
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang;
 use std::path::{Path, PathBuf};
 
 const DAU_FILE: &[u8; 4] = b"SMD4";
@@ -233,7 +233,7 @@ pub fn ghi(thu_muc_cache: &Path, pdf: &Path, khoa: &KhoaFile, trang: &[TrangCach
 
 /// File tạm rồi đổi tên — tắt app giữa chừng không để lại file hỏng.
 fn ghi_file_cache(thu_muc_cache: &Path, khoa: &KhoaFile, trang: &[TrangCache]) -> std::io::Result<()> {
-    crate::ghi_file::ghi_an_toan(&file_cache(thu_muc_cache, &khoa.duong_dan), ma_hoa(khoa, trang))
+    crate::chung::ghi_file::ghi_an_toan(&file_cache(thu_muc_cache, &khoa.duong_dan), ma_hoa(khoa, trang))
 }
 
 /// Phân tích lại: xoá toàn bộ cache.

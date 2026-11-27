@@ -2,7 +2,7 @@ use std::sync::Mutex;
 
 use super::*;
 use crate::tach_vb::nhan::Nhan;
-use crate::tach_vb::tach::tests::tao_pdf;
+use crate::chung::thu_nghiem::tao_pdf;
 
 fn tam(ten: &str) -> (PathBuf, PathBuf) {
     let d = std::env::temp_dir().join(format!("dema4_phien_{ten}_{}", std::process::id()));

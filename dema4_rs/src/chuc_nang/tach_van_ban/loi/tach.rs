@@ -5,6 +5,7 @@
 
 use super::cat_pdf::cat_bang_ghep;
 use super::nhan::{tinh_dai, Nhan, Xoay};
+pub(crate) use crate::chung::duong_dan::{nam_trong, thu_muc_ra_hau_to};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -16,29 +17,6 @@ pub const TIEU_DE_LOG: &str = "STT\tFile đầu vào\tDải trang\tFile đầu r
 /// Thư mục ra: `<cha>/<tên nguồn>_vanban`; `cha` trống = cha của thư mục nguồn. Không được nằm trong nguồn.
 pub fn thu_muc_ra(nguon: &Path, cha: Option<&Path>) -> Result<PathBuf, String> {
     thu_muc_ra_hau_to(nguon, cha, "_vanban")
-}
-
-/// Thư mục kết quả `<cha>/<tên nguồn><hau_to>` (`cha` mặc định = thư mục cha của nguồn). Báo lỗi khi thư mục kết quả
-/// nằm trong nguồn — so sau khi chuẩn hoá (NFC, không phân biệt hoa / thường như Windows / macOS).
-pub fn thu_muc_ra_hau_to(nguon: &Path, cha: Option<&Path>, hau_to: &str) -> Result<PathBuf, String> {
-    let ten = nguon.file_name().ok_or("thư mục nguồn không có tên")?.to_string_lossy().into_owned();
-    let cha = match cha {
-        Some(c) => c.to_path_buf(),
-        None => nguon.parent().ok_or("thư mục nguồn không có thư mục cha")?.to_path_buf(),
-    };
-    let ra = cha.join(format!("{ten}{hau_to}"));
-    if nam_trong(&ra, nguon) {
-        return Err(format!("thư mục lưu kết quả {} nằm trong thư mục nguồn — lần quét sau sẽ lẫn kết quả", ra.display()));
-    }
-    Ok(ra)
-}
-
-/// `con` nằm trong (hoặc là) `cha`: so từng phần đường dẫn tuyệt đối sau khi chuẩn hoá NFC + chữ thường.
-pub fn nam_trong(con: &Path, cha: &Path) -> bool {
-    let chuan = |p: &Path| -> Vec<String> {
-        std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf()).components().map(|c| super::nhan::nfc(&c.as_os_str().to_string_lossy()).to_lowercase()).collect()
-    };
-    chuan(con).starts_with(&chuan(cha))
 }
 
 /// Thẻ số đệm 0 trong mẫu: `{n3}` → 3 chữ số (001), `{n7}` → 7 chữ số (0000001)… Trả (thẻ, số chữ số) của thẻ đầu tiên.
@@ -381,40 +359,7 @@ pub(crate) mod tests {
     }
     use mupdf::pdf::PdfDocument;
 
-    /// PDF `so_trang` trang A4, mỗi trang chữ "Trang n" (nội dung khác nhau để so) — ghi tay đủ bảng xref.
-    pub(crate) fn tao_pdf(duong_dan: &Path, so_trang: usize) {
-        let mut obj: Vec<String> = vec![
-            "<< /Type /Catalog /Pages 2 0 R >>".into(),
-            String::new(), // Pages, điền sau
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
-        ];
-        let mut kids = Vec::new();
-        for n in 1..=so_trang {
-            let noi_dung = format!("BT /F1 24 Tf 72 720 Td (Trang {n}) Tj ET");
-            obj.push(format!("<< /Length {} >>\nstream\n{noi_dung}\nendstream", noi_dung.len()));
-            let so_noi_dung = obj.len();
-            obj.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {so_noi_dung} 0 R >>"));
-            kids.push(format!("{} 0 R", obj.len()));
-        }
-        obj[1] = format!("<< /Type /Pages /Kids [{}] /Count {so_trang} >>", kids.join(" "));
-        let mut ra = b"%PDF-1.4\n".to_vec();
-        let mut vi_tri = Vec::new();
-        for (i, o) in obj.iter().enumerate() {
-            vi_tri.push(ra.len());
-            ra.extend(format!("{} 0 obj\n{o}\nendobj\n", i + 1).bytes());
-        }
-        let xref = ra.len();
-        ra.extend(format!("xref\n0 {}\n0000000000 65535 f \n", obj.len() + 1).bytes());
-        for v in vi_tri {
-            ra.extend(format!("{v:010} 00000 n \n").bytes());
-        }
-        ra.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", obj.len() + 1).bytes());
-        // Mỗi file tạo ra khác nội dung (dòng chú thích cuối, cùng độ dài): kho dữ liệu dùng chung cả máy khoá theo nội
-        // dung — các test chạy song song không dùng chung dữ liệu. Cần 2 file giống hệt → chép file.
-        static DEM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        ra.extend(format!("% dema4-thu {:010}-{:012}\n", std::process::id(), DEM.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).bytes());
-        std::fs::write(duong_dan, ra).unwrap();
-    }
+    pub(crate) use crate::chung::thu_nghiem::tao_pdf;
 
     /// PDF mật khẩu người dùng: báo lỗi, không ghi file (ghi ra sẽ là PDF hỏng); chỉ mật khẩu chủ sở hữu: tách bình thường.
     #[test]

@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
-use super::cache_trang::{self, KhoaFile, TrangCache};
-use super::nhan::{Nhan, Xoay};
+use crate::chung::pdf::cache_trang::{self, KhoaFile, TrangCache};
+use crate::chuc_nang::tach_van_ban::loi::nhan::{Nhan, Xoay};
 
 const DAU_FILE: &[u8; 8] = b"SMKHO\x00\x01\n";
 const DAU_BAN_GHI: [u8; 4] = [0xD5, 0x4B, 0x48, 0x4F];
@@ -66,7 +66,7 @@ pub fn chu_ky_tach(nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>, d
             let _ = write!(s, "d{t}:{d};");
         }
     }
-    super::moc_sua::chu_ky(&s)
+    crate::chung::moc_sua::chu_ky(&s)
 }
 
 fn ma_nhan(n: Nhan) -> u8 {
@@ -171,7 +171,7 @@ pub struct DauFile {
 /// Khoá trong bảng đường dẫn: băm FNV-1a 64 của đường dẫn tuyệt đối chuẩn (NFC; Windows chữ thường).
 pub fn khoa_duong_dan(pdf: &Path) -> u64 {
     let p = std::path::absolute(pdf).unwrap_or_else(|_| pdf.to_path_buf());
-    let s = super::nhan::nfc(&p.to_string_lossy());
+    let s = crate::chuc_nang::tach_van_ban::loi::nhan::nfc(&p.to_string_lossy());
     let s = if cfg!(windows) { s.to_lowercase() } else { s };
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
 }
@@ -823,7 +823,7 @@ pub fn lam_lai(ids: &[Id], luc: u64) -> std::io::Result<()> {
             continue;
         }
         let luc = cu_luc(&mut k, id).map_or(luc, |c| luc.max(c + 1));
-        k.them(TACH, id, &BanTach { so_trang, luc, chu_ky: super::moc_sua::CHU_KY_RONG, bia_mo: true, ..Default::default() }.ma_hoa());
+        k.them(TACH, id, &BanTach { so_trang, luc, chu_ky: crate::chung::moc_sua::CHU_KY_RONG, bia_mo: true, ..Default::default() }.ma_hoa());
     }
     k.day()
 }
@@ -845,7 +845,7 @@ pub fn giu_khoa_that() -> Option<bool> {
     if GIU.get().is_some() {
         return Some(true);
     }
-    match thu_khoa(&super::du_lieu_an::goc_du_lieu().join("app.lock")) {
+    match thu_khoa(&crate::chung::du_lieu_an::goc_du_lieu().join("app.lock")) {
         Some(Some(tep)) => {
             let _ = GIU.set(tep);
             Some(true)
@@ -873,7 +873,7 @@ pub fn kho() -> std::sync::MutexGuard<'static, Kho> {
 /// Kho chung của app.
 pub fn chung() -> &'static std::sync::Mutex<Kho> {
     static KHO: std::sync::OnceLock<std::sync::Mutex<Kho>> = std::sync::OnceLock::new();
-    KHO.get_or_init(|| std::sync::Mutex::new(Kho::mo(&super::du_lieu_an::goc_du_lieu().join("kho_tach.bin")).unwrap_or_else(|_| Kho::bo_nho())))
+    KHO.get_or_init(|| std::sync::Mutex::new(Kho::mo(&crate::chung::du_lieu_an::goc_du_lieu().join("kho_tach.bin")).unwrap_or_else(|_| Kho::bo_nho())))
 }
 
 #[cfg(test)]
@@ -999,7 +999,7 @@ mod tests {
     fn id_theo_bang_duong_dan_id_that_phat_hien_file_thay_giu_thoi_diem() {
         let d = tam("id");
         let pdf = d.join("a.pdf");
-        crate::tach_vb::tach::tests::tao_pdf(&pdf, 2);
+        crate::chung::thu_nghiem::tao_pdf(&pdf, 2);
         let mut k = Kho::mo(&d.join("kho.bin")).unwrap();
         let id = k.id_cua(&pdf).unwrap();
         let so = k.so_ban_ghi;
@@ -1033,7 +1033,7 @@ mod tests {
     fn mo_lai_file_cap_nhat_lan_cuoi_thay_don_khong_xoa() {
         let d = tam("lan_cuoi");
         let pdf = d.join("a.pdf");
-        crate::tach_vb::tach::tests::tao_pdf(&pdf, 2);
+        crate::chung::thu_nghiem::tao_pdf(&pdf, 2);
         let k = std::sync::Mutex::new(Kho::mo(&d.join("kho.bin")).unwrap());
         let id = ids_cua_trong(&k, std::slice::from_ref(&pdf))[0].unwrap();
         k.lock().unwrap().ghi_tach(id, &bt(2, 1)).unwrap();
@@ -1102,7 +1102,7 @@ mod tests {
         std::fs::create_dir_all(&goc).unwrap();
         let mau = goc.join("mau");
         std::fs::create_dir_all(&mau).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&mau.join("mau.pdf"), 20);
+        crate::chung::thu_nghiem::tao_pdf(&mau.join("mau.pdf"), 20);
         let trang = crate::tach_vb::phien::phan_tich_thu_muc(&mau, &Default::default(), &|_, _| {}).ho_so.remove(0).trang;
         let f = goc.join("kho.bin");
         let t = Instant::now();
