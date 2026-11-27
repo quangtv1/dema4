@@ -56,6 +56,7 @@ pub(crate) fn ghep_trang(src: &PdfDocument, so: usize, dst: &mut PdfDocument, gh
 }
 
 /// Như `cat_bang_ghep` nhưng mở lại nguồn, xoá trang ngoài danh sách (giữ thứ tự gốc) rồi dọn đối tượng thừa.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn cat_bang_xoa(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Result<(), String> {
     let mut doc = PdfDocument::open(nguon.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(loi)?;
     let tong = doc.page_count().map_err(loi)? as usize;

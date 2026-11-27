@@ -32,6 +32,7 @@ impl ViTri {
         self != ViTri::Tay
     }
 
+    #[allow(dead_code)] // chưa dùng
     pub fn la_goc(self) -> bool {
         matches!(self, ViTri::GocTrenTrai | ViTri::GocTrenPhai | ViTri::GocDuoiTrai | ViTri::GocDuoiPhai)
     }

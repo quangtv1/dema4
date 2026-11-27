@@ -18,7 +18,9 @@ pub struct ViecTrang {
 }
 
 pub enum SuKienPhanTich {
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     Trang { viec: ViecTrang, kq: KetQuaTrang, nhan: NhanTuDong, anh_nho: Option<Anh> },
+    #[allow(dead_code)] // chưa dùng
     Loi { viec: ViecTrang, loi: String },
     /// Mọi luồng đã dừng (hết việc hoặc bị huỷ).
     Xong,
@@ -43,6 +45,7 @@ impl HangDoi {
     }
 
     /// Đưa các trang (đang hiện trên lưới) lên đầu hàng đợi; trang đã làm thì bỏ qua.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn uu_tien(&self, ds: &[ViecTrang]) {
         let mut tt = self.tt.lock().unwrap();
         tt.uu_tien.clear();
@@ -167,6 +170,7 @@ impl<T> XepThuTu<T> {
 }
 
 /// Danh sách việc cho cả thư mục: mọi trang của mọi file (theo thứ tự file, trang).
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn viec_ca_thu_muc(so_trang: &[usize]) -> Vec<ViecTrang> {
     so_trang.iter().enumerate().flat_map(|(file, &n)| (1..=n).map(move |trang| ViecTrang { file, trang })).collect()
 }

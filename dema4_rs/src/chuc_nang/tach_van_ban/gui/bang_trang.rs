@@ -552,6 +552,7 @@ impl BangTrang {
     }
 
     /// Chép cờ duyệt về phiên trước khi ghi cache.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn chep_trang_thai(&self, phien: &mut PhienPhanTich) {
         for t in &self.trang {
             if let Some(tc) = phien.ho_so[t.ho_so as usize].trang.get_mut(t.so as usize - 1) {

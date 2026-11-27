@@ -69,6 +69,7 @@ impl MoHinhHuong {
     }
 
     /// Đoán hướng trang từ ảnh RGB; `None` khi không đủ tin cậy ở cả 2 tầng.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn doan_huong(&mut self, rgb: &[u8], rong: usize, cao: usize, tin_cay: f32) -> Result<Option<Huong>, String> {
         Ok(ket_luan(&self.phan_bo(rgb, rong, cao, tin_cay)?, tin_cay))
     }

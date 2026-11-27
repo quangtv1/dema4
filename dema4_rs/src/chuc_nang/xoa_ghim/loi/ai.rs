@@ -58,10 +58,12 @@ impl LopAi {
         LopAi::TieuDe,
     ];
 
+    #[allow(dead_code)] // chưa dùng
     pub fn tu_so(i: usize) -> Option<LopAi> {
         Self::THEO_SO.get(i).copied()
     }
 
+    #[allow(dead_code)] // chưa dùng
     pub fn ten(self) -> &'static str {
         match self {
             LopAi::ChuThichHinh => "Chú thích",

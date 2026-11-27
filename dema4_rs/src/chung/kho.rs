@@ -473,11 +473,13 @@ impl Kho {
     }
 
     /// Phần Tách do người sửa: ghi xuống đĩa **ngay**.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn ghi_tach(&mut self, id: Id, bt: &BanTach) -> std::io::Result<()> {
         self.them(TACH, id, &bt.ma_hoa());
         self.day()
     }
 
+    #[allow(dead_code)] // chưa dùng
     pub fn dau_file(&self, pdf: &Path) -> Option<DauFile> {
         self.duong_dan.get(&khoa_duong_dan(pdf)).copied()
     }
@@ -493,6 +495,7 @@ impl Kho {
 
     /// Id của PDF: theo bảng đường dẫn khi kích thước + thời điểm sửa (giây) không đổi — không đọc PDF; không thì tính
     /// mã nội dung (đọc 64 KB đầu + cuối) và ghi nhớ. Ghi nhớ gom, ghi khi `day`.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn id_cua(&mut self, pdf: &Path) -> Option<Id> {
         let md = std::fs::metadata(pdf).ok()?;
         let sua_giay = md.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -513,6 +516,7 @@ impl Kho {
     }
 
     /// Id thật (luôn đọc nội dung): trước Tách / Xuất phiên — file bị thay mà giữ nguyên thời điểm sửa vẫn phát hiện.
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn id_that(&mut self, pdf: &Path) -> Option<Id> {
         let md = std::fs::metadata(pdf).ok()?;
         let sua_giay = md.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
@@ -696,16 +700,19 @@ impl Kho {
     }
 
     /// Kho mở chỉ đọc (nơi khác đang ghi) — phần sửa không lưu được.
+    #[allow(dead_code)] // chưa dùng
     pub fn chi_doc(&self) -> bool {
         self.chi_doc
     }
 
     /// Dung lượng file kho (byte).
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn dung_luong(&self) -> u64 {
         self.cuoi + self.dem.len() as u64
     }
 
     /// Số PDF có dữ liệu (phân tích hoặc Tách).
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn so_khoa(&self) -> usize {
         self.chi_muc.len()
     }

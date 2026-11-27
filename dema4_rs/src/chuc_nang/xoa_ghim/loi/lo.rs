@@ -22,6 +22,7 @@ pub const DA_DUNG: &str = "đã dừng";
 /// Xoá ghim các cặp (nguồn, đích) `viec`; `bao(i, kết quả)` gọi từ luồng xử lý khi xong file thứ `i`.
 /// Bấm Dừng: file đang làm dừng ở trang kế, file chưa làm báo `DA_DUNG`.
 #[allow(clippy::too_many_arguments)]
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn chay(
     kho_tach: &Mutex<Kho>,
     kho: &Mutex<Kho>,

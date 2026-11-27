@@ -44,6 +44,7 @@ pub fn doc(f: &Path) -> BTreeMap<String, Moc> {
 }
 
 /// Ghi lại toàn bộ bảng mốc (gộp phiên).
+#[allow(dead_code)] // chưa dùng
 pub fn ghi(f: &Path, m: &BTreeMap<String, Moc>) -> std::io::Result<()> {
     crate::chung::ghi_file::ghi_an_toan(f, noi_dung(m))
 }
@@ -61,6 +62,7 @@ pub fn doc_chuoi(s: &str) -> BTreeMap<String, Moc> {
         .collect()
 }
 
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 fn noi_dung(m: &BTreeMap<String, Moc>) -> String {
     m.iter().map(|(k, v)| format!("{k};{};{:x}\n", v.luc, v.chu_ky)).collect()
 }
@@ -69,6 +71,7 @@ fn noi_dung(m: &BTreeMap<String, Moc>) -> String {
 /// hồ sơ mở được mà không còn gì (`CHU_KY_RONG`) → bia mộ; hồ sơ vắng mặt (chưa đồng bộ, lỗi đọc) → giữ nguyên mốc cũ,
 /// để trục trặc đọc file không lan thành xoá nhãn ở máy khác khi gộp. Mốc mới luôn lớn hơn mốc cũ (đồng hồ có lùi
 /// thì vẫn tăng). Chỉ ghi file khi có thay đổi; trả `true` nếu đã ghi.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn cap_nhat(f: &Path, hien_tai: &BTreeMap<String, u64>, bay_gio: u64) -> std::io::Result<bool> {
     let mut m = doc_kiem(f)?;
     let mut doi = false;
@@ -90,12 +93,14 @@ pub fn cap_nhat(f: &Path, hien_tai: &BTreeMap<String, u64>, bay_gio: u64) -> std
 }
 
 /// Phân tích lại từ đầu (nhãn, xoay, cache bị xoá): mọi hồ sơ đã có mục → bia mộ với mốc mới.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn danh_dau_xoa_het(f: &Path, bay_gio: u64) -> std::io::Result<bool> {
     let rong = doc_kiem(f)?.into_keys().map(|k| (k, CHU_KY_RONG)).collect();
     cap_nhat(f, &rong, bay_gio)
 }
 
 /// Chữ ký từng hồ sơ chỉ từ nhãn (dòng lệnh: chưa có góc xoay / cờ duyệt). Cùng cách viết với `BangTrang::chu_ky_ho_so`.
+#[allow(dead_code)] // chưa dùng
 pub fn chu_ky_tu_nhan(bang: &crate::chuc_nang::tach_van_ban::loi::nhan::BangNhan) -> BTreeMap<String, u64> {
     bang.iter()
         .map(|(k, trang)| (k.clone(), chu_ky(&trang.iter().filter_map(|(so, n)| n.chu().map(|c| format!("n{so}:{c};"))).collect::<String>())))

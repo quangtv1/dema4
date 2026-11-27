@@ -59,6 +59,7 @@ impl PhienPhanTich {
     }
 
     /// Như `mo` nhưng dùng danh sách PDF đã duyệt sẵn (bước xem trước) — khỏi duyệt lại cây thư mục.
+    #[allow(dead_code)] // chưa dùng
     pub fn mo_tu_ds(goc: &Path, pdf: Vec<PathBuf>) -> Self {
         Self::mo_tu_ds_lam_lai(goc, pdf, false)
     }

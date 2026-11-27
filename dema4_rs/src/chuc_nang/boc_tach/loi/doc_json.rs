@@ -3,6 +3,7 @@
 use serde_json::{Map, Value};
 
 /// Object JSON đầu tiên trong câu trả lời; không có → `None`.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn doc(tra_loi: &str) -> Option<Map<String, Value>> {
     for (i, _) in tra_loi.match_indices('{') {
         let mut it = serde_json::Deserializer::from_str(&tra_loi[i..]).into_iter::<Value>();

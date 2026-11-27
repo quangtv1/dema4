@@ -222,6 +222,7 @@ pub fn doc(thu_muc_cache: &Path, pdf: &Path, khoa: &KhoaFile) -> Option<(KhoaFil
 }
 
 /// Ghi cache của 1 PDF; khoá chưa có vân tay thì tính từ `pdf` (lỗi đọc → để 0, cache vẫn ghi). Trả khoá đã ghi.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn ghi(thu_muc_cache: &Path, pdf: &Path, khoa: &KhoaFile, trang: &[TrangCache]) -> std::io::Result<KhoaFile> {
     let mut k = khoa.clone();
     if k.van_tay == 0 {
@@ -237,6 +238,7 @@ fn ghi_file_cache(thu_muc_cache: &Path, khoa: &KhoaFile, trang: &[TrangCache]) -
 }
 
 /// Phân tích lại: xoá toàn bộ cache.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn xoa_het(thu_muc_cache: &Path) -> std::io::Result<()> {
     match std::fs::remove_dir_all(thu_muc_cache) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),

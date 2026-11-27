@@ -243,6 +243,7 @@ pub struct BoCucLuoi {
 
 impl BoCucLuoi {
     /// Số cột vừa bề ngang `rong` (ít nhất 1).
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn moi(rong: f32, rong_o: f32, cao_o: f32, khe_x: f32, khe_y: f32) -> Self {
         let so_cot = (((rong + khe_x) / (rong_o + khe_x)).floor() as usize).max(1);
         Self { so_cot, rong_o, cao_o, khe_x, khe_y, le_trai: 0.0 }

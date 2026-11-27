@@ -74,10 +74,12 @@ impl<T> Lru<T> {
         }
     }
 
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn len(&self) -> usize {
         self.muc.len()
     }
 
+    #[allow(dead_code)] // chưa dùng
     pub fn xoa_het(&mut self) {
         self.muc.clear();
     }

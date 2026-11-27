@@ -187,6 +187,7 @@ fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], tc: &TuyChon, xuat: 
 }
 
 /// Xoá ghim `nguon` → nội dung PDF kết quả (chưa ghi file). `vung`: vùng chung rồi vùng riêng của file, đúng thứ tự.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn xoa_ghim_pdf(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat, dung: &AtomicBool) -> Result<(Vec<u8>, KetQuaFile), String> {
     xoa_ghim_pdf_voi(nguon, vung, tc, xuat, TuyChonChay::default(), dung)
 }
@@ -338,6 +339,7 @@ pub fn ds_pdf(nguon: &Path, dung: &AtomicBool) -> Vec<PathBuf> {
 }
 
 /// Các PDF của nguồn (`ds_pdf`) kèm đường dẫn kết quả tương ứng trong `ra` (giữ thư mục con, giữ tên file).
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn ds_viec(nguon: &Path, ra: &Path, dung: &AtomicBool) -> Vec<(PathBuf, PathBuf)> {
     ds_pdf(nguon, dung)
         .into_iter()
@@ -399,6 +401,7 @@ pub const LOI_NGUON_KHAC: &str = "file kết quả đã có là kết quả củ
 /// Xoá ghim 1 file nguồn (`id_nguon` = id nội dung của nó) vào `dich`, rồi ghi nhật ký vào `kho`.
 /// Không ghi đè file kết quả của nguồn khác (`nguon_theo_ket_qua`: dựng 1 lần / lượt); chạy lại cùng nguồn thì ghi đè.
 #[allow(clippy::too_many_arguments)]
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn xoa_ghim_file(
     kho: &std::sync::Mutex<crate::chung::kho::Kho>,
     nguon_theo_ket_qua: &std::collections::HashMap<Id, Id>,

@@ -172,6 +172,7 @@ pub fn doc_file_xoay(noi_dung: &str, so_trang_cua: &dyn Fn(&str) -> Option<usize
 }
 
 /// Ghi `xoay_trang.txt`: sắp theo đường dẫn rồi trang; bỏ trang 0° chưa xác nhận.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn ghi_file_xoay(bang: &BangXoay) -> String {
     let mut ra = String::new();
     for (duong_dan, trang) in bang {

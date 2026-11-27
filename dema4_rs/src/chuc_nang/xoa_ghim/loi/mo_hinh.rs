@@ -33,11 +33,13 @@ pub fn co_san() -> bool {
 }
 
 /// Tải `url` về `dich` (đúng mô hình của app). `tien_do(đã tải, tổng)` gọi sau mỗi đoạn; `dung` = huỷ.
+#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
 pub fn tai(url: &str, dich: &Path, tien_do: impl Fn(u64, u64), dung: &AtomicBool) -> Result<(), String> {
     tai_kiem(url, dich, CO_FILE, SHA256, &tien_do, dung)
 }
 
 /// Chép file mô hình người dùng chọn vào chỗ (kiểm kích thước + SHA-256 trước).
+#[allow(dead_code)] // chưa dùng
 pub fn nhap_file(p: &Path) -> Result<(), String> {
     nhap_kiem(p, &duong_dan(), CO_FILE, SHA256, &AtomicBool::new(false))
 }

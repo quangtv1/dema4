@@ -30,6 +30,7 @@ impl ManTach {
         self.chay = Some(Chay::Mo { nhan, dung: Arc::new(AtomicBool::new(false)) });
     }
 
+    #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn thu_tu_hien(&self) -> &[u32] {
         &self.thu_tu
     }
@@ -536,6 +537,7 @@ impl ManTach {
     }
 
     /// Thông báo nổi ngắn ở màn Tách.
+    #[allow(dead_code)] // chưa dùng
     pub fn bao_tin(&mut self, chu: String) {
         self.bao = Some((chu, Instant::now()));
     }
