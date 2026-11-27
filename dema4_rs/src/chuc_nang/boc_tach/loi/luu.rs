@@ -55,13 +55,13 @@ impl BanGhi {
             canh_bao: (!kq.loi_trang.is_empty()).then(|| format!("Trang {} không trả JSON", kq.loi_trang.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "))),
             giay: kq.thoi_gian.as_secs_f32(),
             tho: kq.tho.clone(),
-            luc: crate::tach_vb::moc_sua::bay_gio_ms(),
+            luc: crate::chung::moc_sua::bay_gio_ms(),
             id: None,
         }
     }
 
     pub fn loi(file: &str, loai: &LoaiTaiLieu, so_trang: usize, loi: &str) -> Self {
-        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: crate::tach_vb::moc_sua::bay_gio_ms(), id: None }
+        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None }
     }
 
     /// Giá trị theo thứ tự trường của loại (biến thiếu → rỗng).
@@ -71,7 +71,7 @@ impl BanGhi {
 }
 
 pub fn file_jsonl(thu_muc_nguon: &Path) -> PathBuf {
-    crate::tach_vb::du_lieu_an::thu_muc_an(thu_muc_nguon).join("boc_tach.jsonl")
+    crate::chung::du_lieu_an::thu_muc_an(thu_muc_nguon).join("boc_tach.jsonl")
 }
 
 pub fn ghi_them(f: &Path, b: &BanGhi) -> std::io::Result<()> {
@@ -116,7 +116,7 @@ pub fn doc_tat_ca(noi_dung: &str) -> HashMap<(String, String), BanGhi> {
     let mut ds: HashMap<(String, String), BanGhi> = HashMap::new();
     for mut b in noi_dung.lines().filter_map(|d| serde_json::from_str::<BanGhi>(d).ok()) {
         // Bản ghi cũ (trước 2.3) có thể giữ `\` (Windows) hoặc tên dạng NFD (Drive trên Mac): chuẩn về khoá chung
-        b.file = crate::tach_vb::nhan::chuan_duong_dan(&b.file);
+        b.file = crate::chuc_nang::tach_van_ban::loi::nhan::chuan_duong_dan(&b.file);
         let k = (b.file.clone(), b.loai.clone());
         if !(b.loi.is_some() && ds.get(&k).is_some_and(|cu| cu.loi.is_none())) {
             ds.insert(k, b);

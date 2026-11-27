@@ -39,7 +39,7 @@ pub fn tieu_de(loai: &LoaiTaiLieu, co_loi: bool) -> Vec<String> {
 
 /// Bề rộng cột theo tên cột (Excel: số ký tự; Google Sheet: pixel) — Trích yếu / Nội dung rộng nhất.
 pub fn rong_cot(ten: &str) -> (f64, u32) {
-    match crate::muc_luc::khop::chuan_hoa(ten).as_str() {
+    match crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(ten).as_str() {
         "trichyeu" | "noidung" => (70.0, 480),
         "tenfile" => (30.0, 220),
         "loiboctach" => (40.0, 280),
@@ -131,7 +131,7 @@ mod tests {
         let f = d.join("Van_ban_boc_tach.xlsx");
         let l = &co_san()[0];
         assert_eq!(ghi(&f, l, &dong()).unwrap(), f);
-        let bang = crate::muc_luc::doc_bang::doc(&f, None, 1).unwrap();
+        let bang = crate::chuc_nang::muc_luc::loi::doc_bang::doc(&f, None, 1).unwrap();
         assert_eq!(bang.tieu_de, ["Tên file", "Hồ sơ", "Số trang", "Loại văn bản", "Số, ký hiệu", "Ngày tháng", "Tác giả", "Trích yếu", "Người ký", "Lỗi bóc tách"]);
         assert_eq!(bang.dong[0][4], "15/TTr-TCKH");
         assert_eq!(bang.dong[0][5], "20/01/2015", "ngày giữ dạng chữ, không thành số");
@@ -147,7 +147,7 @@ mod tests {
         assert!(xml.contains("<autoFilter ref=\"A1:J3\""), "có bộ lọc");
         assert_eq!(rong_cot("Trích yếu").0, 70.0);
         assert!(["Tên file", "Hồ sơ", "Số trang", "Loại văn bản", "Ngày tháng", "Người ký"].iter().all(|t| rong_cot(t).0 < rong_cot("Trích yếu").0), "Trích yếu rộng nhất");
-        let khop: Vec<_> = ["so_ky_hieu", "ngay_thang", "tac_gia", "trich_yeu"].iter().map(|b| bang.tieu_de.iter().any(|t| crate::muc_luc::khop::chuan_hoa(t) == crate::muc_luc::khop::chuan_hoa(b))).collect();
+        let khop: Vec<_> = ["so_ky_hieu", "ngay_thang", "tac_gia", "trich_yeu"].iter().map(|b| bang.tieu_de.iter().any(|t| crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(t) == crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(b))).collect();
         assert_eq!(khop, [true; 4]);
         let _ = std::fs::remove_dir_all(&d);
     }

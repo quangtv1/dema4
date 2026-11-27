@@ -3,10 +3,10 @@
 
 use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke};
 
-use crate::boc_tach::cau_lenh::cau_lenh;
-use crate::boc_tach::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
-use crate::gui::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_LA};
-use crate::gui_tach::khung_hop as kh;
+use crate::chuc_nang::boc_tach::loi::cau_lenh::cau_lenh;
+use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_LA};
+use crate::giao_dien::khung_hop as kh;
 
 /// Bản đang sửa của 1 loại tài liệu: danh sách giá trị giữ dạng chữ "a, b, c" để gõ thoải mái.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,7 +35,7 @@ impl BanSua {
 
     /// Lỗi chặn Lưu: tên trống, chưa có trường, biến trống / sai ký tự / trùng, Danh sách chưa có giá trị.
     pub fn loi(&self) -> Option<String> {
-        crate::boc_tach::loai_tai_lieu::kiem(&self.ket_qua())
+        crate::chuc_nang::boc_tach::loi::loai_tai_lieu::kiem(&self.ket_qua())
     }
 
     fn them(&mut self) {
@@ -120,8 +120,8 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
                 ui.add_space(8.0);
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Trang đọc mặc định").color(CHU_PHU));
-                    crate::gui_muc_luc::kieu_o_chon(ui, Color32::WHITE, VIEN);
-                    egui::ComboBox::from_id_salt("bt_trang_doc").icon(crate::gui_muc_luc::mui_ten_chon).width(ui.available_width()).selected_text(ten_trang_doc(b.loai.trang_doc)).show_ui(ui, |ui| {
+                    crate::chuc_nang::muc_luc::gui::kieu_o_chon(ui, Color32::WHITE, VIEN);
+                    egui::ComboBox::from_id_salt("bt_trang_doc").icon(crate::chuc_nang::muc_luc::gui::mui_ten_chon).width(ui.available_width()).selected_text(ten_trang_doc(b.loai.trang_doc)).show_ui(ui, |ui| {
                         for t in [TrangDoc::Dau, TrangDoc::DauCuoi, TrangDoc::TatCa] {
                             ui.selectable_value(&mut b.loai.trang_doc, t, ten_trang_doc(t));
                         }
@@ -130,7 +130,7 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
             });
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Hướng dẫn chung").color(CHU_PHU));
-                crate::gui_tach::bieu_tuong::thong_tin(ui, "Đoạn mở đầu câu lệnh: bố cục chung của loại tài liệu, giúp mô hình đọc tìm đúng chỗ");
+                crate::giao_dien::bieu_tuong::thong_tin(ui, "Đoạn mở đầu câu lệnh: bố cục chung của loại tài liệu, giúp mô hình đọc tìm đúng chỗ");
             });
             ui.add(egui::TextEdit::multiline(&mut b.loai.huong_dan).desired_rows(2).desired_width(f32::INFINITY).font(egui::FontId::proportional(12.0)).hint_text("Hướng dẫn chung"));
             ui.add_space(6.0);
@@ -228,8 +228,8 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                     ui.add(kh::o_nhap(&mut t.bien).desired_width(rong[2]).font(egui::FontId::monospace(11.5)).hint_text("bien"));
                     ui.add(egui::TextEdit::multiline(&mut t.mo_ta).desired_rows(2).desired_width(rong[3]).font(egui::FontId::proportional(12.0)).hint_text("Mô tả: ở trang nào, trông như thế nào, ví dụ"));
                     ui.scope(|ui| {
-                        crate::gui_muc_luc::kieu_o_chon(ui, Color32::WHITE, VIEN);
-                        egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::gui_muc_luc::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
+                        crate::chuc_nang::muc_luc::gui::kieu_o_chon(ui, Color32::WHITE, VIEN);
+                        egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::chuc_nang::muc_luc::gui::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
                             for c in ChuanHoa::TAT_CA {
                                 ui.selectable_value(&mut t.chuan_hoa, c, c.ten());
                             }
@@ -260,7 +260,7 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
             let den = tam_dong.iter().position(|r| p.y < r.center().y).unwrap_or(n.saturating_sub(1));
             if let Some(r) = tam_dong.get(den) {
                 let y = if den > tu { r.bottom() } else { r.top() };
-                ui.painter().hline(r.x_range(), y, Stroke::new(2.0, crate::gui::VIEN_TAB_CHON));
+                ui.painter().hline(r.x_range(), y, Stroke::new(2.0, crate::giao_dien::chu_de::VIEN_TAB_CHON));
             }
         }
         if let (Some(tu), Some(p)) = (b.keo, tha) {
@@ -280,7 +280,7 @@ pub fn ve_xn_chay_lai(ctx: &egui::Context, tong: usize, da_co: usize) -> Option<
     let ph = kh::hop(ctx, "bt_xn_chay_lai", 420.0, "Đọc lại cả thư mục?", |ui| {
         kh::than(ui, "bt_than_xn_chay_lai", 60.0, Margin::same(14), |ui| {
             let mut job = egui::text::LayoutJob::default();
-            let (t, d) = (crate::gui_tach::chu_dong(CHU, false), crate::gui_tach::chu_dong(CHU, true));
+            let (t, d) = (crate::giao_dien::widget::chu_dong(CHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
             job.append("Đọc lại ", 0.0, t.clone());
             job.append(&format!("{tong} file"), 0.0, d.clone());
             job.append(", kể cả ", 0.0, t.clone());
@@ -309,7 +309,7 @@ pub fn ve_xn_xoa(ctx: &egui::Context, ten: &str, so_truong: usize) -> Option<boo
     let ph = kh::hop(ctx, "bt_xn_xoa", 420.0, "Xoá loại tài liệu?", |ui| {
         kh::than(ui, "bt_than_xn_xoa", 70.0, Margin::same(14), |ui| {
             let mut job = egui::text::LayoutJob::default();
-            let (t, d) = (crate::gui_tach::chu_dong(CHU, false), crate::gui_tach::chu_dong(CHU, true));
+            let (t, d) = (crate::giao_dien::widget::chu_dong(CHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
             job.append("Xoá loại ", 0.0, t.clone());
             job.append(ten, 0.0, d.clone());
             job.append(" cùng ", 0.0, t.clone());
@@ -348,7 +348,7 @@ pub fn ve_luu_moi(ctx: &egui::Context, ten_moi: &mut String, ten_cu: &str, ten_d
                 ui.label(RichText::new("Đã có loại tên này").size(11.5).color(DO));
             } else {
                 let mut job = egui::text::LayoutJob::default();
-                let (t, d) = (crate::gui_tach::chu_dong(CHU_PHU, false), crate::gui_tach::chu_dong(CHU, true));
+                let (t, d) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
                 job.append("Tạo loại mới từ các trường đang sửa. Loại ", 0.0, t.clone());
                 job.append(ten_cu, 0.0, d);
                 job.append(" giữ nguyên như trước khi sửa.", 0.0, t);
@@ -382,7 +382,7 @@ fn tay_nam(p: &egui::Painter, c: egui::Pos2, mau: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boc_tach::loai_tai_lieu::co_san;
+    use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::co_san;
 
     #[test]
     fn ban_sua_kiem_loi_va_doi_cho() {

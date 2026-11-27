@@ -3,8 +3,8 @@
 
 use eframe::egui::{self, Color32, Key, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::gui::{CHU, CHU_PHU, VIEN, VIEN_NHAT};
-use crate::muc_luc::{Nguon, RangBuoc};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN, VIEN_NHAT};
+use crate::chuc_nang::muc_luc::loi::{Nguon, RangBuoc};
 
 pub const RONG_COT_BIEN: f32 = 128.0;
 const RONG_COT_CANH: f32 = 22.0;
@@ -110,7 +110,7 @@ pub(super) fn hang_nhom(ui: &mut egui::Ui, ten: &str) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_NHOM), Sense::hover());
     ui.painter().rect_filled(r, 0.0, Color32::from_gray(0xFA));
     ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_gray(0xEF)));
-    ui.painter().text(egui::pos2(r.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, ten, egui::FontId::new(11.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CHU_PHU);
+    ui.painter().text(egui::pos2(r.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, ten, egui::FontId::new(11.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU_PHU);
 }
 
 /// Ô Lấy từ: cột = nền slate nhạt; giá trị cố định = như ô nhập (trắng, viền); tự động = xám; chưa ghép = vàng.
@@ -122,14 +122,14 @@ pub(super) fn o_lay_tu(ui: &egui::Ui, r: Rect, nguon: Option<&Nguon>, tu_dong: O
         (None, Some(Nguon::TuDong)) => (Color32::from_rgb(0xF4, 0xF5, 0xF7), Color32::TRANSPARENT, CHU_PHU, false, "tự động".into()),
         (None, None) => (Color32::from_rgb(0xFF, 0xFB, 0xEF), Color32::from_rgb(0xE8, 0xC7, 0x7A), CAM, true, "Chọn cột / nhập giá trị".into()),
     };
-    let vien = if mo { crate::gui::VIEN_TAB_CHON } else if re && tu_dong.is_none() { Color32::from_rgb(0x9F, 0xB0, 0xC4) } else { vien };
+    let vien = if mo { crate::giao_dien::chu_de::VIEN_TAB_CHON } else if re && tu_dong.is_none() { Color32::from_rgb(0x9F, 0xB0, 0xC4) } else { vien };
     ui.painter().rect(r, 3.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
     let mut job = egui::text::LayoutJob::single_section(chu_hien, egui::TextFormat { font_id: egui::FontId::proportional(12.0), color: chu, italics: nghieng, ..Default::default() });
     job.wrap = egui::text::TextWrapping::truncate_at_width(r.width() - 22.0);
     let g = ui.fonts_mut(|f| f.layout_job(job));
     ui.painter().galley(egui::pos2(r.left() + 6.0, r.center().y - g.size().y / 2.0), g, chu);
     if (mo || re) && tu_dong.is_none() {
-        crate::gui_tach::bieu_tuong::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.right() - 10.0, r.center().y), egui::vec2(10.0, 10.0)), crate::gui_tach::bieu_tuong::BieuTuong::ChevronXuong, Color32::from_gray(0x66));
+        crate::giao_dien::bieu_tuong::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.right() - 10.0, r.center().y), egui::vec2(10.0, 10.0)), crate::giao_dien::bieu_tuong::BieuTuong::ChevronXuong, Color32::from_gray(0x66));
     }
 }
 
@@ -159,15 +159,15 @@ pub(super) fn khung_sua(ui: &mut egui::Ui, v: &VaoBang, b: &str, o_go: &mut Stri
             }
             ui.add_space(2.0);
             ui.label(RichText::new("Cột trong file biên mục").size(11.0).color(CHU_PHU));
-            let loc = crate::muc_luc::khop::chuan_hoa(o_go);
+            let loc = crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(o_go);
             egui::ScrollArea::vertical().id_salt(("ml_ds_cot", b)).max_height(220.0).min_scrolled_height(160.0).show(ui, |ui| {
-                for (i, c) in v.cot.iter().enumerate().filter(|(_, c)| !c.trim().is_empty() && (loc.is_empty() || crate::muc_luc::khop::chuan_hoa(c).contains(&loc))) {
+                for (i, c) in v.cot.iter().enumerate().filter(|(_, c)| !c.trim().is_empty() && (loc.is_empty() || crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(c).contains(&loc))) {
                     let chon = matches!(v.rb.nguon(b), Some(Nguon::Cot(x)) if x == c);
                     let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::click());
                     if ph.hovered() {
-                        ui.painter().rect_filled(r, 3.0, crate::gui::NEN_TAB_CHON);
+                        ui.painter().rect_filled(r, 3.0, crate::giao_dien::chu_de::NEN_TAB_CHON);
                     }
-                    let f = if chon { egui::FontId::new(12.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(12.0) };
+                    let f = if chon { egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(12.0) };
                     ui.painter().text(egui::pos2(r.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, c, f, CHU);
                     if let Some(n) = v.khac_nhau.get(i) {
                         ui.painter().text(egui::pos2(r.right() - 6.0, r.center().y), egui::Align2::RIGHT_CENTER, n.to_string(), egui::FontId::proportional(11.0), CHU_PHU);
@@ -182,7 +182,7 @@ pub(super) fn khung_sua(ui: &mut egui::Ui, v: &VaoBang, b: &str, o_go: &mut Stri
                 ui.painter().hline(ui.available_rect_before_wrap().x_range(), ui.cursor().top(), Stroke::new(1.0, Color32::from_gray(0xEF)));
                 let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::click());
                 if ph.hovered() {
-                    ui.painter().rect_filled(r, 3.0, crate::gui::NEN_TAB_CHON);
+                    ui.painter().rect_filled(r, 3.0, crate::giao_dien::chu_de::NEN_TAB_CHON);
                 }
                 ui.painter().text(egui::pos2(r.left() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, "Bỏ ghép", egui::FontId::proportional(12.0), CAM);
                 if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
@@ -240,7 +240,7 @@ pub fn ve(ui: &mut egui::Ui, v: &VaoBang, o_go: &mut String, re: &mut Option<Str
                     viec.push(if mo { Viec::DongSua } else { Viec::MoSua(b.clone()) });
                 }
                 if loai == Loai::ChuaGhep && !v.chi_xem {
-                    ui.painter().text(egui::pos2(r.right() - RONG_COT_CANH / 2.0, r.center().y), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CAM);
+                    ui.painter().text(egui::pos2(r.right() - RONG_COT_CANH / 2.0, r.center().y), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CAM);
                 }
                 if mo {
                     vung_mo.push(o);
@@ -298,4 +298,4 @@ pub fn hang_nhom_theo(ui: &mut egui::Ui, cot: &[String], khac_nhau: &[usize], hi
     chon
 }
 
-use crate::gui::ChuDam;
+use crate::giao_dien::chu_de::ChuDam;

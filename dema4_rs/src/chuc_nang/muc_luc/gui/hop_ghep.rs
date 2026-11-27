@@ -5,9 +5,9 @@ use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke};
 
 use super::bang_bien::{self, Loai, VaoBang, Viec};
 use super::ManMucLuc;
-use crate::gui::{CHU, CHU_PHU, NEN_TIEU_DE, VIEN_NHAT};
-use crate::gui_tach::khung_hop;
-use crate::muc_luc::{khop, Nguon};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TIEU_DE, VIEN_NHAT};
+use crate::giao_dien::khung_hop;
+use crate::chuc_nang::muc_luc::loi::{khop, Nguon};
 
 const CAO_DONG: f32 = 34.0;
 const RONG: [f32; 3] = [34.0, 190.0, 380.0];
@@ -47,7 +47,7 @@ impl ManMucLuc {
                 ui.horizontal(|ui| {
                     let nhan = ui.label("Nhóm theo");
                     let ten = |c: &str| format!("{c} ({})", d.bang.cot(c).and_then(|i| d.khac_nhau.get(i)).copied().unwrap_or(0));
-                    super::kieu_o_chon(ui, Color32::WHITE, crate::gui::VIEN);
+                    super::kieu_o_chon(ui, Color32::WHITE, crate::giao_dien::chu_de::VIEN);
                     egui::ComboBox::from_id_salt("ml_hop_nhom")
                         .icon(super::mui_ten_chon)
                         .width(240.0)
@@ -91,7 +91,7 @@ impl ManMucLuc {
                         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_gray(0xEF)));
                         let loai = m.nhom.loai(&self.rb, b);
                         if loai == Loai::ChuaGhep {
-                            ui.painter().text(egui::pos2(r.left() + RONG[0] / 2.0, r.center().y), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), Color32::from_rgb(0xB8, 0x5F, 0x00));
+                            ui.painter().text(egui::pos2(r.left() + RONG[0] / 2.0, r.center().y), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), Color32::from_rgb(0xB8, 0x5F, 0x00));
                         }
                         bang_bien::chip(ui, Rect::from_min_max(egui::pos2(r.left() + RONG[0] + 6.0, r.top()), egui::pos2(r.left() + RONG[0] + RONG[1], r.bottom())), b, loai.mau());
                         let o = Rect::from_min_size(egui::pos2(r.left() + RONG[0] + RONG[1], r.top() + 3.0), egui::vec2(RONG[2] - 12.0, CAO_DONG - 6.0));
@@ -129,7 +129,7 @@ impl ManMucLuc {
             khung_hop::chan(ui, |ui| {
                 tu_khop = ui.add(khung_hop::nut_chan("Tự khớp lại")).clicked();
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    luu = ui.add(khung_hop::nut_chan_mau("Lưu", crate::gui::XANH_LA)).clicked();
+                    luu = ui.add(khung_hop::nut_chan_mau("Lưu", crate::giao_dien::chu_de::XANH_LA)).clicked();
                     huy = ui.add(khung_hop::nut_chan("Huỷ")).clicked();
                 });
             });

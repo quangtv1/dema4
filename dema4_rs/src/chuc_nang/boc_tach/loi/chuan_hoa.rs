@@ -2,7 +2,7 @@
 //! (lặp lại nhãn mô tả "Loại văn bản: Quyết định", số ký hiệu kèm chữ "Số", ngày viết bằng chữ).
 
 use super::loai_tai_lieu::{ChuanHoa, Truong};
-use crate::muc_luc::khop::chuan_hoa as dang_so;
+use crate::chuc_nang::muc_luc::loi::khop::chuan_hoa as dang_so;
 
 pub fn chuan_hoa(gia_tri: &str, t: &Truong) -> String {
     let mut s = gia_tri.split_whitespace().collect::<Vec<_>>().join(" ");

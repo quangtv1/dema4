@@ -13,16 +13,17 @@ use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
 use super::xem_pdf::{XemPdf, NAC};
 use super::ManBocTach;
-use crate::boc_tach::chay::{chay_hang, SuKien};
-use crate::boc_tach::excel::{self, DongExcel};
-use crate::boc_tach::sheet::{self, CachGhi, DichSheet, DongBoSheet};
-use crate::boc_tach::loai_tai_lieu::LoaiTaiLieu;
-use crate::boc_tach::luu::{self, BanGhi};
-use crate::cau_hinh::{CachGhiSheet, CauHinhBocTach};
-use crate::gui::{so_nguyen, CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, VIEN, VIEN_NHAT};
-use crate::gui_tach::bieu_tuong::{self as bt, BieuTuong};
-use crate::gui_tach::khung_hop as kh;
-use crate::muc_luc::khop::chuan_hoa as dang_so;
+use crate::chuc_nang::boc_tach::loi::chay::{chay_hang, SuKien};
+use crate::chuc_nang::boc_tach::loi::excel::{self, DongExcel};
+use crate::chuc_nang::boc_tach::loi::sheet::{self, CachGhi, DichSheet, DongBoSheet};
+use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::LoaiTaiLieu;
+use crate::chuc_nang::boc_tach::loi::luu::{self, BanGhi};
+use crate::chung::cau_hinh::{CachGhiSheet, CauHinhBocTach};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, VIEN, VIEN_NHAT};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
+use crate::giao_dien::khung_hop as kh;
+use crate::chuc_nang::muc_luc::loi::khop::chuan_hoa as dang_so;
 
 const CAO_DAU: f32 = 30.0;
 const CAO_DONG: f32 = 29.0;
@@ -70,7 +71,7 @@ pub(crate) struct DangChay {
     dung_som: Option<String>,
     mo_hinh: String,
     /// Lượt license của lần chạy: ≥ 1 file đọc được mới tính, không thì hoàn lượt.
-    lan: crate::license::LanChay,
+    lan: crate::chung::license::LanChay,
     ok: usize,
     /// Loại tài liệu lúc bấm Bắt đầu — luồng nền dùng đúng bộ trường này (sửa / xoá loại giữa chừng không lệch cột).
     loai: LoaiTaiLieu,
@@ -111,7 +112,7 @@ pub(crate) struct TabKetQua {
     rong_cot: BTreeMap<String, f32>,
     o_so: String,
     /// ReOCR: đọc lại 1 file (chỉ số file, kết quả từ luồng nền).
-    pub doc_lai: Option<(usize, Receiver<Result<crate::boc_tach::chay::KetQua, String>>)>,
+    pub doc_lai: Option<(usize, Receiver<Result<crate::chuc_nang::boc_tach::loi::chay::KetQua, String>>)>,
     truoc_doc_lai: Option<TrangThai>,
     /// ReOCR lỗi (đã giữ kết quả cũ): file, thông báo.
     loi_doc_lai: Option<(usize, String)>,
@@ -181,9 +182,9 @@ pub(crate) fn khop_loc(ten: &str, tt: &TrangThai, loc: &str, n_truong: usize) ->
 
 /// Số liệu như tin Telegram (văn bản đọc được / lỗi, trang đã đọc, trường có / tổng) tính từ bảng `dong_chu`
 /// (Tên file, Hồ sơ, Số trang, các trường, Lỗi bóc tách).
-fn so_lieu_tu_bang(loai: &LoaiTaiLieu, dong: &[Vec<String>], thoi_gian: Duration) -> crate::tram::SoLieuSaoLuu {
+fn so_lieu_tu_bang(loai: &LoaiTaiLieu, dong: &[Vec<String>], thoi_gian: Duration) -> crate::chung::tram::SoLieuSaoLuu {
     let n = loai.truong.len();
-    let mut sl = crate::tram::SoLieuSaoLuu { van_ban: dong.len(), thoi_gian, ..Default::default() };
+    let mut sl = crate::chung::tram::SoLieuSaoLuu { van_ban: dong.len(), thoi_gian, ..Default::default() };
     for d in dong {
         if d.get(3 + n).is_some_and(|l| !l.is_empty()) {
             sl.loi += 1;
@@ -264,10 +265,10 @@ impl ManBocTach {
             return;
         }
         // 1 lượt cho mỗi lần Bắt đầu / Chạy lại; hết lượt → popup license, bấm chạy được thì chạy lại đúng danh sách này
-        let lan = match self.license.bat_dau(crate::license::ChucNang::BocTach) {
+        let lan = match self.license.bat_dau(crate::chung::license::ChucNang::BocTach) {
             Ok(lan) => lan,
             Err(qd) => {
-                self.hop_license = Some(crate::hop_license::HopLicense::moi(qd));
+                self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
                 self.cho_chay = Some(ds);
                 return;
             }
@@ -318,7 +319,7 @@ impl ManBocTach {
                 }
                 SuKien::Xong(i, kq) => {
                     let b = BanGhi { id: self.files[i].id, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
-                    let _ = crate::boc_tach::theo_id::ghi(&goc, &b);
+                    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(&goc, &b);
                     c.xong += 1;
                     c.ok += 1;
                     c.truong_boc += kq.so_co();
@@ -326,7 +327,7 @@ impl ManBocTach {
                     self.danh_dau_sheet();
                 }
                 SuKien::Loi(i, e) => {
-                    let _ = crate::boc_tach::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
+                    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
                     match c.truoc.remove(&i) {
@@ -348,7 +349,7 @@ impl ManBocTach {
                     tk.co_telegram = c.ok > 0 && {
                         let (thu_muc, ten_loai, mo_hinh) = (self.thu_muc.trim().to_string(), loai.ten.clone(), c.mo_hinh.clone());
                         let (van_ban, ok, loi, trang, truong, tg) = (c.ds.len(), c.ok, c.xong - c.ok, tk.trang, (tk.truong_co, tk.truong_tong), tk.thoi_gian);
-                        self.license.thong_ke("thong_ke_boc_tach", move |_| crate::tram::so_lieu_boc_tach(&thu_muc, &ten_loai, &mo_hinh, van_ban, ok, loi, trang, truong, tg))
+                        self.license.thong_ke("thong_ke_boc_tach", move |_| crate::chung::tram::so_lieu_boc_tach(&thu_muc, &ten_loai, &mo_hinh, van_ban, ok, loi, trang, truong, tg))
                     };
                     self.tong_ket = Some(tk);
                     return;
@@ -420,7 +421,7 @@ impl ManBocTach {
         let (pdf, anh, ctx2) = (f.duong_dan.clone(), cfg.anh(), ctx.clone());
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
-            let kq = crate::boc_tach::chay::doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
+            let kq = crate::chuc_nang::boc_tach::loi::chay::doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
             let _ = gui.send(kq);
             ctx2.request_repaint();
         });
@@ -459,7 +460,7 @@ impl ManBocTach {
             }
         };
         let b = BanGhi { id: self.files[i].id, ..b };
-        let _ = crate::boc_tach::theo_id::ghi(Path::new(self.thu_muc.trim()), &b);
+        let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(Path::new(self.thu_muc.trim()), &b);
         self.tt[i] = match &b.loi {
             Some(e) => TrangThai::Loi(e.clone()),
             None => TrangThai::Xong(b),
@@ -534,14 +535,14 @@ impl ManBocTach {
         let mo_hinh = self.ncc.map(|n| super::cau_hinh::ten_mo_hinh(cfg, n)).unwrap_or_default();
         let ghi = move |td: &[String], dong: &[Vec<String>]| {
             let sl = so_lieu_tu_bang(&loai, dong, Duration::from_millis(ms.load(std::sync::atomic::Ordering::Relaxed)));
-            lic.gui_ngay("sao_luu_boc_tach", crate::tram::sao_luu_boc_tach(&thu_muc, &loai.ten, &mo_hinh, td, dong, sl))
+            lic.gui_ngay("sao_luu_boc_tach", crate::chung::tram::sao_luu_boc_tach(&thu_muc, &loai.ten, &mo_hinh, td, dong, sl))
         };
         self.sao_luu = Some(DongBoSheet::moi(ghi, Some(ctx.clone()), self.khoang_sheet));
     }
 
     /// Dòng đáy khi đang chạy / sau khi chạy (None = chưa chạy lần nào trong danh sách này).
     pub(crate) fn dong_trang_thai(&self, job: &mut egui::text::LayoutJob) -> bool {
-        let (thuong, dam) = (crate::gui_tach::chu_dong(CHU_PHU, false), crate::gui_tach::chu_dong(CHU, true));
+        let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
         let n = self.loai_chon().map_or(0, |l| l.truong.len());
         if let Some(c) = &self.chay {
             let dang = c.ds.iter().filter(|&&i| self.tt[i] == TrangThai::Dang).count();
@@ -550,10 +551,10 @@ impl ManBocTach {
             job.append(" file · đã bóc ", 0.0, thuong.clone());
             job.append(&so_nguyen(c.truong_boc), 0.0, dam.clone());
             job.append(" trường · thời gian đã bóc ", 0.0, thuong.clone());
-            job.append(&crate::gui_tach::gio_phut_giay(c.bat_dau.elapsed()), 0.0, dam.clone());
+            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(c.bat_dau.elapsed()), 0.0, dam.clone());
             if c.xong > 0 {
                 let con = c.bat_dau.elapsed().mul_f64((c.ds.len() - c.xong) as f64 / c.xong as f64);
-                job.append(&format!(" · dự kiến còn ~{}", crate::gui_tach::gio_phut_giay(con)), 0.0, thuong);
+                job.append(&format!(" · dự kiến còn ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(con)), 0.0, thuong);
             }
             return true;
         }
@@ -572,7 +573,7 @@ impl ManBocTach {
         job.append(" trường", 0.0, thuong.clone());
         if let Some(t) = self.thoi_gian_chay {
             job.append(" · thời gian đã bóc ", 0.0, thuong);
-            job.append(&crate::gui_tach::gio_phut_giay(t), 0.0, dam);
+            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(t), 0.0, dam);
         }
         true
     }
@@ -762,9 +763,9 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     };
     let rong_chu = (con.available_width() - 210.0).max(60.0);
     let mut job = egui::text::LayoutJob::default();
-    job.append(&fp.ten, 0.0, crate::gui_tach::chu_dong(CHU, false));
-    job.append(" · ", 0.0, crate::gui_tach::chu_dong(CHU_PHU, false));
-    job.append(&tt_chu, 0.0, crate::gui_tach::chu_dong(tt_mau, false));
+    job.append(&fp.ten, 0.0, crate::giao_dien::widget::chu_dong(CHU, false));
+    job.append(" · ", 0.0, crate::giao_dien::widget::chu_dong(CHU_PHU, false));
+    job.append(&tt_chu, 0.0, crate::giao_dien::widget::chu_dong(tt_mau, false));
     job.wrap = egui::text::TextWrapping::truncate_at_width(rong_chu);
     con.add(egui::Label::new(job).sense(Sense::hover())).on_hover_text(format!("{} · {tt_chu}", fp.ten));
     let mut luu = false;
@@ -787,7 +788,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         for (hai, icon, ten) in [(true, BieuTuong::HaiTrang, "2 trang cạnh nhau, vừa bề ngang khung"), (false, BieuTuong::MotTrang, "1 trang mỗi hàng, cuộn dọc")] {
             let ph = bt::nut(ui, icon, ten, true);
             if m.kq.xem.hai_trang == hai {
-                ui.painter().rect_stroke(ph.rect.shrink(1.0), 3.0, Stroke::new(1.0, crate::gui::VIEN_TAB_CHON), egui::StrokeKind::Inside);
+                ui.painter().rect_stroke(ph.rect.shrink(1.0), 3.0, Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON), egui::StrokeKind::Inside);
             }
             ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, m.kq.xem.hai_trang == hai, ten));
             if ph.clicked() {
@@ -884,9 +885,9 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
         b.gia_tri.insert(tr.bien.clone(), moi);
     }
     b.loi = None;
-    b.luc = crate::tach_vb::moc_sua::bay_gio_ms(); // sửa tay = lần sửa mới nhất của file này
+    b.luc = crate::chung::moc_sua::bay_gio_ms(); // sửa tay = lần sửa mới nhất của file này
     b.id = b.id.or(m.files[i].id);
-    let _ = crate::boc_tach::theo_id::ghi(Path::new(m.thu_muc.trim()), &b);
+    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(Path::new(m.thu_muc.trim()), &b);
     m.tt[i] = TrangThai::Xong(b);
     m.kq.sua = None;
 }
@@ -900,7 +901,7 @@ fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[u
     p.rect_filled(dau, 0.0, NEN_TIEU_DE);
     p.hline(dau.x_range(), dau.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-    let gd = p.layout_no_wrap("Kết quả bóc".into(), egui::FontId::new(12.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CHU);
+    let gd = p.layout_no_wrap("Kết quả bóc".into(), egui::FontId::new(12.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
     let mut x = dau.left() + 12.0;
     p.galley(egui::pos2(x, dau.center().y - gd.size().y / 2.0), gd.clone(), CHU);
     x += gd.size().x + 10.0;
@@ -951,7 +952,7 @@ fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[u
         Some(Ok(p)) => {
             let ten = p.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
             if lien_ket(&mut con, &format!("Mở Excel: {ten}"), p.exists(), CHU).on_hover_text(p.display().to_string()).clicked() {
-                crate::gui::mo_bang_he_dieu_hanh(p);
+                crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(p);
             }
         }
         Some(Err(e)) => {
@@ -1066,8 +1067,8 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
     let mut kq = None;
     let tieu_de = {
         let mut job = egui::text::LayoutJob::default();
-        job.append("Đã bóc tách xong ", 0.0, crate::gui_tach::chu_dong(CHU, false));
-        job.append(&t.ten_nguon, 0.0, crate::gui_tach::chu_dong(CHU, true));
+        job.append("Đã bóc tách xong ", 0.0, crate::giao_dien::widget::chu_dong(CHU, false));
+        job.append(&t.ten_nguon, 0.0, crate::giao_dien::widget::chu_dong(CHU, true));
         job
     };
     let ph = kh::hop(ctx, "bt_tong_ket", 440.0, tieu_de, |ui| {
@@ -1086,27 +1087,27 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
                     ui.label(g);
                 });
             };
-            let dam = crate::gui_tach::chu_dong(CHU, true);
+            let dam = crate::giao_dien::widget::chu_dong(CHU, true);
             dong(ui, "Văn bản", &|j| {
                 j.append(&format!("{} / {} file", so_nguyen(t.ok), so_nguyen(t.tong)), 0.0, dam.clone());
                 if t.loi > 0 {
-                    j.append(&format!(" · {} lỗi", t.loi), 0.0, crate::gui_tach::chu_dong(DO, true));
+                    j.append(&format!(" · {} lỗi", t.loi), 0.0, crate::giao_dien::widget::chu_dong(DO, true));
                 }
             });
             dong(ui, "Trang đã đọc", &|j| j.append(&format!("{} trang ({})", so_nguyen(t.trang), t.loai), 0.0, dam.clone()));
             dong(ui, "Trường", &|j| j.append(&format!("{} / {}{}", so_nguyen(t.truong_co), so_nguyen(t.truong_tong), if t.thieu > 0 { format!(" · {} file thiếu trường", t.thieu) } else { String::new() }), 0.0, dam.clone()));
             dong(ui, "Mô hình đọc", &|j| j.append(&t.mo_hinh, 0.0, dam.clone()));
             let tb = if t.so_file_chay > 0 { format!(" · TB {} s / file", giay(t.thoi_gian / t.so_file_chay as u32)) } else { String::new() };
-            dong(ui, "Thời gian", &|j| j.append(&format!("{}{tb}", crate::gui_tach::gio_phut_giay(t.thoi_gian)), 0.0, dam.clone()));
+            dong(ui, "Thời gian", &|j| j.append(&format!("{}{tb}", crate::giao_dien::dinh_dang::gio_phut_giay(t.thoi_gian)), 0.0, dam.clone()));
             let excel = match &t.excel {
                 Some(Ok(p)) => p.display().to_string(),
                 Some(Err(e)) => format!("Excel lỗi: {e}"),
                 None => "—".into(),
             };
             let sheet = t.tab_sheet.as_ref().map(|tab| format!("\nGoogle Sheet › tab {tab}"));
-            dong(ui, "Ghi ra", &|j| j.append(&format!("{excel}{}", sheet.clone().unwrap_or_default()), 0.0, crate::gui_tach::chu_dong(CHU, false)));
+            dong(ui, "Ghi ra", &|j| j.append(&format!("{excel}{}", sheet.clone().unwrap_or_default()), 0.0, crate::giao_dien::widget::chu_dong(CHU, false)));
             if let Some(l) = &t.dung_som {
-                dong(ui, "Dừng sớm", &|j| j.append(l, 0.0, crate::gui_tach::chu_dong(DO, false)));
+                dong(ui, "Dừng sớm", &|j| j.append(l, 0.0, crate::giao_dien::widget::chu_dong(DO, false)));
             }
             if t.co_telegram {
                 ui.add_space(6.0);
@@ -1128,7 +1129,7 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
                 let p_excel = t.excel.as_ref().and_then(|k| k.as_ref().ok()).filter(|p| p.exists());
                 if ui.add_enabled(p_excel.is_some(), kh::nut_chan("Mở Excel")).on_disabled_hover_text("Không có file Excel").clicked() {
                     if let Some(p) = p_excel {
-                        crate::gui::mo_bang_he_dieu_hanh(p);
+                        crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(p);
                     }
                 }
             });

@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, TextureHandle};
 
-use crate::gui::{CHU_PHU, VIEN_NHAT};
+use crate::giao_dien::chu_de::{CHU_PHU, VIEN_NHAT};
 
 /// Nấc thu phóng (%).
 pub const NAC: [u16; 8] = [50, 67, 75, 100, 125, 150, 200, 300];

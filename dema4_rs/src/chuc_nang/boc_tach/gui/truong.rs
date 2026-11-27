@@ -10,11 +10,11 @@ use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke};
 
 use super::xem_pdf::{XemPdf, NAC};
 use super::{hop_loai, FilePdf, Hop, ManBocTach};
-use crate::boc_tach::chay::{doc_file, KetQua};
-use crate::boc_tach::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
-use crate::cau_hinh::CauHinhBocTach;
-use crate::gui::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, NUT_HOVER, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
-use crate::gui_tach::bieu_tuong::{self as bt, BieuTuong};
+use crate::chuc_nang::boc_tach::loi::chay::{doc_file, KetQua};
+use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
+use crate::chung::cau_hinh::CauHinhBocTach;
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, NUT_HOVER, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 const CAO_DAU: f32 = 30.0;
 const RONG_SO: f32 = 34.0;
@@ -103,7 +103,7 @@ impl TabTruong {
         }
     }
 
-    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, kn: crate::boc_tach::mo_hinh::KetNoi) {
+    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, kn: crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi) {
         let (gui, nhan) = mpsc::channel();
         let (pdf, loai, anh, ctx2) = (f.duong_dan.clone(), loai.clone(), cfg.anh(), ctx.clone());
         std::thread::spawn(move || {
@@ -312,7 +312,7 @@ fn dai_thu(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Opti
     p.rect_filled(dau, 0.0, NEN_TIEU_DE);
     p.hline(dau.x_range(), dau.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-    let gd = p.layout_no_wrap("Kết quả đọc thử".into(), egui::FontId::new(12.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CHU);
+    let gd = p.layout_no_wrap("Kết quả đọc thử".into(), egui::FontId::new(12.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
     let x_tt = dau.left() + 12.0 + gd.size().x + 10.0;
     p.galley(egui::pos2(dau.left() + 12.0, dau.center().y - gd.size().y / 2.0), gd, CHU);
     let (tt, mau) = match (&t.thu, &t.kq_thu) {

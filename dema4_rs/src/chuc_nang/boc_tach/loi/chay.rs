@@ -187,7 +187,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dema4_bt_{ten}_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         for (f, n) in files {
-            crate::tach_vb::tach::tests::tao_pdf(&d.join(f), *n);
+            crate::chung::thu_nghiem::tao_pdf(&d.join(f), *n);
         }
         d
     }
@@ -306,11 +306,11 @@ mod tests {
     #[test]
     #[ignore]
     fn gemini_that_doc_1_pdf() {
-        use crate::boc_tach::mo_hinh::{KetNoi, NhaCungCap};
+        use crate::chuc_nang::boc_tach::loi::mo_hinh::{KetNoi, NhaCungCap};
         let (Ok(khoa), Ok(pdf)) = (std::env::var("DEMA4_GEMINI_KEY"), std::env::var("DEMA4_GEMINI_PDF")) else { return };
         let ds: Vec<String> = std::env::var("DEMA4_GEMINI_MODEL").map_or_else(|_| NhaCungCap::Gemini.ds_model().iter().map(|m| m.to_string()).collect(), |m| vec![m]);
-        let loai = &crate::boc_tach::loai_tai_lieu::co_san()[0];
-        let anh = crate::cau_hinh::CauHinh::default().boc_tach.anh();
+        let loai = &crate::chuc_nang::boc_tach::loi::loai_tai_lieu::co_san()[0];
+        let anh = crate::chung::cau_hinh::CauHinh::default().boc_tach.anh();
         for m in ds {
             let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", &khoa, &m);
             if std::env::var("DEMA4_GEMINI_AISTUDIO").is_err() {

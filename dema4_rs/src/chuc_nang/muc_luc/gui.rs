@@ -10,13 +10,15 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
-use crate::cau_hinh::{CauHinhMucLuc, RONG_TRAI_ML};
-use crate::gui::{nut, nut_mau, so_nguyen, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
-use crate::muc_luc::doc_bang::{self, BangDuLieu};
-use crate::muc_luc::kiem_tra::{self, KetQuaKiemTra};
-use crate::muc_luc::mau::{self, MauDaBien};
-use crate::muc_luc::mo_phong::{self, Khoi};
-use crate::muc_luc::{khop, sinh, Nguon, RangBuoc};
+use crate::chung::cau_hinh::{CauHinhMucLuc, RONG_TRAI_ML};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::widget::{nut, nut_mau};
+use crate::chuc_nang::muc_luc::loi::doc_bang::{self, BangDuLieu};
+use crate::chuc_nang::muc_luc::loi::kiem_tra::{self, KetQuaKiemTra};
+use crate::chuc_nang::muc_luc::loi::mau::{self, MauDaBien};
+use crate::chuc_nang::muc_luc::loi::mo_phong::{self, Khoi};
+use crate::chuc_nang::muc_luc::loi::{khop, sinh, Nguon, RangBuoc};
 
 mod bang_bien;
 mod chay;
@@ -127,7 +129,7 @@ pub struct MauDung {
 struct DangSinh {
     nhan: Receiver<sinh::SuKien>,
     dung: Arc<AtomicBool>,
-    lan: crate::license::LanChay,
+    lan: crate::chung::license::LanChay,
     i: usize,
     ten: String,
     bat_dau: Instant,
@@ -145,7 +147,7 @@ struct DaSinh {
 }
 
 pub struct ManMucLuc {
-    pub license: Arc<crate::license::KiemTra>,
+    pub license: Arc<crate::chung::license::KiemTra>,
     pub file: String,
     o_dong: String,
     pub mau_chon: String,
@@ -188,7 +190,7 @@ pub struct ManMucLuc {
     da_sinh: Option<DaSinh>,
     /// Số DOCX lần Sinh gần nhất của file biên mục đang mở (tình trạng Làm tiếp gần đây).
     pub(crate) so_da_sinh: Option<usize>,
-    hop_license: Option<crate::hop_license::HopLicense>,
+    hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     yeu_cau_sinh: bool,
     /// Hộp Ghép biến đang mở: ràng buộc lúc mở (Huỷ trả lại); `mo_hop` = biến đang sửa trong hộp.
     hop_ghep: Option<RangBuoc>,
@@ -206,7 +208,7 @@ impl Default for ManMucLuc {
 impl ManMucLuc {
     pub fn tu_cau_hinh(c: &CauHinhMucLuc) -> Self {
         let mut m = ManMucLuc {
-            license: crate::license::KiemTra::mac_dinh(),
+            license: crate::chung::license::KiemTra::mac_dinh(),
             file: c.file.clone(),
             o_dong: c.dong_tieu_de.to_string(),
             mau_chon: c.mau.clone(),
@@ -316,8 +318,8 @@ impl ManMucLuc {
 
     /// Đọc file ở luồng nền: danh sách sheet, bảng (sheet chọn / sheet đã nhớ / sheet đầu), số giá trị khác nhau.
     /// Dòng Làm tiếp gần đây: file biên mục + sheet + dòng tiêu đề + mẫu; đã sinh bao nhiêu mục lục.
-    pub fn muc_gan_day(&self) -> Option<crate::gan_day::MucGanDay> {
-        use crate::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
+        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         let d = self.du_lieu.as_ref()?;
         let chu = self.so_da_sinh.map_or_else(|| "Chưa sinh".into(), |n| format!("Đã sinh {} mục lục", so(n)));
         let mut m = MucGanDay::moi(ChucNang::MucLuc, d.duong_dan.display().to_string(), TinhTrang { chu, ..Default::default() });
@@ -585,8 +587,8 @@ impl ManMucLuc {
                 self.du_truoc = Some(du);
             }
             let trai = if self.trai_gon {
-                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::gui_tach::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                    crate::gui_tach::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
+                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::chuc_nang::tach_van_ban::gui::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+                    crate::chuc_nang::tach_van_ban::gui::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
                 })
             } else {
                 egui::Panel::left("ml_trai")
@@ -638,7 +640,7 @@ impl ManMucLuc {
             let ph = ui.interact(o, ui.scope_id().with(("ml_tang_giam", k)), if bat { Sense::click() } else { Sense::hover() });
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, ten));
             if bat && ph.hovered() {
-                p.rect_filled(o.shrink(1.0), 0.0, crate::gui::NUT_HOVER);
+                p.rect_filled(o.shrink(1.0), 0.0, crate::giao_dien::chu_de::NUT_HOVER);
             }
             let c = o.center();
             let d = if len { -1.0 } else { 1.0 };
@@ -649,7 +651,7 @@ impl ManMucLuc {
                 chot = true;
             }
         }
-        p.rect_stroke(r, 2.0, Stroke::new(1.0, if te.has_focus() { crate::gui::VIEN_TAB_CHON } else { VIEN }), egui::StrokeKind::Inside);
+        p.rect_stroke(r, 2.0, Stroke::new(1.0, if te.has_focus() { crate::giao_dien::chu_de::VIEN_TAB_CHON } else { VIEN }), egui::StrokeKind::Inside);
         (chot, te)
     }
 
@@ -659,7 +661,7 @@ impl ManMucLuc {
         const CAO: f32 = 22.0;
         const NEN_DAU: Color32 = Color32::from_rgb(0xDC, 0xE8, 0xF7);
         let f = egui::FontId::proportional(12.0);
-        let f_dam = egui::FontId::new(12.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into()));
+        let f_dam = egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into()));
         let do_rong = |chu: &str, font: &egui::FontId| ui.fonts_mut(|x| x.layout_no_wrap(chu.into(), font.clone(), CHU).size().x);
         let so_cot = dau.iter().map(|(_, d)| d.iter().rposition(|o| !o.is_empty()).map_or(0, |i| i + 1)).max().unwrap_or(0).max(1);
         let rong_so = dau.iter().map(|(n, _)| do_rong(&n.to_string(), &f)).fold(0.0, f32::max) + 20.0;
@@ -708,13 +710,13 @@ impl ManMucLuc {
     fn hai_dong_dau_vao(&mut self, ui: &mut egui::Ui) {
         let khoa = self.sinh.is_some();
         let khe = ui.spacing().item_spacing.x;
-        let rong_o = |ui: &egui::Ui| ui.available_width() - crate::gui::RONG_NUT - RONG_KHOI_PHAI - 3.0 * khe - 3.0;
+        let rong_o = |ui: &egui::Ui| ui.available_width() - crate::giao_dien::widget::RONG_NUT - RONG_KHOI_PHAI - 3.0 * khe - 3.0;
         ui.horizontal(|ui| {
             let nhan = Self::nhan_co_dinh(ui, "File biên mục:");
             let w = rong_o(ui);
-            let r = ui.add_enabled(!khoa, egui::TextEdit::singleline(&mut self.file).hint_text("Chọn file Excel (.xlsx .xlsb .xls) hoặc CSV").desired_width(w).margin(Margin { left: 14, ..crate::gui::LE_O_CO_NUT_XOA })).labelled_by(nhan.id);
+            let r = ui.add_enabled(!khoa, egui::TextEdit::singleline(&mut self.file).hint_text("Chọn file Excel (.xlsx .xlsb .xls) hoặc CSV").desired_width(w).margin(Margin { left: 14, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA })).labelled_by(nhan.id);
             // Nút ⓧ cuối ô đường dẫn: xoá file đã chọn, về trạng thái chưa chọn
-            if !khoa && !self.file.is_empty() && crate::gui::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
+            if !khoa && !self.file.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
                 self.xoa_file();
             }
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) && !self.file.trim().is_empty() {
@@ -805,7 +807,7 @@ impl ManMucLuc {
                     return;
                 }
                 // ⓧ bỏ mẫu (mọi mẫu) ngay trước mũi tên; mẫu có sẵn thêm link "Lưu mẫu" bên trái ⓧ
-                xoa_mau = !khoa && crate::gui::nut_xoa_trong_o(ui, o, "Bỏ mẫu");
+                xoa_mau = !khoa && crate::giao_dien::widget::nut_xoa_trong_o(ui, o, "Bỏ mẫu");
                 if rieng {
                     return;
                 }
@@ -872,12 +874,12 @@ impl ManMucLuc {
             let ph = ui.interact(r, ui.scope_id().with(("ml_tab", i)), if co { Sense::click() } else { Sense::hover() });
             ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, co, chon, chu));
             if chon {
-                ui.painter().rect_filled(r, 0.0, crate::gui::NEN_TAB_CHON);
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NEN_TAB_CHON);
                 ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, VIEN_TAB_CHON));
             } else if co && ph.hovered() {
-                ui.painter().rect_filled(r, 0.0, crate::gui::NUT_HOVER);
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
             }
-            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
             let mut job = egui::text::LayoutJob::single_section(chu.clone(), egui::TextFormat { font_id: font, color: if co { CHU } else { CHU_MO }, ..Default::default() });
             job.wrap = egui::text::TextWrapping::truncate_at_width(rong - 12.0);
             let g = ui.fonts_mut(|f| f.layout_job(job));
@@ -937,7 +939,7 @@ impl ManMucLuc {
         }
         // Chân sidebar chỉ ở tab Mẫu: hàng "Nhóm theo"
         if mau_tab {
-            egui::Panel::bottom("ml_day_trai").exact_size(crate::gui_tach::cot_trai::CAO_DAY).frame(egui::Frame::new().fill(Color32::from_gray(0xFA))).show(ui, |ui| {
+            egui::Panel::bottom("ml_day_trai").exact_size(crate::chuc_nang::tach_van_ban::gui::cot_trai::CAO_DAY).frame(egui::Frame::new().fill(Color32::from_gray(0xFA))).show(ui, |ui| {
                 let d = self.du_lieu.as_ref().expect("có dữ liệu");
                 if let Some(c) = bang_bien::hang_nhom_theo(ui, &d.bang.tieu_de, &d.khac_nhau, &self.rb.cot_nhom) {
                     self.dat_nhom(&c);
@@ -975,7 +977,7 @@ impl ManMucLuc {
     }
 
     fn bang_ho_so(&mut self, ui: &mut egui::Ui) {
-        use crate::gui_tach::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
+        use crate::chuc_nang::tach_van_ban::gui::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, VACH_DONG};
         use egui_extras::{Column, TableBuilder};
         let hien: Vec<usize> = (0..self.kq.ho_so.len()).collect();
         // Dải tiêu đề bảng hồ sơ cùng nền tiêu đề bảng biến (tab Mẫu)
@@ -1040,7 +1042,7 @@ impl ManMucLuc {
         con.spacing_mut().item_spacing.x = 6.0;
         trai(self, &mut con);
         con.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            use crate::gui_tach::bieu_tuong::{nut as nut_icon, BieuTuong};
+            use crate::giao_dien::bieu_tuong::{nut as nut_icon, BieuTuong};
             if nut_icon(ui, BieuTuong::KinhCong, "Phóng to", self.zoom < 2.0).clicked() {
                 self.zoom = (self.zoom + 0.25).min(2.0);
             }
@@ -1065,7 +1067,7 @@ impl ManMucLuc {
             egui::Frame::new().show(ui, |ui| {
                 ui.set_min_size(ui.available_size());
                 let dang_doc = self.doc_nen.is_some();
-                if let Some(crate::gioi_thieu::Bam::Chon) = crate::gioi_thieu::ve_noi_bat(ui, &crate::gioi_thieu::MUC_LUC, noi_bat) {
+                if let Some(crate::app::gioi_thieu::Bam::Chon) = crate::app::gioi_thieu::ve_noi_bat(ui, &crate::app::gioi_thieu::MUC_LUC, noi_bat) {
                     if !dang_doc && self.chon_file.is_none() {
                         self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", &["xlsx", "xlsb", "xls", "xlsm", "csv"]));
                     }
@@ -1088,7 +1090,7 @@ impl ManMucLuc {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
                         ui.painter().rect_filled(r, 2.0, loai.mau().0);
                         ui.label(RichText::new(ten).size(11.5).color(CHU_PHU));
-                        let so = crate::gui::ChuDam::dam(RichText::new(so.to_string()).size(11.5));
+                        let so = crate::giao_dien::chu_de::ChuDam::dam(RichText::new(so.to_string()).size(11.5));
                         ui.label(if loai == Loai::ChuaGhep { so.color(Color32::from_rgb(0xB8, 0x5F, 0x00)) } else { so.color(CHU) });
                         ui.add_space(6.0);
                     }
@@ -1125,7 +1127,7 @@ impl ManMucLuc {
                 let ten = self.kq.ho_so[self.hs].khoa.clone();
                 let so_dong = self.kq.ho_so[self.hs].dong.len();
                 self.thanh_cong_cu(ui, |s, ui| {
-                    use crate::gui_tach::bieu_tuong::{nut as nut_icon, BieuTuong};
+                    use crate::giao_dien::bieu_tuong::{nut as nut_icon, BieuTuong};
                     if nut_icon(ui, BieuTuong::TraiChevron, "Hồ sơ trước", s.hs > 0).clicked() {
                         s.hs -= 1;
                     }
@@ -1138,7 +1140,7 @@ impl ManMucLuc {
                 });
                 if self.trang_kq.as_ref().is_none_or(|(h, p, _)| *h != self.hs || *p != self.phien_rb) {
                     let khoi = match (&self.mau, &self.du_lieu) {
-                        (Some(m), Some(d)) => crate::muc_luc::ghep::ghep(&m.db, &d.bang, &self.kq.ho_so[self.hs], &self.rb).and_then(|b| mo_phong::mo_phong(&b)).unwrap_or_else(|e| {
+                        (Some(m), Some(d)) => crate::chuc_nang::muc_luc::loi::ghep::ghep(&m.db, &d.bang, &self.kq.ho_so[self.hs], &self.rb).and_then(|b| mo_phong::mo_phong(&b)).unwrap_or_else(|e| {
                             // Không dựng được trang xem trước: hiện lý do trên trang thay vì trang trắng
                             vec![Khoi::Doan(mo_phong::Doan { chu: format!("Không xem trước được hồ sơ này: {e}"), can: mo_phong::Can::Trai, dam: false, co: None })]
                         }),
@@ -1160,13 +1162,13 @@ impl ManMucLuc {
             if self.sinh.is_none() {
                 if let Some((kq, _)) = &self.da_luu_mau {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-                    crate::gui_tach::bieu_tuong::ve(ui.painter(), r, crate::gui_tach::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
+                    crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
                     match kq {
                         Ok(p) => {
                             ui.label(RichText::new(format!("Đã lưu mẫu {}: {}", ten_mau(&self.mau_chon), p.display())).color(CHU_PHU));
                             if ui.link("Mở thư mục").clicked() {
                                 if let Some(cha) = p.parent() {
-                                    crate::gui::mo_bang_he_dieu_hanh(cha);
+                                    crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(cha);
                                 }
                             }
                         }
@@ -1179,13 +1181,13 @@ impl ManMucLuc {
                 }
             }
             // Như prototype: nhãn xám, số đậm ("Hồ sơ: **22**; Văn bản: **326**")
-            let (thuong, dam) = (crate::gui_tach::chu_dong(CHU_PHU, false), crate::gui_tach::chu_dong(CHU, true));
+            let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
             let mut job = egui::text::LayoutJob::default();
             match &self.sinh {
                 Some(s) => {
                     job.append("Đang sinh ", 0.0, thuong.clone());
                     job.append(&format!("{}/{}", (s.i + 1).min(s.tong), s.tong), 0.0, dam.clone());
-                    job.append(&format!(" hồ sơ · {} · đã chạy {}", s.ten, crate::gui_tach::gio_phut_giay(s.bat_dau.elapsed())), 0.0, thuong.clone());
+                    job.append(&format!(" hồ sơ · {} · đã chạy {}", s.ten, crate::giao_dien::dinh_dang::gio_phut_giay(s.bat_dau.elapsed())), 0.0, thuong.clone());
                 }
                 None if self.co_du_lieu() => {
                     for (i, (ten, so)) in [("Hồ sơ", self.kq.ho_so.len()), ("Văn bản", self.so_van_ban())].into_iter().enumerate() {
@@ -1210,7 +1212,7 @@ impl ManMucLuc {
             }
             if !job.text.is_empty() {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-                crate::gui_tach::bieu_tuong::ve(ui.painter(), r, crate::gui_tach::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
+                crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
                 ui.label(job);
             }
             self.nut_day(ui, cfg);
@@ -1329,14 +1331,14 @@ pub(crate) mod tests {
     pub fn docx_khong_bang() -> Vec<u8> {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        z.start_file(crate::muc_luc::docx::PART_CHINH, zip::write::SimpleFileOptions::default()).unwrap();
+        z.start_file(crate::chuc_nang::muc_luc::loi::docx::PART_CHINH, zip::write::SimpleFileOptions::default()).unwrap();
         z.write_all(br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>MUC LUC VAN BAN</w:t></w:r></w:p><w:p><w:r><w:t>So ho so: {so_ho_so}</w:t></w:r></w:p></w:body></w:document>"#).unwrap();
         z.finish().unwrap().into_inner()
     }
 
     /// Màn đã nạp fixture + mẫu 01, license giả (`han_ml` lượt Sinh mục lục).
     pub fn man_thu(han_ml: u32) -> ManMucLuc {
-        let kt = crate::license::KiemTra::gia(Arc::new(crate::tram::KhoGia::moi(han_ml)));
+        let kt = crate::chung::license::KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(han_ml)));
         kt.mo_app();
         kt.moc().recv().unwrap();
         let mut m = ManMucLuc { license: kt, ..ManMucLuc::tu_cau_hinh(&CauHinhMucLuc { mau: "1".into(), ..Default::default() }) };
@@ -1430,7 +1432,7 @@ pub(crate) mod tests {
         let mut m = man_thu(0);
         let ra = thu_muc("het_luot");
         m.bam_sinh(&CauHinhMucLuc { thu_muc_ra: ra.display().to_string(), ..Default::default() });
-        use crate::license::{ChucNang, QuyetDinh};
+        use crate::chung::license::{ChucNang, QuyetDinh};
         assert!(!m.dang_chay());
         assert_eq!(m.hop_license.as_ref().map(|h| h.qd), Some(QuyetDinh::HetLuot(ChucNang::MucLuc)));
         assert!(!ra.exists());

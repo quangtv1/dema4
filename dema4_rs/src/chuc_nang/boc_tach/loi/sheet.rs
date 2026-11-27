@@ -349,7 +349,7 @@ fn luong_dong_bo(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String>, 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::boc_tach::mo_hinh::tests::may_chu_gia;
+    use crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia;
 
     fn khoa_thu() -> (String, rsa::RsaPublicKey) {
         use rsa::pkcs8::{EncodePrivateKey, LineEnding};

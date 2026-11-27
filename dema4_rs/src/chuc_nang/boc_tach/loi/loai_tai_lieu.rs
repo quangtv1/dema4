@@ -106,7 +106,7 @@ pub struct LoaiTaiLieu {
 
 /// Biến từ tên cột: bỏ dấu, chữ thường, ký tự khác chữ / số thành `_` ("Số, ký hiệu" → "so_ky_hieu").
 pub fn bien_tu_ten(ten_cot: &str) -> String {
-    crate::muc_luc::khop::ten_file_khong_dau(ten_cot).to_lowercase()
+    crate::chuc_nang::muc_luc::loi::khop::ten_file_khong_dau(ten_cot).to_lowercase()
 }
 
 pub const DS_LOAI_VAN_BAN: [&str; 8] = ["Quyết định", "Công văn", "Tờ trình", "Báo cáo", "Kế hoạch", "Thông báo", "Giấy mời", "Kết luận"];
@@ -164,7 +164,7 @@ pub fn co_san() -> Vec<LoaiTaiLieu> {
 
 /// `<dữ liệu ẩn cạnh exe>/boc_tach/loai_tai_lieu.json`.
 pub fn file_mac_dinh() -> PathBuf {
-    crate::tach_vb::du_lieu_an::goc_du_lieu().join("boc_tach").join("loai_tai_lieu.json")
+    crate::chung::du_lieu_an::goc_du_lieu().join("boc_tach").join("loai_tai_lieu.json")
 }
 
 /// Đọc danh sách loại; chưa có file / file hỏng / rỗng → loại có sẵn.
@@ -179,7 +179,7 @@ pub fn doc(duong_dan: &Path) -> Vec<LoaiTaiLieu> {
 /// Ghi danh sách loại (file tạm rồi đổi tên — tắt app giữa chừng không làm mất các loại riêng).
 pub fn ghi(duong_dan: &Path, ds: &[LoaiTaiLieu]) -> std::io::Result<()> {
     let s = serde_json::to_string_pretty(ds).map_err(std::io::Error::other)?;
-    crate::ghi_file::ghi_an_toan(duong_dan, s)
+    crate::chung::ghi_file::ghi_an_toan(duong_dan, s)
 }
 
 /// Lỗi khiến loại không dùng được (dùng cho hộp sửa loại và khi nhập loại từ gói phiên): tên trống, chưa có trường,
