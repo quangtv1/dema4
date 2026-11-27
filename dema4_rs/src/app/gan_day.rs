@@ -59,7 +59,7 @@ impl MucGanDay {
     /// Cùng chức năng + cùng thư mục / file → cùng 1 dòng. So theo khoá thư mục dữ liệu (chuẩn hoá đường dẫn, NFC,
     /// hoa/thường trên Windows) — `D:\HS` và `d:\hs\` là 1 dòng.
     pub fn trung(&self, khac: &MucGanDay) -> bool {
-        use crate::tach_vb::du_lieu_an::thu_muc_an;
+        use crate::chung::du_lieu_an::thu_muc_an;
         self.cn == khac.cn && thu_muc_an(Path::new(self.duong_dan.trim())) == thu_muc_an(Path::new(khac.duong_dan.trim()))
     }
 
@@ -85,7 +85,7 @@ pub fn bay_gio_ms() -> u64 {
 }
 
 pub fn file_mac_dinh() -> PathBuf {
-    crate::tach_vb::du_lieu_an::goc_du_lieu().join(TEN_FILE)
+    crate::chung::du_lieu_an::goc_du_lieu().join(TEN_FILE)
 }
 
 fn doc_tho(p: &Path) -> Vec<serde_json::Value> {
@@ -114,7 +114,7 @@ pub fn ghi_kem(p: &Path, ds: &[MucGanDay], la: &[serde_json::Value]) -> std::io:
     let mut v: Vec<serde_json::Value> = ds.iter().filter_map(|m| serde_json::to_value(m).ok()).collect();
     v.extend(la.iter().cloned());
     let json = serde_json::to_vec_pretty(&v).map_err(std::io::Error::other)?;
-    crate::ghi_file::ghi_an_toan(p, json)
+    crate::chung::ghi_file::ghi_an_toan(p, json)
 }
 
 /// Đưa `muc` lên đầu (thay dòng cùng chức năng + đường dẫn), giữ tối đa 5.
@@ -145,7 +145,7 @@ pub fn so(n: usize) -> String {
     let s = n.to_string();
     let mut kq = String::new();
     for (i, c) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             kq.push('.');
         }
         kq.push(c);

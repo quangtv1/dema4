@@ -4,8 +4,8 @@
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::logo_chuc_nang::{self, Logo};
-use crate::gui::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
+use crate::app::logo_chuc_nang::{self, Logo};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 
 /// Link người dùng bấm trong lời giới thiệu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,7 +167,7 @@ pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, 
             ui.add_space(14.0);
             // Tiêu đề vẽ thẳng (không phải widget) để không trùng nhãn menu / tab cùng tên khi tìm theo accessibility
             let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), Sense::hover());
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, gt.tieu_de, egui::FontId::new(17.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), CHU);
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, gt.tieu_de, egui::FontId::new(17.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
             ui.add_space(4.0);
             if gt.dang_phat_trien {
                 // Chừa chỗ cho nhãn; vẽ sau, ngoài phần bị làm mờ
@@ -225,7 +225,7 @@ pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, 
 
 /// Nhãn "ĐANG PHÁT TRIỂN": viên thuốc nền cam, chữ trắng đậm — giữ nguyên độ đậm khi cả màn bị làm mờ.
 fn nhan_dang_phat_trien(p: &egui::Painter, tam: egui::Pos2) {
-    let f = egui::FontId::new(12.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into()));
+    let f = egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into()));
     let g = p.layout_no_wrap("ĐANG PHÁT TRIỂN".into(), f, Color32::WHITE);
     let r = Rect::from_center_size(tam, g.size() + egui::vec2(28.0, 10.0));
     p.rect_filled(r, r.height() / 2.0, Color32::from_rgb(0xD9, 0x82, 0x2B));
@@ -246,7 +246,7 @@ fn the_buoc(ui: &mut egui::Ui, so: usize, b: &Buoc, noi: bool, xong: bool, cao_m
         ui.set_min_height(cao_min);
         ui.spacing_mut().item_spacing.y = 0.0;
         let (o, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::hover());
-        let (nen, vien, chu) = if xong { (crate::gui::XANH_LA, crate::gui::XANH_LA, Color32::WHITE) } else if noi { (XANH_COBALT, XANH_COBALT, Color32::WHITE) } else { (NEN, VIEN, CHU_PHU) };
+        let (nen, vien, chu) = if xong { (crate::giao_dien::chu_de::XANH_LA, crate::giao_dien::chu_de::XANH_LA, Color32::WHITE) } else if noi { (XANH_COBALT, XANH_COBALT, Color32::WHITE) } else { (NEN, VIEN, CHU_PHU) };
         ui.painter().rect(o, 0.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
         if xong {
             // Dấu ✓ vẽ nét (font giao diện không có ký tự ✓)
@@ -292,13 +292,13 @@ pub fn id_ve_trang_chu() -> egui::Id {
 
 /// Logo Sao Mai góc dưới phải vùng trống; bấm về Trang chủ.
 fn logo_goc(ui: &mut egui::Ui, vung: Rect) {
-    let kich = crate::logo_sao_mai::kich(RONG_LOGO);
+    let kich = crate::giao_dien::logo_sao_mai::kich(RONG_LOGO);
     let r = Rect::from_min_size(egui::pos2(vung.right() - 20.0 - kich.x, vung.bottom() - 16.0 - kich.y), kich);
     if r.min.y < vung.top() + 300.0 {
         return; // vùng quá thấp (cửa sổ nhỏ): không đè logo lên nội dung
     }
     let ph = ui.interact(r, ui.scope_id().with("logo_goc"), Sense::click());
-    crate::logo_sao_mai::ve_tinh(ui.painter(), r);
+    crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), r);
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Trang chủ"));
     let ph = ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Trang chủ");
     if ph.clicked() {

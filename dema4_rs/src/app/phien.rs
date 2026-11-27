@@ -7,9 +7,9 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use eframe::egui::{self, Align, Layout, RichText};
 
-use crate::gui::{CHU, CHU_PHU, DO, XANH_LA};
-use crate::gui_tach::khung_hop as kh;
-use crate::phien_lam_viec::{self as plv, BaoCaoGop, TomTatXuat, XemTruoc};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
+use crate::giao_dien::khung_hop as kh;
+use crate::chung::phien_lam_viec::{self as plv, BaoCaoGop, TomTatXuat, XemTruoc};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Viec {
@@ -248,7 +248,7 @@ impl HopPhien {
                     });
                 });
                 if mo {
-                    crate::gui::mo_bang_he_dieu_hanh(zip.parent().unwrap_or(zip));
+                    crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(zip.parent().unwrap_or(zip));
                 }
                 dong |= ph.should_close();
             }

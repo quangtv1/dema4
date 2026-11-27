@@ -5,10 +5,10 @@
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
-use crate::gan_day::{self, MucGanDay};
-use crate::gui::{CHU, CHU_PHU, DO, NEN, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
-use crate::gui_tach::bieu_tuong::{self, BieuTuong};
-use crate::logo_chuc_nang::{self, Logo};
+use crate::app::gan_day::{self, MucGanDay};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, NEN, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
+use crate::giao_dien::bieu_tuong::{self, BieuTuong};
+use crate::app::logo_chuc_nang::{self, Logo};
 
 /// Chức năng người dùng bấm trên Trang chủ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,12 +85,12 @@ pub struct TrangChu {
 
 impl Default for TrangChu {
     fn default() -> Self {
-        TrangChu { ip: crate::telegram::ip_noi_bo() }
+        TrangChu { ip: crate::chung::telegram::ip_noi_bo() }
     }
 }
 
 fn font(co: f32, dam: bool) -> egui::FontId {
-    if dam { egui::FontId::new(co, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(co) }
+    if dam { egui::FontId::new(co, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(co) }
 }
 
 impl TrangChu {
@@ -101,7 +101,7 @@ impl TrangChu {
     }
 
     /// Vẽ Trang chủ vào `ui` (đã có thanh menu phía trên); `gan` = lịch sử gần đây, `mat[i]` = đường dẫn dòng i không còn.
-    pub fn ve(&self, ui: &mut egui::Ui, license: &crate::license::KiemTra, gan: &[MucGanDay], mat: &[bool]) -> Option<ChonTrangChu> {
+    pub fn ve(&self, ui: &mut egui::Ui, license: &crate::chung::license::KiemTra, gan: &[MucGanDay], mat: &[bool]) -> Option<ChonTrangChu> {
         egui::Panel::bottom("tc_day").exact_size(CAO_DAY).frame(egui::Frame::new().fill(NEN)).show(ui, |ui| self.thanh_day(ui, license));
         let mut chon = None;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
@@ -140,7 +140,7 @@ impl TrangChu {
         chon
     }
 
-    fn thanh_day(&self, ui: &mut egui::Ui, license: &crate::license::KiemTra) {
+    fn thanh_day(&self, ui: &mut egui::Ui, license: &crate::chung::license::KiemTra) {
         let r = ui.max_rect();
         ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
         let f = font(12.0, false);
@@ -174,12 +174,12 @@ impl TrangChu {
                 x += w;
             }
         };
-        let web = crate::tro_giup::WEBSITE;
-        let email = crate::hop_license::EMAIL;
+        let web = crate::app::tro_giup::WEBSITE;
+        let email = crate::giao_dien::hop_license::EMAIL;
         ve_cum(ui, &[("Website:", web.trim_start_matches("https://").into(), Some(web.into())), ("Email:", email.into(), Some(format!("mailto:{email}")))], false);
         ve_cum(
             ui,
-            &[("Tên PC:", license.ten_pc().into(), None), ("MAC:", license.mac().to_lowercase(), None), ("IP:", self.ip.clone(), None), ("Phiên bản:", crate::tro_giup::PHIEN_BAN.into(), None)],
+            &[("Tên PC:", license.ten_pc().into(), None), ("MAC:", license.mac().to_lowercase(), None), ("IP:", self.ip.clone(), None), ("Phiên bản:", crate::app::tro_giup::PHIEN_BAN.into(), None)],
             true,
         );
     }
@@ -199,16 +199,16 @@ fn dai_dau(ui: &egui::Ui, r: Rect) {
         y += 18.0;
     }
     p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xE1, 0xE7, 0xF0)));
-    let kich = crate::logo_sao_mai::kich(60.0);
+    let kich = crate::giao_dien::logo_sao_mai::kich(60.0);
     let ten = p.layout_no_wrap(TIEU_DE.into(), font(15.0, true), CHU);
     let moi = p.layout_no_wrap("Chọn chức năng để bắt đầu".into(), font(12.5, false), CHU_PHU);
     let cao = kich.y + 6.0 + ten.size().y + 2.0 + moi.size().y;
     let mut y = r.center().y - cao / 2.0;
     let o_logo = Rect::from_center_size(egui::pos2(r.center().x, y + kich.y / 2.0), kich);
-    crate::logo_sao_mai::ve(&p, o_logo);
+    crate::giao_dien::logo_sao_mai::ve(&p, o_logo);
     let ph = ui.interact(o_logo, ui.scope_id().with("tc_logo"), Sense::click()).on_hover_text("saomaiso.com");
     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::tro_giup::WEBSITE));
+        ui.ctx().open_url(egui::OpenUrl::new_tab(crate::app::tro_giup::WEBSITE));
     }
     y += kich.y + 6.0;
     p.galley(egui::pos2(r.center().x - ten.size().x / 2.0, y), ten.clone(), CHU);
@@ -347,7 +347,7 @@ fn khoi_gan_day(ui: &egui::Ui, x0: f32, rong: f32, y: f32, gan: &[MucGanDay], ma
         let duong = cat(p, &m.cha(), font(11.5, false), mo(CHU_PHU), rong_ten, true);
         let y_ten = r.center().y - (ht + 2.0 + duong.size().y) / 2.0;
         p.galley(egui::pos2(x, y_ten), ten, mau_ten);
-        if let Some(phu) = m.loai.clone().or_else(|| m.mau.as_deref().map(crate::gui_muc_luc::ten_mau)) {
+        if let Some(phu) = m.loai.clone().or_else(|| m.mau.as_deref().map(crate::chuc_nang::muc_luc::gui::ten_mau)) {
             let con = rong_ten - wt - 6.0;
             if con > 20.0 {
                 let g = cat(p, &phu, font(11.0, false), mo(CHU_PHU), con, false);
@@ -429,7 +429,7 @@ fn bong_bong(ui: &egui::Ui, o: Rect, chu: &str) {
 }
 
 /// Lưới 2 × 3 thông tin ngắn dưới các ô (mỗi cột rộng theo chữ, cả cụm căn giữa), kẻ mảnh phía trên.
-fn luoi_thong_tin(ui: &egui::Ui, x0: f32, rong_ke: f32, y: f32, license: &crate::license::KiemTra) {
+fn luoi_thong_tin(ui: &egui::Ui, x0: f32, rong_ke: f32, y: f32, license: &crate::chung::license::KiemTra) {
     let p = ui.painter();
     let giua = x0 + rong_ke / 2.0;
     p.hline(egui::Rangef::new(x0, x0 + rong_ke), y, Stroke::new(1.0, VIEN_NHAT));
@@ -469,7 +469,7 @@ fn luoi_thong_tin(ui: &egui::Ui, x0: f32, rong_ke: f32, y: f32, license: &crate:
 mod tests {
     use super::*;
 
-    use crate::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use crate::app::gan_day::{ChucNang, MucGanDay, TinhTrang};
 
     #[test]
     fn o_can_trai_day_hang_moi_xuong_hang() {
@@ -484,14 +484,14 @@ mod tests {
     }
 
     fn harness(gan: Vec<MucGanDay>, mat: Vec<bool>) -> (egui_kittest::Harness<'static>, std::rc::Rc<std::cell::Cell<Option<ChonTrangChu>>>) {
-        let kt = crate::license::KiemTra::gia(std::sync::Arc::new(crate::tram::KhoGia::moi(10)));
+        let kt = crate::chung::license::KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10)));
         let tc = TrangChu { ip: "192.168.1.5".into() };
         let chon = std::rc::Rc::new(std::cell::Cell::new(None));
         let c2 = chon.clone();
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 742.0)).build_ui(move |ui| {
             if !std::mem::replace(&mut da_cai, true) {
-                crate::gui::cai_giao_dien(ui.ctx());
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             if let Some(c) = tc.ve(ui, &kt, &gan, &mat) {
                 c2.set(Some(c));
@@ -527,7 +527,7 @@ mod tests {
         }
         assert!(h.query_by_label("Xoá lịch sử").is_none(), "chưa có lịch sử → lưới 6 ô thông tin, không có khối gần đây");
         assert!(h.get_all_by_label("saomaiso.com").next().is_some(), "link website ở thanh đáy");
-        h.get_by_label(crate::hop_license::EMAIL);
+        h.get_by_label(crate::giao_dien::hop_license::EMAIL);
     }
 
     #[test]
