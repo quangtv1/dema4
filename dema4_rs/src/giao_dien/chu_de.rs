@@ -25,10 +25,10 @@ pub(crate) const NEN_TAB_CHON: Color32 = Color32::from_rgb(0xDC, 0xEB, 0xFA);
 pub(crate) const VIEN_TAB_CHON: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 
-/// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
 /// Họ phông riêng của màn Xóa ghim (Segoe UI trên Windows; nơi khác = phông giao diện chung).
 pub(crate) const HO_FONT_XG: &str = "xoa_ghim";
 pub(crate) const HO_FONT_XG_DAM: &str = "xoa_ghim_dam";
+/// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
 pub(crate) const HO_FONT_DAM: &str = "dam";
 pub(crate) const HO_FONT_TRANG: &str = "trang";
 pub(crate) const HO_FONT_TRANG_DAM: &str = "trang_dam";
