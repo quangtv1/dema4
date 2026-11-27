@@ -2331,13 +2331,13 @@ fn menu_phai(ui: &mut egui::Ui, b: &BangTrang, chon: &mut BoChon, thu_tu: &[u32]
     muc(ui, BieuTuong::BoChon, "Bỏ chọn", "Esc", Viec::BoChon, true, false);
 }
 
-pub(super) const CAO_DAU_BANG: f32 = 28.0;
-pub(super) const CAO_DONG_BANG: f32 = 28.0;
+pub(crate) const CAO_DAU_BANG: f32 = 28.0;
+pub(crate) const CAO_DONG_BANG: f32 = 28.0;
 /// Vạch mảnh giữa các dòng bảng (#F0F0F0).
-pub(super) const VACH_DONG: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
+pub(crate) const VACH_DONG: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
 
 /// Trước `TableBuilder` của cột trái: nền xám dải tiêu đề + viền dưới, dòng chọn nền xanh nhạt, bỏ khoảng cách dọc.
-pub(super) fn bat_dau_bang(ui: &mut egui::Ui) {
+pub(crate) fn bat_dau_bang(ui: &mut egui::Ui) {
     let dau = Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), CAO_DAU_BANG));
     ui.painter().rect_filled(dau, 0.0, NEN_TIEU_DE);
     ui.painter().hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
@@ -2365,7 +2365,7 @@ const NEN_FILE_DANG_XEM: Color32 = Color32::from_rgb(0xE3, 0xEE, 0xFB);
 pub(super) const LE_O_BANG: f32 = 5.0;
 
 /// Ô bảng cột trái: số canh giữa (`giua`), chữ canh trái.
-pub(super) fn o_so(ui: &mut egui::Ui, chu: RichText, giua: bool) {
+pub(crate) fn o_so(ui: &mut egui::Ui, chu: RichText, giua: bool) {
     if giua {
         ui.centered_and_justified(|ui| {
             ui.add(egui::Label::new(chu).truncate());
@@ -2377,7 +2377,7 @@ pub(super) fn o_so(ui: &mut egui::Ui, chu: RichText, giua: bool) {
 }
 
 /// Vạch dưới ô.
-pub(super) fn ke_duoi(ui: &egui::Ui, mau: Color32) {
+pub(crate) fn ke_duoi(ui: &egui::Ui, mau: Color32) {
     let r = ui.max_rect();
     ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, mau));
 }
@@ -2496,7 +2496,7 @@ fn nut_xoay(ui: &mut egui::Ui, co_chon: bool, viec: &mut Vec<Viec>) {
 }
 
 /// Định dạng chữ 12 px của các dòng trạng thái / thông tin.
-pub(super) fn chu_dong(mau: Color32, dam: bool) -> egui::TextFormat {
+pub(crate) fn chu_dong(mau: Color32, dam: bool) -> egui::TextFormat {
     let ho = if dam { egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into()) } else { egui::FontFamily::Proportional };
     egui::TextFormat { color: mau, font_id: egui::FontId::new(12.0, ho), ..Default::default() }
 }

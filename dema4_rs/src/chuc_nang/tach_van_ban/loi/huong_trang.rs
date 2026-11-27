@@ -7,7 +7,7 @@
 use ort::session::{builder::GraphOptimizationLevel, Session};
 use ort::value::Tensor;
 
-static MO_HINH: &[u8] = include_bytes!("../../assets/doc_ori_b1.onnx");
+static MO_HINH: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/doc_ori_b1.onnx"));
 
 const CANH: usize = 224;
 const CANH_NGAN: usize = 256;

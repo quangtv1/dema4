@@ -25,7 +25,7 @@ pub const KHOA_APPS_SCRIPT: &str = "apps_script";
 /// Mã bí mật chung với script Apps Script (chống người có URL ghi bừa vào Sheet).
 pub const KHOA_APPS_SCRIPT_BI_MAT: &str = "apps_script_bi_mat";
 /// Script mẫu cho cách ghi Apps Script (nút "Chép script mẫu").
-const SCRIPT_MAU: &str = include_str!("../../apps-script-mau/boc_tach.gs");
+const SCRIPT_MAU: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/apps-script-mau/boc_tach.gs"));
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Muc {

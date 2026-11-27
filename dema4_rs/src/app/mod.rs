@@ -1,6 +1,14 @@
 //! Giao diện đếm trang A4, tông xám như bản Python (dema4.py):
 //! hàng chọn thư mục, hàng hệ số, dòng tóm tắt, bộ lọc theo khổ, bảng từng trang và thanh tiến độ.
 
+
+pub(crate) mod gan_day;
+pub(crate) mod gioi_thieu;
+pub(crate) mod logo_chuc_nang;
+pub(crate) mod phien;
+pub(crate) mod trang_chu;
+pub(crate) mod tro_giup;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -64,7 +72,7 @@ pub fn chay() -> eframe::Result {
     if TIEU_DE_RIENG {
         viewport = viewport.with_fullsize_content_view(true).with_title_shown(false).with_titlebar_shown(false);
     }
-    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!("../../icon.png")) {
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../icon.png"))) {
         viewport = viewport.with_icon(Arc::new(icon));
     }
     let options = eframe::NativeOptions { viewport, centered: true, wgpu_options: cau_hinh_wgpu(), ..Default::default() };

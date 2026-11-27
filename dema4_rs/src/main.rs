@@ -9,36 +9,30 @@
 //! - `dema4_rs --tach <thư mục pdf> [--nhan <index_and_blank.txt>] [--ra <thư mục cha>]`: tách văn bản theo nhãn,
 //!   ghi `<cha>/<tên>_vanban/…` và `ketqua_tach.txt` trong thư mục dữ liệu làm dở của thư mục pdf (thư mục người dùng của app); chưa có nhãn thì phân tích tự động trước.
 
-#[allow(dead_code)] // nối dần vào màn Bóc tách
-mod boc_tach;
-#[allow(dead_code)] // nối dần vào màn Đếm / Tách
-mod cau_hinh;
-mod dem_pdf;
-mod ghi_file;
-mod gioi_thieu;
-mod license;
-mod logo_chuc_nang;
-mod logo_sao_mai;
-mod muc_luc;
-mod phien_lam_viec;
-mod tram;
-mod hop_license;
-mod gui;
-mod gan_day;
-mod gui_muc_luc;
-mod gui_phien;
-mod gui_boc_tach;
-mod gui_cau_hinh;
-#[allow(dead_code)] // nối dần vào giao diện
-mod gui_tach;
-mod gui_xoa_ghim;
-#[allow(dead_code)] // dùng dần từ các phần phân tích / giao diện tách văn bản
-mod tach_vb;
-mod telegram;
-mod tro_giup;
-mod trang_chu;
-#[allow(dead_code)] // nối dần vào màn Xóa ghim
-mod xoa_ghim;
+mod app;
+mod chuc_nang;
+mod chung;
+mod giao_dien;
+
+// Bí danh tạm trong lúc tái cấu trúc — giữ đường dẫn cũ `crate::<tên>` chạy được; gỡ ở bước cuối.
+#[allow(unused_imports)]
+pub(crate) use app::{self as gui, gan_day, gioi_thieu, logo_chuc_nang, phien as gui_phien, trang_chu, tro_giup};
+#[allow(unused_imports)]
+pub(crate) use chuc_nang::boc_tach::{gui as gui_boc_tach, loi as boc_tach};
+#[allow(unused_imports)]
+pub(crate) use chuc_nang::cau_hinh::gui as gui_cau_hinh;
+#[allow(unused_imports)]
+pub(crate) use chuc_nang::muc_luc::{gui as gui_muc_luc, loi as muc_luc};
+#[allow(unused_imports)]
+pub(crate) use chuc_nang::tach_van_ban::{gui as gui_tach, loi as tach_vb};
+#[allow(unused_imports)]
+pub(crate) use chuc_nang::xoa_ghim::{gui as gui_xoa_ghim, loi as xoa_ghim};
+#[allow(unused_imports)]
+pub(crate) use chung::pdf::dem as dem_pdf;
+#[allow(unused_imports)]
+pub(crate) use chung::{cau_hinh, ghi_file, license, phien_lam_viec, telegram, tram};
+#[allow(unused_imports)]
+pub(crate) use giao_dien::{hop_license, logo_sao_mai};
 
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;

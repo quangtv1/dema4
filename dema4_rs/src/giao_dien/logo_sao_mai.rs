@@ -62,7 +62,7 @@ pub fn ve_tinh(p: &Painter, r: Rect) {
 }
 
 fn anh(ctx: &egui::Context) -> (TextureHandle, TextureHandle) {
-    (tex(ctx, "logo_sao_mai_nen", include_bytes!("../assets/logo-sao-mai-nen.png")), tex(ctx, "logo_sao_mai_sao", include_bytes!("../assets/logo-sao-mai-sao.png")))
+    (tex(ctx, "logo_sao_mai_nen", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-nen.png"))), tex(ctx, "logo_sao_mai_sao", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-sao.png"))))
 }
 
 /// Logo động (Trang chủ), chu kỳ đầu tính từ lần vẽ đầu tiên trong phiên. Tự xin vẽ lại khi đang chuyển động.

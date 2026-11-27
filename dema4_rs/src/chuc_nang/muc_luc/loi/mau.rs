@@ -12,10 +12,10 @@ pub const TU_DONG: [&str; 2] = ["trang_so", "tong_so_trang"];
 
 /// 4 mẫu nhúng sẵn (Quảng Trị, Quảng Ninh, Đống Đa, Vĩnh Phúc — từ print_mltl).
 pub const MAU_CO_SAN: [(&str, &[u8]); 4] = [
-    ("Mẫu 01 – Quảng Trị", include_bytes!("../../assets/muc_luc/mau-01.docx")),
-    ("Mẫu 02 – Quảng Ninh", include_bytes!("../../assets/muc_luc/mau-02.docx")),
-    ("Mẫu 03 – Đống Đa", include_bytes!("../../assets/muc_luc/mau-03.docx")),
-    ("Mẫu 04 – Vĩnh Phúc", include_bytes!("../../assets/muc_luc/mau-04.docx")),
+    ("Mẫu 01 – Quảng Trị", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/muc_luc/mau-01.docx"))),
+    ("Mẫu 02 – Quảng Ninh", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/muc_luc/mau-02.docx"))),
+    ("Mẫu 03 – Đống Đa", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/muc_luc/mau-03.docx"))),
+    ("Mẫu 04 – Vĩnh Phúc", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/muc_luc/mau-04.docx"))),
 ];
 
 #[derive(Debug, Clone)]

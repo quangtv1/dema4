@@ -8,7 +8,7 @@ use std::time::Duration;
 
 /// URL web app trạm (README apps-script, bước 5; sửa script dùng New version để giữ URL). Trống = app dùng luật offline, không gửi thống kê.
 pub const URL_TRAM: &str = "https://script.google.com/macros/s/AKfycbyR90faddKygBf70AcElFIT9Rfxo0jZG78DDqBUPLN5OEbqQxOxj8MesqpzQMs6hzpRzw/exec";
-const KHOA_CONG_KHAI_PEM: &str = include_str!("../assets/license_pub.pem");
+const KHOA_CONG_KHAI_PEM: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/license_pub.pem"));
 /// Trạm trả lời ~3 s (lần đầu sau lúc nghỉ ~7 s, gồm chuyển hướng 302 của Apps Script); lời gọi chạy nền nên chờ rộng tay.
 const CHO_TOI_DA: Duration = Duration::from_secs(15);
 const CHO_SAO_LUU: Duration = Duration::from_secs(120);
@@ -511,17 +511,24 @@ mod tests {
         let goc = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mau_token = |s: &str| s.split(|c: char| !(c.is_ascii_alphanumeric() || c == ':' || c == '_' || c == '-')).any(|w| w.split_once(':').is_some_and(|(a, b)| a.len() >= 8 && a.bytes().all(|x| x.is_ascii_digit()) && b.len() >= 30));
         let mut tep = vec![goc.join("build.rs")];
-        for d in ["src", "src/gui_tach", "src/tach_vb"] {
-            for m in std::fs::read_dir(goc.join(d)).unwrap().flatten() {
-                if m.path().extension().is_some_and(|e| e == "rs") {
-                    tep.push(m.path());
+        // Duyệt toàn bộ cây src (mọi thư mục con)
+        let mut cho = vec![goc.join("src")];
+        while let Some(d) = cho.pop() {
+            for m in std::fs::read_dir(&d).unwrap().flatten() {
+                let p = m.path();
+                if p.is_dir() {
+                    cho.push(p);
+                } else if p.extension().is_some_and(|e| e == "rs") {
+                    tep.push(p);
                 }
             }
         }
         for p in tep {
             let s = std::fs::read_to_string(&p).unwrap();
             let ten = p.display().to_string();
-            assert!(!s.contains(&["private", "_key"].concat()), "{ten} còn khoá service account");
+            // sheet.rs chỉ đọc tên trường khoá trong file JSON người dùng chọn, không chứa khoá
+            let doc_file_khoa_nguoi_dung = p.ends_with("chuc_nang/boc_tach/loi/sheet.rs");
+            assert!(doc_file_khoa_nguoi_dung || !s.contains(&["private", "_key"].concat()), "{ten} còn khoá service account");
             assert!(!mau_token(&s), "{ten} còn token bot Telegram");
             assert!(!s.contains(&["telegram", ".txt"].concat()), "{ten} còn đọc file token");
         }
