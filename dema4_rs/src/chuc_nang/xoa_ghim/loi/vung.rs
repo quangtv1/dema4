@@ -72,6 +72,32 @@ pub enum LoaiVung {
     BaoVe,
     /// Xoá vô đối: chạy trước, không xét vùng bảo vệ (vẫn giữ nét đen nếu bật).
     VoDoi,
+    /// Dải mép cắt bỏ (`ViTri::Canh*`, độ sâu theo tỉ lệ trang). Không tham gia xoá ghim.
+    Cat,
+    /// Khung giữ lại khi cắt (`ViTri::Tay`, tỉ lệ trang); thắng các dải mép. Không tham gia xoá ghim.
+    Giu,
+}
+
+impl LoaiVung {
+    /// Vùng thuộc nhóm cắt (dải mép / khung giữ) — lưu ở bản ghi thao tác, không ở bản ghi vùng xoá.
+    pub fn la_cat(self) -> bool {
+        matches!(self, LoaiVung::Cat | LoaiVung::Giu)
+    }
+}
+
+/// Độ sâu dải cắt khi người dùng bật 1 mép (tỉ lệ cạnh trang).
+#[allow(dead_code)] // màn hình Crop gọi tiếp
+pub const SAU_CAT_MAC_DINH: f64 = 0.03;
+
+/// Dải mép cắt có sẵn cho `vi_tri` (chỉ `Canh*`): sâu 3 % cạnh trang, suốt chiều dài mép; áp mọi trang.
+/// Mặc định không có dải nào — chỉ tạo khi người dùng bật mép.
+#[allow(dead_code)] // màn hình Crop gọi tiếp
+pub fn co_san_cat(vi_tri: ViTri) -> Vung {
+    let v = Vung { vi_tri, loai: LoaiVung::Cat, ap_trang: ApTrang::TatCa, x: 0.0, y: 0.0, rong: 1.0, cao: 1.0, rong_px: 0, cao_px: 0, muc: 0 };
+    match vi_tri {
+        ViTri::CanhTrai | ViTri::CanhPhai => Vung { rong: SAU_CAT_MAC_DINH, ..v },
+        _ => Vung { cao: SAU_CAT_MAC_DINH, ..v },
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

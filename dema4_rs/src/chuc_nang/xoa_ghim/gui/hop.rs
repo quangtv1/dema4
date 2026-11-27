@@ -48,7 +48,7 @@ impl ManXoaGhim {
                 let mau = match z.loai {
                     LoaiVung::BaoVe => tk::VUNG_BAO_VE_VIEN,
                     LoaiVung::VoDoi => tk::VUNG_VO_DOI_VIEN,
-                    LoaiVung::Xoa => tk::VUNG_VE_VIEN,
+                    LoaiVung::Xoa | LoaiVung::Cat | LoaiVung::Giu => tk::VUNG_VE_VIEN,
                 };
                 (mau, self.ten_vung(*c), ten_pham_vi(z.ap_trang))
             })

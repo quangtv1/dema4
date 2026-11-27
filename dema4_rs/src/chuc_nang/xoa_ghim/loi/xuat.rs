@@ -446,7 +446,7 @@ pub fn xoa_ghim_file_voi(
     let nk = NhatKy {
         luc: crate::chung::moc_sua::bay_gio_ms(),
         ket_qua,
-        ma_cau_hinh: kho_xg::ma_cau_hinh(vung, tc, xuat),
+        ma_cau_hinh: kho_xg::ma_cau_hinh(vung, &[], tc, xuat),
         so_trang: kq.so_trang,
         dpi: kq.dpi,
         ai: false,
@@ -619,7 +619,7 @@ mod tests {
         tao_pdf(&a, 2);
         let id_s = id_file(&a).unwrap();
         let (vung, tc, xuat, dung) = ([goc_tren_trai()], TuyChon::default(), CauHinhXuat::default(), AtomicBool::new(false));
-        let ma = kho_xg::ma_cau_hinh(&vung, &tc, &xuat);
+        let ma = kho_xg::ma_cau_hinh(&vung, &[], &tc, &xuat);
         xoa_ghim_file(&kho, &bang(&kho), &a, id_s, &a, &vung, &tc, &xuat, &dung).unwrap();
         assert!(std::fs::read_dir(&d).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "không sót file tạm");
         let id_r1 = id_file(&a).unwrap();
@@ -656,7 +656,7 @@ mod tests {
         assert_eq!(kq.trang_xu_ly, vec![0]);
         assert!(std::fs::read_dir(dich.parent().unwrap()).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".tmp")), "không sót file tạm");
         let nk = kho_xg::doc_nhat_ky(&mut kho.lock().unwrap(), id_a).unwrap();
-        let ma = kho_xg::ma_cau_hinh(&vung, &tc, &xuat);
+        let ma = kho_xg::ma_cau_hinh(&vung, &[], &tc, &xuat);
         assert_eq!(trang_thai(Some(&nk), id_file(&dich), ma), TrangThai::DaXoa { dung_cau_hinh: true });
         assert_eq!(trang_thai(Some(&nk), id_file(&dich), ma ^ 1), TrangThai::DaXoa { dung_cau_hinh: false });
         assert_eq!(trang_thai(None, id_file(&dich), ma), TrangThai::ChuaXoa);

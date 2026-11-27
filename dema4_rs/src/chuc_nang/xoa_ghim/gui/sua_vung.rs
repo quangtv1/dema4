@@ -145,9 +145,6 @@ impl BoVung {
         self.ghi_buoc();
         let rieng = pham_vi != PhamVi::ThuMuc;
         let ds = if rieng { &mut self.vf.vung } else { &mut self.tm.vung };
-        if ds.len() >= crate::chuc_nang::xoa_ghim::loi::kho::TOI_DA_VUNG {
-            return false;
-        }
         ds.push(v);
         self.chon = vec![(rieng, ds.len() - 1)];
         self.da_doi(rieng);
@@ -278,9 +275,6 @@ impl BoVung {
         }
         self.ghi_buoc();
         let ds = if rieng { &mut self.vf.vung } else { &mut self.tm.vung };
-        if ds.len() >= crate::chuc_nang::xoa_ghim::loi::kho::TOI_DA_VUNG {
-            return false;
-        }
         ds.push(moi);
         self.chon = vec![(rieng, ds.len() - 1)];
         self.da_doi(rieng);

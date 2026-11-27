@@ -27,7 +27,7 @@ fn mau_vung(z: &Vung, chon: bool) -> (Color32, Color32, bool) {
         LoaiVung::BaoVe => (tk::VUNG_BAO_VE_NEN, tk::VUNG_BAO_VE_VIEN, true),
         LoaiVung::VoDoi => (if chon { tk::VUNG_VO_DOI_NEN_CHON } else { tk::VUNG_VO_DOI_NEN }, tk::VUNG_VO_DOI_VIEN, false),
         LoaiVung::Xoa if z.vi_tri != ViTri::Tay => (if chon { tk::VUNG_GOC_NEN_CHON } else { tk::VUNG_GOC_NEN }, tk::VUNG_GOC_VIEN, false),
-        LoaiVung::Xoa => (if chon { tk::VUNG_VE_NEN_CHON } else { tk::VUNG_VE_NEN }, tk::VUNG_VE_VIEN, false),
+        LoaiVung::Xoa | LoaiVung::Cat | LoaiVung::Giu => (if chon { tk::VUNG_VE_NEN_CHON } else { tk::VUNG_VE_NEN }, tk::VUNG_VE_VIEN, false),
     }
 }
 

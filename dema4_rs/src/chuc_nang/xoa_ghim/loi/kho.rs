@@ -2,7 +2,10 @@
 //! - `VUNG_FILE`: vùng riêng của 1 PDF (khoá id nội dung PDF — đổi tên / di chuyển vẫn theo);
 //! - `VUNG_THU_MUC`: vùng chung + tuỳ chọn của 1 thư mục nguồn (khoá đường dẫn thư mục — đổi tên thư mục thì chọn lại);
 //! - `NHAT_KY`: lần xoá ghim sau cùng của 1 PDF nguồn (khoá id nguồn): id file kết quả, mã cấu hình, trang đã xử lý;
-//! - `GHI_THU_MUC`: nơi ghi kết quả của thư mục nguồn (cùng khoá với `VUNG_THU_MUC`).
+//! - `GHI_THU_MUC`: nơi ghi kết quả của thư mục nguồn (cùng khoá với `VUNG_THU_MUC`);
+//! - `THAO_TAC_THU_MUC` / `THAO_TAC_FILE`: vùng cắt (dải mép, khung giữ) + xoay / nghiêng — phần chung của thư mục
+//!   (mức Mọi / Lẻ / Chẵn) và phần riêng của 1 PDF (mức Trang chọn). Dữ liệu mới nằm ở loại bản ghi riêng (phiên bản 3):
+//!   bản cũ bỏ qua loại lạ nên không mất vùng xoá, còn `VUNG_*` không có dữ liệu mới thì ghi đúng byte phiên bản 2.
 //!
 //! Nơi ghi là bản ghi riêng chứ không nối đuôi `VUNG_THU_MUC`: bản 2.5.x đọc `VUNG_THU_MUC` đòi hết byte đúng chỗ
 //! (`het`) nên gặp phần đuôi sẽ bỏ cả vùng của thư mục; còn loại bản ghi lạ thì bản cũ giữ nguyên, không đọc.
@@ -12,6 +15,7 @@
 //! Đọc nội dung lạ / hỏng / ngoài giới hạn → coi như không có (không làm hỏng phần khác).
 //! Thứ tự khoá khi cần cả 2 kho: kho Tách rồi kho Xóa ghim, không giữ 2 khoá qua đọc / ghi file.
 
+use super::thao_tac::{LoaiThaoTac, ThaoTac, KHUNG_TOI_THIEU};
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use super::xu_ly::TuyChon;
 use crate::chung::kho::{Id, Kho, KHAC_TU};
@@ -21,11 +25,19 @@ pub const VUNG_FILE: u8 = KHAC_TU;
 pub const VUNG_THU_MUC: u8 = KHAC_TU + 1;
 pub const NHAT_KY: u8 = KHAC_TU + 2;
 pub const GHI_THU_MUC: u8 = KHAC_TU + 3;
+pub const THAO_TAC_THU_MUC: u8 = KHAC_TU + 4;
+pub const THAO_TAC_FILE: u8 = KHAC_TU + 5;
 
+/// Phiên bản ghi của bản ghi cũ (`VUNG_*`, `NHAT_KY`, `GHI_THU_MUC`) và tiền tố mã cấu hình.
 /// 2: vùng lưu mức xoá 0–100; 1: ngưỡng 1–30 (đọc được, đổi sang mức xoá).
-const PHIEN_BAN: u8 = 2;
-/// Giới hạn số vùng của 1 bản ghi (chặn dữ liệu hỏng / gói lạ làm phình bộ nhớ).
-pub const TOI_DA_VUNG: usize = 500;
+const PHIEN_BAN_CU: u8 = 2;
+/// Phiên bản ghi của loại bản ghi thao tác; đọc được 1…3 (loại vùng cắt chỉ hợp lệ từ bản 3).
+const PHIEN_BAN: u8 = 3;
+/// Cỡ 1 vùng khi ghi (byte): vị trí 1 + loại 1 + kiểu trang 1 + trang 4 + 4 toạ độ 32 + 2 cỡ điểm ảnh 8 + mức 1.
+/// Không có giới hạn số vùng; khi đọc, số khai báo × cỡ này phải vừa số byte còn lại (không cấp bộ nhớ theo dữ liệu lạ).
+const CO_VUNG: usize = 48;
+/// Cỡ 1 thao tác khi ghi (byte): loại 1 + kiểu trang 1 + trang 4 + giá trị 2.
+const CO_THAO_TAC: usize = 8;
 /// Giới hạn độ dài đường dẫn thư mục ghi (byte UTF-8).
 const TOI_DA_DUONG_DAN: usize = 32 * 1024;
 
@@ -68,7 +80,7 @@ pub struct CauHinhGhi {
 
 impl CauHinhGhi {
     pub fn ma_hoa(&self, luc: u64) -> Vec<u8> {
-        let mut g = Ghi::moi(luc);
+        let mut g = Ghi::moi(PHIEN_BAN_CU, luc);
         g.u8(match self.kieu {
             KieuGhi::NhanBan => 0,
             KieuGhi::CanhFile => 1,
@@ -103,7 +115,10 @@ impl CauHinhGhi {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct ThuMuc {
     pub luc: u64,
+    /// Vùng xoá / bảo vệ (bản ghi `VUNG_THU_MUC`) rồi vùng cắt chung (bản ghi `THAO_TAC_THU_MUC`).
     pub vung: Vec<Vung>,
+    /// Xoay / nghiêng chung (chỉ mức Mọi / Lẻ / Chẵn).
+    pub thao_tac: Vec<ThaoTac>,
     pub tuy_chon: TuyChon,
     pub xuat: CauHinhXuat,
     /// Nơi ghi kết quả — lưu ở bản ghi `GHI_THU_MUC` (`ma_hoa` / `giai_ma` của `ThuMuc` không chứa phần này).
@@ -114,7 +129,10 @@ pub struct ThuMuc {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct VungFile {
     pub luc: u64,
+    /// Vùng xoá / bảo vệ (bản ghi `VUNG_FILE`) rồi vùng cắt riêng (bản ghi `THAO_TAC_FILE`, chỉ Trang chọn).
     pub vung: Vec<Vung>,
+    /// Xoay / nghiêng riêng (chỉ Trang chọn).
+    pub thao_tac: Vec<ThaoTac>,
 }
 
 /// Lần xoá ghim sau cùng của 1 PDF nguồn.
@@ -148,8 +166,8 @@ pub fn thanh_dai(trang: &[u32]) -> Vec<(u32, u32)> {
 struct Ghi(Vec<u8>);
 
 impl Ghi {
-    fn moi(luc: u64) -> Self {
-        let mut b = vec![PHIEN_BAN];
+    fn moi(phien_ban: u8, luc: u64) -> Self {
+        let mut b = vec![phien_ban];
         b.extend(luc.to_le_bytes());
         Ghi(b)
     }
@@ -176,15 +194,10 @@ impl Ghi {
                 LoaiVung::Xoa => 0,
                 LoaiVung::BaoVe => 1,
                 LoaiVung::VoDoi => 2,
+                LoaiVung::Cat => 3,
+                LoaiVung::Giu => 4,
             });
-            let (kieu, trang) = match v.ap_trang {
-                ApTrang::TatCa => (0, 0),
-                ApTrang::Le => (1, 0),
-                ApTrang::Chan => (2, 0),
-                ApTrang::MotTrang(t) => (3, t),
-            };
-            self.u8(kieu);
-            self.u32(trang);
+            self.ap_trang(v.ap_trang);
             for x in [v.x, v.y, v.rong, v.cao] {
                 self.f64(x);
             }
@@ -193,6 +206,37 @@ impl Ghi {
             self.u8(v.muc);
         }
     }
+    fn ap_trang(&mut self, ap: ApTrang) {
+        let (kieu, trang) = match ap {
+            ApTrang::TatCa => (0, 0),
+            ApTrang::Le => (1, 0),
+            ApTrang::Chan => (2, 0),
+            ApTrang::MotTrang(t) => (3, t),
+        };
+        self.u8(kieu);
+        self.u32(trang);
+    }
+    fn thao_tac(&mut self, ds: &[ThaoTac]) {
+        self.u32(ds.len() as u32);
+        for t in ds {
+            self.u8(match t.loai {
+                LoaiThaoTac::Xoay => 0,
+                LoaiThaoTac::Nghieng => 1,
+            });
+            self.ap_trang(t.ap_trang);
+            self.0.extend(t.gia_tri.to_le_bytes());
+        }
+    }
+}
+
+/// Vùng xoá / bảo vệ trong danh sách (bản ghi cũ chỉ chứa nhóm này).
+fn vung_xoa(ds: &[Vung]) -> Vec<Vung> {
+    ds.iter().filter(|v| !v.loai.la_cat()).cloned().collect()
+}
+
+/// Vùng cắt trong danh sách.
+fn vung_cat(ds: &[Vung]) -> Vec<Vung> {
+    ds.iter().filter(|v| v.loai.la_cat()).cloned().collect()
 }
 
 /// Bộ đọc: dữ liệu còn lại + phiên bản (đọc ở `dau`).
@@ -222,15 +266,12 @@ impl Doc<'_> {
     /// Phiên bản + mốc sửa.
     fn dau(&mut self) -> Option<u64> {
         let pb = self.u8()?;
-        (pb == PHIEN_BAN || pb == 1).then_some(())?;
+        (1..=PHIEN_BAN).contains(&pb).then_some(())?;
         self.1 = pb;
         self.u64()
     }
     fn vung(&mut self) -> Option<Vec<Vung>> {
-        let n = self.u32()? as usize;
-        if n > TOI_DA_VUNG {
-            return None;
-        }
+        let n = self.so_muc(CO_VUNG)?;
         let mut ds = Vec::with_capacity(n);
         for _ in 0..n {
             let vi_tri = vi_tri_tu_ma(self.u8()?)?;
@@ -238,22 +279,48 @@ impl Doc<'_> {
                 0 => LoaiVung::Xoa,
                 1 => LoaiVung::BaoVe,
                 2 => LoaiVung::VoDoi,
+                3 if self.1 >= 3 => LoaiVung::Cat,
+                4 if self.1 >= 3 => LoaiVung::Giu,
                 _ => return None,
             };
-            let (kieu, trang) = (self.u8()?, self.u32()?);
-            let ap_trang = match kieu {
-                0 => ApTrang::TatCa,
-                1 => ApTrang::Le,
-                2 => ApTrang::Chan,
-                3 => ApTrang::MotTrang(trang),
-                _ => return None,
-            };
+            let ap_trang = self.ap_trang()?;
             let v = Vung { vi_tri, loai, ap_trang, x: self.f64()?, y: self.f64()?, rong: self.f64()?, cao: self.f64()?, rong_px: self.u32()?, cao_px: self.u32()?, muc: {
                 let m = self.u8()?;
                 if self.1 == 1 { crate::chuc_nang::xoa_ghim::loi::vung::muc_tu_nguong(m) } else { m }
             } };
             hop_le(&v).then_some(())?;
             ds.push(v);
+        }
+        Some(ds)
+    }
+    /// Số mục khai báo, kiểm số × cỡ 1 mục ≤ số byte còn lại trước khi cấp bộ nhớ.
+    fn so_muc(&mut self, co_muc: usize) -> Option<usize> {
+        let n = self.u32()? as usize;
+        (n.checked_mul(co_muc)? <= self.0.len()).then_some(n)
+    }
+    fn ap_trang(&mut self) -> Option<ApTrang> {
+        let (kieu, trang) = (self.u8()?, self.u32()?);
+        Some(match kieu {
+            0 => ApTrang::TatCa,
+            1 => ApTrang::Le,
+            2 => ApTrang::Chan,
+            3 => ApTrang::MotTrang(trang),
+            _ => return None,
+        })
+    }
+    fn thao_tac(&mut self) -> Option<Vec<ThaoTac>> {
+        let n = self.so_muc(CO_THAO_TAC)?;
+        let mut ds = Vec::with_capacity(n);
+        for _ in 0..n {
+            let loai = match self.u8()? {
+                0 => LoaiThaoTac::Xoay,
+                1 => LoaiThaoTac::Nghieng,
+                _ => return None,
+            };
+            let ap_trang = self.ap_trang()?;
+            let t = ThaoTac { loai, ap_trang, gia_tri: i16::from_le_bytes(self.lay()?) };
+            t.hop_le().then_some(())?;
+            ds.push(t);
         }
         Some(ds)
     }
@@ -292,43 +359,86 @@ fn vi_tri_tu_ma(m: u8) -> Option<ViTri> {
 }
 
 /// Vùng hợp lệ: toạ độ tỉ lệ trong trang, kích thước dương; kích thước điểm ảnh ≤ 10.000 (ở 120 dpi).
+/// Dải cắt phải ở mép (`Canh*`); khung giữ phải là vùng vẽ (`Tay`) có cạnh không nhỏ hơn mức tối thiểu.
 pub fn hop_le(v: &Vung) -> bool {
+    let dung_vi_tri = match v.loai {
+        LoaiVung::Cat => matches!(v.vi_tri, ViTri::CanhTrai | ViTri::CanhPhai | ViTri::CanhTren | ViTri::CanhDuoi),
+        LoaiVung::Giu => v.vi_tri == ViTri::Tay && v.rong >= KHUNG_TOI_THIEU && v.cao >= KHUNG_TOI_THIEU,
+        _ => true,
+    };
     let ti_le = |x: f64| x.is_finite() && (0.0..=1.0).contains(&x);
     let tran = 1.0 + 1e-6;
-    ti_le(v.x) && ti_le(v.y) && ti_le(v.rong) && ti_le(v.cao) && v.x + v.rong <= tran && v.y + v.cao <= tran && (v.rong > 0.0 || v.rong_px > 0) && (v.cao > 0.0 || v.cao_px > 0) && v.rong_px <= 10_000 && v.cao_px <= 10_000
+    dung_vi_tri && ti_le(v.x) && ti_le(v.y) && ti_le(v.rong) && ti_le(v.cao) && v.x + v.rong <= tran && v.y + v.cao <= tran && (v.rong > 0.0 || v.rong_px > 0) && (v.cao > 0.0 || v.cao_px > 0) && v.rong_px <= 10_000 && v.cao_px <= 10_000
 }
 
 impl VungFile {
     pub fn ma_hoa(&self) -> Vec<u8> {
-        let mut g = Ghi::moi(self.luc);
-        g.vung(&self.vung);
+        let mut g = Ghi::moi(PHIEN_BAN_CU, self.luc);
+        g.vung(&vung_xoa(&self.vung));
         g.0
     }
+    /// Ngược `ma_hoa`: chỉ vùng xoá / bảo vệ (phần cắt + thao tác ở bản ghi `THAO_TAC_FILE`).
     pub fn giai_ma(b: &[u8]) -> Option<Self> {
         let mut d = Doc(b, 0);
         let luc = d.dau()?;
         let vung = d.vung()?;
         d.het()?;
-        Some(VungFile { luc, vung })
+        Some(VungFile { luc, vung, thao_tac: Vec::new() })
     }
 }
 
-/// Byte cờ tuỳ chọn: bit 0 nét đen, 1 đỏ / xanh, 2 nền trắng, 3 nén đen trắng, 4 nhận diện layout.
+/// Byte cờ tuỳ chọn: bit 0 nét đen, 1 đỏ / xanh, 2 nền trắng, 3 nén đen trắng, 4 nhận diện layout, 5 tự chỉnh nghiêng.
 fn co_tuy_chon(tc: &TuyChon, xuat: &CauHinhXuat) -> u8 {
-    tc.bao_ve_net_den as u8 | (tc.bao_ve_do_xanh as u8) << 1 | (tc.nen_trang as u8) << 2 | (xuat.nen_den_trang as u8) << 3 | (tc.nhan_dien as u8) << 4
+    tc.bao_ve_net_den as u8 | (tc.bao_ve_do_xanh as u8) << 1 | (tc.nen_trang as u8) << 2 | (xuat.nen_den_trang as u8) << 3 | (tc.nhan_dien as u8) << 4 | (tc.tu_nghieng as u8) << 5
+}
+
+/// Phần chung hoặc riêng của vùng cắt + thao tác xoay / nghiêng (nội dung của `THAO_TAC_THU_MUC` / `THAO_TAC_FILE`).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct DuLieuThaoTac {
+    pub luc: u64,
+    /// Chỉ vùng cắt (`Cat` / `Giu`).
+    pub vung: Vec<Vung>,
+    pub thao_tac: Vec<ThaoTac>,
+}
+
+impl DuLieuThaoTac {
+    /// Lấy phần cắt của `vung` (bỏ vùng xoá) và `thao_tac`.
+    pub fn tu(luc: u64, vung: &[Vung], thao_tac: &[ThaoTac]) -> Self {
+        DuLieuThaoTac { luc, vung: vung_cat(vung), thao_tac: thao_tac.to_vec() }
+    }
+    pub fn rong(&self) -> bool {
+        self.vung.is_empty() && self.thao_tac.is_empty()
+    }
+    pub fn ma_hoa(&self) -> Vec<u8> {
+        let mut g = Ghi::moi(PHIEN_BAN, self.luc);
+        g.vung(&self.vung);
+        g.thao_tac(&self.thao_tac);
+        g.0
+    }
+    /// `rieng`: bản ghi của PDF (chỉ Trang chọn) hay của thư mục (chỉ Mọi / Lẻ / Chẵn); sai phạm vi → `None`.
+    pub fn giai_ma(b: &[u8], rieng: bool) -> Option<Self> {
+        let mut d = Doc(b, 0);
+        let luc = d.dau()?;
+        let vung = d.vung()?;
+        let thao_tac = d.thao_tac()?;
+        d.het()?;
+        let dung_pham_vi = |ap: ApTrang| matches!(ap, ApTrang::MotTrang(_)) == rieng;
+        (vung.iter().all(|v| v.loai.la_cat() && dung_pham_vi(v.ap_trang)) && thao_tac.iter().all(|t| dung_pham_vi(t.ap_trang))).then_some(())?;
+        Some(DuLieuThaoTac { luc, vung, thao_tac })
+    }
 }
 
 impl ThuMuc {
-    /// Vùng + tuỳ chọn + cách ghi trang (bố cục bản 2.5.x; không có nơi ghi `ghi`).
+    /// Vùng xoá + tuỳ chọn + cách ghi trang (bố cục bản 2.5.x; không có vùng cắt, thao tác, nơi ghi `ghi`).
     pub fn ma_hoa(&self) -> Vec<u8> {
-        let mut g = Ghi::moi(self.luc);
-        g.vung(&self.vung);
+        let mut g = Ghi::moi(PHIEN_BAN_CU, self.luc);
+        g.vung(&vung_xoa(&self.vung));
         g.u8(co_tuy_chon(&self.tuy_chon, &self.xuat));
         g.u16(self.xuat.dpi);
         g.u8(self.xuat.chat_luong);
         g.0
     }
-    /// Ngược `ma_hoa`; `ghi` = mặc định.
+    /// Ngược `ma_hoa`; `ghi` = mặc định, không có vùng cắt / thao tác.
     pub fn giai_ma(b: &[u8]) -> Option<Self> {
         let mut d = Doc(b, 0);
         let luc = d.dau()?;
@@ -341,7 +451,8 @@ impl ThuMuc {
         Some(ThuMuc {
             luc,
             vung,
-            tuy_chon: TuyChon { bao_ve_net_den: co & 1 != 0, bao_ve_do_xanh: co & 2 != 0, nen_trang: co & 4 != 0, nhan_dien: co & 16 != 0 },
+            thao_tac: Vec::new(),
+            tuy_chon: TuyChon { bao_ve_net_den: co & 1 != 0, bao_ve_do_xanh: co & 2 != 0, nen_trang: co & 4 != 0, nhan_dien: co & 16 != 0, tu_nghieng: co & 32 != 0 },
             xuat: CauHinhXuat { dpi, chat_luong, nen_den_trang: co & 8 != 0 },
             ghi: CauHinhGhi::default(),
         })
@@ -350,7 +461,7 @@ impl ThuMuc {
 
 impl NhatKy {
     pub fn ma_hoa(&self) -> Vec<u8> {
-        let mut g = Ghi::moi(self.luc);
+        let mut g = Ghi::moi(PHIEN_BAN_CU, self.luc);
         g.u64(self.ket_qua.0);
         g.u64(self.ket_qua.1);
         g.u64(self.ma_cau_hinh);
@@ -388,14 +499,20 @@ pub fn luc_cua(nd: &[u8]) -> Option<u64> {
     Doc(nd, 0).dau()
 }
 
-/// Mã cấu hình: băm vùng áp dụng cho file + tuỳ chọn xử lý + cách ghi trang (không gồm nơi ghi).
-/// Tắt nhận diện layout cho mã như bản 2.5.x (kết quả cũ vẫn "đúng cấu hình").
-pub fn ma_cau_hinh(vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
-    let mut g = Ghi::moi(0);
-    g.vung(vung);
+/// Mã cấu hình: băm vùng + thao tác áp dụng cho file + tuỳ chọn xử lý + cách ghi trang (không gồm nơi ghi).
+/// `vung` gồm cả vùng xoá và vùng cắt. Tiền tố cố định (phiên bản 2); không có vùng cắt / thao tác / tự chỉnh nghiêng /
+/// nhận diện layout thì ra đúng mã bản 2.5.x (kết quả cũ vẫn "đúng cấu hình"), phần mới chỉ nối thêm khi có.
+pub fn ma_cau_hinh(vung: &[Vung], thao_tac: &[ThaoTac], tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
+    let mut g = Ghi::moi(PHIEN_BAN_CU, 0);
+    g.vung(&vung_xoa(vung));
     g.u8(co_tuy_chon(tc, xuat));
     g.u16(xuat.dpi);
     g.u8(xuat.chat_luong);
+    let cat = vung_cat(vung);
+    if !cat.is_empty() || !thao_tac.is_empty() {
+        g.vung(&cat);
+        g.thao_tac(thao_tac);
+    }
     g.0.iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ *b as u64).wrapping_mul(0x0100_0000_01b3))
 }
 
@@ -404,28 +521,94 @@ pub fn khoa_thu_muc(thu_muc: &std::path::Path) -> Id {
     (crate::chung::kho::khoa_duong_dan(thu_muc), 0)
 }
 
-/// Vùng chung + tuỳ chọn + nơi ghi của thư mục (nơi ghi chưa có / hỏng → mặc định).
+/// Vùng + thao tác chung + tuỳ chọn + nơi ghi của thư mục (nơi ghi / phần cắt chưa có hoặc hỏng → mặc định / rỗng).
 pub fn doc_thu_muc(k: &mut Kho, thu_muc: &std::path::Path) -> Option<ThuMuc> {
     let khoa = khoa_thu_muc(thu_muc);
     let mut tm = ThuMuc::giai_ma(&k.khac(VUNG_THU_MUC, khoa)?)?;
     tm.ghi = k.khac(GHI_THU_MUC, khoa).and_then(|b| CauHinhGhi::giai_ma(&b)).unwrap_or_default();
+    if let Some(tt) = k.khac(THAO_TAC_THU_MUC, khoa).and_then(|b| DuLieuThaoTac::giai_ma(&b, false)) {
+        tm.vung.extend(tt.vung);
+        tm.thao_tac = tt.thao_tac;
+    }
     Some(tm)
 }
 
-/// Ghi cả 2 bản ghi của thư mục; nơi ghi mặc định → bỏ bản ghi `GHI_THU_MUC`.
+/// Ghi các bản ghi của thư mục; nơi ghi mặc định → bỏ bản ghi `GHI_THU_MUC`, không có vùng cắt / thao tác → bỏ
+/// bản ghi `THAO_TAC_THU_MUC`.
 pub fn ghi_thu_muc(k: &mut Kho, thu_muc: &std::path::Path, tm: &ThuMuc) {
     let khoa = khoa_thu_muc(thu_muc);
     k.ghi_khac(VUNG_THU_MUC, khoa, &tm.ma_hoa());
     k.ghi_khac(GHI_THU_MUC, khoa, &if tm.ghi == CauHinhGhi::default() { Vec::new() } else { tm.ghi.ma_hoa(tm.luc) });
+    ghi_thao_tac(k, THAO_TAC_THU_MUC, khoa, &DuLieuThaoTac::tu(tm.luc, &tm.vung, &tm.thao_tac));
 }
 
+fn ghi_thao_tac(k: &mut Kho, loai: u8, khoa: Id, tt: &DuLieuThaoTac) {
+    k.ghi_khac(loai, khoa, &if tt.rong() { Vec::new() } else { tt.ma_hoa() });
+}
+
+/// Vùng + thao tác riêng của PDF; không có bản ghi nào (hoặc đều hỏng) → `None`.
 pub fn doc_vung_file(k: &mut Kho, id: Id) -> Option<VungFile> {
-    VungFile::giai_ma(&k.khac(VUNG_FILE, id)?)
+    let xoa = k.khac(VUNG_FILE, id).and_then(|b| VungFile::giai_ma(&b));
+    let cat = k.khac(THAO_TAC_FILE, id).and_then(|b| DuLieuThaoTac::giai_ma(&b, true));
+    if xoa.is_none() && cat.is_none() {
+        return None;
+    }
+    let mut vf = xoa.unwrap_or_default();
+    if let Some(tt) = cat {
+        vf.luc = vf.luc.max(tt.luc);
+        vf.vung.extend(tt.vung);
+        vf.thao_tac = tt.thao_tac;
+    }
+    Some(vf)
 }
 
-/// Ghi vùng riêng của PDF; không còn vùng nào → bỏ bản ghi.
+/// Ghi vùng + thao tác riêng của PDF; phần nào không còn gì → bỏ bản ghi của phần đó.
 pub fn ghi_vung_file(k: &mut Kho, id: Id, vf: &VungFile) {
-    k.ghi_khac(VUNG_FILE, id, &if vf.vung.is_empty() { Vec::new() } else { vf.ma_hoa() });
+    k.ghi_khac(VUNG_FILE, id, &if vung_xoa(&vf.vung).is_empty() { Vec::new() } else { vf.ma_hoa() });
+    ghi_thao_tac(k, THAO_TAC_FILE, id, &DuLieuThaoTac::tu(vf.luc, &vf.vung, &vf.thao_tac));
+}
+
+/// Đổi vùng xoá riêng của file kiểu cũ (áp Mọi / Lẻ / Chẵn trang) thành vùng Trang chọn: mỗi vùng thành các vùng
+/// `MotTrang(t)` cho đúng những trang áp dụng của file `so_trang` trang, giữ thứ tự. Kết quả xoá không đổi (vùng nào
+/// áp trang nào vẫn y nguyên). `true` khi có đổi; `so_trang` = 0 thì không đổi gì.
+#[allow(dead_code)] // màn hình gọi khi mở file (biết số trang)
+pub fn chuyen_vung_rieng_cu(vf: &mut VungFile, so_trang: u32) -> bool {
+    let can_doi = |v: &Vung| !v.loai.la_cat() && !matches!(v.ap_trang, ApTrang::MotTrang(_));
+    if so_trang == 0 || !vf.vung.iter().any(can_doi) {
+        return false;
+    }
+    let cu = std::mem::take(&mut vf.vung);
+    for v in cu {
+        if can_doi(&v) {
+            vf.vung.extend((0..so_trang).filter(|&t| v.ap_trang.ap_dung(t)).map(|t| Vung { ap_trang: ApTrang::MotTrang(t), ..v.clone() }));
+        } else {
+            vf.vung.push(v);
+        }
+    }
+    true
+}
+
+/// `chuyen_vung_rieng_cu` cho PDF `id_file` trong kho, ghi lại bản ghi. Nhật ký của nguồn `id_nguon` đang "đúng cấu
+/// hình" theo mã cũ (vùng chung của `chung` + vùng riêng cũ) thì ghi mã mới — kết quả thật không đổi nên vẫn đúng.
+/// `true` khi đã đổi.
+#[allow(dead_code)] // màn hình gọi khi mở file (biết số trang)
+pub fn chuyen_vung_rieng_file(k: &mut Kho, id_file: Id, id_nguon: Id, so_trang: u32, chung: &ThuMuc, luc: u64) -> bool {
+    let Some(mut vf) = doc_vung_file(k, id_file) else { return false };
+    let ma = |vf: &VungFile| {
+        let vung: Vec<Vung> = chung.vung.iter().chain(&vf.vung).cloned().collect();
+        let tt: Vec<ThaoTac> = chung.thao_tac.iter().chain(&vf.thao_tac).copied().collect();
+        ma_cau_hinh(&vung, &tt, &chung.tuy_chon, &chung.xuat)
+    };
+    let ma_cu = ma(&vf);
+    if !chuyen_vung_rieng_cu(&mut vf, so_trang) {
+        return false;
+    }
+    vf.luc = luc;
+    ghi_vung_file(k, id_file, &vf);
+    if let Some(nk) = doc_nhat_ky(k, id_nguon).filter(|nk| nk.ma_cau_hinh == ma_cu) {
+        ghi_nhat_ky(k, id_nguon, &NhatKy { ma_cau_hinh: ma(&vf), ..nk });
+    }
+    true
 }
 
 pub fn doc_nhat_ky(k: &mut Kho, id_nguon: Id) -> Option<NhatKy> {
@@ -461,8 +644,8 @@ pub fn kho() -> std::sync::MutexGuard<'static, Kho> {
 /// và vùng thư mục sửa từ `truoc` (ms) trở đi.
 pub fn don(k: &mut Kho, con_song: &std::collections::HashSet<Id>, truoc: u64) -> std::io::Result<usize> {
     k.don_khac(|loai, id, nd| match loai {
-        VUNG_THU_MUC | GHI_THU_MUC => luc_cua(nd).is_some_and(|l| l >= truoc),
-        VUNG_FILE | NHAT_KY => con_song.contains(&id),
+        VUNG_THU_MUC | GHI_THU_MUC | THAO_TAC_THU_MUC => luc_cua(nd).is_some_and(|l| l >= truoc),
+        VUNG_FILE | NHAT_KY | THAO_TAC_FILE => con_song.contains(&id),
         _ => true,
     })
 }
@@ -481,9 +664,9 @@ mod tests {
 
     #[test]
     fn ma_hoa_giai_ma_ca_ba_loai() {
-        let tm = ThuMuc { luc: 9, vung: vung_mau(), tuy_chon: TuyChon { bao_ve_net_den: false, bao_ve_do_xanh: true, nen_trang: true, nhan_dien: true }, xuat: CauHinhXuat { dpi: 300, chat_luong: 80, nen_den_trang: true }, ghi: CauHinhGhi::default() };
+        let tm = ThuMuc { luc: 9, vung: vung_mau(), thao_tac: vec![], tuy_chon: TuyChon { bao_ve_net_den: false, bao_ve_do_xanh: true, nen_trang: true, nhan_dien: true, tu_nghieng: false }, xuat: CauHinhXuat { dpi: 300, chat_luong: 80, nen_den_trang: true }, ghi: CauHinhGhi::default() };
         assert_eq!(ThuMuc::giai_ma(&tm.ma_hoa()), Some(tm.clone()));
-        let vf = VungFile { luc: 5, vung: vung_mau() };
+        let vf = VungFile { luc: 5, vung: vung_mau(), ..Default::default() };
         assert_eq!(VungFile::giai_ma(&vf.ma_hoa()), Some(vf));
         let nk = NhatKy { luc: 7, ket_qua: (1, 2), ma_cau_hinh: 3, so_trang: 10, dpi: 300, ai: false, trang: thanh_dai(&[0, 1, 2, 5, 7, 8]) };
         assert_eq!(nk.trang, vec![(0, 2), (5, 5), (7, 8)]);
@@ -493,7 +676,7 @@ mod tests {
 
     #[test]
     fn du_lieu_sai_hoac_ngoai_gioi_han_bi_bo() {
-        let vf = VungFile { luc: 1, vung: vung_mau() };
+        let vf = VungFile { luc: 1, vung: vung_mau(), ..Default::default() };
         let b = vf.ma_hoa();
         assert!(VungFile::giai_ma(&b[..b.len() - 1]).is_none(), "cụt");
         let mut thua = b.clone();
@@ -504,11 +687,9 @@ mod tests {
         assert!(VungFile::giai_ma(&phien_ban_la).is_none());
         // Toạ độ ra ngoài trang / NaN / x1 ≥ x2
         for sai in [Vung { x: 0.9, rong: 0.2, ..vung_mau()[1].clone() }, Vung { y: f64::NAN, ..vung_mau()[1].clone() }, Vung { rong: 0.0, ..vung_mau()[1].clone() }] {
-            assert!(VungFile::giai_ma(&VungFile { luc: 1, vung: vec![sai] }.ma_hoa()).is_none());
+            assert!(VungFile::giai_ma(&VungFile { luc: 1, vung: vec![sai], ..Default::default() }.ma_hoa()).is_none());
         }
-        let nhieu = VungFile { luc: 1, vung: vec![vung_mau()[0].clone(); TOI_DA_VUNG + 1] };
-        assert!(VungFile::giai_ma(&nhieu.ma_hoa()).is_none());
-        let nk = NhatKy { luc: 1, ket_qua: (1, 1), ma_cau_hinh: 0, so_trang: 3, dpi: 0, ai: false, trang: vec![(2, 3)] };
+                let nk = NhatKy { luc: 1, ket_qua: (1, 1), ma_cau_hinh: 0, so_trang: 3, dpi: 0, ai: false, trang: vec![(2, 3)] };
         assert!(NhatKy::giai_ma(&nk.ma_hoa()).is_none(), "trang vượt số trang");
         // Số dải khai rất lớn (gói lạ) → bỏ, không cấp bộ nhớ theo số khai
         let mut b = NhatKy { luc: 1, ket_qua: (1, 1), ma_cau_hinh: 0, so_trang: u32::MAX, dpi: 0, ai: false, trang: vec![] }.ma_hoa();
@@ -526,9 +707,9 @@ mod tests {
         let mut k = Kho::mo(&d.join("kho_xoa_ghim.bin")).unwrap();
         let thu_muc = d.join("nguon");
         ghi_thu_muc(&mut k, &thu_muc, &ThuMuc { luc: 100, vung: vung_mau(), ..Default::default() });
-        ghi_vung_file(&mut k, (1, 1), &VungFile { luc: 1, vung: vung_mau() });
-        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 1, vung: vung_mau() });
-        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 2, vung: vec![] });
+        ghi_vung_file(&mut k, (1, 1), &VungFile { luc: 1, vung: vung_mau(), ..Default::default() });
+        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 1, vung: vung_mau(), ..Default::default() });
+        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 2, ..Default::default() });
         let nk = NhatKy { luc: 3, ket_qua: (9, 9), ma_cau_hinh: 0, so_trang: 1, dpi: 0, ai: false, trang: vec![] };
         ghi_nhat_ky(&mut k, (1, 1), &nk);
         k.day().unwrap();
@@ -547,7 +728,7 @@ mod tests {
         use super::super::*;
 
         pub fn ma_hoa(luc: u64, vung: &[Vung], tc: (bool, bool, bool), xuat: &CauHinhXuat) -> Vec<u8> {
-            let mut g = Ghi::moi(luc);
+            let mut g = Ghi::moi(PHIEN_BAN_CU, luc);
             g.vung(vung);
             g.u8(tc.0 as u8 | (tc.1 as u8) << 1 | (tc.2 as u8) << 2 | (xuat.nen_den_trang as u8) << 3);
             g.u16(xuat.dpi);
@@ -569,7 +750,7 @@ mod tests {
         }
 
         pub fn ma_cau_hinh(vung: &[Vung], tc: (bool, bool, bool), xuat: &CauHinhXuat) -> u64 {
-            let mut g = Ghi::moi(0);
+            let mut g = Ghi::moi(PHIEN_BAN_CU, 0);
             g.vung(vung);
             g.u8(tc.0 as u8 | (tc.1 as u8) << 1 | (tc.2 as u8) << 2 | (xuat.nen_den_trang as u8) << 3);
             g.u16(xuat.dpi);
@@ -584,14 +765,14 @@ mod tests {
         // Dữ liệu bản cũ → bản mới: nhận diện tắt, nơi ghi mặc định
         let cu = ban_cu::ma_hoa(5, &vung_mau(), (true, false, true), &xuat);
         let tm = ThuMuc::giai_ma(&cu).unwrap();
-        assert_eq!(tm, ThuMuc { luc: 5, vung: vung_mau(), tuy_chon: TuyChon { bao_ve_net_den: true, bao_ve_do_xanh: false, nen_trang: true, nhan_dien: false }, xuat, ghi: CauHinhGhi::default() });
+        assert_eq!(tm, ThuMuc { luc: 5, vung: vung_mau(), thao_tac: vec![], tuy_chon: TuyChon { bao_ve_net_den: true, bao_ve_do_xanh: false, nen_trang: true, nhan_dien: false, tu_nghieng: false }, xuat, ghi: CauHinhGhi::default() });
         assert_eq!(tm.ma_hoa(), cu, "tắt nhận diện: ghi ra đúng byte bản cũ");
         // Dữ liệu bản mới (bật nhận diện, có nơi ghi) → bản cũ đọc được, giữ phần cũ
         let moi = ThuMuc { tuy_chon: TuyChon { nhan_dien: true, ..tm.tuy_chon }, ghi: CauHinhGhi { kieu: KieuGhi::CanhFile, thu_muc: Some("/ra/kết quả".into()), ghi_de: true }, ..tm.clone() };
         assert_eq!(ban_cu::giai_ma(&moi.ma_hoa()), Some((5, vung_mau(), (true, false, true), xuat)));
         // Mã cấu hình: tắt nhận diện = mã bản cũ (kết quả cũ vẫn đúng cấu hình); bật → khác
-        assert_eq!(ma_cau_hinh(&vung_mau(), &tm.tuy_chon, &xuat), ban_cu::ma_cau_hinh(&vung_mau(), (true, false, true), &xuat));
-        assert_ne!(ma_cau_hinh(&vung_mau(), &moi.tuy_chon, &xuat), ma_cau_hinh(&vung_mau(), &tm.tuy_chon, &xuat));
+        assert_eq!(ma_cau_hinh(&vung_mau(), &[], &tm.tuy_chon, &xuat), ban_cu::ma_cau_hinh(&vung_mau(), (true, false, true), &xuat));
+        assert_ne!(ma_cau_hinh(&vung_mau(), &[], &moi.tuy_chon, &xuat), ma_cau_hinh(&vung_mau(), &[], &tm.tuy_chon, &xuat));
     }
 
     #[test]
@@ -628,6 +809,257 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    fn cat_chung() -> Vec<Vung> {
+        use super::super::vung::co_san_cat;
+        vec![co_san_cat(ViTri::CanhTrai), Vung { ap_trang: ApTrang::Le, ..co_san_cat(ViTri::CanhTren) }]
+    }
+    fn tt_chung() -> Vec<ThaoTac> {
+        vec![ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::TatCa, gia_tri: 90 }, ThaoTac { loai: LoaiThaoTac::Nghieng, ap_trang: ApTrang::Chan, gia_tri: -37 }]
+    }
+    fn cat_rieng() -> Vec<Vung> {
+        let giu = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Giu, ap_trang: ApTrang::MotTrang(2), x: 0.1, y: 0.2, rong: 0.5, cao: 0.6, rong_px: 0, cao_px: 0, muc: 0 };
+        vec![giu, Vung { ap_trang: ApTrang::MotTrang(0), ..super::super::vung::co_san_cat(ViTri::CanhPhai) }]
+    }
+    fn tt_rieng() -> Vec<ThaoTac> {
+        vec![ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::MotTrang(3), gia_tri: 270 }, ThaoTac { loai: LoaiThaoTac::Nghieng, ap_trang: ApTrang::MotTrang(3), gia_tri: 450 }]
+    }
+    fn tao_kho(ten: &str) -> (std::path::PathBuf, Kho) {
+        let d = std::env::temp_dir().join(format!("dema4_kho_xg_{ten}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let k = Kho::mo(&d.join("kho_xoa_ghim.bin")).unwrap();
+        (d, k)
+    }
+
+    #[test]
+    fn ban_ghi_thao_tac_khu_hoi_chung_va_rieng() {
+        let chung = DuLieuThaoTac { luc: 11, vung: cat_chung(), thao_tac: tt_chung() };
+        assert_eq!(DuLieuThaoTac::giai_ma(&chung.ma_hoa(), false), Some(chung.clone()));
+        assert_eq!(chung.ma_hoa()[0], 3, "loại bản ghi mới ghi phiên bản 3");
+        let rieng = DuLieuThaoTac { luc: 12, vung: cat_rieng(), thao_tac: tt_rieng() };
+        assert_eq!(DuLieuThaoTac::giai_ma(&rieng.ma_hoa(), true), Some(rieng.clone()));
+        assert_eq!(luc_cua(&rieng.ma_hoa()), Some(12));
+        // Sai phạm vi: bản ghi chung không nhận Trang chọn và ngược lại
+        assert!(DuLieuThaoTac::giai_ma(&chung.ma_hoa(), true).is_none());
+        assert!(DuLieuThaoTac::giai_ma(&rieng.ma_hoa(), false).is_none());
+        assert!(DuLieuThaoTac::tu(1, &vung_mau(), &[]).rong(), "vùng xoá không vào bản ghi thao tác");
+    }
+
+    #[test]
+    fn ban_ghi_thao_tac_sai_bi_bo() {
+        let tot = DuLieuThaoTac { luc: 1, vung: cat_rieng(), thao_tac: tt_rieng() }.ma_hoa();
+        assert!(DuLieuThaoTac::giai_ma(&tot[..tot.len() - 1], true).is_none(), "cụt");
+        let mut thua = tot.clone();
+        thua.push(0);
+        assert!(DuLieuThaoTac::giai_ma(&thua, true).is_none(), "thừa");
+        let sai = |tt: ThaoTac| DuLieuThaoTac { luc: 1, vung: vec![], thao_tac: vec![tt] }.ma_hoa();
+        let nghieng = |g| ThaoTac { loai: LoaiThaoTac::Nghieng, ap_trang: ApTrang::MotTrang(0), gia_tri: g };
+        assert!(DuLieuThaoTac::giai_ma(&sai(nghieng(451)), true).is_none(), "nghiêng quá 45°");
+        assert!(DuLieuThaoTac::giai_ma(&sai(nghieng(-451)), true).is_none());
+        assert!(DuLieuThaoTac::giai_ma(&sai(nghieng(-450)), true).is_some());
+        assert!(DuLieuThaoTac::giai_ma(&sai(ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::MotTrang(0), gia_tri: 45 }), true).is_none(), "xoay không phải bội 90");
+        // Dải cắt không ở mép, khung giữ quá nhỏ
+        let canh_sai = Vung { vi_tri: ViTri::GocTrenTrai, ..cat_rieng()[1].clone() };
+        assert!(DuLieuThaoTac::giai_ma(&DuLieuThaoTac { luc: 1, vung: vec![canh_sai], thao_tac: vec![] }.ma_hoa(), true).is_none());
+        let be = Vung { rong: 0.01, ..cat_rieng()[0].clone() };
+        assert!(DuLieuThaoTac::giai_ma(&DuLieuThaoTac { luc: 1, vung: vec![be], thao_tac: vec![] }.ma_hoa(), true).is_none());
+        // Loại vùng cắt (mã 3 / 4) không hợp lệ ở phiên bản 2
+        let mut b2 = tot.clone();
+        b2[0] = 2;
+        assert!(DuLieuThaoTac::giai_ma(&b2, true).is_none());
+    }
+
+    #[test]
+    fn so_khai_bao_vuot_so_byte_con_lai_bi_bo_khong_cap_bo_nho() {
+        // Phiên bản 2, mốc, khai u32::MAX vùng nhưng chỉ còn 10 byte
+        let mut b = vec![2u8];
+        b.extend(1u64.to_le_bytes());
+        b.extend(u32::MAX.to_le_bytes());
+        b.extend([0u8; 10]);
+        assert!(VungFile::giai_ma(&b).is_none());
+        assert!(ThuMuc::giai_ma(&b).is_none());
+        // Số vùng khai × 48 vượt đúng 1 byte so với dữ liệu còn lại
+        let mut vua = vec![2u8];
+        vua.extend(1u64.to_le_bytes());
+        vua.extend(2u32.to_le_bytes());
+        vua.extend(vec![0u8; 2 * CO_VUNG - 1]);
+        assert!(VungFile::giai_ma(&vua).is_none());
+        // Danh sách thao tác khai u32::MAX mục
+        let mut tt = vec![3u8];
+        tt.extend(1u64.to_le_bytes());
+        tt.extend(0u32.to_le_bytes());
+        tt.extend(u32::MAX.to_le_bytes());
+        tt.extend([0u8; 10]);
+        assert!(DuLieuThaoTac::giai_ma(&tt, true).is_none());
+        // Nhân tràn số học cũng bị bỏ
+        let mut tran = vec![3u8];
+        tran.extend(1u64.to_le_bytes());
+        tran.extend(u32::MAX.to_le_bytes());
+        assert!(DuLieuThaoTac::giai_ma(&tran, false).is_none());
+    }
+
+    #[test]
+    fn khong_con_gioi_han_500_vung_800_vung_luu_doc_duoc() {
+        use super::super::vung::co_san_cat;
+        // Vùng xoá 501 (trước đây bị bỏ cả bản ghi) và 800 vùng cắt riêng (200 trang × 4 mép)
+        let nhieu_xoa = VungFile { luc: 1, vung: vec![vung_mau()[0].clone(); 501], ..Default::default() };
+        assert_eq!(VungFile::giai_ma(&nhieu_xoa.ma_hoa()), Some(nhieu_xoa));
+        let mut cat = Vec::new();
+        for t in 0..200 {
+            for vi in [ViTri::CanhTrai, ViTri::CanhPhai, ViTri::CanhTren, ViTri::CanhDuoi] {
+                cat.push(Vung { ap_trang: ApTrang::MotTrang(t), ..co_san_cat(vi) });
+            }
+        }
+        let vf = VungFile { luc: 7, vung: [vung_mau(), cat].concat(), thao_tac: tt_rieng() };
+        let (d, mut k) = tao_kho("800");
+        ghi_vung_file(&mut k, (3, 3), &vf);
+        k.day().unwrap();
+        drop(k);
+        let mut k = Kho::mo(&d.join("kho_xoa_ghim.bin")).unwrap();
+        assert_eq!(doc_vung_file(&mut k, (3, 3)), Some(vf));
+        let tm = ThuMuc { luc: 8, vung: vec![vung_mau()[0].clone(); 2000], ..Default::default() };
+        ghi_thu_muc(&mut k, std::path::Path::new("/nhieu"), &tm);
+        assert_eq!(doc_thu_muc(&mut k, std::path::Path::new("/nhieu")), Some(tm));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn kho_luu_vung_cat_va_thao_tac_ban_cu_van_doc_vung_xoa() {
+        let (d, mut k) = tao_kho("moi");
+        let thu_muc = d.join("nguon");
+        let xuat = CauHinhXuat::default();
+        let tm = ThuMuc { luc: 20, vung: [vung_mau(), cat_chung()].concat(), thao_tac: tt_chung(), tuy_chon: TuyChon { tu_nghieng: true, ..Default::default() }, xuat, ghi: CauHinhGhi::default() };
+        ghi_thu_muc(&mut k, &thu_muc, &tm);
+        let vf = VungFile { luc: 21, vung: [vung_mau(), cat_rieng()].concat(), thao_tac: tt_rieng() };
+        ghi_vung_file(&mut k, (5, 5), &vf);
+        assert_eq!(doc_thu_muc(&mut k, &thu_muc), Some(tm.clone()));
+        assert_eq!(doc_vung_file(&mut k, (5, 5)), Some(vf.clone()));
+        // Bản cũ chỉ đọc VUNG_*: vẫn đủ vùng xoá, không thấy vùng cắt; bản ghi VUNG_* ghi phiên bản 2
+        let b = k.khac(VUNG_THU_MUC, khoa_thu_muc(&thu_muc)).unwrap();
+        assert_eq!(b[0], 2);
+        assert_eq!(ban_cu::giai_ma(&b).unwrap().1, vung_mau());
+        let b = k.khac(VUNG_FILE, (5, 5)).unwrap();
+        assert_eq!(b[0], 2);
+        assert_eq!(VungFile::giai_ma(&b).unwrap().vung, vung_mau());
+        assert_eq!(k.khac(THAO_TAC_THU_MUC, khoa_thu_muc(&thu_muc)).unwrap()[0], 3);
+                // Bỏ hết vùng cắt + thao tác → bản ghi thao tác bị bỏ, phần cũ còn
+        ghi_thu_muc(&mut k, &thu_muc, &ThuMuc { vung: vung_mau(), thao_tac: vec![], ..tm.clone() });
+        assert!(k.khac(THAO_TAC_THU_MUC, khoa_thu_muc(&thu_muc)).is_none());
+        ghi_vung_file(&mut k, (5, 5), &VungFile { luc: 22, vung: vung_mau(), thao_tac: vec![] });
+        assert!(k.khac(THAO_TAC_FILE, (5, 5)).is_none());
+        // Chỉ có thao tác (không có vùng xoá) → VUNG_FILE bỏ, vẫn đọc lại được
+        let chi_xoay = VungFile { luc: 30, vung: vec![], thao_tac: tt_rieng() };
+        ghi_vung_file(&mut k, (6, 6), &chi_xoay);
+        assert!(k.khac(VUNG_FILE, (6, 6)).is_none());
+        assert_eq!(doc_vung_file(&mut k, (6, 6)), Some(chi_xoay));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn thu_muc_cu_mo_lai_khong_them_dai_cat_va_ma_khong_doi() {
+        let (d, mut k) = tao_kho("cu");
+        let thu_muc = d.join("nguon");
+        let xuat = CauHinhXuat { dpi: 200, chat_luong: 70, nen_den_trang: false };
+        let cu = ban_cu::ma_hoa(5, &vung_mau(), (true, false, false), &xuat);
+        k.ghi_khac(VUNG_THU_MUC, khoa_thu_muc(&thu_muc), &cu);
+        let tm = doc_thu_muc(&mut k, &thu_muc).unwrap();
+        assert_eq!(tm.vung, vung_mau());
+        assert!(tm.thao_tac.is_empty() && tm.vung.iter().all(|v| !v.loai.la_cat()), "không dải cắt nào tự sinh");
+        assert_eq!(ma_cau_hinh(&tm.vung, &tm.thao_tac, &tm.tuy_chon, &tm.xuat), ban_cu::ma_cau_hinh(&vung_mau(), (true, false, false), &xuat));
+        // Ghi lại không đổi byte và không tạo bản ghi thao tác
+        ghi_thu_muc(&mut k, &thu_muc, &tm);
+        assert_eq!(k.khac(VUNG_THU_MUC, khoa_thu_muc(&thu_muc)).unwrap(), cu);
+        assert!(k.khac(THAO_TAC_THU_MUC, khoa_thu_muc(&thu_muc)).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ma_cau_hinh_doi_khi_co_thao_tac_moi() {
+        let xuat = CauHinhXuat::default();
+        let tc = TuyChon::default();
+        let goc = ma_cau_hinh(&vung_mau(), &[], &tc, &xuat);
+        assert_eq!(goc, ban_cu::ma_cau_hinh(&vung_mau(), (true, false, false), &xuat));
+        assert_ne!(ma_cau_hinh(&vung_mau(), &tt_chung(), &tc, &xuat), goc, "thêm xoay / nghiêng");
+        assert_ne!(ma_cau_hinh(&[vung_mau(), cat_chung()].concat(), &[], &tc, &xuat), goc, "thêm vùng cắt");
+        assert_ne!(ma_cau_hinh(&vung_mau(), &[], &TuyChon { tu_nghieng: true, ..tc }, &xuat), goc, "bật tự chỉnh nghiêng");
+        let a = ma_cau_hinh(&vung_mau(), &tt_chung(), &tc, &xuat);
+        let doi_goc = [ThaoTac { gia_tri: 180, ..tt_chung()[0] }, tt_chung()[1]];
+        assert_ne!(ma_cau_hinh(&vung_mau(), &doi_goc, &tc, &xuat), a, "đổi góc xoay");
+    }
+
+    #[test]
+    fn ban_1_van_doc_va_doi_sang_muc_xoa() {
+        let mut g = Ghi::moi(1, 4);
+        g.vung(&vung_mau().iter().map(|v| Vung { muc: 10, ..v.clone() }).collect::<Vec<_>>());
+        let vf = VungFile::giai_ma(&g.0).unwrap();
+        assert!(vf.vung.iter().all(|v| v.muc == super::super::vung::muc_tu_nguong(10)));
+        assert_eq!(vf.vung.len(), 3);
+    }
+
+    #[test]
+    fn don_giu_thao_tac_theo_moc_va_file_con_song() {
+        let (d, mut k) = tao_kho("don");
+        let thu_muc = d.join("nguon");
+        ghi_thu_muc(&mut k, &thu_muc, &ThuMuc { luc: 100, thao_tac: tt_chung(), ..Default::default() });
+        ghi_vung_file(&mut k, (1, 1), &VungFile { luc: 1, thao_tac: tt_rieng(), ..Default::default() });
+        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 1, thao_tac: tt_rieng(), ..Default::default() });
+        k.day().unwrap();
+        let song: std::collections::HashSet<Id> = [(2, 2)].into_iter().collect();
+        assert_eq!(don(&mut k, &song, 50).unwrap(), 1, "thao tác của PDF không còn sống bị dọn");
+        assert!(k.khac(THAO_TAC_FILE, (2, 2)).is_some() && k.khac(THAO_TAC_FILE, (1, 1)).is_none());
+        assert!(k.khac(THAO_TAC_THU_MUC, khoa_thu_muc(&thu_muc)).is_some());
+        assert_eq!(don(&mut k, &song, 200).unwrap(), 2, "thư mục sửa trước mốc: bỏ cả vùng lẫn thao tác chung; PDF còn sống giữ");
+        assert!(k.khac(THAO_TAC_FILE, (2, 2)).is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn chuyen_vung_rieng_cu_thanh_trang_chon_giu_nguyen_trang_ap_dung() {
+        let le = Vung { ap_trang: ApTrang::Le, ..vung_mau()[0].clone() };
+        let mot = vung_mau()[1].clone(); // MotTrang(4) giữ nguyên
+        let tat_ca = Vung { ap_trang: ApTrang::TatCa, ..vung_mau()[2].clone() };
+        let mut vf = VungFile { luc: 1, vung: vec![le.clone(), mot.clone(), tat_ca.clone()], thao_tac: vec![] };
+        let truoc = vf.clone();
+        assert!(chuyen_vung_rieng_cu(&mut vf, 5));
+        let trang_le: Vec<ApTrang> = vf.vung.iter().take(3).map(|v| v.ap_trang).collect();
+        assert_eq!(trang_le, vec![ApTrang::MotTrang(0), ApTrang::MotTrang(2), ApTrang::MotTrang(4)], "vùng Lẻ của file 5 trang");
+        assert_eq!(vf.vung.len(), 3 + 1 + 5);
+        assert!(vf.vung.iter().all(|v| matches!(v.ap_trang, ApTrang::MotTrang(_))));
+        // Vùng nào áp trang nào vẫn như cũ
+        for t in 0..5 {
+            let ap = |f: &VungFile| f.vung.iter().filter(|v| v.ap_trang.ap_dung(t)).map(|v| (v.vi_tri, v.loai, v.rong.to_bits(), v.muc)).collect::<Vec<_>>();
+            // Thứ tự xử lý của các vùng áp trang đó cũng giữ nguyên
+            assert_eq!(ap(&truoc), ap(&vf), "trang {t}");
+        }
+        assert!(!chuyen_vung_rieng_cu(&mut vf, 5), "đã là Trang chọn thì không đổi nữa");
+        assert!(!chuyen_vung_rieng_cu(&mut truoc.clone(), 0), "chưa biết số trang thì không đổi");
+    }
+
+    #[test]
+    fn chuyen_vung_rieng_cu_trong_kho_cap_nhat_nhat_ky_dang_dung() {
+        let (d, mut k) = tao_kho("chuyen");
+        let chung = ThuMuc { luc: 1, vung: vec![super::super::vung::co_san(ViTri::GocTrenTrai)], ..Default::default() };
+        let rieng = vec![Vung { ap_trang: ApTrang::Chan, ..vung_mau()[0].clone() }];
+        ghi_vung_file(&mut k, (1, 1), &VungFile { luc: 2, vung: rieng.clone(), ..Default::default() });
+        let ma = |v: &[Vung]| ma_cau_hinh(&[chung.vung.clone(), v.to_vec()].concat(), &[], &chung.tuy_chon, &chung.xuat);
+        let nk = |m| NhatKy { luc: 3, ket_qua: (9, 9), ma_cau_hinh: m, so_trang: 4, dpi: 0, ai: false, trang: vec![(0, 3)] };
+        ghi_nhat_ky(&mut k, (1, 1), &nk(ma(&rieng)));
+        assert!(chuyen_vung_rieng_file(&mut k, (1, 1), (1, 1), 4, &chung, 50));
+        let vf = doc_vung_file(&mut k, (1, 1)).unwrap();
+        assert_eq!(vf.luc, 50);
+        assert_eq!(vf.vung.iter().map(|v| v.ap_trang).collect::<Vec<_>>(), vec![ApTrang::MotTrang(1), ApTrang::MotTrang(3)]);
+        let moi = doc_nhat_ky(&mut k, (1, 1)).unwrap();
+        assert_eq!(moi.ma_cau_hinh, ma(&vf.vung), "nhật ký vẫn đúng cấu hình");
+        assert_ne!(moi.ma_cau_hinh, ma(&rieng));
+        assert_eq!((moi.ket_qua, moi.luc), ((9, 9), 3));
+        // Nhật ký đã lệch cấu hình từ trước (mã khác mã cũ) thì giữ nguyên mã
+        ghi_vung_file(&mut k, (2, 2), &VungFile { luc: 2, vung: rieng.clone(), ..Default::default() });
+        ghi_nhat_ky(&mut k, (2, 2), &nk(12345));
+        assert!(chuyen_vung_rieng_file(&mut k, (2, 2), (2, 2), 4, &chung, 50));
+        assert_eq!(doc_nhat_ky(&mut k, (2, 2)).unwrap().ma_cau_hinh, 12345);
+        assert!(!chuyen_vung_rieng_file(&mut k, (7, 7), (7, 7), 4, &chung, 50), "file không có vùng riêng");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// Đo: 100.000 PDF, mỗi PDF 1 nhật ký + 1 bộ vùng riêng 3 vùng — dung lượng kho và thời gian mở.
     #[test]
     #[ignore]
@@ -638,7 +1070,7 @@ mod tests {
         let mut k = Kho::mo(&f).unwrap();
         for i in 0..100_000u64 {
             ghi_nhat_ky(&mut k, (i, i), &NhatKy { luc: i, ket_qua: (i, 1), ma_cau_hinh: i, so_trang: 20, dpi: 300, ai: false, trang: vec![(0, 19)] });
-            ghi_vung_file(&mut k, (i, i), &VungFile { luc: i, vung: vung_mau() });
+            ghi_vung_file(&mut k, (i, i), &VungFile { luc: i, vung: vung_mau(), ..Default::default() });
         }
         k.day().unwrap();
         drop(k);
