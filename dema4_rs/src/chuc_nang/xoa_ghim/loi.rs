@@ -2,6 +2,7 @@
 //! giữ nét chữ đen, dấu đỏ / chữ ký xanh (tuỳ chọn) và vùng bảo vệ. Cùng thuật toán XoaGhim (Python).
 
 pub mod ai;
+pub mod bien_doi;
 mod hinh_thai;
 pub mod kho;
 pub mod lo;

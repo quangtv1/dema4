@@ -11,9 +11,10 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 
 use super::kho::{self as kho_xg, CauHinhXuat, NhatKy};
+use super::thao_tac::ThaoTac;
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
-use super::xuat::{self, KetQuaFile, TuyChonChay};
+use super::xuat::{self, KetQuaFile, TuyChonChay, VungChay};
 use crate::chung::kho::{ids_cua_trong, Id, Kho};
 
 /// Lỗi của file bị bỏ vì người dùng bấm Dừng (không tính là lỗi file).
@@ -36,13 +37,32 @@ pub fn chay(
     chay_voi(kho_tach, kho, viec, chung, tc, xuat_ch, TuyChonChay::default(), dung, bao)
 }
 
-/// Như `chay`, theo `chay_ch` (Lô 10 trang: các trang của 1 file chạy song song trên cùng pool).
+/// Như `chay`, theo `chay_ch` (Lô 10 trang: các trang của 1 file chạy song song trên cùng pool). Chỉ có vùng chung
+/// (không thao tác hình học chung) — xem `chay_thao_tac`.
 #[allow(clippy::too_many_arguments)]
 pub fn chay_voi(
     kho_tach: &Mutex<Kho>,
     kho: &Mutex<Kho>,
     viec: &[(PathBuf, PathBuf)],
     chung: &[Vung],
+    tc: &TuyChon,
+    xuat_ch: &CauHinhXuat,
+    chay_ch: TuyChonChay,
+    dung: &AtomicBool,
+    bao: impl Fn(usize, Result<KetQuaFile, String>) + Sync,
+) {
+    chay_thao_tac(kho_tach, kho, viec, chung, &[], tc, xuat_ch, chay_ch, dung, bao)
+}
+
+/// Như `chay_voi`, thêm thao tác hình học chung `tt_chung` (xoay / nghiêng Mọi / Lẻ / Chẵn của thư mục). Mỗi file
+/// nạp thêm vùng + thao tác riêng (Trang chọn) từ kho theo id nguồn gốc; ưu tiên Trang chọn > Lẻ / Chẵn > Mọi trang.
+#[allow(clippy::too_many_arguments)]
+pub fn chay_thao_tac(
+    kho_tach: &Mutex<Kho>,
+    kho: &Mutex<Kho>,
+    viec: &[(PathBuf, PathBuf)],
+    chung: &[Vung],
+    tt_chung: &[ThaoTac],
     tc: &TuyChon,
     xuat_ch: &CauHinhXuat,
     chay_ch: TuyChonChay,
@@ -62,11 +82,9 @@ pub fn chay_voi(
                 return;
             };
             let id_vung = if nguon == dich { xuat::id_goc(&bang, id) } else { id };
-            let mut vung = chung.to_vec();
-            if let Some(vf) = kho_xg::doc_vung_file(&mut kho.lock().unwrap_or_else(|e| e.into_inner()), id_vung) {
-                vung.extend(vf.vung);
-            }
-            bao(i, xuat::xoa_ghim_file_voi(kho, &bang, nguon, id, dich, &vung, tc, xuat_ch, chay_ch, dung));
+            let rieng = kho_xg::doc_vung_file(&mut kho.lock().unwrap_or_else(|e| e.into_inner()), id_vung).unwrap_or_default();
+            let vc = VungChay { chung, rieng: &rieng.vung, tt_chung, tt_rieng: &rieng.thao_tac, trang_trang: &[] };
+            bao(i, xuat::xoa_ghim_file_voi(kho, &bang, nguon, id, dich, &vc, tc, xuat_ch, chay_ch, dung));
         });
     });
 }
@@ -78,6 +96,8 @@ pub struct TinhTrangFile {
     /// Id file đang có ở đường dẫn kết quả (`None` = không có).
     pub id_dich: Option<Id>,
     pub vung_rieng: Vec<Vung>,
+    /// Thao tác hình học riêng của file (Trang chọn).
+    pub thao_tac: Vec<ThaoTac>,
 }
 
 /// Đọc trạng thái mọi file (đọc 64 KB đầu + cuối từng file kết quả — chạy ở luồng nền).
@@ -93,10 +113,12 @@ pub fn doc_tinh_trang(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf,
         .map(|((n, d), (id, id_dich))| match id {
             Some(id) => {
                 let (id_nk, id_vung) = if n == d { (bang.get(id).copied(), xuat::id_goc(&bang, *id)) } else { (Some(*id), *id) };
+                let vf = kho_xg::doc_vung_file(&mut k, id_vung).unwrap_or_default();
                 TinhTrangFile {
                     nhat_ky: id_nk.and_then(|i| kho_xg::doc_nhat_ky(&mut k, i)),
                     id_dich,
-                    vung_rieng: kho_xg::doc_vung_file(&mut k, id_vung).map(|v| v.vung).unwrap_or_default(),
+                    vung_rieng: vf.vung,
+                    thao_tac: vf.thao_tac,
                 }
             }
             None => TinhTrangFile { id_dich, ..Default::default() },
@@ -104,10 +126,15 @@ pub fn doc_tinh_trang(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf,
         .collect()
 }
 
-/// Trạng thái 1 file theo vùng chung + tuỳ chọn hiện tại.
+/// Trạng thái 1 file theo vùng chung + tuỳ chọn hiện tại (không thao tác hình học chung).
 pub fn trang_thai(tt: &TinhTrangFile, chung: &[Vung], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> xuat::TrangThai {
-    let vung: Vec<Vung> = chung.iter().chain(&tt.vung_rieng).cloned().collect();
-    xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, kho_xg::ma_cau_hinh(&vung, &[], tc, xuat_ch))
+    trang_thai_thao_tac(tt, chung, &[], tc, xuat_ch)
+}
+
+/// Như `trang_thai`, thêm thao tác hình học chung `tt_chung`: mã cấu hình tính đúng như lúc chạy (`VungChay`).
+pub fn trang_thai_thao_tac(tt: &TinhTrangFile, chung: &[Vung], tt_chung: &[ThaoTac], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> xuat::TrangThai {
+    let vc = VungChay { chung, rieng: &tt.vung_rieng, tt_chung, tt_rieng: &tt.thao_tac, trang_trang: &[] };
+    xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, vc.ma_cau_hinh(tc, xuat_ch))
 }
 
 #[cfg(test)]
@@ -187,6 +214,49 @@ mod tests {
         crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert_eq!(trang_thai(&tt[0], &chung, &tc, &xc), TrangThai::ChuaXoa);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn thao_tac_chung_va_rieng_tung_file_do_dung_trang_va_doi_ma_cau_hinh() {
+        use super::super::thao_tac::LoaiThaoTac;
+        use super::super::vung::ApTrang;
+        let d = std::env::temp_dir().join(format!("dema4_lo_xg_tt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let nguon = d.join("Nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("b.pdf"), 3);
+        let (kt, kx) = (Mutex::new(Kho::mo(&d.join("tach.bin")).unwrap()), Mutex::new(Kho::mo(&d.join("xg.bin")).unwrap()));
+        let ra = d.join("Nguon_xoaghim");
+        let viec = xuat::ds_viec(&nguon, &ra, &AtomicBool::new(false));
+        let (tc, xc) = (TuyChon::default(), CauHinhXuat::default());
+        let tt = |ap_trang, loai, gia_tri| ThaoTac { loai, ap_trang, gia_tri };
+        // Chung: Mọi 90°, Chẵn 270°. Riêng file a: Trang chọn 3 → 180°. Ưu tiên Trang chọn > Chẵn > Mọi
+        let tt_chung = [tt(ApTrang::TatCa, LoaiThaoTac::Xoay, 90), tt(ApTrang::Chan, LoaiThaoTac::Xoay, 270)];
+        let id_a = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
+        let rieng = [tt(ApTrang::MotTrang(2), LoaiThaoTac::Xoay, 180)];
+        kho_xg::ghi_vung_file(&mut kx.lock().unwrap(), id_a, &kho_xg::VungFile { luc: 1, thao_tac: rieng.to_vec(), ..Default::default() });
+        let truoc = doc_tinh_trang(&kt, &kx, &viec);
+        assert_eq!(truoc[0].thao_tac, rieng, "doc_tinh_trang nạp thao tác riêng");
+        assert!(truoc.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &tc, &xc) == TrangThai::ChuaXoa));
+        let kq = Mutex::new(Vec::new());
+        chay_thao_tac(&kt, &kx, &viec, &[], &tt_chung, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |i, r| kq.lock().unwrap().push((i, r.map(|k| (k.so_trang_ra, k.so_xoay)))));
+        let mut kq = kq.into_inner().unwrap();
+        kq.sort_by_key(|x| x.0);
+        assert_eq!(kq, vec![(0, Ok((3, 3))), (1, Ok((3, 3)))]);
+        let goc = |ten: &str, so: i32| {
+            let doc = mupdf::pdf::PdfDocument::open(ra.join(ten).to_str().unwrap()).unwrap();
+            doc.find_page(so).unwrap().get_dict_inheritable("Rotate").unwrap().map_or(0, |v| v.as_int().unwrap())
+        };
+        assert_eq!([goc("a.pdf", 0), goc("a.pdf", 1), goc("a.pdf", 2)], [90, 270, 180], "a: Mọi 90°, Chẵn 270° (trang 2), Trang chọn 180° (trang 3)");
+        assert_eq!([goc("b.pdf", 0), goc("b.pdf", 1), goc("b.pdf", 2)], [90, 270, 90], "b: không có phần riêng");
+        // Nhật ký theo mã gồm thao tác: đúng cấu hình; thiếu thao tác chung (hoặc đổi) → cấu hình đã đổi
+        let sau = doc_tinh_trang(&kt, &kx, &viec);
+        assert!(sau.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: true }));
+        assert!(sau.iter().all(|t| trang_thai(t, &[], &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: false }), "bỏ thao tác chung → không còn đúng cấu hình");
+        let tt_doi = [tt(ApTrang::TatCa, LoaiThaoTac::Xoay, 180)];
+        assert_eq!(trang_thai_thao_tac(&sau[1], &[], &tt_doi, &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -34,6 +34,17 @@ pub fn cat_bang_ghep(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Resul
 /// Chép nguyên trang `so` (từ 0) của `src` vào vị trí `thu_tu` của `dst` qua bảng ghép `ghep` (tài nguyên dùng chung
 /// giữa các trang chỉ chép 1 lần), xoay thêm `goc`. Thuộc tính kế thừa từ cây trang được đặt thẳng vào trang mới.
 pub(crate) fn ghep_trang(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &mut mupdf::pdf::PdfGraftMap, thu_tu: usize, goc: u16) -> Result<(), String> {
+    ghep_trang_khung(src, so, dst, ghep, thu_tu, goc, None)
+}
+
+/// Như `ghep_trang` (xoay thêm `goc`) và đặt khung hiển thị theo `khung` = `[x, y, rộng, cao]`: tỉ lệ của trang **sau khi xoay thêm `goc`**
+/// (đúng cái người dùng thấy). Không vẽ lại — ảnh / chữ vector giữ nguyên, chỉ đổi `CropBox` / `MediaBox`.
+/// Xem `hop_moi` về cách đổi khung sang toạ độ trang.
+pub(crate) fn ghep_trang_cat(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &mut mupdf::pdf::PdfGraftMap, thu_tu: usize, goc: u16, khung: [f64; 4]) -> Result<(), String> {
+    ghep_trang_khung(src, so, dst, ghep, thu_tu, goc, Some(khung))
+}
+
+fn ghep_trang_khung(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &mut mupdf::pdf::PdfGraftMap, thu_tu: usize, goc: u16, khung: Option<[f64; 4]>) -> Result<(), String> {
     let trang_nguon = src.find_page(so as i32).map_err(loi)?;
     let mut moi = dst.new_dict().map_err(loi)?;
     for cap in trang_nguon.dict_iter().map_err(loi)? {
@@ -50,9 +61,88 @@ pub(crate) fn ghep_trang(src: &PdfDocument, so: usize, dst: &mut PdfDocument, gh
             }
         }
     }
+    if let Some(k) = khung {
+        dat_khung(&trang_nguon, dst, &mut moi, goc, k)?;
+    }
     dat_goc(dst, &mut moi, goc)?;
     let obj = dst.add_object(&moi).map_err(loi)?;
     dst.insert_page(thu_tu as i32, &obj).map_err(loi)
+}
+
+/// Hộp trang `[x0, y0, x1, y1]` (đơn vị người dùng, y hướng lên), chuẩn hoá x0 < x1, y0 < y1; sai dạng → `None`.
+type Hop = [f32; 4];
+
+fn doc_hop(v: Option<PdfObject>) -> Option<Hop> {
+    let v = v?;
+    if v.len().ok()? != 4 {
+        return None;
+    }
+    let mut s = [0f32; 4];
+    for (i, o) in s.iter_mut().enumerate() {
+        *o = v.get_array(i as i32).ok()??.as_float().ok()?;
+    }
+    let h = [s[0].min(s[2]), s[1].min(s[3]), s[0].max(s[2]), s[1].max(s[3])];
+    (h[2] > h[0] && h[3] > h[1]).then_some(h)
+}
+
+fn giao_hop(a: Hop, b: Hop) -> Option<Hop> {
+    let h = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+    (h[2] > h[0] && h[3] > h[1]).then_some(h)
+}
+
+/// Khung hiển thị gốc của trang (như MuPDF): `CropBox` ∩ `MediaBox` (thiếu `CropBox` → `MediaBox`; thiếu hoặc sai
+/// `MediaBox` → Letter 612 × 792); giao rỗng → `MediaBox`.
+fn hop_hien_thi(trang: &PdfObject) -> Result<Hop, String> {
+    let media = doc_hop(trang.get_dict_inheritable("MediaBox").map_err(loi)?).unwrap_or([0.0, 0.0, 612.0, 792.0]);
+    let cat = doc_hop(trang.get_dict_inheritable("CropBox").map_err(loi)?);
+    Ok(cat.and_then(|c| giao_hop(c, media)).unwrap_or(media))
+}
+
+/// Góc `/Rotate` hiệu lực của trang nguồn (kế thừa), làm tròn về bội 90 như MuPDF.
+fn goc_nguon(trang: &PdfObject) -> Result<i32, String> {
+    let r = trang.get_dict_inheritable("Rotate").map_err(loi)?.and_then(|v| v.as_int().ok()).unwrap_or(0);
+    Ok(((r + 45).div_euclid(90) * 90).rem_euclid(360))
+}
+
+/// Hộp mới của trang trong toạ độ người dùng. `hop` = khung hiển thị gốc; trang hiện ra sau xoay tổng `tong` độ
+/// (`/Rotate` sẵn có + xoay thêm); `k` = `[x, y, rộng, cao]` theo tỉ lệ trang đã hiện (gốc trên trái, y xuống).
+/// Khung đổi ngược xoay `tong` về tỉ lệ của hộp chưa xoay (u, v, rộng, cao; gốc trên trái), rồi sang toạ độ trang.
+/// Tỉ lệ không phụ thuộc `UserUnit` (MuPDF nhân khổ hiển thị với `UserUnit`, hộp vẫn tính theo đơn vị người dùng).
+fn hop_moi(hop: Hop, tong: i32, k: [f64; 4]) -> Hop {
+    let [fx, fy, fw, fh] = k.map(|v| v as f32);
+    let (u, v, uw, vh) = match tong.rem_euclid(360) {
+        90 => (fy, 1.0 - fx - fw, fh, fw),
+        180 => (1.0 - fx - fw, 1.0 - fy - fh, fw, fh),
+        270 => (1.0 - fy - fh, fx, fh, fw),
+        _ => (fx, fy, fw, fh),
+    };
+    let (bw, bh) = (hop[2] - hop[0], hop[3] - hop[1]);
+    let y1 = hop[3] - v * bh;
+    [hop[0] + u * bw, y1 - vh * bh, hop[0] + (u + uw) * bw, y1]
+}
+
+fn mang_hop(doc: &PdfDocument, h: Hop) -> Result<PdfObject, String> {
+    let mut a = doc.new_array().map_err(loi)?;
+    for v in h {
+        a.array_push(doc.new_real(v).map_err(loi)?).map_err(loi)?;
+    }
+    Ok(a)
+}
+
+/// Đặt `CropBox` = `MediaBox` = hộp mới cho trang `moi`; kẹp `TrimBox` / `BleedBox` / `ArtBox` của trang nguồn vào
+/// hộp mới (rỗng sau khi kẹp → bỏ). `goc` = xoay thêm.
+fn dat_khung(nguon: &PdfObject, doc: &PdfDocument, moi: &mut PdfObject, goc: u16, k: [f64; 4]) -> Result<(), String> {
+    let hop = hop_moi(hop_hien_thi(nguon)?, goc_nguon(nguon)? + goc as i32, k);
+    for khoa in ["CropBox", "MediaBox"] {
+        moi.dict_put(khoa, mang_hop(doc, hop)?).map_err(loi)?;
+    }
+    for khoa in ["TrimBox", "BleedBox", "ArtBox"] {
+        match doc_hop(nguon.get_dict(khoa).map_err(loi)?).and_then(|h| giao_hop(h, hop)) {
+            Some(h) => moi.dict_put(khoa, mang_hop(doc, h)?).map_err(loi)?,
+            None => moi.dict_delete(khoa).map_err(loi)?,
+        }
+    }
+    Ok(())
 }
 
 /// Như `cat_bang_ghep` nhưng mở lại nguồn, xoá trang ngoài danh sách (giữ thứ tự gốc) rồi dọn đối tượng thừa.
