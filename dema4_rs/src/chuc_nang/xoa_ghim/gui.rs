@@ -245,7 +245,10 @@ pub struct ManXoaGhim {
     chay: Option<chay::DangChay>,
     da_chay: Option<chay::DaChay>,
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
-    cho_chay: Option<bool>,
+    /// Việc chờ chạy sau khi hộp license cho phép (chỉ số file).
+    cho_chay: Option<Vec<usize>>,
+    /// Hỏi trước khi chạy: (file đã sửa vùng riêng, file không sửa) trong số file đã tick sẽ chạy.
+    hoi_chay: Option<(Vec<usize>, Vec<usize>)>,
     so_da_xoa: Option<(usize, usize)>,
     /// Bấm "Mở ở Tách" ở hộp kết quả → màn chính chuyển sang Tách với thư mục này.
     pub mo_o_tach: Option<PathBuf>,
@@ -328,6 +331,7 @@ impl Default for ManXoaGhim {
             da_chay: None,
             hop_license: None,
             cho_chay: None,
+            hoi_chay: None,
             so_da_xoa: None,
             mo_o_tach: None,
             ve_trang_chu: false,
@@ -495,9 +499,27 @@ impl ManXoaGhim {
             return;
         }
         self.ghi_ngay();
+        // Trạng thái file cũ theo vùng riêng vừa sửa (đếm "đã sửa", trạng thái chạy không phải đợi đọc lại kho)
+        if let Some(t) = self.tinh_trang.get_mut(self.chon) {
+            t.vung_rieng = self.bo.vf.vung.clone();
+        }
         self.chon = i;
         self.trang = 0;
         self.cuon_toi = Some(0);
+        self.nap_file();
+    }
+
+    /// Nạp lại file đang xem sau khi Ghi đè đã thay nội dung trên đĩa (giữ trang đang xem).
+    pub(super) fn nap_lai_file_dang_xem(&mut self) {
+        if self.chon < self.ds.len() {
+            self.cuon_toi = Some(self.trang);
+            self.nap_file();
+        }
+    }
+
+    /// Mở file `self.chon` ở khung xem (xoá ảnh cũ) và nạp vùng riêng theo id nội dung.
+    fn nap_file(&mut self) {
+        let i = self.chon;
         self.the_he += 1;
         self.kho_trang.clear();
         self.anh.clear();
@@ -505,7 +527,7 @@ impl ManXoaGhim {
         self.anh_nho.clear();
         self.cho_nho.clear();
         self.keo = None;
-        self.xem.gui(YeuCau::Mo { the_he: self.the_he, pdf: self.ds[i].0.clone() });
+        self.xem.gui(YeuCau::Mo { the_he: self.the_he, pdf: self.ds[i].0.clone(), bo_nho: self.bo.tm.ghi.ghi_de });
         // Id qua bảng đường dẫn của kho Tách (Dọn dữ liệu cũ dựa vào bảng này để biết PDF còn dùng)
         let id = crate::chung::kho::ids_cua(std::slice::from_ref(&self.ds[i].0))[0];
         let mut k = kho_xg::kho();
@@ -579,7 +601,7 @@ impl ManXoaGhim {
         } else if self.can_ghi.is_some() {
             ctx.request_repaint_after(tre.min(Duration::from_secs(30)));
         }
-        if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && !self.tro_giup {
+        if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && self.hoi_chay.is_none() && !self.tro_giup {
             self.phim(&ctx);
             self.tha_vao(&ctx);
         }

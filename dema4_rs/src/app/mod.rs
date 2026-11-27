@@ -332,6 +332,22 @@ impl UngDungChinh {
     }
 
     /// Việc bấm trên Trang chủ.
+    /// Kéo thả file / thư mục vào cửa sổ khi màn đang mở chưa có đầu vào = chọn đầu vào đó (như bấm nút chọn):
+    /// Đếm, Tách, Bóc tách nhận thư mục; Mục lục nhận file biên mục (Excel / CSV). Xóa ghim tự xử lý (nhận cả thư mục và PDF).
+    fn tha_vao(&mut self, ctx: &egui::Context) {
+        let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) else { return };
+        let la_bang = p.is_file() && p.extension().is_some_and(|e| crate::chuc_nang::muc_luc::gui::DUOI_BIEN_MUC.iter().any(|d| e.eq_ignore_ascii_case(d)));
+        let chu = p.display().to_string();
+        match self.man {
+            Man::Dem if p.is_dir() && self.dem.chua_mo() => self.dem.chon_thu_muc(chu, ctx),
+            // Như nút Chọn: điền thư mục, cột trái quét tên PDF; Phân tích do người bấm
+            Man::Tach if p.is_dir() && self.tach.thu_muc.trim().is_empty() => self.tach.thu_muc = chu,
+            Man::BocTach if p.is_dir() && self.boc_tach.thu_muc.trim().is_empty() => self.boc_tach.chon_thu_muc(chu, ctx),
+            Man::MucLuc if la_bang && self.muc_luc.file.trim().is_empty() => self.muc_luc.chon_file_du_lieu(chu, ctx),
+            _ => {}
+        }
+    }
+
     fn chon_trang_chu(&mut self, chon: crate::app::trang_chu::ChonTrangChu, ctx: &egui::Context) {
         use crate::app::trang_chu::{ChonChucNang, ChonTrangChu};
         match chon {
@@ -422,6 +438,9 @@ impl eframe::App for UngDungChinh {
         let kq_ch = self.hop_cau_hinh.as_mut().map(|h| if h.cua_so_nho { h.ve_cua_so(&ctx) } else { h.ve_trang(ui) });
         let ve_man = self.hop_cau_hinh.as_ref().is_none_or(|h| h.cua_so_nho);
         if ve_man {
+        if self.hop_cau_hinh.is_none() && self.tro_giup.is_none() && !self.hop_phien.dang_mo() && !self.dang_chay() {
+            self.tha_vao(&ctx);
+        }
         match self.man {
             Man::TrangChu => {
                 if let Some(c) = self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds, &self.gan_day.mat) {

@@ -4,6 +4,11 @@ use super::{BoLoc, DongBang, LocKySo, ThongKe, UngDung};
 use crate::chung::pdf::dem::{self as dem_pdf, KHO};
 
 impl UngDung {
+    /// Chưa có đầu vào: chưa chọn thư mục, không đang đếm, không đang hỏi license — nhận kéo thả thư mục.
+    pub(crate) fn chua_mo(&self) -> bool {
+        self.thu_muc.trim().is_empty() && self.dang_dem.is_none() && self.hop_license.is_none()
+    }
+
     /// Xoá kết quả bảng về như lúc mới mở ứng dụng (giữ thư mục, hệ số, tuỳ chọn)
     pub(super) fn xoa_ket_qua(&mut self) {
         self.dong.clear();

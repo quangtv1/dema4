@@ -41,6 +41,9 @@ const CAO_TAB: f32 = 32.0;
 const CAM: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
 const NUT_TAT: Color32 = Color32::from_rgb(0xB8, 0xB8, 0xB8);
 
+/// Đuôi file biên mục nhận được (hộp chọn file và kéo thả).
+pub(crate) const DUOI_BIEN_MUC: &[&str] = &["xlsx", "xlsb", "xls", "xlsm", "csv"];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Mau,
@@ -314,6 +317,13 @@ impl ManMucLuc {
     }
 
     /// Mở từ Làm tiếp gần đây: file biên mục + sheet + dòng tiêu đề + mẫu (đọc ở luồng nền như khi chọn file).
+    /// Chọn file biên mục (nút Chọn / kéo thả): đọc lại bảng, giữ mẫu đang chọn.
+    pub(crate) fn chon_file_du_lieu(&mut self, file: String, ctx: &egui::Context) {
+        self.file = file;
+        self.cfg_doi = true;
+        self.doc_du_lieu(Some(ctx), None);
+    }
+
     pub fn mo_tu_gan_day(&mut self, file: &str, sheet: Option<String>, dong: Option<u32>, mau: Option<&str>, ctx: &egui::Context) {
         self.file = file.to_string();
         if let Some(d) = dong {
@@ -478,9 +488,7 @@ impl ManMucLuc {
                 Ok(p) => {
                     self.chon_file = None;
                     if let Some(p) = p {
-                        self.file = p.display().to_string();
-                        self.cfg_doi = true;
-                        self.doc_du_lieu(Some(ctx), None);
+                        self.chon_file_du_lieu(p.display().to_string(), ctx);
                     }
                 }
                 Err(TryRecvError::Disconnected) => self.chon_file = None,

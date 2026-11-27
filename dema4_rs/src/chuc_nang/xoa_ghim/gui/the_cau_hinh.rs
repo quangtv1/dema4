@@ -53,6 +53,8 @@ impl ManXoaGhim {
         self.bo.doi_chung();
         if doi_dich {
             self.lap_ds_giu_chon();
+            self.ghi_ngay();
+            self.nap_lai_file_dang_xem();
         } else {
             self.ghi_ngay();
         }

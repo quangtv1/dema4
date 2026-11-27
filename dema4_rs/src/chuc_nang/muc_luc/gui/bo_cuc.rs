@@ -231,7 +231,7 @@ impl ManMucLuc {
                 let dang_doc = self.doc_nen.is_some();
                 if let Some(crate::giao_dien::gioi_thieu::Bam::Chon) = crate::giao_dien::gioi_thieu::ve_noi_bat(ui, &crate::giao_dien::gioi_thieu::MUC_LUC, noi_bat) {
                     if !dang_doc && self.chon_file.is_none() {
-                        self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", &["xlsx", "xlsb", "xls", "xlsm", "csv"]));
+                        self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", super::DUOI_BIEN_MUC));
                     }
                 }
             });

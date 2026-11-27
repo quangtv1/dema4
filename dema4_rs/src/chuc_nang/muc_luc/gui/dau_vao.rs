@@ -120,7 +120,7 @@ impl ManMucLuc {
                 self.doc_du_lieu(Some(ui.ctx()), None);
             }
             if ui.add_enabled(!khoa && self.chon_file.is_none(), nut("Chọn")).clicked() {
-                self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", &["xlsx", "xlsb", "xls", "xlsm", "csv"]));
+                self.chon_file = Some(chon_file_nen(&self.file, ui.ctx(), "Chọn file biên mục", super::DUOI_BIEN_MUC));
             }
             ui.add_space(10.0);
             // Xếp từ phải sang trái: mép phải cố định (thẳng nút Ghép biến… dòng dưới), ô sheet lấy phần còn lại

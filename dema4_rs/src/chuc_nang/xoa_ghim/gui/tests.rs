@@ -1,7 +1,7 @@
 use super::sua_vung::PhamVi;
 use super::*;
 use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
-use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri};
+use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use std::time::Duration;
 
 #[test]
@@ -699,5 +699,71 @@ fn vua_ngang_tron_doc_ngang_khong_cuon_ngang() {
     assert_eq!(m.cuon_goc.x, 0.0, "không cuộn ngang");
     assert!((m.cuon_goc.y - y_trang2).abs() < 1.0, "cuộn tới trang ngang rồi đứng yên: {} vs {y_trang2}", m.cuon_goc.y);
     drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// File đích → Ghi đè (mục cuối dropdown): bật ghi đè, đích = nguồn; chọn lại Thư mục mới thì tắt.
+#[test]
+fn file_dich_chon_ghi_de_trong_dropdown() {
+    use egui_kittest::kittest::Queryable;
+    let d = thu_muc_mau("ghi_de_dd", &[("a.pdf", 1), ("b.pdf", 1)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    let man = std::rc::Rc::new(std::cell::RefCell::new(man));
+    let m2 = man.clone();
+    let mut da_cai = false;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_ui(move |ui| {
+        if !std::mem::replace(&mut da_cai, true) {
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+        }
+        m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
+    });
+    h.run_steps(3);
+    assert!(!man.borrow().bo.tm.ghi.ghi_de);
+    h.get_by_label("Kiểu ghi").click();
+    h.run_steps(2);
+    h.get_by_label("Ghi đè").click();
+    h.run_steps(2);
+    assert!(man.borrow().bo.tm.ghi.ghi_de, "chọn Ghi đè → bật ghi đè");
+    assert!(man.borrow().ds.iter().all(|(n, dich)| n == dich), "đích = nguồn");
+    h.get_by_label("Kiểu ghi").click();
+    h.run_steps(2);
+    h.get_by_label("Thư mục mới").click();
+    h.run_steps(2);
+    assert!(!man.borrow().bo.tm.ghi.ghi_de && man.borrow().bo.tm.ghi.kieu == KieuGhi::NhanBan);
+    assert!(man.borrow().ds.iter().all(|(n, dich)| n != dich));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Bấm Xóa ghim khi file đã tick có cả file đã sửa vùng riêng và file không sửa → hỏi trước (không chạy ngay).
+/// Vùng vẽ trên file rồi chuyển sang file khác vẫn được tính "đã sửa"; trạng thái chưa đọc xong thì chưa quyết.
+#[test]
+fn hoi_truoc_khi_chay_khi_co_file_sua_va_khong_sua() {
+    let d = thu_muc_mau("hoi_chay", &[("a.pdf", 1), ("b.pdf", 1), ("c.pdf", 1)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    man.chon_chay = vec![true; man.ds.len()];
+    // Trạng thái đang đọc ở nền → bấm chưa hỏi, chưa chạy
+    if man.nhan_tt.is_some() {
+        man.bam_chay(false);
+        assert!(man.hoi_chay.is_none() && man.chay.is_none());
+    }
+    let het_han = std::time::Instant::now() + Duration::from_secs(10);
+    while man.nhan_tt.is_some() && std::time::Instant::now() < het_han {
+        std::thread::sleep(Duration::from_millis(20));
+        man.nhan_trang_thai();
+    }
+    assert!(man.nhan_tt.is_none(), "đọc trạng thái phải xong");
+    // Vẽ vùng riêng trên file đang xem rồi chuyển sang file khác
+    let dau = man.chon;
+    man.bo.vf.vung = vec![Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.1, cao: 0.1, rong_px: 0, cao_px: 0, muc: 52 }];
+    let khac = (0..3).find(|&i| i != dau).unwrap();
+    man.chon_file(khac);
+    assert!(man.da_sua(dau), "file vừa vẽ rồi rời đi vẫn là đã sửa");
+    assert!(!man.da_sua(khac));
+    man.bam_chay(false);
+    let (sua, khong) = man.hoi_chay.clone().expect("phải hỏi trước khi chạy");
+    assert_eq!((sua, khong), (vec![dau], (0..3).filter(|&i| i != dau).collect::<Vec<_>>()));
+    assert!(man.chay.is_none(), "chưa chạy khi đang hỏi");
     let _ = std::fs::remove_dir_all(&d);
 }

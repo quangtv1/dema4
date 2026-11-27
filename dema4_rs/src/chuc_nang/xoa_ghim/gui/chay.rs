@@ -28,6 +28,8 @@ pub struct DangChay {
     pub xong: usize,
     ok: usize,
     loi: Vec<(String, String)>,
+    /// Chỉ số (trong danh sách file) các file lỗi / dừng giữa chừng.
+    loi_file: Vec<usize>,
     trang: u64,
     xu_ly: u64,
     dpi: u16,
@@ -121,19 +123,73 @@ impl ManXoaGhim {
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Tuỳ chọn chạy"));
     }
 
-    /// Bấm Xóa ghim: `tat_ca` = cả thư mục, không thì chỉ file cần chạy.
+    /// Bấm Xóa ghim: `tat_ca` = cả thư mục, không thì chỉ file cần chạy. Thư mục có cả file đã sửa vùng riêng lẫn
+    /// file không sửa → hỏi trước (Hủy / Xử lý hết / Chỉ file sửa).
     pub(super) fn bam_chay(&mut self, tat_ca: bool) {
-        let viec = if tat_ca { (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect() } else { self.can_chay() };
+        let viec: Vec<usize> = if tat_ca { (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect() } else { self.can_chay() };
         if viec.is_empty() || self.chay.is_some() {
             return;
         }
+        if self.thu_muc.is_some() && self.ds.len() > 1 && self.nhan_tt.is_some() {
+            self.bao("Đang đọc trạng thái các file — bấm lại sau giây lát");
+            return;
+        }
+        let (sua, khong_sua): (Vec<usize>, Vec<usize>) = viec.iter().partition(|&&i| self.da_sua(i));
+        if self.thu_muc.is_some() && !sua.is_empty() && !khong_sua.is_empty() {
+            self.hoi_chay = Some((sua, khong_sua));
+            return;
+        }
+        self.chay_viec(viec);
+    }
+
+    /// File `i` có vùng riêng (đã vẽ / sửa riêng cho file). File đang xem lấy bản đang sửa.
+    pub(super) fn da_sua(&self, i: usize) -> bool {
+        if i == self.chon {
+            !self.bo.vf.vung.is_empty()
+        } else {
+            self.tinh_trang.get(i).is_some_and(|t| !t.vung_rieng.is_empty())
+        }
+    }
+
+    /// Kiểm lượt license rồi chạy `viec`; hết lượt → hộp license, chạy tiếp khi được phép.
+    fn chay_viec(&mut self, viec: Vec<usize>) {
         let Some(ra) = self.thu_muc_ket_qua_hien_tai() else { return };
         match self.license.bat_dau(ChucNang::XoaGhim) {
             Ok(lan) => self.bat_dau(lan, viec, ra),
             Err(qd) => {
                 self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
-                self.cho_chay = Some(tat_ca);
+                self.cho_chay = Some(viec);
             }
+        }
+    }
+
+    /// Hộp hỏi khi các file đã tick có file đã sửa và file không sửa.
+    fn hop_hoi_chay(&mut self, ctx: &egui::Context) {
+        let Some((sua, khong_sua)) = &self.hoi_chay else { return };
+        let (n_sua, n_khong) = (sua.len(), khong_sua.len());
+        let (so_sua, so_khong, so_tong) = (so_nguyen(n_sua), so_nguyen(n_khong), so_nguyen(n_sua + n_khong));
+        let (mut huy, mut het, mut chi_sua) = (false, false, false);
+        let ph = khung_hop::hop(ctx, "xg_hoi_chay", 400.0, khung_hop::tieu_de_dam("Xóa ghim ", &format!("{so_tong} file sẽ xử lý")), |ui| {
+            khung_hop::bang_gon(ui, &[("Đã sửa", &so_sua, true, 12.0), ("Không sửa", &so_khong, true, 12.0), ("Tổng số file", &so_tong, true, 12.0)]);
+            khung_hop::ghi_gon(ui, "File không sửa chỉ xoá theo vùng chung (góc, cạnh) của thư mục.", CHU_PHU);
+            khung_hop::chan(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    chi_sua = ui.add(khung_hop::nut_chan_mau("Chỉ file sửa", super::thiet_ke::XANH)).on_hover_text(format!("Chỉ xoá ghim {so_sua} file đã sửa vùng riêng")).clicked();
+                    het = ui.add(khung_hop::nut_chan("Xử lý hết")).on_hover_text(format!("Xoá ghim cả {so_tong} file")).clicked();
+                    huy = ui.add(khung_hop::nut_chan("Hủy")).clicked();
+                });
+            });
+        });
+        if huy || ph.should_close() {
+            self.hoi_chay = None;
+        } else if het || chi_sua {
+            let (sua, khong_sua) = self.hoi_chay.take().expect("đang hỏi");
+            let mut viec = sua;
+            if het {
+                viec.extend(khong_sua);
+                viec.sort_unstable();
+            }
+            self.chay_viec(viec);
         }
     }
 
@@ -152,7 +208,7 @@ impl ManXoaGhim {
             });
         });
         self.da_chay = None;
-        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), trang: 0, xu_ly: 0, dpi: 0, bat_dau: Instant::now(), ra });
+        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), loi_file: Vec::new(), trang: 0, xu_ly: 0, dpi: 0, bat_dau: Instant::now(), ra });
     }
 
     pub(super) fn nhan_chay(&mut self) {
@@ -169,10 +225,11 @@ impl ManXoaGhim {
                             c.xu_ly += k.trang_xu_ly.len() as u64;
                             c.dpi = c.dpi.max(k.dpi);
                         }
-                        Err(e) if e == DA_DUNG => {}
+                        Err(e) if e == DA_DUNG => c.loi_file.push(c.viec[i]),
                         Err(e) => {
                             let ten = self.ds.get(c.viec[i]).and_then(|(n, _)| n.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
                             c.loi.push((ten, e));
+                            c.loi_file.push(c.viec[i]);
                         }
                     }
                 }
@@ -194,12 +251,17 @@ impl ManXoaGhim {
             let (tong, ok, loi, trang, xu_ly, so_vung, dpi) = (c.viec.len(), c.ok, c.loi.len(), c.trang, c.xu_ly, self.bo.tm.vung.len(), if self.bo.tm.xuat.dpi == 0 { 0 } else { c.dpi });
             self.license.thong_ke("thong_ke_xoa_ghim", move |_| crate::chung::tram::so_lieu_xoa_ghim(tong, ok, loi, trang, xu_ly, so_vung, dpi, false, thoi_gian))
         };
+        // Ghi đè: file đang xem đã bị thay trên đĩa → nạp lại để Gốc / Đích hiện nội dung mới
+        if self.bo.tm.ghi.ghi_de && c.viec.contains(&self.chon) && !c.loi_file.contains(&self.chon) {
+            self.nap_lai_file_dang_xem();
+        }
         self.so_da_xoa = Some((c.ok, c.viec.len()));
         self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung: c.dung.load(Ordering::Relaxed), loi: c.loi, trang: c.trang, xu_ly: c.xu_ly, thoi_gian, ra: c.ra, co_telegram });
         self.doc_trang_thai();
     }
 
     pub(super) fn cac_hop(&mut self, ctx: &egui::Context) {
+        self.hop_hoi_chay(ctx);
         self.hop_dang_chay(ctx);
         self.hop_da_chay(ctx);
         if let Some(h) = &mut self.hop_license {
@@ -212,8 +274,8 @@ impl ManXoaGhim {
                 }
                 KetQuaHop::DuocChay => {
                     self.hop_license = None;
-                    if let Some(tat_ca) = self.cho_chay.take() {
-                        self.bam_chay(tat_ca);
+                    if let Some(viec) = self.cho_chay.take() {
+                        self.chay_viec(viec);
                     }
                 }
             }

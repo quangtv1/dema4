@@ -34,7 +34,8 @@ pub struct CauHinhXem {
 }
 
 pub enum YeuCau {
-    Mo { the_he: u64, pdf: PathBuf },
+    /// `bo_nho`: đọc cả file vào bộ nhớ, không giữ file mở (Ghi đè: Windows không cho thay file đang mở).
+    Mo { the_he: u64, pdf: PathBuf, bo_nho: bool },
     AnhNho { the_he: u64, trang: u32 },
     Trang { the_he: u64, trang: u32, ma: u64, ch: CauHinhXem },
 }
@@ -104,11 +105,16 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
             _ => true,
         });
         match yc {
-            YeuCau::Mo { the_he, pdf } => {
+            YeuCau::Mo { the_he, pdf, bo_nho } => {
                 nho.clear();
                 nho_ai.clear();
                 doc = None;
-                match mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()) {
+                let mo = if bo_nho {
+                    std::fs::read(&pdf).map_err(|e| e.to_string()).and_then(|b| mupdf::pdf::PdfDocument::from_bytes(&b).map_err(|e| e.to_string()))
+                } else {
+                    mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| e.to_string())
+                };
+                match mo {
                     Ok(d) => {
                         let n = d.page_count().unwrap_or(0).max(0);
                         let kho = (0..n).map(|i| d.load_page(i).and_then(|p| p.bounds()).map(|b| ((b.x1 - b.x0).max(1.0), (b.y1 - b.y0).max(1.0))).unwrap_or((595.0, 842.0))).collect();

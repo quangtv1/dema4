@@ -360,29 +360,46 @@ impl ManXoaGhim {
         let ghi = self.bo.tm.ghi.clone();
         ui.horizontal(|ui| {
             nhan(ui, "File đích:");
-            ui.add_enabled_ui(!ghi.ghi_de, |ui| {
-                let mut kieu = ghi.kieu;
-                egui::ComboBox::from_id_salt("xg_kieu_ghi")
-                    .icon(widget::mui_ten)
-                    .width(110.0)
-                    .selected_text(egui::RichText::new(if kieu == KieuGhi::CanhFile { "Cạnh gốc" } else { "Thư mục mới" }).font(font(tk::CHU_CO)))
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut kieu, KieuGhi::NhanBan, egui::RichText::new("Thư mục mới").font(font(tk::CHU_CO))).on_hover_text("Nhân bản cây thư mục sang thư mục đích (mặc định <nguồn>_xoaghim)");
-                        ui.selectable_value(&mut kieu, KieuGhi::CanhFile, egui::RichText::new("Cạnh gốc").font(font(tk::CHU_CO))).on_hover_text("Ghi <tên>_xoaghim.pdf cùng thư mục với file gốc");
-                    })
-                    .response
-                    .on_hover_text(if ghi.ghi_de { "Đang bật Ghi đè file gốc (Cấu hình)" } else { "Cách ghi file kết quả" })
-                    .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Kiểu ghi"));
-                if kieu != ghi.kieu {
-                    self.bo.tm.ghi.kieu = kieu;
-                    self.bo.doi_chung();
-                    self.lap_ds_giu_chon();
+            // 3 lựa chọn: Thư mục mới · Cạnh gốc · Ghi đè (ghi thẳng vào file nguồn — cùng cờ với Cấu hình → Xuất file)
+            let hien = if ghi.ghi_de { None } else { Some(ghi.kieu) };
+            let mut chon = hien;
+            let ten = |c: Option<KieuGhi>| match c {
+                None => "Ghi đè",
+                Some(KieuGhi::CanhFile) => "Cạnh gốc",
+                Some(_) => "Thư mục mới",
+            };
+            egui::ComboBox::from_id_salt("xg_kieu_ghi")
+                .icon(widget::mui_ten)
+                .width(110.0)
+                .selected_text(egui::RichText::new(ten(hien)).font(font(tk::CHU_CO)))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut chon, Some(KieuGhi::NhanBan), egui::RichText::new("Thư mục mới").font(font(tk::CHU_CO))).on_hover_text("Nhân bản cây thư mục sang thư mục đích (mặc định <nguồn>_xoaghim)");
+                    ui.selectable_value(&mut chon, Some(KieuGhi::CanhFile), egui::RichText::new("Cạnh gốc").font(font(tk::CHU_CO))).on_hover_text("Ghi <tên>_xoaghim.pdf cùng thư mục với file gốc");
+                    ui.selectable_value(&mut chon, None, egui::RichText::new("Ghi đè").font(font(tk::CHU_CO)).color(tk::CAM_CHU)).on_hover_text("Ghi thẳng vào file đang xử lý, xong tự nạp lại — không hoàn tác được, nên sao lưu trước");
+                })
+                .response
+                .on_hover_text("Cách ghi file kết quả")
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Kiểu ghi"));
+            if chon != hien {
+                let doi_ghi_de = chon.is_none() != ghi.ghi_de;
+                match chon {
+                    None => self.bo.tm.ghi.ghi_de = true,
+                    Some(k) => {
+                        self.bo.tm.ghi.ghi_de = false;
+                        self.bo.tm.ghi.kieu = k;
+                    }
                 }
-            });
+                self.bo.doi_chung();
+                self.lap_ds_giu_chon();
+                if doi_ghi_de {
+                    self.ghi_ngay();
+                    self.nap_lai_file_dang_xem();
+                }
+            }
             let rong = (ui.available_width() - tk::RONG_BNUT - 6.0).max(60.0);
             let mau = self.mau_dich();
             let (chu, mau_chu, duoi, tip) = if ghi.ghi_de {
-                ("Ghi đè lên file gốc".to_string(), tk::CAM_CHU, DuoiO::Nhan("ghi đè", tk::CAM_NEN, tk::CAM_CHU), "Bật trong Cấu hình → Xuất file".to_string())
+                ("Ghi đè lên file gốc".to_string(), tk::CAM_CHU, DuoiO::Nhan("ghi đè", tk::CAM_NEN, tk::CAM_CHU), "Ghi thẳng vào file nguồn — chọn ở File đích hoặc Cấu hình → Xuất file".to_string())
             } else if ghi.kieu == KieuGhi::CanhFile {
                 (rut_gon(&mau), tk::CHU, DuoiO::Khong, mau.clone())
             } else if ghi.thu_muc.is_some() {
