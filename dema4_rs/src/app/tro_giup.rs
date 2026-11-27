@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Stroke};
 
-use crate::gui::{ChuDam, CHU, CHU_PHU, XANH_LA};
-use crate::gui_tach::khung_hop as kh;
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, XANH_LA};
+use crate::giao_dien::khung_hop as kh;
 
 const API_PHAT_HANH: &str = "https://api.github.com/repos/quangtv1/dema4/releases/latest";
 pub const TRANG_TAI: &str = "https://github.com/quangtv1/dema4/releases/latest";
@@ -130,8 +130,8 @@ impl HopTroGiup {
                 egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 16, bottom: 0 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.vertical_centered(|ui| {
-                        let (o, _) = ui.allocate_exact_size(crate::logo_sao_mai::kich(150.0), egui::Sense::hover());
-                        crate::logo_sao_mai::ve_tinh(ui.painter(), o);
+                        let (o, _) = ui.allocate_exact_size(crate::giao_dien::logo_sao_mai::kich(150.0), egui::Sense::hover());
+                        crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), o);
                     });
                 });
                 kh::bang_gon(
@@ -139,7 +139,7 @@ impl HopTroGiup {
                     &[
                         ("Ứng dụng", "dema4-saomai", true, 12.0),
                         ("Phiên bản", PHIEN_BAN, true, 12.0),
-                        ("Mã máy", &crate::license::ma_may(), true, 12.0),
+                        ("Mã máy", &crate::chung::license::ma_may(), true, 12.0),
                         ("Chức năng", "Đếm trang A4 · Tách văn bản PDF", false, 12.0),
                         ("Đơn vị", "Giải pháp số Sao Mai", false, 12.0),
                         ("Website", WEBSITE, false, 12.0),
@@ -340,7 +340,7 @@ const XANH_BUOC: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 pub(crate) fn ve_doan(ui: &mut egui::Ui, s: &str, co: f32, mau: Color32) {
     use egui::text::{LayoutJob, TextFormat};
     let cao_dong = co * 1.6;
-    let dam = egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into());
+    let dam = egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into());
     let mut job = LayoutJob { wrap: egui::text::TextWrapping { max_width: ui.available_width(), ..Default::default() }, ..Default::default() };
     // (chỉ số ký tự đầu, số ký tự, kiểu) của các đoạn cần vẽ nền
     let mut nen: Vec<(usize, usize, KieuDoan)> = Vec::new();
@@ -427,8 +427,8 @@ fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
             chu(p, "S", Color32::from_rgb(0xB8, 0x5F, 0x00));
         }
         "i" => {
-            p.rect(r, 3.0, Color32::WHITE, Stroke::new(2.0, crate::gui::XANH_COBALT), egui::StrokeKind::Inside);
-            chu(p, "I", crate::gui::XANH_COBALT);
+            p.rect(r, 3.0, Color32::WHITE, Stroke::new(2.0, crate::giao_dien::chu_de::XANH_COBALT), egui::StrokeKind::Inside);
+            chu(p, "I", crate::giao_dien::chu_de::XANH_COBALT);
         }
         "b" => {
             duong(p, Color32::from_gray(0x8A), Color32::from_rgb(0xE6, 0xF0, 0xF8));
@@ -440,7 +440,7 @@ fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
         }
         "xoay" => {
             duong(p, Color32::from_rgb(0xC2, 0x5E, 0x00), Color32::from_rgb(0xFF, 0xF6, 0xEC));
-            crate::gui_tach::bieu_tuong::ve(p, Rect::from_center_size(r.center(), egui::vec2(11.0, 11.0)), crate::gui_tach::bieu_tuong::BieuTuong::XoayPhai, Color32::from_rgb(0xB8, 0x5F, 0x00));
+            crate::giao_dien::bieu_tuong::ve(p, Rect::from_center_size(r.center(), egui::vec2(11.0, 11.0)), crate::giao_dien::bieu_tuong::BieuTuong::XoayPhai, Color32::from_rgb(0xB8, 0x5F, 0x00));
         }
         _ => {
             p.rect(o, 3.0, Color32::WHITE, Stroke::new(1.0, Color32::from_gray(0xBD)), egui::StrokeKind::Inside);
@@ -451,7 +451,7 @@ fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
 
 pub fn ve_khoi(ui: &mut egui::Ui, khoi: &[Khoi]) {
     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-    let ke = |ui: &mut egui::Ui, mau: u8| crate::gui_tach::khung_hop::ke_ngang(ui, Color32::from_gray(mau));
+    let ke = |ui: &mut egui::Ui, mau: u8| crate::giao_dien::khung_hop::ke_ngang(ui, Color32::from_gray(mau));
     for k in khoi {
         match k {
             Khoi::Muc(t) => {
@@ -473,7 +473,7 @@ pub fn ve_khoi(ui: &mut egui::Ui, khoi: &[Khoi]) {
                     ui.horizontal_top(|ui| {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
                         ui.painter().circle_filled(r.center(), 10.0, XANH_BUOC);
-                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::new(11.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), Color32::WHITE);
+                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::new(11.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), Color32::WHITE);
                         ui.add_space(10.0);
                         ui.vertical(|ui| ve_doan(ui, b, CO_CHU, CHU));
                     });

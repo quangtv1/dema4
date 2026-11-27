@@ -43,7 +43,7 @@ pub fn ve_mau(p: &egui::Painter, o: Rect, logo: Logo, mau: Color32) {
     let hcn = |x0: f32, y0: f32, x1: f32, y1: f32| Rect::from_min_max(q(x0, y0), q(x1, y1));
     let net = Stroke::new((s * 0.03).max(1.5), mau);
     let net_manh = Stroke::new((s * 0.022).max(1.2), mau);
-    let dam = |co: f32| egui::FontId::new(s * co, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into()));
+    let dam = |co: f32| egui::FontId::new(s * co, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into()));
     match logo {
         Logo::Dem => {
             // Hai trang phía sau chỉ lộ mép trên + mép phải (hình chữ L), trang trước có "A4"
