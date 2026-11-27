@@ -104,12 +104,14 @@ pub struct KetQuaTach {
 type KetQuaHoSo = (Vec<DongLog>, bool, Vec<String>, Vec<PathBuf>);
 
 fn so_trang_pdf(pdf: &Path) -> Result<usize, String> {
-    let doc = mupdf::Document::open(pdf.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(|e| format!("không mở được: {e}"))?;
+    let doc = mupdf::pdf::PdfDocument::open(pdf.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(|e| format!("không mở được: {e}"))?;
     // Có mật khẩu người dùng: MuPDF vẫn mở và đếm trang được nhưng luồng dữ liệu đọc ra là rác → file tách hỏng
     if doc.needs_password().map_err(|e| e.to_string())? {
         return Err(LOI_MAT_KHAU.into());
     }
-    Ok(doc.page_count().map_err(|e| e.to_string())? as usize)
+    let so_trang = doc.page_count().map_err(|e| e.to_string())? as usize;
+    crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang)?;
+    Ok(so_trang)
 }
 
 pub const LOI_MAT_KHAU: &str = "PDF có mật khẩu — mở bằng mật khẩu, lưu lại bản không mật khẩu rồi làm lại";

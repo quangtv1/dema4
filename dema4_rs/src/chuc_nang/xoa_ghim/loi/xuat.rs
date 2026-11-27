@@ -202,6 +202,7 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHin
         return Err("PDF có mật khẩu".into());
     }
     let so_trang = src.page_count().map_err(loi)? as usize;
+    crate::chung::pdf::kiem_tra::trang_hong(&src, so_trang)?;
     let mut dst = PdfDocument::new();
     let mut ghep = dst.new_graft_map().map_err(loi)?;
     let mut kq = KetQuaFile { so_trang: so_trang as u32, trang_xu_ly: Vec::new(), dpi: 0 };

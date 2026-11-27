@@ -284,36 +284,17 @@ pub struct KetQuaFile {
     pub ky_so: Option<bool>,
 }
 
-/// Đọc một file PDF; trang nào cũng có dòng chi tiết. Lỗi mở file trả về Err.
-/// `kiem_tra_dpi = false` bỏ qua bước tính DPI (phải chạy nội dung trang, chậm với tài liệu văn bản nhiều trang)
-/// Tài liệu mở một lần, dùng chung cho đọc trang và (khi cần) kiểm tra chữ ký.
-/// PdfDocument kế thừa Document nên đọc trang qua deref, không phải mở file hai lần.
-enum TaiLieu {
-    Pdf(PdfDocument),
-    Doc(Document),
-}
-
-impl TaiLieu {
-    fn doc(&self) -> &Document {
-        match self {
-            TaiLieu::Pdf(p) => p, // deref PdfDocument -> Document
-            TaiLieu::Doc(d) => d,
-        }
-    }
-}
-
+/// Đọc một file PDF; trang nào cũng có dòng chi tiết. Lỗi mở file, hoặc file hỏng có trang không đọc được kích
+/// thước, trả về Err. `kiem_tra_dpi = false` bỏ qua bước tính DPI (phải chạy nội dung trang, chậm với tài liệu văn
+/// bản nhiều trang). Tài liệu mở một lần dạng PdfDocument, dùng chung cho đọc trang, kiểm tra kích thước và (khi
+/// cần) chữ ký — PdfDocument kế thừa Document nên đọc trang qua deref.
 fn phan_tich_file(duong_dan: &Path, stt: usize, tong: usize, quy_tac: &QuyTac, kiem_tra_dpi: bool, kiem_tra_ky: bool, dung: &AtomicBool) -> Result<KetQuaFile, String> {
     let ten = duong_dan.to_string_lossy();
-    // Khi cần kiểm tra chữ ký thì mở dạng PdfDocument (vẫn đọc trang được); nếu không thì mở Document như cũ
-    let (tai_lieu, ky_so) = if kiem_tra_ky {
-        let pdf = PdfDocument::open(ten.as_ref()).map_err(|e| e.to_string())?;
-        let ky = Some(co_truong_da_ky(&pdf).unwrap_or(false));
-        (TaiLieu::Pdf(pdf), ky)
-    } else {
-        (TaiLieu::Doc(Document::open(ten.as_ref()).map_err(|e| e.to_string())?), None)
-    };
-    let tai_lieu = tai_lieu.doc();
+    let pdf = PdfDocument::open(ten.as_ref()).map_err(|e| e.to_string())?;
+    let ky_so = kiem_tra_ky.then(|| co_truong_da_ky(&pdf).unwrap_or(false));
+    let tai_lieu: &Document = &pdf;
     let so_trang = tai_lieu.page_count().map_err(|e| e.to_string())? as usize;
+    super::kiem_tra::trang_hong(&pdf, so_trang)?;
     let duong_dan_tuyet_doi = duong_dan_tuyet_doi(duong_dan);
 
     // Cột chữ ký: Có / Khong / "-" (không kiểm tra hoặc không tra được)
@@ -804,6 +785,26 @@ mod tests {
         })
         .expect("bấm Dừng vẫn phải có Xong");
         assert!(xong.dong_tong_hop.len() <= SO_FILE_OK);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// File bị cắt ngang (mất đối tượng trang cuối): MuPDF vá lại và gán khổ Letter cho trang mất — phải báo hỏng,
+    /// không đếm sai khổ. File đủ vẫn đếm.
+    #[test]
+    fn file_cat_ngang_mat_trang_bao_hong_khong_dem_kho_mac_dinh() {
+        let d = thu_muc_tam("cat_ngang");
+        let du = d.join("du.pdf");
+        crate::chung::thu_nghiem::tao_pdf(&du, 3);
+        let b = std::fs::read(&du).unwrap();
+        // Cắt ngay sau đối tượng đứng trước trang cuối (giữ Catalog, Pages, 2 trang đầu; mất trang 3)
+        let chu = String::from_utf8_lossy(&b);
+        let cuoi = chu[..chu.rfind("/Type /Page /Parent").unwrap()].rfind("endobj").unwrap() + "endobj\n".len();
+        let cat = d.join("cat.pdf");
+        std::fs::write(&cat, &b[..cuoi]).unwrap();
+        let loi = phan_tich_file(&cat, 1, 1, &QuyTac::default(), false, false, &AtomicBool::new(false)).err().expect("file cắt ngang phải báo hỏng");
+        assert!(loi.contains("File PDF hỏng") && loi.contains("trang 3/3"), "{loi}");
+        let kq = phan_tich_file(&du, 1, 1, &QuyTac::default(), false, false, &AtomicBool::new(false)).expect("file đủ vẫn đếm");
+        assert_eq!(kq.dong_chi_tiet.len(), 3);
         let _ = std::fs::remove_dir_all(&d);
     }
 
