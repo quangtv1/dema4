@@ -5,9 +5,9 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use super::cache_trang::{self, KhoaFile};
-use super::kho::{self, BanTach, Id};
-use super::moc_sua;
+use crate::chung::pdf::cache_trang::{self, KhoaFile};
+use crate::chung::kho::{self, BanTach, Id};
+use crate::chung::moc_sua;
 use super::nhan;
 
 const DA_CHUYEN: &str = "da_chuyen_kho";
@@ -17,7 +17,7 @@ const F_XOAY: &str = "xoay_trang.txt";
 /// Chuyển dữ liệu cũ của thư mục `goc` (các PDF `pdf` với id `ids`) vào kho. Trả số PDF đã chuyển phần Tách.
 /// File nhãn / xoay cũ đọc lỗi → không chuyển, không đánh dấu (lần mở sau thử lại; dữ liệu cũ không mất).
 pub fn chuyen(goc: &Path, pdf: &[PathBuf], ids: &[Option<Id>]) -> usize {
-    let an = super::du_lieu_an::thu_muc_an(goc);
+    let an = crate::chung::du_lieu_an::thu_muc_an(goc);
     if !an.is_dir() || an.join(DA_CHUYEN).exists() {
         return 0;
     }
@@ -91,9 +91,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
         let (a, b) = (goc.join("a.pdf"), goc.join("b.pdf"));
-        crate::tach_vb::tach::tests::tao_pdf(&a, 3);
-        crate::tach_vb::tach::tests::tao_pdf(&b, 2);
-        let an = super::super::du_lieu_an::thu_muc_an(&goc);
+        crate::chung::thu_nghiem::tao_pdf(&a, 3);
+        crate::chung::thu_nghiem::tao_pdf(&b, 2);
+        let an = crate::chung::du_lieu_an::thu_muc_an(&goc);
         let _ = std::fs::remove_dir_all(&an);
         std::fs::create_dir_all(&an).unwrap();
         std::fs::write(an.join(F_NHAN), "a.pdf;2;index\n").unwrap();

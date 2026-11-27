@@ -124,7 +124,7 @@ pub fn chuan_bi_dau_vao(rgb: &[u8], rong: usize, cao: usize) -> Vec<f32> {
             let mut tong = [0u32; 3];
             for sy in sy0..sy1 {
                 let dong = &rgb[(sy * rong + sx0) * 3..(sy * rong + sx1) * 3];
-                for px in dong.chunks_exact(3) {
+                for px in dong.as_chunks::<3>().0 {
                     for c in 0..3 {
                         tong[c] += px[c] as u32;
                     }
@@ -148,7 +148,7 @@ fn vung(i: usize, n_dich: usize, n_nguon: usize) -> (usize, usize) {
 
 /// Xoay tensor CHW vuông `r` lần 90° ngược chiều kim đồng hồ.
 fn xoay_nguoc_kim(x: &[f32], r: usize) -> Vec<f32> {
-    if r % 4 == 0 {
+    if r.is_multiple_of(4) {
         return x.to_vec();
     }
     let mut ra = vec![0f32; x.len()];
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn mo_hinh_khop_onnx_runtime_python() {
         let du_lieu = include_bytes!("mau_dau_vao_huong.f32");
-        let x: Vec<f32> = du_lieu.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        let x: Vec<f32> = du_lieu.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         let p = MoHinhHuong::nap().unwrap().du_doan_huong(&x).unwrap();
         let chuan = [0.024_885_82, 0.024_827_93, 0.925_689_9, 0.024_596_4];
         for (a, b) in p.iter().zip(chuan) {
@@ -230,7 +230,7 @@ mod tests {
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn doan_chieu_trang_mau_1() {
         use mupdf::{Colorspace, Document, Matrix};
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let bo: std::collections::HashSet<i32> =
             nhan.lines().filter(|d| d.contains("L1_05_13.pdf;")).filter_map(|d| d.split(';').nth(1)?.trim().parse().ok()).collect();
@@ -273,9 +273,9 @@ mod tests {
         use mupdf::{Colorspace, Document, Matrix};
         let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_MAU2").expect("DEMA4_MAU2"));
         let nhan_tay = std::fs::read_to_string(std::env::var("DEMA4_MAU2_NHAN").expect("DEMA4_MAU2_NHAN")).unwrap();
-        let (bang, _) = crate::tach_vb::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
+        let (bang, _) = crate::chuc_nang::tach_van_ban::loi::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
         let (gui, _n) = std::sync::mpsc::channel();
-        let pdf = crate::dem_pdf::tim_file_pdf(&thu_muc.to_string_lossy(), &std::sync::atomic::AtomicBool::new(false), &gui);
+        let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc.to_string_lossy(), &std::sync::atomic::AtomicBool::new(false), &gui);
         // Ứng viên: mọi trang không có nhãn (nội dung) của mọi hồ sơ
         let mut ung_vien = Vec::new();
         for p in &pdf {

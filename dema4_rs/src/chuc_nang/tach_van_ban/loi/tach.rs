@@ -3,7 +3,7 @@
 //! Thư mục ra `<cha>/<tên nguồn>_vanban` giữ nguyên cấu trúc thư mục nguồn và thêm 1 tầng thư mục hồ sơ:
 //! `mau2/HOP 462/4766/4766.pdf` → `mau2_vanban/HOP 462/4766/4766/4766.1.pdf`.
 
-use super::cat_pdf::cat_bang_ghep;
+use crate::chung::pdf::cat::cat_bang_ghep;
 use super::nhan::{tinh_dai, Nhan, Xoay};
 pub(crate) use crate::chung::duong_dan::{nam_trong, thu_muc_ra_hau_to};
 use rayon::prelude::*;
@@ -203,7 +203,7 @@ pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung
             let thu_muc_hs = ra.join(con).join(ten);
             // Nhãn lấy theo nội dung file lúc mở: file bị thay bản khác (kể cả giữ thời điểm sửa) → không tách hồ sơ này
             if let Some((ma, n)) = hs.id {
-                let that = std::fs::metadata(&hs.pdf).ok().and_then(|m| Some((super::cache_trang::van_tay_file(&hs.pdf, m.len()).ok()?, m.len())));
+                let that = std::fs::metadata(&hs.pdf).ok().and_then(|m| Some((crate::chung::pdf::cache_trang::van_tay_file(&hs.pdf, m.len()).ok()?, m.len())));
                 if that != Some((ma, n)) {
                     bao(SuKienTach::XongHoSo { ho_so: i, so_trang: 0, dung_luong: 0, loi: true });
                     return (i, Err("file đã thay đổi so với lúc phân tích — mở lại thư mục / Phân tích lại rồi tách".to_string()));
@@ -327,7 +327,7 @@ pub(crate) mod tests {
         let pdf = nguon.join("a.pdf");
         tao_pdf(&pdf, 3);
         let md = std::fs::metadata(&pdf).unwrap();
-        let id = (super::super::cache_trang::van_tay_file(&pdf, md.len()).unwrap(), md.len());
+        let id = (crate::chung::pdf::cache_trang::van_tay_file(&pdf, md.len()).unwrap(), md.len());
         // Thay bằng bản khác cùng kích thước, giữ thời điểm sửa
         let mut b = std::fs::read(&pdf).unwrap();
         let n = b.len();
@@ -351,7 +351,7 @@ pub(crate) mod tests {
         let khoa = super::super::nhan::duong_dan_ghi(&d, &pdf); // NFC
         let mut nhan = super::super::nhan::BangNhan::new();
         nhan.entry(khoa).or_default().insert(2, super::super::nhan::Nhan::Index);
-        let (ho_so, canh_bao) = ghep_ho_so(&[pdf.clone()], nhan, &d, Default::default(), &d);
+        let (ho_so, canh_bao) = ghep_ho_so(std::slice::from_ref(&pdf), nhan, &d, Default::default(), &d);
         assert!(canh_bao.is_empty(), "{canh_bao:?}");
         assert_eq!(ho_so.len(), 1);
         assert_eq!(ho_so[0].nhan.len(), 1, "nhãn khoá NFC gắn đúng file tên NFD trên đĩa");
@@ -558,9 +558,9 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn tach_mau_1_khop_211_part_b3() {
-        use super::super::cat_pdf::hash_anh_trang;
+        use crate::chung::pdf::cat::hash_anh_trang;
         use super::super::nhan::{doc_file_nhan, duong_dan_that};
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let (bang, _) = doc_file_nhan(&std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap(), &|_| None).unwrap();
         let ho_so: Vec<HoSoTach> = bang.into_iter().map(|(p, nhan)| HoSoTach { pdf: duong_dan_that(&mau, &p), nhan, xoay: BTreeMap::new(), id: None }).collect();
         let nguon = mau.join("pdf_goc");
@@ -591,7 +591,7 @@ pub(crate) mod tests {
         let nguon = PathBuf::from(std::env::var("DEMA4_MAU2").expect("DEMA4_MAU2"));
         let (bang, _) = doc_file_nhan(&std::fs::read_to_string(std::env::var("DEMA4_MAU2_NHAN").expect("DEMA4_MAU2_NHAN")).unwrap(), &|_| None).unwrap();
         let (gui, _n) = std::sync::mpsc::channel();
-        let pdf = crate::dem_pdf::tim_file_pdf(&nguon.to_string_lossy(), &AtomicBool::new(false), &gui);
+        let pdf = crate::chung::pdf::dem::tim_file_pdf(&nguon.to_string_lossy(), &AtomicBool::new(false), &gui);
         assert_eq!(pdf.len(), 234);
         // File nhãn mẫu 2 ghi đường dẫn tuyệt đối của máy khác → ghép theo tên file
         let ho_so: Vec<HoSoTach> = pdf

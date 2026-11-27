@@ -10,17 +10,21 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32};
 
 use super::bang_trang::{BangTrang, Loc};
-use super::khung_hop;
+use crate::giao_dien::khung_hop;
 use super::van_ban::{self, TongVanBan};
 use super::{ManTach, Tab};
-use crate::cau_hinh::{CauHinh, LuuNhan};
-use crate::dem_pdf::QuyTac;
-use crate::gui::{mo_bang_he_dieu_hanh, nut_mau, so_nguyen, so_thuc, thoi_gian_phut_giay, CHU, CHU_PHU, DO, XANH_LA};
-use crate::tach_vb::nhan::{Nhan, Xoay};
-use crate::tach_vb::phien::{thu_muc_an, PhienPhanTich};
-use crate::tach_vb::chi_so_trang::phan_loai;
-use crate::tach_vb::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
-use crate::tach_vb::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
+use crate::chung::cau_hinh::{CauHinh, LuuNhan};
+use crate::chung::pdf::dem::QuyTac;
+use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
+use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
+use crate::giao_dien::widget::nut_mau;
+use crate::chuc_nang::tach_van_ban::loi::nhan::{Nhan, Xoay};
+use crate::chung::du_lieu_an::thu_muc_an;
+use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::phan_loai;
+use crate::chuc_nang::tach_van_ban::loi::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
+use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
 use crate::telegram;
 
 /// Bộ đếm tiến độ tách, luồng nền ghi – giao diện đọc mỗi khung hình.
@@ -75,7 +79,7 @@ pub(super) struct DangTach {
     /// Thống kê ngưỡng trắng chụp lúc bấm Tách (None khi tắt quét trắng).
     thong_ke: Option<ThongKeNguong>,
     nguong: (f32, f32),
-    lan: crate::license::LanChay,
+    lan: crate::chung::license::LanChay,
 }
 
 pub(super) struct XongTach {
@@ -104,7 +108,7 @@ impl DangTach {
         td.nhan(SuKienTach::BatDauVanBan { ho_so: 1, ten: "L1_06_14.8.pdf".into() });
         let (gui, nhan) = mpsc::channel();
         std::mem::forget(gui); // giữ kênh mở để popup không tự đóng trong ảnh chụp
-        DangTach { nhan, tien_do: Arc::new(td), tong: 2, tong_vb: 211, tong_trang: 896, ten_thu_muc: "pdf_goc".into(), dung: Arc::new(AtomicBool::new(false)), bat_dau: Instant::now() - Duration::from_secs(21), ra: PathBuf::new(), so_lieu: Default::default(), thong_ke: None, nguong: (1.0, 3.2), lan: crate::license::LanChay { ma: String::new(), cn: crate::license::ChucNang::Tach, luc: String::new(), trang_thai: crate::license::TrangThaiLan::DatCho } }
+        DangTach { nhan, tien_do: Arc::new(td), tong: 2, tong_vb: 211, tong_trang: 896, ten_thu_muc: "pdf_goc".into(), dung: Arc::new(AtomicBool::new(false)), bat_dau: Instant::now() - Duration::from_secs(21), ra: PathBuf::new(), so_lieu: Default::default(), thong_ke: None, nguong: (1.0, 3.2), lan: crate::chung::license::LanChay { ma: String::new(), cn: crate::chung::license::ChucNang::Tach, luc: String::new(), trang_thai: crate::chung::license::TrangThaiLan::DatCho } }
     }
 }
 
@@ -193,9 +197,9 @@ impl ManTach {
         ui.horizontal(|ui| {
             if let Some(t) = tong {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                super::bieu_tuong::ve(ui.painter(), r, super::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
+                crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
                 let mut job = egui::text::LayoutJob::default();
-                let (thuong, dam) = (super::chu_dong(CHU_PHU, false), super::chu_dong(CHU, true));
+                let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
                 let muc = [("Số hồ sơ", so_nguyen(so_hs)), ("Số văn bản", so_nguyen(t.so_van_ban)), ("Tổng số trang", so_nguyen(t.so_trang)), ("Số trang (Quy A4)", so_thuc(t.quy_a4))];
                 for (i, (ten, gia_tri)) in muc.into_iter().enumerate() {
                     job.append(&format!("{}{ten}: ", if i == 0 { "" } else { "; " }), 0.0, thuong.clone());
@@ -259,10 +263,10 @@ impl ManTach {
                 return;
             }
         };
-        let lan = match self.license.bat_dau(crate::license::ChucNang::Tach) {
+        let lan = match self.license.bat_dau(crate::chung::license::ChucNang::Tach) {
             Ok(l) => l,
             Err(qd) => {
-                self.hop_license = Some(crate::hop_license::HopLicense::moi(qd));
+                self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
                 return;
             }
         };
@@ -305,7 +309,7 @@ impl ManTach {
             }
         };
         // Nhãn trạng thái góc phải thay cho "Phân tích xong": tổng thời gian tách
-        let tg = super::gio_phut_giay(t.bat_dau.elapsed());
+        let tg = crate::giao_dien::dinh_dang::gio_phut_giay(t.bat_dau.elapsed());
         self.trang_thai = if t.dung.load(Ordering::Relaxed) { format!("Đã dừng tách ({tg})") } else { format!("Đã tách xong ({tg})") };
         let log = thu_muc_an(Path::new(self.thu_muc.trim())).join("ketqua_tach.txt");
         let mut loi: Vec<String> = kq.loi.iter().map(|(p, e)| format!("{}: {e}", p.display())).collect();
@@ -322,7 +326,7 @@ impl ManTach {
         let thoi_gian = t.bat_dau.elapsed();
         // Gửi trạm ở luồng gửi của license (trạm soạn tin + CSV Telegram, ghi 1 hàng tab "Ngưỡng trắng"); test dùng kho giả
         let (thu_muc, sl, tk, nguong) = (self.thu_muc.trim().to_string(), so_lieu.clone(), t.thong_ke, t.nguong);
-        let co_telegram = self.license.thong_ke("thong_ke_tach", move |may| crate::tram::so_lieu_tach(may, &thu_muc, &sl, thoi_gian, tk.as_ref(), nguong));
+        let co_telegram = self.license.thong_ke("thong_ke_tach", move |may| crate::chung::tram::so_lieu_tach(may, &thu_muc, &sl, thoi_gian, tk.as_ref(), nguong));
         let ten_thu_muc = Path::new(self.thu_muc.trim().trim_end_matches(['/', '\\'])).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         self.xong_tach = Some(XongTach { ten_thu_muc, so_lieu, ra: t.ra, log, thoi_gian, da_dung: t.dung.load(Ordering::Relaxed), khong_xoa: kq.khong_xoa, loi, so_canh_bao: kq.canh_bao.len(), co_telegram });
     }
@@ -347,18 +351,18 @@ impl ManTach {
             let con = Duration::from_secs_f64(giay / trang_ghi as f64 * t.tong_trang.saturating_sub(trang_ghi) as f64);
             let xong_luc = (chrono::Local::now() + chrono::Duration::from_std(con).unwrap_or_default()).format("%H:%M");
             (
-                format!("Đã chạy {} · còn ~{} (xong {xong_luc})", super::gio_phut_giay(tg), super::gio_phut_giay(con)),
+                format!("Đã chạy {} · còn ~{} (xong {xong_luc})", crate::giao_dien::dinh_dang::gio_phut_giay(tg), crate::giao_dien::dinh_dang::gio_phut_giay(con)),
                 format!("{} trang/giây · {} MB/giây", (trang_ghi as f64 / giay).round() as usize, so_thuc(byte_ghi as f64 / 1_048_576.0 / giay)),
             )
         } else {
-            (format!("Đã chạy {} · còn: đang tính…", super::gio_phut_giay(tg)), "—".to_string())
+            (format!("Đã chạy {} · còn: đang tính…", crate::giao_dien::dinh_dang::gio_phut_giay(tg)), "—".to_string())
         };
         let tieu_de = khung_hop::tieu_de_dam("Đang tách ", &t.ten_thu_muc);
         let dung = t.dung.clone();
         khung_hop::hop(ctx, "dang_tach", 460.0, tieu_de, |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(28.0).fill(crate::gui::XAM_TIEN_DO).corner_radius(0));
-                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::gui::VIEN_NHAT), egui::StrokeKind::Inside);
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(28.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
+                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
                 ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
             });
             khung_hop::bang_gon_rong(
@@ -380,7 +384,7 @@ impl ManTach {
     pub(super) fn hop_tach(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
         self.popup_dang_tach(ctx);
         if let Some(h) = &mut self.hop_license {
-            use crate::hop_license::KetQuaHop;
+            use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(ctx, &self.license) {
                 KetQuaHop::Mo => {}
                 KetQuaHop::Dong => self.hop_license = None,
@@ -525,7 +529,7 @@ impl ManTach {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gui_tach::bang_trang::Nhom;
+    use crate::chuc_nang::tach_van_ban::gui::bang_trang::Nhom;
 
     #[test]
     fn ly_do_khoa_tach_theo_thu_tu() {
@@ -537,7 +541,7 @@ mod tests {
         assert_eq!(ly_do_khoa_tach(true, false, &ok), None);
     }
 
-    fn cho_xong(man: &mut ManTach, ch: &crate::tach_vb::phan_tich::CauHinhPhanTich) {
+    fn cho_xong(man: &mut ManTach, ch: &crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich) {
         let bat_dau = Instant::now();
         while man.dang_chay() {
             assert!(bat_dau.elapsed() < Duration::from_secs(30));
@@ -554,7 +558,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&goc);
         let nguon = goc.join("nguon");
         std::fs::create_dir_all(&nguon).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
         std::fs::write(nguon.join("hong.pdf"), b"%PDF-1.4\nrac").unwrap();
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
@@ -581,17 +585,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&goc);
         let nguon = goc.join("nguon");
         std::fs::create_dir_all(&nguon).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
-        let kt = crate::license::KiemTra::gia(Arc::new(crate::tram::KhoGia::moi(0)));
+        let kt = crate::chung::license::KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(0)));
         kt.mo_app();
         kt.moc().recv().unwrap();
         let mut man = ManTach { thu_muc: nguon.display().to_string(), license: kt, ..Default::default() };
         man.bam_phan_tich(&ch);
         cho_xong(&mut man, &ch);
         man.bat_dau_tach(&cfg);
-        use crate::license::{ChucNang, QuyetDinh};
+        use crate::chung::license::{ChucNang, QuyetDinh};
         assert!(man.tach.is_none());
         assert_eq!(man.hop_license.as_ref().map(|h| h.qd), Some(QuyetDinh::HetLuot(ChucNang::Tach)));
         assert!(!goc.join("nguon_vanban").exists(), "hết lượt: không ghi file");
@@ -607,7 +611,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&goc);
         let nguon = goc.join("nguon");
         std::fs::create_dir_all(&nguon).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&nguon.join("a.pdf"), 5);
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 5);
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
         let mut man = ManTach { thu_muc: nguon.display().to_string(), ..Default::default() };
@@ -655,7 +659,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_nut_tach_luu_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(goc.join("n")).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("n/a.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("n/a.pdf"), 2);
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, luu_nhan: LuuNhan::BangTay, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
         let mut man = ManTach { thu_muc: goc.join("n").display().to_string(), ..Default::default() };

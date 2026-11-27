@@ -1,7 +1,7 @@
 //! Phân tích 1 trang: render 1 lần → mã vạch, chỉ số trắng, phân bố hướng, ảnh nhỏ (kết quả thô, lưu cache);
 //! và gán nhãn tự động từ kết quả thô + Cấu hình (hàm thuần — đổi ngưỡng / mã index / độ tin cậy không render lại).
 
-use super::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 use super::chi_so_trang::{phan_loai, tinh_chi_so, ChiSoTrang, LoaiTrang};
 use super::doc_ma::{doc_ma_code128, MaDoc};
 use super::huong_trang::{ket_luan, MoHinhHuong, PhanBoHuong};
@@ -199,7 +199,7 @@ mod do_thoi_gian {
             let _ = doc_ma_code128(&xam.du_lieu, xam.rong as u32, xam.cao as u32); bam(2, &mut moc);
             let r100 = rgb.thu_nho(100.0 / 150.0); bam(3, &mut moc);
             let _ = tinh_chi_so(&r100); bam(4, &mut moc);
-            let _ = crate::tach_vb::huong_trang::chuan_bi_dau_vao(&rgb.du_lieu, rgb.rong, rgb.cao); bam(5, &mut moc);
+            let _ = crate::chuc_nang::tach_van_ban::loi::huong_trang::chuan_bi_dau_vao(&rgb.du_lieu, rgb.rong, rgb.cao); bam(5, &mut moc);
             let _ = mh.phan_bo(&rgb.du_lieu, rgb.rong, rgb.cao, 0.8).unwrap(); bam(6, &mut moc);
             let _ = anh_nho(&rgb); bam(7, &mut moc);
         }

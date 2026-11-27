@@ -2,8 +2,8 @@
 //! dung lượng, liệt kê trang còn thiếu kết quả, nhận kết quả từ hàng đợi, ghi vào kho, xuất nhãn tự động. Dùng cho
 //! CLI `--tach` và giao diện.
 
-use super::cache_trang::{self, TrangCache};
-use super::kho::{self, Id};
+use crate::chung::pdf::cache_trang::{self, TrangCache};
+use crate::chung::kho::{self, Id};
 use super::dung_luong::doc_thong_tin_file;
 use super::hang_doi::ViecTrang;
 use super::huong_trang::can_tang_2;
@@ -13,8 +13,8 @@ use rayon::prelude::*;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-pub use super::du_lieu_an::thu_muc_an;
-use super::du_lieu_an::chuyen_du_lieu_cu;
+pub use crate::chung::du_lieu_an::thu_muc_an;
+use crate::chung::du_lieu_an::chuyen_du_lieu_cu;
 pub(crate) use crate::chung::duyet_thu_muc::{duyet_pdf_theo_cay, so_ten_tu_nhien};
 
 pub struct HoSoPhanTich {
@@ -71,7 +71,7 @@ impl PhienPhanTich {
         super::chuyen_kho::chuyen(goc, &pdf, &ids);
         if lam_lai {
             let ds: Vec<Id> = ids.iter().flatten().copied().collect();
-            let _ = kho::lam_lai(&ds, super::moc_sua::bay_gio_ms());
+            let _ = kho::lam_lai(&ds, crate::chung::moc_sua::bay_gio_ms());
         }
         // Kết quả phân tích đã có: đọc từ kho 1 lượt (giữ khoá ngắn); còn lại đọc dung lượng song song
         let co_san: Vec<Option<Vec<TrangCache>>> = {
@@ -133,7 +133,7 @@ impl PhienPhanTich {
                         let noi_dung = { let n = gan_nhan(kq, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() }); n.nhan == Nhan::NoiDung && !n.nghi_trang };
                         (ch.quet_ma && !kq.da_quet_ma)
                             || (ch.quet_trang && kq.chi_so.is_none())
-                            || (ch.quet_xoay && noi_dung && kq.huong.map_or(true, |h| can_tang_2(&h, ch.tin_cay_xoay)))
+                            || (ch.quet_xoay && noi_dung && kq.huong.is_none_or(|h| can_tang_2(&h, ch.tin_cay_xoay)))
                     }
                 };
                 if thieu {
@@ -223,7 +223,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_phien_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(goc.join("con")).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("con/a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("con/a.pdf"), 3);
         let chi_trang = CauHinhPhanTich { quet_ma: false, quet_xoay: false, ..Default::default() };
         let p1 = phan_tich_thu_muc(&goc, &chi_trang, &|_, _| {});
         assert_eq!(p1.ho_so[0].tuong_doi, "con/a.pdf");
@@ -235,7 +235,7 @@ mod tests {
         // Bật thêm quét mã → mọi trang cần chạy (thiếu mã)
         assert_eq!(p2.viec_con_thieu(&CauHinhPhanTich { quet_xoay: false, ..Default::default() }).len(), 3);
         // PDF đổi → cache bị bỏ
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("con/a.pdf"), 4);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("con/a.pdf"), 4);
         let p3 = PhienPhanTich::mo(&goc, &AtomicBool::new(false));
         assert_eq!(p3.viec_con_thieu(&chi_trang).len(), 4);
         let _ = std::fs::remove_dir_all(&goc);

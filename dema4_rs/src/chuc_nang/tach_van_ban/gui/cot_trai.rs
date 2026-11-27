@@ -3,8 +3,8 @@
 
 use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use super::bieu_tuong::{self, BieuTuong};
-use crate::gui::{CHU, CHU_PHU, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
+use crate::giao_dien::bieu_tuong::{self, BieuTuong};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
 
 /// Bề ngang cột trái khi thu gọn.
 pub const RONG_GON: f32 = 36.0;
@@ -165,12 +165,13 @@ fn o_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, rong: f32) 
 
 /// Cột # khi thu gọn: số thứ tự canh giữa, không cuộn tay (chỉ tự cuộn tới `cuon_toi`). Trả hàng vừa bấm.
 /// `chu(i)` = số hiển thị, `chon(i)` = hàng đang chọn (nền xanh).
+#[allow(clippy::too_many_arguments)]
 pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau: f32, chu: impl Fn(usize) -> String, goi_y: impl Fn(usize) -> String, chon: impl Fn(usize) -> bool, tien_do: impl Fn(usize) -> Option<f32>, cuon_toi: Option<usize>) -> Option<usize> {
     let mut bam = None;
     ui.style_mut().interaction.selectable_labels = false;
     // Tiêu đề "#"
     let (dau, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_dau), Sense::hover());
-    ui.painter().rect_filled(dau, 0.0, crate::gui::NEN_TIEU_DE);
+    ui.painter().rect_filled(dau, 0.0, crate::giao_dien::chu_de::NEN_TIEU_DE);
     ui.painter().hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     ui.painter().text(dau.center(), egui::Align2::CENTER_CENTER, "#", egui::FontId::proportional(12.5), CHU_PHU);
     egui::ScrollArea::vertical()
@@ -192,7 +193,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
                 let ph = ui.interact(r, egui::Id::unique(id).with(i), Sense::click()).on_hover_text(goi_y(i));
                 let p = ui.painter();
                 if chon(i) {
-                    p.rect_filled(r, 0.0, crate::gui::NEN_TAB_CHON);
+                    p.rect_filled(r, 0.0, crate::giao_dien::chu_de::NEN_TAB_CHON);
                 } else if ph.hovered() {
                     p.rect_filled(r, 0.0, Color32::from_rgb(0xF2, 0xF7, 0xFC));
                 }
@@ -201,7 +202,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
                     p.rect_filled(Rect::from_min_size(egui::pos2(r.left(), r.bottom() - 2.0), egui::vec2(f * r.width(), 2.0)), 0.0, VIEN_TAB_CHON);
                 }
                 let dam = chon(i);
-                let font = if dam { egui::FontId::new(12.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(12.0) };
+                let font = if dam { egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(12.0) };
                 p.text(r.center(), egui::Align2::CENTER_CENTER, chu(i), font, if dam { CHU } else { CHU_PHU });
                 if ph.clicked() {
                     bam = Some(i);

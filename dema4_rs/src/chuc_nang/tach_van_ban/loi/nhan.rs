@@ -427,7 +427,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn khop_211_dai_cua_b3() {
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let so_trang = |p: &str| match p.rsplit('/').next() { Some("L1_05_13.pdf") => Some(491), Some("L1_06_14.pdf") => Some(405), _ => None };
         let (bang, _) = doc_file_nhan(&std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap(), &so_trang).unwrap();
         let mut ta = Vec::new();
