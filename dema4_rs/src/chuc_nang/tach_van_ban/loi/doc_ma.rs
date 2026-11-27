@@ -61,7 +61,7 @@ fn doc_mot_luot(xam: &[u8], rong: u32, cao: u32, nhi_phan: Binarizer, giu_loi: b
 fn thu_nho(xam: &[u8], rong: u32, cao: u32, ty_le: f32) -> (Vec<u8>, u32, u32) {
     let rong_moi = ((rong as f32) * ty_le).max(1.0) as usize;
     let cao_moi = ((cao as f32) * ty_le).max(1.0) as usize;
-    (super::anh::thu_ve_mang(xam, rong as usize, cao as usize, 1, rong_moi, cao_moi), rong_moi as u32, cao_moi as u32)
+    (crate::chung::pdf::anh::thu_ve_mang(xam, rong as usize, cao as usize, 1, rong_moi, cao_moi), rong_moi as u32, cao_moi as u32)
 }
 
 #[cfg(test)]
@@ -96,7 +96,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn doc_du_ma_index_tren_mau_1() {
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let chuan: std::collections::BTreeSet<(String, i32)> = nhan
             .lines()
@@ -147,7 +147,7 @@ mod chan_doan {
     #[test]
     #[ignore = "chẩn đoán tay"]
     fn do_ty_le_thu_nho_mau_1() {
-        let mau = crate::tach_vb::thu_muc_mau().unwrap();
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().unwrap();
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let chuan: std::collections::HashSet<(String, i32)> = nhan.lines().filter_map(|d| { let c: Vec<&str> = d.trim().split(';').collect(); (c.len() == 3 && c[2].trim() == "index").then(|| (c[0].rsplit('/').next().unwrap().to_string(), c[1].trim().parse().unwrap())) }).collect();
         let ty_le = [1.0f32, 0.9, 0.8, 0.75, 0.67, 0.5];
@@ -200,7 +200,7 @@ mod mau_2 {
             let s = 150.0 / 72.0;
             (1..=doc.page_count().unwrap()).filter_map(|t| {
                 let pix = doc.load_page(t - 1).unwrap().to_pixmap(&mupdf::Matrix::new_scale(s, s), &mupdf::Colorspace::device_gray(), false, false).unwrap();
-                doc_ma_code128(pix.samples(), pix.width(), pix.height()).iter().any(|m| crate::tach_vb::phan_tich::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
+                doc_ma_code128(pix.samples(), pix.width(), pix.height()).iter().any(|m| crate::chuc_nang::tach_van_ban::loi::phan_tich::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
             }).collect::<Vec<_>>().into_iter()
         }).collect();
         let tim: std::collections::HashSet<_> = tim.into_iter().collect();

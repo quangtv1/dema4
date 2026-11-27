@@ -2,8 +2,8 @@
 //! đúng các trang của file part sẽ ghi (cùng hàm dải cắt `tinh_dai` với lệnh tách).
 
 use super::bang_trang::BangTrang;
-use crate::dem_pdf::QuyTac;
-use crate::tach_vb::nhan::Nhan;
+use crate::chung::pdf::dem::QuyTac;
+use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MucVanBan {
@@ -51,7 +51,7 @@ pub fn tong(b: &BangTrang, ds: &[MucVanBan], quy_tac: &QuyTac) -> TongVanBan {
         t.so_trang += 1;
         t.quy_a4 += quy_tac.quy_a4(quy_tac.kho(w, h), w, h);
     }
-    t.quy_a4 = crate::dem_pdf::lam_tron_2(t.quy_a4);
+    t.quy_a4 = crate::chung::pdf::dem::lam_tron_2(t.quy_a4);
     t
 }
 
@@ -82,15 +82,15 @@ pub fn tu_o_so(chu: &str, tong: usize) -> Option<usize> {
 pub fn ten(mau: &str, duong_dan_ho_so: &str, so: usize) -> String {
     let file = duong_dan_ho_so.rsplit('/').next().unwrap_or(duong_dan_ho_so);
     let ho_so = file.rsplit_once('.').map_or(file, |(t, _)| t);
-    let t = crate::tach_vb::tach::ten_van_ban(mau, ho_so, so);
+    let t = crate::chuc_nang::tach_van_ban::loi::tach::ten_van_ban(mau, ho_so, so);
     t.strip_suffix(".pdf").unwrap_or(&t).to_string()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::gui_tach::bang_trang::{Loc, Nhom, Sua, TrangMeta};
-    use crate::tach_vb::phan_tich::NhanTuDong;
+    use crate::chuc_nang::tach_van_ban::gui::bang_trang::{Loc, Nhom, Sua, TrangMeta};
+    use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
 
     const TC: Nhom = Nhom::Loc(Loc::TatCa);
 

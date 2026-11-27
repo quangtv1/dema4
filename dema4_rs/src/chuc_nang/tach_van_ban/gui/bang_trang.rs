@@ -4,11 +4,11 @@
 //! nhãn tự động → không bao giờ đè sửa tay. Mọi sửa của người dùng đi qua [`BangTrang::sua`]: ghi bước hoàn tác
 //! (chỉ trang bị đổi + giá trị trước/sau), đặt cờ chưa lưu, cập nhật số đếm cộng dồn — không quét lại cả bảng.
 
-use crate::tach_vb::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
-use crate::tach_vb::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
+use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
+use crate::chuc_nang::tach_van_ban::loi::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
 use std::collections::BTreeMap;
-use crate::tach_vb::phan_tich::{gan_nhan, CauHinhPhanTich, NhanTuDong};
-use crate::tach_vb::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, CauHinhPhanTich, NhanTuDong};
+use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 
 /// Cờ của trang (3 bit đầu trùng `trang_thai` trong cache).
 pub const CO_GIU_NOI_DUNG: u8 = GIU_NOI_DUNG;
@@ -487,7 +487,7 @@ impl BangTrang {
                 d.insert(t.so as usize, t.trang_thai_cache());
             }
         }
-        self.ho_so.iter().zip(ban).map(|(k, (n, x, d))| (k.clone(), crate::tach_vb::kho::chu_ky_tach(&n, &x, &d))).collect()
+        self.ho_so.iter().zip(ban).map(|(k, (n, x, d))| (k.clone(), crate::chung::kho::chu_ky_tach(&n, &x, &d))).collect()
     }
 
     /// Góc xoay + xác nhận (ghi `xoay_trang.txt`).
@@ -823,10 +823,10 @@ mod tests {
 
     #[test]
     fn mo_lai_thu_muc_khoi_phuc_sua_tay_xoay_va_co_duyet() {
-        use crate::tach_vb::cache_trang::TrangCache;
-        use crate::tach_vb::chi_so_trang::ChiSoTrang;
-        use crate::tach_vb::phan_tich::KetQuaTrang;
-        use crate::tach_vb::phien::HoSoPhanTich;
+        use crate::chung::pdf::cache_trang::TrangCache;
+        use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::ChiSoTrang;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang;
+        use crate::chuc_nang::tach_van_ban::loi::phien::HoSoPhanTich;
         let kq = |v: f32| Some(KetQuaTrang { chi_so: Some(ChiSoTrang { dam: v, mau: 0.0 }), ..Default::default() });
         // 5 trang: Trắng, Nghi trắng, nội dung, nội dung, chưa phân tích
         let trang: Vec<TrangCache> = [kq(0.001), kq(0.02), kq(0.2), kq(0.2), None].into_iter().map(|ket_qua| TrangCache { ket_qua, ..Default::default() }).collect();

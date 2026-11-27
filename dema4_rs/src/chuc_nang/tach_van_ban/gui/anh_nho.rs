@@ -256,7 +256,7 @@ mod tests {
     #[test]
     fn render_trang_pdf_dung_be_ngang() {
         let tep = std::env::temp_dir().join(format!("dema4_anh_nho_{}.pdf", std::process::id()));
-        crate::tach_vb::tach::tests::tao_pdf(&tep, 2);
+        crate::chung::thu_nghiem::tao_pdf(&tep, 2);
         let doc = mupdf::Document::open(tep.to_str().unwrap()).unwrap();
         let anh = render(&doc, 2, 120).unwrap();
         assert_eq!(anh.size[0], 120);

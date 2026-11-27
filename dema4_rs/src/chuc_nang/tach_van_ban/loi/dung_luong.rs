@@ -78,7 +78,7 @@ mod tests {
     #[test]
     fn trang_khong_anh_lay_do_dai_noi_dung() {
         let tep = std::env::temp_dir().join(format!("dema4_dung_luong_{}.pdf", std::process::id()));
-        crate::tach_vb::tach::tests::tao_pdf(&tep, 3);
+        crate::chung::thu_nghiem::tao_pdf(&tep, 3);
         let tt = doc_thong_tin_file(&tep).unwrap();
         assert_eq!(tt.len(), 3);
         assert_eq!(tt[0].dung_luong as usize, "BT /F1 24 Tf 72 720 Td (Trang 1) Tj ET".len());
@@ -90,7 +90,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn dung_luong_mau_1() {
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let tt = doc_thong_tin_file(&mau.join("pdf_goc/L1_05_13.pdf")).unwrap();
         assert_eq!(tt.len(), 491);
         assert!(tt[9].dung_luong < tt[0].dung_luong / 3, "trang 10 là index: {:?} vs {:?}", tt[9], tt[0]);
@@ -103,7 +103,7 @@ mod tests {
         let thu_muc = std::env::var("DEMA4_MAU2").expect("đặt DEMA4_MAU2");
         let (gui, _n) = std::sync::mpsc::channel();
         let t0 = std::time::Instant::now();
-        let pdf = crate::dem_pdf::tim_file_pdf(&thu_muc, &std::sync::atomic::AtomicBool::new(false), &gui);
+        let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc, &std::sync::atomic::AtomicBool::new(false), &gui);
         let so_trang: usize = pdf.par_iter().map(|p| doc_thong_tin_file(p).unwrap().len()).sum();
         println!("{} PDF, {so_trang} trang: {:.2} s", pdf.len(), t0.elapsed().as_secs_f64());
     }

@@ -23,15 +23,18 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 use egui_extras::{Column, TableBuilder};
 
-use crate::cau_hinh::{CauHinh, LuuNhan};
-use crate::gui::{nut, nut_mau, so_nguyen, ChuDam, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TAB, NEN_TAB_CHON, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XAM_TIEN_DO, XANH_COBALT, XANH_LA};
-use crate::tach_vb::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
-use crate::tach_vb::nhan::{self, Nhan};
-use crate::tach_vb::phan_tich::{gan_nhan, CauHinhPhanTich};
-use crate::tach_vb::phien::{thu_muc_an, PhienPhanTich};
+use crate::chung::cau_hinh::{CauHinh, LuuNhan};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TAB, NEN_TAB_CHON, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XAM_TIEN_DO, XANH_COBALT, XANH_LA};
+use crate::giao_dien::dinh_dang::so_nguyen;
+use crate::giao_dien::widget::{nut, nut_mau};
+use crate::chuc_nang::tach_van_ban::loi::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
+use crate::chuc_nang::tach_van_ban::loi::nhan::{self, Nhan};
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, CauHinhPhanTich};
+use crate::chung::du_lieu_an::thu_muc_an;
+use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 use bang_trang::{ke_tiep, ten_nhan, BangTrang, EnterXoay, Loc, Nhom, Sap};
 use anh_nho::{bac_cho, AnhNho, KhoaAnh, YeuCau};
-use bieu_tuong::{atom, muc_menu_icon, nut_phang, BieuTuong};
+use crate::giao_dien::bieu_tuong::{atom, muc_menu_icon, nut_phang, BieuTuong};
 use chon::{BoChon, BoCucLuoi, PhimDiChuyen, PhimPhu};
 pub(crate) use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 pub(crate) use crate::giao_dien::dinh_dang::gio_phut_giay;
@@ -83,7 +86,7 @@ enum Chay {
 
 /// Kết quả 1 trang chờ tới lượt hiển thị (nhiều luồng về lệch thứ tự).
 enum KetQuaVe {
-    Trang(crate::tach_vb::phan_tich::KetQuaTrang, Option<crate::tach_vb::anh::Anh>),
+    Trang(crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
     Loi,
 }
 
@@ -118,7 +121,7 @@ enum Viec {
     DoiVb(i32),
     DenVb(usize),
     BoKhoiVb,
-    CheDoVb(crate::cau_hinh::CheDoVb),
+    CheDoVb(crate::chung::cau_hinh::CheDoVb),
     NacVb(i32),
 }
 
@@ -180,9 +183,9 @@ pub struct ManTach {
     chua_tach: Option<(u32, u32)>,
     hoi_luu_tach: bool,
     /// License dùng chung với màn Đếm; popup "Liên hệ Sao Mai" khi hết lượt Tách.
-    pub license: Arc<crate::license::KiemTra>,
-    hop_license: Option<crate::hop_license::HopLicense>,
-    tong_tt: Option<(u64, crate::dem_pdf::QuyTac, van_ban::TongVanBan)>,
+    pub license: Arc<crate::chung::license::KiemTra>,
+    hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
+    tong_tt: Option<(u64, crate::chung::pdf::dem::QuyTac, van_ban::TongVanBan)>,
     /// Ảnh cần render trong khung này (gom từ lưới, xem trang, hộp phóng to rồi gửi 1 lần).
     yeu_cau_anh: Vec<YeuCau>,
     /// Cấu hình đổi trong màn (độ rộng cột, cỡ ảnh…) → app ghi `.dema4_saomai.cfg`.
@@ -215,12 +218,12 @@ pub struct ManTach {
     dang_go_tm: bool,
     chon_tm: Option<Receiver<Option<PathBuf>>>,
     /// (lúc sửa, chữ ký) phần Tách của từng PDF trong kho lúc mở / lần ghi gần nhất — chỉ ghi hồ sơ có thay đổi.
-    moc_kho: std::collections::HashMap<crate::tach_vb::kho::Id, (u64, u64)>,
+    moc_kho: std::collections::HashMap<crate::chung::kho::Id, (u64, u64)>,
     /// Chữ ký phần Tách (kể cả nhãn tự động) của từng hồ sơ (đường dẫn) lúc mở / lần ghi gần nhất — chỉ ghi hồ sơ có
     /// chữ ký đổi (2 PDF giống hệt trong thư mục: chỉ bản vừa sửa, không đè qua lại).
     ck_da_ghi: std::collections::HashMap<String, u64>,
     /// PDF trùng id mà khác số trang với bản ghi trong kho (file khác): không đọc, không bao giờ ghi đè.
-    id_bo_qua: std::collections::HashSet<crate::tach_vb::kho::Id>,
+    id_bo_qua: std::collections::HashSet<crate::chung::kho::Id>,
     /// Vừa ghi kết quả phân tích: lưu nhãn tự động theo (sau khi nhận sự kiện).
     cho_luu_kho: bool,
     /// Mở lại thư mục từ đĩa ở lần vẽ tới (sau Nhập phiên / mở từ Làm tiếp gần đây).
@@ -235,7 +238,7 @@ pub struct ManTach {
 #[derive(Default)]
 struct XemTruoc {
     thu_muc: String,
-    nhan: Option<Receiver<crate::tach_vb::phien::XemTruocSuKien>>,
+    nhan: Option<Receiver<crate::chuc_nang::tach_van_ban::loi::phien::XemTruocSuKien>>,
     /// Đường dẫn đầy đủ + tương đối (theo thứ tự cây), đã duyệt hết chưa (dùng lại khi bấm Phân tích).
     pdf: Vec<PathBuf>,
     tuong_doi: Vec<String>,
@@ -293,7 +296,7 @@ impl Default for ManTach {
             xong_tach: None,
             chua_tach: None,
             hoi_luu_tach: false,
-            license: crate::license::KiemTra::mac_dinh(),
+            license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             tong_tt: None,
             yeu_cau_anh: Vec::new(),
@@ -460,7 +463,7 @@ impl ManTach {
         self.moc_kho.clear();
         self.id_bo_qua.clear();
         {
-            let mut k = crate::tach_vb::kho::kho();
+            let mut k = crate::chung::kho::kho();
             for h in phien.ho_so.iter_mut() {
                 h.trang.iter_mut().for_each(|t| t.trang_thai = 0);
                 let Some(id) = h.id else { continue };
@@ -634,7 +637,7 @@ impl ManTach {
         }
         let x = &mut self.xem_truoc;
         if let Some(nhan) = &x.nhan {
-            use crate::tach_vb::phien::XemTruocSuKien;
+            use crate::chuc_nang::tach_van_ban::loi::phien::XemTruocSuKien;
             let goc = PathBuf::from(&x.thu_muc);
             let mut moi = false;
             loop {
@@ -735,12 +738,12 @@ impl ManTach {
     /// mỗi hồ sơ 1 bản ghi nhỏ, mốc sửa = bây giờ (không lùi). Hồ sơ lỗi đọc / chưa có id không đụng.
     /// `bo_co_duyet`: sau Xoá cache (cờ duyệt đi cùng kết quả phân tích).
     fn luu_vao_kho(&mut self, bo_co_duyet: bool) -> std::io::Result<()> {
-        use crate::tach_vb::kho::BanTach;
+        use crate::chung::kho::BanTach;
         #[cfg(test)]
         if tests::GIA_LOI_LUU.with(|g| g.get()) {
             return Err(std::io::Error::other("lỗi ghi giả lập"));
         }
-        use crate::tach_vb::moc_sua::{bay_gio_ms, CHU_KY_RONG};
+        use crate::chung::moc_sua::{bay_gio_ms, CHU_KY_RONG};
         let (Some(b), Some(p)) = (&self.bang, &self.phien) else { return Ok(()) };
         let (nhan_b, xoay_b, chu_ky) = (b.bang_nhan(), b.bang_xoay(), b.chu_ky_ho_so(bo_co_duyet));
         let mut duyet: Vec<std::collections::BTreeMap<usize, u8>> = vec![Default::default(); p.ho_so.len()];
@@ -753,8 +756,8 @@ impl ManTach {
         }
         let bay_gio = bay_gio_ms();
         // Mỗi id 1 bản ghi: PDF có chữ ký khác lần ghi trước (2 PDF giống hệt trong thư mục: chỉ bản vừa sửa)
-        let mut chon: Vec<(usize, crate::tach_vb::kho::Id, u64)> = Vec::new();
-        let mut da: std::collections::HashSet<crate::tach_vb::kho::Id> = Default::default();
+        let mut chon: Vec<(usize, crate::chung::kho::Id, u64)> = Vec::new();
+        let mut da: std::collections::HashSet<crate::chung::kho::Id> = Default::default();
         for (i, h) in p.ho_so.iter().enumerate() {
             let (Some(id), None) = (h.id, &h.loi) else { continue };
             let ck = chu_ky.get(&h.tuong_doi).copied().unwrap_or(CHU_KY_RONG);
@@ -764,7 +767,7 @@ impl ManTach {
             da.insert(id);
             chon.push((i, id, ck));
         }
-        let mut k = crate::tach_vb::kho::kho();
+        let mut k = crate::chung::kho::kho();
         for (i, id, ck) in chon {
             let h = &p.ho_so[i];
             let luc = self.moc_kho.get(&id).map_or(bay_gio, |c| bay_gio.max(c.0 + 1));
@@ -808,8 +811,8 @@ impl ManTach {
     }
 
     /// Dòng Làm tiếp gần đây của thư mục đang mở (chỉ khi đã Phân tích): số hồ sơ đã duyệt hết trang nghi, hoặc kết quả tách.
-    pub fn muc_gan_day(&self) -> Option<crate::gan_day::MucGanDay> {
-        use crate::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
+    pub fn muc_gan_day(&self) -> Option<crate::app::gan_day::MucGanDay> {
+        use crate::app::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         let (phien, bang) = (self.phien.as_ref()?, self.bang.as_ref()?);
         let tong = bang.ho_so.len();
         let tinh = match self.da_tach {
@@ -888,13 +891,13 @@ impl ManTach {
     /// Thư mục đang mở còn kết quả phân tích trong kho (để bật nút Xoá cache).
     pub fn co_cache(&self) -> bool {
         let Some(p) = &self.phien else { return false };
-        let k = crate::tach_vb::kho::kho();
+        let k = crate::chung::kho::kho();
         p.ho_so.iter().any(|h| h.id.is_some_and(|id| k.co_phan_tich(id)))
     }
 
     /// Thư mục đang mở + id nội dung các PDF của nó trong kho (trang Dữ liệu ứng dụng tính dung lượng cache từ đây);
     /// `None` = chưa mở thư mục.
-    pub fn cache_dang_mo(&self) -> Option<(PathBuf, Vec<crate::tach_vb::kho::Id>)> {
+    pub fn cache_dang_mo(&self) -> Option<(PathBuf, Vec<crate::chung::kho::Id>)> {
         let p = self.phien.as_ref()?;
         Some((p.goc.clone(), p.ho_so.iter().filter_map(|h| h.id).collect()))
     }
@@ -902,7 +905,7 @@ impl ManTach {
     /// Xoá kết quả phân tích (kèm cờ duyệt) của thư mục đang mở; không ghi lại bản trong bộ nhớ khi đóng / đổi thư mục.
     pub fn xoa_cache(&mut self) {
         if let Some(p) = &self.phien {
-            let mut k = crate::tach_vb::kho::kho();
+            let mut k = crate::chung::kho::kho();
             for id in p.ho_so.iter().filter_map(|h| h.id) {
                 k.bo_phan_tich(id);
             }
@@ -977,7 +980,7 @@ impl ManTach {
                 return;
             }
             Viec::NacVb(d) => {
-                if cfg.che_do_vb == crate::cau_hinh::CheDoVb::Luoi {
+                if cfg.che_do_vb == crate::chung::cau_hinh::CheDoVb::Luoi {
                     cfg.co_anh_vb = xem_trang::buoc_nac(cfg.co_anh_vb as usize, d > 0, NAC_ANH.len()) as u8;
                 } else {
                     cfg.ty_le_vb = xem_trang::TY_LE[xem_trang::buoc_nac(tab_van_ban::nac_ty_le(cfg.ty_le_vb), d > 0, xem_trang::TY_LE.len())];
@@ -1365,9 +1368,9 @@ impl ManTach {
         ui.horizontal(|ui| {
             let nhan = ui.label("Thư mục hồ sơ PDF:");
             let khoa = dang_chay || self.tach.is_some();
-            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * 86.0 - 12.0).margin(crate::gui::LE_O_CO_NUT_XOA);
+            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * 86.0 - 12.0).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
             let r = ui.add_enabled(!khoa, o).labelled_by(nhan.id);
-            if !khoa && !self.thu_muc.is_empty() && crate::gui::nut_xoa_trong_o(ui, r.rect, "Xoá thư mục") {
+            if !khoa && !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá thư mục") {
                 self.dat_lai();
                 ui.ctx().request_repaint();
                 return;
@@ -1401,7 +1404,7 @@ impl ManTach {
         let so_vb = self.tong_van_ban();
         for (tab, chu, bat) in [(Tab::HoSo, format!("Hồ sơ ({})", so_nguyen(so_hs)), true), (Tab::VanBan, format!("Văn bản ({})", so_nguyen(so_vb)), self.da_phan_tich())] {
             let chon = self.tab == tab;
-            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
             let rong = ui.fonts_mut(|f| f.layout_no_wrap(chu.clone(), font.clone(), CHU).size().x) + 36.0;
             let r = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(rong, CAO));
             let phan_hoi = ui.interact(r, ui.scope_id().with(("tab", tab == Tab::HoSo)), if bat { Sense::click() } else { Sense::hover() });
@@ -1410,7 +1413,7 @@ impl ManTach {
                 ui.painter().rect_filled(r, 0.0, Color32::WHITE);
                 ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, VIEN_TAB_CHON));
             } else if bat && phan_hoi.hovered() {
-                ui.painter().rect_filled(r, 0.0, crate::gui::NUT_HOVER);
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
             }
             ui.painter().vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
             let mau = if !bat { CHU_MO } else { CHU };
@@ -1456,7 +1459,7 @@ impl ManTach {
         } else {
             (CHU_PHU, None)
         };
-        let font = if nen.is_some() || mau_chu == XANH_LA { egui::FontId::new(11.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::TextStyle::Small.resolve(ui.style()) };
+        let font = if nen.is_some() || mau_chu == XANH_LA { egui::FontId::new(11.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::TextStyle::Small.resolve(ui.style()) };
         let g = ui.painter().layout_no_wrap(chu, font, mau_chu);
         let o = Rect::from_min_size(egui::pos2(nut_r.left() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
         if let Some(nen) = nen {
@@ -1926,9 +1929,9 @@ impl ManTach {
                     self.goi_y_phan_tich(ui, cfg);
                     return;
                 }
-                match crate::gioi_thieu::ve(ui, &crate::gioi_thieu::TACH) {
-                    Some(crate::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                    Some(crate::gioi_thieu::Bam::PhanTich) => self.bam_phan_tich(&cfg.cau_hinh_phan_tich()),
+                match crate::app::gioi_thieu::ve(ui, &crate::app::gioi_thieu::TACH) {
+                    Some(crate::app::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
+                    Some(crate::app::gioi_thieu::Bam::PhanTich) => self.bam_phan_tich(&cfg.cau_hinh_phan_tich()),
                     _ => {}
                 }
             }
@@ -2179,9 +2182,9 @@ impl ManTach {
             "chua_tach" => self.chua_tach = Some((3, 2)),
             "phan_tich_lai" => self.hoi_phan_tich_lai = true,
             "dang_tach" => self.tach = Some(nut_tach::DangTach::mau()),
-            "het_luot" => self.hop_license = Some(crate::hop_license::HopLicense::moi(crate::license::QuyetDinh::HetLuot(crate::license::ChucNang::Tach))),
-            "can_mang" => self.hop_license = Some(crate::hop_license::HopLicense::moi(crate::license::QuyetDinh::CanMangLanDau(crate::license::ChucNang::Tach))),
-            "het_luot_offline" => self.hop_license = Some(crate::hop_license::HopLicense::moi(crate::license::QuyetDinh::HetLuotOffline(crate::license::ChucNang::Tach))),
+            "het_luot" => self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(crate::chung::license::QuyetDinh::HetLuot(crate::chung::license::ChucNang::Tach))),
+            "can_mang" => self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(crate::chung::license::QuyetDinh::CanMangLanDau(crate::chung::license::ChucNang::Tach))),
+            "het_luot_offline" => self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(crate::chung::license::QuyetDinh::HetLuotOffline(crate::chung::license::ChucNang::Tach))),
             _ => self.xong_tach = Some(nut_tach::XongTach::mau()),
         }
     }
@@ -2365,7 +2368,7 @@ pub(super) fn nut_nho(chu: impl Into<egui::WidgetText>) -> egui::Button<'static>
 
 /// Tab lọc phẳng trên thanh công cụ: đang chọn = nền xanh nhạt + gạch dưới 2 px + chữ đậm; `mui` = có ▾ (mở menu).
 fn tab_loc(ui: &mut egui::Ui, chu: &str, chon: bool, mui: bool) -> egui::Response {
-    let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+    let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
     let rong_chu = ui.fonts_mut(|f| f.layout_no_wrap(chu.to_owned(), font.clone(), CHU).size().x);
     let rong = if mui { (rong_chu + 40.0).max(128.0) } else { rong_chu + 20.0 };
     let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, ui.available_height()), Sense::click());
@@ -2374,7 +2377,7 @@ fn tab_loc(ui: &mut egui::Ui, chu: &str, chon: bool, mui: bool) -> egui::Respons
         ui.painter().rect_filled(r, 0.0, NEN_TAB_CHON);
         ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(2.0, VIEN_TAB_CHON));
     } else if ph.hovered() {
-        ui.painter().rect_filled(r, 0.0, crate::gui::NUT_HOVER);
+        ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
     }
     let x_chu = if mui { r.left() + 14.0 } else { r.left() + 10.0 };
     ui.painter().text(egui::pos2(x_chu, r.center().y), egui::Align2::LEFT_CENTER, chu, font, CHU);
@@ -2433,7 +2436,7 @@ pub(super) fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, (het, mot_phan): (bool
     match nd {
         NoiDungNut::Chu(c, mau) => {
             let mau = if bat && het { Color32::WHITE } else if bat && mot_phan { XANH_NUT } else { mau.unwrap_or(CHU) };
-            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::new(12.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), mau.gamma_multiply(mo));
+            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), mau.gamma_multiply(mo));
         }
         NoiDungNut::Icon(bt) => bieu_tuong::ve(p, Rect::from_center_size(r.center(), egui::vec2(16.0, 16.0)), bt, Color32::from_gray(0x2B).gamma_multiply(mo)),
     }
@@ -2479,14 +2482,14 @@ mod tests {
     #[test]
     fn nghi_trang_bam_dup_mo_hop_bam_s_chua_enter() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
         let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         let man = std::rc::Rc::new(std::cell::RefCell::new(man));
         let m2 = man.clone();
         let mut cfg = CauHinh::default();
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui(move |ui| {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             m2.borrow_mut().ve(ui, &mut cfg);
         });
         h.run_steps(3);
@@ -2521,14 +2524,14 @@ mod tests {
     #[test]
     fn hop_phong_to_mo_bam_chuot_khong_duyet_trang_sau_lung() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None }), sua: Sua::default() }).collect();
         let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         let man = std::rc::Rc::new(std::cell::RefCell::new(man));
         let m2 = man.clone();
         let mut cfg = CauHinh::default();
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui(move |ui| {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             m2.borrow_mut().ve(ui, &mut cfg);
         });
         h.run_steps(3);
@@ -2554,14 +2557,14 @@ mod tests {
     #[test]
     fn bam_dup_nhan_trang_hoi_mo_hop_khong_duyet() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None }), sua: Sua::default() }).collect();
         let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         let man = std::rc::Rc::new(std::cell::RefCell::new(man));
         let m2 = man.clone();
         let mut cfg = CauHinh::default();
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui(move |ui| {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             m2.borrow_mut().ve(ui, &mut cfg);
         });
         h.run_steps(3);
@@ -2601,7 +2604,7 @@ mod tests {
     #[ignore = "cần GPU"]
     fn chup_thanh_hoi() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
         for (loc, ten) in [(Loc::NghiTrang, "nghi_trang"), (Loc::NghiXoay, "nghi_xoay")] {
             for hop in [false, true] {
@@ -2611,7 +2614,7 @@ mod tests {
                 let m2 = man.clone();
                 let mut cfg = CauHinh::default();
                 let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).with_pixels_per_point(1.5).build_ui(move |ui| {
-                    crate::gui::cai_giao_dien(ui.ctx());
+                    crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
                     m2.borrow_mut().ve(ui, &mut cfg);
                 });
                 h.run_steps(3);
@@ -2633,14 +2636,14 @@ mod tests {
     #[test]
     fn nghi_trang_luoi_bam_b_c_i_s_chua_enter() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
         let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         let man = std::rc::Rc::new(std::cell::RefCell::new(man));
         let m2 = man.clone();
         let mut cfg = CauHinh::default();
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_ui(move |ui| {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             m2.borrow_mut().ve(ui, &mut cfg);
         });
         h.run_steps(3);
@@ -2675,7 +2678,7 @@ mod tests {
     #[test]
     fn doi_loc_lan_dau_ve_dau_lan_sau_nho_trang() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=8).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so == 3 || so == 7 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
         let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], tab: Tab::HoSo, ..Default::default() };
         let mut cfg = CauHinh::default();
@@ -2699,7 +2702,7 @@ mod tests {
     #[ignore = "cần GPU"]
     fn chup_file_dang_xem() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
         let trang: Vec<TrangMeta> = (0..3u32).flat_map(|hs| (1..=6).map(move |so| TrangMeta { ho_so: hs, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so == 1 || so == 4 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() })).collect();
         let ten: Vec<String> = ["L1_05_13", "L1_06_14", "L1_07_15"].map(String::from).to_vec();
@@ -2708,7 +2711,7 @@ mod tests {
         let m2 = man.clone();
         let mut cfg = CauHinh::default();
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 600.0)).with_pixels_per_point(1.5).build_ui(move |ui| {
-            crate::gui::cai_giao_dien(ui.ctx());
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             m2.borrow_mut().ve(ui, &mut cfg);
         });
         h.run_steps(3);
@@ -2728,7 +2731,7 @@ mod tests {
     #[test]
     fn nghi_trang_luoi_duyet_co_thong_bao_noi() {
         use bang_trang::{BangTrang, Sua, TrangMeta};
-        use crate::tach_vb::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
         let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         let mut cfg = CauHinh::default();
@@ -2744,7 +2747,7 @@ mod tests {
 
     #[test]
     fn dat_lai_ve_luc_mo_chuc_nang() {
-        let license = crate::license::KiemTra::mac_dinh();
+        let license = crate::chung::license::KiemTra::mac_dinh();
         let mut man = ManTach { thu_muc: "/khong/co".into(), tab: Tab::VanBan, trai_gon: true, license: license.clone(), ..Default::default() };
         man.dat_lai();
         assert!(man.thu_muc.is_empty() && man.tab == Tab::HoSo && !man.trai_gon && man.phien.is_none());
@@ -2759,7 +2762,7 @@ mod tests {
         for (f, n) in [("A/a1.pdf", 6), ("A/con/a2.pdf", 6), ("B/b1.pdf", 6), ("B/b2.pdf", 6), ("C/c1.pdf", 6), ("goc.pdf", 6)] {
             let p = goc.join(f);
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            crate::tach_vb::tach::tests::tao_pdf(&p, n);
+            crate::chung::thu_nghiem::tao_pdf(&p, n);
         }
         let cfg = CauHinh::default();
         let ch = cfg.cau_hinh_phan_tich();
@@ -2806,8 +2809,8 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_xem_truoc_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(goc.join("con")).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("b.pdf"), 2);
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("con").join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("b.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("con").join("a.pdf"), 3);
         let mut man = ManTach { thu_muc: goc.display().to_string(), ..Default::default() };
         let bat_dau = Instant::now();
         while man.xem_truoc.ten.is_empty() && bat_dau.elapsed() < Duration::from_secs(10) {
@@ -2842,9 +2845,9 @@ mod tests {
     }
 
     /// Phần Tách trong kho của hồ sơ `ten` của thư mục đang mở.
-    fn tach_kho(man: &ManTach, ten: &str) -> Option<crate::tach_vb::kho::BanTach> {
+    fn tach_kho(man: &ManTach, ten: &str) -> Option<crate::chung::kho::BanTach> {
         let id = man.phien.as_ref()?.ho_so.iter().find(|h| h.tuong_doi == ten)?.id?;
-        crate::tach_vb::kho::kho().tach(id)
+        crate::chung::kho::kho().tach(id)
     }
 
     fn cho_xong(man: &mut ManTach, ch: &CauHinhPhanTich) {
@@ -2862,8 +2865,8 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_moc_tach_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("a.pdf"), 3);
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("b.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("b.pdf"), 2);
         let mut cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let mut man = ManTach { thu_muc: goc.display().to_string(), ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
@@ -2891,7 +2894,7 @@ mod tests {
         man.bat_dau(&ch, true);
         cho_xong(&mut man, &ch);
         {
-            let mut k = crate::tach_vb::kho::kho();
+            let mut k = crate::chung::kho::kho();
             assert!(ids.iter().all(|id| k.tach(*id).is_none_or(|b| b.bia_mo || b.luc > a1.luc)), "Làm lại → bia mộ");
         }
         assert_eq!(man.bang.as_ref().unwrap().trang.iter().filter(|t| t.sua.tay.is_some()).count(), 0, "sau làm lại: không còn nhãn sửa tay");
@@ -2904,7 +2907,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_hai_ban_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 3);
         std::fs::copy(goc.join("a.pdf"), goc.join("b.pdf")).unwrap();
         let mut cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
@@ -2949,7 +2952,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&p);
         let con = p.join("Con");
         std::fs::create_dir_all(&con).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&con.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&con.join("a.pdf"), 3);
         let mut cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
         let mo = |tm: &Path| {
@@ -2984,7 +2987,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_tach_phien_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 3);
         let _ = std::fs::remove_dir_all(thu_muc_an(&goc));
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let mut man = ManTach { thu_muc: goc.display().to_string(), ..Default::default() };
@@ -3007,11 +3010,11 @@ mod tests {
         // Nhập: bỏ phiên không lưu, gói ghi nhãn mới vào kho, rồi mọi đường lưu cũ không đè
         let id = man.phien.as_ref().unwrap().ho_so[0].id.unwrap();
         man.bo_phien_khong_luu();
-        let moi = crate::tach_vb::kho::BanTach { so_trang: 3, nhan: [(3, Nhan::Index)].into_iter().collect(), luc: crate::tach_vb::moc_sua::bay_gio_ms() + 1000, chu_ky: 99, ..Default::default() };
-        crate::tach_vb::kho::kho().ghi_tach(id, &moi).unwrap();
+        let moi = crate::chung::kho::BanTach { so_trang: 3, nhan: [(3, Nhan::Index)].into_iter().collect(), luc: crate::chung::moc_sua::bay_gio_ms() + 1000, chu_ky: 99, ..Default::default() };
+        crate::chung::kho::kho().ghi_tach(id, &moi).unwrap();
         man.ghi_cache();
         man.luu_nhan();
-        assert_eq!(crate::tach_vb::kho::kho().tach(id), Some(moi), "bản trong bộ nhớ không đè");
+        assert_eq!(crate::chung::kho::kho().tach(id), Some(moi), "bản trong bộ nhớ không đè");
         man.mo_lai_tu_dia();
         assert!(!man.dang_chay(), "chưa vẽ màn Tách → chưa mở (không kẹt đang phân tích khi ở màn khác)");
         man.cho_mo_lai = false;
@@ -3029,7 +3032,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_gd_loi_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("a.pdf"), 2);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 2);
         let an = thu_muc_an(&goc);
         let _ = std::fs::remove_dir_all(&an);
         let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
@@ -3074,7 +3077,7 @@ mod tests {
         let goc = std::env::temp_dir().join(format!("dema4_man_tach_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&goc);
         std::fs::create_dir_all(&goc).unwrap();
-        crate::tach_vb::tach::tests::tao_pdf(&goc.join("a.pdf"), 3);
+        crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 3);
         let mut cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
         let mut man = ManTach { thu_muc: goc.display().to_string(), ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
@@ -3125,7 +3128,7 @@ mod tests {
         if !goc.join("199/hs.pdf").exists() {
             for f in 0..200 {
                 std::fs::create_dir_all(goc.join(f.to_string())).unwrap();
-                crate::tach_vb::tach::tests::tao_pdf(&goc.join(format!("{f}/hs.pdf")), 500);
+                crate::chung::thu_nghiem::tao_pdf(&goc.join(format!("{f}/hs.pdf")), 500);
             }
         }
         let t = Instant::now();
@@ -3160,7 +3163,7 @@ mod tests {
     fn do_render_anh_nho() {
         let thu_muc = std::env::var("DEMA4_MAU2").expect("DEMA4_MAU2");
         let (gui, _n) = mpsc::channel();
-        let pdf = crate::dem_pdf::tim_file_pdf(&thu_muc, &AtomicBool::new(false), &gui);
+        let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc, &AtomicBool::new(false), &gui);
         let doc = mupdf::Document::open(pdf[0].to_str().unwrap()).unwrap();
         let n = doc.page_count().unwrap().min(60) as usize;
         let t = Instant::now();

@@ -1,7 +1,7 @@
 //! Hàng đợi phân tích nền: nhiều luồng, mỗi luồng giữ phiên mô hình hướng trang + file PDF đang mở.
 //! Trang đang hiện trên lưới được đưa lên trước; trang đã xoá khỏi lưới bị bỏ; huỷ bằng cờ dừng (< 1 s).
 
-use super::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 use super::huong_trang::MoHinhHuong;
 use super::phan_tich::{gan_nhan, phan_tich_trang, CauHinhPhanTich, KetQuaTrang, NhanTuDong};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -174,7 +174,7 @@ pub fn viec_ca_thu_muc(so_trang: &[usize]) -> Vec<ViecTrang> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tach_vb::nhan::Nhan;
+    use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
     use std::sync::mpsc;
 
     fn v(file: usize, trang: usize) -> ViecTrang {
@@ -230,7 +230,7 @@ mod tests {
         let thu_muc = std::env::temp_dir().join(format!("dema4_hang_doi_{}", std::process::id()));
         std::fs::create_dir_all(&thu_muc).unwrap();
         let a = thu_muc.join("a.pdf");
-        crate::tach_vb::tach::tests::tao_pdf(&a, 5);
+        crate::chung::thu_nghiem::tao_pdf(&a, 5);
         let hong = thu_muc.join("hong.pdf");
         std::fs::write(&hong, b"khong phai pdf").unwrap();
         let (ds, loi) = chay_va_gom(vec![a, hong], &[5, 2], CauHinhPhanTich::default(), |h| h.bo(v(0, 4)));
@@ -259,11 +259,11 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn phan_tich_mau_1() {
-        let mau = crate::tach_vb::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let ten = ["L1_05_13.pdf", "L1_06_14.pdf"];
         let pdf: Vec<PathBuf> = ten.iter().map(|t| mau.join("pdf_goc").join(t)).collect();
         let nhan_tay = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
-        let (bang, _) = crate::tach_vb::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
+        let (bang, _) = crate::chuc_nang::tach_van_ban::loi::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
         let t0 = std::time::Instant::now();
         let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
         let hang = HangDoi::moi(viec_ca_thu_muc(&[491, 405]));
@@ -306,7 +306,7 @@ mod tests {
             }
         }
         let (gui_tim, _n) = mpsc::channel();
-        let pdf = crate::dem_pdf::tim_file_pdf(&thu_muc.to_string_lossy(), &AtomicBool::new(false), &gui_tim);
+        let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc.to_string_lossy(), &AtomicBool::new(false), &gui_tim);
         let so_trang: Vec<usize> = pdf.iter().map(|p| mupdf::Document::open(p.to_string_lossy().as_ref()).unwrap().page_count().unwrap() as usize).collect();
         let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
         let t0 = std::time::Instant::now();

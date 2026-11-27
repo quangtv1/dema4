@@ -7,13 +7,14 @@ use eframe::egui::{self, Align, Color32, Margin, Pos2, Rect, RichText, Sense, St
 use egui_extras::{Column, TableBuilder};
 
 use super::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
-use super::bieu_tuong::{self, atom, nut_phang, BieuTuong};
+use crate::giao_dien::bieu_tuong::{self, atom, nut_phang, BieuTuong};
 use super::chon::{BoCucLuoi, PhimDiChuyen, PhimPhu};
 use super::van_ban::{self, MucVanBan};
 use super::xem_trang::{self, TY_LE};
 use super::{bat_dau_bang, chuot_luoi, ke_duoi, ngan, o_so, ChuotLuoi, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, VACH_DONG, VIEN_CHON};
-use crate::cau_hinh::{CauHinh, CheDoVb};
-use crate::gui::{so_nguyen, ChuDam, CHU, CHU_PHU, VIEN_NHAT};
+use crate::chung::cau_hinh::{CauHinh, CheDoVb};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, VIEN_NHAT};
+use crate::giao_dien::dinh_dang::so_nguyen;
 
 const CAO_CHU_VB: f32 = 18.0;
 /// Nền vùng xem 1 trang / 2 trang (trang giấy trắng đổ bóng nổi trên nền xám).
@@ -164,13 +165,13 @@ impl ManTach {
                 ui.horizontal(|ui| {
                     ui.set_min_height(22.0);
                     let mut job = egui::text::LayoutJob::default();
-                    let thuong = super::chu_dong(CHU_PHU, false);
+                    let thuong = crate::giao_dien::widget::chu_dong(CHU_PHU, false);
                     if !vb.bo.is_empty() {
                         job.append(&format!("Bỏ trắng: tr.{}", vb.bo.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")), 0.0, thuong.clone());
                     }
                     if so_chon > 0 {
                         job.append(if vb.bo.is_empty() { "Đã chọn: " } else { " · Đã chọn: " }, 0.0, thuong.clone());
-                        job.append(&so_nguyen(so_chon), 0.0, super::chu_dong(crate::gui::VIEN_TAB_CHON, true));
+                        job.append(&so_nguyen(so_chon), 0.0, crate::giao_dien::widget::chu_dong(crate::giao_dien::chu_de::VIEN_TAB_CHON, true));
                         job.append(" trang", 0.0, thuong);
                     }
                     ui.label(job);
@@ -547,11 +548,11 @@ fn menu_phai_vb(ui: &mut egui::Ui, so_chon: usize, viec: &mut Vec<Viec>, tieu_di
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cau_hinh::CauHinh;
+    use crate::chung::cau_hinh::CauHinh;
 
-    use crate::gui_tach::bang_trang::{BangTrang, Sua, TrangMeta};
-    use crate::tach_vb::nhan::Nhan;
-    use crate::tach_vb::phan_tich::NhanTuDong;
+    use crate::chuc_nang::tach_van_ban::gui::bang_trang::{BangTrang, Sua, TrangMeta};
+    use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+    use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
 
     /// a: 5 trang — tr.2 Index, tr.4 Nghi trắng, tr.5 Nghi xoay 180 → văn bản [1] và [3,4,5].
     fn man() -> ManTach {

@@ -9,7 +9,7 @@
 //! Chốt theo nhãn tay mẫu 2 (21.113 trang, chạy bằng Rust: ảnh 150 dpi thu về 100 dpi): ngưỡng mặc định 1,0 % / 3,2 %
 //! → Trắng đúng 99,82 %, trắng lọt Content 0,87 %, Nghi trắng 872 trang.
 
-use super::anh::Anh;
+use crate::chung::pdf::anh::Anh;
 
 const MEP: f32 = 0.08;
 const KHOI_NEN: usize = 16;
