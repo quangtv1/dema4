@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, Sense, Stroke};
 
-use crate::gui::{ChuDam, CHU, CHU_PHU, DO, XANH_COBALT, XANH_LA};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, XANH_COBALT, XANH_LA};
 use crate::gui_tach::khung_hop as kh;
 use crate::license::{ChucNang, KiemTra, QuyetDinh};
 
@@ -199,7 +199,7 @@ mod tests {
         let mut da_cai = false;
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(700.0, 600.0)).build_ui(move |ui| {
             if !da_cai {
-                crate::gui::cai_giao_dien(ui.ctx()); // phông tiếng Việt như app thật
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx()); // phông tiếng Việt như app thật
                 da_cai = true;
             }
             hop.ve(ui.ctx(), &kt);

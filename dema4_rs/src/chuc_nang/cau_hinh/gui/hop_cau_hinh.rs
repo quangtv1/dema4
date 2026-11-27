@@ -1,18 +1,18 @@
 //! Trạng thái trang Cấu hình (bản nháp, chức năng đang xem, phần gốc để biết thay đổi chưa lưu) + thân từng chức năng.
-//! Khung trang (sidebar, tiêu đề, cửa sổ) ở `crate::gui_cau_hinh::khung`.
+//! Khung trang (sidebar, tiêu đề, cửa sổ) ở `crate::chuc_nang::cau_hinh::gui::khung`.
 
 use eframe::egui::{self, Align, Color32, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use std::cell::Cell;
 
-use super::bieu_tuong::thong_tin;
-use super::khung_hop as kh;
+use crate::giao_dien::bieu_tuong::thong_tin;
+use crate::giao_dien::khung_hop as kh;
 use super::thanh_nguong::{self as tn, Mep};
 use super::thuoc_kho as tk;
 use crate::cau_hinh::{A0Lon, CauHinh, LoaiMa, LoiCauHinh, LuuNhan, CANH_CHUAN_MM, RANH_GIOI_MAC_DINH, TIN_CAY_KHOANG};
 use crate::dem_pdf::{KHO, PT_MOI_MM};
-use crate::gui::{ChuDam, CHU, CHU_PHU, DO, HO_FONT_DAM, VIEN_TAB_CHON};
-use crate::gui_cau_hinh::{dong, goi_y, the};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, HO_FONT_DAM, VIEN_TAB_CHON};
+use super::{dong, goi_y, the};
 
 const RONG_NUT_CHON: f32 = 36.0;
 /// Cột nhãn A0…A7 trong lưới hệ số.
@@ -106,7 +106,7 @@ pub struct HopCauHinh {
     /// Tab Xóa ghim: tuỳ chọn thư mục đang mở + việc tải mô hình AI (app nạp vào khi mở, lấy ra khi đóng).
     pub xg: crate::gui_xoa_ghim::TabXoaGhim,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
-    pub du_lieu: Option<crate::gui_cau_hinh::du_lieu::TrangDuLieu>,
+    pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
     pub goc: CauHinh,
     khoa_goc: std::collections::BTreeMap<String, String>,
@@ -231,7 +231,7 @@ impl HopCauHinh {
 
     /// Chức năng `tab` còn thay đổi chưa lưu.
     pub fn doi(&self, tab: TabCauHinh) -> bool {
-        crate::gui_cau_hinh::phan::khac(tab, &self.nhap, &self.goc)
+        super::phan::khac(tab, &self.nhap, &self.goc)
             || (tab == TabCauHinh::BocTach && khoa_co_gia_tri(&self.khoa) != khoa_co_gia_tri(&self.khoa_goc))
             || (tab == TabCauHinh::XoaGhim && self.xg.thu_muc != self.xg_goc)
     }
@@ -317,8 +317,8 @@ impl HopCauHinh {
             TabCauHinh::BocTach => self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa),
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
             TabCauHinh::DuLieu => {
-                use crate::gui_cau_hinh::du_lieu::ViecDuLieu;
-                let trang = self.du_lieu.get_or_insert_with(|| crate::gui_cau_hinh::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::tach_vb::du_lieu_an::goc_du_lieu().to_path_buf(), None));
+                use super::du_lieu::ViecDuLieu;
+                let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::tach_vb::du_lieu_an::goc_du_lieu().to_path_buf(), None));
                 match trang.ve(ui) {
                     ViecDuLieu::XoaCache => self.xoa_cache = true,
                     ViecDuLieu::DonCu => self.don_cu = true,
@@ -1033,10 +1033,10 @@ mod tests {
         egui_kittest::Harness::builder().with_size(egui::vec2(920.0, cao)).build_ui_state(
             move |ui, h: &mut HopCauHinh| {
                 if !std::mem::replace(&mut da_cai, true) {
-                    crate::gui::cai_giao_dien(ui.ctx());
+                    crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
                 }
-                egui::Frame::new().fill(crate::gui_cau_hinh::NEN_TRANG).inner_margin(egui::Margin::same(20)).show(ui, |ui| {
-                    ui.set_width(crate::gui_cau_hinh::RONG_COT);
+                egui::Frame::new().fill(crate::chuc_nang::cau_hinh::gui::NEN_TRANG).inner_margin(egui::Margin::same(20)).show(ui, |ui| {
+                    ui.set_width(crate::chuc_nang::cau_hinh::gui::RONG_COT);
                     match h.tab {
                         TabCauHinh::Dem => h.tab_dem(ui),
                         TabCauHinh::Tach => h.tab_tach(ui),

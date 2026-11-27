@@ -227,7 +227,7 @@ pub fn muc_menu_icon(ui: &mut egui::Ui, icon: BieuTuong, chu: impl Into<String>,
     let r = ui.add(egui::Button::new(format!("      {}", chu.into())).min_size(egui::vec2(rong, 0.0)));
     ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.left() + 14.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, Color32::from_gray(0x55));
     if dang_chon {
-        ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::gui::VIEN_TAB_CHON);
+        ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
     }
     r
 }
@@ -239,10 +239,10 @@ pub fn muc_menu_phai(ui: &mut egui::Ui, icon: BieuTuong, chu: &str, phim: &str, 
     let p = ui.painter();
     ve(p, Rect::from_center_size(egui::pos2(r.rect.left() + 15.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, mau);
     if !phim.is_empty() {
-        p.text(egui::pos2(r.rect.right() - 26.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, phim, egui::FontId::proportional(11.5), if bat { crate::gui::CHU_PHU } else { Color32::from_gray(0xBB) });
+        p.text(egui::pos2(r.rect.right() - 26.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, phim, egui::FontId::proportional(11.5), if bat { crate::giao_dien::chu_de::CHU_PHU } else { Color32::from_gray(0xBB) });
     }
     if dau {
-        ve(p, Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::gui::VIEN_TAB_CHON);
+        ve(p, Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
     }
     r
 }
@@ -257,7 +257,7 @@ pub fn menu_gon(ui: &mut egui::Ui) {
 pub fn nut_phang<'a>(atoms: impl egui::IntoAtoms<'a>, sang: bool) -> egui::Button<'a> {
     let nut = egui::Button::new(atoms).stroke(Stroke::NONE).min_size(egui::vec2(24.0, 24.0));
     if sang {
-        nut.fill(crate::gui::NEN_TAB_CHON).stroke(Stroke::new(1.0, crate::gui::VIEN_TAB_CHON))
+        nut.fill(crate::giao_dien::chu_de::NEN_TAB_CHON).stroke(Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON))
     } else {
         nut.frame_when_inactive(false)
     }
@@ -269,7 +269,7 @@ pub fn muc_menu_day(ui: &mut egui::Ui, icon: BieuTuong, chu: &str, dang_chon: bo
     let mau = ui.visuals().text_color();
     ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.left() + 13.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, mau);
     if dang_chon {
-        ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::gui::VIEN_TAB_CHON);
+        ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
     } else if let Some(p) = phim {
         ui.painter().text(egui::pos2(r.rect.right() - 8.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, p, egui::TextStyle::Small.resolve(ui.style()), ui.visuals().weak_text_color());
     }
@@ -277,11 +277,12 @@ pub fn muc_menu_day(ui: &mut egui::Ui, icon: BieuTuong, chu: &str, dang_chon: bo
 }
 
 /// Nút trong menu có dấu ✓ ở cuối dòng khi `dang_chon`.
+#[allow(dead_code)] // chưa màn nào dùng (trước đây được che bởi allow của mô-đun tach_van_ban)
 pub fn muc_menu(ui: &mut egui::Ui, chu: impl Into<egui::WidgetText>, dang_chon: bool, rong: f32) -> Response {
     let r = ui.add(egui::Button::new(chu).min_size(egui::vec2(rong, 0.0)));
     if dang_chon {
         let o = Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0));
-        ve(ui.painter(), o, BieuTuong::Dau, crate::gui::VIEN_TAB_CHON);
+        ve(ui.painter(), o, BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
     }
     r
 }
@@ -290,9 +291,9 @@ pub fn muc_menu(ui: &mut egui::Ui, chu: impl Into<egui::WidgetText>, dang_chon: 
 pub fn thong_tin(ui: &mut egui::Ui, giai_thich: &str) -> Response {
     // Vòng tròn 14 px viền xám, chữ "i" đậm (như ⓘ của prototype)
     let (r, phan_hoi) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::hover());
-    let (vien, chu) = if phan_hoi.hovered() { (crate::gui::VIEN_TAB_CHON, crate::gui::VIEN_TAB_CHON) } else { (egui::Color32::from_gray(0x9A), egui::Color32::from_gray(0x77)) };
+    let (vien, chu) = if phan_hoi.hovered() { (crate::giao_dien::chu_de::VIEN_TAB_CHON, crate::giao_dien::chu_de::VIEN_TAB_CHON) } else { (egui::Color32::from_gray(0x9A), egui::Color32::from_gray(0x77)) };
     let p = ui.painter();
     p.circle_stroke(r.center(), 6.5, Stroke::new(1.0, vien));
-    p.text(r.center() + Vec2::new(0.0, 0.5), egui::Align2::CENTER_CENTER, "i", egui::FontId::new(9.5, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), chu);
+    p.text(r.center() + Vec2::new(0.0, 0.5), egui::Align2::CENTER_CENTER, "i", egui::FontId::new(9.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), chu);
     phan_hoi.on_hover_text(giai_thich)
 }

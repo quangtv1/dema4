@@ -29,7 +29,8 @@ pub const NEN_XEM: Color32 = rgb(0xE4, 0xE6, 0xEA);
 pub const NEN_DAY: Color32 = rgb(0xF7, 0xF8, 0xF9);
 pub const NEN_DS_TIEU_DE: Color32 = rgb(0xF3, 0xF4, 0xF6);
 pub const NEN_HANG_SAP: Color32 = rgb(0xFA, 0xFB, 0xFC);
-pub const NEN_DONG_CHON: Color32 = rgb(0xDC, 0xEB, 0xFA);
+/// Cùng giá trị `#DCEBFA` với nền tab đang chọn của chủ đề chung.
+pub(crate) use crate::giao_dien::chu_de::NEN_TAB_CHON as NEN_DONG_CHON;
 pub const NEN_DONG_HOVER: Color32 = rgb(0xF1, 0xF5, 0xFB);
 pub const NEN_RANH: Color32 = rgb(0xF5, 0xF6, 0xF8);
 pub const NEN_TRANG_GOC: Color32 = rgb(0xFB, 0xFA, 0xF7);

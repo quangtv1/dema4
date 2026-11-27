@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, Response, RichText, Sense, Stroke, StrokeKind, TextWrapMode, Vec2};
 
-use crate::gui::{ChuDam, CHU, CHU_MO, NEN, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, NEN, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
 
 /// Nền dải tiêu đề và hàng tab của hộp.
 pub const NEN_DAU_HOP: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
@@ -194,7 +194,7 @@ pub fn o_radio<T: PartialEq + Copy>(ui: &mut egui::Ui, hien_tai: &mut T, gia_tri
 pub fn tieu_de_dam(truoc: &str, dam: &str) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(truoc, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(13.0), color: CHU, ..Default::default() });
-    job.append(dam, 0.0, egui::TextFormat { font_id: egui::FontId::new(13.0, egui::FontFamily::Name(crate::gui::HO_FONT_DAM.into())), color: CHU, ..Default::default() });
+    job.append(dam, 0.0, egui::TextFormat { font_id: egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), color: CHU, ..Default::default() });
     job
 }
 
@@ -223,7 +223,7 @@ pub fn bang_gon_rong(ui: &mut egui::Ui, rong_nhan: f32, dong: &[(&str, &str, boo
                 ui.spacing_mut().item_spacing.x = 10.0;
                 ui.allocate_ui_with_layout(egui::vec2(rong_nhan, 14.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.set_min_width(rong_nhan);
-                    ui.label(RichText::new(nhan).size(12.0).color(crate::gui::CHU_PHU));
+                    ui.label(RichText::new(nhan).size(12.0).color(crate::giao_dien::chu_de::CHU_PHU));
                 });
                 if let Some(hien) = gia_tri.strip_prefix("https://") {
                     ui.hyperlink_to(RichText::new(hien).size(co).color(VIEN_TAB_CHON), gia_tri);

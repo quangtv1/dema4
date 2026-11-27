@@ -5,8 +5,11 @@
 
 pub mod bieu_tuong;
 pub mod du_lieu;
+pub mod hop_cau_hinh;
 pub mod khung;
 pub mod phan;
+pub mod thanh_nguong;
+pub mod thuoc_kho;
 
 use eframe::egui::{self, Color32, Margin, RichText, Stroke};
 
