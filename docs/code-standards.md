@@ -1,0 +1,23 @@
+# Quy chuẩn mã nguồn dema4_rs
+
+## Cấu trúc thư mục `src/`
+
+| Thư mục | Chứa | Được dùng |
+|---|---|---|
+| `app/` | vỏ ứng dụng: cửa sổ, chuyển màn, trang chủ, giới thiệu, trợ giúp | mọi thứ |
+| `chuc_nang/<ten>/loi/` | xử lý của 1 chức năng — không dùng egui | `chung` |
+| `chuc_nang/<ten>/gui/` | màn hình của 1 chức năng | `loi` của chính nó, `giao_dien`, `chung` |
+| `giao_dien/` | UI dùng chung (≥ 2 chức năng dùng): chủ đề, widget, biểu tượng | `chung` |
+| `chung/` | lõi dùng chung: PDF, kho, cấu hình, license — không dùng egui | crate ngoài |
+
+Phụ thuộc một chiều: `app → chuc_nang/* → giao_dien → chung`. Chức năng không `use` chức năng khác
+(ngoại lệ: `chuc_nang/cau_hinh` đọc kiểu cấu hình của từng chức năng). Thứ hai chức năng cùng cần → đưa xuống `giao_dien` / `chung`.
+
+## Đặt tên
+
+- Tiếng Việt không dấu, `snake_case`; không tiền tố `gui_` (thư mục `gui/` đã nói lên).
+- Tiền tố thành phần UI: `hop_` hộp thoại · `thanh_` thanh công cụ · `khung_` vùng hiển thị · `nut_` nút · `the_` thẻ · `bang_` bảng.
+- Module kiểu 2018: `ten.rs` + thư mục `ten/`; `mod.rs` chỉ cho `app/`.
+- Test lớn ở `tests.rs` cạnh module; test nhỏ để `mod tests` trong file.
+- File > ~800 dòng → chia theo trách nhiệm.
+- Tài nguyên nhúng: `include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/…"))` (không phụ thuộc vị trí file nguồn).

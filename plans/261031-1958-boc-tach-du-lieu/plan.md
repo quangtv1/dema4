@@ -1,6 +1,6 @@
 ---
 title: "Bóc tách dữ liệu — chức năng thứ 4 (từ prototype đã duyệt)"
-status: in-progress
+status: completed
 created: 2026-10-31
 updated: 2026-11-01
 blockedBy: []

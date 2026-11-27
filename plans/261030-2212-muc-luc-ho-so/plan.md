@@ -3,7 +3,7 @@ title: Sinh muc luc ho so chuc nang thu 4
 description: >-
   Port lõi print_mltl (C# WPF) sang Rust: chức năng thứ 4 Sinh mục lục hồ sơ trong
   dema4, UI 1 màn kiểu Tách, TDD
-status: in-progress
+status: completed
 priority: P2
 branch: main
 tags:

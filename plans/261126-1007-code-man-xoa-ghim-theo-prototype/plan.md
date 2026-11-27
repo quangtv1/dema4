@@ -1,7 +1,7 @@
 ---
 title: "Code lại màn Xóa ghim theo prototype đã chốt"
 description: "Chuyển prototype HTML (chốt 26/11/2026) sang egui 0.37 — cùng bố cục, kích thước, màu, biểu tượng, chữ, hành vi"
-status: in-progress
+status: completed
 priority: P1
 effort: ~14–16 ngày công (gồm AI)
 branch: main
