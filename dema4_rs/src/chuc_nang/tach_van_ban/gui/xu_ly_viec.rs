@@ -10,7 +10,7 @@ use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 
 use super::{bang_trang, phong_to, tab_van_ban, ten_loc, xem_trang, Chay, ManTach, Tab, Viec, NAC_ANH};
 use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom};
-use super::chon::{PhimDiChuyen, PhimPhu};
+use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 
 impl ManTach {
     // ---- Thứ tự hiện ----

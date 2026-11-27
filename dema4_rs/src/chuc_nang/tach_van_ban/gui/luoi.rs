@@ -2,7 +2,7 @@
 
 use std::time::Instant;
 
-use eframe::egui::{self, Align, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
@@ -11,10 +11,11 @@ use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
-use super::{anh_nho, co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec, XANH_NUT};
-use super::anh_nho::{bac_cho, KhoaAnh, YeuCau};
+use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
+use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
 use super::bang_trang::{ten_nhan, BangTrang, Loc};
-use super::chon::{BoChon, BoCucLuoi, PhimPhu};
+use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
+use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi};
 use super::thanh_cong_cu::ve_net_dut;
 
 impl ManTach {
@@ -206,68 +207,6 @@ impl ManTach {
         // Phân tích đi lần lượt từ hồ sơ đầu danh sách tới cuối (không ưu tiên trang đang hiện nữa)
         self.dang_xem = dang_xem;
     }
-}
-
-impl BoChon {
-    /// Thêm 1 trang vào vùng chọn (khôi phục vùng chọn khi hoàn tác).
-    pub(super) fn dao_tieu_diem_k(&mut self, k: u32) {
-        self.tieu_diem = Some(k);
-        self.dao_tieu_diem();
-    }
-}
-
-/// Kết quả xử lý chuột 1 khung trên lưới ô đều.
-pub(crate) struct ChuotLuoi {
-    pub hover: Option<u32>,
-    /// Vừa nhấn chuột trái (để các nút nhỏ trên ô xử lý tiếp).
-    pub nhan: bool,
-    pub vi_tri: Option<Pos2>,
-    pub bam_dup: Option<u32>,
-}
-
-/// Chọn kiểu Explorer trên lưới ô đều (dùng chung tab Hồ sơ và tab Văn bản): nhấn chọn ngay, kéo khung
-/// (sát mép tự cuộn), thả, bấm phải chọn riêng ô chưa chọn, bấm đúp. `goc` = gốc toạ độ nội dung trên màn.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn chuot_luoi(ui: &egui::Ui, phan_hoi: &egui::Response, bc: &BoCucLuoi, goc: Pos2, vung_nhin: Rect, thu_tu: &[u32], chon: &mut BoChon, keo_tu: &mut Option<Pos2>) -> ChuotLuoi {
-    let n = thu_tu.len();
-    let toa_do = |p: Pos2| p - goc.to_vec2();
-    let o_tai = |p: Pos2| {
-        let q = toa_do(p);
-        bc.o_tai(q.x, q.y, n).map(|i| thu_tu[i])
-    };
-    let (nhan, giu, tha, vi_tri, phu) = ui.input(|i| (i.pointer.primary_pressed(), i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.interact_pos(), PhimPhu { ctrl: i.modifiers.command, shift: i.modifiers.shift }));
-    if nhan && phan_hoi.hovered() {
-        if let Some(p) = vi_tri {
-            chon.nhan(o_tai(p), phu, thu_tu);
-            *keo_tu = Some(toa_do(p));
-        }
-    }
-    if let (Some(dau), true, Some(p)) = (*keo_tu, giu, vi_tri) {
-        let cuoi = toa_do(p);
-        if (cuoi - dau).length() > 5.0 {
-            let ds: Vec<u32> = bc.o_giao_khung((dau.x, dau.y), (cuoi.x, cuoi.y), n).into_iter().map(|i| thu_tu[i]).collect();
-            chon.keo(&ds);
-            let khung = Rect::from_two_pos(dau + goc.to_vec2(), p);
-            ui.painter().rect(khung, 0.0, NEN_CHON.gamma_multiply(0.4), Stroke::new(1.0, XANH_NUT), StrokeKind::Inside);
-            if p.y > vung_nhin.bottom() - 28.0 {
-                ui.scroll_with_delta(egui::vec2(0.0, -16.0));
-            } else if p.y < vung_nhin.top() + 28.0 {
-                ui.scroll_with_delta(egui::vec2(0.0, 16.0));
-            }
-            ui.ctx().request_repaint();
-        }
-    }
-    if tha && keo_tu.is_some() {
-        chon.tha();
-        *keo_tu = None;
-    }
-    if phan_hoi.secondary_clicked() {
-        if let Some(k) = phan_hoi.interact_pointer_pos().and_then(o_tai) {
-            chon.bam_phai(k);
-        }
-    }
-    let bam_dup = if phan_hoi.double_clicked() { phan_hoi.interact_pointer_pos().and_then(o_tai) } else { None };
-    ChuotLuoi { hover: phan_hoi.hover_pos().and_then(o_tai), nhan, vi_tri, bam_dup }
 }
 
 /// Menu chuột phải của lưới: áp cho cả vùng chọn.
