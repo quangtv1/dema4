@@ -1,0 +1,315 @@
+//! Vẽ khung màn Tách: hàng thư mục, hàng tab, gợi ý Phân tích, dòng trạng thái, hộp hỏi Phân tích lại.
+
+use std::time::Duration;
+
+use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
+
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich;
+use crate::chung::cau_hinh::{CauHinh, LuuNhan};
+use crate::giao_dien::bieu_tuong::{self, BieuTuong};
+use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
+use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XAM_TIEN_DO, XANH_LA};
+use crate::giao_dien::dinh_dang::{gio_phut_giay, so_nguyen};
+use crate::giao_dien::khung_hop;
+use crate::giao_dien::widget::{chu_dong, nut, nut_mau};
+
+use super::{Chay, ManTach, Tab, Viec, XANH_NUT};
+use super::anh_nho::AnhNho;
+use super::bang_ho_so::cot_trai_panel;
+use super::thanh_cong_cu::nut_nho;
+
+impl ManTach {
+    // ---- Vẽ ----
+
+    pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
+        if self.cho_mo_lai && self.chay.is_none() && self.tach.is_none() {
+            self.cho_mo_lai = false;
+            self.bat_dau(&cfg.cau_hinh_phan_tich(), false);
+        }
+        let ctx = ui.ctx().clone();
+        let ch = cfg.cau_hinh_phan_tich();
+        self.nhan_su_kien(&ch, Some(&ctx));
+        self.nhan_ket_qua_tach();
+        if let (None, Some(p)) = (&self.anh, &self.phien) {
+            self.anh = Some(AnhNho::moi(p.duong_dan_pdf(), 2, ctx.clone()));
+        }
+        if let Some(a) = &mut self.anh {
+            a.nhan_anh(&ctx);
+        }
+        if self.dang_chay() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        // Đang chờ hộp chọn thư mục / đọc danh sách PDF + số trang ở luồng nền: tự vẽ lại để kết quả hiện ngay
+        if self.chon_tm.is_some() || self.xem_truoc.nhan.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
+        if self.bao.as_ref().is_some_and(|(_, t)| t.elapsed() > Duration::from_secs(3)) {
+            self.bao = None;
+        }
+        self.cap_nhat_xem_truoc();
+        self.cap_nhat_thu_tu();
+        self.nhay_trang_cuoi();
+        self.cap_nhat_ds_vb();
+        let mut viec = self.phim_tat(&ctx);
+        viec.extend(self.phim_tat_vb(&ctx));
+
+        if !cfg.an_dong_thu_muc {
+            self.hang_thu_muc(ui, &ch);
+            ui.add_space(8.0);
+        }
+        // Dòng Thông tin + nút Tách: ngoài khung, sát đáy cửa sổ
+        egui::Panel::bottom("tach_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_thong_tin_tach(ui, cfg));
+        // Khung trắng viền xám: hàng tab | cột trái + vùng duyệt (thanh công cụ, lưới, dòng trạng thái)
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
+            self.hang_tab(ui, cfg);
+            ui.add_space(-ui.spacing().item_spacing.y);
+            if self.tab == Tab::VanBan {
+                self.tab_van_ban(ui, cfg, &mut viec);
+                return;
+            }
+            let du = !self.thu_muc.trim().is_empty();
+            if self.du_truoc != Some(du) {
+                self.trai_gon = !du;
+                self.du_truoc = Some(du);
+            }
+            let rong_cu = cfg.rong_cot_trai;
+            let gon = self.trai_gon;
+            let trai = cot_trai_panel("tach_ho_so", gon, cfg.rong_cot_trai).show(ui, |ui| self.bang_ho_so(ui));
+            let rong = trai.response.rect.width().round();
+            if !gon && !self.trai_gon && (rong - rong_cu).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
+                cfg.rong_cot_trai = rong;
+                self.cfg_doi = true;
+            }
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+                self.thanh_cong_cu(ui, cfg, &mut viec);
+                if self.bang.is_some() {
+                    egui::Panel::bottom("tach_trang_thai").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
+                        ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
+                        self.dong_trang_thai(ui, cfg, &mut viec);
+                    });
+                }
+                self.luoi(ui, cfg, &mut viec);
+            });
+        });
+        if let Some(a) = &mut self.anh {
+            a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
+        }
+        for v in viec {
+            self.lam(v, cfg);
+        }
+        self.hop_phan_tich_lai(&ctx, &ch);
+        self.hop_phong_to(&ctx, cfg);
+        self.ve_bao_noi(&ctx);
+        self.hop_tach(&ctx, cfg);
+    }
+
+    /// ⓧ ở ô thư mục: lưu nhãn + cache của thư mục đang mở (như khi đổi thư mục) rồi trở về trạng thái lúc mới mở chức năng.
+    pub(super) fn dat_lai(&mut self) {
+        if self.phien.is_some() {
+            if self.chua_luu() {
+                self.luu_nhan();
+            }
+            self.ghi_cache();
+        }
+        *self = ManTach { license: self.license.clone(), ..Default::default() };
+    }
+
+    pub(super) fn hang_thu_muc(&mut self, ui: &mut egui::Ui, ch: &CauHinhPhanTich) {
+        let dang_chay = self.chay.is_some();
+        ui.horizontal(|ui| {
+            let nhan = ui.label("Thư mục hồ sơ PDF:");
+            let khoa = dang_chay || self.tach.is_some();
+            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * 86.0 - 12.0).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
+            let r = ui.add_enabled(!khoa, o).labelled_by(nhan.id);
+            if !khoa && !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá thư mục") {
+                self.dat_lai();
+                ui.ctx().request_repaint();
+                return;
+            }
+            // Gõ xong (rời ô / Enter) mới quét, tránh quét cả ổ khi đang gõ dở "G:\"
+            self.dang_go_tm = r.has_focus();
+            if ui.add_enabled(!khoa && self.chon_tm.is_none(), nut("Chọn")).clicked() {
+                self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
+            }
+            let (chu, mau) = if dang_chay {
+                ("Dừng", DO)
+            } else if self.da_phan_tich() {
+                ("Phân tích lại", XANH_LA)
+            } else {
+                ("Phân tích", XANH_LA)
+            };
+            let bat = (dang_chay || !self.thu_muc.trim().is_empty()) && self.tach.is_none();
+            if ui.add_enabled(bat, nut_mau(chu, mau)).on_disabled_hover_text("Chọn thư mục hồ sơ PDF trước").clicked() {
+                self.bam_phan_tich(ch);
+            }
+        });
+    }
+
+    pub(super) fn hang_tab(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
+        const CAO: f32 = 32.0;
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO), Sense::hover());
+        ui.painter().rect_filled(rect, 0.0, NEN_TIEU_DE);
+        ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
+        let mut x = rect.left();
+        let so_hs = self.bang.as_ref().map_or(self.xem_truoc.ten.len(), |b| b.ho_so.len());
+        let so_vb = self.tong_van_ban();
+        for (tab, chu, bat) in [(Tab::HoSo, format!("Hồ sơ ({})", so_nguyen(so_hs)), true), (Tab::VanBan, format!("Văn bản ({})", so_nguyen(so_vb)), self.da_phan_tich())] {
+            let chon = self.tab == tab;
+            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let rong = ui.fonts_mut(|f| f.layout_no_wrap(chu.clone(), font.clone(), CHU).size().x) + 36.0;
+            let r = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(rong, CAO));
+            let phan_hoi = ui.interact(r, ui.scope_id().with(("tab", tab == Tab::HoSo)), if bat { Sense::click() } else { Sense::hover() });
+            phan_hoi.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, bat, chon, &chu));
+            if chon {
+                ui.painter().rect_filled(r, 0.0, Color32::WHITE);
+                ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, VIEN_TAB_CHON));
+            } else if bat && phan_hoi.hovered() {
+                ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
+            }
+            ui.painter().vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
+            let mau = if !bat { CHU_MO } else { CHU };
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, &chu, font, mau);
+            if phan_hoi.clicked() {
+                self.tab = tab;
+            }
+            if !bat {
+                phan_hoi.on_hover_text("Phân tích thư mục trước");
+            }
+            x += rong;
+        }
+        // Bên phải: chữ tiến độ + nút ẩn/hiện dòng thư mục
+        let nut_r = Rect::from_min_size(egui::pos2(rect.right() - 30.0, rect.top() + 4.0), egui::vec2(24.0, 24.0));
+        let nut_an = ui.interact(nut_r, ui.scope_id().with("an_dong"), Sense::click());
+        let an = cfg.an_dong_thu_muc;
+        // Nút icon nét (như .nutgon prototype): nền xanh nhạt khi rê chuột
+        if nut_an.hovered() {
+            ui.painter().rect(nut_r, 3.0, Color32::from_rgb(0xE5, 0xF3, 0xFF), Stroke::new(1.0, Color32::from_rgb(0xCC, 0xE8, 0xFF)), StrokeKind::Inside);
+        }
+        bieu_tuong::ve(ui.painter(), Rect::from_center_size(nut_r.center(), egui::vec2(15.0, 15.0)), if an { BieuTuong::HienDong } else { BieuTuong::AnDong }, Color32::from_gray(0x44));
+        if nut_an.on_hover_text(if an { "Hiện dòng thư mục (Chọn · Phân tích)" } else { "Ẩn dòng thư mục — mở rộng vùng duyệt" }).clicked() {
+            cfg.an_dong_thu_muc = !an;
+            self.cfg_doi = true;
+        }
+        let (chu, ty_le) = match &self.chay {
+            // Bộ đếm thời gian chạy (từ lúc bấm Phân tích, gồm bước đọc thư mục)
+            Some(Chay::Mo { .. }) => (format!("Đang đọc thư mục… ({})", gio_phut_giay(self.bat_dau_pt.map_or(Duration::ZERO, |t| t.elapsed()))), Some(0.0)),
+            Some(Chay::PhanTich { tong, xong, bat_dau, .. }) => {
+                let p = *xong as f32 / (*tong).max(1) as f32;
+                (format!("Đang phân tích {}% ({})", (p * 100.0) as u32, gio_phut_giay(bat_dau.elapsed())), Some(p))
+            }
+            // Đang tách: tiến độ nằm trong popup, header chỉ ghi chữ
+            None => (self.trang_thai.clone(), None),
+        };
+        // Dừng giữa chừng: chữ cam đậm trên nền cam nhạt cho nổi; xong: chữ xanh lá
+        let (mau_chu, nen) = if ty_le.is_some() {
+            (CHU_PHU, None)
+        } else if chu.starts_with("Đã dừng") {
+            (Color32::from_rgb(0xB8, 0x5F, 0x00), Some(Color32::from_rgb(0xFF, 0xF1, 0xDC)))
+        } else if chu.starts_with("Phân tích xong") || chu.starts_with("Đã tách xong") {
+            (XANH_LA, None)
+        } else {
+            (CHU_PHU, None)
+        };
+        let font = if nen.is_some() || mau_chu == XANH_LA { egui::FontId::new(11.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::TextStyle::Small.resolve(ui.style()) };
+        let g = ui.painter().layout_no_wrap(chu, font, mau_chu);
+        let o = Rect::from_min_size(egui::pos2(nut_r.left() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
+        if let Some(nen) = nen {
+            ui.painter().rect(o.expand2(egui::vec2(8.0, 3.0)), 3.0, nen, Stroke::new(1.0, Color32::from_rgb(0xF0, 0xB9, 0x7A)), StrokeKind::Inside);
+        }
+        ui.painter().galley(o.min, g, mau_chu);
+
+        if let Some(p) = ty_le {
+            let day = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), egui::pos2(rect.right(), rect.bottom()));
+            ui.painter().rect_filled(day, 0.0, XAM_TIEN_DO.gamma_multiply(0.35));
+            ui.painter().rect_filled(Rect::from_min_size(day.min, egui::vec2(day.width() * p, 2.0)), 0.0, XANH_NUT);
+        }
+    }
+
+    pub(super) fn tong_van_ban(&mut self) -> usize {
+        self.ds_vb.len()
+    }
+
+    /// Khung phải khi đã chọn thư mục nhưng chưa Phân tích: số hồ sơ đọc được + nút Phân tích.
+    pub(super) fn goi_y_phan_tich(&mut self, ui: &mut egui::Ui, cfg: &CauHinh) {
+        let x = &self.xem_truoc;
+        let (chu, co_nut) = if x.nhan.is_some() && !x.da_duyet {
+            (format!("Đang đọc danh sách PDF… {} hồ sơ", so_nguyen(x.pdf.len())), false)
+        } else if x.pdf.is_empty() {
+            ("Thư mục không có file PDF nào".to_string(), false)
+        } else {
+            (format!("{} hồ sơ PDF — bấm Phân tích để xem trang và gắn nhãn", so_nguyen(x.pdf.len())), true)
+        };
+        ui.add_space((ui.available_height() * 0.4).max(24.0));
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(chu).color(CHU_PHU));
+            if co_nut {
+                ui.add_space(10.0);
+                if ui.add(nut_mau("Phân tích", XANH_LA).min_size(egui::vec2(110.0, 28.0))).clicked() {
+                    self.bam_phan_tich(&cfg.cau_hinh_phan_tich());
+                }
+            }
+        });
+    }
+
+    /// Dòng trạng thái dưới lưới (trong vùng duyệt): số trang trong lưới / đã xoá / đã chọn, hoàn tác / làm lại, trạng thái lưu nhãn.
+    pub(super) fn dong_trang_thai(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
+        let Some(b) = &self.bang else { return };
+        let mut o_luu = None;
+        ui.horizontal(|ui| {
+            let mut job = egui::text::LayoutJob::default();
+            let thuong = chu_dong(CHU_PHU, false);
+            job.append(
+                &format!("Trong lưới: {} · Đã xoá: {} · Đã chọn: {}", so_nguyen(self.thu_tu.len()), so_nguyen(b.tong.da_xoa as usize), so_nguyen(self.chon.so_luong())),
+                0.0,
+                thuong,
+            );
+            ui.label(job);
+            self.bao_tam(ui);
+            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                if cfg.luu_nhan == LuuNhan::BangTay && ui.add_enabled(b.chua_luu, nut_nho("Lưu nhãn")).on_hover_text("Ctrl+S").clicked() {
+                    viec.push(Viec::LuuNhan);
+                }
+                let r = ui.label(RichText::new(if cfg.luu_nhan == LuuNhan::TuDong { "Tự động lưu index_and_blank.txt" } else { "Lưu bằng tay index_and_blank.txt" }).size(12.0).color(CHU_PHU));
+                o_luu = Some(r.rect);
+                let r = if b.chua_luu { r.on_hover_text("Có thay đổi chưa lưu") } else { r.on_hover_text("Đã lưu") };
+                if b.chua_luu {
+                    ui.painter().circle_filled(r.rect.right_top() + egui::vec2(5.0, 1.0), 3.5, Color32::from_rgb(0xE8, 0x11, 0x23));
+                }
+            });
+        });
+        self.o_luu_nhan = o_luu;
+    }
+
+    /// Báo tạm (vd "Đã hoàn tác …") ở dòng trạng thái.
+    pub(super) fn bao_tam(&self, ui: &mut egui::Ui) {
+        if let Some((chu, _)) = &self.bao {
+            ui.label(RichText::new(chu).color(VIEN_TAB_CHON).dam());
+        }
+    }
+
+    pub(super) fn hop_phan_tich_lai(&mut self, ctx: &egui::Context, ch: &CauHinhPhanTich) {
+        if !self.hoi_phan_tich_lai {
+            return;
+        }
+        let mut chon = None;
+        khung_hop::hop(ctx, "hoi_phan_tich_lai", 340.0, "Phân tích lại từ đầu?", |ui| {
+            khung_hop::than_chu(ui, "Nhãn sửa tay, Split, góc xoay, trang đã duyệt và trang đã xoá sẽ mất; nhãn tính lại theo Cấu hình.");
+            khung_hop::chan(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                    if ui.add(khung_hop::nut_chan_mau("Phân tích lại", XANH_LA)).clicked() {
+                        chon = Some(true);
+                    }
+                    if ui.add(khung_hop::nut_chan("Huỷ")).clicked() {
+                        chon = Some(false);
+                    }
+                });
+            });
+        });
+        if let Some(c) = chon {
+            self.hoi_phan_tich_lai = false;
+            if c {
+                self.bat_dau(ch, true);
+            }
+        }
+    }
+}
