@@ -6,12 +6,13 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 use egui_extras::{Column, TableBuilder};
 
-use super::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
 use crate::giao_dien::bieu_tuong::{self, atom, nut_phang, BieuTuong};
-use super::chon::{BoCucLuoi, PhimDiChuyen, PhimPhu};
+use crate::giao_dien::bo_chon::{BoCucLuoi, PhimDiChuyen, PhimPhu};
+use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi};
 use super::van_ban::{self, MucVanBan};
 use super::xem_trang::{self, TY_LE};
-use super::{bat_dau_bang, chuot_luoi, ke_duoi, ngan, o_so, ChuotLuoi, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, VACH_DONG, VIEN_CHON};
+use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, VACH_DONG, VIEN_CHON};
 use crate::chung::cau_hinh::{CauHinh, CheDoVb};
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
