@@ -119,6 +119,8 @@ impl HopCauHinh {
     }
 
     /// Thước ranh giới khổ: 7 tay ranh giới + tay nâu ngưỡng A0 lớn; ô Thử → vạch đỏ đứt.
+    // Chỉ số `i` chọn cả tay (0..7 ranh giới, 7 = ngưỡng A0) lẫn mặc định tương ứng — giữ vòng theo chỉ số.
+    #[allow(clippy::needless_range_loop)]
     fn thuoc_kho(&mut self, ui: &mut egui::Ui) {
         let rong = ui.available_width() - 20.0;
         let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0 + 88.0), Sense::hover());

@@ -199,6 +199,7 @@ impl TrangDuLieu {
 
 /// Dòng của thẻ Dọn dẹp: biểu tượng · tên + mô tả (các đoạn, đoạn đậm nếu `true`) · nút bên phải.
 /// `nut`: `Ok(gợi ý)` = bấm được, `Err(lý do)` = mờ. `khi_bam` chạy khi bấm.
+#[allow(clippy::too_many_arguments)]
 fn dong_don_dep(ui: &mut egui::Ui, icon: BieuTuong, mau_icon: Color32, ten: &str, mo_ta: Vec<(String, bool)>, nut: &str, bam_duoc: Result<&str, &str>, khi_bam: impl FnOnce()) {
     let y = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, KE_DONG));
