@@ -10,6 +10,7 @@
 //! Ảnh Đích vẽ ở đúng DPI xuất bằng đúng bước xoá. Vùng / tuỳ chọn theo thư mục lưu kho Xóa ghim; tuỳ chọn chung
 //! (hiển thị, hiệu năng) lưu cấu hình app.
 
+mod bien_hinh;
 mod bieu_tuong;
 mod chay;
 mod chon_trang;
@@ -34,6 +35,7 @@ use eframe::egui::{self, Pos2, TextureHandle};
 
 use crate::chung::cau_hinh::CauHinhXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{BienDoiTrang, KhungCat};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use crate::chuc_nang::xoa_ghim::loi::xuat;
 use crate::giao_dien::bo_chon::PhimPhu;
@@ -166,6 +168,9 @@ enum Keo {
     Nhom { trang: u32, goc: Vec<(ChonVung, Vung)>, dau: Pos2 },
     /// Quét khung chọn (sang phải = Window, sang trái = Crossing); `them` = giữ Shift.
     Quet { trang: u32, dau: Pos2, them: bool },
+    /// Kéo khung giữ của Crop: cạnh đang kéo (rỗng = di chuyển) + các khung kéo cùng độ dời (chọn, bản lúc bắt đầu
+    /// kéo, trang) — khung chính đứng cuối; nhiều trang chọn có khung riêng thì kéo theo nhau.
+    Khung { trang: u32, canh: Canh, goc: Vec<(ChonVung, Vung, u32)>, dau: Pos2 },
 }
 
 /// Ảnh 1 trang đang hiện: gốc + đích (đích theo cấu hình mã `ma`).
@@ -177,6 +182,16 @@ struct AnhTrang {
     co_anh: (usize, usize),
     /// Khung nhận diện layout (điểm ảnh của `co_anh`) — tô đỏ nhạt trên Gốc.
     ai: Vec<crate::chuc_nang::xoa_ghim::loi::vung::Hcn>,
+    /// Khung bao nội dung (tỉ lệ trang đã xoay 90°) cho Frame "Theo nội dung trang".
+    noi_dung: Option<KhungCat>,
+}
+
+/// Tóm tắt "Chạy: x xoay · y nghiêng · z cắt" đã tính, kèm khoá dữ liệu lúc tính và thời gian tốn.
+struct TomTat {
+    khoa: (u64, u64, Option<crate::chung::kho::Id>, usize, u64, usize, usize, usize),
+    kq: (usize, usize, usize),
+    mat: Duration,
+    luc: Instant,
 }
 
 pub struct ManXoaGhim {
@@ -219,6 +234,8 @@ pub struct ManXoaGhim {
     nghieng_moi_keo: bool,
     /// Khổ giấy đã chọn ở Frame ▾ của Crop.
     kho_cat: KhoCat,
+    /// Khổ Frame ▾ đã áp vào khung giữ (đổi khổ → áp lại 1 lần).
+    kho_cat_da_ap: KhoCat,
     /// Ctrl+A chọn mọi trang (đang thao tác ở cột trang thu nhỏ / trang) thay vì mọi vùng.
     tieu_diem_trang: bool,
     an_cong_cu: bool,
@@ -229,6 +246,17 @@ pub struct ManXoaGhim {
     /// Khổ từng trang (điểm) của file đang xem; trống = đang mở.
     kho_trang: Vec<(f32, f32)>,
     anh: HashMap<u32, AnhTrang>,
+    /// Xoay 90° / nghiêng / khung cắt của từng trang file đang xem, tính 1 lần mỗi khung hình.
+    bd_hien: Vec<BienDoiTrang>,
+    /// Trang nào đang xoay ngang (khổ ô đổi chiều) ở khung hình trước — đổi thì neo lại cuộn dọc.
+    chu_ky_xoay: Vec<bool>,
+    /// Ô trang Gốc trên màn hình (các trang đang thấy) ở khung hình vừa vẽ.
+    o_goc_man: Vec<(u32, egui::Rect)>,
+    /// Mã cấu hình xem lần cuối + lúc nó đổi (chờ yên rồi mới xin ảnh Đích khi đang kéo thanh nghiêng).
+    ma_cuoi: Option<(u64, Instant)>,
+    tom_tat: Option<TomTat>,
+    /// (góc / cạnh gần con trỏ ở trang gốc, cạnh gần con trỏ ở trang đã xoay) lúc bấm chuột phải.
+    menu_vi_tri: (Option<ViTri>, Option<ViTri>),
     cho_anh: HashSet<(u32, u64)>,
     anh_nho: HashMap<u32, TextureHandle>,
     cho_nho: HashSet<u32>,
@@ -319,6 +347,7 @@ impl Default for ManXoaGhim {
             chon_trang: chon_trang::ChonTrang::default(),
             nghieng_moi_keo: false,
             kho_cat: KhoCat::default(),
+            kho_cat_da_ap: KhoCat::default(),
             tieu_diem_trang: false,
             an_cong_cu: false,
             keo: None,
@@ -326,6 +355,12 @@ impl Default for ManXoaGhim {
             the_he: 0,
             kho_trang: Vec::new(),
             anh: HashMap::new(),
+            bd_hien: Vec::new(),
+            chu_ky_xoay: Vec::new(),
+            o_goc_man: Vec::new(),
+            ma_cuoi: None,
+            tom_tat: None,
+            menu_vi_tri: (None, None),
             cho_anh: HashSet::new(),
             anh_nho: HashMap::new(),
             cho_nho: HashSet::new(),
@@ -644,6 +679,8 @@ impl ManXoaGhim {
         let i = self.chon;
         self.the_he += 1;
         self.kho_trang.clear();
+        self.bd_hien.clear();
+        self.chu_ky_xoay.clear();
         self.anh.clear();
         self.cho_anh.clear();
         self.anh_nho.clear();
@@ -690,10 +727,10 @@ impl ManXoaGhim {
                     self.cho_nho.remove(&trang);
                     self.anh_nho.insert(trang, ctx.load_texture(format!("xg_nho_{trang}"), anh, egui::TextureOptions::LINEAR));
                 }
-                KetQua::Trang { the_he, trang, ma, dpi, co_anh, goc, dich, ai } if the_he == self.the_he => {
+                KetQua::Trang { the_he, trang, ma, dpi, co_anh, goc, dich, ai, noi_dung } if the_he == self.the_he => {
                     self.cho_anh.retain(|(t, _)| *t != trang);
                     let opt = egui::TextureOptions::LINEAR;
-                    self.anh.insert(trang, AnhTrang { goc: ctx.load_texture(format!("xg_goc_{trang}"), goc, opt), dich: ctx.load_texture(format!("xg_dich_{trang}"), dich, opt), ma, dpi, co_anh, ai });
+                    self.anh.insert(trang, AnhTrang { goc: ctx.load_texture(format!("xg_goc_{trang}"), goc, opt), dich: ctx.load_texture(format!("xg_dich_{trang}"), dich, opt), ma, dpi, co_anh, ai, noi_dung });
                     if self.loi.as_deref().is_some_and(|l| l.starts_with("Không mở được PDF")) {
                         self.loi = None;
                     }
@@ -895,7 +932,9 @@ impl ManXoaGhim {
             self.bo.hoan_tac();
         }
         if thoat {
-            if self.ve.is_some() {
+            if self.huy_keo() {
+                // Đang kéo vùng / khung: trả về như trước lúc kéo
+            } else if self.ve.is_some() {
                 self.ve = None;
             } else if !self.bo.chon.is_empty() {
                 self.bo.chon.clear();

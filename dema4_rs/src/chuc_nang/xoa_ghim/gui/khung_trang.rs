@@ -5,18 +5,33 @@
 //!
 //! Chỉ trang đang thấy mới xin ảnh; ảnh Đích làm lại khi vùng / tuỳ chọn đổi (mã cấu hình khác), trong lúc chờ vẫn
 //! hiện ảnh cũ. Giữ texture vài trang quanh trang đang xem.
+//!
+//! Ô mỗi trang theo khổ **đã xoay 90°**. Gốc vẽ ảnh chưa xoay qua `BienHinh` (xoay + nghiêng + thu ở GPU); Đích là
+//! ảnh ra thật từ lõi xuất, cùng tỉ lệ với Gốc: trang cắt nằm đúng chỗ trong khổ gốc (viền đứt mờ + nhãn khổ).
 
-use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
+use std::time::{Duration, Instant};
 
+use eframe::egui::{self, Color32, Rect, Sense, Shape, Stroke, StrokeKind};
+
+use super::bien_hinh::{diem_ra_mm, kho_xoay, BienHinh};
+use super::sua_vung::CongCu;
 use super::thiet_ke as tk;
 use super::widget::{self, font};
 use super::xem_truoc::YeuCau;
 use super::{bieu_tuong, Keo, ManXoaGhim, TyLe};
+use crate::chuc_nang::xoa_ghim::loi::bien_doi::kho_ra;
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
+use crate::chuc_nang::xoa_ghim::loi::vung::Vung;
 
 const GIU_QUANH: u32 = 4;
 const CAC_PHONG: [u16; 6] = [25, 50, 75, 100, 125, 150];
 const PHONG_MIN: f32 = 0.2;
 const PHONG_MAX: f32 = 1.5;
+/// Kéo thanh nghiêng: chờ chừng này sau lần đổi cuối mới xin lại ảnh Đích (Gốc quay ngay ở GPU).
+const CHO_DICH_KHI_KEO: Duration = Duration::from_millis(150);
+/// Tính tóm tắt "Chạy" tốn hơn chừng này thì chỉ tính lại sau `NGHI_TOM_TAT`.
+const TOM_TAT_NANG: Duration = Duration::from_millis(8);
+const NGHI_TOM_TAT: Duration = Duration::from_millis(250);
 
 /// Bố cục trang trong 1 khung xem: (trang, đỉnh y, cỡ màn hình).
 type BoCuc = Vec<(u32, f32, egui::Vec2)>;
@@ -34,16 +49,21 @@ impl ManXoaGhim {
     // ---------------- Thanh đáy ----------------
 
     pub(super) fn thanh_duoi(&mut self, ui: &mut egui::Ui) {
-        // Như prototype: trái = đếm vùng · giữa vùng xem = nhóm chuyển trang / kiểu xem / tỉ lệ · phải = Xóa ghim (n)
+        // Như prototype: trái = dòng trạng thái (trang đang xem · số vùng · tóm tắt khi chạy) · giữa vùng xem = nhóm
+        // chuyển trang / kiểu xem / tỉ lệ · phải = nút chạy
         let o = ui.max_rect();
-        let (chung, rieng) = self.bo.dem();
-        ui.painter().text(egui::pos2(o.left(), o.center().y), egui::Align2::LEFT_CENTER, format!("Zone chung: {chung}; Zone riêng: {rieng}"), font(tk::CHU_CO), tk::CHU_PHU);
         let mut phai = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.nut_chay(&mut phai);
         // Nhóm giữa: canh giữa theo bề rộng đo được ở khung trước
         let id = ui.scope_id().with("xg_nhom_giua");
         let rong = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(560.0);
         let x0 = (o.center().x - rong / 2.0).max(o.left() + 170.0);
+        let chu = self.chu_trang_thai();
+        if !chu.is_empty() {
+            let o_trai = Rect::from_min_max(o.min, egui::pos2((x0 - 12.0).max(o.left() + 60.0), o.max.y));
+            let mut trai = ui.new_child(egui::UiBuilder::new().max_rect(o_trai).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            trai.add(egui::Label::new(egui::RichText::new(&chu).font(font(tk::CHU_CO)).color(tk::CHU_PHU)).truncate()).on_hover_text(&chu);
+        }
         let mut giua = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(x0, o.top()), o.max)).layout(egui::Layout::left_to_right(egui::Align::Center)));
         giua.spacing_mut().item_spacing.x = 6.0;
         let co = !self.kho_trang.is_empty();
@@ -118,6 +138,50 @@ impl ManXoaGhim {
         }
     }
 
+    /// Dòng trạng thái 1 hàng của trang đang xem (xem `chu_trang_thai`); trống khi chưa mở file.
+    pub(super) fn chu_trang_thai(&mut self) -> String {
+        if self.thu_muc.is_none() || self.kho_trang.is_empty() {
+            return String::new();
+        }
+        let t = self.trang.min(self.kho_trang.len() as u32 - 1);
+        let bd = self.bo.bien_doi(t);
+        let (rong, cao) = kho_ra(self.kho_trang[t as usize], &bd);
+        let tom_tat = self.tom_tat_chay();
+        chu_trang_thai(t + 1, &bd, (diem_ra_mm(rong), diem_ra_mm(cao)), self.bo.dem(), tom_tat)
+    }
+
+    /// Số trang xoay / nghiêng / cắt khi chạy, tính trên các file đã tick (file đang xem lấy bản đang sửa). Tính lại
+    /// khi dữ liệu đổi; nếu 1 lần tính tốn hơn `TOM_TAT_NANG` (nhiều file) thì cách `NGHI_TOM_TAT` mới tính lại.
+    fn tom_tat_chay(&mut self) -> (usize, usize, usize) {
+        let tick = self.chon_chay.iter().enumerate().fold(0u64, |h, (i, &c)| if c { h.wrapping_mul(31).wrapping_add(i as u64 + 1) } else { h });
+        let khoa = (self.bo.tm.luc, self.bo.vf.luc, self.bo.id_file, self.chon, tick, self.tinh_trang.len(), self.thong_tin.iter().filter(|t| t.is_some()).count(), self.kho_trang.len());
+        if let Some(c) = &self.tom_tat {
+            if c.khoa == khoa {
+                return c.kq;
+            }
+            if c.mat > TOM_TAT_NANG && c.luc.elapsed() < NGHI_TOM_TAT {
+                return c.kq;
+            }
+        }
+        let bat_dau = Instant::now();
+        let mut kq = (0, 0, 0);
+        for i in (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)) {
+            let (so_trang, vung_rieng, tt_rieng): (u32, &[Vung], &[ThaoTac]) = if i == self.chon {
+                (if self.kho_trang.is_empty() { self.thong_tin.get(i).and_then(|t| t.as_ref()).map_or(0, |t| t.so_trang) } else { self.kho_trang.len() as u32 }, &self.bo.vf.vung, &self.bo.vf.thao_tac)
+            } else {
+                let Some(tt) = self.thong_tin.get(i).and_then(|t| t.as_ref()) else { continue };
+                match self.tinh_trang.get(i) {
+                    Some(t) => (tt.so_trang, &t.vung_rieng, &t.thao_tac),
+                    None => (tt.so_trang, &[], &[]),
+                }
+            };
+            let (x, n, c) = dem_thao_tac(&self.bo.tm.vung, vung_rieng, &self.bo.tm.thao_tac, tt_rieng, so_trang);
+            (kq.0, kq.1, kq.2) = (kq.0 + x, kq.1 + n, kq.2 + c);
+        }
+        self.tom_tat = Some(super::TomTat { khoa, kq, mat: bat_dau.elapsed(), luc: Instant::now() });
+        kq
+    }
+
     // ---------------- Khung giữa ----------------
 
     pub(super) fn khung_trang(&mut self, ui: &mut egui::Ui) {
@@ -151,6 +215,9 @@ impl ManXoaGhim {
             self.man_trong(ui, o_goc, than);
             return;
         }
+        // Biến đổi từng trang 1 lần mỗi khung hình: bố cục, cột thu nhỏ, Gốc, Đích và vùng cùng dùng
+        self.bd_hien = (0..self.kho_trang.len() as u32).map(|t| self.bo.bien_doi(t)).collect();
+        self.ap_kho_cat();
         if nho > 0.0 {
             self.cot_anh_nho(ui, o_nho);
         }
@@ -175,7 +242,8 @@ impl ManXoaGhim {
                 self.ty_le = TyLe::CoDinh((self.ty_le_cuoi * z).clamp(PHONG_MIN, PHONG_MAX));
             }
         }
-        let rong_max = self.kho_trang.iter().map(|k| k.0).fold(1.0, f32::max);
+        let n_trang = self.kho_trang.len() as u32;
+        let rong_max = (0..n_trang).map(|t| self.kho_hien(t).0).fold(1.0, f32::max);
         // Vừa ngang / vừa cao: **mỗi trang một tỉ lệ** cho vừa khung (file trộn dọc / ngang: trang nào cũng đúng bề
         // ngang khung) → cuộn qua trang khác khổ không đổi phóng, vừa ngang không còn cuộn ngang
         let cao_vua = o_goc.height() - tk::DEM_TREN_TRANG - tk::DEM_DUOI_TRANG;
@@ -187,7 +255,7 @@ impl ManXoaGhim {
             }
             .max(0.05)
         };
-        let ty = ty_trang(self.kho_trang.get(self.trang as usize).copied().unwrap_or((rong_max, 1.0)));
+        let ty = ty_trang(if self.trang < n_trang { self.kho_hien(self.trang) } else { (rong_max, 1.0) });
         // Bố cục chỉ đổi khi đổi chế độ / tỉ lệ cố định / cỡ khung — không phải khi cuộn sang trang khác khổ.
         // Đổi bố cục: trục giữa khung trùng trục giữa trang; chiều dọc giữ điểm đang ở giữa khung
         let khoa = match self.ty_le {
@@ -195,16 +263,19 @@ impl ManXoaGhim {
             TyLe::VuaCao => (1, cao_vua),
             TyLe::CoDinh(v) => (2, v),
         };
-        let doi_ty = self.khoa_bo_cuc.is_some_and(|k| k.0 != khoa.0 || (k.1 - khoa.1).abs() > 1e-4);
+        // Xoay 90° đổi khổ ô của trang → bố cục dọc đổi: neo lại điểm đang ở giữa khung như khi đổi tỉ lệ
+        let chu_ky_xoay: Vec<bool> = self.bd_hien.iter().map(|b| b.xoay % 180 != 0).collect();
+        let doi_xoay = !self.chu_ky_xoay.is_empty() && self.chu_ky_xoay.len() == chu_ky_xoay.len() && self.chu_ky_xoay != chu_ky_xoay;
+        self.chu_ky_xoay = chu_ky_xoay;
+        let doi_ty = doi_xoay || self.khoa_bo_cuc.is_some_and(|k| k.0 != khoa.0 || (k.1 - khoa.1).abs() > 1e-4);
         self.khoa_bo_cuc = Some(khoa);
         self.ty_le_cuoi = ty;
-        let n = self.kho_trang.len() as u32;
-        let cac: Vec<u32> = if self.cfg.tung_trang { vec![self.trang.min(n - 1)] } else { (0..n).collect() };
+        let cac: Vec<u32> = if self.cfg.tung_trang { vec![self.trang.min(n_trang - 1)] } else { (0..n_trang).collect() };
         let mut bo_cuc: BoCuc = Vec::with_capacity(cac.len());
         let mut y = tk::DEM_TREN_TRANG;
         let mut rong_noi: f32 = 0.0;
         for &t in &cac {
-            let (w, h) = self.kho_trang[t as usize];
+            let (w, h) = self.kho_hien(t);
             let k = ty_trang((w, h));
             bo_cuc.push((t, y, egui::vec2(w * k, h * k)));
             rong_noi = rong_noi.max(w * k);
@@ -295,6 +366,10 @@ impl ManXoaGhim {
     fn khung_xem(&mut self, ui: &mut egui::Ui, o: Rect, la_goc: bool, bo_cuc: &BoCuc, noi: egui::Vec2, ep: Option<egui::Vec2>) -> (egui::Vec2, Option<u32>) {
         let (ch, ma) = self.cau_hinh_xem();
         let ctx = ui.ctx().clone();
+        let xin_anh = self.cho_dich_on_dinh(&ctx, ma);
+        if la_goc {
+            self.o_goc_man.clear();
+        }
         let mut trang_tren = None;
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::top_down(egui::Align::Min)));
         con.set_clip_rect(o);
@@ -316,7 +391,11 @@ impl ManXoaGhim {
                         if let Some((t, o)) = gan {
                             let dau = q.clamp(o.min, o.max);
                             let them = ctx.input(|i| i.modifiers.shift);
-                            self.keo = Some(if self.ve.is_some() { Keo::Moi { trang: t, dau } } else { Keo::Quet { trang: t, dau, them } });
+                            if self.ve.is_some() {
+                                self.keo = Some(Keo::Moi { trang: t, dau });
+                            } else if self.cong_cu == CongCu::XoaGhim {
+                                self.keo = Some(Keo::Quet { trang: t, dau, them });
+                            }
                         }
                     }
                 }
@@ -332,38 +411,118 @@ impl ManXoaGhim {
                 if !nhin.expand(co.y * 0.5).intersects(o_trang) {
                     continue;
                 }
+                let bd = self.bd_hien.get(t as usize).copied().unwrap_or_default();
+                let bh = BienHinh::moi(o_trang, bd.xoay, bd.nghieng, true);
+                if la_goc {
+                    self.o_goc_man.push((t, o_trang));
+                }
                 let can = self.anh.get(&t).is_none_or(|a| a.ma != ma);
-                if can && !self.cho_anh.contains(&(t, ma)) {
+                if can && xin_anh && !self.cho_anh.contains(&(t, ma)) {
                     self.cho_anh.retain(|(x, _)| *x != t);
                     self.cho_anh.insert((t, ma));
-                    self.xem.gui(YeuCau::Trang { the_he: self.the_he, trang: t, ma, ch: ch.clone() });
+                    self.xem.gui(YeuCau::Trang { the_he: self.the_he, trang: t, ma, ch: ch.clone(), bd });
                 }
-                let p = ui.painter();
-                p.rect_filled(o_trang.translate(egui::vec2(0.0, 2.0)), 0.0, Color32::from_black_alpha(28));
-                p.rect_filled(o_trang, 0.0, if la_goc { tk::NEN_TRANG_GOC } else { Color32::WHITE });
-                let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                match self.anh.get(&t) {
-                    Some(a) => {
-                        p.image(if la_goc { a.goc.id() } else { a.dich.id() }, o_trang, uv, Color32::WHITE);
-                        if !la_goc && a.ma != ma {
-                            p.text(o_trang.right_top() + egui::vec2(-8.0, 8.0), egui::Align2::RIGHT_TOP, "đang cập nhật…", font(tk::CHU_NHO), tk::CHU_PHU);
-                        }
-                    }
-                    None => {
-                        p.text(o_trang.center(), egui::Align2::CENTER_CENTER, "Đang vẽ trang…", font(tk::CHU_CO), tk::CHU_PHU);
-                    }
-                }
-                p.rect_stroke(o_trang, 0.0, Stroke::new(1.0, tk::VIEN), StrokeKind::Outside);
-                p.text(egui::pos2(o_trang.center().x, o_trang.bottom() + 10.0), egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), tk::CHU_PHU);
                 if la_goc {
-                    self.vung_tren_trang(ui, t, o_trang, &ctx);
+                    self.ve_trang_goc(ui, t, &bh);
+                } else {
+                    self.ve_trang_dich(ui, t, &bh, &bd, ma);
+                }
+                ui.painter().text(egui::pos2(o_trang.center().x, o_trang.bottom() + 10.0), egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), tk::CHU_PHU);
+                if la_goc {
+                    self.vung_tren_trang(ui, t, &bh, &ctx);
                 }
             }
         });
         (ra.state.clamped_offset(), trang_tren)
     }
 
-    /// Tiêu đề khung Gốc: ◂ ▸ (i/n) cố định bên trái; "Gốc: <đường dẫn đầy đủ>" cân giữa cả khung (chừa 70 px 2 bên).
+    /// Khổ (điểm PDF) của trang `t` sau xoay 90° — khổ ô trang trên màn hình.
+    pub(super) fn kho_hien(&self, t: u32) -> (f32, f32) {
+        let (w, h) = self.kho_trang.get(t as usize).copied().unwrap_or((595.0, 842.0));
+        kho_xoay(w, h, self.bd_hien.get(t as usize).map_or(0, |b| b.xoay))
+    }
+
+    /// `true` khi được xin ảnh trang. Đang kéo thanh nghiêng thì đợi mã cấu hình đứng yên `CHO_DICH_KHI_KEO` (Gốc quay
+    /// ngay ở GPU, ảnh Đích chỉ làm khi dừng).
+    fn cho_dich_on_dinh(&mut self, ctx: &egui::Context, ma: u64) -> bool {
+        let luc = match self.ma_cuoi {
+            Some((m, l)) if m == ma => l,
+            _ => Instant::now(),
+        };
+        self.ma_cuoi = Some((ma, luc));
+        if !self.nghieng_moi_keo {
+            return true;
+        }
+        let con = CHO_DICH_KHI_KEO.saturating_sub(luc.elapsed());
+        if con.is_zero() {
+            return true;
+        }
+        ctx.request_repaint_after(con);
+        false
+    }
+
+    /// Trang Gốc: ảnh chưa xoay vẽ thành 4 đỉnh (xoay 90° + nghiêng + thu theo `bh`), bóng và viền theo hình trang.
+    fn ve_trang_goc(&self, ui: &egui::Ui, t: u32, bh: &BienHinh) {
+        let p = ui.painter();
+        let goc = bh.goc_trang();
+        p.add(Shape::convex_polygon(goc.map(|q| q + egui::vec2(0.0, 2.0)).to_vec(), Color32::from_black_alpha(28), Stroke::NONE));
+        p.add(Shape::convex_polygon(goc.to_vec(), tk::NEN_TRANG_GOC, Stroke::NONE));
+        match self.anh.get(&t) {
+            Some(a) => bh.ve_goc(p, a.goc.id()),
+            None => {
+                p.text(bh.o.center(), egui::Align2::CENTER_CENTER, "Đang vẽ trang…", font(tk::CHU_CO), tk::CHU_PHU);
+            }
+        }
+        p.add(Shape::closed_line(goc.to_vec(), Stroke::new(1.0, tk::VIEN)));
+    }
+
+    /// Trang Đích = ảnh ra thật (đã xoay, nghiêng, cắt). Trang cắt: vẽ cùng tỉ lệ với Gốc, đặt đúng chỗ phần giữ trong
+    /// khổ gốc, bao quanh bằng viền đứt mờ + nhãn "khổ gốc W×H".
+    fn ve_trang_dich(&self, ui: &egui::Ui, t: u32, bh: &BienHinh, bd: &BienDoiTrang, ma: u64) {
+        let p = ui.painter();
+        let anh = self.anh.get(&t);
+        let Some(kh) = bd.khung else {
+            ve_anh_dich(p, bh.o, anh, ma);
+            return;
+        };
+        let vf = bh.khung_man();
+        let mo = Color32::from_rgba_unmultiplied(100, 116, 139, 115);
+        p.rect_filled(vf, 0.0, Color32::from_rgba_unmultiplied(100, 116, 139, 10));
+        p.extend(Shape::dashed_line(&[vf.left_top(), vf.right_top(), vf.right_bottom(), vf.left_bottom(), vf.left_top()], Stroke::new(1.0, mo), 4.0, 3.0));
+        let (fw, fh) = self.kho_hien(t);
+        p.text(vf.left_top() + egui::vec2(4.0, 3.0), egui::Align2::LEFT_TOP, format!("khổ gốc {}×{}", diem_ra_mm(fw), diem_ra_mm(fh)), font(10.0), Color32::from_rgba_unmultiplied(71, 85, 105, 190));
+        let giu = Rect::from_min_size(vf.min + egui::vec2(kh.x as f32 * vf.width(), kh.y as f32 * vf.height()), egui::vec2(kh.rong as f32 * vf.width(), kh.cao as f32 * vf.height()));
+        ve_anh_dich(p, giu, anh, ma);
+    }
+
+    /// Huy hiệu góc trên phải ảnh nhỏ: xoay (độ), nghiêng (độ), cắt. Thao tác riêng của file đậm, thao tác chung mờ hơn.
+    fn huy_hieu_nho(&self, p: &egui::Painter, anh_o: Rect, t: u32, bd: &BienDoiTrang) {
+        use crate::chuc_nang::xoa_ghim::loi::thao_tac::LoaiThaoTac;
+        let rieng_tt = |loai: LoaiThaoTac| self.bo.vf.thao_tac.iter().any(|x| x.loai == loai && x.ap_trang.ap_dung(t));
+        let rieng_cat = self.bo.vf.vung.iter().any(|v| v.loai.la_cat() && v.ap_trang.ap_dung(t));
+        let mut ds: Vec<(String, Color32, bool)> = Vec::new();
+        if bd.xoay != 0 {
+            ds.push((format!("{}°", bd.xoay), Color32::from_rgb(0x25, 0x63, 0xEB), rieng_tt(LoaiThaoTac::Xoay)));
+        }
+        if bd.nghieng != 0 {
+            ds.push((format!("{}°", dinh_dang_do(bd.nghieng)), Color32::from_rgb(0xD9, 0x77, 0x06), rieng_tt(LoaiThaoTac::Nghieng)));
+        }
+        if bd.khung.is_some() {
+            ds.push(("Cắt".into(), Color32::from_rgb(0x16, 0xA3, 0x4A), rieng_cat));
+        }
+        let mut y = anh_o.top() + 3.0;
+        for (chu, mau, rieng) in ds {
+            let mau = if rieng { mau } else { mau.gamma_multiply(0.55) };
+            let g = p.layout_no_wrap(chu, font(9.5), Color32::WHITE);
+            let r = Rect::from_min_size(egui::pos2(anh_o.right() - g.size().x - 8.0, y), g.size() + egui::vec2(6.0, 2.0));
+            p.rect_filled(r, 2.0, mau);
+            p.galley(r.min + egui::vec2(3.0, 1.0), g, Color32::WHITE);
+            y += 15.0;
+        }
+    }
+
+    /// Tiêu đề khung Gốc: bên trái chừa bề rộng cột trang thu nhỏ (chỗ tab lọc), rồi ◂ ▸ (i/n); "Gốc: <đường dẫn đầy
+    /// đủ>" cân giữa phần còn lại (chừa 70 px 2 bên); × tròn ở cuối đóng đầu vào (về màn đầu).
     /// `mo_dich` = khung Đích đang thu → nút ‹ bên phải mở lại.
     fn tieu_de_goc(&mut self, ui: &mut egui::Ui, o: Rect, mo_dich: bool) {
         let p = ui.painter();
@@ -375,9 +534,11 @@ impl ManXoaGhim {
         // Chừa chỗ nhóm ◂ ▸ (i/n) bên trái (cân đối 2 bên để chữ vẫn ở giữa khung)
         let so = format!("({}/{})", self.chon + 1, self.ds.len());
         let rong_nhom = if co_nut { 6.0 + 2.0 * tk::RONG_NUT_VB + 4.0 + 8.0 + ui.painter().layout_no_wrap(so.clone(), font(tk::CHU_CO), tk::CHU_PHU).size().x + 10.0 } else { 0.0 };
-        tieu_de_giua(ui, o, &chu, rong_nhom.max(if mo_dich { 40.0 } else { 0.0 }));
+        let nho = self.rong_nho();
+        tieu_de_giua(ui, Rect::from_min_max(egui::pos2(o.left() + nho, o.top()), o.max), &chu, rong_nhom.max(if mo_dich { 40.0 } else { 0.0 }));
         if co_nut {
-            let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(o.min + egui::vec2(6.0, 0.0), egui::pos2(o.left() + 6.0 + 2.0 * tk::RONG_NUT_VB + 80.0, o.bottom()))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            let goc = o.min + egui::vec2(nho, 0.0);
+            let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(goc + egui::vec2(6.0, 0.0), egui::pos2(goc.x + 6.0 + 2.0 * tk::RONG_NUT_VB + 80.0, o.bottom()))).layout(egui::Layout::left_to_right(egui::Align::Center)));
             con.spacing_mut().item_spacing.x = 4.0;
             let r = widget::nut_bt(&mut con, "trai", (8.0, 8.0), tk::RONG_NUT_VB, tk::CAO_NUT_NHO, self.chon > 0, false, "Văn bản trước");
             widget::tooltip_ngay(&con, &r, "Văn bản trước  ( [ )");
@@ -392,12 +553,17 @@ impl ManXoaGhim {
             con.add_space(4.0);
             con.label(egui::RichText::new(so).font(font(tk::CHU_CO)).color(tk::CHU_PHU));
         }
+        let mut le_phai = o.right() - 6.0;
         if mo_dich {
-            let o_nut = Rect::from_min_size(egui::pos2(o.right() - 6.0 - 26.0, o.top() + 4.0), egui::vec2(26.0, 22.0));
+            let o_nut = Rect::from_min_size(egui::pos2(le_phai - 26.0, o.top() + 4.0), egui::vec2(26.0, 22.0));
             let mut c = ui.new_child(egui::UiBuilder::new().max_rect(o_nut));
             if widget::nut_mui_ten(&mut c, widget::Huong::Trai, 26.0, 22.0, "Mở khung Đích").on_hover_text("Mở khung Đích").clicked() {
                 self.doi_cfg(|c| c.khung_dich = true);
             }
+            le_phai -= 32.0;
+        }
+        if self.thu_muc.is_some() && nut_dong(ui, egui::pos2(le_phai - 12.0, o.center().y)) {
+            self.dong();
         }
     }
 
@@ -406,7 +572,7 @@ impl ManXoaGhim {
         p.rect_filled(o, 0.0, tk::NEN_TIEU_DE_KHUNG);
         p.hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
         let ra = self.ds.get(self.chon).map(|(_, d)| d.clone());
-        tieu_de_giua(ui, o, &format!("Đích: {}", ra.as_ref().map_or(String::new(), |d| d.display().to_string())), 40.0);
+        tieu_de_giua(ui, o, &ra.as_ref().map_or(String::new(), |d| d.display().to_string()), 40.0);
         let o_nut = Rect::from_min_size(egui::pos2(o.right() - 6.0 - 26.0, o.top() + 4.0), egui::vec2(26.0, 22.0));
         let mut c = ui.new_child(egui::UiBuilder::new().max_rect(o_nut));
         if widget::nut_mui_ten(&mut c, widget::Huong::Phai, 26.0, 22.0, "Thu gọn khung Đích").on_hover_text("Thu gọn khung Đích").clicked() {
@@ -414,7 +580,8 @@ impl ManXoaGhim {
         }
     }
 
-    /// Cột trang thu nhỏ 150 px: ảnh nhỏ + số trang; trang đang xem viền xanh, số nền xanh. Bấm → sang trang.
+    /// Cột trang thu nhỏ 150 px: ảnh nhỏ như Đích (đã xoay / nghiêng / cắt) + số trang + huy hiệu xoay · nghiêng · cắt
+    /// (thao tác chung mờ hơn riêng); trang đang xem viền xanh, số nền xanh, trang chọn có ✓. Bấm → sang trang.
     fn cot_anh_nho(&mut self, ui: &mut egui::Ui, o: Rect) {
         let p = ui.painter();
         p.rect_filled(o, 0.0, tk::NEN_DAY);
@@ -428,18 +595,27 @@ impl ManXoaGhim {
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.with_max_x(o.right() - 1.0)));
         con.set_clip_rect(o);
         egui::ScrollArea::vertical().id_salt(("xg_nho_cuon", self.the_he)).auto_shrink([false, false]).show(&mut con, |ui| {
-            for (t, &(w, h)) in self.kho_trang.iter().enumerate() {
-                let t = t as u32;
+            for t in 0..self.kho_trang.len() as u32 {
+                let bd = self.bd_hien.get(t as usize).copied().unwrap_or_default();
+                // Khổ ra của trang (xoay rồi cắt) quyết định tỉ lệ ô; ô cao quá thì thu bề ngang theo
+                let (fw, fh) = self.kho_hien(t);
+                let (rw, rh) = bd.khung.map_or((fw, fh), |k| (fw * k.rong as f32, fh * k.cao as f32));
+                let ty_cao = rh / rw.max(1.0);
                 ui.add_space(10.0);
-                let cao = (rong * h / w.max(1.0)).min(tk::ANH_NHO.1 * 1.6);
+                let cao = (rong * ty_cao).min(tk::ANH_NHO.1 * 1.6);
+                let rong_o = (cao / ty_cao.max(1e-3)).min(rong);
                 let (oo, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao + 22.0), Sense::click());
-                let anh_o = Rect::from_min_size(egui::pos2(oo.center().x - rong / 2.0, oo.top()), egui::vec2(rong, cao));
+                let anh_o = Rect::from_min_size(egui::pos2(oo.center().x - rong_o / 2.0, oo.top()), egui::vec2(rong_o, cao));
                 if ui.is_rect_visible(oo) {
                     let p = ui.painter();
                     p.rect_filled(anh_o, 0.0, Color32::WHITE);
                     match self.anh_nho.get(&t) {
                         Some(tex) => {
-                            p.image(tex.id(), anh_o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                            // Trang đầy đủ (xoay 90° + nghiêng) vẽ sao cho phần giữ của khung cắt vừa khít ô
+                            let (kx, ky, kr, kc) = bd.khung.map_or((0.0, 0.0, 1.0, 1.0), |k| (k.x as f32, k.y as f32, k.rong as f32, k.cao as f32));
+                            let (ow, oh) = (anh_o.width() / kr, anh_o.height() / kc);
+                            let trang_day = Rect::from_min_size(anh_o.min - egui::vec2(kx * ow, ky * oh), egui::vec2(ow, oh));
+                            BienHinh::moi(trang_day, bd.xoay, bd.nghieng, false).ve_goc(&p.with_clip_rect(anh_o.intersect(p.clip_rect())), tex.id());
                         }
                         None if self.cho_nho.insert(t) => self.xem.gui(YeuCau::AnhNho { the_he: self.the_he, trang: t }),
                         None => {}
@@ -449,6 +625,11 @@ impl ManXoaGhim {
                     let chon = self.chon_trang.co(t);
                     let vien = if dang { Stroke::new(2.0, tk::XANH) } else if chon { Stroke::new(2.0, tk::XANH_THANH) } else if ph.hovered() { Stroke::new(1.0, tk::XANH_THANH) } else { Stroke::new(1.0, tk::VIEN) };
                     p.rect_stroke(anh_o, 0.0, vien, StrokeKind::Outside);
+                    self.huy_hieu_nho(ui.painter(), anh_o, t, &bd);
+                    if chon && self.chon_trang.nhieu() {
+                        ve_dau_chon(ui.painter(), anh_o.left_top() + egui::vec2(8.0, 8.0));
+                    }
+                    let p = ui.painter();
                     let so = egui::pos2(oo.center().x, anh_o.bottom() + 11.0);
                     if dang {
                         p.rect_filled(Rect::from_center_size(so, egui::vec2(24.0, 15.0)), 3.0, tk::XANH);
@@ -499,6 +680,9 @@ impl ManXoaGhim {
                 }
             }
         }
+        // Gợi ý dưới 2 nút mở: kéo thả, phím tắt, cách đóng đầu vào đang mở
+        let o_goi_y = Rect::from_center_size(egui::pos2(o_goc.center().x, goc.y + cot.y + 22.0), egui::vec2((o_goc.width() - 24.0).max(40.0), 16.0));
+        ui.put(o_goi_y, egui::Label::new(egui::RichText::new("Kéo thả thư mục / file PDF vào đây · Ctrl+O: mở file · Ctrl+Shift+O: mở thư mục · đang mở: bấm × ở tiêu đề Gốc để đóng").font(font(tk::CHU_NHO)).color(tk::CHU_MO)).truncate());
         // Logo góc dưới phải + "Trang chủ"
         // Cùng cỡ logo góc của các chức năng khác
         let kich = crate::giao_dien::logo_sao_mai::kich(64.0);
@@ -516,6 +700,82 @@ impl ManXoaGhim {
             }
         }
     }
+}
+
+/// Ảnh Đích vừa khít `o`: nền trắng + bóng + viền; chưa có ảnh → báo đang vẽ; ảnh cũ (mã khác) → "đang cập nhật…".
+fn ve_anh_dich(p: &egui::Painter, o: Rect, anh: Option<&super::AnhTrang>, ma: u64) {
+    p.rect_filled(o.translate(egui::vec2(0.0, 2.0)), 0.0, Color32::from_black_alpha(28));
+    p.rect_filled(o, 0.0, Color32::WHITE);
+    match anh {
+        Some(a) => {
+            p.image(a.dich.id(), o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+            if a.ma != ma {
+                p.text(o.right_top() + egui::vec2(-8.0, 8.0), egui::Align2::RIGHT_TOP, "đang cập nhật…", font(tk::CHU_NHO), tk::CHU_PHU);
+            }
+        }
+        None => {
+            p.text(o.center(), egui::Align2::CENTER_CENTER, "Đang vẽ trang…", font(tk::CHU_CO), tk::CHU_PHU);
+        }
+    }
+    p.rect_stroke(o, 0.0, Stroke::new(1.0, tk::VIEN), StrokeKind::Outside);
+}
+
+/// Số trang có xoay 90° / nghiêng / khung cắt khi chạy (theo mức thắng của từng trang).
+fn dem_thao_tac(vung_chung: &[Vung], vung_rieng: &[Vung], tt_chung: &[ThaoTac], tt_rieng: &[ThaoTac], so_trang: u32) -> (usize, usize, usize) {
+    let (mut x, mut n, mut c) = (0, 0, 0);
+    if tt_chung.is_empty() && tt_rieng.is_empty() && !vung_chung.iter().chain(vung_rieng).any(|v| v.loai.la_cat()) {
+        return (x, n, c);
+    }
+    for t in 0..so_trang {
+        let bd = giai_trang(vung_chung, vung_rieng, tt_chung, tt_rieng, t, None);
+        x += (bd.xoay != 0) as usize;
+        n += (bd.nghieng != 0) as usize;
+        c += bd.khung.is_some() as usize;
+    }
+    (x, n, c)
+}
+
+/// Góc nghiêng (đơn vị 0,1°) viết 1 số lẻ, dấu phẩy: `-35` → "-3,5".
+pub(super) fn dinh_dang_do(nghieng: i16) -> String {
+    format!("{:.1}", nghieng as f32 / 10.0).replace('.', ",")
+}
+
+/// Dòng trạng thái đáy: "Tr.N: X° · nghiêng Y° · W×H mm | a vùng chung · b riêng | Chạy: c xoay · d nghiêng · e cắt".
+/// `bd` = biến đổi của trang `trang` (từ 1), `mm` = khổ ra, `vung` = (chung, riêng), `chay` = (xoay, nghiêng, cắt).
+pub(super) fn chu_trang_thai(trang: u32, bd: &BienDoiTrang, mm: (u32, u32), vung: (usize, usize), chay: (usize, usize, usize)) -> String {
+    format!(
+        "Tr.{trang}: {}° · nghiêng {}° · {}×{} mm | {} vùng chung · {} riêng | Chạy: {} xoay · {} nghiêng · {} cắt",
+        bd.xoay,
+        dinh_dang_do(bd.nghieng),
+        mm.0,
+        mm.1,
+        vung.0,
+        vung.1,
+        chay.0,
+        chay.1,
+        chay.2
+    )
+}
+
+/// Dấu ✓ trắng trong vòng tròn xanh (trang đang nằm trong lựa chọn nhiều trang), tâm `tam`.
+fn ve_dau_chon(p: &egui::Painter, tam: egui::Pos2) {
+    p.circle_filled(tam, 7.5, tk::XANH);
+    let s = Stroke::new(1.6, Color32::WHITE);
+    p.line_segment([tam + egui::vec2(-3.5, 0.5), tam + egui::vec2(-1.0, 3.0)], s);
+    p.line_segment([tam + egui::vec2(-1.0, 3.0), tam + egui::vec2(3.5, -2.5)], s);
+}
+
+/// Nút × tròn (đường kính 20) tâm `tam`: xám, rê chuột đỏ. `true` khi bấm.
+fn nut_dong(ui: &mut egui::Ui, tam: egui::Pos2) -> bool {
+    let o = Rect::from_center_size(tam, egui::vec2(20.0, 20.0));
+    let ph = ui.interact(o, ui.scope_id().with("xg_dong_dau_vao"), Sense::click());
+    let p = ui.painter();
+    p.circle_filled(tam, 10.0, if ph.hovered() { Color32::from_rgb(0xEF, 0x44, 0x44) } else { Color32::from_rgb(0xC4, 0xC8, 0xCE) });
+    let s = Stroke::new(1.6, Color32::WHITE);
+    p.line_segment([tam + egui::vec2(-3.5, -3.5), tam + egui::vec2(3.5, 3.5)], s);
+    p.line_segment([tam + egui::vec2(-3.5, 3.5), tam + egui::vec2(3.5, -3.5)], s);
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Đóng thư mục đang mở"));
+    ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Đóng thư mục đang mở (về màn đầu)").clicked()
 }
 
 /// Chữ tiêu đề khung cân giữa `o`, chừa ít nhất 70 px (hoặc `chua` px — chỗ nút) mỗi bên, cắt "…" khi dài; rê chuột

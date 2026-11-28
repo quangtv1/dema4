@@ -1124,3 +1124,463 @@ fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
     assert_eq!(lai.bo.vf.vung.len(), 3);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+// ===================================================================================================================
+// Gốc / Đích biến hình, Crop, khung giữ, dòng trạng thái, đóng đầu vào
+// ===================================================================================================================
+
+use super::bien_hinh::BienHinh;
+
+type KhungThu = (std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, egui_kittest::Harness<'static>, PathBuf);
+
+/// Màn mở 1 file `so_trang` trang, tỉ lệ cố định 50 % (trang đầu thấy trọn trong khung), chờ biết số trang.
+fn man_goc_dich(ten: &str, so_trang: usize) -> KhungThu {
+    let d = thu_muc_mau(ten, &[("a.pdf", so_trang)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    man.ty_le = TyLe::CoDinh(0.5);
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    cho_so_trang(&man, &mut h, so_trang);
+    (man, h, d)
+}
+
+/// Chờ ảnh trang `t` về tới màn rồi chạy thêm vài khung hình cho ổn định.
+fn cho_anh_trang(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, h: &mut egui_kittest::Harness<'static>, t: u32) {
+    for _ in 0..400 {
+        h.run_steps(1);
+        if man.borrow().anh.contains_key(&t) {
+            h.run_steps(2);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("ảnh trang {t} không về");
+}
+
+/// Ô trang Gốc `t` trên màn ở khung hình vừa vẽ.
+fn o_trang_goc(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, t: u32) -> egui::Rect {
+    man.borrow().o_goc_man.iter().find(|(x, _)| *x == t).map(|x| x.1).expect("trang đang thấy")
+}
+
+/// Kéo chuột trái từ `a` tới `b` (nhiều bước, thả đúng ở `b`).
+fn keo_chuot(h: &mut egui_kittest::Harness<'static>, a: egui::Pos2, b: egui::Pos2) {
+    bat_dau_keo_chuot(h, a);
+    for i in 1..=4 {
+        h.hover_at(a + (b - a) * (i as f32 / 4.0));
+        h.run_steps(1);
+    }
+    tha_chuot(h, b);
+}
+
+fn bat_dau_keo_chuot(h: &mut egui_kittest::Harness<'static>, a: egui::Pos2) {
+    h.hover_at(a);
+    h.run_steps(1);
+    h.drag_at(a);
+    h.run_steps(1);
+    h.hover_at(a + egui::vec2(3.0, 3.0));
+    h.run_steps(1);
+}
+
+fn tha_chuot(h: &mut egui_kittest::Harness<'static>, b: egui::Pos2) {
+    h.event(egui::Event::PointerButton { pos: b, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+}
+
+/// Số hình chữ nhật phủ hồng (phần bị cắt) trong khung hình vừa vẽ.
+fn dem_phu_hong(h: &egui_kittest::Harness<'static>) -> usize {
+    fn dem(s: &egui::Shape) -> usize {
+        match s {
+            egui::Shape::Vec(v) => v.iter().map(dem).sum(),
+            egui::Shape::Rect(r) => (r.fill == ve_vung::PHU_HONG) as usize,
+            _ => 0,
+        }
+    }
+    h.output().shapes.iter().map(|c| dem(&c.shape)).sum()
+}
+
+fn giu_cua(m: &ManXoaGhim) -> Vec<Vung> {
+    m.bo.vf.vung.iter().filter(|z| z.loai == LoaiVung::Giu).cloned().collect()
+}
+
+#[test]
+fn chuot_theo_trang_xoay_va_nghieng_ve_vung_xoa_dung_toa_do_trang_goc() {
+    let (man, mut h, d) = man_goc_dich("goc_xoay_nghieng", 1);
+    {
+        let mut m = man.borrow_mut();
+        let tat_ca = Muc::Chung(ApTrang::TatCa);
+        assert!(m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &tat_ca, 90, true));
+        assert!(m.bo.dat_nghieng(&tat_ca, 100, true));
+        m.ve = Some(LoaiVung::Xoa);
+    }
+    cho_anh_trang(&man, &mut h, 0);
+    let r = o_trang_goc(&man, 0);
+    let bd = man.borrow().bo.bien_doi(0);
+    assert_eq!((bd.xoay, bd.nghieng), (90, 100));
+    // Trang xoay ngang: ô rộng hơn cao; trang nghiêng 10° thu lại cho lọt ô
+    assert!(r.width() > r.height());
+    let bh = BienHinh::moi(r, bd.xoay, bd.nghieng, true);
+    assert!(bh.k < 1.0);
+    // Khứ hồi điểm trang gốc → màn → trang gốc
+    for p in [egui::pos2(0.2, 0.25), egui::pos2(0.6, 0.5), egui::pos2(0.9, 0.1)] {
+        let q = bh.tu_man(bh.ra_man(p));
+        assert!((q - p).length() < 1e-4, "{p:?} → {q:?}");
+    }
+    // Kéo 2 điểm trên màn = 2 góc đối của hình chữ nhật trục của trang gốc → đúng vùng đó
+    keo_chuot(&mut h, bh.ra_man(egui::pos2(0.2, 0.25)), bh.ra_man(egui::pos2(0.6, 0.5)));
+    let m = man.borrow();
+    let z = m.bo.tm.vung.last().expect("vùng xoá chung vừa vẽ");
+    assert_eq!((z.loai, z.ap_trang), (LoaiVung::Xoa, ApTrang::TatCa));
+    for (g, mong) in [(z.x, 0.2), (z.y, 0.25), (z.rong, 0.4), (z.cao, 0.25)] {
+        assert!((g - mong).abs() < 0.01, "{g} ≠ {mong}");
+    }
+    drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn crop_ve_khung_giu_roi_di_chuyen_doi_co_va_esc_tra_ve() {
+    let (man, mut h, d) = man_goc_dich("crop_khung", 1);
+    {
+        let mut m = man.borrow_mut();
+        m.chon_cong_cu(CongCu::Crop);
+        m.bat_ve(LoaiVung::Giu);
+    }
+    h.run_steps(2);
+    let r = o_trang_goc(&man, 0);
+    let bh = BienHinh::moi(r, 0, 0, true);
+    let f = |x: f32, y: f32| bh.ra_man_khung(egui::pos2(x, y));
+    let khung = |man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>| {
+        let g = giu_cua(&man.borrow());
+        assert_eq!(g.len(), 1, "mỗi trang một khung giữ");
+        (g[0].x, g[0].y, g[0].rong, g[0].cao)
+    };
+    let gan = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01 && (a.2 - b.2).abs() < 0.01 && (a.3 - b.3).abs() < 0.01;
+    // Vẽ xong tự về chế độ sửa; khung mới được chọn
+    keo_chuot(&mut h, f(0.2, 0.2), f(0.8, 0.7));
+    assert!(gan(khung(&man), (0.2, 0.2, 0.6, 0.5)), "{:?}", khung(&man));
+    assert!(man.borrow().ve.is_none());
+    assert_eq!(man.borrow().bo.chon.len(), 1);
+    assert!(man.borrow().bd_hien[0].khung.is_some(), "lõi thấy khung cắt của trang");
+    // Kéo trong khung = di chuyển
+    keo_chuot(&mut h, f(0.5, 0.45), f(0.55, 0.55));
+    assert!(gan(khung(&man), (0.25, 0.3, 0.6, 0.5)), "{:?}", khung(&man));
+    // Kéo mép phải = đổi cỡ (Frame tự do)
+    keo_chuot(&mut h, f(0.85, 0.55), f(0.95, 0.55));
+    assert!(gan(khung(&man), (0.25, 0.3, 0.7, 0.5)), "{:?}", khung(&man));
+    // Esc giữa lúc kéo trả về như trước lúc kéo
+    bat_dau_keo_chuot(&mut h, f(0.5, 0.5));
+    h.hover_at(f(0.6, 0.6));
+    h.run_steps(2);
+    assert!(gan(khung(&man), (0.35, 0.4, 0.7, 0.5)) || khung(&man).0 > 0.25, "đang kéo thì khung dời theo: {:?}", khung(&man));
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(gan(khung(&man), (0.25, 0.3, 0.7, 0.5)), "Esc trả khung về: {:?}", khung(&man));
+    tha_chuot(&mut h, f(0.6, 0.6));
+    assert!(gan(khung(&man), (0.25, 0.3, 0.7, 0.5)));
+    // Vẽ khung mới ở cùng trang thay khung cũ (1 khung / trang / mức)
+    man.borrow_mut().bat_ve(LoaiVung::Giu);
+    h.run_steps(1);
+    keo_chuot(&mut h, f(0.1, 0.1), f(0.4, 0.4));
+    assert!(gan(khung(&man), (0.1, 0.1, 0.3, 0.3)), "{:?}", khung(&man));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mot_khung_giu_moi_trang_moi_muc_khung_rieng_thang_khung_chung() {
+    let (man, mut h, d) = man_goc_dich("crop_muc", 3);
+    let mut m = man.borrow_mut();
+    let tat_ca = Muc::Chung(ApTrang::TatCa);
+    assert!(m.bo.them_ve((0.1, 0.1, 0.5, 0.5), LoaiVung::Giu, &tat_ca));
+    assert!(m.bo.them_ve((0.2, 0.2, 0.4, 0.4), LoaiVung::Giu, &tat_ca));
+    assert_eq!(m.bo.tm.vung.iter().filter(|z| z.loai == LoaiVung::Giu).count(), 1, "vẽ lại cùng mức thay khung cũ");
+    assert!(m.bo.them_ve((0.3, 0.3, 0.3, 0.3), LoaiVung::Giu, &Muc::Rieng(vec![1])));
+    assert!(m.bo.them_ve((0.35, 0.35, 0.3, 0.3), LoaiVung::Giu, &Muc::Rieng(vec![1])));
+    assert_eq!(m.bo.vf.vung.iter().filter(|z| z.loai == LoaiVung::Giu).count(), 1);
+    // Khung hiệu lực: Trang chọn thắng Mọi trang — đúng khung lõi dùng
+    assert_eq!(m.giu_hieu_luc(1), Some((true, 0)));
+    assert_eq!(m.giu_hieu_luc(0), Some((false, 0)));
+    let (k0, k1) = (m.bo.bien_doi(0).khung.unwrap(), m.bo.bien_doi(1).khung.unwrap());
+    assert!((k0.x - 0.2).abs() < 1e-9 && (k1.x - 0.35).abs() < 1e-9);
+    drop(m);
+    h.run_steps(2);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn trang_chon_keo_khung_giu_cung_do_doi_cho_cac_trang_chon() {
+    let (man, mut h, d) = man_goc_dich("crop_nhom", 4);
+    h.run_steps(1);
+    let mut m = man.borrow_mut();
+    m.chon_cong_cu(CongCu::Crop);
+    assert!(m.bo.them_ve((0.2, 0.2, 0.4, 0.4), LoaiVung::Giu, &Muc::Rieng(vec![0, 1, 3])));
+    let goc: Vec<(ChonVung, Vung, u32)> = [(0u32, 0usize), (1, 1), (3, 2)].into_iter().map(|(t, i)| ((true, i), m.bo.vf.vung[i].clone(), t)).collect();
+    m.bo.chon = goc.iter().map(|g| g.0).collect();
+    let canh = Canh::default();
+    m.dat_khung_keo(canh, &goc, (0.1, 0.05), false);
+    for z in &m.bo.vf.vung {
+        assert!((z.x - 0.3).abs() < 1e-9 && (z.y - 0.25).abs() < 1e-9, "mọi trang chọn cùng dời: {z:?}");
+    }
+    // Trang không chọn (2) không có khung
+    assert!(m.bo.bien_doi(2).khung.is_none());
+    drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn frame_khoa_ty_le_kho_giay_shift_bo_khoa_va_hien_ten_kho() {
+    let (man, mut h, d) = man_goc_dich("crop_frame", 1);
+    {
+        let mut m = man.borrow_mut();
+        m.chon_cong_cu(CongCu::Crop);
+        m.kho_cat = KhoCat::A4Doc;
+        m.kho_cat_da_ap = KhoCat::A4Doc;
+        m.bat_ve(LoaiVung::Giu);
+    }
+    h.run_steps(2);
+    let r = o_trang_goc(&man, 0);
+    let bh = BienHinh::moi(r, 0, 0, true);
+    let f = |x: f32, y: f32| bh.ra_man_khung(egui::pos2(x, y));
+    let ty_vat_ly = |man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>| {
+        let m = man.borrow();
+        let g = giu_cua(&m);
+        let ((w, h), ten) = m.kho_ra_khung(0, g[0].rong, g[0].cao);
+        (w as f64 / h as f64, ten)
+    };
+    // Kéo hộp rộng thấp: khoá A4 dọc → khung theo đúng 210:297 (±0,5 %)
+    keo_chuot(&mut h, f(0.1, 0.1), f(0.9, 0.4));
+    let (ty, _) = ty_vat_ly(&man);
+    assert!((ty - 210.0 / 297.0).abs() / (210.0 / 297.0) < 0.005, "{ty}");
+    // Khung phủ cả trang A4 (595×842 pt ≈ 210×297 mm) → hiện tên khổ giấy trong ±1 mm
+    {
+        let mut m = man.borrow_mut();
+        m.bo.them_ve((0.0, 0.0, 1.0, 1.0), LoaiVung::Giu, &Muc::Rieng(vec![0]));
+    }
+    assert_eq!(ty_vat_ly(&man).1, Some("A4 dọc"));
+    // Shift: bỏ khoá, khung theo đúng hộp kéo
+    man.borrow_mut().bat_ve(LoaiVung::Giu);
+    h.run_steps(1);
+    voi_phim_phu(&mut h, egui::Modifiers::SHIFT, |h| keo_chuot(h, f(0.1, 0.1), f(0.9, 0.4)));
+    let g = giu_cua(&man.borrow());
+    assert!((g[0].rong - 0.8).abs() < 0.01 && (g[0].cao - 0.3).abs() < 0.01, "{:?}", (g[0].rong, g[0].cao));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn frame_a4_doc_giu_kho_vat_ly_khi_trang_xoay_90() {
+    let (man, mut h, d) = man_goc_dich("crop_frame_xoay", 1);
+    {
+        let mut m = man.borrow_mut();
+        m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::TatCa), 90, true);
+        m.chon_cong_cu(CongCu::Crop);
+        m.kho_cat = KhoCat::A4Doc;
+        m.kho_cat_da_ap = KhoCat::A4Doc;
+        m.bat_ve(LoaiVung::Giu);
+    }
+    h.run_steps(2);
+    let r = o_trang_goc(&man, 0);
+    assert!(r.width() > r.height());
+    let bh = BienHinh::moi(r, 0, 0, true);
+    keo_chuot(&mut h, bh.ra_man_khung(egui::pos2(0.1, 0.05)), bh.ra_man_khung(egui::pos2(0.9, 0.95)));
+    let m = man.borrow();
+    let g = giu_cua(&m);
+    // Trang ngang: tỉ lệ khung theo trang đổi (≈ 0,5) nhưng khổ vật lý vẫn 210:297
+    assert!((g[0].rong / g[0].cao - 0.4997).abs() < 0.01, "{}", g[0].rong / g[0].cao);
+    let ((w, h2), _) = m.kho_ra_khung(0, g[0].rong, g[0].cao);
+    assert!((w as f64 / h2 as f64 - 210.0 / 297.0).abs() / (210.0 / 297.0) < 0.01, "{w}×{h2}");
+    drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn lop_phu_cat_chi_hien_o_crop_khong_hien_o_xoa_ghim() {
+    let (man, mut h, d) = man_goc_dich("lop_cong_cu", 2);
+    {
+        let mut m = man.borrow_mut();
+        assert!(m.bo.bat_tat(ViTri::CanhTrai, true, &Muc::Chung(ApTrang::TatCa), 0));
+        assert!(m.bo.them_ve((0.4, 0.4, 0.2, 0.2), LoaiVung::Xoa, &Muc::Chung(ApTrang::TatCa)));
+        assert!(m.bo.them_ve((0.1, 0.1, 0.8, 0.8), LoaiVung::Giu, &Muc::Rieng(vec![0])));
+        m.bo.chon.clear();
+    }
+    cho_anh_trang(&man, &mut h, 0);
+    // Xóa ghim: không phủ hồng, chỉ thấy vùng xoá
+    assert_eq!(dem_phu_hong(&h), 0, "không phủ phần cắt ở công cụ Xóa ghim");
+    {
+        let m = man.borrow();
+        let hien = m.vung_hien(0);
+        assert!(hien.iter().all(|c| !m.bo.lay(*c).unwrap().loai.la_cat()) && hien.len() == 1);
+        // Khung giữ (đứng sau trong danh sách riêng) không che vùng xoá khi bấm chọn ở Xóa ghim
+        let chon = m.tim_hien(0, (297, 421), (595, 842), 72.0).and_then(|c| m.bo.lay(c).map(|z| z.loai));
+        assert_eq!(chon, Some(LoaiVung::Xoa));
+    }
+    // Crop: dải mép + ngoài khung giữ phủ hồng; vùng xoá ẩn
+    man.borrow_mut().chon_cong_cu(CongCu::Crop);
+    h.run_steps(2);
+    assert!(dem_phu_hong(&h) > 0, "phần bị cắt phủ hồng ở Crop");
+    {
+        let m = man.borrow();
+        let hien = m.vung_hien(0);
+        assert!(hien.iter().all(|c| m.bo.lay(*c).unwrap().loai.la_cat()) && hien.len() == 2);
+        let chon = m.tim_hien(0, (297, 421), (595, 842), 72.0).and_then(|c| m.bo.lay(c).map(|z| z.loai));
+        assert_eq!(chon, Some(LoaiVung::Giu));
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn dong_trang_thai_khop_giai_trang_gom_xoay_chung_va_trang_chon_de() {
+    let (man, mut h, d) = man_goc_dich("dong_tt", 3);
+    cho_thong_tin(&mut man.borrow_mut());
+    {
+        let mut m = man.borrow_mut();
+        assert!(m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::TatCa), 90, true));
+        // Trang chọn: trang 2 xoay 180° đè xoay chung 90°, thêm nghiêng −3,5° và 1 khung giữ
+        assert!(m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![1]), 180, true));
+        assert!(m.bo.dat_nghieng(&Muc::Rieng(vec![1]), -35, true));
+        assert!(m.bo.them_ve((0.0, 0.0, 0.5, 1.0), LoaiVung::Giu, &Muc::Rieng(vec![1])));
+        m.bo.chon.clear();
+    }
+    h.run_steps(2);
+    let chu_0 = man.borrow_mut().chu_trang_thai();
+    assert_eq!(chu_0, "Tr.1: 90° · nghiêng 0,0° · 297×210 mm | 0 vùng chung · 1 riêng | Chạy: 3 xoay · 1 nghiêng · 1 cắt");
+    man.borrow_mut().trang = 1;
+    let chu_1 = man.borrow_mut().chu_trang_thai();
+    // Trang 2: 180° (đè 90°), nghiêng −3,5°, khung nửa bề ngang → 105 × 297 mm
+    assert_eq!(chu_1, "Tr.2: 180° · nghiêng -3,5° · 105×297 mm | 0 vùng chung · 1 riêng | Chạy: 3 xoay · 1 nghiêng · 1 cắt");
+    // Hàm tạo chuỗi: khớp từng trường của biến đổi trang
+    let bd = man.borrow().bo.bien_doi(1);
+    assert_eq!(khung_trang::chu_trang_thai(2, &bd, (105, 297), (0, 1), (3, 1, 1)), chu_1);
+    // Dòng này hiện thật ở thanh đáy (1 dòng)
+    man.borrow_mut().trang = 0;
+    h.run_steps(2);
+    use egui_kittest::kittest::Queryable;
+    h.get_by_label(&chu_0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_goc_dich("dong_x", 1);
+    assert!(man.borrow().thu_muc.is_some());
+    // Tiêu đề Đích chỉ có đường dẫn (không chữ "Đích:")
+    let dich = man.borrow().ds[0].1.display().to_string();
+    h.get_by_label(&dich);
+    assert!(h.query_by_label_contains("Đích:").is_none());
+    h.get_by_label("Đóng thư mục đang mở").click();
+    h.run_steps(3);
+    assert!(man.borrow().thu_muc.is_none(), "× đóng đầu vào → màn đầu");
+    assert!(man.borrow().kho_trang.is_empty());
+    // Màn đầu: 2 nút mở + dòng gợi ý đóng dưới nút
+    h.get_by_label("Mở file pdf");
+    h.get_by_label_contains("bấm × ở tiêu đề Gốc");
+    assert!(h.query_by_label("Đóng thư mục đang mở").is_none(), "chưa mở gì thì không có ×");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn trang_thu_nho_theo_xoay_va_cat_nhu_dich() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_goc_dich("nho_xoay", 2);
+    h.run_steps(3);
+    let cao_o = |h: &egui_kittest::Harness<'static>, n: u32| h.get_by_label(&format!("Trang thu nhỏ {n}")).rect().height();
+    let (c0, c1) = (cao_o(&h, 1), cao_o(&h, 2));
+    assert!((c0 - c1).abs() < 0.5);
+    // Xoay 90° trang 1: ảnh nhỏ nằm ngang → thấp hơn
+    man.borrow_mut().bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![0]), 90, true);
+    h.run_steps(3);
+    let (x0, x1) = (cao_o(&h, 1), cao_o(&h, 2));
+    assert!(x0 < c0 * 0.7 && (x1 - c1).abs() < 0.5, "{x0} < {c0}");
+    // Cắt nửa chiều cao trang 2: ảnh nhỏ thấp đi theo khổ ra
+    man.borrow_mut().bo.them_ve((0.0, 0.0, 1.0, 0.5), LoaiVung::Giu, &Muc::Rieng(vec![1]));
+    h.run_steps(3);
+    assert!(cao_o(&h, 2) < c1 * 0.7);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn khung_hinh_voi_800_vung_tren_file_200_trang_duoi_16_ms() {
+    let (man, mut h, d) = man_goc_dich("tai_800", 200);
+    cho_thong_tin(&mut man.borrow_mut());
+    {
+        let mut m = man.borrow_mut();
+        let mau = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.1, cao: 0.1, rong_px: 0, cao_px: 0, muc: 52 };
+        let cat = Vung { loai: LoaiVung::Giu, ..mau.clone() };
+        for t in 0..200u32 {
+            for k in 0..3 {
+                m.bo.vf.vung.push(Vung { ap_trang: ApTrang::MotTrang(t), x: 0.1 + 0.2 * k as f64, ..mau.clone() });
+            }
+            m.bo.vf.vung.push(Vung { ap_trang: ApTrang::MotTrang(t), ..cat.clone() });
+        }
+        m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::Le), 90, true);
+        m.bo.dat_nghieng(&Muc::Chung(ApTrang::Chan), 25, true);
+        assert_eq!(m.bo.vf.vung.len(), 800);
+    }
+    h.run_steps(5);
+    // Khung hình ổn định (không có việc nền): lấy khung nhanh nhất trong 30 khung
+    let nhanh = (0..30)
+        .map(|_| {
+            let t0 = std::time::Instant::now();
+            h.step();
+            t0.elapsed()
+        })
+        .min()
+        .unwrap();
+    assert!(nhanh < Duration::from_millis(16), "khung hình {nhanh:?}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn chi_xin_lai_anh_dich_khi_dung_keo_thanh_nghieng() {
+    let (man, mut h, d) = man_goc_dich("cho_keo", 1);
+    cho_anh_trang(&man, &mut h, 0);
+    assert!(man.borrow().cho_anh.is_empty());
+    // Giữ nút chuột ở chỗ trống (thanh nghiêng chỉ coi là "đang kéo" khi chuột còn nhấn)
+    h.drag_at(egui::pos2(2.0, 2.0));
+    h.run_steps(1);
+    {
+        // Đang giữ thanh nghiêng: đổi nghiêng không xin ảnh mới ngay (Gốc quay ở GPU), Đích chờ 150 ms
+        let mut m = man.borrow_mut();
+        m.nghieng_moi_keo = true;
+        m.bo.dat_nghieng(&Muc::Chung(ApTrang::TatCa), 60, false);
+    }
+    h.step();
+    h.step();
+    assert!(man.borrow().cho_anh.is_empty(), "chưa xin ảnh khi còn đang kéo");
+    assert_eq!(man.borrow().bd_hien[0].nghieng, 60, "Gốc đã nghiêng ngay");
+    std::thread::sleep(Duration::from_millis(200));
+    h.run_steps(2);
+    assert!(!man.borrow().cho_anh.is_empty() || man.borrow().anh.get(&0).is_some_and(|a| a.ma == man.borrow().cau_hinh_xem().1), "dừng đủ lâu thì xin ảnh Đích mới");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn thanh_noi_hien_kho_ra_cua_khung_giu_va_muc_xoa_cua_vung_xoa_dau_x_xoa_vung() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_goc_dich("thanh_noi", 1);
+    {
+        let mut m = man.borrow_mut();
+        m.chon_cong_cu(CongCu::Crop);
+        m.bat_ve(LoaiVung::Giu);
+    }
+    h.run_steps(2);
+    let bh = BienHinh::moi(o_trang_goc(&man, 0), 0, 0, true);
+    keo_chuot(&mut h, bh.ra_man_khung(egui::pos2(0.1, 0.1)), bh.ra_man_khung(egui::pos2(0.6, 0.8)));
+    // Khung vừa vẽ đang chọn: thanh nổi có phạm vi và khổ ra (mm) của trang sau cắt
+    h.run_steps(3);
+    assert_eq!(man.borrow().bo.chon.len(), 1, "khung vừa vẽ đang chọn");
+    h.get_by_label_contains("Khổ ra ≈");
+    h.get_by_label_contains("trang 1");
+    // ✕ xoá khung
+    h.get_by_label("Xoá vùng").click();
+    h.run_steps(3);
+    assert!(giu_cua(&man.borrow()).is_empty());
+    // Vùng xoá vẽ tay: thanh nổi có thanh Mức xoá
+    {
+        let mut m = man.borrow_mut();
+        m.chon_cong_cu(CongCu::XoaGhim);
+        assert!(m.bo.them_ve((0.2, 0.2, 0.3, 0.3), LoaiVung::Xoa, &Muc::Chung(ApTrang::TatCa)));
+    }
+    cho_anh_trang(&man, &mut h, 0);
+    h.get_by_label("Mức xoá");
+    let _ = std::fs::remove_dir_all(&d);
+}
