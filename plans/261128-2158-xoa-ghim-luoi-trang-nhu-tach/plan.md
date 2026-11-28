@@ -66,8 +66,10 @@ Tổng ≈ **46h** (+ ~10–15 phút máy cho 10k).
 6. Hết nháy: ở `pixels_per_point = 2`, ≥ 30 ô lưới, sau khi ảnh về, 20 khung hình rảnh không gửi yêu cầu ảnh nào và `Harness::try_run()` dừng được; sau 1 quyết định cũng vậy.
 7. `cargo test` (debug) xanh, `cargo clippy` không cảnh báo mới; `tach.tsv` và `xoa_ghim.tsv` 10k trùng byte với `$S/tai/moc_10k/`.
 
-## Câu hỏi mở (cần người dùng chốt — xem cuối mỗi phase liên quan)
-1. Nháy: nguyên nhân gần như chắc là `loc_nghi.rs:1381` cho lưới dùng bậc ảnh lớn (LRU 24 ảnh) — sửa 1 dòng. Giữ quyết định "gộp vào lần làm lại" (sửa ở 04) hay vá sớm ở 01?
-2. Scan hướng mọi lần đều chạy lại mọi trang, **kể cả lần đầu** (bỏ dùng lại kết quả Phân tích của Tách) — đồng ý?
-3. Đồng ý "làm lại" bỏ nhãn B/C + xác nhận xoay; **giữ** thao tác xoay riêng từng trang (là hình học, có Ctrl+Z) — hay bỏ luôn?
-4. B/C ở Tất cả áp cho trang chọn của **file đang xem** (không theo phạm vi Mọi / Lẻ / Chẵn trên mọi file tick) — đồng ý?
+## Quyết định đã chốt (2026-11-28)
+1. Lỗi nháy: KHÔNG sửa sớm; để bước 04 (lưới mới) sửa. Test nháy ở bước 01 giữ ở trạng thái bỏ qua / kỳ vọng thất bại tới bước 04.
+2. Scan hướng: mọi lần bấm (kể cả lần đầu) chạy mô hình lại cho mọi trang; chỉ đọc kết quả của chính Xóa ghim, không dùng kết quả Tách.
+3. Phân tích lại (sau khi đồng ý ở hộp hỏi): bỏ nhãn B/C và xác nhận Nghi xoay; GIỮ thao tác xoay / nghiêng / crop làm bằng thanh công cụ.
+4. Phím B/C ở Gốc|Đích: áp trang đang chọn ở cột thu nhỏ của file đang xem (không có thì trang đang xem); không theo phạm vi Mọi/Lẻ/Chẵn.
+
+Không còn câu hỏi mở.
