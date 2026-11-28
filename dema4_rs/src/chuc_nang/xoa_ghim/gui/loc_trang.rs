@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use super::loc_nghi::khoa;
+use super::luoi_trang::khoa;
 use super::sua_vung::DuyetCuaBuoc;
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::bang_nhan::{BangNhanXg, Doi, DuLieuFile, KhoaTrang, LocXg, SuaXg};

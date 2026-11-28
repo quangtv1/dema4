@@ -21,6 +21,7 @@ pub(crate) mod icon_svg;
 mod khung_trang;
 mod loc_nghi;
 mod loc_trang;
+mod luoi_trang;
 mod phong;
 mod phong_to;
 mod sua_vung;
@@ -28,6 +29,7 @@ mod thanh_mini;
 mod thanh_tren;
 mod the_cau_hinh;
 mod thiet_ke;
+mod viec_luoi;
 mod ve_vung;
 mod widget;
 mod xem_truoc;
@@ -934,7 +936,7 @@ impl ManXoaGhim {
             return;
         }
         if self.loc_nhan.dang_nghi() {
-            self.phim_nghi(ctx);
+            self.phim_luoi(ctx);
             return;
         }
         self.phim_nhan_tat_ca(ctx);

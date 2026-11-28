@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, Rect, Sense, Shape, Stroke, StrokeKind};
 
 use super::bien_hinh::{diem_ra_mm, kho_xoay, BienHinh};
-use super::loc_nghi::{khoa, ve_nut_to, MucBam};
+use super::loc_nghi::MucBam;
+use super::luoi_trang::{khoa, ve_nut_to};
 use super::sua_vung::CongCu;
 use super::thiet_ke as tk;
 use super::widget::{self, font};
@@ -255,7 +256,7 @@ impl ManXoaGhim {
             return;
         }
         if nghi {
-            self.khung_nghi(ui, than);
+            self.khung_luoi(ui, than);
             return;
         }
         // Biến đổi từng trang 1 lần mỗi khung hình: bố cục, cột thu nhỏ, Gốc, Đích và vùng cùng dùng

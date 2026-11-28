@@ -6,7 +6,8 @@
 
 use eframe::egui::{self, Rect, Sense};
 
-use super::loc_nghi::{khoa, tach_khoa, ViecNghi};
+use super::luoi_trang::{khoa, tach_khoa};
+use super::viec_luoi::ViecLuoi;
 use super::loc_trang::BoLoc;
 use super::hop::hop_xg;
 use super::thiet_ke as tk;
@@ -26,7 +27,7 @@ const CHU_GOI_Y: egui::Color32 = egui::Color32::from_rgb(0x60, 0x60, 0x60);
 /// Trang đang xem ở hộp phóng to.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PhongToXg {
-    /// Khoá trang (`loc_nghi::khoa`): file trong `ds` × 100 000 + trang.
+    /// Khoá trang (`luoi_trang::khoa`): file trong `ds` × 100 000 + trang.
     pub k: u32,
     /// Vị trí cuối cùng trong danh sách (để đứng yên gần chỗ cũ khi trang rời bộ lọc).
     i: usize,
@@ -98,7 +99,7 @@ impl ManXoaGhim {
                 (inp.key_pressed(Key::R) && !m.command && !m.alt).then_some(if m.shift { 180 } else { 90 }),
             )
         });
-        let mut viec: Vec<ViecNghi> = if nghi { self.phim_duyet(ctx, true) } else { Vec::new() };
+        let mut viec: Vec<ViecLuoi> = if nghi { self.phim_duyet(ctx, true) } else { Vec::new() };
         if trai && i > 0 {
             self.phong_to_di(&ds, false);
         }
@@ -196,7 +197,7 @@ impl ManXoaGhim {
             }
         }
         for v in viec {
-            self.ap_viec_nghi(v);
+            self.lam_viec_luoi(v);
         }
         if ph.should_close() {
             self.phong_to = None;

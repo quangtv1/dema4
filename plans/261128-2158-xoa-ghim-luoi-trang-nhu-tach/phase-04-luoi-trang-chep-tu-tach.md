@@ -1,7 +1,7 @@
 ---
 phase: 4
 title: "Lưới trang chép từ Tách (hết nháy)"
-status: pending
+status: completed
 priority: P1
 dependencies: [3]
 ---
@@ -53,9 +53,9 @@ Mới (đỏ trước):
 Giữ (sửa gọi API, giữ khẳng định): `scan_tu_chon_…` (phần duyệt), `chon_nhieu_trang_ap_tat_ca_cung_luc_va_hoan_tac_ca_loat`, `bam_dup_…`, `bam_cham_…`, `sua_theo_review::ctrl_z_man_chinh_…`.
 
 ## Success Criteria
-- Test nháy xanh ở ppp 2 (và ppp 1); toàn bộ `xoa_ghim` test xanh.
-- `loc_nghi.rs` không còn `luoi_nghi`, `phim_nghi`, `ap_viec_nghi`, `ap_lenh`, `BuocDuyet`.
-- So ảnh chụp `mo-nghi-trang`, `mo-nghi-xoay` trước / sau (harness `chup_xoa_ghim_trang_thai`) không lệch bố cục (chụp chính thức ở phase 07).
+- [x] Test nháy xanh ở ppp 2 (và ppp 1); toàn bộ `xoa_ghim` test xanh.
+- [x] `loc_nghi.rs` không còn `luoi_nghi`, `phim_nghi`, `ap_viec_nghi`, `ap_lenh`, `BuocDuyet`.
+- [ ] (để phase 07) So ảnh chụp `mo-nghi-trang`, `mo-nghi-xoay` trước / sau (harness `chup_xoa_ghim_trang_thai`) không lệch bố cục (chụp chính thức ở phase 07).
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -67,3 +67,18 @@ Giữ (sửa gọi API, giữ khẳng định): `scan_tu_chon_…` (phần duy�
 | Phím lưới khi hộp khác mở | Thấp × Trung | `phim_luoi` chỉ gọi qua `ManXoaGhim::phim` (đã chặn ở `gui.rs:836-837` khi có hộp / Scan / phóng to và `gui.rs:928` khi gõ chữ / popup) — không gọi từ chỗ khác |
 
 Rollback: revert commit phase (03 vẫn chạy với lưới cũ).
+
+## Kết quả (hoàn thành)
+- Hết nháy: nguyên nhân là lưới Nghi dùng `bac_cho(co × ppp).min(3)` nên ở ppp 2 mọi ô ≥ bậc 2 → > 24 ô thấy vượt `SO_ANH_LON_TOI_DA` (LRU ảnh lớn) → ảnh bị đẩy ra rồi xin lại mỗi khung. Nay `luoi_trang::bac_luoi`: quy tắc Tách (`min(co > 230 ? 3 : 1)`) cộng hạ về bậc 1 khi `so_cot × (so_hang_nhin + 1) > 20`.
+- Ba test nháy bỏ `#[ignore]`; thêm `luoi_man_lon_moi_co_anh_khong_xin_lai_anh_khi_ranh` (2056×1138 và 2560×1440, ppp 2, cỡ 120 / 160 / 200 / 240 / 360, 100 file = 200 ô, 20 khung liên tiếp không xin ảnh) và `bac_anh_luoi_ha_xuong_khi_nhieu_o`.
+- Tách file: `gui/luoi_trang.rs` (thanh hỏi, lưới, menu chuột phải `menu_phai_xg`, bậc ảnh, khoá ô, hằng ô), `gui/viec_luoi.rs` (`ViecLuoi`, `lam_viec_luoi`, `phim_luoi`, `phim_duyet`, hoàn tác / làm lại). `loc_nghi.rs` còn trạng thái lưới (`LocNghi`), Scan hướng, tab lọc, tiêu đề, ảnh nhỏ.
+- Tên: `ViecNghi` → `ViecLuoi`, `ap_viec_nghi` → `lam_viec_luoi`, `phim_nghi` → `phim_luoi`, `khung_nghi` → `khung_luoi`, `luoi_nghi` → `luoi_trang`.
+- Phím mới: Ctrl+Shift+Z / Ctrl+Y làm lại (`ViecLuoi::LamLai`), Ctrl+Space bật / tắt ô tiêu điểm (Space không còn phóng to khi giữ Ctrl), R / Shift+R ở cả Nghi trắng (trước chỉ Nghi xoay), nhóm lịch sử theo bộ lọc hiện hành cho thao tác xoay. Menu chuột phải lưới (Xem lớn, Gán nhãn Trắng / Giữ nội dung, xoay, Chọn tất cả, Bỏ chọn): kiểu `kieu_drop`, không có icon.
+- Test mới (mod `luoi_phim`): `luoi_nghi_trang_b_c_chi_chon_enter_ap_va_sang_trang_ke_mac_dinh_trang`, `luoi_nghi_xoay_enter_xoay_de_xuat_roi_xac_nhan_c_ve_chieu_goc_r_xoay_tay`, `luoi_ctrl_z_va_ctrl_shift_z_hoan_tac_lam_lai_theo_bo_loc`, `luoi_mui_ten_home_end_page_chon_va_cuon_toi`, `menu_chuot_phai_luoi_khong_co_index_split_xoa`, `luoi_shift_r_xoay_180_trang_chon_ghi_xoay_rieng_file_khong_dang_xem`.
+
+### Lệch so với thiết kế
+- Chưa có bộ lọc Trắng (`BoLoc::Trang`) nên các nhánh "bộ lọc khác: B / C gán ngay" và Enter = phóng to ở Trắng để phase 05; `phim_duyet` / `menu_phai_xg` đã tách theo `BoLoc` nên thêm nhánh là đủ.
+- Không chép nguyên `phim_tat` / `lam` của Tách: lưới Xóa ghim đã có phím và việc tương đương (phase 03), chỉ bổ sung phần thiếu; không còn tham chiếu `tach_van_ban`.
+- Menu chuột phải không có icon (`icon_svg` chưa có biểu tượng tương ứng); mục dùng `widget::dong_drop`.
+- Test nháy ở màn người dùng có mặc định cỡ 200: bậc 1 (240 px) cho ô 200 điểm ở ppp 2, ảnh mờ như Tách (rủi ro đã nêu ở plan).
+- Cho phase 05: `ViecLuoi`, `phim_duyet` (`viec_luoi.rs`), `menu_phai_xg` (`luoi_trang.rs`) là chỗ thêm bộ lọc Trắng; `bac_luoi` dùng chung cho lưới Trắng.
