@@ -6,7 +6,6 @@ use eframe::egui::{self, Align, Color32, Rect, Sense};
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::{ten_pham_vi, ManXoaGhim};
-use crate::giao_dien::khung_hop as kh;
 use crate::chuc_nang::xoa_ghim::loi::vung::LoaiVung;
 
 /// Bảng thao tác nhanh (phím / thao tác, việc).
@@ -81,7 +80,7 @@ impl ManXoaGhim {
             })
             .collect();
         let (mut huy, mut xoa) = (false, false);
-        let ph = kh::hop(ctx, "xg_xac_nhan_xoa", 420.0, egui::RichText::new(format!("Xóa {n} vùng vẽ?")).font(font_dam(13.0)), |ui| {
+        let ph = hop_xg(ctx, "xg_xac_nhan_xoa", 420.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, &format!("Xóa {n} vùng vẽ?"), tk::CHU), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 10 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 let mut job = egui::text::LayoutJob::default();
@@ -108,11 +107,9 @@ impl ManXoaGhim {
                 });
                 ui.label(egui::RichText::new("Vùng cạnh, góc giữ nguyên. Có thể hoàn tác bằng Ctrl+Z.").font(font(12.0)).color(tk::CHU_PHU));
             });
-            kh::chan(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    xoa = ui.add(kh::nut_chan_mau(&format!("Xóa {n} vùng"), tk::DO_NUT)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    huy = ui.add(kh::nut_chan("Hủy")).clicked();
-                });
+            chan_xg(ui, |ui| {
+                xoa = nut_hop(ui, &format!("Xóa {n} vùng"), Some(tk::DO_NUT)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter));
+                huy = nut_hop(ui, "Hủy", None).clicked();
             });
         });
         if xoa {
@@ -129,7 +126,7 @@ impl ManXoaGhim {
             return;
         }
         let mut dong = false;
-        let ph = kh::hop(ctx, "xg_tro_giup", 560.0, egui::RichText::new("Xóa ghim — thao tác nhanh").font(font_dam(13.0)), |ui| {
+        let ph = hop_xg(ctx, "xg_tro_giup", 560.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, "Xóa ghim — thao tác nhanh", tk::CHU), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 12, bottom: 10 }).show(ui, |ui| {
                 egui::ScrollArea::vertical().max_height(460.0).auto_shrink([false, true]).show(ui, |ui| {
                 egui::Grid::new("xg_bang_phim").num_columns(2).spacing(egui::vec2(14.0, 8.0)).show(ui, |ui| {
@@ -145,14 +142,105 @@ impl ManXoaGhim {
                 });
                 });
             });
-            kh::chan(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    dong = ui.add(kh::nut_chan("Đóng")).clicked();
-                });
+            chan_xg(ui, |ui| {
+                dong = nut_hop(ui, "Đóng", None).clicked();
             });
         });
         if dong || ph.should_close() {
             self.tro_giup = false;
         }
     }
+}
+
+// ---------------------------------------------------------------- khung hộp riêng của Xóa ghim
+
+/// Viền dưới tiêu đề / trên chân hộp.
+const VIEN_HOP: Color32 = Color32::from_rgb(0xE3, 0xE5, 0xE8);
+/// Nút `.btn` của prototype: cao 26, đệm ngang 10, viền xám, bo 3.
+const NEN_NUT: Color32 = Color32::from_rgb(0xF6, 0xF7, 0xF8);
+const NEN_NUT_HOVER: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF1);
+const VIEN_NUT: Color32 = Color32::from_rgb(0xC9, 0xCC, 0xD1);
+/// Tiêu đề hộp cao 42 (hộp nhỏ 40, hộp phóng to 38).
+pub(super) const CAO_TIEU_DE_HOP: f32 = 42.0;
+
+/// Hộp modal kiểu prototype của màn Xóa ghim (`.modal` + `.dlg`): nền mờ `rgba(0,0,0,.28)`, hộp trắng bo 6, bóng
+/// `0 12 40 rgba(0,0,0,.3)`; dải tiêu đề cao `cao_td` nền `nen_td` (thường trắng), đệm ngang 16, viền dưới `#e3e5e8`.
+/// `tieu_de` vẽ trong hàng tiêu đề (trái → phải, canh giữa dọc), `noi_dung` vẽ thân + chân.
+pub(super) fn hop_xg<R>(ctx: &egui::Context, id: &'static str, rong: f32, cao_td: f32, nen_td: Color32, tieu_de: impl FnOnce(&mut egui::Ui), noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
+    let khung = egui::Frame::new().fill(Color32::WHITE).corner_radius(6).shadow(egui::Shadow { offset: [0, 12], blur: 40, spread: 0, color: Color32::from_black_alpha(77) });
+    egui::Modal::new(egui::Id::unique(id)).frame(khung).backdrop_color(Color32::from_black_alpha(71)).show(ctx, |ui| {
+        ui.set_width(rong);
+        ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
+        // Hàng chữ chỉ cao theo dòng chữ (như trình duyệt), không theo chiều cao nút mặc định
+        ui.spacing_mut().interact_size.y = 16.0;
+        ui.style_mut().text_styles.insert(egui::TextStyle::Body, font(tk::CHU_CO));
+        ui.style_mut().text_styles.insert(egui::TextStyle::Button, font(tk::CHU_CO));
+        let (r, _) = ui.allocate_exact_size(egui::vec2(rong, cao_td), Sense::hover());
+        if nen_td != Color32::WHITE {
+            ui.painter().rect_filled(r, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, nen_td);
+        }
+        let mut hang = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(egui::vec2(16.0, 0.0))).layout(egui::Layout::left_to_right(Align::Center)));
+        hang.spacing_mut().item_spacing.x = 0.0;
+        tieu_de(&mut hang);
+        ke_hop(ui);
+        noi_dung(ui)
+    })
+}
+
+/// Chữ tiêu đề hộp: đậm 12.5, cắt "…" khi dài.
+pub(super) fn chu_tieu_de(ui: &mut egui::Ui, chu: &str, mau: Color32) {
+    ui.add(egui::Label::new(egui::RichText::new(chu).font(font_dam(tk::CHU_CO)).color(mau)).truncate());
+}
+
+/// Vạch ngang 1 px `#e3e5e8` hết bề ngang hộp.
+pub(super) fn ke_hop(ui: &mut egui::Ui) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(r, 0.0, VIEN_HOP);
+}
+
+/// Chân hộp: viền trên, nền trắng, đệm 10 16, nút canh phải cách nhau 8 (`f` thêm nút từ phải sang trái).
+pub(super) fn chan_xg(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui)) {
+    ke_hop(ui);
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            f(ui);
+        });
+    });
+}
+
+/// Nút vẽ tay cao `cao`, đệm ngang 10, bo 3; `mau` = nút chính (nền màu, chữ trắng đậm), không thì nền xám nhạt.
+pub(super) fn nut_phang(ui: &mut egui::Ui, chu: &str, cao: f32, nen_thuong: Color32, mau: Option<Color32>) -> egui::Response {
+    let (f, c) = if mau.is_some() { (font_dam(tk::CHU_CO), Color32::WHITE) } else { (font(tk::CHU_CO), tk::CHU) };
+    let g = ui.painter().layout_no_wrap(chu.to_owned(), f, c);
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x + 20.0, cao), Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), chu));
+    let (nen, vien) = match mau {
+        Some(m) => (m, m),
+        None if ph.hovered() => (NEN_NUT_HOVER, VIEN_NUT),
+        None => (nen_thuong, VIEN_NUT),
+    };
+    ui.painter().rect(r, 3.0, nen, egui::Stroke::new(1.0, vien), egui::StrokeKind::Inside);
+    ui.painter().galley(r.center() - g.size() / 2.0, g, c);
+    if ph.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    ph
+}
+
+/// Nút chân hộp `.btn` (cao 26); `mau` = nút chính.
+pub(super) fn nut_hop(ui: &mut egui::Ui, chu: &str, mau: Option<Color32>) -> egui::Response {
+    nut_phang(ui, chu, 26.0, NEN_NUT, mau)
+}
+
+/// Đoạn chữ 12.5, giãn dòng 1.5; `*…*` in đậm.
+pub(super) fn doan_dam(ui: &mut egui::Ui, chu: &str) {
+    let cao = tk::CHU_CO * 1.5;
+    let mut job = egui::text::LayoutJob { wrap: egui::text::TextWrapping { max_width: ui.available_width(), ..Default::default() }, ..Default::default() };
+    for (i, doan) in chu.split('*').enumerate() {
+        let f = if i % 2 == 1 { font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) };
+        job.append(doan, 0.0, egui::TextFormat { font_id: f, color: tk::CHU, line_height: Some(cao), ..Default::default() });
+    }
+    ui.label(job);
 }

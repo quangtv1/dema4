@@ -11,15 +11,28 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align};
+use eframe::egui;
 
+use super::hop::{chan_xg, chu_tieu_de, doan_dam, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
 use super::thiet_ke as tk;
+use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::{CauHinhGhi, KieuGhi};
 use crate::chuc_nang::xoa_ghim::loi::{lo, quet};
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
+
+/// Thẻ cách lưu: thường / đang chọn / Ghi đè đang chọn; vòng radio chưa chọn; mô tả đỏ của Ghi đè.
+const VIEN_THE: egui::Color32 = egui::Color32::from_rgb(0xE5, 0xE7, 0xEB);
+const VIEN_THE_CHON: egui::Color32 = egui::Color32::from_rgb(0x93, 0xC5, 0xFD);
+const NEN_THE_CHON: egui::Color32 = egui::Color32::from_rgb(0xEF, 0xF6, 0xFF);
+const VIEN_THE_DO: egui::Color32 = egui::Color32::from_rgb(0xFC, 0xA5, 0xA5);
+const NEN_THE_DO: egui::Color32 = egui::Color32::from_rgb(0xFE, 0xF2, 0xF2);
+const VIEN_RADIO: egui::Color32 = egui::Color32::from_rgb(0x76, 0x76, 0x76);
+const DO_MO_TA: egui::Color32 = egui::Color32::from_rgb(0xB9, 0x1C, 0x1C);
+/// Nút "Duyệt Nghi trắng" xanh lá như thanh hỏi.
+const XANH_DUYET: egui::Color32 = egui::Color32::from_rgb(0x00, 0x80, 0x00);
 
 /// Báo nhỏ "xong" tự ẩn sau chừng này.
 pub const THOI_BAO_XONG: Duration = Duration::from_secs(4);
@@ -172,52 +185,54 @@ fn mo_ta_thu_muc(thu_muc: &Option<PathBuf>, goc: &str) -> String {
 fn ve_hop_thuc_hien(ctx: &egui::Context, h: &mut HoiThucHien, thu_muc_ra: &str, ten_goc: &str) -> Chon {
     let (n, m, k) = (h.so_tick(), h.sua.len(), h.khong_sua.len());
     let mut chon = Chon::DangMo;
-    let tieu_de = if h.ghi_de { "Thực hiện xoá ghim / crop / xoay — ghi đè file gốc" } else { "Thực hiện xoá ghim / crop / xoay" };
-    let ph = khung_hop::hop(ctx, "xg_thuc_hien", 480.0, tieu_de, |ui| {
-        egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 10 }).show(ui, |ui| {
+    let ph = hop_xg(ctx, "xg_thuc_hien", 480.0, CAO_TIEU_DE_HOP, egui::Color32::WHITE, |ui| chu_tieu_de(ui, "Thực hiện xoá ghim / crop / xoay", CHU), |ui| {
+        egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 14 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            let tom = format!("{} file đã tick · {} có chỉnh sửa · {} không sửa", so_nguyen(n), so_nguyen(m), so_nguyen(k));
-            ui.label(egui::RichText::new(tom).size(12.5).color(CHU)).on_hover_text("Có chỉnh sửa = chưa chạy, vùng / xoay / cắt / trang bỏ đã đổi từ lần chạy trước, hoặc mất kết quả.\nKhông sửa = đã chạy đúng cấu hình hiện tại.");
-            ui.label(egui::RichText::new("Lưu kết quả").size(12.0).strong().color(CHU_PHU));
+            ui.spacing_mut().item_spacing.y = 12.0;
+            // "**18** file đã tick · **13** file có chỉnh sửa · **5** file không sửa"
+            let mut job = egui::text::LayoutJob::default();
+            for (i, (so, chu)) in [(n, " file đã tick"), (m, " file có chỉnh sửa"), (k, " file không sửa")].into_iter().enumerate() {
+                if i > 0 {
+                    job.append(" · ", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), CHU));
+                }
+                job.append(&so_nguyen(so), 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), CHU));
+                job.append(chu, 0.0, egui::TextFormat::simple(font(tk::CHU_CO), CHU));
+            }
+            ui.label(job).on_hover_text("Có chỉnh sửa = chưa chạy, vùng / xoay / cắt / trang bỏ đã đổi từ lần chạy trước, hoặc mất kết quả.\nKhông sửa = đã chạy đúng cấu hình hiện tại.");
             let mut luu = h.che_do();
-            ui.horizontal(|ui| {
-                khung_hop::o_radio(ui, &mut luu, CheDoLuu::ThuMucRieng, CheDoLuu::ThuMucRieng.ten());
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if luu == CheDoLuu::ThuMucRieng && ui.add(khung_hop::nut_chan("Đổi…")).on_hover_text("Chọn thư mục kết quả khác").clicked() {
-                        chon = Chon::DoiThuMuc;
-                    }
-                });
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.label(egui::RichText::new("Lưu kết quả").font(font_dam(12.0)).color(CHU_PHU));
+                if the_luu(ui, &mut luu, CheDoLuu::ThuMucRieng, thu_muc_ra, CHU_PHU, true) {
+                    chon = Chon::DoiThuMuc;
+                }
+                the_luu(ui, &mut luu, CheDoLuu::CanhFileGoc, &format!("ghi {ten_goc}_xoaghim.pdf cạnh từng file gốc"), CHU_PHU, false);
+                the_luu(ui, &mut luu, CheDoLuu::GhiDe, "Thay thẳng file nguồn, không hoàn tác được", DO_MO_TA, false);
             });
-            chu_phu(ui, thu_muc_ra, CHU_PHU);
-            khung_hop::o_radio(ui, &mut luu, CheDoLuu::CanhFileGoc, CheDoLuu::CanhFileGoc.ten());
-            chu_phu(ui, &format!("Ghi {ten_goc}_xoaghim.pdf cạnh từng file gốc"), CHU_PHU);
-            khung_hop::o_radio(ui, &mut luu, CheDoLuu::GhiDe, CheDoLuu::GhiDe.ten());
-            chu_phu(ui, "Thay thẳng file nguồn, không hoàn tác được", DO);
             h.dat_che_do(luu);
             if h.co_ca_hai() {
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new("Xử lý:").size(12.0).strong().color(CHU_PHU));
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    ui.label(egui::RichText::new("Xử lý:").font(font_dam(12.0)).color(CHU_PHU));
                     khung_hop::o_radio(ui, &mut h.tat_ca, false, &format!("Chỉ file có sửa ({})", so_nguyen(m)));
                     khung_hop::o_radio(ui, &mut h.tat_ca, true, &format!("Tất cả file đã tick ({})", so_nguyen(n)));
                 });
             }
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
                 khung_hop::o_tick(ui, &mut h.nho, "Nhớ lựa chọn này");
-                ui.label(egui::RichText::new("(chỉ chọn sẵn lần sau, hộp vẫn hiện)").size(11.0).color(CHU_PHU));
+                ui.label(egui::RichText::new("(chỉ chọn sẵn lần sau, hộp vẫn hiện)").font(font(tk::CHU_CO)).color(CHU_PHU));
             });
         });
-        khung_hop::chan(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                let so = so_nguyen(h.viec().len());
-                let ok = if h.ghi_de { khung_hop::nut_chan_mau(&format!("Ghi đè & thực hiện ({so})"), tk::DO_NUT) } else { khung_hop::nut_chan_mau(&format!("Thực hiện ({so})"), tk::XANH) };
-                if ui.add(ok).clicked() {
-                    chon = Chon::Ok;
-                }
-                if ui.add(khung_hop::nut_chan("Huỷ")).clicked() {
-                    chon = Chon::Huy;
-                }
-            });
+        chan_xg(ui, |ui| {
+            let so = so_nguyen(h.viec().len());
+            let (chu, mau) = if h.ghi_de { (format!("Ghi đè & thực hiện ({so})"), tk::DO_NUT) } else { (format!("Thực hiện ({so})"), tk::XANH) };
+            if nut_hop(ui, &chu, Some(mau)).clicked() {
+                chon = Chon::Ok;
+            }
+            if nut_hop(ui, "Huỷ", None).clicked() {
+                chon = Chon::Huy;
+            }
         });
     });
     if chon == Chon::DangMo {
@@ -231,12 +246,58 @@ fn ve_hop_thuc_hien(ctx: &egui::Context, h: &mut HoiThucHien, thu_muc_ra: &str, 
     chon
 }
 
-/// Dòng mô tả nhỏ, thụt dưới nút radio.
-fn chu_phu(ui: &mut egui::Ui, chu: &str, mau: egui::Color32) {
-    ui.horizontal(|ui| {
-        ui.add_space(18.0);
-        ui.add(egui::Label::new(egui::RichText::new(chu).size(11.5).color(mau)).truncate());
-    });
+/// Thẻ chọn cách lưu (`.hcR`): viền xám bo 6, đệm 7 10; đang chọn viền + nền xanh nhạt (Ghi đè: đỏ nhạt). Radio, tên
+/// đậm, mô tả 11.5 một dòng; `doi` = thêm liên kết "Đổi…" canh phải. Bấm cả thẻ để chọn. `true` khi bấm "Đổi…".
+fn the_luu(ui: &mut egui::Ui, luu: &mut CheDoLuu, gia_tri: CheDoLuu, mo_ta: &str, mau_mo_ta: egui::Color32, doi: bool) -> bool {
+    let rong = ui.available_width();
+    let on = *luu == gia_tri;
+    let p = ui.painter().clone();
+    let g_ten = p.layout_no_wrap(gia_tri.ten().to_owned(), font_dam(tk::CHU_CO), CHU);
+    let g_doi = doi.then(|| p.layout_no_wrap("Đổi…".to_owned(), font(12.0), tk::XANH));
+    let rong_doi = g_doi.as_ref().map_or(0.0, |g| g.size().x + 8.0);
+    let mut job = egui::text::LayoutJob::simple_singleline(mo_ta.to_owned(), font(11.5), mau_mo_ta);
+    job.wrap = egui::text::TextWrapping::truncate_at_width((rong - 2.0 - 20.0 - 13.0 - 8.0 - rong_doi).max(10.0));
+    let g_mo_ta = p.layout_job(job);
+    let cao = 1.0 + 7.0 + g_ten.size().y + 2.0 + g_mo_ta.size().y + 7.0 + 1.0;
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, cao), egui::Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, on, gia_tri.ten()));
+    let (vien, nen) = match (on, gia_tri) {
+        (true, CheDoLuu::GhiDe) => (VIEN_THE_DO, NEN_THE_DO),
+        (true, _) => (VIEN_THE_CHON, NEN_THE_CHON),
+        (false, _) => (VIEN_THE, egui::Color32::WHITE),
+    };
+    p.rect(r, 6.0, nen, egui::Stroke::new(1.0, vien), egui::StrokeKind::Inside);
+    // Radio 13 px, lệch xuống 2 px như prototype
+    let c = egui::pos2(r.left() + 11.0 + 6.5, r.top() + 8.0 + 2.0 + 6.5);
+    p.circle_filled(c, 6.5, egui::Color32::WHITE);
+    if on {
+        p.circle_stroke(c, 6.0, egui::Stroke::new(1.5, tk::XANH));
+        p.circle_filled(c, 3.5, tk::XANH);
+    } else {
+        p.circle_stroke(c, 6.0, egui::Stroke::new(1.0, if ph.hovered() { CHU } else { VIEN_RADIO }));
+    }
+    let x = r.left() + 11.0 + 13.0 + 8.0;
+    p.galley(egui::pos2(x, r.top() + 8.0), g_ten.clone(), CHU);
+    p.galley(egui::pos2(x, r.top() + 8.0 + g_ten.size().y + 2.0), g_mo_ta, mau_mo_ta);
+    let mut bam_doi = false;
+    if let Some(g) = g_doi {
+        let o = egui::Rect::from_min_size(egui::pos2(r.right() - 11.0 - g.size().x, r.top() + 8.0 + (g_ten.size().y - g.size().y) / 2.0), g.size());
+        let pd = ui.interact(o, ui.scope_id().with(("xg_doi_thu_muc", gia_tri.ten())), egui::Sense::click());
+        pd.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Đổi…"));
+        let pd = pd.on_hover_text("Chọn thư mục kết quả khác").on_hover_cursor(egui::CursorIcon::PointingHand);
+        p.galley(o.min, g, tk::XANH);
+        if pd.hovered() {
+            p.hline(o.x_range(), o.bottom() - 1.0, egui::Stroke::new(1.0, tk::XANH));
+        }
+        bam_doi = pd.clicked();
+    }
+    if ph.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    if ph.clicked() && !bam_doi {
+        *luu = gia_tri;
+    }
+    bam_doi
 }
 
 /// Dấu tích ✓ vẽ bằng nét (phông của app không có glyph ✓ — chữ ✓ sẽ hiện ô trống hoặc báo thiếu glyph).
@@ -264,20 +325,21 @@ fn ve_hop_chua(ctx: &egui::Context, c: ConNghi) -> ChonChua {
         con.push(format!("*{}* trang *Nghi xoay*", so_nguyen(c.xoay)));
     }
     let noi_dung = format!("Còn {} chưa duyệt. Duyệt hết (Nghi trắng: Enter / B / C · Nghi xoay: Xoay thử → Đúng rồi, tiếp) rồi bấm Thực hiện lại.", con.join(" và "));
-    let ph = khung_hop::hop(ctx, "xg_chua_thuc_hien", 360.0, "Chưa thực hiện được", |ui| {
-        khung_hop::than_chu(ui, &noi_dung);
-        khung_hop::chan(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                if c.trang > 0 && ui.add(khung_hop::nut_chan_mau("Duyệt Nghi trắng", tk::XANH_LA_OK)).clicked() {
-                    chon = ChonChua::Duyet(YeuCauDuyet::NghiTrang);
-                }
-                if c.xoay > 0 && ui.add(khung_hop::nut_chan("Duyệt Nghi xoay")).clicked() {
-                    chon = ChonChua::Duyet(YeuCauDuyet::NghiXoay);
-                }
-                if ui.add(khung_hop::nut_chan("Đóng")).clicked() {
-                    chon = ChonChua::Dong;
-                }
-            });
+    let ph = hop_xg(ctx, "xg_chua_thuc_hien", 360.0, 40.0, egui::Color32::WHITE, |ui| chu_tieu_de(ui, "Chưa thực hiện được", CHU), |ui| {
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            doan_dam(ui, &noi_dung);
+        });
+        chan_xg(ui, |ui| {
+            if c.trang > 0 && nut_hop(ui, "Duyệt Nghi trắng", Some(XANH_DUYET)).clicked() {
+                chon = ChonChua::Duyet(YeuCauDuyet::NghiTrang);
+            }
+            if c.xoay > 0 && nut_hop(ui, "Duyệt Nghi xoay", None).clicked() {
+                chon = ChonChua::Duyet(YeuCauDuyet::NghiXoay);
+            }
+            if nut_hop(ui, "Đóng", None).clicked() {
+                chon = ChonChua::Dong;
+            }
         });
     });
     if chon == ChonChua::DangMo && ph.should_close() {
@@ -388,8 +450,11 @@ impl ManXoaGhim {
     pub(super) fn cac_hop_thuc_hien(&mut self, ctx: &egui::Context) {
         self.nhan_kiem_nghi(ctx);
         if self.cho_nghi.is_some() {
-            let ph = khung_hop::hop(ctx, "xg_kiem_nghi", 360.0, "Đang kiểm tra…", |ui| {
-                khung_hop::than_chu(ui, "Đang kiểm tra các trang Nghi trắng / Nghi xoay của file đã tick…");
+            let ph = hop_xg(ctx, "xg_kiem_nghi", 360.0, 40.0, egui::Color32::WHITE, |ui| chu_tieu_de(ui, "Đang kiểm tra…", CHU), |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    doan_dam(ui, "Đang kiểm tra các trang Nghi trắng / Nghi xoay của file đã tick…");
+                });
             });
             if ph.should_close() {
                 self.cho_nghi = None;

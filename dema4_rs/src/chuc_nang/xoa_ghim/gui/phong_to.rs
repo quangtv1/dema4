@@ -1,22 +1,26 @@
 //! Hộp phóng to **mỏng** của Xóa ghim (không dùng vỏ phóng to của Tách): 1 trang lớn, ← → trang trước / sau (Tất cả:
 //! trong file đang xem; Nghi: trong bộ lọc), + − phóng 60–200 %, Esc / nền / ✕ đóng. Trong bộ lọc Nghi có thanh hỏi duyệt
 //! và phím như lưới (B / C / Enter / R), trang duyệt xong tự sang trang kế; ở Tất cả R / Shift+R xoay trang như màn chính.
-//! Mở bằng bấm đúp (tự nhận ở lưới, ảnh nhỏ, trang Gốc), nút ⤢ hoặc Space.
+//! Mở bằng bấm đúp (tự nhận ở lưới, ảnh nhỏ, trang Gốc), nút ⤢ hoặc Space. Giao diện như prototype: tiêu đề (tên đậm ·
+//! vị trí · gợi ý phím), thanh hỏi, ô xem vuông; không có thanh nút dưới.
 
 use eframe::egui::{self, Rect, Sense};
 
 use super::loc_nghi::{khoa, tach_khoa, BoLoc, ViecNghi};
+use super::hop::hop_xg;
 use super::thiet_ke as tk;
+use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
-use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{CHU_PHU, VIEN_NHAT};
-use crate::giao_dien::khung_hop;
 use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_XAC_NHAN};
 
 const TI_LE_MIN: u16 = 60;
 const TI_LE_MAX: u16 = 200;
 const BUOC_TI_LE: u16 = 20;
+/// Trang chiếm 94 % ô xem; bóng trang `0 2 8 rgba(0,0,0,.3)`; chữ gợi ý phím ở Tất cả.
+const TI_LE_TRANG: f32 = 0.94;
+const BONG_TRANG: egui::Shadow = egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color: egui::Color32::from_black_alpha(77) };
+const CHU_GOI_Y: egui::Color32 = egui::Color32::from_rgb(0x60, 0x60, 0x60);
 
 /// Trang đang xem ở hộp phóng to.
 #[derive(Clone, Debug, PartialEq)]
@@ -27,6 +31,8 @@ pub(super) struct PhongToXg {
     i: usize,
     /// Phóng to (%).
     ti_le: u16,
+    /// Bề rộng nội dung thanh hỏi đo ở khung hình trước (hộp nở theo thanh khi thanh rộng hơn ô xem).
+    rong_hoi: f32,
 }
 
 impl ManXoaGhim {
@@ -34,7 +40,7 @@ impl ManXoaGhim {
     pub(super) fn mo_phong_to(&mut self, k: u32) {
         let ds = self.ds_phong_to();
         let Some(i) = ds.iter().position(|&x| x == k) else { return };
-        self.phong_to = Some(PhongToXg { k, i, ti_le: 100 });
+        self.phong_to = Some(PhongToXg { k, i, ti_le: 100, rong_hoi: 0.0 });
     }
 
     /// Mở hộp phóng to ở trang đang xem của file đang xem (Space / ⤢ / bấm đúp ở Tất cả).
@@ -76,7 +82,7 @@ impl ManXoaGhim {
         }
         // Đứng đúng trang; trang đã rời danh sách (vừa duyệt xong) thì đứng ở vị trí cũ
         let i = ds.iter().position(|&x| x == pt.k).unwrap_or(pt.i.min(ds.len() - 1));
-        self.phong_to = Some(PhongToXg { k: ds[i], i, ti_le: pt.ti_le });
+        self.phong_to = Some(PhongToXg { k: ds[i], i, ..pt });
         self.bao_dam_anh(ctx);
         let nghi = self.loc_nghi.dang_nghi();
         // Phím: ← → + − (+ R / Shift+R ở Tất cả, + phím duyệt ở Nghi)
@@ -109,22 +115,22 @@ impl ManXoaGhim {
         let Some(pt) = self.phong_to.clone() else { return };
         let (vao, trang) = tach_khoa(pt.k);
         let ten = self.ten_trang_nghi(vao, trang);
-        let loai = match self.loc_nghi.loc {
+        let nhom = match self.loc_nghi.loc {
             BoLoc::NghiTrang if nghi => "Nghi trắng",
             BoLoc::NghiXoay if nghi => "Nghi xoay",
-            _ => "",
+            _ => "trang",
         };
-        let mut tieu_de = if nghi { format!("{ten}  ·  {loai} {}/{}", pt.i + 1, ds.len()) } else { ten.clone() };
-        if !nghi && self.loc_nghi.trang_bo(vao, trang) {
-            tieu_de += "  ·  Trắng — bỏ khi xuất";
-        }
+        let vi_tri = format!("{nhom} {}/{}", pt.i + 1, ds.len());
+        let bo = !nghi && self.loc_nghi.trang_bo(vao, trang);
+        let goi_y = format!("{}% · ← → trang trước / sau · Esc đóng", pt.ti_le);
+        // Như prototype: ô xem vuông min(72 % cao cửa sổ, 780) ở giữa, hộp nở theo thanh hỏi nếu thanh rộng hơn
         let man = ctx.content_rect();
-        let rong = (man.width() - 120.0).clamp(480.0, 1100.0);
-        let cao_vung = (man.height() * 0.58).max(240.0);
+        let o = (man.height() * 0.72).clamp(240.0, 780.0);
+        let rong = o.max(pt.rong_hoi + 16.0).min(man.width() - 40.0);
         let goc_xoay = self.xoay_hien(vao, trang);
         let ppp = ctx.pixels_per_point();
         let z = pt.ti_le as f32 / 100.0;
-        let bac = bac_cho((rong.min(cao_vung * 0.75)) * z * ppp).clamp(2, 4);
+        let bac = bac_cho(o * z * ppp).clamp(2, 4);
         let khoa_anh = KhoaAnh { trang: pt.k, bac };
         let mut anh = self.loc_nghi.lay_anh();
         let mut yeu: Vec<YeuCau> = Vec::new();
@@ -134,65 +140,64 @@ impl ManXoaGhim {
             }
             a.lay(pt.k, bac)
         });
-        let (mut dong, mut truoc, mut sau, mut doi) = (false, false, false, 0i8);
-        let ph = khung_hop::hop(ctx, "xg_phong_to", rong, egui::RichText::new(tieu_de).strong(), |ui| {
+        let tieu_de = |ui: &mut egui::Ui| {
+            ui.label(egui::RichText::new(&ten).font(font_dam(tk::CHU_CO)).color(tk::CHU));
+            ui.add_space(8.0);
+            ui.label(egui::RichText::new(&vi_tri).font(font(tk::CHU_CO)).color(tk::CHU_PHU));
+            if bo {
+                ui.label(egui::RichText::new(" · ").font(font(tk::CHU_CO)).color(tk::CHU_PHU));
+                ui.label(egui::RichText::new("Trắng — bỏ khi xuất").font(font_dam(tk::CHU_CO)).color(tk::CHU_PHU));
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(&goi_y).font(font(12.0)).color(tk::CHU_PHU));
+            });
+        };
+        let mut rong_hoi = 0.0;
+        let ph = hop_xg(ctx, "xg_phong_to", rong, 38.0, egui::Color32::WHITE, tieu_de, |ui| {
             if nghi {
-                self.thanh_hoi_xg(ui, true, &mut viec);
+                rong_hoi = self.thanh_hoi_xg(ui, true, &mut viec);
             } else {
                 thanh_hoi(ui, NEN_HOI_XAC_NHAN, |ui| {
-                    ui.label(egui::RichText::new("R xoay phải 90° · Shift+R 180° · + − phóng to · ← → trang trước / sau · Esc đóng").color(CHU_PHU));
+                    let x0 = ui.cursor().left();
+                    ui.label(egui::RichText::new("R xoay phải 90° · Shift+R 180° · + − phóng to · ← → trang trước / sau · Esc đóng").font(font(13.0)).color(CHU_GOI_Y));
+                    rong_hoi = ui.min_rect().right() - x0;
                 });
             }
-            egui::ScrollArea::both().id_salt("xg_phong_to_cuon").max_height(cao_vung).auto_shrink([false, false]).show(ui, |ui| {
-                let vung_xem = egui::vec2(ui.available_width(), cao_vung);
-                let hop = vung_xem * z;
-                let (r, _) = ui.allocate_exact_size(egui::vec2(hop.x.max(vung_xem.x), hop.y.max(vung_xem.y)), Sense::hover());
-                let o = Rect::from_center_size(r.center(), hop);
-                ui.painter().rect_filled(r, 0.0, tk::NEN_XEM);
+            let (hang, _) = ui.allocate_exact_size(egui::vec2(rong, o), Sense::hover());
+            let o_xem = Rect::from_center_size(hang.center(), egui::vec2(o, o));
+            ui.painter().rect_filled(o_xem, 0.0, tk::NEN_XEM);
+            let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_xem).layout(egui::Layout::top_down(egui::Align::Min)));
+            con.set_clip_rect(o_xem);
+            egui::ScrollArea::both().id_salt("xg_phong_to_cuon").max_width(o).max_height(o).auto_shrink([false, false]).show(&mut con, |ui| {
+                let canh = (o * z).max(o);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(canh, canh), Sense::hover());
+                let o_trang = Rect::from_center_size(r.center(), egui::vec2(o * z, o * z) * TI_LE_TRANG);
                 match &tex {
                     Some(t) => {
-                        anh_nho::ve_xoay(ui.painter(), o.shrink(8.0), t, goc_xoay);
+                        let [w, h] = t.size().map(|x| x as f32);
+                        let (w, h) = if goc_xoay % 180 == 90 { (h, w) } else { (w, h) };
+                        let ty = (o_trang.width() / w).min(o_trang.height() / h);
+                        ui.painter().add(BONG_TRANG.as_shape(Rect::from_center_size(o_trang.center(), egui::vec2(w * ty, h * ty)), 0.0));
+                        anh_nho::ve_xoay(ui.painter(), o_trang, t, goc_xoay);
                     }
                     None => {
-                        ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "Đang vẽ trang…", super::widget::font(tk::CHU_CO), tk::CHU_PHU);
+                        ui.painter().text(o_trang.center(), egui::Align2::CENTER_CENTER, "Đang vẽ trang…", font(tk::CHU_CO), tk::CHU_PHU);
                     }
                 }
-            });
-            khung_hop::ke_ngang(ui, VIEN_NHAT);
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    truoc = bieu_tuong::nut(ui, BieuTuong::TraiChevron, "Trang trước (←)", i > 0).clicked();
-                    sau = bieu_tuong::nut(ui, BieuTuong::PhaiChevron, "Trang sau (→)", i + 1 < ds.len()).clicked();
-                    ui.add_space(8.0);
-                    if bieu_tuong::nut(ui, BieuTuong::KinhTru, "Thu nhỏ (−)", pt.ti_le > TI_LE_MIN).clicked() {
-                        doi = -1;
-                    }
-                    ui.label(egui::RichText::new(format!("{}%", pt.ti_le)).color(CHU_PHU));
-                    if bieu_tuong::nut(ui, BieuTuong::KinhCong, "Phóng to (+)", pt.ti_le < TI_LE_MAX).clicked() {
-                        doi = 1;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        dong = bieu_tuong::nut(ui, BieuTuong::Dong, "Đóng (Esc)", true).clicked();
-                        ui.label(egui::RichText::new(format!("{}/{}", i + 1, ds.len())).color(CHU_PHU));
-                    });
-                });
             });
         });
         self.loc_nghi.tra_anh(anh);
         self.loc_nghi.them_yeu_cau_dau(yeu);
-        if truoc {
-            self.phong_to_di(&ds, false);
-        }
-        if sau {
-            self.phong_to_di(&ds, true);
-        }
-        if doi != 0 {
-            self.doi_ti_le_phong_to(doi > 0);
+        if let Some(p) = &mut self.phong_to {
+            if (p.rong_hoi - rong_hoi).abs() > 0.5 {
+                p.rong_hoi = rong_hoi;
+                ctx.request_repaint();
+            }
         }
         for v in viec {
             self.ap_viec_nghi(v);
         }
-        if dong || ph.should_close() {
+        if ph.should_close() {
             self.phong_to = None;
         }
     }
