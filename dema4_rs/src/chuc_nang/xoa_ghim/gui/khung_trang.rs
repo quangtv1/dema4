@@ -25,6 +25,12 @@ use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, BienDoiTrang, ThaoTa
 use crate::chuc_nang::xoa_ghim::loi::vung::Vung;
 
 const GIU_QUANH: u32 = 4;
+/// Ảnh nhỏ (`.thumb`): viền thường, vòng ngoài khi trang đang xem cũng đang chọn, chữ số trang.
+const VIEN_ANH_NHO: Color32 = Color32::from_rgb(0xCF, 0xD3, 0xD8);
+const VONG_ANH_NHO: Color32 = Color32::from_rgb(0xBF, 0xDB, 0xFE);
+const CHU_SO_ANH_NHO: Color32 = Color32::from_rgb(0x66, 0x66, 0x66);
+/// Hàng "Trang thu nhỏ" (gồm vạch dưới): prototype khai 28 nhưng cột co lại còn 17 khi danh sách trang dài.
+const CAO_TD_ANH_NHO: f32 = 17.0;
 const CAC_PHONG: [u16; 6] = [25, 50, 75, 100, 125, 150];
 const PHONG_MIN: f32 = 0.2;
 const PHONG_MAX: f32 = 1.5;
@@ -50,42 +56,55 @@ impl ManXoaGhim {
     // ---------------- Thanh đáy ----------------
 
     pub(super) fn thanh_duoi(&mut self, ui: &mut egui::Ui) {
-        // Như prototype: trái = dòng trạng thái (trang đang xem · số vùng · tóm tắt khi chạy) · giữa vùng xem = nhóm
-        // chuyển trang / kiểu xem / tỉ lệ · phải = nút chạy
+        // Như prototype: [dòng trạng thái ≤ 600 px] <giãn> [nhóm chuyển trang / kiểu xem / tỉ lệ] <giãn> [Thực hiện];
+        // các mục cách nhau 6 px, nhóm giữa nằm giữa khoảng trống còn lại
         let o = ui.max_rect();
         let mut phai = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::right_to_left(egui::Align::Center)));
         self.nut_chay(&mut phai);
-        // Nhóm giữa: canh giữa theo bề rộng đo được ở khung trước
+        let x_chay = phai.min_rect().left();
+        // Bề rộng nhóm giữa đo ở khung trước
         let id = ui.scope_id().with("xg_nhom_giua");
-        let rong = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(560.0);
-        let x0 = (o.center().x - rong / 2.0).max(o.left() + 170.0);
+        let rong = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(500.0);
+        let rong_tt = (x_chay - KHE_DAY - rong - KHE_DAY - o.left()).clamp(0.0, RONG_TRANG_THAI);
+        let x_tt = o.left() + rong_tt;
+        let x0 = ((x_tt + KHE_DAY + x_chay - KHE_DAY - rong) / 2.0).max(x_tt + KHE_DAY);
         let chu = self.chu_trang_thai();
-        if !chu.is_empty() {
-            let o_trai = Rect::from_min_max(o.min, egui::pos2((x0 - 12.0).max(o.left() + 60.0), o.max.y));
+        if !chu.is_empty() && rong_tt > 20.0 {
+            let mut job = dong_trang_thai(&chu);
+            let so_chon = self.chon_trang.so_luong(self.trang, self.kho_trang.len() as u32);
+            if so_chon > 1 {
+                them_chu(&mut job, " · ", false, MAU_TT);
+                them_chu(&mut job, &so_chon.to_string(), true, tk::XANH);
+                them_chu(&mut job, " trang chọn", false, tk::XANH);
+            }
+            job.wrap = egui::text::TextWrapping::truncate_at_width(rong_tt);
+            let o_trai = Rect::from_min_max(o.min, egui::pos2(x_tt, o.max.y));
             let mut trai = ui.new_child(egui::UiBuilder::new().max_rect(o_trai).layout(egui::Layout::left_to_right(egui::Align::Center)));
-            trai.add(egui::Label::new(egui::RichText::new(&chu).font(font(tk::CHU_CO)).color(tk::CHU_PHU)).truncate()).on_hover_text(&chu);
+            trai.add(egui::Label::new(job).selectable(false)).on_hover_text(&chu);
         }
         let mut giua = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(x0, o.top()), o.max)).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        giua.spacing_mut().item_spacing.x = 6.0;
+        giua.spacing_mut().item_spacing.x = KHE_DAY;
+        giua.spacing_mut().interact_size.y = CAO_NUT_DAY;
+        kieu_o_chon(&mut giua);
         let co = !self.kho_trang.is_empty();
         let n = self.so_trang_xem();
-        if widget::nut_bt(&mut giua, "trai", (8.0, 8.0), 26.0, 24.0, self.trang > 0, false, "Trang trước").on_hover_text("Trang trước (PageUp)").clicked() {
+        if nut_day(&mut giua, "trai", (8.0, 8.0), self.trang > 0, false, "Trang trước").on_hover_text("Trang trước (PageUp)").clicked() {
             self.sang_trang(self.trang.saturating_sub(1));
         }
-        if widget::nut_bt(&mut giua, "phai", (8.0, 8.0), 26.0, 24.0, self.trang + 1 < n, false, "Trang sau").on_hover_text("Trang sau (PageDown)").clicked() {
+        if nut_day(&mut giua, "phai", (8.0, 8.0), self.trang + 1 < n, false, "Trang sau").on_hover_text("Trang sau (PageDown)").clicked() {
             self.sang_trang(self.trang + 1);
         }
-        let mut so = (self.trang + 1) as f32;
-        if widget::o_so_canh(&mut giua, &mut so, 1.0, n.max(1) as f32, "", co, "Trang", egui::Align2::CENTER_CENTER) {
-            self.sang_trang(so as u32 - 1);
+        giua.add_space(6.0);
+        if let Some(so) = o_so_trang(&mut giua, self.trang + 1, n, co) {
+            self.sang_trang(so - 1);
         }
         giua.label(egui::RichText::new(format!("/ {n}")).font(font(tk::CHU_CO)).color(tk::CHU_PHU));
-        giua.add_space(8.0);
+        giua.add_space(10.0);
         let tung = self.cfg.tung_trang;
         giua.add_enabled_ui(co, |ui| {
             egui::ComboBox::from_id_salt("xg_kieu_xem")
                 .icon(widget::mui_ten)
-                .width(110.0)
+                .width(108.0)
                 .selected_text(egui::RichText::new(if tung { "Từng trang" } else { "Liên tiếp" }).font(font(tk::CHU_CO)))
                 .show_ui(ui, |ui| {
                     if ui.selectable_label(!tung, egui::RichText::new("Liên tiếp").font(font(tk::CHU_CO))).clicked() && tung {
@@ -99,16 +118,16 @@ impl ManXoaGhim {
                 .response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Kiểu xem"));
         });
-        giua.add_space(8.0);
-        if widget::nut_bt(&mut giua, "vua_ngang", (16.0, 12.0), 28.0, 24.0, co, self.ty_le == TyLe::VuaNgang, "Vừa bề ngang").on_hover_text("Vừa bề ngang khung (=)").clicked() {
+        giua.add_space(6.0);
+        if nut_day(&mut giua, "vua_ngang", (16.0, 12.0), co, co && self.ty_le == TyLe::VuaNgang, "Vừa bề ngang").on_hover_text("Vừa bề ngang khung (=)").clicked() {
             self.ty_le = TyLe::VuaNgang;
             self.cuon_toi = Some(self.trang);
         }
-        if widget::nut_bt(&mut giua, "vua_cao", (12.0, 16.0), 28.0, 24.0, co, self.ty_le == TyLe::VuaCao, "Vừa chiều cao").on_hover_text("Vừa chiều cao khung").clicked() {
+        if nut_day(&mut giua, "vua_cao", (12.0, 16.0), co, co && self.ty_le == TyLe::VuaCao, "Vừa chiều cao").on_hover_text("Vừa chiều cao khung").clicked() {
             self.ty_le = TyLe::VuaCao;
             self.cuon_toi = Some(self.trang);
         }
-        giua.add_space(8.0);
+        giua.add_space(10.0);
         let hien = (self.ty_le_cuoi * 100.0).round() as u16;
         giua.add_enabled_ui(co, |ui| {
             egui::ComboBox::from_id_salt("xg_phong")
@@ -126,10 +145,10 @@ impl ManXoaGhim {
                 .response
                 .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Tỉ lệ"));
         });
-        if widget::nut_bt(&mut giua, "tru", (12.0, 12.0), 26.0, 24.0, co, false, "Thu nhỏ").on_hover_text("Thu nhỏ (−)").clicked() {
+        if nut_day(&mut giua, "tru", (12.0, 12.0), co, false, "Thu nhỏ").on_hover_text("Thu nhỏ (−)").clicked() {
             self.phong(-10.0);
         }
-        if widget::nut_bt(&mut giua, "cong", (12.0, 12.0), 26.0, 24.0, co, false, "Phóng to").on_hover_text("Phóng to (+) · Ctrl + cuộn chuột").clicked() {
+        if nut_day(&mut giua, "cong", (12.0, 12.0), co, false, "Phóng to").on_hover_text("Phóng to (+) · Ctrl + cuộn chuột").clicked() {
             self.phong(10.0);
         }
         let do_duoc = giua.min_rect().width();
@@ -587,14 +606,15 @@ impl ManXoaGhim {
         if bd.khung.is_some() {
             ds.push(("Cắt".into(), Color32::from_rgb(0x16, 0xA3, 0x4A), rieng_cat));
         }
-        let mut y = anh_o.top() + 3.0;
+        // Cột huy hiệu thò ra ngoài góc trên phải ảnh (right −12, top −5), canh phải, chữ đậm 9,5 / cao 13, cách 2
+        let mut y = anh_o.top() - 5.0;
         for (chu, mau, rieng) in ds {
             let mau = if rieng { mau } else { mau.gamma_multiply(0.55) };
-            let g = p.layout_no_wrap(chu, font(9.5), Color32::WHITE);
-            let r = Rect::from_min_size(egui::pos2(anh_o.right() - g.size().x - 8.0, y), g.size() + egui::vec2(6.0, 2.0));
+            let g = p.layout_no_wrap(chu, widget::font_dam(9.5), Color32::WHITE);
+            let r = Rect::from_min_size(egui::pos2(anh_o.right() + 12.0 - g.size().x - 6.0, y), egui::vec2(g.size().x + 6.0, 13.0));
             p.rect_filled(r, 2.0, mau);
-            p.galley(r.min + egui::vec2(3.0, 1.0), g, Color32::WHITE);
-            y += 15.0;
+            p.galley(egui::pos2(r.left() + 3.0, r.center().y - g.size().y / 2.0), g, Color32::WHITE);
+            y += 13.0 + 2.0;
         }
     }
 
@@ -631,12 +651,10 @@ impl ManXoaGhim {
         }
         let mut le_phai = o.right() - 6.0;
         if mo_dich {
-            let o_nut = Rect::from_min_size(egui::pos2(le_phai - 26.0, o.top() + 4.0), egui::vec2(26.0, 22.0));
-            let mut c = ui.new_child(egui::UiBuilder::new().max_rect(o_nut));
-            if widget::nut_mui_ten(&mut c, widget::Huong::Trai, 26.0, 22.0, "Mở khung Đích").on_hover_text("Mở khung Đích").clicked() {
+            if nut_khung(ui, egui::pos2(le_phai, o.center().y), widget::Huong::Trai, "Mở khung Đích").clicked() {
                 self.doi_cfg(|c| c.khung_dich = true);
             }
-            le_phai -= 32.0;
+            le_phai -= 22.0 + 6.0;
         }
         if self.thu_muc.is_some() && nut_dong(ui, egui::pos2(le_phai - 12.0, o.center().y)) {
             self.dong();
@@ -647,11 +665,10 @@ impl ManXoaGhim {
         let p = ui.painter();
         p.rect_filled(o, 0.0, tk::NEN_TIEU_DE_KHUNG);
         p.hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
-        let ra = self.ds.get(self.chon).map(|(_, d)| d.clone());
-        tieu_de_giua(ui, o, &ra.as_ref().map_or(String::new(), |d| d.display().to_string()), 40.0);
-        let o_nut = Rect::from_min_size(egui::pos2(o.right() - 6.0 - 26.0, o.top() + 4.0), egui::vec2(26.0, 22.0));
-        let mut c = ui.new_child(egui::UiBuilder::new().max_rect(o_nut));
-        if widget::nut_mui_ten(&mut c, widget::Huong::Phai, 26.0, 22.0, "Thu gọn khung Đích").on_hover_text("Thu gọn khung Đích").clicked() {
+        let ra = self.ds.get(self.chon).map(|(_, d)| d.clone()).filter(|_| self.thu_muc.is_some());
+        let chu = format!("Đích: {}", ra.as_ref().map_or(String::new(), |d| d.display().to_string()));
+        tieu_de_giua(ui, o, &chu, 40.0);
+        if nut_khung(ui, egui::pos2(o.right() - 6.0, o.center().y), widget::Huong::Phai, "Thu gọn khung Đích").clicked() {
             self.doi_cfg(|c| c.khung_dich = false);
         }
     }
@@ -665,7 +682,7 @@ impl ManXoaGhim {
         let rong = tk::ANH_NHO.0;
         let mut bam = None;
         let mut mo_to: Option<u32> = None;
-        let o_td = Rect::from_min_size(o.min, egui::vec2(o.width() - 1.0, 28.0));
+        let o_td = Rect::from_min_size(o.min, egui::vec2(o.width() - 1.0, CAO_TD_ANH_NHO));
         p.hline(o_td.x_range(), o_td.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xEC, 0xEE, 0xF1)));
         p.text(egui::pos2(o_td.left() + 10.0, o_td.center().y), egui::Align2::LEFT_CENTER, "Trang thu nhỏ", font(tk::CHU_CO), tk::CHU);
         let o = Rect::from_min_max(egui::pos2(o.left(), o_td.bottom()), o.max);
@@ -678,10 +695,11 @@ impl ManXoaGhim {
                 let (fw, fh) = self.kho_hien(t);
                 let (rw, rh) = bd.khung.map_or((fw, fh), |k| (fw * k.rong as f32, fh * k.cao as f32));
                 let ty_cao = rh / rw.max(1.0);
-                ui.add_space(10.0);
+                // Như prototype: đệm trên 12, các ô cách 14; ô = ảnh + 5 + số trang 14
+                ui.add_space(if t == 0 { 12.0 } else { 14.0 });
                 let cao = (rong * ty_cao).min(tk::ANH_NHO.1 * 1.6);
                 let rong_o = (cao / ty_cao.max(1e-3)).min(rong);
-                let (oo, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao + 22.0), Sense::click());
+                let (oo, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao + 5.0 + 14.0), Sense::click());
                 let anh_o = Rect::from_min_size(egui::pos2(oo.center().x - rong_o / 2.0, oo.top()), egui::vec2(rong_o, cao));
                 if ui.is_rect_visible(oo) {
                     let p = ui.painter();
@@ -698,20 +716,27 @@ impl ManXoaGhim {
                         None => {}
                     }
                     let dang = t == self.trang;
-                    // Trang chọn: viền xanh cho mọi trang đang chọn
-                    let chon = self.chon_trang.co(t);
-                    let vien = if dang { Stroke::new(2.0, tk::XANH) } else if chon { Stroke::new(2.0, tk::XANH_THANH) } else if ph.hovered() { Stroke::new(1.0, tk::XANH_THANH) } else { Stroke::new(1.0, tk::VIEN) };
+                    // Như prototype: viền 1 px #CFD3D8; trang đang xem hoặc đang chọn (chọn nhiều) viền 2 px #2563EB;
+                    // vừa đang xem vừa đang chọn thêm vòng ngoài #BFDBFE tới 5 px
+                    let chon = self.chon_trang.co(t) && self.chon_trang.nhieu();
+                    if dang && chon {
+                        p.rect_stroke(anh_o.expand(2.0), 0.0, Stroke::new(3.0, VONG_ANH_NHO), StrokeKind::Outside);
+                    }
+                    let vien = if dang || chon { Stroke::new(2.0, tk::XANH) } else { Stroke::new(1.0, VIEN_ANH_NHO) };
                     p.rect_stroke(anh_o, 0.0, vien, StrokeKind::Outside);
                     self.huy_hieu_nho(ui.painter(), anh_o, t, &bd);
-                    if chon && self.chon_trang.nhieu() {
-                        ve_dau_chon(ui.painter(), anh_o.left_top() + egui::vec2(8.0, 8.0));
+                    if chon {
+                        // ✓ tròn 15 px thò ra ngoài góc trên trái (left / top −6)
+                        ve_dau_chon(ui.painter(), anh_o.left_top() + egui::vec2(1.5, 1.5));
                     }
                     let p = ui.painter();
-                    let so = egui::pos2(oo.center().x, anh_o.bottom() + 11.0);
+                    // Số trang 11 px #666 cách ảnh 5; đang xem: nền #2563EB chữ trắng, đệm 0 6, bo 2
+                    let g = p.layout_no_wrap(format!("{}", t + 1), font(11.0), if dang { Color32::WHITE } else { CHU_SO_ANH_NHO });
+                    let o_so = Rect::from_center_size(egui::pos2(oo.center().x, anh_o.bottom() + 5.0 + 7.0), egui::vec2(g.size().x + 12.0, 14.0));
                     if dang {
-                        p.rect_filled(Rect::from_center_size(so, egui::vec2(24.0, 15.0)), 3.0, tk::XANH);
+                        p.rect_filled(o_so, 2.0, tk::XANH);
                     }
-                    p.text(so, egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), if dang { Color32::WHITE } else { tk::CHU_PHU });
+                    p.galley(o_so.center() - g.size() / 2.0, g, CHU_SO_ANH_NHO);
                 }
                 ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Trang thu nhỏ {}", t + 1)));
                 if ph.hovered() && ui.input(|i| i.pointer.primary_pressed()) && self.loc_nghi.bam_dup.bam(ui.ctx(), MucBam::Nho(khoa(self.chon, t))) {
@@ -722,7 +747,7 @@ impl ManXoaGhim {
                     bam = Some((t, ui.input(|i| crate::giao_dien::bo_chon::PhimPhu { ctrl: i.modifiers.command, shift: i.modifiers.shift })));
                 }
             }
-            ui.add_space(10.0);
+            ui.add_space(12.0);
         });
         if let Some((t, phu)) = bam {
             self.bam_trang(t, phu, true);
@@ -732,28 +757,36 @@ impl ManXoaGhim {
         }
     }
 
-    /// Chưa mở gì: 2 nút lớn "Mở file pdf" / "Mở thư mục" giữa khung Gốc (biểu tượng cao 50, cách 56, chữ xám);
+    /// Chưa mở gì (như prototype `.empty`): 2 nút lớn "Mở file pdf" / "Mở thư mục" (đệm 14 × 18, biểu tượng cao 50,
+    /// cách chữ 10, chữ 12,5 px #8A8F96, hai nút cách 56) + dòng gợi ý bên dưới (cách 10); cả nhóm giữa khung Gốc;
     /// logo Sao Mai + "Trang chủ" góc dưới phải vùng xem → về Trang chủ.
     fn man_trong(&mut self, ui: &mut egui::Ui, o_goc: Rect, than: Rect) {
         let nut = [("lon_pdf", egui::vec2(40.0, 50.0), "Mở file pdf", "Mở 1 file PDF (Ctrl+O)"), ("lon_thu_muc", egui::vec2(60.0, 50.0), "Mở thư mục", "Mở cả thư mục PDF (Ctrl+Shift+O)")];
-        let cot = egui::vec2(100.0, 50.0 + 10.0 + 18.0 + 28.0);
-        let tong = 2.0 * cot.x + 56.0;
-        let goc = egui::pos2(o_goc.center().x - tong / 2.0, o_goc.center().y - cot.y / 2.0);
+        let mau_chu = Color32::from_rgb(0x8A, 0x8F, 0x96);
+        let cao_chu = 17.0;
+        let cao_nut = 14.0 + 50.0 + 10.0 + cao_chu + 14.0;
+        let rong_nut: Vec<f32> = nut.iter().map(|n| 36.0 + ui.painter().layout_no_wrap(n.2.to_owned(), font(tk::CHU_CO), mau_chu).size().x.max(n.1.x)).collect();
+        let tong = rong_nut.iter().sum::<f32>() + 56.0;
+        let cao_nhom = cao_nut + 10.0 + cao_chu;
+        let tren = o_goc.center().y - cao_nhom / 2.0;
+        let mut x = o_goc.center().x - tong / 2.0;
         for (i, (bt, kich, ten, tip)) in nut.into_iter().enumerate() {
-            let vung = Rect::from_min_size(goc + egui::vec2(i as f32 * (cot.x + 56.0), 0.0), cot);
+            let vung = Rect::from_min_size(egui::pos2(x, tren), egui::vec2(rong_nut[i], cao_nut));
+            x += rong_nut[i] + 56.0;
             let ph = ui.interact(vung, ui.scope_id().with(("xg_mo", i)), Sense::click());
             let p = ui.painter();
             if ph.hovered() {
                 p.rect_filled(vung, 6.0, Color32::from_black_alpha(13));
             }
-            let o_bt = Rect::from_center_size(egui::pos2(vung.center().x, vung.top() + 14.0 + 25.0), kich);
+            // Biểu tượng cao 50 (`.big svg{height:50px}`)
+            let o_bt = Rect::from_min_size(egui::pos2(vung.center().x - kich.x / 2.0, vung.top() + 14.0 + 50.0 - kich.y), kich);
             bieu_tuong::ve(ui, bt, o_bt);
             if i == 0 {
                 // Chữ "PDF" của biểu tượng (SVG không vẽ chữ): giữa ngang, đáy chữ ở y 34 / 50
-                p.text(o_bt.min + egui::vec2(20.0, 30.5), egui::Align2::CENTER_CENTER, "PDF", font(10.0), Color32::from_rgb(0x8A, 0x8F, 0x96));
+                p.text(o_bt.min + egui::vec2(20.0, 30.5), egui::Align2::CENTER_CENTER, "PDF", font(10.0), mau_chu);
             }
-            let mau = if ph.hovered() { Color32::from_gray(0x55) } else { Color32::from_rgb(0x8A, 0x8F, 0x96) };
-            p.text(egui::pos2(vung.center().x, o_bt.bottom() + 10.0 + 9.0), egui::Align2::CENTER_CENTER, ten, font(13.0), mau);
+            let mau = if ph.hovered() { Color32::from_gray(0x55) } else { mau_chu };
+            p.text(egui::pos2(vung.center().x, vung.top() + 14.0 + 50.0 + 10.0 + cao_chu / 2.0), egui::Align2::CENTER_CENTER, ten, font(tk::CHU_CO), mau);
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
             if ph.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if i == 0 {
@@ -763,20 +796,22 @@ impl ManXoaGhim {
                 }
             }
         }
-        // Gợi ý dưới 2 nút mở: kéo thả, phím tắt, cách đóng đầu vào đang mở
-        let o_goi_y = Rect::from_center_size(egui::pos2(o_goc.center().x, goc.y + cot.y + 22.0), egui::vec2((o_goc.width() - 24.0).max(40.0), 16.0));
-        ui.put(o_goi_y, egui::Label::new(egui::RichText::new("Kéo thả thư mục / file PDF vào đây · Ctrl+O: mở file · Ctrl+Shift+O: mở thư mục · đang mở: bấm × ở tiêu đề Gốc để đóng").font(font(tk::CHU_NHO)).color(tk::CHU_MO)).truncate());
-        // Logo góc dưới phải + "Trang chủ"
-        // Cùng cỡ logo góc của các chức năng khác
-        let kich = crate::giao_dien::logo_sao_mai::kich(64.0);
-        let o_nut = Rect::from_min_size(egui::pos2(than.right() - 18.0 - kich.x - 12.0, than.bottom() - 14.0 - kich.y - 12.0 - 16.0), kich + egui::vec2(12.0, 12.0 + 16.0));
-        if o_nut.top() > goc.y + cot.y + 20.0 {
+        // Gợi ý dưới 2 nút mở: kéo thả, phím tắt
+        let o_goi_y = Rect::from_min_size(egui::pos2(o_goc.left() + 12.0, tren + cao_nut + 10.0), egui::vec2((o_goc.width() - 24.0).max(40.0), cao_chu));
+        ui.put(o_goi_y, egui::Label::new(egui::RichText::new("Kéo thả thư mục / file PDF vào đây · Ctrl+O: mở file · Ctrl+Shift+O: mở thư mục").font(font(tk::CHU_CO)).color(mau_chu)).truncate());
+        // Logo góc dưới phải (cách phải 18, đáy 14; đệm 6, ảnh 74 px, "Trang chủ" 11 px cách 2), mờ .85, rê chuột rõ + nền trắng
+        let kich = crate::giao_dien::logo_sao_mai::kich(74.0);
+        let o_nut = Rect::from_min_size(egui::pos2(than.right() - 18.0 - kich.x - 12.0, than.bottom() - 14.0 - kich.y - 12.0 - 2.0 - 13.0), kich + egui::vec2(12.0, 12.0 + 2.0 + 13.0));
+        if o_nut.top() > tren + cao_nhom + 20.0 {
             let ph = ui.interact(o_nut, ui.scope_id().with("xg_logo"), Sense::click());
+            let mut p = ui.painter().clone();
             if ph.hovered() {
-                ui.painter().rect_filled(o_nut, 8.0, Color32::from_white_alpha(178));
+                p.rect_filled(o_nut, 8.0, Color32::from_white_alpha(178));
+            } else {
+                p.set_opacity(0.85);
             }
-            crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), Rect::from_min_size(o_nut.min + egui::vec2(6.0, 6.0), kich));
-            ui.painter().text(egui::pos2(o_nut.center().x, o_nut.bottom() - 6.0 - 7.0), egui::Align2::CENTER_CENTER, "Trang chủ", font(11.0), tk::CHU_PHU);
+            crate::giao_dien::logo_sao_mai::ve_tinh(&p, Rect::from_min_size(o_nut.min + egui::vec2(6.0, 6.0), kich));
+            p.text(egui::pos2(o_nut.center().x, o_nut.bottom() - 6.0 - 6.5), egui::Align2::CENTER_CENTER, "Trang chủ", font(11.0), tk::CHU_PHU);
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Trang chủ"));
             if ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Về Trang chủ DEMA4").clicked() {
                 self.ve_trang_chu = true;
@@ -850,12 +885,137 @@ pub(super) fn chu_trang_thai(trang: u32, bd: &BienDoiTrang, mm: (u32, u32), vung
     )
 }
 
+/// Khe giữa các mục thanh đáy, cỡ nút `.ibtn` 28 × 26, dòng trạng thái tối đa 600 px.
+const KHE_DAY: f32 = 6.0;
+const RONG_NUT_DAY: f32 = 28.0;
+const CAO_NUT_DAY: f32 = 26.0;
+const RONG_TRANG_THAI: f32 = 600.0;
+/// Dòng trạng thái: chữ 12 px #4B5563, số đậm #1F2937, vạch "|" #C7CBD1 cách 7 px hai bên.
+const CO_TRANG_THAI: f32 = 12.0;
+const MAU_TT: Color32 = Color32::from_rgb(0x4B, 0x55, 0x63);
+const MAU_TT_SO: Color32 = Color32::from_rgb(0x1F, 0x29, 0x37);
+const MAU_TT_VACH: Color32 = Color32::from_rgb(0xC7, 0xCB, 0xD1);
+/// Ô nhập (`.fld`): nền trắng, viền #C9CCD1, bo 3.
+const RONG_O_SO_TRANG: f32 = 54.0;
+
+fn them_chu(job: &mut egui::text::LayoutJob, chu: &str, dam: bool, mau: Color32) {
+    let f = if dam { widget::font_dam(CO_TRANG_THAI) } else { font(CO_TRANG_THAI) };
+    job.append(chu, 0.0, egui::TextFormat::simple(f, if dam { MAU_TT_SO } else { mau }));
+}
+
+/// Dựng dòng trạng thái có định dạng từ chuỗi phẳng: số (kèm °, ×, dấu phẩy, dấu trừ) đậm, " | " thành vạch nhạt.
+fn dong_trang_thai(chu: &str) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    for (i, phan) in chu.split(" | ").enumerate() {
+        if i > 0 {
+            // Giữ " | " trong chữ (đọc màn hình, test tìm theo chuỗi phẳng); vạch cách chữ ~7 px mỗi bên
+            job.append(" ", 3.5, egui::TextFormat::simple(font(CO_TRANG_THAI), MAU_TT));
+            job.append("|", 0.0, egui::TextFormat::simple(font(CO_TRANG_THAI), MAU_TT_VACH));
+            job.append(" ", 0.0, egui::TextFormat::simple(font(CO_TRANG_THAI), MAU_TT));
+            job.append("", 3.5, egui::TextFormat::simple(font(CO_TRANG_THAI), MAU_TT));
+        }
+        let ky: Vec<char> = phan.chars().collect();
+        let mut k = 0;
+        let mut thuong = String::new();
+        while k < ky.len() {
+            let la_so = ky[k].is_ascii_digit() || (ky[k] == '-' && ky.get(k + 1).is_some_and(char::is_ascii_digit));
+            if !la_so {
+                thuong.push(ky[k]);
+                k += 1;
+                continue;
+            }
+            let mut so = String::new();
+            while k < ky.len() {
+                let c = ky[k];
+                let tiep_so = ky.get(k + 1).is_some_and(char::is_ascii_digit);
+                if c.is_ascii_digit() || matches!(c, '°' | '×') || (matches!(c, ',' | '-') && tiep_so) || (c == '.' && tiep_so) {
+                    so.push(c);
+                    k += 1;
+                } else {
+                    break;
+                }
+            }
+            them_chu(&mut job, &std::mem::take(&mut thuong), false, MAU_TT);
+            them_chu(&mut job, &so, true, MAU_TT);
+        }
+        them_chu(&mut job, &thuong, false, MAU_TT);
+    }
+    job
+}
+
+/// Nút `.ibtn` của thanh đáy 28 × 26; mờ cả nút (α .45) khi không bấm được.
+fn nut_day(ui: &mut egui::Ui, bt: &str, kich: (f32, f32), duoc: bool, dang: bool, ten: &str) -> egui::Response {
+    ui.scope(|ui| {
+        if !duoc {
+            ui.multiply_opacity(0.45);
+        }
+        widget::nut_bt(ui, bt, kich, RONG_NUT_DAY, CAO_NUT_DAY, duoc, dang, ten)
+    })
+    .inner
+}
+
+/// Ô chọn (`select.fld`) thanh đáy: nền trắng, viền #C9CCD1, bo 3, cao 26, đệm ngang 8.
+fn kieu_o_chon(ui: &mut egui::Ui) {
+    ui.spacing_mut().button_padding = egui::vec2(8.0, 0.0);
+    let v = ui.visuals_mut();
+    for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
+        w.weak_bg_fill = Color32::WHITE;
+        w.bg_fill = Color32::WHITE;
+        w.bg_stroke = Stroke::new(1.0, tk::VIEN);
+        w.corner_radius = egui::CornerRadius::same(3);
+        w.expansion = 0.0;
+    }
+}
+
+/// Ô số trang (`.fld` 54 × 26, canh giữa); nhận số khi Enter / rời ô. Trả trang mới (từ 1) khi đổi.
+fn o_so_trang(ui: &mut egui::Ui, hien_tai: u32, n: u32, duoc: bool) -> Option<u32> {
+    let (o, _) = ui.allocate_exact_size(egui::vec2(RONG_O_SO_TRANG, CAO_NUT_DAY), Sense::hover());
+    let id = ui.make_persistent_id("xg_o_so_trang");
+    let dang_go = ui.memory(|m| m.has_focus(id));
+    let mut chu = if dang_go { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default() } else { hien_tai.to_string() };
+    let vien = if dang_go { tk::XANH_THANH } else { tk::VIEN };
+    ui.painter().rect(o, 3.0, Color32::WHITE, Stroke::new(1.0, vien), StrokeKind::Inside);
+    let o_chu = o.shrink2(egui::vec2(8.0, 0.0));
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_chu));
+    if !duoc {
+        con.multiply_opacity(0.45);
+    }
+    let r = con.add_enabled(duoc, egui::TextEdit::singleline(&mut chu).id(id).frame(egui::Frame::NONE).font(font(tk::CHU_CO)).text_color(tk::CHU).align(egui::Align2::CENTER_CENTER).desired_width(o_chu.width()).min_size(o_chu.size()));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, duoc, "Trang"));
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, chu.clone()));
+    }
+    let mut ra = None;
+    if r.lost_focus() {
+        if let Ok(v) = chu.trim().parse::<u32>() {
+            let v = v.clamp(1, n.max(1));
+            if v != hien_tai {
+                ra = Some(v);
+            }
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    ra
+}
+
 /// Dấu ✓ trắng trong vòng tròn xanh (trang đang nằm trong lựa chọn nhiều trang), tâm `tam`.
 fn ve_dau_chon(p: &egui::Painter, tam: egui::Pos2) {
     p.circle_filled(tam, 7.5, tk::XANH);
     let s = Stroke::new(1.6, Color32::WHITE);
     p.line_segment([tam + egui::vec2(-3.5, 0.5), tam + egui::vec2(-1.0, 3.0)], s);
     p.line_segment([tam + egui::vec2(-1.0, 3.0), tam + egui::vec2(3.5, -2.5)], s);
+}
+
+/// Nút `.ibtn.sm` 22 × 22 thu / mở khung Đích, mép phải tại `phai`, giữa dọc `y`: viền #C9CCD1, nền #F6F7F8 (rê
+/// #E9ECEF), bo 3, mũi tên giữa.
+fn nut_khung(ui: &mut egui::Ui, phai: egui::Pos2, huong: widget::Huong, ten: &str) -> egui::Response {
+    let o = Rect::from_min_size(egui::pos2(phai.x - 22.0, phai.y - 11.0), egui::vec2(22.0, 22.0));
+    let ph = ui.interact(o, ui.scope_id().with(("xg_nut_khung", ten)), Sense::click());
+    let nen = if ph.hovered() { Color32::from_rgb(0xE9, 0xEC, 0xEF) } else { tk::NEN_NUT };
+    ui.painter().rect(o, 3.0, nen, Stroke::new(1.0, tk::VIEN), StrokeKind::Inside);
+    widget::ve_mui_ten(ui.painter(), o.center(), huong, Color32::from_rgb(0x44, 0x44, 0x44));
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
+    ph.on_hover_text(ten)
 }
 
 /// Nút × tròn (đường kính 20) tâm `tam`: xám, rê chuột đỏ. `true` khi bấm.
