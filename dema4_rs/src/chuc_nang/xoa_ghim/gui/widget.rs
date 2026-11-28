@@ -80,12 +80,6 @@ pub fn ve_mui_ten(p: &egui::Painter, c: egui::Pos2, huong: Huong, mau: Color32) 
     p.add(egui::Shape::line(diem.to_vec(), Stroke::new(1.1, mau)));
 }
 
-/// Như `o_so`, chữ số canh theo `canh` (ô số trang ở thanh đáy canh giữa).
-#[allow(clippy::too_many_arguments)]
-pub fn o_so_canh(ui: &mut Ui, gia_tri: &mut f32, min: f32, max: f32, don_vi: &str, duoc: bool, ten: &str, canh: egui::Align2) -> bool {
-    o_so_chung(ui, gia_tri, (min, max), don_vi, duoc, ten, canh, false)
-}
-
 /// Ô số 1 chữ số thập phân (gõ "1,5" hoặc "1.5"), bề rộng `rong` — ô Nghiêng (độ). Trả `true` khi đổi.
 pub fn o_so_thap_phan(ui: &mut Ui, gia_tri: &mut f32, (min, max): (f32, f32), rong: f32, don_vi: &str, duoc: bool, ten: &str) -> bool {
     ui.allocate_ui(egui::vec2(rong, 24.0), |ui| o_so_chung(ui, gia_tri, (min, max), don_vi, duoc, ten, egui::Align2::RIGHT_CENTER, true)).inner

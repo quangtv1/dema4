@@ -673,13 +673,15 @@ fn loc_nang_cao_mo_thu_o_day_cot() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Lọc nâng cao tự áp: tick đổi → áp ngay; gõ dải trang → áp sau 2 s; Reset → chọn hết, bỏ lọc.
+/// Lọc nâng cao: mặc định thu gọn; đổi điều kiện chưa lọc, bấm Áp dụng mới lọc; tắt ô bật / tắt thì thôi lọc nhưng giữ
+/// điều kiện; Bỏ lọc xoá điều kiện đã áp.
 #[test]
-fn loc_nang_cao_tu_ap_va_reset() {
+fn loc_nang_cao_ap_dung_bat_tat_va_bo_loc() {
     use egui_kittest::kittest::Queryable;
-    let d = thu_muc_mau("tuap", &[("a.pdf", 1), ("b.pdf", 3)]);
+    let d = thu_muc_mau("apdung", &[("a.pdf", 1), ("b.pdf", 3)]);
     let mut man = ManXoaGhim::default();
     man.mo_thu_muc(d.clone());
+    assert!(!man.loc_nc_mo, "mặc định thu gọn");
     man.loc_nc_mo = true;
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -698,24 +700,31 @@ fn loc_nang_cao_tu_ap_va_reset() {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     h.run_steps(2);
+    let hien = |m: &ManXoaGhim| m.thu_tu_hien().len();
     assert!(man.borrow().loc_nc_ap.is_none(), "mặc định chọn hết = không lọc");
-    assert!(h.query_by_label("Áp dụng").is_none(), "không còn nút Áp dụng");
-    // Bỏ tick Dọc → áp ngay
-    h.get_by_label("Dọc").click();
-    h.run_steps(2);
-    assert!(man.borrow().loc_nc_ap.as_ref().is_some_and(|l| !l.doc), "tick đổi: áp ngay");
-    // Gõ dải trang → chưa áp, 2 s sau mới áp
-    h.get_by_label("Reset").click();
-    h.run_steps(2);
-    assert!(man.borrow().loc_nc_ap.is_none() && man.borrow().loc_nc.doc, "Reset: chọn hết, bỏ lọc");
+    assert!(h.query_by_label("Bỏ lọc").is_none(), "chưa áp: không có Bỏ lọc");
+    // Gõ dải trang: chưa lọc tới khi bấm Áp dụng
     h.get_by_label("Trong dải trang").click();
     h.run_steps(1);
     h.get_by_label("Trong dải trang").type_text("2-3");
     h.run_steps(2);
     assert!(man.borrow().loc_nc_ap.is_none(), "đang gõ: chưa áp");
-    man.borrow_mut().han_loc_nc = Some(0.0); // giả lập đã qua 2 s
+    h.get_by_label("Áp dụng").click();
     h.run_steps(2);
-    assert_eq!(man.borrow().loc_nc_ap.as_ref().map(|l| l.dai.as_str()), Some("2-3"), "sau 2 s: áp dải trang");
+    assert_eq!(man.borrow().loc_nc_ap.as_ref().map(|l| l.dai.as_str()), Some("2-3"), "Áp dụng: áp dải trang");
+    assert_eq!(hien(&man.borrow()), 1, "chỉ còn file có trang 2-3");
+    // Tắt ô bật / tắt: hiện lại mọi file, điều kiện vẫn giữ
+    h.get_by_label("Bật / tắt lọc nâng cao").click();
+    h.run_steps(2);
+    assert_eq!(hien(&man.borrow()), 2, "tắt lọc nâng cao: hiện mọi file");
+    assert!(man.borrow().loc_nc_ap.is_some(), "tắt: giữ điều kiện đã áp");
+    h.get_by_label("Bật / tắt lọc nâng cao").click();
+    h.run_steps(2);
+    assert_eq!(hien(&man.borrow()), 1, "bật lại: lọc tiếp");
+    h.get_by_label("Bỏ lọc").click();
+    h.run_steps(2);
+    assert!(man.borrow().loc_nc_ap.is_none(), "Bỏ lọc: thôi áp");
+    assert_eq!(hien(&man.borrow()), 2);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -1946,17 +1955,17 @@ fn dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong() {
     use egui_kittest::kittest::Queryable;
     let (man, mut h, d) = man_goc_dich("dong_x", 1);
     assert!(man.borrow().thu_muc.is_some());
-    // Tiêu đề Đích chỉ có đường dẫn (không chữ "Đích:")
+    // Tiêu đề Đích: "Đích: " + đường dẫn
     let dich = man.borrow().ds[0].1.display().to_string();
-    h.get_by_label(&dich);
-    assert!(h.query_by_label_contains("Đích:").is_none());
+    h.get_by_label(&format!("Đích: {dich}"));
     h.get_by_label("Đóng thư mục đang mở").click();
     h.run_steps(3);
     assert!(man.borrow().thu_muc.is_none(), "× đóng đầu vào → màn đầu");
     assert!(man.borrow().kho_trang.is_empty());
-    // Màn đầu: 2 nút mở + dòng gợi ý đóng dưới nút
+    // Màn đầu: 2 nút mở + dòng gợi ý kéo thả / phím tắt dưới nút; tiêu đề Đích còn "Đích:"
     h.get_by_label("Mở file pdf");
-    h.get_by_label_contains("bấm × ở tiêu đề Gốc");
+    h.get_by_label_contains("Kéo thả thư mục / file PDF vào đây");
+    h.get_by_label("Đích: ");
     assert!(h.query_by_label("Đóng thư mục đang mở").is_none(), "chưa mở gì thì không có ×");
     let _ = std::fs::remove_dir_all(&d);
 }
