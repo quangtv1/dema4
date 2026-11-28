@@ -1,6 +1,10 @@
-//! Chạy Xóa ghim cả thư mục: kiểm lượt license `xoa_ghim` → chạy `lo::chay` ở luồng nền → hộp "Đang xoá ghim"
-//! (tiến độ theo file, ước lượng thời gian còn, Dừng) → hộp kết quả (Mở thư mục, Mở ở Tách) + thống kê trạm (chỉ số đếm).
-//! Trạng thái từng file (đã xoá / chưa / đổi cấu hình / kết quả mất) đọc ở luồng nền khi mở thư mục và sau mỗi lần chạy.
+//! Chạy Xóa ghim / Crop / xoay cả thư mục: hộp Thực hiện (`hop_thuc_hien`) → kiểm lượt license `xoa_ghim` → chạy
+//! `lo::chay_thao_tac` ở luồng nền (vùng + thao tác chung của thư mục, vùng + thao tác + trang bỏ riêng từng file) → hộp
+//! "Đang thực hiện" (tiến độ theo file, ước lượng thời gian còn, Dừng) → hộp kết quả "✓ Đã xong …" (Mở thư mục kết
+//! quả, Mở ở Tách) + báo nhỏ + thống kê trạm (chỉ số đếm).
+//! Trạng thái từng file (đã xoá / chưa / đổi cấu hình / kết quả mất) đọc ở luồng nền khi mở thư mục và sau mỗi lần chạy;
+//! mã cấu hình tính cả thao tác riêng của file và trang bỏ nên đổi xoay / nghiêng / nhãn Trắng của bất kỳ file nào đều
+//! đưa file đó về "đã đổi cấu hình".
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -10,6 +14,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align};
 
+use super::hop_thuc_hien::CheDoLuu;
 use super::ManXoaGhim;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
@@ -32,21 +37,81 @@ pub struct DangChay {
     loi_file: Vec<usize>,
     trang: u64,
     xu_ly: u64,
+    dem: DemKetQua,
     dpi: u16,
     bat_dau: Instant,
     ra: PathBuf,
+    /// Cách lưu lúc bắt đầu chạy (nơi lưu có thể đổi trong lúc hộp kết quả đang mở).
+    luu: CheDoLuu,
 }
 
+/// Số liệu gộp của các file đã xong (cho dòng "✓ Đã xong …").
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DemKetQua {
+    /// Trang đã vẽ lại + xoá ghim.
+    pub xoa_ghim: u64,
+    /// Trang ra có cắt / xoay 90° / nghiêng.
+    pub cat: u64,
+    pub xoay: u64,
+    pub nghieng: u64,
+    /// Trang bỏ (gán Trắng) — không có trong file ra.
+    pub bo: u64,
+}
+
+impl DemKetQua {
+    fn cong(&mut self, k: &KetQuaFile) {
+        self.xoa_ghim += k.trang_xu_ly.len() as u64;
+        self.cat += k.so_cat as u64;
+        self.xoay += k.so_xoay as u64;
+        self.nghieng += k.so_nghieng as u64;
+        self.bo += k.so_trang.saturating_sub(k.so_trang_ra) as u64;
+    }
+}
+
+#[derive(Debug)]
 pub struct DaChay {
     tong: usize,
     ok: usize,
     loi: Vec<(String, String)>,
     da_dung: bool,
     trang: u64,
-    xu_ly: u64,
+    dem: DemKetQua,
     thoi_gian: Duration,
     ra: PathBuf,
+    luu: CheDoLuu,
+    /// Ghi đè và file đang xem nằm trong số file đã ghi → đã nạp lại.
+    da_nap_lai: bool,
     co_telegram: bool,
+}
+
+impl DaChay {
+    /// Dòng đầu hộp kết quả: "✓ Đã xong N file (X trang xoá ghim · Y crop · Z xoay · W trang trắng bỏ) · t giây".
+    /// Nghiêng chỉ hiện khi có; trang trắng bỏ chỉ hiện khi có. Dừng giữa chừng: "Đã dừng — N / M file đã xong".
+    pub fn tieu_de(&self) -> String {
+        if self.da_dung {
+            return format!("Đã dừng — {} / {} file đã xong", so_nguyen(self.ok), so_nguyen(self.tong));
+        }
+        let d = &self.dem;
+        let mut tom = format!("{} trang xoá ghim · {} crop · {} xoay", so_nguyen(d.xoa_ghim as usize), so_nguyen(d.cat as usize), so_nguyen(d.xoay as usize));
+        if d.nghieng > 0 {
+            tom += &format!(" · {} nghiêng", so_nguyen(d.nghieng as usize));
+        }
+        if d.bo > 0 {
+            tom += &format!(" · {} trang trắng bỏ", so_nguyen(d.bo as usize));
+        }
+        let giay = self.thoi_gian.as_secs_f64();
+        let t = if giay < 60.0 { format!("{} giây", format!("{giay:.1}").replace('.', ",")) } else { crate::giao_dien::dinh_dang::thoi_gian_phut_giay(self.thoi_gian) };
+        format!("✓ Đã xong {} file ({tom}) · {t}", so_nguyen(self.ok))
+    }
+
+    /// Nơi đã lưu, theo cách lưu lúc chạy.
+    pub fn noi_luu(&self) -> String {
+        match self.luu {
+            CheDoLuu::ThuMucRieng => format!("Đã lưu ({}): {}", self.luu.ten(), self.ra.display()),
+            CheDoLuu::CanhFileGoc => format!("Đã lưu ({}): cạnh từng file gốc (…_xoaghim.pdf)", self.luu.ten()),
+            CheDoLuu::GhiDe => format!("Đã lưu ({}): thay thẳng các file nguồn{}", self.luu.ten(), if self.da_nap_lai { " — đã nạp lại file đang xem" } else { "" }),
+        }
+    }
 }
 
 impl ManXoaGhim {
@@ -55,11 +120,30 @@ impl ManXoaGhim {
         (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false) && !matches!(self.trang_thai_file(i), Some(TrangThai::DaXoa { dung_cau_hinh: true }))).collect()
     }
 
+    /// Trạng thái file `i` theo cấu hình hiện tại: vùng + thao tác chung của thư mục, vùng + thao tác + trang bỏ riêng
+    /// của file (file đang xem lấy bản đang sửa) — đúng cách tính mã cấu hình lúc chạy.
     pub(super) fn trang_thai_file(&self, i: usize) -> Option<TrangThai> {
         let tt = self.tinh_trang.get(i)?;
-        // File đang xem: vùng riêng lấy bản đang sửa
-        let tt = if i == self.chon { &TinhTrangFile { vung_rieng: self.bo.vf.vung.clone(), ..tt.clone() } } else { tt };
-        Some(lo::trang_thai(tt, &self.bo.tm.vung, &self.bo.tm.tuy_chon, &self.bo.tm.xuat))
+        let dang_sua;
+        let tt = if i == self.chon {
+            dang_sua = TinhTrangFile { vung_rieng: self.bo.vf.vung.clone(), thao_tac: self.bo.vf.thao_tac.clone(), ..tt.clone() };
+            &dang_sua
+        } else {
+            tt
+        };
+        Some(lo::trang_thai_thao_tac(tt, &self.bo.tm.vung, &self.bo.tm.thao_tac, &self.bo.tm.tuy_chon, &self.bo.tm.xuat))
+    }
+
+    /// Giữ phần riêng của file đang xem trong `tinh_trang` khớp bản đang sửa — đổi sang file khác thì file vừa rời đã có
+    /// đúng vùng / thao tác riêng để tính "có sửa", khỏi đợi đọc lại kho.
+    fn dong_bo_tinh_trang_dang_xem(&mut self) {
+        let Some(tt) = self.tinh_trang.get_mut(self.chon) else { return };
+        if tt.vung_rieng != self.bo.vf.vung {
+            tt.vung_rieng = self.bo.vf.vung.clone();
+        }
+        if tt.thao_tac != self.bo.vf.thao_tac {
+            tt.thao_tac = self.bo.vf.thao_tac.clone();
+        }
     }
 
     /// Đọc lại trạng thái các file ở luồng nền.
@@ -123,37 +207,15 @@ impl ManXoaGhim {
         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Tuỳ chọn chạy"));
     }
 
-    /// Bấm Xóa ghim: `tat_ca` = cả thư mục, không thì chỉ file cần chạy. Thư mục có cả file đã sửa vùng riêng lẫn
-    /// file không sửa → hỏi trước (Hủy / Xử lý hết / Chỉ file sửa).
-    pub(super) fn bam_chay(&mut self, tat_ca: bool) {
-        let viec: Vec<usize> = if tat_ca { (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect() } else { self.can_chay() };
-        if viec.is_empty() || self.chay.is_some() {
-            return;
-        }
-        if self.thu_muc.is_some() && self.ds.len() > 1 && self.nhan_tt.is_some() {
-            self.bao("Đang đọc trạng thái các file — bấm lại sau giây lát");
-            return;
-        }
-        let (sua, khong_sua): (Vec<usize>, Vec<usize>) = viec.iter().partition(|&&i| self.da_sua(i));
-        if self.thu_muc.is_some() && !sua.is_empty() && !khong_sua.is_empty() {
-            self.hoi_chay = Some((sua, khong_sua));
-            return;
-        }
-        self.chay_viec(viec);
-    }
-
-    /// File `i` có thao tác riêng (vùng vẽ, góc / mép Trang chọn, xoay, nghiêng riêng cho file). File đang xem lấy
-    /// bản đang sửa; file khác theo trạng thái đã nạp từ kho (chưa gồm xoay / nghiêng riêng).
+    /// File `i` **có sửa** = cần chạy: chưa chạy, cấu hình (vùng, xoay / nghiêng / cắt chung hoặc riêng, trang bỏ, tuỳ
+    /// chọn) đã đổi từ lần chạy trước, hoặc kết quả mất; chưa biết trạng thái cũng tính là cần chạy. Không sửa = đã
+    /// chạy đúng cấu hình hiện tại.
     pub(super) fn da_sua(&self, i: usize) -> bool {
-        if i == self.chon {
-            !self.bo.vf.vung.is_empty() || !self.bo.vf.thao_tac.is_empty()
-        } else {
-            self.tinh_trang.get(i).is_some_and(|t| !t.vung_rieng.is_empty())
-        }
+        !matches!(self.trang_thai_file(i), Some(TrangThai::DaXoa { dung_cau_hinh: true }))
     }
 
     /// Kiểm lượt license rồi chạy `viec`; hết lượt → hộp license, chạy tiếp khi được phép.
-    fn chay_viec(&mut self, viec: Vec<usize>) {
+    pub(super) fn chay_viec(&mut self, viec: Vec<usize>) {
         let Some(ra) = self.thu_muc_ket_qua_hien_tai() else { return };
         match self.license.bat_dau(ChucNang::XoaGhim) {
             Ok(lan) => self.bat_dau(lan, viec, ra),
@@ -164,52 +226,23 @@ impl ManXoaGhim {
         }
     }
 
-    /// Hộp hỏi khi các file đã tick có file đã sửa và file không sửa.
-    fn hop_hoi_chay(&mut self, ctx: &egui::Context) {
-        let Some((sua, khong_sua)) = &self.hoi_chay else { return };
-        let (n_sua, n_khong) = (sua.len(), khong_sua.len());
-        let (so_sua, so_khong, so_tong) = (so_nguyen(n_sua), so_nguyen(n_khong), so_nguyen(n_sua + n_khong));
-        let (mut huy, mut het, mut chi_sua) = (false, false, false);
-        let ph = khung_hop::hop(ctx, "xg_hoi_chay", 400.0, khung_hop::tieu_de_dam("Xóa ghim ", &format!("{so_tong} file sẽ xử lý")), |ui| {
-            khung_hop::bang_gon(ui, &[("Đã sửa", &so_sua, true, 12.0), ("Không sửa", &so_khong, true, 12.0), ("Tổng số file", &so_tong, true, 12.0)]);
-            khung_hop::ghi_gon(ui, "File không sửa chỉ xoá theo vùng chung (góc, cạnh) của thư mục.", CHU_PHU);
-            khung_hop::chan(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    chi_sua = ui.add(khung_hop::nut_chan_mau("Chỉ file sửa", super::thiet_ke::XANH)).on_hover_text(format!("Chỉ xoá ghim {so_sua} file đã sửa vùng riêng")).clicked();
-                    het = ui.add(khung_hop::nut_chan("Xử lý hết")).on_hover_text(format!("Xoá ghim cả {so_tong} file")).clicked();
-                    huy = ui.add(khung_hop::nut_chan("Hủy")).clicked();
-                });
-            });
-        });
-        if huy || ph.should_close() {
-            self.hoi_chay = None;
-        } else if het || chi_sua {
-            let (sua, khong_sua) = self.hoi_chay.take().expect("đang hỏi");
-            let mut viec = sua;
-            if het {
-                viec.extend(khong_sua);
-                viec.sort_unstable();
-            }
-            self.chay_viec(viec);
-        }
-    }
-
     fn bat_dau(&mut self, lan: LanChay, viec: Vec<usize>, ra: PathBuf) {
         self.ghi_ngay();
         let cap: Vec<(PathBuf, PathBuf)> = viec.iter().map(|&i| self.ds[i].clone()).collect();
-        let (chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
+        let (chung, tt_chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.thao_tac.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
+        let luu = CheDoLuu::tu(self.bo.tm.ghi.kieu, self.bo.tm.ghi.ghi_de);
         let chay_ch = crate::chuc_nang::xoa_ghim::loi::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
         let (gui, nhan) = mpsc::channel();
         let dung = Arc::new(AtomicBool::new(false));
         let dung_nen = dung.clone();
         std::thread::spawn(move || {
             let gui = std::sync::Mutex::new(gui);
-            lo::chay_voi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &cap, &chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
+            lo::chay_thao_tac(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &cap, &chung, &tt_chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
                 let _ = gui.lock().unwrap().send((i, kq));
             });
         });
         self.da_chay = None;
-        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), loi_file: Vec::new(), trang: 0, xu_ly: 0, dpi: 0, bat_dau: Instant::now(), ra });
+        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), loi_file: Vec::new(), trang: 0, xu_ly: 0, dem: DemKetQua::default(), dpi: 0, bat_dau: Instant::now(), ra, luu });
     }
 
     pub(super) fn nhan_chay(&mut self) {
@@ -224,6 +257,7 @@ impl ManXoaGhim {
                             c.ok += 1;
                             c.trang += k.so_trang as u64;
                             c.xu_ly += k.trang_xu_ly.len() as u64;
+                            c.dem.cong(&k);
                             c.dpi = c.dpi.max(k.dpi);
                         }
                         Err(e) if e == DA_DUNG => c.loi_file.push(c.viec[i]),
@@ -253,16 +287,22 @@ impl ManXoaGhim {
             self.license.thong_ke("thong_ke_xoa_ghim", move |_| crate::chung::tram::so_lieu_xoa_ghim(tong, ok, loi, trang, xu_ly, so_vung, dpi, false, thoi_gian))
         };
         // Ghi đè: file đang xem đã bị thay trên đĩa → nạp lại để Gốc / Đích hiện nội dung mới
-        if self.bo.tm.ghi.ghi_de && c.viec.contains(&self.chon) && !c.loi_file.contains(&self.chon) {
+        let da_nap_lai = c.luu == CheDoLuu::GhiDe && c.viec.contains(&self.chon) && !c.loi_file.contains(&self.chon);
+        if da_nap_lai {
             self.nap_lai_file_dang_xem();
         }
         self.so_da_xoa = Some((c.ok, c.viec.len()));
-        self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung: c.dung.load(Ordering::Relaxed), loi: c.loi, trang: c.trang, xu_ly: c.xu_ly, thoi_gian, ra: c.ra, co_telegram });
+        let da_dung = c.dung.load(Ordering::Relaxed);
+        if c.ok > 0 && !da_dung {
+            self.bao_xong(format!("Thực hiện xong — {} file", so_nguyen(c.ok)));
+        }
+        self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung, loi: c.loi, trang: c.trang, dem: c.dem, thoi_gian, ra: c.ra, luu: c.luu, da_nap_lai, co_telegram });
         self.doc_trang_thai();
     }
 
     pub(super) fn cac_hop(&mut self, ctx: &egui::Context) {
-        self.hop_hoi_chay(ctx);
+        self.dong_bo_tinh_trang_dang_xem();
+        self.cac_hop_thuc_hien(ctx);
         self.hop_dang_chay(ctx);
         self.hop_da_chay(ctx);
         if let Some(h) = &mut self.hop_license {
@@ -297,7 +337,7 @@ impl ManXoaGhim {
         let ten = self.thu_muc.as_ref().and_then(|p| p.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
         let dung = c.dung.clone();
         let dang_dung = dung.load(Ordering::Relaxed);
-        khung_hop::hop(ctx, "xg_dang_chay", 480.0, khung_hop::tieu_de_dam("Đang xoá ghim ", &ten), |ui| {
+        khung_hop::hop(ctx, "xg_dang_chay", 480.0, khung_hop::tieu_de_dam("Đang thực hiện ", &ten), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
                 let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
                 ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
@@ -316,29 +356,49 @@ impl ManXoaGhim {
         });
     }
 
+    /// Hộp kết quả: dòng đầu "✓ Đã xong N file (…) · t giây" (nền xanh khi xong hẳn), nơi đã lưu, lỗi (nếu có).
     fn hop_da_chay(&mut self, ctx: &egui::Context) {
         let Some(x) = &self.da_chay else { return };
         let (mut dong, mut mo, mut tach) = (false, false, false);
+        let xong_han = !x.da_dung && x.ok > 0;
         let ten = self.thu_muc.as_ref().and_then(|p| p.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
-        let file = format!("{} / {} file", so_nguyen(x.ok), so_nguyen(x.tong));
-        let trang = format!("{} trang · đã xoá ghim {} trang", so_nguyen(x.trang as usize), so_nguyen(x.xu_ly as usize));
-        let loi = x.loi.len().to_string();
-        let ra = x.ra.display().to_string();
-        let thoi_gian = crate::giao_dien::dinh_dang::thoi_gian_phut_giay(x.thoi_gian);
-        let tieu_de = khung_hop::tieu_de_dam(if x.da_dung { "Đã dừng xoá ghim " } else { "Đã xoá ghim " }, &ten);
-        let ph = khung_hop::hop(ctx, "xg_da_chay", 420.0, tieu_de, |ui| {
-            khung_hop::bang_gon(ui, &[("File ra", &file, true, 12.0), ("Trang", &trang, true, 12.0), ("Lỗi", &loi, true, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, true, 12.0)]);
+        let tieu_de = khung_hop::tieu_de_dam(if x.da_dung { "Đã dừng thực hiện " } else { "Đã thực hiện " }, &ten);
+        let dau = x.tieu_de();
+        let dau = dau.strip_prefix("✓ ").unwrap_or(&dau).to_string();
+        let file = format!("{} / {} file · {} trang", so_nguyen(x.ok), so_nguyen(x.tong), so_nguyen(x.trang as usize));
+        let noi_luu = x.noi_luu();
+        let ph = khung_hop::hop(ctx, "xg_da_chay", 560.0, tieu_de, |ui| {
+            let nen = if xong_han { egui::Color32::from_rgb(0xF0, 0xFD, 0xF4) } else { crate::giao_dien::khung_hop::NEN_DAU_HOP };
+            egui::Frame::new().fill(nen).inner_margin(egui::Margin::symmetric(18, 10)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let mau = if xong_han { super::thiet_ke::XANH_LA_OK } else { CHU };
+                    if xong_han {
+                        super::hop_thuc_hien::dau_tich(ui, mau);
+                    }
+                    ui.add(egui::Label::new(egui::RichText::new(&dau).size(13.0).strong().color(mau)).wrap());
+                });
+            });
+            egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 4 }).show(ui, |ui| {
+                let phan = x.ok as f32 / x.tong.max(1) as f32;
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(8.0).fill(if xong_han { super::thiet_ke::XANH_LA_OK } else { super::thiet_ke::XANH }).corner_radius(4));
+                ui.painter().rect_stroke(thanh.rect, 4.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
+            });
+            khung_hop::bang_gon(ui, &[("Đã làm", &file, true, 12.0), ("Nơi lưu", &noi_luu, false, 11.5)]);
             for (f, l) in x.loi.iter().take(5) {
                 khung_hop::ghi_gon(ui, &format!("{f}: {l}"), DO);
+            }
+            if x.loi.len() > 5 {
+                khung_hop::ghi_gon(ui, &format!("… và {} lỗi khác", so_nguyen(x.loi.len() - 5)), DO);
             }
             if x.co_telegram {
                 khung_hop::ghi_gon(ui, "Thông tin xoá ghim đã được ghi lại", CHU_PHU);
             }
             khung_hop::chan(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    dong = ui.add(khung_hop::nut_chan("Đóng")).clicked();
+                    dong = ui.add(khung_hop::nut_chan_mau("Đóng", super::thiet_ke::XANH)).clicked();
                     tach = x.ok > 0 && ui.add(khung_hop::nut_chan("Mở ở Tách")).on_hover_text("Mở thư mục kết quả ở màn Tách văn bản").clicked();
-                    mo = x.ok > 0 && ui.add(khung_hop::nut_chan("Mở thư mục")).clicked();
+                    mo = x.ok > 0 && ui.add(khung_hop::nut_chan("Mở thư mục kết quả")).clicked();
                 });
             });
         });

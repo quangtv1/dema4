@@ -1,6 +1,8 @@
 //! Phần Xóa ghim trong gói phiên (mục tuỳ chọn `xoa_ghim.bin` — bản cũ không đọc mục này nên vẫn nhập được gói):
 //! vùng riêng + nhật ký của các PDF trong thư mục (theo id nội dung) và vùng chung + tuỳ chọn của thư mục, kèm vùng cắt
-//! và xoay / nghiêng (chung của thư mục, riêng của từng PDF) ở bản ghi loại riêng — bản cũ bỏ qua loại bản ghi lạ.
+//! và xoay / nghiêng (chung của thư mục, riêng của từng PDF) và nhãn duyệt của người dùng (trang gán Trắng / Nội
+//! dung, xác nhận hướng xoay — `DUYET_FILE`) ở bản ghi loại riêng — bản cũ bỏ qua loại bản ghi lạ. Không gói kết quả
+//! quét (`QUET`) và góc nghiêng đo (`NGHIENG`): máy nhận tính lại được; không gói nơi ghi (đường dẫn của máy khác).
 //!
 //! Nhập: chỉ nhận cho PDF có trên máy này; vùng giữ bản có mốc sửa sau (mốc gói kẹp như phần Tách); nội dung
 //! sai / ngoài giới hạn bị bỏ. Nhật ký chỉ nhận khi máy này **chưa có** nhật ký của PDF đó — nhật ký của máy này chỉ
@@ -10,7 +12,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::chung::kho::{Id, Kho};
-use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, DuLieuThaoTac, NhatKy, ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, DuLieuThaoTac, DuyetFile, NhatKy, ThuMuc, VungFile};
 
 pub(super) const F_XOA_GHIM: &str = "xoa_ghim.bin";
 /// Khoá trong gói của vùng chung thư mục (máy nhận đổi sang khoá thư mục của mình).
@@ -32,7 +34,7 @@ pub(super) fn dong_goi(k: &mut Kho, goc: &Path, ids: &HashSet<Id>) -> Vec<u8> {
     if let Some(nd) = k.khac(xg::THAO_TAC_THU_MUC, xg::khoa_thu_muc(goc)) {
         them(xg::THAO_TAC_THU_MUC, KHOA_THU_MUC, nd);
     }
-    for loai in [xg::VUNG_FILE, xg::THAO_TAC_FILE, xg::NHAT_KY] {
+    for loai in [xg::VUNG_FILE, xg::THAO_TAC_FILE, xg::NHAT_KY, xg::DUYET_FILE] {
         let mut khoa: Vec<Id> = k.khoa_khac(loai).into_iter().filter(|id| ids.contains(id)).collect();
         khoa.sort_unstable();
         for id in khoa {
@@ -84,6 +86,11 @@ fn kiem(loai: u8, nd: &[u8], mut kep: impl FnMut(u64) -> u64) -> Option<(Vec<u8>
             x.luc = kep(x.luc);
             (x.ma_hoa(), x.luc)
         }
+        xg::DUYET_FILE => {
+            let mut x = DuyetFile::giai_ma(nd)?;
+            x.luc = kep(x.luc);
+            (x.ma_hoa(), x.luc)
+        }
         _ => return None,
     })
 }
@@ -103,7 +110,7 @@ pub(super) fn nhap(k: &mut Kho, goc: &Path, b: &[u8], co: &HashSet<Id>, bay_gio:
     for (loai, id, nd) in doc(b) {
         let khoa = match loai {
             xg::VUNG_THU_MUC | xg::THAO_TAC_THU_MUC if id == KHOA_THU_MUC => xg::khoa_thu_muc(goc),
-            xg::VUNG_FILE | xg::THAO_TAC_FILE | xg::NHAT_KY if co.contains(&id) => id,
+            xg::VUNG_FILE | xg::THAO_TAC_FILE | xg::NHAT_KY | xg::DUYET_FILE if co.contains(&id) => id,
             _ => {
                 kq.bo += 1;
                 continue;

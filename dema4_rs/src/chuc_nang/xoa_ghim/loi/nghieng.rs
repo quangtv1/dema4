@@ -72,6 +72,13 @@ pub fn do_nghieng_trang(trang: &mupdf::Page) -> Result<i16, String> {
     Ok(do_nghieng(&crate::chung::pdf::render::render_rgb(trang, DPI_DO)?))
 }
 
+/// Như `do_nghieng_trang` nhưng đo trên trang đã xoay 90° `xoay` độ (0 / 90 / 180 / 270): đúng hướng của ảnh sẽ được
+/// nghiêng khi xuất (xoay 90° chạy trước nghiêng).
+pub fn do_nghieng_trang_da_xoay(trang: &mupdf::Page, xoay: u16) -> Result<i16, String> {
+    let anh = crate::chung::pdf::render::render_rgb(trang, DPI_DO)?;
+    Ok(do_nghieng(&super::bien_doi::xoay_90(anh, xoay)))
+}
+
 /// Toạ độ (so với tâm vùng đo) của các điểm mực trong vùng đã bỏ viền.
 fn diem_muc(xam: &Anh) -> Vec<(f32, f32)> {
     let (rong, cao) = (xam.rong, xam.cao);

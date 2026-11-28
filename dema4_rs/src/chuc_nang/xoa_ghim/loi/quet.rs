@@ -397,6 +397,12 @@ pub fn con_lai_tat_ca(nhom: &[NhomTrang]) -> usize {
     nhom.iter().map(NhomTrang::con_lai).sum()
 }
 
+/// (Số trang còn Nghi trắng, số trang còn Nghi xoay) trên mọi file — trang nghi cả hai tính ở cả hai loại (chỉ dùng
+/// để báo; có chặn Thực hiện hay không do `con_lai_tat_ca` quyết).
+pub fn con_lai_tung_loai(nhom: &[NhomTrang]) -> (usize, usize) {
+    nhom.iter().fold((0, 0), |(t, x), n| (t + n.nghi_trang.len(), x + n.nghi_xoay.len()))
+}
+
 // ---------------------------------------------------------------- thao tác duyệt
 
 /// Gán (hoặc bỏ) nhãn Trắng / Nội dung của 1 trang.
