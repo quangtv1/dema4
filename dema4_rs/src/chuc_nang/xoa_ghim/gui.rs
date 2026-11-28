@@ -18,6 +18,8 @@ mod danh_sach;
 mod hop;
 mod hop_thuc_hien;
 mod khung_trang;
+mod loc_nghi;
+mod phong_to;
 mod sua_vung;
 mod thanh_mini;
 mod thanh_tren;
@@ -290,6 +292,10 @@ pub struct ManXoaGhim {
     pub yeu_cau_duyet: Option<hop_thuc_hien::YeuCauDuyet>,
     /// Báo nhỏ "xong" góc dưới phải (tự ẩn sau `hop_thuc_hien::THOI_BAO_XONG`).
     toast_xong: Option<(String, Instant)>,
+    /// Bộ lọc trang (Tất cả / Nghi trắng / Nghi xoay), Scan hướng, lưới và duyệt Nghi.
+    loc_nghi: loc_nghi::LocNghi,
+    /// Hộp phóng to 1 trang.
+    phong_to: Option<phong_to::PhongToXg>,
     so_da_xoa: Option<(usize, usize)>,
     /// Bấm "Mở ở Tách" ở hộp kết quả → màn chính chuyển sang Tách với thư mục này.
     pub mo_o_tach: Option<PathBuf>,
@@ -389,6 +395,8 @@ impl Default for ManXoaGhim {
             hoi_chay: None,
             yeu_cau_duyet: None,
             toast_xong: None,
+            loc_nghi: loc_nghi::LocNghi::default(),
+            phong_to: None,
             so_da_xoa: None,
             mo_o_tach: None,
             ve_trang_chu: false,
@@ -466,6 +474,9 @@ impl ManXoaGhim {
             },
         };
         self.chon_chay = vec![true; self.ds.len()];
+        // Danh sách file đổi: bộ lọc Nghi, lưới và hộp phóng to theo chỉ số file cũ không còn đúng
+        self.loc_nghi = loc_nghi::LocNghi::default();
+        self.phong_to = None;
         self.doc_thong_tin();
         self.tinh_trang.clear();
         self.doc_trang_thai();
@@ -761,8 +772,12 @@ impl ManXoaGhim {
         self.nhan_nen(&ctx);
         self.nhan_trang_thai();
         self.nhan_chay();
+        self.cap_nhat_nghi(&ctx);
         self.cac_hop(&ctx);
         self.hop_phu(&ctx);
+        self.hop_quet(&ctx);
+        self.hop_ai_layout(&ctx);
+        self.hop_phong_to(&ctx);
         if (self.bo.doi_chung || self.bo.doi_rieng) && self.can_ghi.is_none() {
             self.can_ghi = Some(Instant::now());
         }
@@ -772,7 +787,8 @@ impl ManXoaGhim {
         } else if self.can_ghi.is_some() {
             ctx.request_repaint_after(tre.min(Duration::from_secs(30)));
         }
-        if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && self.hoi_chay.is_none() && !self.tro_giup {
+        let hop_phu_mo = self.phong_to.is_some() || self.loc_nghi.dang_quet() || self.loc_nghi.hop_ai;
+        if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && self.hoi_chay.is_none() && !self.tro_giup && !hop_phu_mo {
             self.phim(&ctx);
             self.tha_vao(&ctx);
         }
@@ -787,6 +803,7 @@ impl ManXoaGhim {
             }
             self.khung_trang(ui);
         });
+        self.day_yeu_cau_anh(&ctx);
         if let Some((chu, t)) = &self.toast {
             if t.elapsed() < THOI_TOAST {
                 widget::toast(&ctx, chu);
@@ -861,6 +878,10 @@ impl ManXoaGhim {
         if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
             return;
         }
+        if self.loc_nghi.dang_nghi() {
+            self.phim_nghi(ctx);
+            return;
+        }
         use egui::Key;
         let (tab, len, xuong, xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
             (
@@ -879,6 +900,9 @@ impl ManXoaGhim {
                 i.modifiers.command && i.modifiers.shift && i.key_pressed(Key::O),
             )
         });
+        if ctx.input(|i| i.key_pressed(Key::Space) && !i.modifiers.any()) && self.dang_mo() && !self.kho_trang.is_empty() {
+            self.mo_phong_to_trang(self.trang.min(self.so_trang_xem() - 1));
+        }
         let (xoay, nghieng, ve_0, file_truoc, file_sau) = ctx.input(|i| {
             let m = i.modifiers;
             let chi_phim = !m.command && !m.alt;

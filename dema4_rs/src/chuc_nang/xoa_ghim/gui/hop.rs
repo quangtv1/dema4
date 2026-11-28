@@ -23,6 +23,17 @@ pub const THAO_TAC: &[(&str, &str)] = &[
     ("Thanh công cụ", "Góc TT / TP / DT / DP · Mép trên / dưới / trái / phải: thêm / bỏ vùng · Vùng xoá / Bảo vệ: vẽ · phạm vi trang · AI layout · Nền trắng · Trái / Phải 90° · Nghiêng · Xoá vẽ · Hoàn tác · Cấu hình — rê chuột để xem giải thích"),
     ("Xóa ghim", "Góc / Mép trên thanh công cụ: thêm / bỏ vùng xoá · Vùng xoá (−) / Bảo vệ (+) rồi kéo trên trang Gốc: vẽ vùng"),
     ("Crop", "Mép trên / dưới / trái / phải: bật = cắt dải 3 % mép đó (mặc định không cắt) · Khung giữ: bấm rồi kéo trên trang Gốc, áp theo phạm vi đang chọn (Trang chọn > Lẻ / Chẵn > Mọi trang) · Frame ▾: khổ giấy cho khung giữ"),
+    (
+        "Scan hướng",
+        "nút sau Xoá vẽ: quét hướng trang và trang trắng của các file đã tick (hộp tiến độ, dùng lại kết quả đã có, Dừng được); xong tự chuyển sang bộ lọc Nghi đầu tiên còn trang. Mô hình hướng có sẵn trong app, không cần tải",
+    ),
+    (
+        "Bộ lọc trang",
+        "tab đầu trái khung Gốc: Tất cả (x/y) · Nghi trắng (N) · Nghi xoay (N); hai mục Nghi mờ khi chưa Scan hướng. Bộ lọc Nghi thay Gốc | Đích bằng lưới các trang còn cờ của mọi file đã tick (Ctrl + cuộn: cỡ ảnh · ← → ↑ ↓ Home End: di chuyển)",
+    ),
+    ("Nghi trắng", "trang dưới ngưỡng vào Nghi trắng, chọn sẵn Trắng: B Trắng (bỏ khi xuất) · C Nội dung (giữ) chỉ chọn, Enter / Xong mới áp rồi sang trang kế · Ctrl+Z hoàn tác · còn trang Nghi thì chưa Thực hiện được"),
+    ("Nghi xoay", "1. Xoay thử (Enter) xoay theo đề xuất → 2. Đúng rồi, tiếp (Enter) xác nhận · R / Shift+R xoay tay · C về như cũ · Ctrl+Z hoàn tác"),
+    ("Xem lớn", "bấm đúp trang Gốc / ảnh nhỏ / ô lưới, nút phóng to ở góc trang, hoặc Space: ← → trang trước / sau (Tất cả: trong file; Nghi: trong bộ lọc) · + − phóng 60–200 % · Esc đóng · ở bộ lọc Nghi có thanh hỏi duyệt như lưới"),
     ("Kéo → phải", "khi không vẽ: chọn vùng nằm trọn trong khung"),
     ("Kéo ← trái", "chọn mọi vùng chạm vào khung"),
     ("Shift + bấm", "chọn thêm / bỏ bớt vùng"),

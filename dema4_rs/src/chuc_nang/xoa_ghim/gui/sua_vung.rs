@@ -114,6 +114,15 @@ impl BoVung {
         giai_trang(&self.tm.vung, &self.vf.vung, &self.tm.thao_tac, &self.vf.thao_tac, trang, None)
     }
 
+    /// Thay thao tác xoay / nghiêng riêng của file đang xem (duyệt Nghi xoay: xoay thử, về như cũ). Không ghi bước hoàn
+    /// tác của màn chính — duyệt có lịch sử hoàn tác riêng.
+    pub fn thay_thao_tac_rieng(&mut self, moi: Vec<ThaoTac>) {
+        if self.vf.thao_tac != moi {
+            self.vf.thao_tac = moi;
+            self.da_doi(true);
+        }
+    }
+
     /// Ghi lại trạng thái trước khi đổi (để hoàn tác).
     pub fn ghi_buoc(&mut self) {
         let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), id_file: self.id_file };

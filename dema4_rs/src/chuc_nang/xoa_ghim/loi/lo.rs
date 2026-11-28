@@ -20,6 +20,10 @@ use crate::chung::kho::{ids_cua_trong, Id, Kho};
 /// Lỗi của file bị bỏ vì người dùng bấm Dừng (không tính là lỗi file).
 pub const DA_DUNG: &str = "đã dừng";
 
+/// File ghi đè đang là kết quả của lần chạy trước (id nội dung = id kết quả trong nhật ký): xử lý lại sẽ cộng dồn xoay /
+/// nghiêng / cắt và lệch chỉ số trang đã bỏ nên bỏ qua (không tính là lỗi file).
+pub const DA_GHI_DE_TRUOC: &str = "đã ghi đè trước đó — bỏ qua để tránh xoay / bỏ trang lần nữa";
+
 /// Xoá ghim các cặp (nguồn, đích) `viec` chỉ với vùng chung `chung` (không thao tác hình học chung, mặc định từng
 /// trang); `bao(i, kết quả)` gọi từ luồng xử lý khi xong file thứ `i`. Bấm Dừng: file đang làm dừng ở trang kế, file
 /// chưa làm báo `DA_DUNG`.
@@ -66,6 +70,10 @@ pub fn chay_thao_tac(
                 bao(i, Err("không đọc được file".into()));
                 return;
             };
+            if nguon == dich && bang.contains_key(&id) {
+                bao(i, Err(DA_GHI_DE_TRUOC.into()));
+                return;
+            }
             let id_vung = if nguon == dich { xuat::id_goc(&bang, id) } else { id };
             let (rieng, trang_trang) = {
                 let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
@@ -129,26 +137,55 @@ pub fn trang_thai_thao_tac(tt: &TinhTrangFile, chung: &[Vung], tt_chung: &[ThaoT
     xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, vc.ma_cau_hinh(tc, xuat_ch))
 }
 
-/// Nhóm Nghi (trắng / xoay) còn lại của từng file trong `viec` theo kết quả quét đã có (kho Tách + Scan hướng) và
-/// duyệt đã lưu — chặn Thực hiện khi còn trang chưa duyệt. File không đọc được hoặc chưa quét → nhóm rỗng.
-/// Khoá theo id nguồn gốc như vùng riêng.
-pub fn doc_nghi(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf, PathBuf)], ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) -> Vec<super::quet::NhomTrang> {
+/// Id nguồn gốc của từng file trong `viec` — khoá vùng riêng, duyệt, kết quả quét (file ghi đè đã là kết quả → id trước
+/// khi ghi đè). `None` = không đọc được file.
+pub fn ids_nguon_goc(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf, PathBuf)]) -> Vec<Option<Id>> {
     let ids = ids_cua_trong(kho_tach, &viec.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>());
     let bang = if viec.iter().any(|(n, d)| n == d) { kho_xg::nguon_theo_ket_qua(&mut kho.lock().unwrap_or_else(|e| e.into_inner())) } else { Default::default() };
-    let id_vung: Vec<Option<Id>> = viec.iter().zip(&ids).map(|((n, d), id)| id.map(|id| if n == d { xuat::id_goc(&bang, id) } else { id })).collect();
-    let co: Vec<Id> = id_vung.iter().flatten().copied().collect();
+    viec.iter().zip(&ids).map(|((n, d), id)| id.map(|id| if n == d { xuat::id_goc(&bang, id) } else { id })).collect()
+}
+
+/// Phần duyệt Nghi của 1 file: id (nguồn gốc) khoá mọi bản ghi, đã Scan hướng ở Xóa ghim chưa, nhóm trang và duyệt đã lưu.
+#[derive(Clone, Debug, Default)]
+pub struct DuLieuNghi {
+    pub id: Option<Id>,
+    pub da_quet: bool,
+    pub nhom: super::quet::NhomTrang,
+    pub duyet: kho_xg::DuyetFile,
+    /// Kết quả quét thô (kho Tách gộp `QUET`) — để tính lại nhóm sau mỗi quyết định duyệt mà không đọc lại kho.
+    pub ket_qua: Vec<crate::chung::pdf::cache_trang::TrangCache>,
+}
+
+/// Dữ liệu Nghi của từng file trong `viec` theo kết quả quét đã có (kho Tách + Scan hướng) và duyệt đã lưu. Chỉ file đã
+/// Scan hướng ở Xóa ghim (có bản ghi `QUET`) mới có trang Nghi: thư mục mới chỉ Phân tích ở Tách thì không chặn Thực
+/// hiện. File không đọc được hoặc chưa quét → nhóm rỗng. Khoá theo id nguồn gốc như vùng riêng.
+pub fn doc_nghi_chi_tiet(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf, PathBuf)], ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) -> Vec<DuLieuNghi> {
+    let id_vung = ids_nguon_goc(kho_tach, kho, viec);
+    let da_quet: Vec<bool> = {
+        let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
+        id_vung.iter().map(|id| id.is_some_and(|id| kho_xg::doc_quet(&mut k, id).is_some())).collect()
+    };
+    let co: Vec<Id> = id_vung.iter().zip(&da_quet).filter(|(_, q)| **q).filter_map(|(id, _)| *id).collect();
     let mut ket_qua = super::quet::ket_qua_da_co(kho_tach, kho, &co).into_iter();
     let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
     id_vung
         .iter()
-        .map(|id| match id {
+        .zip(da_quet)
+        .map(|(id, da_quet)| match id {
             Some(id) => {
-                let kq = ket_qua.next().unwrap_or_default();
-                super::quet::phan_nhom(&kq, &kho_xg::doc_duyet(&mut k, *id).unwrap_or_default(), ch)
+                let duyet = kho_xg::doc_duyet(&mut k, *id).unwrap_or_default();
+                let kq = if da_quet { ket_qua.next().unwrap_or_default() } else { Vec::new() };
+                let nhom = if da_quet { super::quet::phan_nhom(&kq, &duyet, ch) } else { Default::default() };
+                DuLieuNghi { id: Some(*id), da_quet, nhom, duyet, ket_qua: kq }
             }
-            None => Default::default(),
+            None => DuLieuNghi::default(),
         })
         .collect()
+}
+
+/// Nhóm Nghi (trắng / xoay) còn lại của từng file trong `viec` — chặn Thực hiện khi còn trang chưa duyệt.
+pub fn doc_nghi(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf, PathBuf)], ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) -> Vec<super::quet::NhomTrang> {
+    doc_nghi_chi_tiet(kho_tach, kho, viec, ch).into_iter().map(|d| d.nhom).collect()
 }
 
 #[cfg(test)]
@@ -337,9 +374,14 @@ mod tests {
         let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
         // Chưa quét gì → không chặn
         assert_eq!(super::super::quet::con_lai_tat_ca(&doc_nghi(&kt, &kx, &viec, &ch)), 0);
+        // Kết quả có sẵn ở Tách nhưng chưa Scan hướng ở Xóa ghim (không có bản ghi QUET) → không chặn
+        kt.lock().unwrap().ghi_phan_tich(id_a, &[trang(0.005), trang(0.02), trang(0.3)]);
+        let tach_thoi = doc_nghi_chi_tiet(&kt, &kx, &viec, &ch);
+        assert!(!tach_thoi[0].da_quet && super::super::quet::con_lai_tat_ca(&tach_thoi.iter().map(|d| d.nhom.clone()).collect::<Vec<_>>()) == 0, "chỉ Phân tích ở Tách thì không chặn");
         // Trang 0 dưới ngưỡng Trắng, trang 1 giữa 2 ngưỡng, trang 2 nội dung
         kho_xg::ghi_quet(&mut kx.lock().unwrap(), id_a, &[trang(0.005), trang(0.02), trang(0.3)]);
         let nhom = doc_nghi(&kt, &kx, &viec, &ch);
+        assert!(doc_nghi_chi_tiet(&kt, &kx, &viec, &ch)[0].da_quet);
         assert_eq!(super::super::quet::con_lai_tung_loai(&nhom), (2, 0));
         assert_eq!((super::super::quet::con_lai_tat_ca(&nhom), nhom[1].con_lai()), (2, 0));
         // Duyệt: trang 0 Trắng (bỏ), trang 1 Nội dung → hết nghi, trang 0 vào danh sách bỏ
@@ -347,6 +389,50 @@ mod tests {
         kho_xg::ghi_duyet(&mut kx.lock().unwrap(), id_a, &DuyetFile { luc: 1, trang: [(0, nhan(NhanDuyet::Trang)), (1, nhan(NhanDuyet::NoiDung))].into_iter().collect() });
         let nhom = doc_nghi(&kt, &kx, &viec, &ch);
         assert_eq!((super::super::quet::con_lai_tat_ca(&nhom), nhom[0].bo.clone()), (0, vec![0]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ghi_de_file_da_ghi_de_truoc_bi_bo_qua_khong_xoay_lan_nua() {
+        use super::super::thao_tac::LoaiThaoTac;
+        use super::super::vung::ApTrang;
+        let d = std::env::temp_dir().join(format!("dema4_lo_xg_de_lai_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let nguon = d.join("Nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 2);
+        let (kt, kx) = (Mutex::new(Kho::mo(&d.join("tach.bin")).unwrap()), Mutex::new(Kho::mo(&d.join("xg.bin")).unwrap()));
+        let ghi = kho_xg::CauHinhGhi { ghi_de: true, ..Default::default() };
+        let viec = xuat::ds_viec_ghi(&nguon, &ghi, &AtomicBool::new(false)).unwrap();
+        let xoay = [ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::TatCa, gia_tri: 90 }];
+        let (tc, xc) = (TuyChon::default(), CauHinhXuat::default());
+        let chay_lai = || {
+            let kq = Mutex::new(Vec::new());
+            chay_thao_tac(&kt, &kx, &viec, &[], &xoay, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.so_xoay)));
+            kq.into_inner().unwrap()
+        };
+        let goc_trang = |p: &PathBuf| {
+            let doc = mupdf::pdf::PdfDocument::open(p.to_str().unwrap()).unwrap();
+            doc.find_page(0).unwrap().get_dict_inheritable("Rotate").unwrap().map_or(0, |v| v.as_int().unwrap())
+        };
+        assert_eq!(chay_lai(), vec![Ok(2)], "lần đầu xoay 2 trang");
+        assert_eq!(goc_trang(&viec[0].0), 90);
+        let sau_lan_1 = std::fs::read(&viec[0].0).unwrap();
+        // Lần 2 trên chính file đã ghi đè: bỏ qua, file không đổi byte, góc vẫn 90° (không thành 180°)
+        assert_eq!(chay_lai(), vec![Err(DA_GHI_DE_TRUOC.to_string())]);
+        assert_eq!(std::fs::read(&viec[0].0).unwrap(), sau_lan_1);
+        assert_eq!(goc_trang(&viec[0].0), 90);
+        // File bị thay bằng nội dung khác (không còn là kết quả đã biết) → xử lý như file mới
+        crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 3);
+        assert_eq!(chay_lai(), vec![Ok(3)]);
+        // Không ghi đè (đích khác nguồn) thì chạy lại bình thường
+        let ra = d.join("Ra");
+        let viec_ra = xuat::ds_viec(&nguon, &ra, &AtomicBool::new(false));
+        for _ in 0..2 {
+            let kq = Mutex::new(Vec::new());
+            chay_thao_tac(&kt, &kx, &viec_ra, &[], &xoay, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.is_ok()));
+            assert_eq!(kq.into_inner().unwrap(), vec![true]);
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -21,7 +21,7 @@ use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
 use crate::chung::license::{ChucNang, LanChay};
-use crate::chuc_nang::xoa_ghim::loi::lo::{self, TinhTrangFile, DA_DUNG};
+use crate::chuc_nang::xoa_ghim::loi::lo::{self, TinhTrangFile, DA_DUNG, DA_GHI_DE_TRUOC};
 use crate::chuc_nang::xoa_ghim::loi::xuat::{KetQuaFile, TrangThai};
 
 pub struct DangChay {
@@ -33,6 +33,8 @@ pub struct DangChay {
     pub xong: usize,
     ok: usize,
     loi: Vec<(String, String)>,
+    /// Tên các file ghi đè bỏ qua vì đang là kết quả của lần chạy trước (không phải lỗi).
+    bo_qua: Vec<String>,
     /// Chỉ số (trong danh sách file) các file lỗi / dừng giữa chừng.
     loi_file: Vec<usize>,
     trang: u64,
@@ -72,7 +74,9 @@ impl DemKetQua {
 pub struct DaChay {
     tong: usize,
     ok: usize,
-    loi: Vec<(String, String)>,
+    pub(super) loi: Vec<(String, String)>,
+    /// Tên các file ghi đè bỏ qua vì đang là kết quả của lần chạy trước.
+    pub(super) bo_qua: Vec<String>,
     da_dung: bool,
     trang: u64,
     dem: DemKetQua,
@@ -90,6 +94,9 @@ impl DaChay {
     pub fn tieu_de(&self) -> String {
         if self.da_dung {
             return format!("Đã dừng — {} / {} file đã xong", so_nguyen(self.ok), so_nguyen(self.tong));
+        }
+        if self.ok == 0 && !self.bo_qua.is_empty() {
+            return format!("Không có file nào được xử lý — {} file đã ghi đè trước đó, bỏ qua", so_nguyen(self.bo_qua.len()));
         }
         let d = &self.dem;
         let mut tom = format!("{} trang xoá ghim · {} crop · {} xoay", so_nguyen(d.xoa_ghim as usize), so_nguyen(d.cat as usize), so_nguyen(d.xoay as usize));
@@ -242,7 +249,7 @@ impl ManXoaGhim {
             });
         });
         self.da_chay = None;
-        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), loi_file: Vec::new(), trang: 0, xu_ly: 0, dem: DemKetQua::default(), dpi: 0, bat_dau: Instant::now(), ra, luu });
+        self.chay = Some(DangChay { nhan, dung, lan, viec, xong: 0, ok: 0, loi: Vec::new(), bo_qua: Vec::new(), loi_file: Vec::new(), trang: 0, xu_ly: 0, dem: DemKetQua::default(), dpi: 0, bat_dau: Instant::now(), ra, luu });
     }
 
     pub(super) fn nhan_chay(&mut self) {
@@ -263,8 +270,12 @@ impl ManXoaGhim {
                         Err(e) if e == DA_DUNG => c.loi_file.push(c.viec[i]),
                         Err(e) => {
                             let ten = self.ds.get(c.viec[i]).and_then(|(n, _)| n.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
-                            c.loi.push((ten, e));
-                            c.loi_file.push(c.viec[i]);
+                            if e == DA_GHI_DE_TRUOC {
+                                c.bo_qua.push(ten);
+                            } else {
+                                c.loi.push((ten, e));
+                                c.loi_file.push(c.viec[i]);
+                            }
                         }
                     }
                 }
@@ -296,7 +307,8 @@ impl ManXoaGhim {
         if c.ok > 0 && !da_dung {
             self.bao_xong(format!("Thực hiện xong — {} file", so_nguyen(c.ok)));
         }
-        self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung, loi: c.loi, trang: c.trang, dem: c.dem, thoi_gian, ra: c.ra, luu: c.luu, da_nap_lai, co_telegram });
+        self.lam_moi_nghi();
+        self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung, loi: c.loi, bo_qua: c.bo_qua, trang: c.trang, dem: c.dem, thoi_gian, ra: c.ra, luu: c.luu, da_nap_lai, co_telegram });
         self.doc_trang_thai();
     }
 
@@ -390,6 +402,11 @@ impl ManXoaGhim {
             }
             if x.loi.len() > 5 {
                 khung_hop::ghi_gon(ui, &format!("… và {} lỗi khác", so_nguyen(x.loi.len() - 5)), DO);
+            }
+            if !x.bo_qua.is_empty() {
+                let ds: Vec<&str> = x.bo_qua.iter().take(5).map(String::as_str).collect();
+                let them = if x.bo_qua.len() > 5 { format!(" … và {} file khác", so_nguyen(x.bo_qua.len() - 5)) } else { String::new() };
+                khung_hop::ghi_gon(ui, &format!("{}: {}{them} — {DA_GHI_DE_TRUOC}", so_nguyen(x.bo_qua.len()), ds.join(", ")), super::thiet_ke::CAM_CHU);
             }
             if x.co_telegram {
                 khung_hop::ghi_gon(ui, "Thông tin xoá ghim đã được ghi lại", CHU_PHU);

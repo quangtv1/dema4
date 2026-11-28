@@ -290,8 +290,13 @@ fn chay_phien(kho_tach: &Mutex<Kho>, kho_xg: &Mutex<Kho>, file: &[FileQuet], ch:
             }
         }
     }
-    ghi_xuong_kho(kho_xg, file, &quet, &mut ban, cs, bao);
     let dung = cs.dung.load(Ordering::Relaxed);
+    // Quét trọn lượt: mọi file có trang đều có bản ghi `QUET` (kể cả khi toàn bộ kết quả lấy từ Tách) — bản ghi này
+    // cho biết file đã được Scan hướng ở Xóa ghim, nên trang Nghi của nó mới chặn Thực hiện.
+    if !dung {
+        ban.extend((0..file.len()).filter(|&i| !quet[i].is_empty()));
+    }
+    ghi_xuong_kho(kho_xg, file, &quet, &mut ban, cs, bao);
     cap_nhat(cs, bao, |t| t.giai_doan = if dung { GiaiDoan::DaDung } else { GiaiDoan::Xong });
 }
 
@@ -695,7 +700,8 @@ mod tests {
         let tien = quet_xong(kt, kx, std::slice::from_ref(&f), &ch());
         assert_eq!((tien.can_quet, tien.da_quet, tien.dung_lai, tien.tong_trang), (0, 0, 4, 4), "{tien:?}");
         assert_eq!(khoa(kt).dung_luong(), truoc, "kho Tách không bị ghi");
-        assert!(kho::doc_quet(&mut khoa(kx), id).is_none(), "không có gì mới để ghi");
+        let ban_ghi = kho::doc_quet(&mut khoa(kx), id).expect("file đã quét có bản ghi QUET");
+        assert!(ban_ghi.len() == 4 && ban_ghi.iter().all(|t| t.ket_qua.is_none()), "chỉ đánh dấu đã quét, không chép kết quả của Tách");
         // Nhóm tính được ngay từ kết quả của Tách
         let da_co = ket_qua_da_co(kt, kx, &[id]);
         let n = phan_nhom(&da_co[0], &DuyetFile::default(), &ch());

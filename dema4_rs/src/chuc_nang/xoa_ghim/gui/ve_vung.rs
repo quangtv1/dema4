@@ -459,9 +459,16 @@ impl ManXoaGhim {
         thang.map(|x| x.1)
     }
 
+    /// Khổ giấy (mm) của Frame ▾ theo chiều đang hiển thị của trang `t`: trang xoay 90° / 270° thì đổi rộng ↔ cao
+    /// (A4 dọc trên trang đang nằm ngang ra khung A4 ngang phủ vừa trang); `None` = tự do.
+    fn kho_cat_mm(&self, t: u32) -> Option<(f32, f32)> {
+        let doi_chieu = self.bd_hien.get(t as usize).is_some_and(|b| b.xoay % 180 != 0);
+        self.kho_cat.mm().map(|(w, h)| if doi_chieu { (h, w) } else { (w, h) })
+    }
+
     /// Tỉ lệ rộng / cao (theo tỉ lệ trang đã xoay) mà Frame ▾ khoá cho khung giữ ở trang `t`; `None` = tự do.
     fn ty_khoa(&self, t: u32) -> Option<f64> {
-        self.kho_cat.mm().map(|mm| ty_le_khung(mm, self.kho_hien(t)))
+        self.kho_cat_mm(t).map(|mm| ty_le_khung(mm, self.kho_hien(t)))
     }
 
     /// Cỡ ra (mm) và tên khổ giấy (nếu khớp ±1 mm) của khung `rong × cao` (tỉ lệ) trên trang `t`.
@@ -501,8 +508,8 @@ impl ManXoaGhim {
                     return;
                 }
             },
-            k => {
-                let (Some(z), Some(mm)) = (hien, k.mm()) else { return };
+            _ => {
+                let (Some(z), Some(mm)) = (hien, self.kho_cat_mm(t)) else { return };
                 let (fw, fh) = self.kho_hien(t);
                 // Cỡ trang (mm) → khung đúng mm theo tỉ lệ trang
                 let trang_mm = khung_ra_mm(1.0, 1.0, (fw, fh));
