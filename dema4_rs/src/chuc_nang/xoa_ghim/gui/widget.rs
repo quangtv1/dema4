@@ -86,9 +86,37 @@ pub fn o_so_canh(ui: &mut Ui, gia_tri: &mut f32, min: f32, max: f32, don_vi: &st
     o_so_chung(ui, gia_tri, (min, max), don_vi, duoc, ten, canh, false)
 }
 
-/// Ô số 1 chữ số thập phân (gõ "1,5" hoặc "1.5"), bề rộng `rong` — ô Nghiêng (độ). Trả `true` khi đổi.
-pub fn o_so_thap_phan(ui: &mut Ui, gia_tri: &mut f32, (min, max): (f32, f32), rong: f32, don_vi: &str, duoc: bool, ten: &str) -> bool {
-    ui.allocate_ui(egui::vec2(rong, 24.0), |ui| o_so_chung(ui, gia_tri, (min, max), don_vi, duoc, ten, egui::Align2::RIGHT_CENTER, true)).inner
+/// Ô số Nghiêng `.so` trong khung `o` (44 × 24): nền trắng, viền `#c9ccd1` bo 4, chữ 12,5 canh giữa "0,0°" (dấu ° liền
+/// số, "+" khi dương, "−" khi âm); đang gõ: viền xanh, nền xanh nhạt. Gõ "1,5" / "1.5" / "-2" (có hay không "°"), nhận
+/// khi Enter / rời ô. Trả `true` khi đổi.
+pub fn o_so_nghieng(ui: &mut Ui, o: Rect, gia_tri: &mut f32, ten: &str) -> bool {
+    let id = ui.make_persistent_id(("xg_o_so", ten));
+    let dang_go = ui.memory(|m| m.has_focus(id));
+    // Như prototype: dấu "+" khi dương, "−" (U+2212) khi âm
+    let dau = if *gia_tri > 0.0 { "+" } else if *gia_tri < 0.0 { "−" } else { "" };
+    let hien = format!("{dau}{:.1}°", gia_tri.abs()).replace('.', ",");
+    let mut chu = if dang_go { ui.data(|d| d.get_temp::<String>(id)).unwrap_or(hien) } else { hien };
+    let (nen, vien) = if dang_go { (tk::NEN_XANH_NHAT, tk::XANH_THANH) } else { (Color32::WHITE, tk::VIEN) };
+    ui.painter().rect(o, 4.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
+    let o_chu = o.shrink2(egui::vec2(2.0, 0.0));
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_chu));
+    let r = con.add(egui::TextEdit::singleline(&mut chu).id(id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).font(font(tk::CHU_CO)).text_color(tk::CHU).align(egui::Align2::CENTER_CENTER).desired_width(o_chu.width()).min_size(o_chu.size()));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ten));
+    let mut doi = false;
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, chu.clone()));
+    }
+    if r.lost_focus() {
+        if let Ok(v) = chu.trim().trim_end_matches('°').trim().replace(',', ".").replace('−', "-").trim_start_matches('+').parse::<f32>() {
+            let v = ((v * 10.0).round() / 10.0).clamp(-45.0, 45.0);
+            if (v - *gia_tri).abs() >= 0.05 {
+                *gia_tri = v;
+                doi = true;
+            }
+        }
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    doi
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -163,46 +191,6 @@ pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -
     ph
 }
 
-/// Nút tròn (radio) thêm huy hiệu số (ô xanh nhỏ sau chữ, vd. số trang của "Trang chọn"); `None` = không có.
-/// `co_cham = false` (thanh công cụ gọn): bỏ chấm tròn, mục đang chọn tô nền xanh nhạt. `rong_min` = bề rộng tối thiểu
-/// của nút (để các cột nút chọn thẳng hàng).
-pub fn tron_huy_hieu(ui: &mut Ui, chon: bool, chu: impl Into<egui::WidgetText>, huy_hieu: Option<usize>, co_cham: bool, rong_min: f32) -> Response {
-    let chu: egui::WidgetText = chu.into();
-    let ten = chu.text().to_string();
-    let g = chu.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body);
-    let g_huy = huy_hieu.map(|n| ui.painter().layout_no_wrap(n.to_string(), font_dam(10.5), Color32::WHITE));
-    let rong_huy = g_huy.as_ref().map_or(0.0, |h| 4.0 + h.size().x + 8.0);
-    let le = if co_cham { 20.0 } else { 6.0 };
-    let rong = (le + g.size().x + rong_huy + if co_cham { 0.0 } else { 6.0 }).max(rong_min);
-    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, 21.0), Sense::click());
-    let duoc = ui.is_enabled();
-    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, duoc, chon, ten.clone()));
-    let p = ui.painter();
-    let c = egui::pos2(o.left() + 7.0, o.center().y);
-    if !co_cham {
-        if chon {
-            p.rect(o, 4.0, tk::NEN_NUT_VUA_DANG, Stroke::new(1.0, tk::VIEN_NUT_VUA_DANG), StrokeKind::Inside);
-        } else if duoc && ph.hovered() {
-            p.rect_filled(o, 4.0, tk::NEN_NUT_HOVER);
-        }
-    } else if chon {
-        p.circle_filled(c, 7.0, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
-        p.circle_filled(c, 5.0, Color32::WHITE);
-        p.circle_filled(c, 3.3, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
-    } else {
-        let vien = if ph.hovered() && duoc { tk::XANH } else { Color32::from_rgb(0x76, 0x76, 0x76) };
-        p.circle(c, 6.5, Color32::WHITE, Stroke::new(1.0, vien));
-    }
-    let x_huy = o.left() + le + g.size().x + 4.0;
-    p.galley(egui::pos2(o.left() + le, o.center().y - g.size().y / 2.0), g, if duoc { tk::CHU } else { tk::CHU_MO });
-    if let Some(h) = g_huy {
-        let r = Rect::from_min_size(egui::pos2(x_huy, o.center().y - 7.5), egui::vec2(h.size().x + 8.0, 15.0));
-        p.rect_filled(r, 7.5, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
-        p.galley(r.center() - h.size() / 2.0, h, Color32::WHITE);
-    }
-    ph
-}
-
 /// Kết quả thao tác trên thanh nghiêng.
 #[derive(Default)]
 pub struct KetQuaThanh {
@@ -214,14 +202,15 @@ pub struct KetQuaThanh {
     pub bam_dup: bool,
 }
 
-/// Thanh nghiêng ±45° phi tuyến (`goc_tu_thanh`: mịn gần 0, tới ±45° ở hai đầu), rãnh có vạch ±5°, ±15°, ±45°.
-/// `goc` đơn vị 0,1°; kéo theo bước 0,1° (giữ Shift: 1°, Alt: 5°).
-pub fn thanh_nghieng(ui: &mut Ui, goc: i16, rong: f32, duoc: bool) -> KetQuaThanh {
+/// Thanh nghiêng ±45° phi tuyến (`goc_tu_thanh`: mịn gần 0, tới ±45° ở hai đầu) trong khung `o` (rộng × 22) như
+/// `input[type=range]` của prototype: rãnh 4 bo 2 `#dfe3e8` trọn bề rộng, đoạn từ giữa tới giá trị tô `#3b82f6`; vạch 0 ở
+/// giữa 1,5 × 14 `#9aa0a6`, vạch ±5° ±15° ±45° 1 × 8 `#cfd4da` (rãnh vẽ đè lên vạch); núm 14 trắng viền 2 xanh có bóng,
+/// chạy trong [trái + 7, phải − 7]. `goc` đơn vị 0,1°; kéo theo bước 0,1° (giữ Shift: 1°, Alt: 5°).
+pub fn thanh_nghieng(ui: &mut Ui, o: Rect, goc: i16, duoc: bool) -> KetQuaThanh {
     use crate::chuc_nang::xoa_ghim::loi::thao_tac::{goc_tu_thanh, thanh_tu_goc, NGHIENG_TOI_DA};
-    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, 20.0), if duoc { Sense::click_and_drag() } else { Sense::hover() });
+    let ph = ui.interact(o, ui.make_persistent_id("xg_thanh_nghieng"), if duoc { Sense::click_and_drag() } else { Sense::hover() });
     let (x0, x1) = (o.left() + 7.0, o.right() - 7.0);
-    let ket_qua = KetQuaThanh { moi: None, bat_dau: ph.drag_started() || ph.clicked(), bam_dup: ph.double_clicked() };
-    let mut ket_qua = ket_qua;
+    let mut ket_qua = KetQuaThanh { moi: None, bat_dau: ph.drag_started() || ph.clicked(), bam_dup: ph.double_clicked() };
     if duoc && !ket_qua.bam_dup && (ph.dragged() || ph.clicked()) {
         if let Some(q) = ph.interact_pointer_pos() {
             let t = (((q.x - x0) / (x1 - x0)) * 2.0 - 1.0).clamp(-1.0, 1.0) as f64;
@@ -237,26 +226,26 @@ pub fn thanh_nghieng(ui: &mut Ui, goc: i16, rong: f32, duoc: bool) -> KetQuaThan
     if ui.is_rect_visible(o) {
         let p = ui.painter();
         let cy = o.center().y;
-        let vi_tri = |g: f64| x0 + ((thanh_tu_goc(g) as f32 + 1.0) / 2.0) * (x1 - x0);
-        let ray = Rect::from_min_max(egui::pos2(x0 - 2.0, cy - 2.0), egui::pos2(x1 + 2.0, cy + 2.0));
-        p.rect_filled(ray, 2.0, if duoc { Color32::from_rgb(0xDF, 0xE3, 0xE8) } else { Color32::from_rgb(0xEC, 0xEE, 0xF1) });
-        for g in [-45.0, -15.0, -5.0, 5.0, 15.0, 45.0] {
-            let x = vi_tri(g);
-            p.vline(x, (cy - 5.0)..=(cy + 5.0), Stroke::new(1.0, Color32::from_rgb(0xB3, 0xB7, 0xBD)));
+        // Phần trăm bề rộng của góc g (vạch, đoạn tô) theo trọn rãnh
+        let phan = |g: f64| ((thanh_tu_goc(g) as f32 + 1.0) / 2.0) * o.width();
+        let tam = o.left() + o.width() / 2.0;
+        p.rect_filled(Rect::from_center_size(egui::pos2(tam, o.top() + 11.0), egui::vec2(1.5, 14.0)), 1.0, tk::NG_VACH_0);
+        for g in [-5.0, 5.0, -15.0, 15.0, -45.0, 45.0] {
+            let x = o.left() + phan(g);
+            p.rect_filled(Rect::from_center_size(egui::pos2(x, o.top() + 11.0), egui::vec2(1.0, 8.0)), 0.0, tk::NG_VACH);
         }
+        let ray = Rect::from_min_max(egui::pos2(o.left(), cy - 2.0), egui::pos2(o.right(), cy + 2.0));
+        p.rect_filled(ray, 2.0, if duoc { tk::NG_RANH } else { tk::NEN_NUT_HOVER });
         let g_do = goc as f64 / 10.0;
-        let cx = vi_tri(g_do);
-        let giua = vi_tri(0.0);
-        if duoc {
-            p.rect_filled(Rect::from_min_max(egui::pos2(cx.min(giua), ray.min.y), egui::pos2(cx.max(giua), ray.max.y)), 2.0, tk::XANH_THANH);
+        let (a, b) = (o.left() + phan(g_do).min(o.width() / 2.0), o.left() + phan(g_do).max(o.width() / 2.0));
+        if duoc && b > a {
+            p.rect_filled(Rect::from_min_max(egui::pos2(a, ray.top()), egui::pos2(b, ray.bottom())), 0.0, tk::XANH_THANH);
         }
-        let to = ui.ctx().animate_bool_with_time(ph.id.with("to"), duoc && (ph.hovered() || ph.dragged()), 0.08);
-        let r = 7.0 * (1.0 + 0.15 * to);
-        let c = egui::pos2(cx, cy);
+        let c = egui::pos2(x0 + ((thanh_tu_goc(g_do) as f32 + 1.0) / 2.0) * (x1 - x0), cy);
         if duoc {
-            p.circle_filled(c + egui::vec2(0.0, 1.0), r + 0.5, Color32::from_black_alpha(50));
+            p.add(egui::Shape::circle_filled(c + egui::vec2(0.0, 1.0), 6.5, Color32::from_black_alpha(30)));
         }
-        p.circle(c, r - 1.0, Color32::WHITE, Stroke::new(2.0, if duoc { tk::XANH_THANH } else { Color32::from_rgb(0xC4, 0xC8, 0xCE) }));
+        p.circle(c, 5.5, Color32::WHITE, Stroke::new(2.0, if duoc { tk::XANH_THANH } else { Color32::from_rgb(0xC4, 0xC8, 0xCE) }));
     }
     ph.widget_info(|| egui::WidgetInfo::slider(duoc, goc as f64 / 10.0, "Nghiêng"));
     ket_qua
@@ -297,12 +286,35 @@ pub fn vach_doc(ui: &mut Ui, cao: f32) {
     ui.painter().vline(o.center().x, o.y_range(), Stroke::new(1.0, tk::VIEN_NHAT));
 }
 
-/// Ô tick + chữ (bấm cả chữ); `ghi_chu` = tooltip. Trả `true` khi đổi.
+/// Ô tick `.ckb` của thanh công cụ: hộp 13 px (như ô kiểm của trình duyệt, màu nhấn `#2563eb`) · 5 · chữ 12,5; bấm cả
+/// chữ; `ghi_chu` = tooltip. Trả `true` khi đổi.
 pub fn o_tick(ui: &mut Ui, gia_tri: &mut bool, chu: &str, duoc: bool, ghi_chu: &str) -> bool {
-    let r = ui.add_enabled_ui(duoc, |ui| tick(ui, gia_tri, egui::RichText::new(chu).font(font(tk::CHU_CO)))).inner;
-    let doi = r.changed();
-    if !ghi_chu.is_empty() {
-        r.on_hover_text(ghi_chu);
+    let g = ui.painter().layout_no_wrap(chu.to_string(), font(tk::CHU_CO), tk::CHU);
+    // Chiếm trọn chiều cao hàng; vùng bấm = nhãn cao 20 canh giữa
+    let h = ui.available_height();
+    let (o_hang, _) = ui.allocate_exact_size(egui::vec2(13.0 + 5.0 + g.size().x, h), Sense::hover());
+    let o = Rect::from_center_size(o_hang.center(), egui::vec2(o_hang.width(), 20.0));
+    let ph = ui.interact(o, ui.make_persistent_id(("xg_o_tick", chu)), if duoc { Sense::click() } else { Sense::hover() });
+    let bat_truoc = *gia_tri;
+    if ph.clicked() {
+        *gia_tri = !*gia_tri;
     }
-    doi
+    let bat = *gia_tri;
+    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, duoc, bat, chu));
+    let p = ui.painter();
+    let hop = Rect::from_min_size(egui::pos2(o.left(), (o.center().y - 6.5).round()), egui::vec2(13.0, 13.0));
+    if bat {
+        p.rect_filled(hop, 2.0, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
+        let c = hop.center();
+        let net = Stroke::new(1.6, Color32::WHITE);
+        p.add(egui::Shape::line(vec![c + egui::vec2(-3.3, 0.2), c + egui::vec2(-1.0, 2.5), c + egui::vec2(3.4, -2.3)], net));
+    } else {
+        let vien = if !duoc { tk::VIEN } else if ph.hovered() { Color32::from_rgb(0x4F, 0x4F, 0x4F) } else { Color32::from_rgb(0x76, 0x76, 0x76) };
+        p.rect(hop, 2.0, Color32::WHITE, Stroke::new(1.0, vien), StrokeKind::Inside);
+    }
+    p.galley(egui::pos2(o.left() + 18.0, o.center().y - g.size().y / 2.0), g, if duoc { tk::CHU } else { tk::CHU_MO });
+    if !ghi_chu.is_empty() {
+        ph.on_hover_text(ghi_chu);
+    }
+    bat != bat_truoc
 }
