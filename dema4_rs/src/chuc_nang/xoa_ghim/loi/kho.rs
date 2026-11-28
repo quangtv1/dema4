@@ -64,15 +64,7 @@ impl Default for CauHinhXuat {
     }
 }
 
-/// Kiểu đặt file kết quả.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum KieuGhi {
-    /// Thư mục nhân bản cây nguồn (`<nguồn>_xoaghim/` hoặc thư mục chọn), giữ thư mục con và tên file.
-    #[default]
-    NhanBan,
-    /// Cạnh file nguồn, tên `<tên>_xoaghim.pdf`.
-    CanhFile,
-}
+pub use crate::chung::cau_hinh::KieuGhi;
 
 /// Nơi ghi kết quả của 1 thư mục nguồn (không vào mã cấu hình: vị trí ghi không đổi nội dung kết quả).
 #[derive(Clone, Debug, PartialEq, Eq, Default)]

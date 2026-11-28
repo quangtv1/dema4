@@ -108,7 +108,17 @@ pub struct CauHinhXoaGhim {
     pub kieu_bo: KieuBo,
     /// Lựa chọn ở hộp Thực hiện khi bấm "Nhớ lựa chọn này": (kiểu ghi, ghi đè file gốc). Chỉ **chọn sẵn** ở lần mở
     /// hộp sau — hộp vẫn luôn hiện. `None` = chưa nhớ (hộp chọn sẵn theo nơi lưu của thư mục).
-    pub nho_thuc_hien: Option<(crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi, bool)>,
+    pub nho_thuc_hien: Option<(KieuGhi, bool)>,
+}
+
+/// Kiểu đặt file kết quả của Xóa ghim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KieuGhi {
+    /// Thư mục nhân bản cây nguồn (`<nguồn>_xoaghim/` hoặc thư mục chọn), giữ thư mục con và tên file.
+    #[default]
+    NhanBan,
+    /// Cạnh file nguồn, tên `<tên>_xoaghim.pdf`.
+    CanhFile,
 }
 
 /// Kiểu tô phần bị cắt bỏ trên trang Gốc.
@@ -498,7 +508,6 @@ impl CauHinh {
                     _ => {}
                 },
                 "xg_nho_thuc_hien" => {
-                    use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
                     match v {
                         "nhan_ban" => c.xoa_ghim.nho_thuc_hien = Some((KieuGhi::NhanBan, false)),
                         "canh_file" => c.xoa_ghim.nho_thuc_hien = Some((KieuGhi::CanhFile, false)),
@@ -588,7 +597,6 @@ impl CauHinh {
             }
         );
         if let Some((kieu, ghi_de)) = x.nho_thuc_hien {
-            use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
             let v = match (ghi_de, kieu) {
                 (true, _) => "ghi_de",
                 (false, KieuGhi::CanhFile) => "canh_file",
@@ -799,7 +807,7 @@ mod tests {
                 (b.ghi_sheet, b.sheet_file_khoa) = (true, r"D:\khoa=1.json".into());
                 b
             },
-            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi::CanhFile, false)) },
+            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()), c);
@@ -830,7 +838,6 @@ mod tests {
 
     #[test]
     fn nho_thuc_hien_khu_hoi_gia_tri_la_va_file_cu_la_chua_nho() {
-        use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
         assert_eq!(CauHinh::phan_tich("xg_lo_10=0\n").xoa_ghim.nho_thuc_hien, None, "file cũ không có khoá → chưa nhớ");
         for (v, mong) in [("nhan_ban", (KieuGhi::NhanBan, false)), ("canh_file", (KieuGhi::CanhFile, false)), ("ghi_de", (KieuGhi::NhanBan, true))] {
             let c = CauHinh::phan_tich(&format!("xg_nho_thuc_hien={v}\n"));
