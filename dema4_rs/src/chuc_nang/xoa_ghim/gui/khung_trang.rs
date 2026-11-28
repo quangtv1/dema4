@@ -228,7 +228,7 @@ impl ManXoaGhim {
         let o_td_goc = Rect::from_min_size(tong.min, egui::vec2(nho + x, cao_td));
         let o_td_dich = Rect::from_min_max(egui::pos2(o_td_goc.right() + tk::RONG_RANH, tong.top()), egui::pos2(tong.right(), tong.top() + cao_td));
         // Bộ lọc Nghi: tiêu đề + lưới thay cả Gốc | Đích
-        let nghi = self.thu_muc.is_some() && self.loc_nhan.dang_nghi();
+        let nghi = self.thu_muc.is_some() && self.loc_nhan.dang_luoi();
         if nghi {
             self.tieu_de_nghi(ui, Rect::from_min_max(tong.min, egui::pos2(tong.right(), tong.top() + cao_td)));
         } else {

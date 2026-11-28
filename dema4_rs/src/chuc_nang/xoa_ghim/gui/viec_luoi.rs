@@ -15,6 +15,11 @@ use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum ViecLuoi {
     ChonNhan(NhanDuyet),
+    /// Lưới Trắng: gán ngay (B bật / tắt, C giữ nội dung), trang rời lưới khi không còn Trắng.
+    Gan(NhanDuyet),
+    /// Hộp phóng to ở Tất cả / Trắng: chọn nhãn cho trang đang xem; `ApNhanHop` áp rồi sang trang kế.
+    ChonNhanHop(NhanDuyet),
+    ApNhanHop,
     /// Nghi trắng: áp nhãn đang chọn, sang trang kế.
     Xong,
     XoayThu,
@@ -118,7 +123,20 @@ impl ManXoaGhim {
                 let doi = self.loc_nhan.bang.ve_chieu_goc(nhom, &ks, &ks);
                 self.ghi_sua(&doi, true);
             }
+            ViecLuoi::Gan(n) => self.gan_o_luoi(muc, n),
+            ViecLuoi::ChonNhanHop(n) => {
+                if let Some(p) = &mut self.phong_to {
+                    p.chon_nhan = Some((p.k, n));
+                }
+            }
+            ViecLuoi::ApNhanHop => self.ap_nhan_hop(&truoc, &da_ap),
+            ViecLuoi::HoanTac if self.loc_nhan.loc == BoLoc::TatCa => {
+                if !self.hoan_tac_chinh() {
+                    self.bao("Không còn bước để hoàn tác");
+                }
+            }
             ViecLuoi::HoanTac => self.hoan_tac_duyet(false),
+            ViecLuoi::LamLai if self.loc_nhan.loc == BoLoc::TatCa => {}
             ViecLuoi::LamLai => self.hoan_tac_duyet(true),
             ViecLuoi::ChonTat => {
                 let thu_tu = self.loc_nhan.thu_tu().to_vec();
@@ -133,6 +151,58 @@ impl ManXoaGhim {
         }
     }
 
+    /// Gán nhãn ngay cho các trang đang duyệt ở lưới Trắng (khác nhãn B / C của Nghi: không có bước chọn rồi Xong).
+    fn gan_o_luoi(&mut self, muc: Vec<MucNghi>, n: NhanDuyet) {
+        let truoc = self.loc_nhan.thu_tu().to_vec();
+        let ks: Vec<KhoaTrang> = muc.iter().map(MucNghi::khoa_trang).collect();
+        let da_ap: Vec<u32> = muc.iter().map(MucNghi::khoa).collect();
+        let doi = self.loc_nhan.bang.gan(self.loc_nhan.loc.nhom(), &ks, &ks, n);
+        if doi.is_empty() {
+            return;
+        }
+        let chu = if ks.len() == 1 { self.ten_trang_nghi(muc[0].vao, muc[0].trang) } else { format!("{} trang", ks.len()) };
+        self.bao(format!("{chu}: {}", if n == NhanDuyet::Trang { "Trắng — bỏ khi xuất" } else { "Nội dung — giữ" }));
+        self.ghi_sua(&doi, true);
+        self.sau_duyet(&truoc, &da_ap, true);
+    }
+
+    /// Xong / Enter ở hộp phóng to (Tất cả / Trắng): áp nhãn đã chọn cho trang đang xem (Trắng chỉ khi trang chưa Trắng — không
+    /// bật / tắt), rồi sang trang kế. Trắng: trang đổi thành Nội dung rời lưới, hộp đứng vị trí cũ.
+    fn ap_nhan_hop(&mut self, truoc: &[u32], da_ap: &[u32]) {
+        let Some(k) = self.phong_to.as_ref().map(|p| p.k) else { return };
+        let (vao, trang) = super::luoi_trang::tach_khoa(k);
+        let n = self.nhan_hop_dang_chon(k);
+        let hien = self.loc_nhan.trang_bo(vao, trang);
+        let can_doi = match n {
+            NhanDuyet::Trang => !hien,
+            NhanDuyet::NoiDung => hien,
+        };
+        let luoi = self.loc_nhan.dang_luoi();
+        if can_doi {
+            if n == NhanDuyet::Trang && self.da_ghi_de_file(vao) {
+                self.bao(DA_GHI_DE_THONG_BAO);
+            } else if !self.bao_dam_file_nhan(vao) {
+                self.loi = Some("Không đọc được PDF này — không gán nhãn được".into());
+            } else {
+                let kt = [KhoaTrang { vao: vao as u32, trang }];
+                let doi = self.loc_nhan.bang.gan(self.loc_nhan.loc.nhom(), &kt, &kt, n);
+                self.bao(format!("{} được gán nhãn: {}", self.ten_trang_nghi(vao, trang), if n == NhanDuyet::Trang { "Trắng — bỏ khi xuất" } else { "Nội dung — giữ" }));
+                self.ghi_sua(&doi, true);
+            }
+        }
+        if let Some(p) = &mut self.phong_to {
+            p.chon_nhan = None;
+        }
+        if luoi {
+            self.sau_duyet(truoc, da_ap, true);
+        } else if let Some(p) = self.phong_to.clone() {
+            let ds = self.ds_phong_to();
+            if p.i + 1 < ds.len() {
+                self.phong_to_di(&ds, true);
+            }
+        }
+    }
+
     /// Enter ở Nghi xoay: lần đầu xoay thử, khi mọi trang đang duyệt đã chỉnh thì xác nhận.
     fn viec_enter(&self, trong_hop: bool) -> Option<ViecLuoi> {
         let muc = self.muc_dang_duyet(trong_hop);
@@ -140,9 +210,37 @@ impl ManXoaGhim {
             return None;
         }
         Some(match self.loc_nhan.loc {
+            BoLoc::Trang if trong_hop => ViecLuoi::ApNhanHop,
+            BoLoc::Trang => ViecLuoi::MoPhongTo(muc[0].khoa()),
+            BoLoc::TatCa => return None,
             BoLoc::NghiTrang => ViecLuoi::Xong,
             _ if muc.iter().all(|m| self.da_chinh(m.vao, m.trang)) => ViecLuoi::XacNhanXoay,
             _ => ViecLuoi::XoayThu,
+        })
+    }
+
+    /// Phím của hộp phóng to ở Tất cả: B / C chọn nhãn của trang đang xem, Enter áp rồi sang trang kế, Ctrl+Z hoàn tác bước
+    /// của màn chính.
+    pub(super) fn phim_hop_tat_ca(&self, ctx: &egui::Context) -> Vec<ViecLuoi> {
+        use egui::Key;
+        ctx.input(|i| {
+            let m = i.modifiers;
+            let mut viec = Vec::new();
+            if !m.command && !m.alt {
+                if i.key_pressed(Key::B) {
+                    viec.push(ViecLuoi::ChonNhanHop(NhanDuyet::Trang));
+                }
+                if i.key_pressed(Key::C) {
+                    viec.push(ViecLuoi::ChonNhanHop(NhanDuyet::NoiDung));
+                }
+                if i.key_pressed(Key::Enter) {
+                    viec.push(ViecLuoi::ApNhanHop);
+                }
+            }
+            if m.command && !m.shift && i.key_pressed(Key::Z) {
+                viec.push(ViecLuoi::HoanTac);
+            }
+            viec
         })
     }
 
@@ -166,7 +264,24 @@ impl ManXoaGhim {
         if let Some(d) = r {
             viec.push(ViecLuoi::XoayTay(d));
         }
+        // Hộp phóng to ở Trắng: B / C chỉ chọn nhãn, Enter áp; lưới Trắng: B / C gán ngay
         match self.loc_nhan.loc {
+            BoLoc::Trang if trong_hop => {
+                if b {
+                    viec.push(ViecLuoi::ChonNhanHop(NhanDuyet::Trang));
+                }
+                if c {
+                    viec.push(ViecLuoi::ChonNhanHop(NhanDuyet::NoiDung));
+                }
+            }
+            BoLoc::Trang => {
+                if b {
+                    viec.push(ViecLuoi::Gan(NhanDuyet::Trang));
+                }
+                if c {
+                    viec.push(ViecLuoi::Gan(NhanDuyet::NoiDung));
+                }
+            }
             BoLoc::NghiTrang => {
                 if b {
                     viec.push(ViecLuoi::ChonNhan(NhanDuyet::Trang));

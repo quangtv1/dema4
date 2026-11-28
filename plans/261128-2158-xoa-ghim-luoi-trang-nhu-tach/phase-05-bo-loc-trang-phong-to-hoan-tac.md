@@ -1,7 +1,7 @@
 ---
 phase: 5
 title: "Bộ lọc Trắng, tab lọc, phóng to, hoàn tác"
-status: pending
+status: completed
 priority: P2
 dependencies: [4]
 ---
@@ -50,7 +50,7 @@ Mới:
 Giữ: `phong_to_o_tat_ca_xoay_r_va_hop_nghi_duyet_trong_hop_sang_trang_ke`, `yeu_cau_duyet_tu_hop_chan_chuyen_bo_loc`, `bam_dup_…` (bấm đúp ô lưới Trắng cũng mở hộp — thêm 1 khẳng định).
 
 ## Success Criteria
-- Test xanh; tab lọc đúng 4 mục + vạch; Trắng hoạt động khi chưa Scan.
+- [x] Test xanh; tab lọc đúng 4 mục + vạch; Trắng hoạt động khi chưa Scan.
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -59,3 +59,16 @@ Giữ: `phong_to_o_tat_ca_xoay_r_va_hop_nghi_duyet_trong_hop_sang_trang_ke`, `ye
 | Hộp phóng to ở Tất cả xin ảnh lớn đẩy ảnh lưới khỏi LRU | Thấp × Thấp | Hộp chỉ 1–2 ảnh bậc ≥ 2; lưới bậc ≤ 1 (LRU 600) |
 
 Rollback: revert commit phase; phase 04 vẫn chạy (không có Trắng).
+
+## Kết quả (hoàn thành)
+- `BoLoc::Trang`; `LocTrangXg::dang_luoi()` thay `dang_nghi()` (Trắng luôn có lưới, Nghi cần dữ liệu Scan), `mat_du_lieu_nghi()` chỉ ép về Tất cả với bộ lọc Nghi.
+- Tab lọc: Tất cả · Trắng (n) · vạch · Nghi trắng · Nghi xoay; Trắng bật khi có trang B (kể cả chưa Scan).
+- Lưới Trắng: B / C gán ngay (`ViecLuoi::Gan`), Enter / Space / bấm đúp mở phóng to, menu chuột phải "Giữ nội dung", viền xám + nhãn "Trắng", rỗng thì "Không còn trang Trắng".
+- Hộp phóng to ở Tất cả / Trắng: thanh "Trang X gán nhãn: Trắng (B) · Nội dung (C) · Xong (Enter)" (`ChonNhanHop` / `ApNhanHop`, `PhongToXg.chon_nhan`); Enter áp rồi sang trang kế (Trắng: trang rời lưới, đứng vị trí cũ). Ctrl+Z trong hộp: Tất cả → `hoan_tac_chinh`, lưới → nhóm bộ lọc.
+- Test mới (mod `loc_trang_b` + tab viết lại): 7 test tên trong mục Tests First, trừ `bam_dup` gộp vào `luoi_trang_enter_va_space_mo_phong_to`.
+
+### Lệch so với thiết kế
+- Không đổi `dat_loc`: nó chỉ đặt `can_doc` khi ngưỡng phân tích đổi (đã đúng); test `doi_bo_loc_khong_doc_lai_nen` khoá hành vi.
+- Không viết lại test giữ (`phong_to_o_tat_ca_xoay_r…`, `yeu_cau_duyet…`) — vẫn xanh. Vạch ngăn Trắng / Nghi trắng không có test (chỉ kiểm thứ tự mục).
+- Lưu `thanh_hoi_nhan_hop` ở `luoi_trang.rs` (cạnh `nut_hoi`), không ở `phong_to.rs`.
+- Làm lại (Ctrl+Shift+Z) ở hộp Tất cả: bỏ qua (màn chính không có làm lại nhãn).

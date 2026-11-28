@@ -2175,7 +2175,7 @@ mod nghi {
     }
 
     /// 2 lần bấm nhanh liền nhau (nhấn, thả, nhấn, thả) tại `p`.
-    fn bam_dup(h: &mut Khung, p: egui::Pos2) {
+    pub(super) fn bam_dup(h: &mut Khung, p: egui::Pos2) {
         h.hover_at(p);
         h.run_steps(2);
         for _ in 0..2 {
@@ -2440,7 +2440,7 @@ mod nghi {
     }
 
     #[test]
-    fn tab_loc_tat_ca_x_y_va_nghi_mo_truoc_khi_quet() {
+    fn tab_loc_co_trang_va_vach_ngan_trang_mo_khi_chua_co_b() {
         let d = thu_muc_mau("nghi_tab", &[("a.pdf", 2), ("b.pdf", 2)]);
         let mut man = ManXoaGhim::default();
         man.mo_thu_muc(d.clone());
@@ -2451,12 +2451,196 @@ mod nghi {
         assert!(!man.borrow().loc_nhan.da_quet);
         h.get_by_label("Tất cả (1/2)").click();
         h.run_steps(3);
+        let y = |h: &Khung, t: &str| h.get_by_label_contains(t).rect().top();
+        h.get_by_label("Trắng (0)");
         h.get_by_label_contains("Nghi trắng (0)");
         h.get_by_label_contains("Nghi xoay (0)");
-        // Chưa quét: chọn mục Nghi không đổi bộ lọc
+        assert!(y(&h, "Trắng (0)") < y(&h, "Nghi trắng (0)") && y(&h, "Nghi trắng (0)") < y(&h, "Nghi xoay (0)"), "thứ tự Trắng · Nghi trắng · Nghi xoay");
+        // Chưa có B / chưa quét: chọn mục không đổi bộ lọc
+        h.get_by_label("Trắng (0)").click();
+        h.run_steps(3);
+        assert_eq!(man.borrow().loc_nhan.loc, BoLoc::TatCa);
+        if h.query_by_label_contains("Nghi trắng (0)").is_none() {
+            h.get_by_label("Tất cả (1/2)").click();
+            h.run_steps(3);
+        }
         h.get_by_label_contains("Nghi trắng (0)").click();
         h.run_steps(3);
         assert_eq!(man.borrow().loc_nhan.loc, BoLoc::TatCa);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// ===================================================================================================================
+// Bộ lọc Trắng: tab, lưới, hộp phóng to, hoàn tác theo nhóm
+// ===================================================================================================================
+
+mod loc_trang_b {
+    use super::loc_trang::BoLoc;
+    use super::luoi_trang::khoa;
+    use super::nghi::{bam_dup, cho_den, duyet_cua, khung_nhanh, man_nghi, phim, thu_muc_da_quet, Khung, Man};
+    use super::*;
+    use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
+    use egui_kittest::kittest::Queryable;
+
+    fn gan_b(man: &Man, h: &mut Khung, trang: &[u32]) {
+        for &t in trang {
+            man.borrow_mut().sang_trang(t);
+            h.run_steps(3);
+            phim(h, egui::Key::B);
+        }
+    }
+
+    fn vao_loc_trang(man: &Man, h: &mut Khung) {
+        man.borrow_mut().dat_loc(BoLoc::Trang);
+        cho_den(man, h, "lưới Trắng đã vẽ", |m| !m.loc_nghi.o_man.is_empty());
+    }
+
+    fn thu_tu(man: &Man) -> Vec<u32> {
+        man.borrow().loc_nhan.thu_tu().to_vec()
+    }
+
+    fn ctrl_z(h: &mut Khung) {
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        h.run_steps(4);
+    }
+
+    #[test]
+    fn gan_b_o_tat_ca_bat_muc_trang_va_luoi_trang_hien_trang_do_chua_scan() {
+        let d = thu_muc_mau("loc_trang_chua_scan", &[("a.pdf", 4)]);
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.clone());
+        man.ty_le = TyLe::CoDinh(0.5);
+        let (man, mut h) = khung_nhanh(man, 1600.0, 900.0);
+        cho_so_trang(&man, &mut h, 4);
+        cho_den(&man, &mut h, "bảng nhãn đã nạp", |m| m.loc_nhan.id(0).is_some());
+        assert!(!man.borrow().loc_nhan.da_quet);
+        gan_b(&man, &mut h, &[2]);
+        h.get_by_label("Tất cả (1/1)").click();
+        h.run_steps(3);
+        h.get_by_label("Trắng (1)").click();
+        h.run_steps(4);
+        assert_eq!(man.borrow().loc_nhan.loc, BoLoc::Trang);
+        assert_eq!(thu_tu(&man), vec![khoa(0, 2)]);
+        assert!(man.borrow().loc_nhan.dang_luoi());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn luoi_trang_c_tra_trang_ve_noi_dung_roi_khoi_luoi_hoan_tac_tra_lai() {
+        let d = thu_muc_da_quet("loc_trang_c", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        gan_b(&man, &mut h, &[0, 1]);
+        vao_loc_trang(&man, &mut h);
+        assert_eq!(thu_tu(&man), vec![khoa(0, 0), khoa(0, 1)]);
+        phim(&mut h, egui::Key::C);
+        assert_eq!(thu_tu(&man), vec![khoa(0, 1)], "C: trang rời lưới Trắng");
+        assert_eq!(duyet_cua(&d, "a.pdf", 0).unwrap().nhan, Some(NhanDuyet::NoiDung));
+        ctrl_z(&mut h);
+        assert_eq!(thu_tu(&man), vec![khoa(0, 0), khoa(0, 1)], "Ctrl+Z trả trang về Trắng");
+        assert_eq!(duyet_cua(&d, "a.pdf", 0).unwrap().nhan, Some(NhanDuyet::Trang));
+        // Hết trang Trắng: ở lại lưới, không tự nhảy
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.run_steps(3);
+        phim(&mut h, egui::Key::C);
+        assert!(thu_tu(&man).is_empty());
+        assert_eq!(man.borrow().loc_nhan.loc, BoLoc::Trang);
+        h.get_by_label_contains("Không còn trang Trắng");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn luoi_trang_enter_va_space_mo_phong_to() {
+        let d = thu_muc_da_quet("loc_trang_phong_to", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        gan_b(&man, &mut h, &[0, 1]);
+        vao_loc_trang(&man, &mut h);
+        phim(&mut h, egui::Key::Space);
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 0)));
+        phim(&mut h, egui::Key::Escape);
+        assert!(man.borrow().phong_to.is_none());
+        phim(&mut h, egui::Key::Enter);
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 0)), "Enter ở lưới Trắng mở phóng to");
+        phim(&mut h, egui::Key::Escape);
+        let (k1, o1) = man.borrow().loc_nghi.o_man[1];
+        bam_dup(&mut h, o1.center() - egui::vec2(0.0, 20.0));
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(k1), "bấm đúp ô lưới Trắng");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn phong_to_tat_ca_b_enter_gan_trang_sang_trang_ke_ctrl_z_man_chinh_tra_lai() {
+        let d = thu_muc_da_quet("loc_trang_hop_tat_ca", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        phim(&mut h, egui::Key::Space);
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 0)));
+        h.get_by_label_contains("gán nhãn:");
+        phim(&mut h, egui::Key::B);
+        assert!(!man.borrow().loc_nhan.trang_bo(0, 0), "B trong hộp chỉ chọn nhãn");
+        phim(&mut h, egui::Key::Enter);
+        assert!(man.borrow().loc_nhan.trang_bo(0, 0));
+        assert_eq!(duyet_cua(&d, "a.pdf", 0).unwrap().nhan, Some(NhanDuyet::Trang));
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 1)), "sang trang kế");
+        ctrl_z(&mut h);
+        assert!(!man.borrow().loc_nhan.trang_bo(0, 0), "Ctrl+Z hoàn tác bước của màn chính");
+        assert!(man.borrow().phong_to.is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn phong_to_luoi_trang_c_enter_bo_trang_khoi_danh_sach_dung_vi_tri_cu() {
+        let d = thu_muc_da_quet("loc_trang_hop_c", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        gan_b(&man, &mut h, &[0, 1, 2]);
+        vao_loc_trang(&man, &mut h);
+        man.borrow_mut().chon_o_nghi(khoa(0, 1));
+        h.run_steps(2);
+        phim(&mut h, egui::Key::Space);
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 1)));
+        phim(&mut h, egui::Key::C);
+        assert!(man.borrow().loc_nhan.trang_bo(0, 1), "C trong hộp chỉ chọn nhãn");
+        phim(&mut h, egui::Key::Enter);
+        assert!(!man.borrow().loc_nhan.trang_bo(0, 1));
+        assert_eq!(thu_tu(&man), vec![khoa(0, 0), khoa(0, 2)]);
+        assert_eq!(man.borrow().phong_to.as_ref().map(|p| p.k), Some(khoa(0, 2)), "đứng vị trí cũ");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn doi_bo_loc_khong_doc_lai_nen() {
+        let d = thu_muc_da_quet("loc_trang_khong_doc", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        cho_den(&man, &mut h, "đọc nền xong", |m| m.loc_nhan.nhan.is_none() && !m.loc_nhan.can_doc);
+        gan_b(&man, &mut h, &[0]);
+        for l in [BoLoc::Trang, BoLoc::NghiTrang, BoLoc::NghiXoay, BoLoc::TatCa] {
+            man.borrow_mut().dat_loc(l);
+            h.run_steps(3);
+            assert!(!man.borrow().loc_nhan.can_doc && man.borrow().loc_nhan.nhan.is_none(), "{l:?}: không đọc lại nền");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ctrl_z_o_luoi_chi_hoan_tac_nhom_bo_loc_do() {
+        let d = thu_muc_da_quet("loc_trang_ctrl_z", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        gan_b(&man, &mut h, &[0]);
+        man.borrow_mut().dat_loc(BoLoc::NghiTrang);
+        cho_den(&man, &mut h, "lưới Nghi", |m| !m.loc_nghi.o_man.is_empty());
+        assert_eq!(thu_tu(&man), vec![khoa(0, 3)]);
+        phim(&mut h, egui::Key::Enter);
+        assert!(man.borrow().loc_nhan.trang_bo(0, 3));
+        // Ở Trắng chưa có bước nào của nhóm: Ctrl+Z không đụng gì
+        man.borrow_mut().dat_loc(BoLoc::Trang);
+        h.run_steps(3);
+        ctrl_z(&mut h);
+        assert!(man.borrow().loc_nhan.trang_bo(0, 0) && man.borrow().loc_nhan.trang_bo(0, 3));
+        // Ở Nghi trắng: hoàn tác đúng bước Enter, B của màn chính còn nguyên
+        man.borrow_mut().dat_loc(BoLoc::NghiTrang);
+        h.run_steps(3);
+        ctrl_z(&mut h);
+        assert!(!man.borrow().loc_nhan.trang_bo(0, 3));
+        assert!(man.borrow().loc_nhan.trang_bo(0, 0));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -15,11 +15,12 @@ use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi};
-use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XOAY};
+use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XOAY, NEN_HOI_XAC_NHAN};
 
 /// Mỗi file chiếm 100 000 số hiệu đầu của khoá trang (khoá = file × 100 000 + trang) — khoá ổn định khi danh sách đổi.
 const BUOC_FILE: u32 = 100_000;
 const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
+const XAM_TRANG: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 const CAM_NGHI: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 /// Ô lưới (`.nxTile` của prototype): chọn / rê chuột / vòng đang duyệt, chữ tên ô.
 const NEN_O_CHON: Color32 = Color32::from_rgb(0xCF, 0xE3, 0xFB);
@@ -107,8 +108,33 @@ impl ManXoaGhim {
                         rong = ui.min_rect().right() - x0;
                     });
                 }
-                BoLoc::TatCa => {}
+                BoLoc::TatCa | BoLoc::Trang => {}
             }
+        });
+        rong
+    }
+
+    /// Thanh hỏi ở hộp phóng to khi ở Tất cả / Trắng: chọn nhãn của trang đang xem (B / C) rồi Xong / Enter mới áp, như
+    /// nhóm thường của Tách. Trả bề rộng nội dung thanh.
+    pub(super) fn thanh_hoi_nhan_hop(&self, ui: &mut egui::Ui, ten: &str, nhan_chon: NhanDuyet, viec: &mut Vec<ViecLuoi>) -> f32 {
+        let mut rong = 0.0;
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = 24.0;
+            thanh_hoi(ui, NEN_HOI_XAC_NHAN, |ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                let x0 = ui.cursor().left();
+                ui.label(egui::RichText::new(format!("Trang {ten} gán nhãn:")).font(font(CO_CHU_HOI)).color(CHU));
+                for (n, t) in [(NhanDuyet::Trang, "Trắng (B)"), (NhanDuyet::NoiDung, "Nội dung (C)")] {
+                    if nut_hoi(ui, t, n == nhan_chon).on_hover_text("Chọn nhãn của trang, rồi Xong / Enter").clicked() {
+                        viec.push(ViecLuoi::ChonNhanHop(n));
+                    }
+                }
+                if nut_hoi(ui, "Xong (Enter)", false).on_hover_text("Áp nhãn đang chọn, sang trang kế").clicked() {
+                    viec.push(ViecLuoi::ApNhanHop);
+                }
+                ui.label(egui::RichText::new("R xoay · + − phóng to · ← → trang · Esc đóng").font(font(CO_CHU_HOI)).color(CHU_HOI_PHU));
+                rong = ui.min_rect().right() - x0;
+            });
         });
         rong
     }
@@ -132,12 +158,16 @@ impl ManXoaGhim {
     fn luoi_trang(&mut self, ui: &mut egui::Ui, vung: Rect, ctx: &egui::Context, viec: &mut Vec<ViecLuoi>) {
         if self.loc_nhan.ds.is_empty() {
             self.loc_nghi.o_man.clear();
-            let ten = if self.loc_nhan.loc == BoLoc::NghiTrang { "Nghi trắng" } else { "Nghi xoay" };
+            let (ten, dau) = match self.loc_nhan.loc {
+                BoLoc::Trang => ("Trắng", ""),
+                BoLoc::NghiTrang => ("Nghi trắng", " ✓"),
+                _ => ("Nghi xoay", " ✓"),
+            };
             // Như `.nxRong`: đệm trên 80 (sau lề lưới 16), chữ 15 đậm xanh lá + ✓, dòng phụ 12 xám, khe 8
             let mut c = ui.new_child(egui::UiBuilder::new().max_rect(vung).layout(egui::Layout::top_down(egui::Align::Center)));
             c.spacing_mut().item_spacing.y = 8.0;
             c.add_space(LE + 80.0);
-            c.label(egui::RichText::new(format!("Không còn trang {ten} ✓")).font(font_dam(15.0)).color(XANH_XONG));
+            c.label(egui::RichText::new(format!("Không còn trang {ten}{dau}")).font(font_dam(15.0)).color(XANH_XONG));
             c.vertical_centered(|ui| ui.label(egui::RichText::new("Chọn bộ lọc khác ở tab lọc (đầu trái)").font(font(12.0)).color(CHU_PHU)));
             return;
         }
@@ -153,7 +183,6 @@ impl ManXoaGhim {
         let co = self.loc_nghi.co_anh;
         // Ô = đệm 8 · ảnh vuông `co` · khe 6 · tên · đệm 8; ô lưới chỉ tính bề ngang ảnh, nền ô trải hết cột
         let cao_o = DEM_O + co + KHE_TEN + CAO_TEN + DEM_O;
-        let nghi_trang = self.loc_nhan.loc == BoLoc::NghiTrang;
         let loc = self.loc_nhan.loc;
         let ppp = ctx.pixels_per_point();
         let mut chon = std::mem::take(&mut self.loc_nghi.chon);
@@ -223,7 +252,11 @@ impl ManXoaGhim {
                         a.lay(k, bac)
                     });
                     let goc_xoay = self.xoay_hien(m.vao, m.trang);
-                    let mau = if nghi_trang { VANG } else { CAM_NGHI };
+                    let mau = match loc {
+                        BoLoc::NghiTrang => VANG,
+                        BoLoc::Trang => XAM_TRANG,
+                        _ => CAM_NGHI,
+                    };
                     let o_trang = Rect::from_center_size(hop.center(), hop.size() * TI_LE_TRANG);
                     let anh_r = match &tex {
                         Some(t) => {
@@ -242,7 +275,11 @@ impl ManXoaGhim {
                     // Viền đứt 1.5 thụt ra ngoài trang 2 px
                     ve_net_dut(&painter, anh_r.expand(2.0 + 0.75), Stroke::new(1.5, mau), 4.0);
                     // Nhãn góc `.nxGoc`: góc trên phải ô ảnh (3, 3), chữ 600 11/15, đệm ngang 4, bo 2
-                    let chu_goc = if nghi_trang { "Trắng?".to_string() } else { format!("{}°?", m.nghi_xoay.map_or(0, |x| x.0)) };
+                    let chu_goc = match loc {
+                        BoLoc::NghiTrang => "Trắng?".to_string(),
+                        BoLoc::Trang => "Trắng".to_string(),
+                        _ => format!("{}°?", m.nghi_xoay.map_or(0, |x| x.0)),
+                    };
                     let g = painter.layout_no_wrap(chu_goc, font_dam(11.0), Color32::WHITE);
                     let r_goc = Rect::from_min_size(egui::pos2(hop.right() - 3.0 - g.size().x - 8.0, hop.top() + 3.0), egui::vec2(g.size().x + 8.0, 15.0));
                     painter.rect_filled(r_goc, 2.0, mau);
@@ -369,6 +406,9 @@ fn menu_phai_xg(ui: &mut egui::Ui, ds: &[MucNghi], thu_tu: &[u32], chon: &BoChon
                 muc(ui, "Về chiều gốc (C)", &[ViecLuoi::VeNhuCu]);
                 muc(ui, "Xác nhận và tiếp (Enter)", &[ViecLuoi::XacNhanXoay]);
             }
+        }
+        BoLoc::Trang => {
+            muc(ui, "Giữ nội dung — bỏ nhãn Trắng (C)", &[ViecLuoi::Gan(NhanDuyet::NoiDung)]);
         }
         BoLoc::TatCa => {}
     }

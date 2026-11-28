@@ -34,15 +34,23 @@ pub(super) enum BoLoc {
     /// Gốc | Đích như thường.
     #[default]
     TatCa,
+    /// Các trang đã gán Trắng (tay hay sau Scan), kể cả khi chưa Scan.
+    Trang,
     NghiTrang,
     NghiXoay,
 }
 
 impl BoLoc {
+    /// Bộ lọc cờ Nghi (cần dữ liệu Scan hướng).
+    pub fn la_nghi(self) -> bool {
+        matches!(self, BoLoc::NghiTrang | BoLoc::NghiXoay)
+    }
+
     /// Nhóm hoàn tác / bộ lọc tương ứng của bảng nhãn.
     pub fn nhom(self) -> LocXg {
         match self {
             BoLoc::TatCa => LocXg::TatCa,
+            BoLoc::Trang => LocXg::Trang,
             BoLoc::NghiTrang => LocXg::NghiTrang,
             BoLoc::NghiXoay => LocXg::NghiXoay,
         }
@@ -123,9 +131,19 @@ impl LocTrangXg {
         }
     }
 
-    /// Đang hiện lưới Nghi (có bộ lọc Nghi và có dữ liệu quét).
-    pub fn dang_nghi(&self) -> bool {
-        self.loc != BoLoc::TatCa && self.da_quet
+    /// Đang hiện lưới thay Gốc | Đích: bộ lọc Trắng (luôn có lưới, rỗng thì báo trống) hoặc bộ lọc Nghi khi có dữ liệu
+    /// quét.
+    pub fn dang_luoi(&self) -> bool {
+        match self.loc {
+            BoLoc::TatCa => false,
+            BoLoc::Trang => true,
+            BoLoc::NghiTrang | BoLoc::NghiXoay => self.da_quet,
+        }
+    }
+
+    /// Bộ lọc Nghi đang chọn nhưng chưa có file đã tick nào được Scan: không còn gì để hiện.
+    pub fn mat_du_lieu_nghi(&self) -> bool {
+        self.loc.la_nghi() && !self.da_quet
     }
 
     /// Số trang còn cờ của từng loại (Nghi trắng, Nghi xoay) trên mọi file đã tick.
@@ -269,7 +287,7 @@ impl ManXoaGhim {
         if self.loc_nhan.tick_cu != self.chon_chay {
             self.loc_nhan.tick_cu = self.chon_chay.clone();
             self.lam_moi_ds();
-            if !self.loc_nhan.da_quet && self.loc_nhan.loc != BoLoc::TatCa {
+            if self.loc_nhan.mat_du_lieu_nghi() {
                 self.loc_nhan.loc = BoLoc::TatCa;
             }
         }
@@ -303,7 +321,7 @@ impl ManXoaGhim {
 
     /// File `vao` chưa có trong bảng hoặc đã đổi id (vd. ghi đè): đọc riêng file đó ngay để sửa nhãn trên dữ liệu đúng.
     /// `false` khi không đọc được id nội dung của file.
-    fn bao_dam_file_nhan(&mut self, vao: usize) -> bool {
+    pub(super) fn bao_dam_file_nhan(&mut self, vao: usize) -> bool {
         let Some(id) = self.bo.id_file.filter(|_| vao == self.chon) else { return self.loc_nhan.id(vao).is_some() };
         if self.loc_nhan.id(vao) == Some(id) {
             return true;

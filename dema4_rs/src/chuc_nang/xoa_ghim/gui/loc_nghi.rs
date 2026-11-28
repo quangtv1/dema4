@@ -238,7 +238,7 @@ impl ManXoaGhim {
     /// gì thì trang tiêu điểm).
     pub(super) fn muc_dang_duyet(&self, trong_hop: bool) -> Vec<MucNghi> {
         let (l, n) = (&self.loc_nghi, &self.loc_nhan);
-        if !n.dang_nghi() {
+        if !n.dang_luoi() {
             return Vec::new();
         }
         if trong_hop {
@@ -295,7 +295,7 @@ impl ManXoaGhim {
         if chuyen.is_some() {
             let loc = if n_trang > 0 { BoLoc::NghiTrang } else if n_xoay > 0 { BoLoc::NghiXoay } else { BoLoc::TatCa };
             self.dat_loc(loc);
-        } else if !self.loc_nhan.da_quet && self.loc_nhan.loc != BoLoc::TatCa {
+        } else if self.loc_nhan.mat_du_lieu_nghi() {
             self.loc_nhan.loc = BoLoc::TatCa;
         }
     }
@@ -451,6 +451,7 @@ impl ManXoaGhim {
         let loc_moi = match self.loc_nhan.loc {
             BoLoc::NghiTrang => "Nghi trắng",
             BoLoc::NghiXoay => "Nghi xoay",
+            BoLoc::Trang => "Trắng",
             BoLoc::TatCa => "",
         };
         let giay = ket_thuc.map(|d| d.as_secs_f32());
@@ -642,8 +643,8 @@ impl ManXoaGhim {
 
     // ---------------------------------------------------------------- tab lọc + tiêu đề
 
-    /// Tab lọc rộng đúng `o` (bằng cột trang thu nhỏ): tên bộ lọc đang chọn + ▾; menu: Tất cả (x/y) · vạch · Nghi trắng
-    /// (N) · Nghi xoay (N) — mờ khi chưa Scan hướng.
+    /// Tab lọc rộng đúng `o` (bằng cột trang thu nhỏ): tên bộ lọc đang chọn + ▾; menu: Tất cả (x/y) · Trắng (n) · vạch ·
+    /// Nghi trắng (N) · Nghi xoay (N) — Trắng mờ khi chưa có trang B, Nghi mờ khi chưa Scan hướng.
     pub(super) fn tab_loc_xg(&mut self, ui: &mut egui::Ui, o: Rect) {
         if self.ds.is_empty() {
             return;
@@ -651,9 +652,11 @@ impl ManXoaGhim {
         let xy = format!("Tất cả ({}/{})", self.chon + 1, self.ds.len());
         let (n_trang, n_xoay) = self.loc_nhan.dem();
         let da_quet = self.loc_nhan.da_quet;
-        let loc = if self.loc_nhan.dang_nghi() { self.loc_nhan.loc } else { BoLoc::TatCa };
+        let n_bo = self.loc_nhan.dem_bo();
+        let loc = if self.loc_nhan.dang_luoi() { self.loc_nhan.loc } else { BoLoc::TatCa };
         let chu = match loc {
             BoLoc::TatCa => xy.clone(),
+            BoLoc::Trang => format!("Trắng ({})", so_nguyen(n_bo)),
             BoLoc::NghiTrang => format!("Nghi trắng ({})", so_nguyen(n_trang)),
             BoLoc::NghiXoay => format!("Nghi xoay ({})", so_nguyen(n_xoay)),
         };
@@ -675,17 +678,18 @@ impl ManXoaGhim {
         egui::Popup::menu(&ph).style(super::widget::kieu_drop).show(|ui| {
             // Như prototype: cột ký hiệu 24 px #6b7280 (▤ · □? · ⟳?), mục đang chọn đậm xanh
             let muc = [
-                (BoLoc::TatCa, "▤", xy.clone(), true, false),
-                (BoLoc::NghiTrang, "□?", format!("Nghi trắng ({})", so_nguyen(n_trang)), da_quet, true),
-                (BoLoc::NghiXoay, "⟳?", format!("Nghi xoay ({})", so_nguyen(n_xoay)), da_quet, false),
+                (BoLoc::TatCa, "▤", xy.clone(), true, false, ""),
+                (BoLoc::Trang, "□", format!("Trắng ({})", so_nguyen(n_bo)), n_bo > 0 || loc == BoLoc::Trang, false, "Chưa có trang nào gán Trắng (phím B)"),
+                (BoLoc::NghiTrang, "□?", format!("Nghi trắng ({})", so_nguyen(n_trang)), da_quet, true, "Bấm Scan hướng để quét"),
+                (BoLoc::NghiXoay, "⟳?", format!("Nghi xoay ({})", so_nguyen(n_xoay)), da_quet, false, "Bấm Scan hướng để quét"),
             ];
-            for (l, ky_hieu, ten, bat, ngan) in muc {
+            for (l, ky_hieu, ten, bat, ngan, tip) in muc {
                 if ngan {
                     super::widget::vach_drop(ui);
                 }
                 let r = muc_loc(ui, ky_hieu, &ten, loc == l, bat);
                 if !bat {
-                    r.on_disabled_hover_text("Bấm Scan hướng để quét");
+                    r.on_disabled_hover_text(tip);
                 } else if r.clicked() {
                     chon_moi = Some(l);
                     ui.close();

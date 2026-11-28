@@ -14,7 +14,7 @@ use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
-use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_XAC_NHAN};
+use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
 
 const TI_LE_MIN: u16 = 60;
 const TI_LE_MAX: u16 = 200;
@@ -22,7 +22,6 @@ const BUOC_TI_LE: u16 = 20;
 /// Trang chiếm 94 % ô xem; bóng trang `0 2 8 rgba(0,0,0,.3)`; chữ gợi ý phím ở Tất cả.
 const TI_LE_TRANG: f32 = 0.94;
 const BONG_TRANG: egui::Shadow = egui::Shadow { offset: [0, 2], blur: 8, spread: 0, color: egui::Color32::from_black_alpha(77) };
-const CHU_GOI_Y: egui::Color32 = egui::Color32::from_rgb(0x60, 0x60, 0x60);
 
 /// Trang đang xem ở hộp phóng to.
 #[derive(Clone, Debug, PartialEq)]
@@ -30,11 +29,13 @@ pub(super) struct PhongToXg {
     /// Khoá trang (`luoi_trang::khoa`): file trong `ds` × 100 000 + trang.
     pub k: u32,
     /// Vị trí cuối cùng trong danh sách (để đứng yên gần chỗ cũ khi trang rời bộ lọc).
-    i: usize,
+    pub i: usize,
     /// Phóng to (%).
     ti_le: u16,
     /// Bề rộng nội dung thanh hỏi đo ở khung hình trước (hộp nở theo thanh khi thanh rộng hơn ô xem).
     rong_hoi: f32,
+    /// Nhãn chọn cho trang đang xem ở Tất cả / Trắng (áp khi Xong / Enter); `None` = giữ nhãn hiện có.
+    pub chon_nhan: Option<(u32, NhanDuyet)>,
 }
 
 impl ManXoaGhim {
@@ -42,7 +43,7 @@ impl ManXoaGhim {
     pub(super) fn mo_phong_to(&mut self, k: u32) {
         let ds = self.ds_phong_to();
         let Some(i) = ds.iter().position(|&x| x == k) else { return };
-        self.phong_to = Some(PhongToXg { k, i, ti_le: 100, rong_hoi: 0.0 });
+        self.phong_to = Some(PhongToXg { k, i, ti_le: 100, rong_hoi: 0.0, chon_nhan: None });
     }
 
     /// Mở hộp phóng to ở trang đang xem của file đang xem (Space / ⤢ / bấm đúp ở Tất cả).
@@ -51,9 +52,9 @@ impl ManXoaGhim {
         self.mo_phong_to(khoa(self.chon, trang));
     }
 
-    /// Danh sách điều hướng: bộ lọc Nghi → các trang còn cờ; Tất cả → mọi trang của file đang xem.
-    fn ds_phong_to(&self) -> Vec<u32> {
-        if self.loc_nhan.dang_nghi() {
+    /// Danh sách điều hướng: lưới (Trắng / Nghi) → các trang của lưới; Tất cả → mọi trang của file đang xem.
+    pub(super) fn ds_phong_to(&self) -> Vec<u32> {
+        if self.loc_nhan.dang_luoi() {
             self.loc_nhan.thu_tu().to_vec()
         } else {
             (0..self.so_trang_xem()).map(|t| khoa(self.chon, t)).collect()
@@ -61,13 +62,13 @@ impl ManXoaGhim {
     }
 
     /// Sang trang trước / sau trong danh sách; Nghi: chọn luôn trang đó ở lưới, Tất cả: màn chính cuộn tới trang.
-    fn phong_to_di(&mut self, ds: &[u32], toi: bool) {
+    pub(super) fn phong_to_di(&mut self, ds: &[u32], toi: bool) {
         let Some(p) = &mut self.phong_to else { return };
         let i = if toi { (p.i + 1).min(ds.len() - 1) } else { p.i.saturating_sub(1) };
         p.i = i;
         p.k = ds[i];
         let k = p.k;
-        if self.loc_nhan.dang_nghi() {
+        if self.loc_nhan.dang_luoi() {
             self.chon_o_nghi(k);
         } else {
             self.sang_trang(tach_khoa(k).1);
@@ -86,8 +87,9 @@ impl ManXoaGhim {
         let i = ds.iter().position(|&x| x == pt.k).unwrap_or(pt.i.min(ds.len() - 1));
         self.phong_to = Some(PhongToXg { k: ds[i], i, ..pt });
         self.bao_dam_anh(ctx);
-        let nghi = self.loc_nhan.dang_nghi();
-        // Phím: ← → + − (+ R / Shift+R ở Tất cả, + phím duyệt ở Nghi)
+        let luoi = self.loc_nhan.dang_luoi();
+        let nghi = self.loc_nhan.loc.la_nghi() && luoi;
+        // Phím: ← → + − (+ R / Shift+R ở Tất cả; phím duyệt: Nghi như lưới, Trắng / Tất cả chọn nhãn rồi Enter)
         let (trai, phai, to, nho, xoay) = ctx.input(|inp| {
             use egui::Key;
             let m = inp.modifiers;
@@ -99,7 +101,7 @@ impl ManXoaGhim {
                 (inp.key_pressed(Key::R) && !m.command && !m.alt).then_some(if m.shift { 180 } else { 90 }),
             )
         });
-        let mut viec: Vec<ViecLuoi> = if nghi { self.phim_duyet(ctx, true) } else { Vec::new() };
+        let mut viec: Vec<ViecLuoi> = if luoi { self.phim_duyet(ctx, true) } else { self.phim_hop_tat_ca(ctx) };
         if trai && i > 0 {
             self.phong_to_di(&ds, false);
         }
@@ -110,7 +112,7 @@ impl ManXoaGhim {
         if doi_ti_le != 0 {
             self.doi_ti_le_phong_to(doi_ti_le > 0);
         }
-        if let (Some(d), false) = (xoay, nghi) {
+        if let (Some(d), false) = (xoay, luoi) {
             self.trang = tach_khoa(self.phong_to.as_ref().map_or(0, |p| p.k)).1;
             self.xoay_chon(d);
         }
@@ -120,10 +122,12 @@ impl ManXoaGhim {
         let nhom = match self.loc_nhan.loc {
             BoLoc::NghiTrang if nghi => "Nghi trắng",
             BoLoc::NghiXoay if nghi => "Nghi xoay",
+            BoLoc::Trang => "Trắng",
             _ => "trang",
         };
         let vi_tri = format!("{nhom} {}/{}", pt.i + 1, ds.len());
         let bo = !nghi && self.loc_nhan.trang_bo(vao, trang);
+        let nhan_hien = self.nhan_hop_dang_chon(pt.k);
         let goi_y = format!("{}% · ← → trang trước / sau · Esc đóng", pt.ti_le);
         // Như prototype: ô xem vuông min(72 % cao cửa sổ, 780) ở giữa, hộp nở theo thanh hỏi nếu thanh rộng hơn
         let man = ctx.content_rect();
@@ -159,11 +163,7 @@ impl ManXoaGhim {
             if nghi {
                 rong_hoi = self.thanh_hoi_xg(ui, true, &mut viec);
             } else {
-                thanh_hoi(ui, NEN_HOI_XAC_NHAN, |ui| {
-                    let x0 = ui.cursor().left();
-                    ui.label(egui::RichText::new("R xoay phải 90° · Shift+R 180° · + − phóng to · ← → trang trước / sau · Esc đóng").font(font(13.0)).color(CHU_GOI_Y));
-                    rong_hoi = ui.min_rect().right() - x0;
-                });
+                rong_hoi = self.thanh_hoi_nhan_hop(ui, &ten, nhan_hien, &mut viec);
             }
             let (hang, _) = ui.allocate_exact_size(egui::vec2(rong, o), Sense::hover());
             let o_xem = Rect::from_center_size(hang.center(), egui::vec2(o, o));
@@ -201,6 +201,17 @@ impl ManXoaGhim {
         }
         if ph.should_close() {
             self.phong_to = None;
+        }
+    }
+
+    /// Nhãn đang chọn cho trang `k` ở hộp (Tất cả / Trắng): nhãn vừa bấm B / C, chưa thì nhãn hiện có của trang.
+    pub(super) fn nhan_hop_dang_chon(&self, k: u32) -> NhanDuyet {
+        match self.phong_to.as_ref().and_then(|p| p.chon_nhan) {
+            Some((kc, n)) if kc == k => n,
+            _ => {
+                let (vao, trang) = tach_khoa(k);
+                if self.loc_nhan.trang_bo(vao, trang) { NhanDuyet::Trang } else { NhanDuyet::NoiDung }
+            }
         }
     }
 
