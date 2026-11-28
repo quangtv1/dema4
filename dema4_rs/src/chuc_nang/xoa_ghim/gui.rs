@@ -219,8 +219,9 @@ pub struct ManXoaGhim {
     loc_so: String,
     loc_nc: LocNangCao,
     loc_nc_ap: Option<LocNangCao>,
-    /// Lúc áp ô "Trong dải trang" (2 s sau lần gõ cuối).
-    han_loc_nc: Option<f64>,
+    /// Ô bật / tắt Lọc nâng cao: tắt thì giữ điều kiện đã áp nhưng không lọc.
+    loc_nc_bat: bool,
+    /// Khối Lọc nâng cao đang mở rộng (mặc định thu gọn).
     loc_nc_mo: bool,
     /// `None` = mặc định (mở rộng); `Some(false)` = người dùng đã thu nhỏ.
     ds_mo: Option<bool>,
@@ -354,8 +355,8 @@ impl Default for ManXoaGhim {
             loc_so: String::new(),
             loc_nc: LocNangCao::default(),
             loc_nc_ap: None,
-            han_loc_nc: None,
-            loc_nc_mo: true,
+            loc_nc_bat: true,
+            loc_nc_mo: false,
             ds_mo: None,
             chon: 0,
             bo: BoVung::moi(thu_muc_mac_dinh()),
@@ -460,7 +461,6 @@ impl ManXoaGhim {
         self.loc_tt = LocTrangThai::TatCa;
         self.loc_nc = LocNangCao::default();
         self.loc_nc_ap = None;
-        self.han_loc_nc = None;
         self.ty_le = TyLe::VuaNgang;
     }
 
