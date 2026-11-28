@@ -273,6 +273,12 @@ pub(super) struct LocNghi {
     pub hop_ai: bool,
     /// Ô lưới đang thấy trên màn ở khung hình vừa vẽ (khoá trang, ô).
     pub o_man: Vec<(u32, Rect)>,
+    /// Số ô lưới thiếu ảnh (phải xin render) ở khung hình vừa vẽ; chỉ test đọc.
+    #[cfg(test)]
+    pub so_yeu_cau_cuoi: usize,
+    /// Bậc ảnh lưới dùng ở khung vừa vẽ; chỉ test đọc.
+    #[cfg(test)]
+    pub bac_cuoi: u8,
 }
 
 impl Default for LocNghi {
@@ -296,6 +302,10 @@ impl Default for LocNghi {
             anh: None,
             anh_so_file: 0,
             cho_yeu_cau: Vec::new(),
+            #[cfg(test)]
+            so_yeu_cau_cuoi: 0,
+            #[cfg(test)]
+            bac_cuoi: 0,
             nhan: None,
             can_doc: true,
             tick_cu: Vec::new(),
@@ -1495,6 +1505,11 @@ impl ManXoaGhim {
         self.loc_nghi.cuon_toi = cuon_toi;
         self.loc_nghi.so_cot = so_cot;
         self.loc_nghi.so_hang_nhin = so_hang_nhin;
+        #[cfg(test)]
+        {
+            self.loc_nghi.so_yeu_cau_cuoi = yeu.len();
+            self.loc_nghi.bac_cuoi = bac;
+        }
         self.loc_nghi.cho_yeu_cau.extend(yeu);
         self.loc_nghi.o_man = o_man;
         if let Some(k) = bam_o {

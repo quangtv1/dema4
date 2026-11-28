@@ -2110,7 +2110,7 @@ mod nghi {
         }
     }
 
-    fn id_cua(p: &Path) -> crate::chung::kho::Id {
+    pub(super) fn id_cua(p: &Path) -> crate::chung::kho::Id {
         crate::chung::kho::ids_cua(&[p.to_path_buf()])[0].expect("id nội dung")
     }
 
@@ -2125,7 +2125,7 @@ mod nghi {
     }
 
     /// Như `khung_thu` nhưng mỗi khung hình chỉ 0,05 giây — 2 lần nhấn liên tiếp nằm trong ngưỡng bấm đúp.
-    fn khung_nhanh(man: ManXoaGhim, rong: f32, cao: f32) -> (Man, Khung) {
+    pub(super) fn khung_nhanh(man: ManXoaGhim, rong: f32, cao: f32) -> (Man, Khung) {
         let man = std::rc::Rc::new(std::cell::RefCell::new(man));
         let m2 = man.clone();
         let mut da_cai = false;
@@ -2139,7 +2139,7 @@ mod nghi {
     }
 
     /// Chạy khung hình tới khi `dk` đúng (luồng nền đọc dữ liệu / quét).
-    fn cho_den(man: &Man, h: &mut Khung, mo_ta: &str, dk: impl Fn(&ManXoaGhim) -> bool) {
+    pub(super) fn cho_den(man: &Man, h: &mut Khung, mo_ta: &str, dk: impl Fn(&ManXoaGhim) -> bool) {
         for _ in 0..800 {
             h.run_steps(1);
             if dk(&man.borrow()) {
@@ -2185,7 +2185,7 @@ mod nghi {
         h.run_steps(3);
     }
 
-    fn phim(h: &mut Khung, k: egui::Key) {
+    pub(super) fn phim(h: &mut Khung, k: egui::Key) {
         h.key_press(k);
         h.run_steps(3);
     }
@@ -2850,5 +2850,187 @@ pub(crate) mod chup {
             "mo-thuc-hien" | "mo-chua-duyet" => man.bam_chay(false),
             _ => {}
         }
+    }
+}
+
+/// Hành vi cần giữ nguyên khi thay lưới Nghi, và hiện tượng ảnh lưới bị xin lại lúc rảnh.
+mod khoa_luoi {
+    use super::nghi::{cho_den, id_cua, phim, Khung, Man};
+    use super::*;
+    use crate::chuc_nang::xoa_ghim::gui::loc_nghi::BoLoc;
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg};
+    use std::time::Instant;
+
+    /// Như `khung_nhanh` nhưng đặt được `pixels_per_point` (màn Retina = 2).
+    fn khung_ppp(man: ManXoaGhim, rong: f32, cao: f32, ppp: f32) -> (Man, Khung) {
+        let man = std::rc::Rc::new(std::cell::RefCell::new(man));
+        let m2 = man.clone();
+        let mut da_cai = false;
+        let h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, cao)).with_pixels_per_point(ppp).with_step_dt(0.05).build_ui(move |ui| {
+            if !std::mem::replace(&mut da_cai, true) {
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+            }
+            m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
+        });
+        (man, h)
+    }
+
+    /// Lưới Nghi trắng của `so_file` file (mỗi file 2 trang nghi trắng), cỡ ảnh `co_anh`, màn `rong × cao` ở `ppp`.
+    fn man_luoi(ten: &str, so_file: usize, co_anh: f32, rong: f32, cao: f32, ppp: f32) -> (Man, Khung, PathBuf) {
+        let ten_file: Vec<String> = (0..so_file).map(|i| format!("f{i:02}.pdf")).collect();
+        let ds: Vec<&str> = ten_file.iter().map(String::as_str).collect();
+        let d = nghi::thu_muc_da_quet(ten, &ds);
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.clone());
+        man.ty_le = TyLe::CoDinh(0.5);
+        let (man, mut h) = khung_ppp(man, rong, cao, ppp);
+        cho_so_trang(&man, &mut h, 4);
+        cho_den(&man, &mut h, "dữ liệu Nghi đã đọc", |m| m.loc_nghi.da_quet);
+        man.borrow_mut().dat_loc(BoLoc::NghiTrang);
+        man.borrow_mut().loc_nghi.co_anh = co_anh;
+        h.run_steps(3);
+        (man, h, d)
+    }
+
+    fn so_cot_cua(m: &ManXoaGhim) -> usize {
+        let o = &m.loc_nghi.o_man;
+        o.first().map_or(0, |(_, r0)| o.iter().filter(|(_, r)| (r.top() - r0.top()).abs() < 1.0).count())
+    }
+
+    fn so_cot(man: &Man) -> usize {
+        so_cot_cua(&man.borrow())
+    }
+
+    fn so_yeu_cau(man: &Man) -> usize {
+        man.borrow().loc_nghi.so_yeu_cau_cuoi
+    }
+
+    /// Chạy khung hình cách 50 ms tối đa `toi_da`; trả số khung liên tiếp dài nhất không xin ảnh và tổng số yêu cầu mỗi khung.
+    fn do_ranh(man: &Man, h: &mut Khung, toi_da: Duration, can: usize) -> (usize, Vec<usize>) {
+        let (mut chuoi, mut dai_nhat, mut nhat_ky) = (0, 0, Vec::new());
+        let bat_dau = Instant::now();
+        while bat_dau.elapsed() < toi_da {
+            std::thread::sleep(Duration::from_millis(50));
+            h.run_steps(1);
+            let y = so_yeu_cau(man);
+            nhat_ky.push(y);
+            chuoi = if y == 0 { chuoi + 1 } else { 0 };
+            dai_nhat = dai_nhat.max(chuoi);
+            if chuoi >= can {
+                break;
+            }
+        }
+        (dai_nhat, nhat_ky)
+    }
+
+    #[test]
+    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
+    fn luoi_nghi_trang_retina_khong_xin_lai_anh_khi_ranh() {
+        let (man, mut h, d) = man_luoi("khoa_luoi_ranh", 20, 140.0, 1600.0, 900.0, 2.0);
+        let thay = man.borrow().loc_nghi.o_man.len();
+        assert!(thay > 24, "điều kiện trước: lưới phải thấy > 24 ô, thấy {thay}");
+        let (dai, nhat_ky) = do_ranh(&man, &mut h, Duration::from_secs(15), 20);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(dai >= 20, "bậc {} · {thay} ô: chỉ có {dai} khung liên tiếp không xin ảnh; yêu cầu mỗi khung: {nhat_ky:?}", man.borrow().loc_nghi.bac_cuoi);
+    }
+
+    #[test]
+    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
+    fn luoi_nghi_trang_sau_quyet_dinh_khong_xin_lai_anh_cu() {
+        let (man, mut h, d) = man_luoi("khoa_luoi_quyet_dinh", 20, 140.0, 1600.0, 900.0, 2.0);
+        assert!(man.borrow().loc_nghi.o_man.len() > 24, "điều kiện trước: > 24 ô thấy");
+        let cot = so_cot(&man);
+        let (_, truoc) = do_ranh(&man, &mut h, Duration::from_secs(15), 20);
+        phim(&mut h, egui::Key::Enter);
+        // Đợi dữ liệu nền (nếu có) rồi đo lúc rảnh: chỉ các ô mới lộ ra (≤ số cột) được xin ảnh
+        let (dai, nhat_ky) = do_ranh(&man, &mut h, Duration::from_secs(15), 20);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(dai >= 20, "sau Enter chỉ có {dai} khung liên tiếp không xin ảnh (trước đó {truoc:?}); sau: {nhat_ky:?}");
+        assert!(nhat_ky.iter().all(|&y| y <= cot), "xin lại ảnh ô cũ (số cột {cot}): {nhat_ky:?}");
+    }
+
+    #[test]
+    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
+    fn luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc() {
+        let (man, mut h, d) = man_luoi("khoa_luoi_ve_lai", 20, 140.0, 1600.0, 900.0, 2.0);
+        let (dai, _) = do_ranh(&man, &mut h, Duration::from_secs(15), 20);
+        assert!(dai >= 20, "chưa yên để đo vẽ lại");
+        for lan in 0..3 {
+            std::thread::sleep(Duration::from_millis(300));
+            assert!(h.try_run().is_ok(), "lần {lan}: vẫn đòi vẽ lại ngay khi rảnh");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Chỉ đo: số ô lưới thấy, bậc ảnh và số ô bị xin lại mỗi khung lúc rảnh, ở các màn thường gặp và cỡ ảnh mặc định
+    /// (200) / thu nhỏ một nấc (160). In ra, không khẳng định.
+    #[test]
+    fn luoi_nghi_trang_co_mac_dinh_dem_o_thay_man_nguoi_dung() {
+        for co in [200.0, 160.0] {
+            for (rong, cao) in [(1440.0, 900.0), (1728.0, 1117.0), (1512.0, 982.0), (1920.0, 1080.0), (2560.0, 1440.0)] {
+                let (man, mut h, d) = man_luoi("khoa_luoi_dem_o", 40, co, rong, cao, 2.0);
+                let (_, nhat_ky) = do_ranh(&man, &mut h, Duration::from_secs(4), 40);
+                let m = man.borrow();
+                let cuoi = nhat_ky.iter().rev().take(10).copied().max().unwrap_or(0);
+                println!("DO_O {rong}x{cao} ppp2 co{co}: {} ô thấy, {} cột, bậc {}, xin lại tối đa {cuoi} ô/khung ở 10 khung cuối", m.loc_nghi.o_man.len(), so_cot_cua(&m), m.loc_nghi.bac_cuoi);
+                drop(m);
+                let _ = std::fs::remove_dir_all(&d);
+            }
+        }
+    }
+
+    fn gan_menu_phai(h: &mut Khung, p: egui::Pos2) {
+        h.hover_at(p);
+        h.run_steps(2);
+        for pressed in [true, false] {
+            h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        }
+        h.run_steps(3);
+    }
+
+    #[test]
+    fn menu_chuot_phai_dong_thi_phim_b_c_x_khong_doi_vung() {
+        let (man, mut h, d) = man_goc_dich("khoa_luoi_menu_dong", 2);
+        h.run_steps(3);
+        let truoc = (man.borrow().bo.tm.vung.clone(), man.borrow().bo.vf.vung.clone(), man.borrow().cong_cu);
+        for k in [egui::Key::B, egui::Key::C, egui::Key::X] {
+            phim(&mut h, k);
+        }
+        let m = man.borrow();
+        assert_eq!((m.bo.tm.vung.clone(), m.bo.vf.vung.clone(), m.cong_cu), truoc, "phím B / C / X khi không có menu không được đổi vùng hay mở Crop");
+        assert!(m.ve.is_none(), "không vào chế độ vẽ");
+        drop(m);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn menu_chuot_phai_mo_phim_b_doi_vung_bao_ve() {
+        let (man, mut h, d) = man_goc_dich("khoa_luoi_menu_mo", 2);
+        cho_anh_trang(&man, &mut h, 0);
+        let o = o_trang_goc(&man, 0);
+        gan_menu_phai(&mut h, o.center());
+        assert!(egui::Popup::is_any_open(&h.ctx), "menu chuột phải phải mở");
+        phim(&mut h, egui::Key::B);
+        assert_eq!(man.borrow().ve, Some(LoaiVung::BaoVe), "B trong menu = vẽ vùng Bảo vệ");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn go_chu_o_loc_ten_khong_kich_hoat_phim_tat() {
+        use egui_kittest::kittest::Queryable;
+        let (man, mut h, d) = man_goc_dich("khoa_luoi_go_chu", 2);
+        h.get_by_label("Lọc tên file").click();
+        h.run_steps(3);
+        let truoc = (man.borrow().bo.tm.thao_tac.clone(), man.borrow().bo.vf.thao_tac.clone());
+        for k in [egui::Key::B, egui::Key::C, egui::Key::R] {
+            h.key_press(k);
+            h.run_steps(2);
+        }
+        let m = man.borrow();
+        assert_eq!((m.bo.tm.thao_tac.clone(), m.bo.vf.thao_tac.clone()), truoc, "gõ chữ không được xoay");
+        let id = id_cua(&d.join("a.pdf"));
+        drop(m);
+        assert!(kho_xg::doc_duyet(&mut kho_xg::kho(), id).is_none_or(|f| f.trang.is_empty()), "không ghi nhãn duyệt");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
