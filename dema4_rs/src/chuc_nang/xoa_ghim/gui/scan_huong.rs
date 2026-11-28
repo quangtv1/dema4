@@ -15,8 +15,7 @@ use eframe::egui::{self, Color32, Rect, Sense};
 
 use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
 use super::loc_trang::BoLoc;
-use super::loc_nghi::XANH_XONG;
-use super::thiet_ke as tk;
+use super::thiet_ke::{self as tk, XANH_XONG};
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho as kho_xg;
@@ -338,6 +337,68 @@ impl ManXoaGhim {
         }
         if dong || (!dang && ctx.input(|i| i.key_pressed(egui::Key::Enter))) {
             self.loc_nghi.quet = None;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- AI layout
+
+impl ManXoaGhim {
+    /// Hộp "AI layout" khi chưa có mô hình: tải ngay tại chỗ (không nhảy sang Cấu hình); có mô hình thì bật AI layout.
+    pub(super) fn hop_ai_layout(&mut self, ctx: &egui::Context) {
+        use crate::chuc_nang::xoa_ghim::loi::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
+        if !self.loc_nghi.hop_ai {
+            return;
+        }
+        if mo_hinh::co_san() {
+            self.bo.tm.tuy_chon.nhan_dien = true;
+            self.bo.doi_chung();
+            self.loc_nghi.hop_ai = false;
+            self.mo_hinh = None;
+            self.bao("Đã bật AI layout");
+            return;
+        }
+        let tt = self.mo_hinh.as_ref().map_or(TrangThaiMoHinh::ChuaCo, |m| m.trang_thai());
+        let (mut tai, mut huy) = (false, false);
+        let ph = hop_xg(ctx, "xg_ai_layout", 440.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, "AI layout — nhận diện khối chữ, bảng", CHU), |ui| {
+            egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 16, bottom: 12 }).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                match &tt {
+                    TrangThaiMoHinh::DangTai { da, tong } => {
+                        let phan = *da as f32 / (*tong).max(1) as f32;
+                        ui.label("Đang tải mô hình AI…");
+                        ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(8.0).fill(tk::XANH).corner_radius(4));
+                        ui.label(egui::RichText::new(format!("{}% · xong sẽ tự bật AI layout", (phan * 100.0).round() as u32)).size(12.0).color(CHU_PHU));
+                    }
+                    TrangThaiMoHinh::KiemTra => {
+                        ui.label("Đang kiểm tra tệp mô hình (SHA-256)…");
+                    }
+                    TrangThaiMoHinh::Loi(e) => {
+                        ui.label(egui::RichText::new(e.as_str()).color(tk::DO_NUT));
+                        tai = nut_hop(ui, "Tải lại mô hình (37,5 MB)", Some(tk::XANH)).clicked();
+                    }
+                    TrangThaiMoHinh::ChuaCo | TrangThaiMoHinh::SanSang => {
+                        ui.label("Chưa có mô hình AI trên máy — cần tải 1 lần.");
+                        tai = nut_hop(ui, "Tải mô hình (37,5 MB)", Some(tk::XANH)).clicked();
+                    }
+                }
+            });
+            chan_xg(ui, |ui| {
+                huy = nut_hop(ui, "Huỷ", None).clicked();
+            });
+        });
+        if tai {
+            let c = ctx.clone();
+            self.mo_hinh = Some(TaiMoHinh::tai(move || c.request_repaint()));
+        }
+        if huy || ph.should_close() {
+            if let Some(m) = &self.mo_hinh {
+                m.huy();
+            }
+            self.loc_nghi.hop_ai = false;
+        }
+        if self.mo_hinh.as_ref().is_some_and(|m| !m.xong()) {
+            ctx.request_repaint_after(Duration::from_millis(100));
         }
     }
 }

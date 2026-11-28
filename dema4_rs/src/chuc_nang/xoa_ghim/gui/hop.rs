@@ -28,7 +28,15 @@ pub const THAO_TAC: &[(&str, &str)] = &[
     ),
     (
         "Bộ lọc trang",
-        "tab đầu trái khung Gốc: Tất cả (x/y) · Nghi trắng (N) · Nghi xoay (N); hai mục Nghi mờ khi chưa Scan hướng. Bộ lọc Nghi thay Gốc | Đích bằng lưới các trang còn cờ của mọi file đã tick (Ctrl + cuộn: cỡ ảnh · ← → ↑ ↓ Home End: di chuyển)",
+        "tab đầu trái khung Gốc: Tất cả (x/y) · Trắng (n) · Nghi trắng (N) · Nghi xoay (N); Trắng mờ khi chưa có trang B, hai mục Nghi mờ khi chưa Scan hướng. Các bộ lọc thay Gốc | Đích bằng lưới các trang còn cờ của mọi file đã tick (Ctrl + cuộn: cỡ ảnh · ← → ↑ ↓ Home End: di chuyển)",
+    ),
+    (
+        "B  ·  C  (Gốc | Đích)",
+        "B Trắng (bỏ khi xuất) · C Nội dung (giữ) cho các trang chọn ở cột trang thu nhỏ (không chọn thì trang đang xem); dùng được cả khi chưa Scan hướng, kể cả file chưa tick",
+    ),
+    (
+        "Lưới Trắng · Nghi",
+        "B Trắng · C Nội dung · R xoay phải 90° · Shift+R 180° · Enter áp / xác nhận rồi sang trang kế · Space xem lớn · Ctrl+Z hoàn tác · Ctrl+Shift+Z (hoặc Ctrl+Y) làm lại · Ctrl+A chọn mọi ô · Esc bỏ chọn · + − cỡ ảnh",
     ),
     ("Nghi trắng", "trang dưới ngưỡng vào Nghi trắng, chọn sẵn Trắng: B Trắng (bỏ khi xuất) · C Nội dung (giữ) chỉ chọn, Enter / Xong mới áp rồi sang trang kế · Ctrl+Z hoàn tác · còn trang Nghi thì chưa Thực hiện được"),
     ("Nghi xoay", "1. Xoay thử (Enter) xoay theo đề xuất → 2. Đúng rồi, tiếp (Enter) xác nhận · R / Shift+R xoay tay · C về như cũ · Ctrl+Z hoàn tác"),

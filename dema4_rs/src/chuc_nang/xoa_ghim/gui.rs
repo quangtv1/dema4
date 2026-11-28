@@ -19,10 +19,10 @@ mod hop_thuc_hien;
 /// Icon SVG nguyên văn của prototype (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
 pub(crate) mod icon_svg;
 mod khung_trang;
-mod loc_nghi;
 mod scan_huong;
 mod loc_trang;
 mod luoi_trang;
+mod tab_loc;
 mod phong;
 mod phong_to;
 mod sua_vung;
@@ -314,7 +314,7 @@ pub struct ManXoaGhim {
     /// Báo nhỏ "xong" góc dưới phải (tự ẩn sau `hop_thuc_hien::THOI_BAO_XONG`).
     toast_xong: Option<(String, Instant)>,
     /// Bộ lọc trang (Tất cả / Nghi trắng / Nghi xoay), Scan hướng, lưới và duyệt Nghi.
-    loc_nghi: loc_nghi::LocNghi,
+    loc_nghi: luoi_trang::LocNghi,
     /// Bảng nhãn Trắng / Nội dung, cờ Nghi và bộ lọc trang (nguồn đúng duy nhất của nhãn).
     loc_nhan: loc_trang::LocTrangXg,
     /// Hộp phóng to 1 trang.
@@ -421,7 +421,7 @@ impl Default for ManXoaGhim {
             cho_nghi: None,
             yeu_cau_duyet: None,
             toast_xong: None,
-            loc_nghi: loc_nghi::LocNghi::default(),
+            loc_nghi: luoi_trang::LocNghi::default(),
             loc_nhan: loc_trang::LocTrangXg::moi(0),
             phong_to: None,
             so_da_xoa: None,
@@ -501,7 +501,7 @@ impl ManXoaGhim {
         };
         self.chon_chay = vec![true; self.ds.len()];
         // Danh sách file đổi: bộ lọc Nghi, lưới và hộp phóng to theo chỉ số file cũ không còn đúng
-        self.loc_nghi = loc_nghi::LocNghi::default();
+        self.loc_nghi = luoi_trang::LocNghi::default();
         self.lam_moi_nhan();
         self.phong_to = None;
         self.doc_thong_tin();

@@ -128,45 +128,6 @@ pub fn o_so_nghieng(ui: &mut Ui, o: Rect, gia_tri: &mut f32, ten: &str) -> bool 
     doi
 }
 
-#[allow(clippy::too_many_arguments)]
-fn o_so_chung(ui: &mut Ui, gia_tri: &mut f32, (min, max): (f32, f32), don_vi: &str, duoc: bool, ten: &str, canh: egui::Align2, thap_phan: bool) -> bool {
-    // Ô nhập kiểu prototype: 58 × 24, số canh phải, đơn vị xám nhỏ; nhận số khi Enter / rời ô (kẹp trong min..max)
-    let (o, _) = ui.allocate_exact_size(egui::vec2(if thap_phan { ui.available_width() } else { 58.0 }, 24.0), Sense::hover());
-    let id = ui.make_persistent_id(("xg_o_so", ten));
-    let dang_go = ui.memory(|m| m.has_focus(id));
-    let hien = if thap_phan { format!("{:.1}", gia_tri).replace('.', ",") } else { format!("{}", gia_tri.round() as i64) };
-    let mut chu = if dang_go { ui.data(|d| d.get_temp::<String>(id)).unwrap_or_default() } else { hien };
-    let nen = if duoc { Color32::from_rgb(0xF8, 0xF9, 0xFA) } else { Color32::from_rgb(0xF3, 0xF4, 0xF6) };
-    let vien = if dang_go { tk::XANH_THANH } else { Color32::from_rgb(0xD0, 0xD4, 0xD9) };
-    ui.painter().rect(o, 4.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
-    let rong_dv = if don_vi.trim().is_empty() { 0.0 } else { ui.painter().layout_no_wrap(don_vi.trim().to_string(), font(11.0), tk::CHU_PHU).size().x + 3.0 };
-    let o_chu = Rect::from_min_max(o.min + egui::vec2(4.0, 0.0), egui::pos2(o.right() - 7.0 - rong_dv, o.bottom()));
-    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_chu));
-    let r = con.add_enabled(
-        duoc,
-        egui::TextEdit::singleline(&mut chu).id(id).frame(egui::Frame::NONE).font(font(tk::CHU_CO)).text_color(if duoc { tk::CHU } else { tk::CHU_MO }).align(canh).desired_width(o_chu.width()).min_size(o_chu.size()),
-    );
-    if rong_dv > 0.0 {
-        ui.painter().text(egui::pos2(o.right() - 7.0, o.center().y + 0.5), egui::Align2::RIGHT_CENTER, don_vi.trim(), font(11.0), if duoc { tk::CHU_PHU } else { tk::CHU_MO });
-    }
-    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, duoc, ten));
-    let mut doi = false;
-    if r.has_focus() {
-        ui.data_mut(|d| d.insert_temp(id, chu.clone()));
-    }
-    if r.lost_focus() {
-        if let Ok(v) = chu.trim().replace(',', ".").parse::<f32>() {
-            let v = if thap_phan { (v * 10.0).round() / 10.0 } else { v.round() }.clamp(min, max);
-            if (v - *gia_tri).abs() >= if thap_phan { 0.05 } else { 1.0 } {
-                *gia_tri = v;
-                doi = true;
-            }
-        }
-        ui.data_mut(|d| d.remove::<String>(id));
-    }
-    doi
-}
-
 /// Ô tick kiểu trình duyệt: hộp 14 px bo 2,5 — bật = nền xanh + dấu tích trắng, tắt = nền trắng viền xám.
 pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -> Response {
     let chu: egui::WidgetText = chu.into();

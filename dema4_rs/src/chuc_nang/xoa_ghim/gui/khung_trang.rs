@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, Rect, Sense, Shape, Stroke, StrokeKind};
 
 use super::bien_hinh::{diem_ra_mm, kho_xoay, BienHinh};
-use super::loc_nghi::MucBam;
+use super::luoi_trang::MucBam;
 use super::luoi_trang::{khoa, ve_nut_to};
 use super::sua_vung::CongCu;
 use super::thiet_ke as tk;
@@ -30,7 +30,6 @@ const GIU_QUANH: u32 = 4;
 const VIEN_ANH_NHO: Color32 = Color32::from_rgb(0xCF, 0xD3, 0xD8);
 const VONG_ANH_NHO: Color32 = Color32::from_rgb(0xBF, 0xDB, 0xFE);
 /// Màu huy hiệu trang thu nhỏ (prototype `MAU_TT`, trang trắng `#6b7280`).
-const HH_BO: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 const HH_XOAY: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 const HH_NGHIENG: Color32 = Color32::from_rgb(0x7C, 0x3A, 0xED);
 const HH_CAT: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
@@ -604,7 +603,7 @@ impl ManXoaGhim {
         let bo = self.tinh_trang.get(self.chon).is_some_and(|f| f.trang_trang.contains(&t));
         let mut ds: Vec<(Option<String>, Color32)> = Vec::new();
         if bo {
-            ds.push((Some("B".into()), HH_BO));
+            ds.push((Some("B".into()), tk::HH_BO));
         }
         if bd.xoay != 0 {
             ds.push((Some(format!("⟳{}", bd.xoay)), HH_XOAY));

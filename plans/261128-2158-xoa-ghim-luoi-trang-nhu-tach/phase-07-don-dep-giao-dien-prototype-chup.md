@@ -1,7 +1,7 @@
 ---
 phase: 7
 title: "Dọn loc_nghi.rs, giao diện theo prototype, chụp trạng thái"
-status: pending
+status: completed
 priority: P2
 dependencies: [4, 5, 6]
 ---
@@ -35,7 +35,7 @@ Xoá `XG/gui/loc_nghi.rs` (phần còn lại chuyển đúng chỗ), chỉnh lư
 - Giữ: mọi test đã xanh ở 01–06.
 
 ## Success Criteria
-- `loc_nghi.rs` không còn; clippy sạch; ảnh chụp 3 trạng thái prototype khớp (bố cục, màu, chữ) — lệch còn lại liệt kê trong báo cáo `reports/`.
+- [x] `loc_nghi.rs` không còn; clippy sạch; ảnh chụp 3 trạng thái prototype khớp (bố cục, màu, chữ) — lệch còn lại liệt kê dưới đây.
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -45,3 +45,11 @@ Xoá `XG/gui/loc_nghi.rs` (phần còn lại chuyển đúng chỗ), chỉnh lư
 | Trắng không có mẫu prototype → người dùng muốn khác | Trung × Thấp | Ảnh `mo-trang` gửi người dùng duyệt |
 
 Rollback: revert commit (thuần di chuyển + hình).
+
+## Ghi chú hoàn thành / lệch
+- `loc_nghi.rs` đã xoá: `BamDup` / `MucBam` / `LocNghi` + dữ liệu + ảnh nhỏ → `luoi_trang.rs`; tab lọc + tiêu đề cỡ ảnh → `tab_loc.rs` (mới); `hop_ai_layout` → `scan_huong.rs`; `XANH_XONG`, `HH_BO` → `thiet_ke.rs` (dùng ≥ 2 file). Trường `ManXoaGhim::loc_nghi` giữ tên (chỉ mô-đun bị xoá), nên `rg "loc_nghi"` còn khớp tên trường / test.
+- Hàm duyệt cũ `QuyetDinh`, `ap_quyet_dinh`, `TrangNghi`, `liet_ke_nghi` (`loi/quet.rs`, chỉ test) xoá cùng phần test chỉ kiểm chúng; `gan_nhan` / `xac_nhan_xoay` / `ve_nhu_cu` giữ làm hàm dựng dữ liệu cho test `phan_nhom`.
+- `loi.rs`: bỏ `#[allow(dead_code)]` của `bang_nhan`; các mục chỉ test dùng (`tu_du_lieu`, `dem`, `dem_file`, `buoc_ke`, `viec_enter_xoay`, `EnterXoay`, `da_chinh`, `theo_loc`) đánh `#[cfg(test)]`. `o_so_chung` (widget.rs) không còn dùng → xoá.
+- Lưới Trắng: nhãn góc "B" nền `HH_BO`, viền liền xám nhạt (`VIEN`); prototype không có trạng thái Trắng riêng → ảnh `mo-trang` gửi người dùng duyệt.
+- Chụp: thêm `mo-trang`, `mo-hoi-scan` (mảng `ds` 18); ảnh ở `$S/ss/phase07/app/`.
+- Test mới: `chup_co_trang_thai_mo_trang_va_mo_hoi_scan`, `tro_giup_f1_co_phim_luoi_va_b_c_tat_ca`; F1 thêm dòng "B · C (Gốc | Đích)" và "Lưới Trắng · Nghi".

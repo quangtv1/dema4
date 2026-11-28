@@ -1173,7 +1173,7 @@ fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
 
 mod thuc_hien {
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, DuyetFile, DuyetTrang, NhanDuyet, VungFile};
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, NhanDuyet, VungFile};
     use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
     use hop_thuc_hien::{CheDoLuu, ConNghi, Hop};
 
@@ -2966,6 +2966,7 @@ mod sua_theo_review {
 pub(crate) mod chup {
     use super::loc_trang::BoLoc;
     use super::*;
+    use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
     use crate::giao_dien::bo_chon::PhimPhu;
 
     /// Thư mục 3 file 4 trang đã có kết quả Scan hướng (trang Nghi trắng + Nghi xoay) — cho các trạng thái lưới Nghi.
@@ -3039,6 +3040,29 @@ pub(crate) mod chup {
             "mo-quet" => man.bam_scan_huong(ctx),
             "mo-nghi-trang" => man.dat_loc(BoLoc::NghiTrang),
             "mo-nghi-xoay" => man.dat_loc(BoLoc::NghiXoay),
+            "mo-trang" => {
+                // 3 trang Trắng ở file đầu + 1 trang ở file thứ hai (nếu có), rồi bật bộ lọc Trắng
+                man.chon_chay.iter_mut().for_each(|t| *t = true);
+                for (vao, trang) in [(0u32, 0u32), (0, 1), (0, 3), (1, 2)] {
+                    if (vao as usize) >= man.ds.len() || !man.bao_dam_file_nhan(vao as usize) {
+                        continue;
+                    }
+                    let k = crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao, trang };
+                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
+                    man.ghi_sua(&doi, true);
+                }
+                man.dat_loc(BoLoc::Trang);
+            }
+            "mo-hoi-scan" => {
+                // Một trang đã có nhãn tay ở file đã Scan → bấm Scan hướng hỏi trước khi bỏ nhãn
+                man.dat_loc(BoLoc::TatCa);
+                let k = crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao: 0, trang: 0 };
+                if man.bao_dam_file_nhan(0) {
+                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
+                    man.ghi_sua(&doi, true);
+                }
+                man.bam_scan_huong(ctx);
+            }
             "mo-nghi-xoay-to" => {
                 man.dat_loc(BoLoc::NghiXoay);
                 if let Some(&k) = man.loc_nhan.thu_tu().first() {
@@ -3056,7 +3080,7 @@ pub(crate) mod chup {
 mod khoa_luoi {
     use super::nghi::{cho_den, id_cua, phim, Khung, Man};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::gui::{loc_nghi, loc_trang::BoLoc};
+    use crate::chuc_nang::xoa_ghim::gui::loc_trang::BoLoc;
     use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg};
     use std::time::Instant;
 
@@ -3180,7 +3204,7 @@ mod khoa_luoi {
     #[test]
     fn luoi_man_lon_moi_co_anh_khong_xin_lai_anh_khi_ranh() {
         for (rong, cao) in [(2056.0, 1138.0), (2560.0, 1440.0)] {
-            for co in [loc_nghi::CO_ANH_MIN, 160.0, 200.0, 240.0, loc_nghi::CO_ANH_MAX] {
+            for co in [luoi_trang::CO_ANH_MIN, 160.0, 200.0, 240.0, luoi_trang::CO_ANH_MAX] {
                 let (man, mut h, d) = man_luoi("khoa_luoi_man_lon", 100, co, rong, cao, 2.0);
                 let (dai, nhat_ky) = do_ranh(&man, &mut h, Duration::from_secs(10), 20);
                 let (thay, bac) = (man.borrow().loc_nghi.o_man.len(), man.borrow().loc_nghi.bac_cuoi);
@@ -4009,5 +4033,46 @@ mod scan_lai {
         assert!(!man.borrow().loc_nghi.hoi_lam_lai, "đang chạy thì bấm lại chỉ dừng");
         kiem_tra_da_dung(&man, &mut h, &tha, bd);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// Trạng thái chụp màn và bảng phím F1.
+mod chup_va_tro_giup {
+    use super::loc_trang::BoLoc;
+    use super::nghi::{khung_nhanh, man_nghi, Man};
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn chup_co_trang_thai_mo_trang_va_mo_hoi_scan() {
+        let d = chup::thu_muc_nghi();
+        let (man, mut h) = man_nghi(&d, 4);
+        let ctx = h.ctx.clone();
+        chup::dat(&mut man.borrow_mut(), &ctx, "mo-trang");
+        h.run_steps(3);
+        assert_eq!(man.borrow().loc_nhan.loc, BoLoc::Trang);
+        assert!(man.borrow().loc_nhan.dem_bo() >= 3, "bộ lọc Trắng có ít nhất 3 trang B");
+        dat_lai_va_hoi(&man, &mut h, &ctx);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn dat_lai_va_hoi(man: &Man, h: &mut super::nghi::Khung, ctx: &egui::Context) {
+        man.borrow_mut().dat_loc(BoLoc::TatCa);
+        chup::dat(&mut man.borrow_mut(), ctx, "mo-hoi-scan");
+        h.run_steps(3);
+        assert!(man.borrow().loc_nghi.hoi_lam_lai, "hộp hỏi Scan hướng lại từ đầu đang mở");
+    }
+
+    #[test]
+    fn tro_giup_f1_co_phim_luoi_va_b_c_tat_ca() {
+        let mut man = ManXoaGhim::default();
+        man.tro_giup = true;
+        let (_man, h) = khung_nhanh(man, 1600.0, 900.0);
+        let mut h = h;
+        h.run_steps(3);
+        for chu in ["Ctrl+Shift+Z", "Ctrl+A", "Shift+R", "Space"] {
+            assert!(h.query_all_by_label_contains(chu).next().is_some(), "bảng phím thiếu {chu}");
+        }
+        assert!(h.query_all_by_label_contains("B Trắng").next().is_some(), "dòng B / C ở Gốc | Đích");
     }
 }

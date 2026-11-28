@@ -126,3 +126,8 @@ pub const DEM_DUOI_TRANG: f32 = 30.0;
 /// Lề 2 bên khi vừa bề ngang (12 mỗi bên).
 pub const LE_VUA: f32 = 24.0;
 pub const TAY_NAM: f32 = 9.0;
+
+/// "Không còn trang …" khi lưới trống; tiêu đề "Xong" của hộp Scan hướng.
+pub const XANH_XONG: Color32 = rgb(0x15, 0x80, 0x3D);
+/// Huy hiệu "B" (trang Trắng) ở cột thu nhỏ và nhãn góc ô lưới Trắng.
+pub const HH_BO: Color32 = rgb(0x6B, 0x72, 0x80);

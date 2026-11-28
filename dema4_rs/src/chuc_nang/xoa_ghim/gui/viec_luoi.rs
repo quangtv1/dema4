@@ -2,7 +2,7 @@
 
 use eframe::egui;
 
-use super::loc_nghi::{BUOC_CO_ANH, CO_ANH_MAX, CO_ANH_MIN};
+use super::luoi_trang::{BUOC_CO_ANH, CO_ANH_MAX, CO_ANH_MIN};
 use super::loc_trang::{BoLoc, MucNghi};
 use super::luoi_trang::khoa;
 use super::ManXoaGhim;

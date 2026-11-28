@@ -131,7 +131,7 @@ fn chup_xoa_ghim_trang_thai() {
     let can = |hash: &str| chi.as_ref().is_none_or(|ds| ds.iter().any(|x| x == hash));
     let nghi = crate::chuc_nang::xoa_ghim::gui::tests::chup::thu_muc_nghi();
     // (hash, thư mục mở, cần dữ liệu Nghi)
-    let ds: [(&str, Option<&std::path::Path>, bool); 16] = [
+    let ds: [(&str, Option<&std::path::Path>, bool); 18] = [
         ("trong", None, false),
         ("mo", Some(&mau), false),
         ("mo-chon", Some(&mau), false),
@@ -142,6 +142,8 @@ fn chup_xoa_ghim_trang_thai() {
         ("mo-nghi-trang", Some(&nghi), true),
         ("mo-nghi-xoay", Some(&nghi), true),
         ("mo-nghi-xoay-to", Some(&nghi), true),
+        ("mo-trang", Some(&nghi), true),
+        ("mo-hoi-scan", Some(&nghi), true),
         ("mo-to", Some(&mau), false),
         ("mo-chua-duyet", Some(&nghi), true),
         ("mo-thuc-hien", Some(&mau), false),

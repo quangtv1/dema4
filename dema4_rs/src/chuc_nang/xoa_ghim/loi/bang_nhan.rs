@@ -69,6 +69,7 @@ impl TrangXg {
         (self.nhan() == NhanDuyet::NoiDung && !self.sua.xac_nhan_xoay).then_some(goc)
     }
 
+    #[cfg(test)]
     /// Nghi xoay đã chỉnh góc, chờ xác nhận.
     pub fn da_chinh(&self) -> bool {
         self.sua.goc.is_some()
@@ -113,6 +114,7 @@ impl Dem {
         }
     }
 
+    #[cfg(test)]
     /// Số trang của bộ lọc (`TatCa` không có số đếm trong mô hình: tổng số trang do lớp trên biết).
     pub fn theo_loc(&self, l: LocXg) -> u32 {
         match l {
@@ -153,6 +155,7 @@ pub struct KetQuaDao {
     pub doi: Vec<Doi>,
 }
 
+#[cfg(test)]
 /// Việc Enter làm trong bộ lọc Nghi xoay.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EnterXoay {
@@ -194,6 +197,7 @@ impl BangNhanXg {
         BangNhanXg { trang: BTreeMap::new(), da_quet: BTreeSet::new(), dem_file: Vec::new(), lich_su: Default::default(), phien_ban: 0, sua_tu: BTreeMap::new() }
     }
 
+    #[cfg(test)]
     pub fn tu_du_lieu(files: &[DuLieuFile], ch: &CauHinhPhanTich) -> Self {
         let mut b = Self::moi();
         for f in files {
@@ -260,6 +264,7 @@ impl BangNhanXg {
         self.trang.get(&k).copied().unwrap_or_default()
     }
 
+    #[cfg(test)]
     /// Số đếm của file `vao` (0 nếu file chưa có trong bảng).
     pub fn dem_file(&self, vao: u32) -> Dem {
         self.dem_file.get(vao as usize).copied().unwrap_or_default()
@@ -276,6 +281,7 @@ impl BangNhanXg {
         d
     }
 
+    #[cfg(test)]
     pub fn dem(&self, l: LocXg, tick: &[bool]) -> u32 {
         self.dem_tick(tick).theo_loc(l)
     }
@@ -355,6 +361,7 @@ impl BangNhanXg {
         doi
     }
 
+    #[cfg(test)]
     /// Mô tả bước sẽ hoàn tác / làm lại của nhóm (cho tooltip); `None` = hết bước.
     pub fn buoc_ke(&self, nhom: LocXg, lam_lai: bool) -> Option<&str> {
         let ls = &self.lich_su[nhom.chi_so()];
@@ -446,6 +453,7 @@ impl BangNhanXg {
         })
     }
 
+    #[cfg(test)]
     /// Enter trong bộ lọc Nghi xoay: lần đầu xoay đề xuất, khi mọi trang cờ đang chọn đã chỉnh thì xác nhận.
     pub fn viec_enter_xoay(&self, ds: &[KhoaTrang]) -> EnterXoay {
         let co: Vec<TrangXg> = ds.iter().map(|&k| self.trang(k)).filter(|t| t.nghi_xoay().is_some()).collect();

@@ -346,35 +346,6 @@ pub fn phan_nhom(ket_qua: &[TrangCache], duyet: &DuyetFile, ch: &CauHinhPhanTich
     nhom
 }
 
-#[cfg(test)]
-/// 1 trang nghi trong danh sách gộp nhiều file.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TrangNghi {
-    pub file: usize,
-    pub trang: u32,
-    /// `Some(gợi ý Trắng)` nếu là Nghi trắng.
-    pub nghi_trang: Option<bool>,
-    /// `Some((góc, tin cậy))` nếu là Nghi xoay.
-    pub nghi_xoay: Option<(u16, f32)>,
-}
-
-#[cfg(test)]
-/// Mọi trang nghi của các file (theo thứ tự file, trang), mỗi trang 1 dòng dù nghi cả hai.
-pub fn liet_ke_nghi(nhom: &[NhomTrang]) -> Vec<TrangNghi> {
-    let mut ra = Vec::new();
-    for (file, n) in nhom.iter().enumerate() {
-        let mut theo_trang = std::collections::BTreeMap::new();
-        for t in &n.nghi_trang {
-            theo_trang.entry(t.trang).or_insert(TrangNghi { file, trang: t.trang, nghi_trang: None, nghi_xoay: None }).nghi_trang = Some(t.goi_y_trang);
-        }
-        for x in &n.nghi_xoay {
-            theo_trang.entry(x.trang).or_insert(TrangNghi { file, trang: x.trang, nghi_trang: None, nghi_xoay: None }).nghi_xoay = Some((x.goc, x.tin_cay));
-        }
-        ra.extend(theo_trang.into_values());
-    }
-    ra
-}
-
 /// Số trang còn phải duyệt trên mọi file — khác 0 thì chặn Thực hiện.
 pub fn con_lai_tat_ca(nhom: &[NhomTrang]) -> usize {
     nhom.iter().map(NhomTrang::con_lai).sum()
@@ -433,44 +404,6 @@ fn sua_duyet(duyet: &mut DuyetFile, trang: u32, f: impl FnOnce(&mut DuyetTrang))
     } else {
         duyet.trang.insert(trang, d);
     }
-}
-
-#[cfg(test)]
-/// 1 quyết định của người dùng khi duyệt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum QuyetDinh {
-    GanNhan { trang: u32, nhan: Option<NhanDuyet> },
-    /// Nhận đề xuất xoay (hoặc chọn góc khác): xoay thử rồi xác nhận. Màn hình đi 2 bước (xoay thử, đúng rồi) nên chỉ
-    /// test dựng gộp 1 lệnh.
-    ChapNhanXoay { trang: u32, goc: u16 },
-    /// Giữ nguyên hướng hiện tại, chỉ xác nhận đã xem.
-    GiuHuong { trang: u32 },
-    VeNhuCu { trang: u32 },
-}
-
-#[cfg(test)]
-/// Áp loạt quyết định (hàng loạt Trắng / Nội dung, nhận tất cả đề xuất xoay…) lên duyệt + thao tác của 1 file;
-/// có thay đổi thì đặt mốc sửa `luc` (ms) để gộp giữa máy. Trả số quyết định đã áp (góc xoay không hợp lệ bị bỏ).
-pub fn ap_quyet_dinh(duyet: &mut DuyetFile, thao_tac: &mut Vec<ThaoTac>, ds: &[QuyetDinh], luc: u64) -> usize {
-    let mut da_ap = 0;
-    for q in ds {
-        match *q {
-            QuyetDinh::GanNhan { trang, nhan } => gan_nhan(duyet, trang, nhan),
-            QuyetDinh::ChapNhanXoay { trang, goc } => {
-                if !xoay_thu(thao_tac, trang, goc) {
-                    continue;
-                }
-                xac_nhan_xoay(duyet, trang);
-            }
-            QuyetDinh::GiuHuong { trang } => xac_nhan_xoay(duyet, trang),
-            QuyetDinh::VeNhuCu { trang } => ve_nhu_cu(duyet, thao_tac, trang),
-        }
-        da_ap += 1;
-    }
-    if da_ap > 0 {
-        duyet.luc = luc;
-    }
-    da_ap
 }
 
 #[cfg(test)]
@@ -560,20 +493,15 @@ mod tests {
         assert!(tt.is_empty() && d.rong());
         assert_eq!(phan_nhom(&kq, &d, &ch()).nghi_xoay.len(), 2);
         // Chỉ xác nhận (giữ hướng hiện tại): rời nghi, không có thao tác
-        let n = ap_quyet_dinh(&mut d, &mut tt, &[QuyetDinh::GiuHuong { trang: 1 }, QuyetDinh::ChapNhanXoay { trang: 0, goc: 77 }], 5);
-        assert_eq!((n, tt.len(), d.luc), (1, 0, 5));
+        xac_nhan_xoay(&mut d, 1);
         assert_eq!(phan_nhom(&kq, &d, &ch()).nghi_xoay.iter().map(|x| x.trang).collect::<Vec<_>>(), vec![0]);
     }
 
     #[test]
-    fn liet_ke_va_dem_nhieu_file() {
+    fn dem_con_lai_nhieu_file() {
         let a = vec![trang(0.005, None), trang(0.2, Some(XOAY_270))];
         let b = vec![trang(0.2, None), trang(0.02, Some(XOAY_270))];
         let nhom = vec![phan_nhom(&a, &DuyetFile::default(), &ch()), phan_nhom(&b, &DuyetFile::default(), &ch())];
-        let ds = liet_ke_nghi(&nhom);
-        assert_eq!(ds.iter().map(|t| (t.file, t.trang)).collect::<Vec<_>>(), vec![(0, 0), (0, 1), (1, 1)]);
-        assert_eq!(ds[2].nghi_trang, Some(false));
-        assert_eq!(ds[2].nghi_xoay.map(|x| x.0), Some(270));
         assert_eq!(con_lai_tat_ca(&nhom), 3, "trang 1 của file b nghi cả hai chỉ đếm 1 lần");
     }
 

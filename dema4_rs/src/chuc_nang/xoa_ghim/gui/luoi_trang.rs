@@ -1,16 +1,22 @@
 //! Lưới trang của bộ lọc Nghi trắng / Nghi xoay: thanh hỏi duyệt, ô ảnh (vẽ theo prototype `.nxTile`), chọn bằng chuột
 //! kiểu Explorer, menu chuột phải. Ảnh nhỏ lấy từ `AnhNho`; bậc ảnh theo cỡ ô và số ô thấy để không bị xin lại liên tục.
 
-use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
 
-use super::loc_nghi::{MucBam, XANH_XONG};
+use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
+
 use super::loc_trang::{BoLoc, MucNghi};
+use super::scan_huong::{ChuanBiQuet, HopQuet};
+use super::thiet_ke::XANH_XONG;
 use super::thiet_ke as tk;
 use super::viec_luoi::ViecLuoi;
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
-use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, LoaiThaoTac};
+use crate::chuc_nang::xoa_ghim::loi::vung::ApTrang;
+use crate::giao_dien::anh_nho::{self, bac_cho, AnhNho, KhoaAnh, YeuCau};
 use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -20,7 +26,6 @@ use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XO
 /// Mỗi file chiếm 100 000 số hiệu đầu của khoá trang (khoá = file × 100 000 + trang) — khoá ổn định khi danh sách đổi.
 const BUOC_FILE: u32 = 100_000;
 const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
-const XAM_TRANG: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
 const CAM_NGHI: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 /// Ô lưới (`.nxTile` của prototype): chọn / rê chuột / vòng đang duyệt, chữ tên ô.
 const NEN_O_CHON: Color32 = Color32::from_rgb(0xCF, 0xE3, 0xFB);
@@ -254,7 +259,7 @@ impl ManXoaGhim {
                     let goc_xoay = self.xoay_hien(m.vao, m.trang);
                     let mau = match loc {
                         BoLoc::NghiTrang => VANG,
-                        BoLoc::Trang => XAM_TRANG,
+                        BoLoc::Trang => tk::HH_BO,
                         _ => CAM_NGHI,
                     };
                     let o_trang = Rect::from_center_size(hop.center(), hop.size() * TI_LE_TRANG);
@@ -272,12 +277,16 @@ impl ManXoaGhim {
                             r
                         }
                     };
-                    // Viền đứt 1.5 thụt ra ngoài trang 2 px
-                    ve_net_dut(&painter, anh_r.expand(2.0 + 0.75), Stroke::new(1.5, mau), 4.0);
+                    // Nghi: viền đứt 1.5 thụt ra ngoài trang 2 px; Trắng (đã gán, không còn nghi): viền liền xám nhạt
+                    if loc == BoLoc::Trang {
+                        painter.rect_stroke(anh_r.expand(2.0 + 0.75), 0.0, Stroke::new(1.5, tk::VIEN), StrokeKind::Middle);
+                    } else {
+                        ve_net_dut(&painter, anh_r.expand(2.0 + 0.75), Stroke::new(1.5, mau), 4.0);
+                    }
                     // Nhãn góc `.nxGoc`: góc trên phải ô ảnh (3, 3), chữ 600 11/15, đệm ngang 4, bo 2
                     let chu_goc = match loc {
                         BoLoc::NghiTrang => "Trắng?".to_string(),
-                        BoLoc::Trang => "Trắng".to_string(),
+                        BoLoc::Trang => "B".to_string(),
                         _ => format!("{}°?", m.nghi_xoay.map_or(0, |x| x.0)),
                     };
                     let g = painter.layout_no_wrap(chu_goc, font_dam(11.0), Color32::WHITE);
@@ -418,4 +427,301 @@ fn menu_phai_xg(ui: &mut egui::Ui, ds: &[MucNghi], thu_tu: &[u32], chon: &BoChon
     super::widget::vach_drop(ui);
     muc(ui, "Chọn tất cả (Ctrl+A)", &[ViecLuoi::ChonTat]);
     muc(ui, "Bỏ chọn (Esc)", &[ViecLuoi::BoChon]);
+}
+
+// ---------------------------------------------------------------- trạng thái lưới, ảnh nhỏ, bấm đúp
+
+pub(super) const CO_ANH_MIN: f32 = 120.0;
+pub(super) const CO_ANH_MAX: f32 = 360.0;
+pub(super) const BUOC_CO_ANH: f32 = 20.0;
+/// Bấm đúp: 2 lần nhấn trái trên cùng 1 đối tượng trong chừng này và không lệch quá `DUNG_SAI_BAM_DUP` điểm.
+const THOI_BAM_DUP: f64 = 0.4;
+const DUNG_SAI_BAM_DUP: f32 = 6.0;
+
+
+/// Đối tượng của 1 lần nhấn (để nhận bấm đúp: 2 lần nhấn liên tiếp phải trùng đối tượng).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum MucBam {
+    /// Ô lưới Nghi (khoá trang).
+    O(u32),
+    /// Ảnh nhỏ ở cột trang thu nhỏ (khoá trang).
+    Nho(u32),
+    /// Trang ở khung Gốc (khoá trang).
+    Goc(u32),
+}
+
+/// Nhận bấm đúp **tự tính**: egui chỉ báo `double_clicked` khi 2 lần nhấn rơi vào cùng 1 widget, mà lần nhấn đầu đã làm
+/// màn vẽ lại (chọn trang / ô) nên lần 2 mất widget. Ở đây: 2 lần nhấn trái không phím phụ, cùng đối tượng, trong
+/// `THOI_BAM_DUP` giây và `DUNG_SAI_BAM_DUP` điểm.
+#[derive(Debug, Default)]
+pub(super) struct BamDup {
+    cuoi: Option<(f64, Pos2, MucBam)>,
+}
+
+impl BamDup {
+    /// Gọi khi vừa nhấn chuột trái trên `muc`; `true` khi đây là lần nhấn thứ 2 của 1 cú bấm đúp.
+    pub fn bam(&mut self, ctx: &egui::Context, muc: MucBam) -> bool {
+        let (luc, vi_tri, phu) = ctx.input(|i| (i.time, i.pointer.interact_pos(), i.modifiers));
+        let Some(vi_tri) = vi_tri else { return false };
+        if phu.alt || phu.ctrl || phu.shift || phu.command || phu.mac_cmd {
+            self.cuoi = None;
+            return false;
+        }
+        if let Some((t0, p0, m0)) = self.cuoi {
+            if m0 == muc && luc - t0 <= THOI_BAM_DUP && p0.distance(vi_tri) <= DUNG_SAI_BAM_DUP {
+                self.cuoi = None;
+                return true;
+            }
+        }
+        self.cuoi = Some((luc, vi_tri, muc));
+        false
+    }
+}
+
+
+/// Trạng thái lưới Nghi, hộp tiến độ Scan hướng của màn (dữ liệu nhãn nằm ở `LocTrangXg`).
+pub(super) struct LocNghi {
+    pub(super) chon: BoChon,
+    pub(super) keo_tu: Option<Pos2>,
+    pub(super) so_cot: usize,
+    pub(super) so_hang_nhin: usize,
+    pub co_anh: f32,
+    pub(super) cuon_toi: Option<u32>,
+    pub(super) chon_nhan: NhanDuyet,
+    pub(super) anh: Option<AnhNho>,
+    pub(super) anh_so_file: usize,
+    pub(super) cho_yeu_cau: Vec<YeuCau>,
+    pub(super) quet: Option<HopQuet>,
+    /// Hộp hỏi "Scan hướng lại từ đầu?" đang mở.
+    pub(super) hoi_lam_lai: bool,
+    /// Đang đọc id nội dung các file đã tick ở luồng nền trước khi bắt đầu quét: (chỉ số file, cặp việc, id).
+    pub(super) cho_quet: Option<Receiver<ChuanBiQuet>>,
+    pub bam_dup: BamDup,
+    /// Hộp "AI layout" báo cần tải mô hình đang mở.
+    pub hop_ai: bool,
+    /// Ô lưới đang thấy trên màn ở khung hình vừa vẽ (khoá trang, ô).
+    pub o_man: Vec<(u32, Rect)>,
+    /// Số ô lưới thiếu ảnh (phải xin render) ở khung hình vừa vẽ; chỉ test đọc.
+    #[cfg(test)]
+    pub so_yeu_cau_cuoi: usize,
+    /// Bậc ảnh lưới dùng ở khung vừa vẽ; chỉ test đọc.
+    #[cfg(test)]
+    pub bac_cuoi: u8,
+}
+
+impl Default for LocNghi {
+    fn default() -> Self {
+        LocNghi {
+            chon: BoChon::default(),
+            keo_tu: None,
+            so_cot: 1,
+            so_hang_nhin: 1,
+            co_anh: 200.0,
+            cuon_toi: None,
+            chon_nhan: NhanDuyet::Trang,
+            anh: None,
+            anh_so_file: 0,
+            cho_yeu_cau: Vec::new(),
+            #[cfg(test)]
+            so_yeu_cau_cuoi: 0,
+            #[cfg(test)]
+            bac_cuoi: 0,
+            quet: None,
+            hoi_lam_lai: false,
+            cho_quet: None,
+            bam_dup: BamDup::default(),
+            hop_ai: false,
+            o_man: Vec::new(),
+        }
+    }
+}
+
+impl LocNghi {
+    /// Phiên quét đã kết thúc, dữ liệu cuối đã đọc và hộp đang báo "Xong: …" / "Đã dừng …".
+    #[cfg(test)]
+    pub fn quet_xong(&self) -> bool {
+        self.quet.as_ref().is_some_and(|q| q.ket_thuc.is_some())
+    }
+
+    pub fn dang_quet(&self) -> bool {
+        self.quet.is_some() || self.cho_quet.is_some()
+    }
+
+    /// Chọn trang đầu tiên còn cờ sau trang `sau` trong danh sách cũ `truoc` (không có thì trang đầu danh sách `moi`).
+    pub(super) fn chon_ke(&mut self, moi: &[u32], truoc: &[u32], sau: &[u32]) -> Option<u32> {
+        let cuoi = sau.iter().filter_map(|k| truoc.iter().position(|x| x == k)).max();
+        let ke = cuoi.and_then(|c| truoc[c + 1..].iter().copied().find(|k| moi.contains(k))).or_else(|| moi.first().copied());
+        if let Some(k) = ke {
+            self.chon.chon_rieng(k);
+            self.cuon_toi = Some(k);
+        } else {
+            self.chon.bo_het();
+        }
+        self.chon_nhan = NhanDuyet::Trang;
+        ke
+    }
+
+    /// Mượn bộ ảnh nhỏ ra ngoài lúc vẽ (trả lại bằng `tra_anh`).
+    pub fn lay_anh(&mut self) -> Option<AnhNho> {
+        self.anh.take()
+    }
+
+    pub fn tra_anh(&mut self, a: Option<AnhNho>) {
+        self.anh = a;
+    }
+
+    /// Yêu cầu ảnh của hộp phóng to đi trước yêu cầu của lưới.
+    pub fn them_yeu_cau_dau(&mut self, y: Vec<YeuCau>) {
+        self.cho_yeu_cau.splice(0..0, y);
+    }
+}
+
+/// Đặt tên trang như Tách: "HS_002.2" (tên file không đuôi + số trang từ 1).
+fn ten_trang(duong_dan: &std::path::Path, trang: u32) -> String {
+    format!("{}.{}", duong_dan.file_stem().map_or(String::new(), |t| t.to_string_lossy().into_owned()), trang + 1)
+}
+
+impl ManXoaGhim {
+    pub(super) fn ten_trang_nghi(&self, vao: usize, trang: u32) -> String {
+        self.ds.get(vao).map_or_else(String::new, |(n, _)| ten_trang(n, trang))
+    }
+
+    /// Góc xoay (0 / 90 / 180 / 270) đang áp cho trang: chung của thư mục + riêng của file.
+    pub(super) fn xoay_hien(&self, vao: usize, trang: u32) -> u16 {
+        giai_trang(&[], &[], &self.bo.tm.thao_tac, self.thao_tac_rieng_hien(vao), trang, None).xoay
+    }
+
+    /// Trang đã xoay thử / xoay tay riêng (có thao tác xoay riêng của trang) → bước "Xoay thử" đã làm.
+    pub(super) fn da_chinh(&self, vao: usize, trang: u32) -> bool {
+        self.thao_tac_rieng_hien(vao).iter().any(|t| t.loai == LoaiThaoTac::Xoay && t.ap_trang == ApTrang::MotTrang(trang))
+    }
+
+    /// Các trang bộ lọc đang duyệt: trang của hộp phóng to khi `trong_hop`, không thì các trang đang chọn (không chọn
+    /// gì thì trang tiêu điểm).
+    pub(super) fn muc_dang_duyet(&self, trong_hop: bool) -> Vec<MucNghi> {
+        let (l, n) = (&self.loc_nghi, &self.loc_nhan);
+        if !n.dang_luoi() {
+            return Vec::new();
+        }
+        if trong_hop {
+            return self.phong_to.as_ref().and_then(|p| n.muc(p.k)).copied().into_iter().collect();
+        }
+        let mut ks = l.chon.theo_thu_tu(n.thu_tu());
+        if ks.is_empty() {
+            ks.extend(l.chon.tieu_diem.filter(|k| n.thu_tu().contains(k)));
+        }
+        ks.iter().filter_map(|&k| n.muc(k)).copied().collect()
+    }
+
+    /// Dựng lại danh sách lưới từ bảng nhãn; giữ phần chọn còn hiện, chưa chọn gì thì chọn trang đầu.
+    pub(super) fn lam_moi_ds(&mut self) {
+        self.loc_nhan.xay_ds(&self.chon_chay);
+        let l = &mut self.loc_nghi;
+        let thu_tu = self.loc_nhan.thu_tu();
+        l.chon.giu_trong(thu_tu);
+        if self.loc_nhan.loc != BoLoc::TatCa && l.chon.so_luong() == 0 {
+            if let Some(&k) = thu_tu.first() {
+                l.chon.chon_rieng(k);
+                l.cuon_toi = Some(k);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- dữ liệu
+
+    /// Mỗi khung hình: nhận dữ liệu nhãn từ luồng nền, theo dõi phiên quét, nhận yêu cầu duyệt từ hộp "Chưa thực hiện
+    /// được".
+    pub(super) fn cap_nhat_nghi(&mut self, ctx: &egui::Context) {
+        if self.cap_nhat_nhan(ctx) {
+            self.sau_nap_du_lieu();
+        }
+        self.nhan_chuan_bi_quet(ctx);
+        self.theo_doi_quet(ctx);
+        if let Some(y) = self.yeu_cau_duyet.take() {
+            use super::hop_thuc_hien::YeuCauDuyet;
+            self.dat_loc(match y {
+                YeuCauDuyet::NghiTrang => BoLoc::NghiTrang,
+                YeuCauDuyet::NghiXoay => BoLoc::NghiXoay,
+            });
+        }
+    }
+
+    /// Sau mỗi lượt nạp dữ liệu: quét vừa xong và dữ liệu cuối đã về thì báo "Xong: …" và tự chuyển sang bộ lọc Nghi đầu
+    /// tiên còn trang (Nghi trắng trước); không còn file nào đã quét thì về Tất cả.
+    fn sau_nap_du_lieu(&mut self) {
+        let (n_trang, n_xoay) = self.loc_nhan.dem();
+        let chuyen = self.loc_nghi.quet.as_mut().filter(|q| q.cho_doc).map(|q| {
+            q.cho_doc = false;
+            q.ket_thuc = Some(q.bat_dau.elapsed());
+        });
+        if chuyen.is_some() {
+            let loc = if n_trang > 0 { BoLoc::NghiTrang } else if n_xoay > 0 { BoLoc::NghiXoay } else { BoLoc::TatCa };
+            self.dat_loc(loc);
+        } else if self.loc_nhan.mat_du_lieu_nghi() {
+            self.loc_nhan.loc = BoLoc::TatCa;
+        }
+    }
+
+    /// Đổi bộ lọc trang. Rời bộ lọc Nghi: file / trang tiêu điểm của lưới thành file / trang đang xem. Đổi ngưỡng phân
+    /// tích từ lần đọc trước thì đọc lại.
+    pub(super) fn dat_loc(&mut self, loc: BoLoc) {
+        if self.loc_nhan.loc == loc {
+            return;
+        }
+        self.phong_to = None;
+        if loc == BoLoc::TatCa {
+            if let Some((vao, trang)) = self.loc_nghi.chon.tieu_diem.map(tach_khoa).filter(|(v, _)| *v < self.ds.len()) {
+                self.chon_file(vao);
+                self.trang = trang;
+                self.cuon_toi = Some(trang);
+            }
+        }
+        self.loc_nhan.loc = loc;
+        self.loc_nghi.chon_nhan = NhanDuyet::Trang;
+        self.loc_nghi.chon.bo_het();
+        self.lam_moi_ds();
+        if self.loc_nhan.ch != crate::chung::cau_hinh::doc().cau_hinh_phan_tich() {
+            self.loc_nhan.can_doc = true;
+        }
+    }
+
+    // ---------------------------------------------------------------- ảnh nhỏ cho lưới / hộp phóng to
+
+    /// Đảm bảo có bộ vẽ ảnh nhỏ cho các file hiện có (dựng lại khi danh sách file đổi).
+    pub(super) fn bao_dam_anh(&mut self, ctx: &egui::Context) {
+        if self.loc_nghi.anh.is_none() || self.loc_nghi.anh_so_file != self.ds.len() {
+            let pdf: Vec<PathBuf> = self.ds.iter().map(|(n, _)| n.clone()).collect();
+            self.loc_nghi.anh_so_file = pdf.len();
+            self.loc_nghi.anh = Some(AnhNho::moi(pdf, 2, ctx.clone()));
+        }
+    }
+
+    /// Cuối mỗi khung hình: nhận ảnh về và gửi 1 lần danh sách ô đang cần (lưới + hộp phóng to), hộp phóng to trước.
+    pub(super) fn day_yeu_cau_anh(&mut self, ctx: &egui::Context) {
+        let yeu = std::mem::take(&mut self.loc_nghi.cho_yeu_cau);
+        if let Some(a) = &mut self.loc_nghi.anh {
+            a.nhan_anh(ctx);
+            if !yeu.is_empty() || self.loc_nhan.loc == BoLoc::TatCa {
+                a.yeu_cau(yeu);
+            }
+        }
+    }
+
+    /// Chọn riêng ô `k` ở lưới Nghi và cuộn tới đó.
+    pub(super) fn chon_o_nghi(&mut self, k: u32) {
+        self.loc_nghi.chon.chon_rieng(k);
+        self.loc_nghi.cuon_toi = Some(k);
+        self.loc_nghi.chon_nhan = NhanDuyet::Trang;
+    }
+
+    /// Chạy xong: bỏ ảnh đã nạp và đọc lại nhãn. `ghi_de` = các file vừa bị ghi đè (đổi nội dung → đổi id): lịch sử hoàn
+    /// tác nhãn của chúng trỏ sai trang nên bỏ.
+    pub(super) fn lam_moi_nghi(&mut self, ghi_de: &[usize]) {
+        self.loc_nghi.anh = None;
+        self.loc_nhan.can_doc = true;
+        for &v in ghi_de {
+            self.loc_nhan.bang.bo_lich_su_file(v as u32);
+        }
+    }
+
 }
