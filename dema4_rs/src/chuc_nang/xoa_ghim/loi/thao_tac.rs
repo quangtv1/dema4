@@ -4,15 +4,15 @@
 //! Mức thắng: Trang chọn > Lẻ / Chẵn > Mọi trang; cùng mức thì mục đứng sau thắng. Mỗi loại thao tác chỉ có
 //! 1 mục thắng và mức thắng quyết định góc — các mức không cộng dồn. Vùng cắt thì lấy dải sâu nhất mỗi phía,
 //! khung giữ (mức thắng) thay hẳn các dải.
-
-// Lõi xuất và màn hình gọi tiếp (chưa có chỗ gọi ngoài test).
-#![allow(dead_code)]
+//!
+//! Vùng cắt (dải mép, khung giữ) lưu theo toạ độ **trang gốc chưa xoay** như vùng xoá, nên đổi góc xoay sau này
+//! vẫn giữ đúng phần nội dung đã chọn. `giai_trang` đổi sang trang đã xoay 90° khi cần ra khung cắt cuối cùng.
 
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 
 /// Góc nghiêng tối đa (đơn vị 0,1°): ±45°.
 pub const NGHIENG_TOI_DA: i16 = 450;
-/// Cạnh nhỏ nhất của khung cắt (tỉ lệ trang gốc).
+/// Cạnh nhỏ nhất của khung cắt (tỉ lệ cạnh trang).
 pub const KHUNG_TOI_THIEU: f64 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,7 +40,8 @@ impl ThaoTac {
     }
 }
 
-/// Khung giữ lại sau khi cắt, tỉ lệ trang gốc (0..1), mỗi cạnh ≥ `KHUNG_TOI_THIEU`.
+/// Khung giữ lại sau khi cắt, tỉ lệ cạnh trang (0..1), mỗi cạnh ≥ `KHUNG_TOI_THIEU`. Trong `BienDoiTrang` là tỉ lệ
+/// của trang **đã xoay 90°** (chưa nghiêng).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct KhungCat {
     pub x: f64,
@@ -56,7 +57,37 @@ pub struct BienDoiTrang {
     pub xoay: u16,
     /// Đơn vị 0,1°, dương = theo kim đồng hồ.
     pub nghieng: i16,
+    /// Khung cắt theo trang đã xoay 90°.
     pub khung: Option<KhungCat>,
+}
+
+/// Khung `(x, y, rộng, cao)` (tỉ lệ trang gốc chưa xoay) → tỉ lệ trang đã xoay `xoay` độ theo kim đồng hồ.
+pub fn xoay_khung(k: (f64, f64, f64, f64), xoay: u16) -> (f64, f64, f64, f64) {
+    let (x, y, w, h) = k;
+    match xoay % 360 {
+        90 => (1.0 - (y + h), x, h, w),
+        180 => (1.0 - (x + w), 1.0 - (y + h), w, h),
+        270 => (y, 1.0 - (x + w), h, w),
+        _ => k,
+    }
+}
+
+/// Ngược `xoay_khung`: khung theo trang đã xoay `xoay` độ → tỉ lệ trang gốc.
+pub fn khung_ve_goc(k: (f64, f64, f64, f64), xoay: u16) -> (f64, f64, f64, f64) {
+    xoay_khung(k, (360 - xoay % 360) % 360)
+}
+
+/// Cạnh của trang gốc nằm ở vị trí `v` (trái / phải / trên / dưới) khi nhìn trang đã xoay `xoay` độ — dải cắt đặt
+/// ở mép đang thấy được lưu vào cạnh này. Vị trí khác cạnh giữ nguyên.
+pub fn canh_goc(v: ViTri, xoay: u16) -> ViTri {
+    let lui = |v| match v {
+        ViTri::CanhTren => ViTri::CanhTrai,
+        ViTri::CanhPhai => ViTri::CanhTren,
+        ViTri::CanhDuoi => ViTri::CanhPhai,
+        ViTri::CanhTrai => ViTri::CanhDuoi,
+        khac => khac,
+    };
+    (0..xoay % 360 / 90).fold(v, |c, _| lui(c))
 }
 
 /// Mức của phạm vi trang: Mọi = 0, Lẻ / Chẵn = 1, Trang chọn = 2.
@@ -80,6 +111,22 @@ fn thao_tac_thang(loai: LoaiThaoTac, ds: [&[ThaoTac]; 2], trang: u32) -> Option<
     thang.map(|(_, g)| g)
 }
 
+/// Giá trị `loai` mà phạm vi `ap` thừa hưởng khi bản thân nó không có mục nào, tính từ danh sách thao tác chung
+/// `chung`: Mọi trang → 0; Lẻ / Chẵn → mục Mọi trang (không có thì 0); Trang chọn → mức thắng của trang đó ở phần chung.
+pub fn gia_tri_ke_thua(loai: LoaiThaoTac, chung: &[ThaoTac], ap: ApTrang) -> i16 {
+    match ap {
+        ApTrang::TatCa => 0,
+        ApTrang::Le | ApTrang::Chan => chung.iter().rev().find(|t| t.loai == loai && t.ap_trang == ApTrang::TatCa).map_or(0, |t| t.gia_tri),
+        ApTrang::MotTrang(trang) => thao_tac_thang(loai, [chung, &[]], trang).unwrap_or(0),
+    }
+}
+
+/// Giá trị hiện có của đúng mức `ap` trong `ds`: mục của mức đó (mục đứng sau thắng), không có thì giá trị thừa
+/// hưởng từ mức thấp hơn trong `chung`.
+pub fn gia_tri_muc(loai: LoaiThaoTac, ds: &[ThaoTac], chung: &[ThaoTac], ap: ApTrang) -> i16 {
+    ds.iter().rev().find(|t| t.loai == loai && t.ap_trang == ap).map_or_else(|| gia_tri_ke_thua(loai, chung, ap), |t| t.gia_tri)
+}
+
 /// Kẹp khung vào trang với cạnh tối thiểu.
 fn kep_khung(x: f64, y: f64, rong: f64, cao: f64) -> KhungCat {
     let rong = rong.clamp(KHUNG_TOI_THIEU, 1.0);
@@ -87,7 +134,7 @@ fn kep_khung(x: f64, y: f64, rong: f64, cao: f64) -> KhungCat {
     KhungCat { x: x.clamp(0.0, 1.0 - rong), y: y.clamp(0.0, 1.0 - cao), rong, cao }
 }
 
-/// Khung cắt của `trang`: trang trừ dải mép sâu nhất mỗi phía; có khung giữ (mức thắng) thì lấy khung giữ.
+/// Khung cắt của `trang` theo toạ độ trang gốc: trang trừ dải mép sâu nhất mỗi phía; có khung giữ (mức thắng) thì lấy khung giữ.
 /// `None` khi trang không có vùng cắt nào.
 fn khung_cat(vung: [&[Vung]; 2], trang: u32) -> Option<KhungCat> {
     let (mut trai, mut phai, mut tren, mut duoi) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
@@ -118,10 +165,14 @@ fn khung_cat(vung: [&[Vung]; 2], trang: u32) -> Option<KhungCat> {
 /// (0,1°) đo được khi bật Tự chỉnh nghiêng; chỉ dùng khi không có thao tác nghiêng nào áp dụng cho trang.
 pub fn giai_trang(vung_chung: &[Vung], vung_rieng: &[Vung], tt_chung: &[ThaoTac], tt_rieng: &[ThaoTac], trang: u32, nghieng_tu_dong: Option<i16>) -> BienDoiTrang {
     let ds = [tt_chung, tt_rieng];
+    let xoay = thao_tac_thang(LoaiThaoTac::Xoay, ds, trang).map_or(0, |g| g as u16);
     BienDoiTrang {
-        xoay: thao_tac_thang(LoaiThaoTac::Xoay, ds, trang).map_or(0, |g| g as u16),
+        xoay,
         nghieng: thao_tac_thang(LoaiThaoTac::Nghieng, ds, trang).or(nghieng_tu_dong).unwrap_or(0),
-        khung: khung_cat([vung_chung, vung_rieng], trang),
+        khung: khung_cat([vung_chung, vung_rieng], trang).map(|k| {
+            let (x, y, rong, cao) = xoay_khung((k.x, k.y, k.rong, k.cao), xoay);
+            KhungCat { x, y, rong, cao }
+        }),
     }
 }
 
@@ -200,6 +251,51 @@ mod tests {
         // Trang không có vùng cắt → không khung
         let le = Vung { ap_trang: ApTrang::Le, ..co_san_cat(ViTri::CanhDuoi) };
         assert!(giai_trang(&[le], &[], &[], &[], 1, None).khung.is_none());
+    }
+
+    #[test]
+    fn khung_luu_theo_trang_goc_doi_goc_xoay_van_giu_dung_noi_dung() {
+        let g = giu(ApTrang::TatCa, 0.1, 0.2, 0.3, 0.4);
+        for xoay_do in [0u16, 90, 180, 270] {
+            let tt = [xoay(ApTrang::TatCa, xoay_do as i16)];
+            let k = giai_trang(std::slice::from_ref(&g), &[], &tt, &[], 0, None).khung.unwrap();
+            let tro_ve = khung_ve_goc((k.x, k.y, k.rong, k.cao), xoay_do);
+            assert!((tro_ve.0 - 0.1).abs() < 1e-12 && (tro_ve.1 - 0.2).abs() < 1e-12 && (tro_ve.2 - 0.3).abs() < 1e-12 && (tro_ve.3 - 0.4).abs() < 1e-12, "xoay {xoay_do}: {tro_ve:?}");
+            // Khổ ra = khung đã đổi: xoay 90° / 270° đổi chỗ rộng ↔ cao
+            let doi_cho = xoay_do % 180 == 90;
+            assert!((k.rong - if doi_cho { 0.4 } else { 0.3 }).abs() < 1e-12 && (k.cao - if doi_cho { 0.3 } else { 0.4 }).abs() < 1e-12, "xoay {xoay_do}");
+        }
+        // Xoay 90°: góc trên trái của trang gốc là góc trên phải của trang đã xoay
+        let k = giai_trang(&[giu(ApTrang::TatCa, 0.0, 0.0, 0.2, 0.1)], &[], &[xoay(ApTrang::TatCa, 90)], &[], 0, None).khung.unwrap();
+        assert_eq!(k, KhungCat { x: 0.9, y: 0.0, rong: 0.1, cao: 0.2 });
+    }
+
+    #[test]
+    fn dai_mep_luu_theo_canh_trang_goc_va_doi_mep_khi_xoay() {
+        // Mép trái trang gốc 10%: trang xoay 90° (theo kim đồng hồ) thì mép đó nằm ở trên
+        let trai = Vung { rong: 0.1, ..co_san_cat(ViTri::CanhTrai) };
+        let k = giai_trang(std::slice::from_ref(&trai), &[], &[xoay(ApTrang::TatCa, 90)], &[], 0, None).khung.unwrap();
+        assert!((k.x - 0.0).abs() < 1e-12 && (k.y - 0.1).abs() < 1e-12 && (k.rong - 1.0).abs() < 1e-12 && (k.cao - 0.9).abs() < 1e-12, "{k:?}");
+        // Không xoay: giữ nguyên là dải trái
+        let k = giai_trang(&[trai], &[], &[], &[], 0, None).khung.unwrap();
+        assert!((k.x - 0.1).abs() < 1e-12 && (k.rong - 0.9).abs() < 1e-12);
+        // Mép đang thấy → cạnh lưu: nhìn trang xoay 90° thì mép trái đang thấy là cạnh dưới của trang gốc
+        assert_eq!(canh_goc(ViTri::CanhTrai, 90), ViTri::CanhDuoi);
+        assert_eq!(canh_goc(ViTri::CanhTren, 90), ViTri::CanhTrai);
+        assert_eq!(canh_goc(ViTri::CanhPhai, 180), ViTri::CanhTrai);
+        assert_eq!(canh_goc(ViTri::CanhTrai, 0), ViTri::CanhTrai);
+        assert_eq!(canh_goc(ViTri::GocTrenTrai, 90), ViTri::GocTrenTrai);
+        // Vòng đủ 4 lần về chỗ cũ, và khớp phép xoay khung của dải
+        for v in [ViTri::CanhTrai, ViTri::CanhPhai, ViTri::CanhTren, ViTri::CanhDuoi] {
+            assert_eq!(canh_goc(canh_goc(canh_goc(canh_goc(v, 90), 90), 90), 90), v);
+            for xoay_do in [90u16, 180, 270] {
+                let luu = Vung { rong: 0.1, cao: 0.1, ..co_san_cat(canh_goc(v, xoay_do)) };
+                let k = giai_trang(&[luu], &[], &[xoay(ApTrang::TatCa, xoay_do as i16)], &[], 0, None).khung.unwrap();
+                let hien = Vung { rong: 0.1, cao: 0.1, ..co_san_cat(v) };
+                let ky_vong = giai_trang(&[hien], &[], &[], &[], 0, None).khung.unwrap();
+                assert!((k.x - ky_vong.x).abs() < 1e-12 && (k.y - ky_vong.y).abs() < 1e-12 && (k.rong - ky_vong.rong).abs() < 1e-12 && (k.cao - ky_vong.cao).abs() < 1e-12, "{v:?} xoay {xoay_do}");
+            }
+        }
     }
 
     #[test]

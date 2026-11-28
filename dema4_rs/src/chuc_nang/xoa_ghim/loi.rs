@@ -3,6 +3,7 @@
 
 pub mod ai;
 pub mod bien_doi;
+pub mod gioi_han;
 mod hinh_thai;
 pub mod kho;
 pub mod lo;

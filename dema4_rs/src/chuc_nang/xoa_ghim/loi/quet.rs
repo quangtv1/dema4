@@ -9,9 +9,6 @@
 //! Trang đánh số từ 0 ở mọi API của file này (cùng quy ước `ApTrang::MotTrang`); `ViecTrang` của động cơ đánh từ 1.
 //! Không tự bỏ trang nào: trang dưới ngưỡng trắng cũng chỉ là Nghi trắng (gợi ý Trắng) tới khi người dùng gán nhãn.
 
-// Màn hình quét / duyệt gọi tiếp (chưa có chỗ gọi ngoài test).
-#![allow(dead_code)]
-
 use super::kho::{self, DuyetFile, DuyetTrang, NhanDuyet};
 use super::thao_tac::{LoaiThaoTac, ThaoTac};
 use super::vung::ApTrang;
@@ -180,6 +177,7 @@ impl PhienQuet {
     }
 
     /// Chờ kết thúc, trả tiến độ cuối.
+    #[cfg(test)]
     pub fn cho(mut self) -> TienDo {
         if let Some(l) = self.luong.take() {
             let _ = l.join();
@@ -457,7 +455,9 @@ fn sua_duyet(duyet: &mut DuyetFile, trang: u32, f: impl FnOnce(&mut DuyetTrang))
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QuyetDinh {
     GanNhan { trang: u32, nhan: Option<NhanDuyet> },
-    /// Nhận đề xuất xoay (hoặc chọn góc khác): xoay thử rồi xác nhận.
+    /// Nhận đề xuất xoay (hoặc chọn góc khác): xoay thử rồi xác nhận. Màn hình đi 2 bước (xoay thử, đúng rồi) nên chỉ
+    /// test dựng gộp 1 lệnh.
+    #[cfg_attr(not(test), allow(dead_code))]
     ChapNhanXoay { trang: u32, goc: u16 },
     /// Giữ nguyên hướng hiện tại, chỉ xác nhận đã xem.
     GiuHuong { trang: u32 },

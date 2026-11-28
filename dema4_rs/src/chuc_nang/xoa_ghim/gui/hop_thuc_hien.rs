@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align};
@@ -45,6 +46,15 @@ pub struct ConNghi {
 pub enum Hop {
     ThucHien(HoiThucHien),
     ChuaThucHien(ConNghi),
+}
+
+/// Lượt bấm Thực hiện đang đợi đọc xong trang Nghi của các file đã tick (đọc kho + giải mã ở luồng nền: thư mục vài chục
+/// nghìn file mà đọc ở luồng giao diện thì màn đứng hình).
+pub struct ChoNghi {
+    tat_ca: bool,
+    /// Chỉ số các file đã tick lúc bấm — đổi ô tick trong lúc đợi thì bỏ lượt này.
+    da_tick: Vec<usize>,
+    nhan: Receiver<Vec<quet::NhomTrang>>,
 }
 
 /// Ba cách lưu kết quả ở hộp (gộp `kieu` + `ghi_de` của `CauHinhGhi`).
@@ -283,30 +293,58 @@ impl ManXoaGhim {
         self.bam_chay_voi(tat_ca, &ch);
     }
 
-    /// Như `bam_chay` với ngưỡng Nghi `ch` (Cấu hình › Phân tích trang).
+    /// Như `bam_chay` với ngưỡng Nghi `ch` (Cấu hình › Phân tích trang). Số trang Nghi lấy từ dữ liệu bộ lọc Nghi đã
+    /// đọc nền khi còn mới; không thì đọc ở luồng nền (hiện "đang kiểm tra…") và mở hộp khi có kết quả.
     pub(super) fn bam_chay_voi(&mut self, tat_ca: bool, ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) {
         let da_tick: Vec<usize> = (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect();
-        let (sua, khong_sua): (Vec<usize>, Vec<usize>) = da_tick.iter().partition(|&&i| self.da_sua(i));
-        if (if tat_ca { da_tick.is_empty() } else { sua.is_empty() }) || self.chay.is_some() || self.hoi_chay.is_some() {
+        if self.chay.is_some() || self.hoi_chay.is_some() || self.cho_nghi.is_some() || da_tick.is_empty() || (!tat_ca && !da_tick.iter().any(|&i| self.da_sua(i))) {
             return;
         }
         if self.thu_muc.is_some() && self.ds.len() > 1 && self.nhan_tt.is_some() {
             self.bao("Đang đọc trạng thái các file — bấm lại sau giây lát");
             return;
         }
-        // Còn trang Nghi (kể cả dưới ngưỡng Trắng chưa duyệt) trong file đã tick → chưa cho chạy
+        if let Some(nhom) = self.loc_nghi.nhom_da_doc(&da_tick, &self.chon_chay, ch) {
+            self.mo_hop_sau_kiem_nghi(tat_ca, &da_tick, &nhom);
+            return;
+        }
         let viec: Vec<(PathBuf, PathBuf)> = da_tick.iter().map(|&i| self.ds[i].clone()).collect();
-        let nhom = lo::doc_nghi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &viec, ch);
-        if quet::con_lai_tat_ca(&nhom) > 0 {
-            let (trang, xoay) = quet::con_lai_tung_loai(&nhom);
+        let ch = ch.clone();
+        let (gui, nhan) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = gui.send(lo::doc_nghi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &viec, &ch));
+        });
+        self.cho_nghi = Some(ChoNghi { tat_ca, da_tick, nhan });
+    }
+
+    /// Nhận kết quả kiểm Nghi từ luồng nền (mỗi khung hình) rồi mở hộp.
+    pub(super) fn nhan_kiem_nghi(&mut self, ctx: &egui::Context) {
+        let Some(c) = &self.cho_nghi else { return };
+        match c.nhan.try_recv() {
+            Ok(nhom) => {
+                let Some(c) = self.cho_nghi.take() else { return };
+                let tick_nay: Vec<usize> = (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect();
+                if tick_nay == c.da_tick && self.chay.is_none() {
+                    self.mo_hop_sau_kiem_nghi(c.tat_ca, &c.da_tick, &nhom);
+                }
+            }
+            Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(60)),
+            Err(TryRecvError::Disconnected) => self.cho_nghi = None,
+        }
+    }
+
+    /// Còn trang Nghi (kể cả dưới ngưỡng Trắng chưa duyệt) trong file đã tick → hộp chặn; không thì hộp Thực hiện.
+    fn mo_hop_sau_kiem_nghi(&mut self, tat_ca: bool, da_tick: &[usize], nhom: &[quet::NhomTrang]) {
+        if quet::con_lai_tat_ca(nhom) > 0 {
+            let (trang, xoay) = quet::con_lai_tung_loai(nhom);
             self.hoi_chay = Some(Hop::ChuaThucHien(ConNghi { trang, xoay }));
             return;
         }
+        let (sua, khong_sua): (Vec<usize>, Vec<usize>) = da_tick.iter().partition(|&&i| self.da_sua(i));
         self.hoi_chay = Some(Hop::ThucHien(HoiThucHien::moi(sua, khong_sua, &self.bo.tm.ghi, self.cfg.nho_thuc_hien, tat_ca)));
     }
 
     /// Số trang gán Trắng (bỏ khi thực hiện) của file đang xem — thanh đáy hiện "· N trang trắng bỏ".
-    #[allow(dead_code)] // thanh đáy (khung_trang) gọi
     pub(super) fn so_trang_bo(&self) -> usize {
         self.tinh_trang.get(self.chon).map_or(0, |t| t.trang_trang.len())
     }
@@ -348,6 +386,15 @@ impl ManXoaGhim {
 
     /// Vẽ hộp Thực hiện / hộp chặn đang mở và xử lý nút bấm; vẽ báo nhỏ "xong".
     pub(super) fn cac_hop_thuc_hien(&mut self, ctx: &egui::Context) {
+        self.nhan_kiem_nghi(ctx);
+        if self.cho_nghi.is_some() {
+            let ph = khung_hop::hop(ctx, "xg_kiem_nghi", 360.0, "Đang kiểm tra…", |ui| {
+                khung_hop::than_chu(ui, "Đang kiểm tra các trang Nghi trắng / Nghi xoay của file đã tick…");
+            });
+            if ph.should_close() {
+                self.cho_nghi = None;
+            }
+        }
         match self.hoi_chay.take() {
             None => {}
             Some(Hop::ThucHien(mut h)) => {

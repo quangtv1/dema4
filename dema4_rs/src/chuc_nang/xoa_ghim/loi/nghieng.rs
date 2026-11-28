@@ -6,9 +6,6 @@
 //!
 //! Quy ước: kết quả đơn vị 0,1°, dương = cần xoay ảnh theo kim đồng hồ để chữ thẳng (cùng dấu với `ThaoTac` nghiêng).
 
-// Lõi xuất / xem trước gọi tiếp (chưa có chỗ gọi ngoài test).
-#![allow(dead_code)]
-
 use crate::chung::pdf::anh::Anh;
 
 /// Góc đo tối đa (đơn vị 0,1°): ±5°.
@@ -68,6 +65,7 @@ pub fn do_nghieng(anh: &Anh) -> i16 {
 }
 
 /// Đo góc nghiêng của 1 trang PDF (render 100 dpi).
+#[cfg(test)]
 pub fn do_nghieng_trang(trang: &mupdf::Page) -> Result<i16, String> {
     Ok(do_nghieng(&crate::chung::pdf::render::render_rgb(trang, DPI_DO)?))
 }

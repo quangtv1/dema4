@@ -145,10 +145,18 @@ impl ManXoaGhim {
             return String::new();
         }
         let t = self.trang.min(self.kho_trang.len() as u32 - 1);
-        let bd = self.bo.bien_doi(t);
+        let bd = self.bd_hien.get(t as usize).copied().unwrap_or_else(|| self.bo.bien_doi(t));
         let (rong, cao) = kho_ra(self.kho_trang[t as usize], &bd);
         let tom_tat = self.tom_tat_chay();
-        chu_trang_thai(t + 1, &bd, (diem_ra_mm(rong), diem_ra_mm(cao)), self.bo.dem(), tom_tat)
+        let mut chu = chu_trang_thai(t + 1, &bd, (diem_ra_mm(rong), diem_ra_mm(cao)), self.bo.dem(), tom_tat);
+        let bo = self.so_trang_bo();
+        if bo > 0 {
+            chu += &format!(" · {} trang trắng bỏ", bo);
+        }
+        if self.bo.da_ghi_de {
+            return format!("{chu} | {}", super::DA_GHI_DE_THONG_BAO);
+        }
+        chu
     }
 
     /// Số trang xoay / nghiêng / cắt khi chạy, tính trên các file đã tick (file đang xem lấy bản đang sửa). Tính lại
@@ -227,7 +235,8 @@ impl ManXoaGhim {
             return;
         }
         // Biến đổi từng trang 1 lần mỗi khung hình: bố cục, cột thu nhỏ, Gốc, Đích và vùng cùng dùng
-        self.bd_hien = (0..self.kho_trang.len() as u32).map(|t| self.bo.bien_doi(t)).collect();
+        self.xin_nghieng_tu_dong();
+        self.bd_hien = (0..self.kho_trang.len() as u32).map(|t| self.bo.bien_doi_voi(t, self.nghieng_tu_cua(t))).collect();
         self.ap_kho_cat();
         if nho > 0.0 {
             self.cot_anh_nho(ui, o_nho);
@@ -429,16 +438,18 @@ impl ManXoaGhim {
                 if la_goc {
                     self.o_goc_man.push((t, o_trang));
                 }
-                let can = self.anh.get(&t).is_none_or(|a| a.ma != ma);
-                if can && xin_anh && !self.cho_anh.contains(&(t, ma)) {
+                // Mã riêng từng trang: đổi thao tác ở 1 trang chỉ vẽ lại ảnh Đích của trang đó
+                let ma_t = ma_trang(&ch, t, &bd);
+                let can = self.anh.get(&t).is_none_or(|a| a.ma != ma_t);
+                if can && xin_anh && !self.cho_anh.contains(&(t, ma_t)) {
                     self.cho_anh.retain(|(x, _)| *x != t);
-                    self.cho_anh.insert((t, ma));
-                    self.xem.gui(YeuCau::Trang { the_he: self.the_he, trang: t, ma, ch: ch.clone(), bd });
+                    self.cho_anh.insert((t, ma_t));
+                    self.xem.gui(YeuCau::Trang { the_he: self.the_he, trang: t, ma: ma_t, ch: ch.clone(), bd });
                 }
                 if la_goc {
                     self.ve_trang_goc(ui, t, &bh);
                 } else {
-                    self.ve_trang_dich(ui, t, &bh, &bd, ma);
+                    self.ve_trang_dich(ui, t, &bh, &bd, ma_t);
                 }
                 ui.painter().text(egui::pos2(o_trang.center().x, o_trang.bottom() + 10.0), egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), tk::CHU_PHU);
                 if la_goc && self.ve.is_none() {
@@ -466,6 +477,40 @@ impl ManXoaGhim {
             self.mo_phong_to_trang(t);
         }
         (ra.state.clamped_offset(), trang_tren)
+    }
+
+    /// Tự chỉnh nghiêng bật: xin đo góc nghiêng (luồng xem trước, cùng cách đo với lúc xuất) cho các trang quanh trang
+    /// đang xem chưa có góc đo và không có nghiêng tay. Tắt thì bỏ các góc đã đo.
+    pub(super) fn xin_nghieng_tu_dong(&mut self) {
+        if !self.bo.tm.tuy_chon.tu_nghieng {
+            self.nghieng_tu.clear();
+            self.dang_do_nghieng.clear();
+            return;
+        }
+        let n = self.kho_trang.len() as u32;
+        if n == 0 {
+            return;
+        }
+        for t in self.trang.saturating_sub(GIU_QUANH)..=(self.trang + GIU_QUANH).min(n - 1) {
+            // Góc ngoài miền hợp lệ làm "góc tự động": còn nguyên ⇔ không có nghiêng tay áp cho trang
+            let b = self.bo.bien_doi_voi(t, Some(i16::MAX));
+            if b.nghieng != i16::MAX {
+                continue;
+            }
+            let da_do = self.nghieng_tu.get(&t).is_some_and(|(x, _)| *x == b.xoay);
+            if !da_do && self.dang_do_nghieng.insert((t, b.xoay)) {
+                self.xem.gui(YeuCau::DoNghieng { the_he: self.the_he, trang: t, xoay: b.xoay, id: self.bo.id_file });
+            }
+        }
+    }
+
+    /// Góc nghiêng tự động đã đo của trang `t` (cho đúng góc xoay hiện tại); `None` khi tắt hoặc chưa đo.
+    pub(super) fn nghieng_tu_cua(&self, t: u32) -> Option<i16> {
+        if !self.bo.tm.tuy_chon.tu_nghieng {
+            return None;
+        }
+        let (xoay, goc) = *self.nghieng_tu.get(&t)?;
+        (xoay == self.bo.bien_doi(t).xoay).then_some(goc)
     }
 
     /// Khổ (điểm PDF) của trang `t` sau xoay 90° — khổ ô trang trên màn hình.
@@ -756,6 +801,16 @@ fn ve_anh_dich(p: &egui::Painter, o: Rect, anh: Option<&super::AnhTrang>, ma: u6
         }
     }
     p.rect_stroke(o, 0.0, Stroke::new(1.0, tk::VIEN), StrokeKind::Outside);
+}
+
+/// Mã ảnh Đích của trang `t`: chỉ gồm tuỳ chọn, DPI, vùng áp cho đúng trang đó và biến đổi cuối của trang (xoay, nghiêng,
+/// khung) — vùng / thao tác của trang khác không làm trang này vẽ lại.
+pub(super) fn ma_trang(ch: &super::xem_truoc::CauHinhXem, t: u32, bd: &BienDoiTrang) -> u64 {
+    let vung: Vec<Vung> = ch.vung.iter().filter(|v| v.ap_trang.ap_dung(t)).cloned().collect();
+    let ma = crate::chuc_nang::xoa_ghim::loi::kho::ma_cau_hinh(&vung, &[], &ch.tc, &crate::chuc_nang::xoa_ghim::loi::kho::CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+    let khung = bd.khung.map_or([0.0; 4], |k| [k.x, k.y, k.rong, k.cao]);
+    let them = [bd.xoay as u64, bd.nghieng as u16 as u64, bd.khung.is_some() as u64].into_iter().chain(khung.iter().map(|v| v.to_bits()));
+    them.fold(ma, |h, b| (h ^ b).wrapping_mul(0x0100_0000_01b3))
 }
 
 /// Số trang có xoay 90° / nghiêng / khung cắt khi chạy (theo mức thắng của từng trang).

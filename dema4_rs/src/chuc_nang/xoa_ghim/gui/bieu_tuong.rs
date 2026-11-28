@@ -56,6 +56,7 @@ const DS: &[(&str, &str, &str)] = &[
     ("khien", "0 0 16 16", r##"<g fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 1.5l5.5 2v4c0 3.4-2.4 5.8-5.5 7-3.1-1.2-5.5-3.6-5.5-7v-4z"/><path d="M5.6 8l1.7 1.7L10.6 6.4"/></g>"##),
     ("layout", "0 0 16 16", r##"<g fill="none" stroke="#dc2626" stroke-width="1.3" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M4.5 5h7M4.5 8h7M4.5 11h4"/></g>"##),
     ("net_den", "0 0 16 16", r##"<g fill="none" stroke="#111827" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l2.2-.6L13 4.6 11.4 3 3.6 10.8z"/><path d="M3 13h10"/></g>"##),
+    ("tu_nghieng", "0 0 16 16", r##"<g fill="none" stroke="#111827" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 11l11-3.2"/><path d="M2.5 14.5h11" stroke-dasharray="1.5 1.5"/><path d="M4 5.5l1.2-2.7 1.2 2.7z"/></g>"##),
     ("dau", "0 0 16 16", r##"<g fill="none" stroke="#dc2626" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="2.6"/></g>"##),
     ("xuat", "0 0 16 16", r##"<g fill="none" stroke="#2563eb" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9 1.8H4a1 1 0 0 0-1 1v10.4a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.8z"/><path d="M9 1.8v4h4"/><path d="M8 8v4M6.2 10.2L8 12l1.8-1.8"/></g>"##),
     ("dpi", "0 0 16 16", r##"<g fill="none" stroke="#4b5563" stroke-width="1.3"><rect x="2" y="2" width="12" height="12" rx="1"/><path d="M6 2v12M10 2v12M2 6h12M2 10h12"/></g>"##),

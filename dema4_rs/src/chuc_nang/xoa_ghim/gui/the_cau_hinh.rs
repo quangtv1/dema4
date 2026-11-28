@@ -299,6 +299,7 @@ impl TabXoaGhim {
             ui.add_enabled_ui(duoc, |ui| {
                 dong(ui, "net_den", "Bảo vệ nét đen", "Không coi điểm rất tối là vết bẩn — giữ nét chữ", 30.0, |ui| tick(ui, &mut tm.tc.bao_ve_net_den, "Bảo vệ nét đen"), |_| {});
                 dong(ui, "dau", "Bảo vệ dấu đỏ / chữ ký xanh", "Giữ con dấu, chữ ký mực màu", 30.0, |ui| tick(ui, &mut tm.tc.bao_ve_do_xanh, "Bảo vệ dấu đỏ / chữ ký xanh"), |_| {});
+                dong(ui, "tu_nghieng", "Tự chỉnh nghiêng", "Đo góc lệch từng trang và xoay thẳng lại khi xuất; nghiêng chỉnh tay thắng", 30.0, |ui| tick(ui, &mut tm.tc.tu_nghieng, "Tự chỉnh nghiêng"), |_| {});
             });
         });
         if duoc {

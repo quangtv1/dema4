@@ -207,6 +207,9 @@ struct HopQuet {
     da_quet_lan_doc: usize,
 }
 
+/// Kết quả chuẩn bị quét ở luồng nền: chỉ số file (trong `ds`) đã tick, cặp (nguồn, đích) tương ứng, id nội dung.
+type ChuanBiQuet = (Vec<usize>, Vec<(PathBuf, PathBuf)>, Vec<Option<Id>>);
+
 /// Trạng thái bộ lọc Nghi của màn.
 pub(super) struct LocNghi {
     pub loc: BoLoc,
@@ -235,6 +238,8 @@ pub(super) struct LocNghi {
     tick_cu: Vec<bool>,
     ch: CauHinhPhanTich,
     quet: Option<HopQuet>,
+    /// Đang đọc id nội dung các file đã tick ở luồng nền trước khi bắt đầu quét: (chỉ số file, cặp việc, id).
+    cho_quet: Option<Receiver<ChuanBiQuet>>,
     pub bam_dup: BamDup,
     /// Hộp "AI layout" báo cần tải mô hình đang mở.
     pub hop_ai: bool,
@@ -268,6 +273,7 @@ impl Default for LocNghi {
             tick_cu: Vec::new(),
             ch: CauHinhPhanTich::default(),
             quet: None,
+            cho_quet: None,
             bam_dup: BamDup::default(),
             hop_ai: false,
             o_man: Vec::new(),
@@ -288,7 +294,15 @@ impl LocNghi {
     }
 
     pub fn dang_quet(&self) -> bool {
-        self.quet.is_some()
+        self.quet.is_some() || self.cho_quet.is_some()
+    }
+
+    /// Nhóm Nghi của các file `da_tick` (chỉ số trong `ds`) từ dữ liệu đã đọc nền, khi dữ liệu còn mới: đọc xong, cùng
+    /// các ô tick, cùng ngưỡng `ch`, không đang quét. Quyết định duyệt cập nhật bộ nhớ ngay nên số đếm luôn đúng; dữ
+    /// liệu cũ (hoặc đang đọc) → `None`, nơi gọi tự đọc lại ở luồng nền.
+    pub fn nhom_da_doc(&self, da_tick: &[usize], tick: &[bool], ch: &CauHinhPhanTich) -> Option<Vec<NhomTrang>> {
+        let moi = !self.can_doc && self.nhan.is_none() && self.quet.is_none() && self.cho_quet.is_none() && self.tick_cu == tick && self.ch == *ch;
+        moi.then(|| da_tick.iter().map(|&i| self.files.iter().find(|f| f.vao == i).map(|f| f.nhom.clone()).unwrap_or_default()).collect())
     }
 
     /// Số trang còn cờ của từng loại (Nghi trắng, Nghi xoay) trên mọi file đã tick đã quét.
@@ -439,6 +453,7 @@ impl ManXoaGhim {
         if self.thu_muc.is_some() && self.loc_nghi.tick_cu != self.chon_chay {
             self.loc_nghi.can_doc = true;
         }
+        self.nhan_chuan_bi_quet(ctx);
         self.theo_doi_quet(ctx);
         if self.loc_nghi.can_doc && self.loc_nghi.nhan.is_none() && self.thu_muc.is_some() && !self.ds.is_empty() {
             self.chay_doc_nghi(ctx);
@@ -511,14 +526,43 @@ impl ManXoaGhim {
 
     // ---------------------------------------------------------------- Scan hướng
 
-    /// Bấm Scan hướng: quét các file đã tick (luôn chạy — mô hình hướng nhúng sẵn trong app, không cần tải).
+    /// Bấm Scan hướng: quét các file đã tick (luôn chạy — mô hình hướng nhúng sẵn trong app, không cần tải). Id nội dung
+    /// các file (đọc / băm đầu file khi chưa có trong bảng) lấy ở luồng nền; `nhan_chuan_bi_quet` bắt đầu quét khi có.
     pub(super) fn bat_dau_quet(&mut self, ctx: &egui::Context) {
-        if self.loc_nghi.quet.is_some() || self.thu_muc.is_none() || self.chay.is_some() {
+        if self.loc_nghi.dang_quet() || self.thu_muc.is_none() || self.chay.is_some() {
             return;
         }
         let vao: Vec<usize> = (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect();
+        if vao.is_empty() {
+            self.bao("Chưa tick file nào để quét");
+            return;
+        }
         let viec: Vec<(PathBuf, PathBuf)> = vao.iter().map(|&i| self.ds[i].clone()).collect();
-        let ids = lo::ids_nguon_goc(crate::chung::kho::chung(), kho_xg::chung(), &viec);
+        let (gui, nhan) = mpsc::channel();
+        let c = ctx.clone();
+        std::thread::spawn(move || {
+            let ids = lo::ids_file(crate::chung::kho::chung(), &viec);
+            let _ = gui.send((vao, viec, ids));
+            c.request_repaint();
+        });
+        self.loc_nghi.cho_quet = Some(nhan);
+    }
+
+    /// Nhận id nội dung từ luồng nền rồi bắt đầu phiên quét.
+    fn nhan_chuan_bi_quet(&mut self, ctx: &egui::Context) {
+        let Some(n) = &self.loc_nghi.cho_quet else { return };
+        let (vao, viec, ids) = match n.try_recv() {
+            Ok(kq) => kq,
+            Err(TryRecvError::Empty) => {
+                ctx.request_repaint_after(Duration::from_millis(60));
+                return;
+            }
+            Err(TryRecvError::Disconnected) => {
+                self.loc_nghi.cho_quet = None;
+                return;
+            }
+        };
+        self.loc_nghi.cho_quet = None;
         let (vao, file): (Vec<usize>, Vec<FileQuet>) = vao.into_iter().zip(&viec).zip(ids).filter_map(|((v, (n, _)), id)| id.map(|id| (v, FileQuet { pdf: n.clone(), id }))).unzip();
         if file.is_empty() {
             self.bao("Chưa tick file nào để quét");
@@ -567,6 +611,15 @@ impl ManXoaGhim {
 
     /// Hộp tiến độ Scan hướng: đang quét (file i/N · trang j, số trang nghi, dùng lại từ bộ nhớ, Dừng) rồi "Xong: …".
     pub(super) fn hop_quet(&mut self, ctx: &egui::Context) {
+        if self.loc_nghi.cho_quet.is_some() {
+            let ph = khung_hop::hop(ctx, "xg_quet_huong", 460.0, "Đang quét hướng trang…", |ui| {
+                khung_hop::than_chu(ui, "Đang kiểm tra các file đã tick…");
+            });
+            if ph.should_close() {
+                self.loc_nghi.cho_quet = None;
+            }
+            return;
+        }
         let Some(q) = &self.loc_nghi.quet else { return };
         let (n_trang, n_xoay) = self.loc_nghi.dem();
         let ket_thuc = q.ket_thuc;
@@ -748,9 +801,10 @@ impl ManXoaGhim {
             }
             let ch = self.loc_nghi.ch.clone();
             let f = &mut self.loc_nghi.files[fi];
+            let duyet_cu = f.duyet.clone();
             quet::ap_quyet_dinh(&mut f.duyet, &mut tt, &quyet, luc);
             f.nhom = quet::phan_nhom(&f.ket_qua, &f.duyet, &ch);
-            self.luu_duyet(fi, tt, luc);
+            self.luu_duyet(fi, tt, luc, Some(duyet_cu));
         }
         self.loc_nghi.lich_su.push(buoc);
         if self.loc_nghi.lich_su.len() > BUOC_HOAN_TAC {
@@ -769,8 +823,16 @@ impl ManXoaGhim {
     }
 
     /// Ghi duyệt của file `fi` + thao tác riêng `tt` xuống kho (file đang xem: qua `BoVung`, ghi theo nhịp thường).
-    fn luu_duyet(&mut self, fi: usize, tt: Vec<ThaoTac>, luc: u64) {
+    /// `duyet_cu` = duyệt trước quyết định: file đang xem ghi thêm bước hoàn tác của màn chính (Ctrl+Z trả lại cả thao
+    /// tác riêng lẫn duyệt); `None` khi chính lịch sử duyệt đang hoàn tác.
+    fn luu_duyet(&mut self, fi: usize, tt: Vec<ThaoTac>, luc: u64, duyet_cu: Option<DuyetFile>) {
         let (vao, id) = (self.loc_nghi.files[fi].vao, self.loc_nghi.files[fi].id);
+        if vao == self.chon {
+            match duyet_cu {
+                Some(d) => self.bo.ghi_buoc_duyet(d),
+                None => self.bo.bo_buoc_duyet_cuoi(),
+            }
+        }
         let mut k = kho_xg::kho();
         kho_xg::ghi_duyet(&mut k, id, &self.loc_nghi.files[fi].duyet);
         if vao != self.chon {
@@ -810,6 +872,33 @@ impl ManXoaGhim {
         self.loc_nghi.can_doc = true;
     }
 
+    /// Hoàn tác của màn chính (Ctrl+Z, nút Hoàn tác, menu chuột phải). Bước do duyệt Nghi tạo trả lại cả thao tác riêng
+    /// lẫn duyệt: trang đã xác nhận xoay mà bị hoàn tác xoay thì quay về hàng Nghi xoay.
+    pub(super) fn hoan_tac_chinh(&mut self) -> bool {
+        let ok = self.bo.hoan_tac();
+        if let Some(duyet) = self.bo.lay_duyet_khoi_phuc() {
+            self.khoi_phuc_duyet(duyet);
+        }
+        ok
+    }
+
+    /// Đặt lại duyệt của file đang xem (sau hoàn tác của màn chính): bộ nhớ, kho, nhóm Nghi.
+    fn khoi_phuc_duyet(&mut self, duyet: DuyetFile) {
+        let Some(fi) = self.loc_nghi.files.iter().position(|f| f.vao == self.chon) else { return };
+        let truoc = self.loc_nghi.thu_tu.clone();
+        let ch = self.loc_nghi.ch.clone();
+        let f = &mut self.loc_nghi.files[fi];
+        f.duyet = duyet;
+        f.nhom = quet::phan_nhom(&f.ket_qua, &f.duyet, &ch);
+        let mut k = kho_xg::kho();
+        kho_xg::ghi_duyet(&mut k, f.id, &f.duyet);
+        if let Err(e) = k.day() {
+            self.loi = Some(format!("Chưa lưu được kết quả duyệt: {e}"));
+        }
+        drop(k);
+        self.hoan_tat_duyet(&truoc, &[], false);
+    }
+
     /// Hoàn tác lần duyệt gần nhất của bộ lọc.
     fn hoan_tac_duyet(&mut self) {
         let Some(buoc) = self.loc_nghi.lich_su.pop() else {
@@ -824,7 +913,7 @@ impl ManXoaGhim {
             let f = &mut self.loc_nghi.files[fi];
             f.duyet = duyet;
             f.nhom = quet::phan_nhom(&f.ket_qua, &f.duyet, &ch);
-            self.luu_duyet(fi, tt, luc);
+            self.luu_duyet(fi, tt, luc, None);
         }
         self.hoan_tat_duyet(&truoc, &[], false);
         // Chọn lại các trang vừa hoàn tác (những trang quay về bộ lọc)
