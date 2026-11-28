@@ -504,7 +504,7 @@ impl ManXoaGhim {
         }
         let man = ctx.content_rect();
         egui::Area::new(egui::Id::unique("xg_bao_xong")).order(egui::Order::Foreground).pivot(egui::Align2::RIGHT_BOTTOM).fixed_pos(egui::pos2(man.right() - 18.0, man.bottom() - 56.0)).interactable(false).show(ctx, |ui| {
-            egui::Frame::new().fill(egui::Color32::from_rgb(0x15, 0x80, 0x3D)).corner_radius(6).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
+            egui::Frame::new().fill(egui::Color32::from_rgb(0x15, 0x80, 0x3D)).corner_radius(6).shadow(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(51) }).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     dau_tich(ui, egui::Color32::WHITE);
                     ui.label(egui::RichText::new(chu).size(12.5).color(egui::Color32::WHITE));

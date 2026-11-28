@@ -2220,7 +2220,7 @@ mod nghi {
         h.get_by_label("Scan hướng").click();
         h.run_steps(5);
         assert!(man.borrow().loc_nghi.dang_quet());
-        h.get_by_label("Đang quét hướng trang…");
+        h.get_by_label("Scan hướng: đang phân tích trang (hướng, trang trắng)…");
         cho_den(&man, &mut h, "quét xong", |m| m.loc_nghi.quet_xong());
         h.get_by_label("Xong: 4 trang Nghi trắng · 2 trang Nghi xoay");
         assert_eq!(man.borrow().loc_nghi.loc, BoLoc::NghiTrang, "Nghi trắng trước");
