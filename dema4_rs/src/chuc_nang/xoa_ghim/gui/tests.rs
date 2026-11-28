@@ -1568,7 +1568,7 @@ mod thuc_hien {
         let mut lai = man_chay_duoc(&d);
         assert_eq!(lai.bo.vf.vung.len(), 800, "không giới hạn số vùng");
         assert_eq!(lai.can_chay(), vec![0]);
-        lai.bam_chay_voi(false, &Default::default());
+        super::bam_chay_cho(&mut lai, false);
         ok_hop(&mut lai);
         chay_xong(&mut lai);
         let ra = kho_cac_trang(&lai.ds[0].1);
@@ -1588,7 +1588,7 @@ mod thuc_hien {
         kho_xg::ghi_thu_muc(&mut kho_xg::kho(), &d, &kho_xg::ThuMuc { luc: 5, vung: vung.clone(), ..Default::default() });
         let mut man = man_chay_duoc(&d);
         assert_eq!(man.bo.tm.vung, vung);
-        man.bam_chay_voi(false, &Default::default());
+        super::bam_chay_cho(&mut man, false);
         ok_hop(&mut man);
         chay_xong(&mut man);
         for i in 0..2 {
