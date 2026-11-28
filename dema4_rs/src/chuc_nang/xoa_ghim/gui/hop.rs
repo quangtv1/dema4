@@ -86,7 +86,7 @@ impl ManXoaGhim {
                 let mut job = egui::text::LayoutJob::default();
                 // Biểu tượng cảnh báo vẽ bằng SVG (phông chữ không có ⚠)
                 let (o_cb, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), Sense::hover());
-                super::bieu_tuong::ve(ui, "canh_bao", o_cb);
+                super::icon_svg::ve(ui, o_cb, "canh_bao", None);
                 job.append("Sẽ xoá ", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), tk::CHU));
                 job.append("tất cả ", 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), tk::CHU));
                 job.append(&n.to_string(), 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), tk::CHU));

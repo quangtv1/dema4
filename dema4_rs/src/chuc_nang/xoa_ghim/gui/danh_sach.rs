@@ -8,14 +8,12 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
-use super::{bieu_tuong, khop_nang_cao, khop_so, LocNangCao, LocTrangThai, ManXoaGhim, SapTheo};
+use super::{icon_svg, khop_nang_cao, khop_so, LocNangCao, LocTrangThai, ManXoaGhim, SapTheo};
 use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
 
 const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
-/// Mũi thu / mở (prototype `stroke="#444"`).
 /// Hàng ô tick trong Lọc nâng cao (hộp 13–14 px + chữ 12,5).
 const CAO_O_TICK: f32 = 18.0;
-const MAU_MUI: Color32 = Color32::from_rgb(0x44, 0x44, 0x44);
 
 impl ManXoaGhim {
     /// Mặc định mở rộng (cả màn trống); người dùng bấm thu / mở thì giữ tới khi mở file / thư mục khác hoặc đóng.
@@ -67,13 +65,16 @@ impl ManXoaGhim {
         }
         let rong = self.cfg.rong_ds.clamp(tk::DS_RONG_MIN, tk::DS_RONG_MAX);
         // Kéo mép phải đổi bề rộng: dùng tay nắm có sẵn của Panel (nằm trên màn trang, không bị vùng trang che mất)
-        let kq = egui::Panel::left("xg_ds").resizable(true).default_size(rong).size_range(tk::DS_RONG_MIN..=tk::DS_RONG_MAX).frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, tk::VIEN_KHUNG))).show(ui, |ui_panel| {
+        let kq = egui::Panel::left("xg_ds").resizable(true).default_size(rong).size_range(tk::DS_RONG_MIN..=tk::DS_RONG_MAX).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui_panel| {
             // Panel lấy bề rộng theo nội dung → nội dung đã trải hết bề rộng thì kéo nhỏ không được. Vẽ trong ô con
             // giới hạn đúng bề rộng panel (cắt phần thừa) để kéo nhỏ được tới mức tối thiểu.
-            let o_ds = ui_panel.max_rect();
+            // Chỉ viền phải 1 px như prototype (`.list{border-right}`); panel vẫn chiếm hết bề rộng (không co dần)
+            let o_panel = ui_panel.max_rect();
+            let o_ds = o_panel.with_max_x(o_panel.right() - 1.0);
+            ui_panel.painter().vline(o_ds.right() + 0.5, ui_panel.max_rect().y_range(), Stroke::new(1.0, tk::VIEN_KHUNG));
             let mut con = ui_panel.new_child(egui::UiBuilder::new().max_rect(o_ds).layout(egui::Layout::top_down(egui::Align::Min)));
             con.set_clip_rect(o_ds.intersect(ui_panel.clip_rect()));
-            ui_panel.expand_to_include_rect(o_ds);
+            ui_panel.expand_to_include_rect(o_panel);
             let ui = &mut con;
             // Các hàng (tiêu đề 32, sắp xếp 28, lọc, danh sách) nối liền như prototype
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -108,15 +109,17 @@ impl ManXoaGhim {
 
     /// Dải thu nhỏ: ▸| · "Danh sách" dọc · số file; bấm bất kỳ đâu → mở rộng.
     fn dai_thu_nho(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("xg_ds_nho").resizable(false).exact_size(tk::DS_DAI_THU_NHO).frame(egui::Frame::new().fill(tk::NEN_DS_TIEU_DE).stroke(Stroke::new(1.0, tk::VIEN_KHUNG))).show(ui, |ui| {
+        // `.rail`: nền #f3f4f6 (rê #eceef1), chỉ viền phải
+        egui::Panel::left("xg_ds_nho").resizable(false).show_separator_line(false).exact_size(tk::DS_DAI_THU_NHO).frame(egui::Frame::new().fill(tk::NEN_DS_TIEU_DE)).show(ui, |ui| {
             let o = ui.max_rect();
             let ph = ui.interact(o, ui.scope_id().with("dai_thu_nho"), Sense::click());
             let p = ui.painter();
             if ph.hovered() {
                 p.rect_filled(o, 0.0, tk::NEN_NUT_HOVER);
             }
+            p.vline(o.right() - 0.5, o.y_range(), Stroke::new(1.0, tk::VIEN_KHUNG));
             let tren = egui::pos2(o.center().x, o.top() + 6.0 + 11.0);
-            widget::ve_mui_ten(p, tren, widget::Huong::Phai, if ph.hovered() { tk::XANH } else { Color32::from_rgb(0x37, 0x41, 0x51) });
+            icon_svg::ve(ui, Rect::from_center_size(tren, egui::vec2(12.0, 12.0)), "mo_ds", None);
             let g = p.layout_no_wrap("Danh sách".to_owned(), font(tk::CHU_CO), Color32::from_rgb(0x37, 0x41, 0x51));
             let (gw, gh) = (g.size().x, g.size().y);
             // Xoay −90°: đọc từ dưới lên; đỉnh chữ nằm trên đáy khung chữ
@@ -150,7 +153,7 @@ impl ManXoaGhim {
         };
         con.label(egui::RichText::new(tieu_de).font(font(tk::CHU_CO)).color(tk::CHU));
         con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let r = widget::nut_mui_ten(ui, widget::Huong::Trai, 22.0, 22.0, "Thu nhỏ danh sách");
+            let r = widget::nut_icon(ui, "thu_ds", 12.0, (22.0, 22.0), false, "Thu nhỏ danh sách");
             if r.on_hover_text("Thu nhỏ danh sách").clicked() {
                 self.ds_mo = Some(false);
             }
@@ -169,6 +172,7 @@ impl ManXoaGhim {
         ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
         ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xEC, 0xEE, 0xF1)));
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        con.spacing_mut().item_spacing.x = 8.0;
         let mut tat_ca = !self.chon_chay.is_empty() && self.chon_chay.iter().all(|&c| c);
         let r = widget::tick(&mut con, &mut tat_ca, "");
         r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, tat_ca, "Chọn mọi file"));
@@ -209,44 +213,57 @@ impl ManXoaGhim {
                     .align(egui::Align2::LEFT_CENTER)
                     .margin(egui::Margin { left: 24, right: 6, top: 0, bottom: 0 }),
             );
-            bieu_tuong::ve(ui, "kinh_lup", Rect::from_center_size(egui::pos2(te.rect.left() + 13.0, te.rect.center().y), egui::vec2(12.0, 12.0)));
+            icon_svg::ve(ui, Rect::from_min_size(egui::pos2(te.rect.left() + 7.0, te.rect.top() + 7.0), egui::vec2(12.0, 12.0)), "kinh_lup", None);
             te.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Lọc tên file"));
             // Ô lọc gộp: chữ gõ = số trang; trống = hiện tên trạng thái làm chữ mờ đậm
             let o = ui.allocate_ui(egui::vec2(rong_gop, tk::CAO_NUT), |ui| {
                 let te = ui.add(
                     egui::TextEdit::singleline(&mut self.loc_so)
-                        .hint_text(egui::RichText::new(self.loc_tt.ten()).color(tk::CHU))
                         .desired_width(rong_gop - 22.0)
                         .min_size(egui::vec2(rong_gop, tk::CAO_NUT))
                         .align(egui::Align2::LEFT_CENTER)
                         .margin(egui::Margin { left: 8, right: 22, top: 0, bottom: 0 }),
                 );
+                // Chữ gợi ý (`::placeholder{color:#1f2328}`) = tên trạng thái đang lọc, hiện khi ô trống
+                if self.loc_so.is_empty() {
+                    ui.painter().text(egui::pos2(te.rect.left() + 8.0, te.rect.center().y), egui::Align2::LEFT_CENTER, self.loc_tt.ten(), font(tk::CHU_CO), tk::CHU);
+                }
                 te.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Lọc trạng thái / số trang"));
                 te.on_hover_text("Chọn trạng thái, hoặc gõ số trang: 1-3, 7, >10, <5");
             });
             let r_o = o.response.rect;
             let nut = Rect::from_min_size(egui::pos2(r_o.right() - 21.0, r_o.top() + 1.0), egui::vec2(20.0, r_o.height() - 2.0));
             let mut con = ui.new_child(egui::UiBuilder::new().max_rect(nut));
-            let (menu, _) = egui::containers::menu::MenuButton::from_button(egui::Button::image(bieu_tuong::anh("caret", 8.0, 8.0)).frame(false)).ui(&mut con, |ui| {
-                ui.set_min_width(200.0);
+            // Nút `.cb` 20 px sát phải ô (right 1): caret 8 px #444 giữa nút
+            icon_svg::ve(ui, Rect::from_center_size(nut.center(), egui::vec2(8.0, 8.0)), "caret", None);
+            let nut = egui::Button::new("").frame(false).min_size(nut.size());
+            let cau_hinh = egui::containers::menu::MenuConfig::new().style(widget::kieu_drop);
+            let (menu, _) = egui::containers::menu::MenuButton::from_button(nut).config(cau_hinh).ui(&mut con, |ui| {
+                // Như prototype: mục đang lọc có "✓ " đầu chữ, chữ thường
                 for l in LocTrangThai::DS {
                     let dang = self.loc_tt == l && self.loc_so.trim().is_empty();
-                    // Mục đang lọc: nền chọn + dấu tích vẽ (phông màn Xóa ghim không có ✓)
-                    let anh = bieu_tuong::anh("m_chon", 12.0, 12.0).tint(if dang { Color32::WHITE } else { Color32::TRANSPARENT });
-                    if ui.add(egui::Button::image_and_text(anh, egui::RichText::new(l.ten()).font(font(tk::CHU_CO)).color(if dang { tk::XANH_DAM_CHU } else { tk::CHU })).selected(dang).frame(false)).clicked() {
+                    let chu = if dang { format!("✓ {}", l.ten()) } else { l.ten().to_string() };
+                    if widget::dong_drop(ui, &chu, 198.0).clicked() {
                         self.loc_tt = l;
                         self.loc_so.clear();
                         ui.close();
                     }
                 }
-                ui.separator();
-                ui.label(egui::RichText::new("Hoặc gõ số trang vào ô:\n1-3, 7, >10, <5").font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
+                widget::vach_drop(ui);
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(14.0);
+                    ui.label(egui::RichText::new("Hoặc gõ số trang vào ô:\n1-3, 7, >10, <5").font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
+                });
+                ui.add_space(6.0);
             });
             menu.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Mở danh sách lọc"));
         });
-        ui.add_space(6.0);
+        // Đệm dưới 3 (`padding:6px 8px 3px`), rồi viền trên 1 px của danh sách
+        ui.add_space(3.0);
         let y = ui.cursor().top();
-        ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, Color32::from_rgb(0xEC, 0xEE, 0xF1)));
+        ui.painter().hline(ui.max_rect().x_range(), y + 0.5, Stroke::new(1.0, Color32::from_rgb(0xEC, 0xEE, 0xF1)));
+        ui.add_space(1.0);
     }
 
     fn cac_dong(&mut self, ui: &mut egui::Ui) {
@@ -288,9 +305,9 @@ impl ManXoaGhim {
                     Some(TrangThai::DaXoa { dung_cau_hinh: false }) => ("tt_doi", "Đã xoá nhưng vùng / tuỳ chọn đã đổi — sẽ chạy lại"),
                     Some(TrangThai::KetQuaMat) => ("tt_mat", "File kết quả không còn / bị thay — sẽ chạy lại"),
                 };
-                // Cột phải cố định: số trang canh phải (26) · trạng thái (14) — như prototype
+                // Cột phải cố định: số trang canh phải (26) · cách 8 · trạng thái (14) — như prototype
                 let x_phai = o.right() - 10.0;
-                let o_tt = Rect::from_center_size(egui::pos2(x_phai - 26.0 - 12.0, o.center().y), egui::vec2(14.0, 14.0));
+                let o_tt = Rect::from_center_size(egui::pos2(x_phai - 26.0 - 8.0 - 7.0, o.center().y), egui::vec2(14.0, 14.0));
                 let mau_ten = if i == self.chon { tk::XANH_DAM_CHU } else { tk::CHU };
                 let x_ten = con.cursor().min.x;
                 // Trước ô trạng thái (phải → trái): huy hiệu số trang bỏ, chấm màu file có xoay / nghiêng
@@ -313,7 +330,7 @@ impl ManXoaGhim {
                 let o_ten = Rect::from_min_max(egui::pos2(x_ten, o.top()), egui::pos2(x_ngoai, o.bottom()));
                 let mut ui_ten = con.new_child(egui::UiBuilder::new().max_rect(o_ten).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 ui_ten.add(egui::Label::new(egui::RichText::new(&ten).font(font(tk::CHU_CO)).color(mau_ten)).truncate().selectable(false));
-                bieu_tuong::ve(&con, bt, Rect::from_center_size(o_tt.center(), egui::vec2(11.0, 11.0)));
+                icon_svg::ve(&con, Rect::from_center_size(o_tt.center(), egui::vec2(11.0, 11.0)), bt, None);
                 con.interact(o_tt, con.scope_id().with(("xg_tt", i)), Sense::hover()).on_hover_text(goi_y);
                 p.text(egui::pos2(x_phai, o.center().y), egui::Align2::RIGHT_CENTER, so, font(tk::CHU_CO), tk::CHU_PHU);
                 if ph.clicked() {
@@ -357,8 +374,10 @@ impl ManXoaGhim {
         let g = hang.painter().layout_job(job);
         hang.painter().galley(egui::pos2(o_chu.left(), o_hang.center().y - g.size().y / 2.0), g, tk::CHU);
         let ph_mui = hang.interact(o_mui, hang.scope_id().with("xg_nc_mui"), Sense::click());
-        let mau = if ph_mui.hovered() { tk::XANH } else { MAU_MUI };
-        widget::ve_mui_ten(hang.painter(), o_mui.center(), if self.loc_nc_mo { widget::Huong::Xuong } else { widget::Huong::Len }, mau);
+        // Mũi ⌄ 12 px #444; thu gọn: xoay 180°
+        let anh = icon_svg::anh(hang.ctx(), "chev_xuong", None, egui::vec2(12.0, 12.0));
+        let anh = if self.loc_nc_mo { anh } else { anh.rotate(std::f32::consts::PI, egui::vec2(0.5, 0.5)) };
+        anh.paint_at(&hang, Rect::from_center_size(o_mui.center(), egui::vec2(12.0, 12.0)));
         ph_mui.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if self.loc_nc_mo { "Thu gọn lọc nâng cao" } else { "Mở lọc nâng cao" }));
         if ph_mui.on_hover_text(if self.loc_nc_mo { "Thu gọn" } else { "Mở rộng" }).clicked() || ph_chu.clicked() {
             self.loc_nc_mo = !self.loc_nc_mo;

@@ -11,14 +11,16 @@
 //! (hiển thị, hiệu năng) lưu cấu hình app.
 
 mod bien_hinh;
-mod bieu_tuong;
 mod chay;
 mod chon_trang;
 mod danh_sach;
 mod hop;
 mod hop_thuc_hien;
+/// Icon SVG nguyên văn của prototype (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
+pub(crate) mod icon_svg;
 mod khung_trang;
 mod loc_nghi;
+mod phong;
 mod phong_to;
 mod sua_vung;
 mod thanh_mini;
@@ -56,9 +58,14 @@ const THOI_TOAST: Duration = Duration::from_millis(2400);
 /// Báo khi mở file đang là kết quả ghi đè, và khi bấm xoay / nghiêng / cắt trên file đó.
 pub(super) const DA_GHI_DE_THONG_BAO: &str = "Đã ghi đè — thao tác đã áp vào file";
 
-/// Đăng ký biểu tượng SVG của màn (gọi 1 lần khi dựng giao diện).
-pub fn dang_ky_bieu_tuong(ctx: &egui::Context) {
-    bieu_tuong::dang_ky(ctx);
+/// Thêm họ phông của màn (gọi khi cài phông giao diện); `thuong` / `dam` = phông dự phòng.
+pub(crate) fn cai_phong(fonts: &mut egui::FontDefinitions, thuong: &[String], dam: &[String]) {
+    phong::cai(fonts, thuong, dam);
+}
+
+/// Phông chữ cỡ `co` của màn (đậm nếu `dam`) — cho phần dùng chung đặt trên màn (thanh menu).
+pub(crate) fn font_xg(co: f32, dam: bool) -> egui::FontId {
+    egui::FontId::new(co, phong::ho(co, dam))
 }
 
 /// Thư mục chưa chỉnh lần nào: chưa có vùng nào (góc / cạnh / Tùy biến đều tắt) — người dùng tự chọn.
@@ -831,7 +838,12 @@ impl ManXoaGhim {
             self.tha_vao(&ctx);
         }
         self.danh_sach(ui);
-        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::CAO_DAY).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).stroke(egui::Stroke::new(1.0, thiet_ke::VIEN_KHUNG)).inner_margin(egui::Margin::symmetric(12, 0))).show(ui, |ui| self.thanh_duoi(ui));
+        // `.foot`: cao 40 gồm viền trên 1 px #dcdfe3 (chỉ viền trên)
+        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::CAO_DAY).show_separator_line(false).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
+            let o = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
+            ui.painter().hline(o.x_range(), o.top() - 0.5, egui::Stroke::new(1.0, thiet_ke::VIEN_KHUNG));
+            self.thanh_duoi(ui);
+        });
         egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::WHITE)).show(ui, |ui| {
             // Thu gọn (^): hàng biểu tượng mini thay thanh công cụ đầy đủ
             if self.an_cong_cu {
@@ -863,8 +875,8 @@ impl ManXoaGhim {
 
     /// Nút ^ / v trên thanh menu chung: thu gọn / mở thanh công cụ.
     pub fn nut_thu_gon_cong_cu(&mut self, ui: &mut egui::Ui) {
-        let huong = if self.an_cong_cu { widget::Huong::Xuong } else { widget::Huong::Len };
-        let r = widget::nut_mui_ten(ui, huong, 28.0, 24.0, "Thu gọn / mở thanh công cụ");
+        // `.ibtn` nền trong 28 × 24, icon ^ 14 px #555; đang thu gọn: xoay 180°
+        let r = widget::nut_icon(ui, "thu_gon", 14.0, (28.0, 24.0), self.an_cong_cu, "Thu gọn / mở thanh công cụ");
         if r.on_hover_text(if self.an_cong_cu { "Mở thanh công cụ đầy đủ" } else { "Thu gọn thành hàng biểu tượng (mini)" }).clicked() {
             self.an_cong_cu = !self.an_cong_cu;
         }

@@ -2,17 +2,16 @@
 //! ô đường dẫn chỉ đọc có ⊗ hoặc nhãn, thanh trượt rãnh mảnh + nút tròn, ô số kiểu DragValue, tooltip hiện ngay,
 //! thông báo nhanh (toast).
 
-use crate::giao_dien::chu_de::{HO_FONT_XG, HO_FONT_XG_DAM};
 use eframe::egui::{self, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 
-use super::bieu_tuong;
+use super::icon_svg;
 use super::thiet_ke as tk;
 
 pub fn font(co: f32) -> FontId {
-    FontId::new(co, egui::FontFamily::Name(HO_FONT_XG.into()))
+    FontId::new(co, super::phong::ho(co, false))
 }
 pub fn font_dam(co: f32) -> FontId {
-    FontId::new(co, egui::FontFamily::Name(HO_FONT_XG_DAM.into()))
+    FontId::new(co, super::phong::ho(co, true))
 }
 
 /// Áp kiểu chữ + màu nút của màn cho `ui` (con của nó thừa hưởng).
@@ -36,48 +35,64 @@ pub fn ap_kieu(ui: &mut Ui) {
     v.widgets.noninteractive.fg_stroke.color = tk::CHU;
 }
 
-/// Nút chỉ có biểu tượng (`.ibtn`), cỡ `rong × cao`; `dang` = đang bật (nền xanh nhạt).
+/// Nút chỉ có biểu tượng (`.ibtn`), cỡ `rong × cao`, icon `bt` (khoá `icon_svg`, màu gốc) cỡ `kich`; `dang` = đang bật
+/// (nền xanh nhạt); không bấm được: mờ cả nút α .45 (`.ibtn:disabled{opacity:.45}`).
 #[allow(clippy::too_many_arguments)]
 pub fn nut_bt(ui: &mut Ui, bt: &str, kich: (f32, f32), rong: f32, cao: f32, duoc: bool, dang: bool, ten: &str) -> Response {
     let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, cao), if duoc { Sense::click() } else { Sense::hover() });
     if ui.is_rect_visible(o) {
-        let p = ui.painter();
-        let (nen, vien) = if dang { (tk::NEN_NUT_VUA_DANG, tk::VIEN_NUT_VUA_DANG) } else if duoc && ph.hovered() { (tk::NEN_NUT_HOVER, tk::VIEN) } else { (tk::NEN_NUT, tk::VIEN) };
-        p.rect(o, 3.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
         let mo = if duoc { 1.0 } else { 0.45 };
-        bieu_tuong::anh(bt, kich.0, kich.1).tint(Color32::WHITE.gamma_multiply(mo)).paint_at(ui, Rect::from_center_size(o.center(), egui::vec2(kich.0, kich.1)));
+        let (nen, vien) = if dang { (tk::NEN_NUT_VUA_DANG, tk::VIEN_NUT_VUA_DANG) } else if duoc && ph.hovered() { (tk::NEN_NUT_HOVER, tk::VIEN) } else { (tk::NEN_NUT, tk::VIEN) };
+        ui.painter().rect(o, 3.0, nen.gamma_multiply(mo), Stroke::new(1.0, vien.gamma_multiply(mo)), StrokeKind::Inside);
+        icon_svg::anh(ui.ctx(), bt, None, egui::vec2(kich.0, kich.1)).tint(Color32::WHITE.gamma_multiply(mo)).paint_at(ui, Rect::from_center_size(o.center(), egui::vec2(kich.0, kich.1)));
     }
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, duoc, dang, ten));
     ph
 }
 
-/// Hướng mũi tên của nút mở / thu.
-#[derive(Clone, Copy)]
-pub enum Huong {
-    Len,
-    Xuong,
-    Trai,
-    Phai,
-}
-
-/// Nút mở / thu: chỉ mũi tên mảnh kiểu Evil Icons (⌄ ›), không viền, không nền; rê chuột thì mũi tên đổi xanh.
-pub fn nut_mui_ten(ui: &mut Ui, huong: Huong, rong: f32, cao: f32, ten: &str) -> Response {
+/// Nút biểu tượng nền trong (`.ibtn` viền / nền `transparent`): ô `rong × cao`, icon `bt` (khoá `icon_svg`, màu gốc) cỡ
+/// `kich` giữa ô, `lat` = xoay 180° (prototype `transform:rotate(180deg)`).
+pub fn nut_icon(ui: &mut Ui, bt: &str, kich: f32, (rong, cao): (f32, f32), lat: bool, ten: &str) -> Response {
     let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, cao), Sense::click());
-    ve_mui_ten(ui.painter(), o.center(), huong, if ph.hovered() { tk::XANH } else { Color32::from_rgb(0x37, 0x41, 0x51) });
+    if ui.is_rect_visible(o) {
+        let anh = icon_svg::anh(ui.ctx(), bt, None, egui::vec2(kich, kich));
+        let anh = if lat { anh.rotate(std::f32::consts::PI, egui::vec2(0.5, 0.5)) } else { anh };
+        anh.paint_at(ui, Rect::from_center_size(o.center(), egui::vec2(kich, kich)));
+    }
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
-    ph.on_hover_cursor(egui::CursorIcon::PointingHand)
+    ph
 }
 
-/// Mũi tên mảnh rộng 8 × cao 4 (hoặc 4 × 8 khi trái / phải), nét 1,1 — vẽ quanh tâm `c`.
-pub fn ve_mui_ten(p: &egui::Painter, c: egui::Pos2, huong: Huong, mau: Color32) {
-    let (a, b) = (4.0, 2.0);
-    let diem = match huong {
-        Huong::Xuong => [c + egui::vec2(-a, -b), c + egui::vec2(0.0, b), c + egui::vec2(a, -b)],
-        Huong::Len => [c + egui::vec2(-a, b), c + egui::vec2(0.0, -b), c + egui::vec2(a, b)],
-        Huong::Phai => [c + egui::vec2(-b, -a), c + egui::vec2(b, 0.0), c + egui::vec2(-b, a)],
-        Huong::Trai => [c + egui::vec2(b, -a), c + egui::vec2(-b, 0.0), c + egui::vec2(b, a)],
-    };
-    p.add(egui::Shape::line(diem.to_vec(), Stroke::new(1.1, mau)));
+/// Kiểu menu thả `.drop` của màn: nền trắng, viền `#d5d8dc` bo 4, bóng 0 6 18 α .16, đệm dọc 4, mục sát nhau.
+pub fn kieu_drop(s: &mut egui::Style) {
+    egui::containers::menu::menu_style(s);
+    s.spacing.menu_margin = egui::Margin { left: 0, right: 0, top: 4, bottom: 4 };
+    s.spacing.item_spacing = egui::vec2(0.0, 0.0);
+    s.visuals.menu_corner_radius = CornerRadius::same(4);
+    s.visuals.popup_shadow = egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(41) };
+    s.visuals.window_stroke = Stroke::new(1.0, tk::VIEN_MENU);
+    s.visuals.window_fill = Color32::WHITE;
+}
+
+/// Mục menu thả `.dit`: đệm 6 14, chữ 12,5 `#1f2328` (rê nền `#eef3fb`), rộng ít nhất `rong_min` (hoặc hết bề rộng menu).
+pub fn dong_drop(ui: &mut Ui, chu: &str, rong_min: f32) -> Response {
+    let g = ui.painter().layout_no_wrap(chu.to_owned(), font(tk::CHU_CO), tk::CHU);
+    let can = (14.0 + g.size().x + 14.0).max(rong_min);
+    let rong = if ui.is_sizing_pass() { can } else { can.max(ui.available_width()) };
+    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, 12.0 + g.size().y), Sense::click());
+    if ph.hovered() {
+        ui.painter().rect_filled(o, 0.0, tk::NEN_MENU_RE);
+    }
+    ui.painter().galley(egui::pos2(o.left() + 14.0, o.top() + 6.0), g, tk::CHU);
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, true, chu));
+    ph
+}
+
+/// Vạch ngăn menu thả `.dsep`: 1 px `#eceef1`, lề trên dưới 4.
+pub fn vach_drop(ui: &mut Ui) {
+    let rong = if ui.is_sizing_pass() { 0.0 } else { ui.available_width() };
+    let (o, _) = ui.allocate_exact_size(egui::vec2(rong, 9.0), Sense::hover());
+    ui.painter().rect_filled(Rect::from_min_size(egui::pos2(o.left(), o.top() + 4.0), egui::vec2(o.width(), 1.0)), 0.0, tk::VACH_MENU);
 }
 
 /// Ô số Nghiêng `.so` trong khung `o` (44 × 24): nền trắng, viền `#c9ccd1` bo 4, chữ 12,5 canh giữa "0,0°" (dấu ° liền
@@ -157,7 +172,8 @@ pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -
     let chu: egui::WidgetText = chu.into();
     let ten = chu.text().to_string();
     let g = (!ten.is_empty()).then(|| chu.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body));
-    let rong = 14.0 + g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
+    // Ô 13 × 13 bo 2 như checkbox Chrome (macOS), dấu tích nét ~1,9 trắng
+    let rong = 13.0 + g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
     let (o, mut ph) = ui.allocate_exact_size(egui::vec2(rong, 20.0), Sense::click());
     if ph.clicked() {
         *gia_tri = !*gia_tri;
@@ -167,20 +183,18 @@ pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -
     let bat = *gia_tri;
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, duoc, bat, ten.clone()));
     let p = ui.painter();
-    let hop = Rect::from_center_size(egui::pos2(o.left() + 7.0, o.center().y), egui::vec2(14.0, 14.0));
+    let hop = Rect::from_min_size(egui::pos2(o.left(), (o.center().y - 7.0).round()), egui::vec2(13.0, 13.0));
     if bat {
-        p.rect_filled(hop, 2.5, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
-        let c = hop.center();
-        let net = Stroke::new(1.8, Color32::WHITE);
-        p.line_segment([c + egui::vec2(-3.6, 0.2), c + egui::vec2(-1.0, 2.8)], net);
-        p.line_segment([c + egui::vec2(-1.0, 2.8), c + egui::vec2(3.8, -2.6)], net);
+        p.rect_filled(hop, 2.0, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
+        let d = |x: f32, y: f32| hop.min + egui::vec2(x, y);
+        p.add(egui::Shape::line(vec![d(2.2, 6.4), d(4.9, 9.1), d(10.3, 2.6)], Stroke::new(1.9, Color32::WHITE)));
     } else {
         let vien = if !duoc { Color32::from_rgb(0xC9, 0xCC, 0xD1) } else if ph.hovered() { tk::XANH } else { Color32::from_rgb(0x76, 0x76, 0x76) };
-        p.rect(hop, 2.5, if duoc { Color32::WHITE } else { Color32::from_rgb(0xF3, 0xF4, 0xF6) }, Stroke::new(1.0, vien), StrokeKind::Inside);
+        p.rect(hop, 2.0, if duoc { Color32::WHITE } else { Color32::from_rgb(0xF3, 0xF4, 0xF6) }, Stroke::new(1.0, vien), StrokeKind::Inside);
     }
     if let Some(g) = g {
         let mau = if duoc { tk::CHU } else { tk::CHU_MO };
-        p.galley(egui::pos2(o.left() + 20.0, o.center().y - g.size().y / 2.0), g, mau);
+        p.galley(egui::pos2(o.left() + 19.0, o.center().y - g.size().y / 2.0), g, mau);
     }
     ph
 }
@@ -245,11 +259,12 @@ pub fn thanh_nghieng(ui: &mut Ui, o: Rect, goc: i16, duoc: bool) -> KetQuaThanh 
     ket_qua
 }
 
-/// Mũi tên ⌄ mảnh cho ô chọn (như `<select>` của trình duyệt) — dùng `.icon(widget::mui_ten)`.
+/// Mũi ⌄ của ô chọn như `<select>` của Chrome (macOS): rộng 8, cao 4, nét 2, tâm cách viền phải 6,5 (ô đệm ngang 8:
+/// tâm = mép phải khung icon + 1,5) — dùng `.icon(widget::mui_ten)`.
 pub fn mui_ten(ui: &Ui, r: Rect, _: &egui::style::WidgetVisuals, _: bool) {
-    let c = r.center();
-    let mau = if ui.is_enabled() { Color32::from_rgb(0x44, 0x44, 0x44) } else { tk::CHU_MO };
-    ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-4.0, -2.0), c + egui::vec2(0.0, 2.0), c + egui::vec2(4.0, -2.0)], Stroke::new(1.4, mau)));
+    let c = egui::pos2(r.right() + 1.5, r.center().y);
+    let mau = if ui.is_enabled() { tk::CHU } else { tk::CHU_MO };
+    ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-4.0, -2.0), c + egui::vec2(0.0, 2.0), c + egui::vec2(4.0, -2.0)], Stroke::new(2.0, mau)));
 }
 
 /// Tooltip hiện **ngay** dưới widget khi rê chuột (kể cả widget mờ) — nền tối, chữ trắng 11,5.

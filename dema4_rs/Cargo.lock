@@ -1069,6 +1069,7 @@ dependencies = [
  "jpeg-encoder",
  "jwalk",
  "mac_address",
+ "memmap2",
  "mupdf",
  "ort",
  "png 0.18.1",

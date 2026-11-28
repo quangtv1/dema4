@@ -300,13 +300,6 @@ fn the_luu(ui: &mut egui::Ui, luu: &mut CheDoLuu, gia_tri: CheDoLuu, mo_ta: &str
     bam_doi
 }
 
-/// Dấu tích ✓ vẽ bằng nét (phông của app không có glyph ✓ — chữ ✓ sẽ hiện ô trống hoặc báo thiếu glyph).
-pub(super) fn dau_tich(ui: &mut egui::Ui, mau: egui::Color32) {
-    let (o, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-    let d = |x: f32, y: f32| o.min + egui::vec2(x, y);
-    ui.painter().add(egui::Shape::line(vec![d(2.0, 7.5), d(5.5, 11.0), d(12.0, 3.5)], egui::Stroke::new(2.0, mau)));
-}
-
 /// Nút đã bấm ở hộp "Chưa thực hiện được".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ChonChua {
@@ -505,10 +498,8 @@ impl ManXoaGhim {
         let man = ctx.content_rect();
         egui::Area::new(egui::Id::unique("xg_bao_xong")).order(egui::Order::Foreground).pivot(egui::Align2::RIGHT_BOTTOM).fixed_pos(egui::pos2(man.right() - 18.0, man.bottom() - 56.0)).interactable(false).show(ctx, |ui| {
             egui::Frame::new().fill(egui::Color32::from_rgb(0x15, 0x80, 0x3D)).corner_radius(6).shadow(egui::Shadow { offset: [0, 4], blur: 14, spread: 0, color: egui::Color32::from_black_alpha(51) }).inner_margin(egui::Margin::symmetric(14, 8)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    dau_tich(ui, egui::Color32::WHITE);
-                    ui.label(egui::RichText::new(chu).size(12.5).color(egui::Color32::WHITE));
-                });
+                // `.toastXong`: "✓ " + chữ 12,5 trắng
+                ui.label(egui::RichText::new(format!("✓ {chu}")).font(super::widget::font(12.5)).color(egui::Color32::WHITE));
             });
         });
         ctx.request_repaint_after(Duration::from_millis(200));

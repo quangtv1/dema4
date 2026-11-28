@@ -1939,7 +1939,7 @@ fn dong_trang_thai_khop_giai_trang_gom_xoay_chung_va_trang_chon_de() {
     man.borrow_mut().trang = 1;
     let chu_1 = man.borrow_mut().chu_trang_thai();
     // Trang 2: 180° (đè 90°), nghiêng −3,5°, khung nửa bề ngang → 105 × 297 mm
-    assert_eq!(chu_1, "Tr.2: 180° · nghiêng -3,5° · 105×297 mm | 0 vùng chung · 1 riêng | Chạy: 3 xoay · 1 nghiêng · 1 cắt");
+    assert_eq!(chu_1, "Tr.2: 180° · nghiêng −3,5° · 105×297 mm | 0 vùng chung · 1 riêng | Chạy: 3 xoay · 1 nghiêng · 1 cắt");
     // Hàm tạo chuỗi: khớp từng trường của biến đổi trang
     let bd = man.borrow().bo.bien_doi(1);
     assert_eq!(khung_trang::chu_trang_thai(2, &bd, (105, 297), (0, 1), (3, 1, 1)), chu_1);
@@ -2223,12 +2223,12 @@ mod nghi {
         assert!(man.borrow().loc_nghi.dang_quet());
         h.get_by_label("Scan hướng: đang phân tích trang (hướng, trang trắng)…");
         cho_den(&man, &mut h, "quét xong", |m| m.loc_nghi.quet_xong());
-        h.get_by_label("Xong: 4 trang Nghi trắng · 2 trang Nghi xoay");
+        h.get_by_label("✓ Xong: 4 trang Nghi trắng · 2 trang Nghi xoay");
         assert_eq!(man.borrow().loc_nghi.loc, BoLoc::NghiTrang, "Nghi trắng trước");
         assert_eq!(dem(&man), (4, 2));
         h.get_by_label("Đóng").click();
         h.run_steps(3);
-        assert!(h.query_by_label("Xong: 4 trang Nghi trắng · 2 trang Nghi xoay").is_none());
+        assert!(h.query_by_label("✓ Xong: 4 trang Nghi trắng · 2 trang Nghi xoay").is_none());
         let sau_ghi = |ten: &str| id_cua(&d.join(ten));
         let (id_a, id_b) = (sau_ghi("a.pdf"), sau_ghi("b.pdf"));
         // Nghi trắng: trang đầu chọn sẵn, bấm B rồi Enter → Trắng, sang trang kế
@@ -2250,7 +2250,7 @@ mod nghi {
         phim(&mut h, egui::Key::Enter);
         assert_eq!(dem(&man), (0, 2));
         assert_eq!(duyet_cua(&d, "b.pdf", 2).unwrap().nhan, Some(NhanDuyet::Trang));
-        h.get_by_label("Không còn trang Nghi trắng");
+        h.get_by_label("Không còn trang Nghi trắng ✓");
         // Sang Nghi xoay bằng tab lọc
         h.get_by_label("Nghi trắng (0)").click();
         h.run_steps(3);
@@ -2270,7 +2270,7 @@ mod nghi {
         phim(&mut h, egui::Key::Enter);
         phim(&mut h, egui::Key::Enter);
         assert_eq!(dem(&man), (0, 0));
-        h.get_by_label("Không còn trang Nghi xoay");
+        h.get_by_label("Không còn trang Nghi xoay ✓");
         assert!(kho_xg::doc_vung_file(&mut kho_xg::kho(), id_b).unwrap().thao_tac.iter().any(|t| t.ap_trang == ApTrang::MotTrang(1) && t.gia_tri == 270), "file không đang xem ghi xoay riêng vào kho");
         // Ctrl+Z hoàn tác lần xác nhận cuối: trang quay lại Nghi xoay (đã xoay thử, chưa xác nhận)
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);

@@ -11,7 +11,7 @@
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
-use super::bieu_tuong::icon_svg;
+use super::icon_svg;
 use super::sua_vung::CongCu;
 use super::thanh_mini::{icon_vi_tri, rong_nut, ve_nut, KieuNut, MauBat, GOC, MEP};
 use super::thiet_ke as tk;

@@ -17,6 +17,10 @@ pub const XANH_THANH: Color32 = rgb(0x3B, 0x82, 0xF6);
 pub const XANH_NUT_MO: Color32 = rgb(0x9D, 0xB7, 0xE6);
 pub const CHU: Color32 = rgb(0x1F, 0x23, 0x28);
 pub const CHU_PHU: Color32 = rgb(0x6B, 0x72, 0x80);
+/// Menu thả `.drop` / `.ctx`: viền, nền mục khi rê, vạch ngăn.
+pub const VIEN_MENU: Color32 = rgb(0xD5, 0xD8, 0xDC);
+pub const NEN_MENU_RE: Color32 = rgb(0xEE, 0xF3, 0xFB);
+pub const VACH_MENU: Color32 = rgb(0xEC, 0xEE, 0xF1);
 pub const CHU_MO: Color32 = rgb(0x9A, 0xA0, 0xA6);
 pub const VIEN: Color32 = rgb(0xC9, 0xCC, 0xD1);
 pub const VIEN_KHUNG: Color32 = rgb(0xDC, 0xDF, 0xE3);
@@ -99,7 +103,7 @@ pub const CHU_NHO: f32 = 11.5;
 /// Chữ nhãn dưới icon `.ib` (10 px, dòng 12).
 pub const IB_CHU: f32 = 10.0;
 /// Lệch dọc chữ nhãn so với tâm dòng (bù khác phông).
-pub const IB_CHU_LECH: f32 = -1.0;
+pub const IB_CHU_LECH: f32 = 0.0;
 /// Chữ nút chọn (radio) 13 px.
 pub const RD_CHU_CO: f32 = 13.0;
 pub const CAO_NUT: f32 = 26.0;

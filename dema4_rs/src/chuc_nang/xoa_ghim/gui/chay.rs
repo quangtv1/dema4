@@ -12,14 +12,13 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Align};
+use eframe::egui;
 
 use super::hop_thuc_hien::CheDoLuu;
 use super::ManXoaGhim;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
+use crate::giao_dien::chu_de::{CHU_PHU, DO};
 use crate::giao_dien::dinh_dang::so_nguyen;
-use crate::giao_dien::khung_hop;
 use crate::chung::license::{ChucNang, LanChay};
 use crate::chuc_nang::xoa_ghim::loi::lo::{self, TinhTrangFile, DA_DUNG, DA_GHI_DE_TRUOC};
 use crate::chuc_nang::xoa_ghim::loi::xuat::{KetQuaFile, TrangThai};
@@ -176,37 +175,46 @@ impl ManXoaGhim {
         self.chay.is_some()
     }
 
-    /// Nút **▶ Thực hiện (n)** góc dưới phải (n = file đã tick cần chạy) + ▾ "Chạy lại mọi file đã tick (k)".
+    /// Nút tách **▶ Thực hiện (n)** góc dưới phải (n = file đã tick cần chạy) + ▾ "Chạy lại mọi file đã tick (k)", như
+    /// prototype: 2 nút `.run` cao 28 cách 1 px — phần chính đệm 16, ▶ 9 × 10 cách chữ 8, bo 3 0 0 3; phần ▾ đệm 8, bo 0 3 3 0;
+    /// nền #2563eb, tắt #9db7e6.
     pub(super) fn nut_chay(&mut self, ui: &mut egui::Ui) {
         use super::thiet_ke as tk;
         use super::widget::font_dam;
         let n = if self.thu_muc.is_some() { self.can_chay().len() } else { 0 };
         let k = self.chon_chay.iter().filter(|&&c| c).count();
         let duoc = n > 0 && self.chay.is_none();
+        let duoc_mui = k > 0;
         let chu = if self.thu_muc.is_some() { format!("Thực hiện ({n})") } else { "Thực hiện".to_string() };
-        // Rộng theo chữ như prototype: đệm trái 36 (biểu tượng ▶) + chữ + đệm 16 + phần ▾ 30
-        let rong_chu = ui.painter().layout_no_wrap(chu.clone(), font_dam(tk::CHU_CO), egui::Color32::WHITE).size().x;
-        let (o, ph) = ui.allocate_exact_size(egui::vec2(36.0 + rong_chu + 16.0 + 30.0, 28.0), egui::Sense::click());
-        let (o_chinh, o_mui) = (egui::Rect::from_min_max(o.min, egui::pos2(o.right() - 30.0, o.bottom())), egui::Rect::from_min_max(egui::pos2(o.right() - 30.0, o.top()), o.max));
+        let g = ui.painter().layout_no_wrap(chu, font_dam(tk::CHU_CO), egui::Color32::WHITE);
+        let rong_chinh = 16.0 + 9.0 + 8.0 + g.size().x + 16.0;
+        let rong_mui = 8.0 + 8.0 + 8.0;
+        let (o, _) = ui.allocate_exact_size(egui::vec2(rong_chinh + 1.0 + rong_mui, 28.0), egui::Sense::hover());
+        let o_chinh = egui::Rect::from_min_size(o.min, egui::vec2(rong_chinh, o.height()));
+        let o_mui = egui::Rect::from_min_max(egui::pos2(o.right() - rong_mui, o.top()), o.max);
         let ph_chinh = ui.interact(o_chinh, ui.scope_id().with("xg_chay"), if duoc { egui::Sense::click() } else { egui::Sense::hover() });
-        let _ = ph;
+        let nen = |bat: bool| if bat { tk::XANH } else { tk::XANH_NUT_MO };
         let p = ui.painter();
-        let nen = if !duoc { tk::XANH_NUT_MO } else if ph_chinh.hovered() { tk::XANH_DAM_CHU } else { tk::XANH };
-        p.rect_filled(o, 4.0, nen);
-        p.vline(o_mui.left(), o.y_range().shrink(5.0), egui::Stroke::new(1.0, egui::Color32::from_white_alpha(110)));
-        super::bieu_tuong::ve(ui, "chay", egui::Rect::from_center_size(egui::pos2(o.left() + 22.0, o.center().y), egui::vec2(11.0, 11.0)));
-        p.text(egui::pos2(o.left() + 36.0, o.center().y), egui::Align2::LEFT_CENTER, chu, font_dam(tk::CHU_CO), egui::Color32::WHITE);
+        p.rect_filled(o_chinh, egui::CornerRadius { nw: 3, sw: 3, ne: 0, se: 0 }, nen(duoc));
+        p.rect_filled(o_mui, egui::CornerRadius { nw: 0, sw: 0, ne: 3, se: 3 }, nen(duoc_mui));
+        super::icon_svg::ve(ui, egui::Rect::from_min_size(egui::pos2(o_chinh.left() + 16.0, o.center().y - 5.0), egui::vec2(9.0, 10.0)), "chay", None);
+        ui.painter().galley(egui::pos2(o_chinh.left() + 16.0 + 9.0 + 8.0, o.center().y - g.size().y / 2.0), g, egui::Color32::WHITE);
         ph_chinh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, duoc, format!("Thực hiện ({n})")));
         let goi_y = if self.thu_muc.is_none() { "Mở file hoặc thư mục trước".to_string() } else if n == 0 { "Mọi file đã tick đều đã xoá đúng vùng hiện tại".to_string() } else { format!("Thực hiện cho {n} file đã tick chưa xử lý / đã đổi cấu hình / mất kết quả") };
         if ph_chinh.on_hover_text(goi_y).clicked() {
             self.bam_chay(false);
         }
+        let caret = super::icon_svg::anh(ui.ctx(), "caret", Some(egui::Color32::WHITE), egui::vec2(8.0, 8.0));
+        if !duoc_mui {
+            caret.paint_at(ui, egui::Rect::from_center_size(o_mui.center(), egui::vec2(8.0, 8.0)));
+            return;
+        }
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_mui));
-        let nut = egui::Button::image(super::bieu_tuong::anh("caret_trang", 8.0, 8.0)).frame(false).min_size(o_mui.size());
-        let (r, _) = egui::containers::menu::MenuButton::from_button(nut).ui(&mut con, |ui| {
-            ui.set_min_width(230.0);
-            let duoc_lai = k > 0 && self.chay.is_none();
-            if ui.add_enabled(duoc_lai, egui::Button::new(egui::RichText::new(format!("Chạy lại mọi file đã tick ({k})")).font(super::widget::font(tk::CHU_CO))).frame(false)).clicked() {
+        let nut = egui::Button::image(caret).frame(false).min_size(o_mui.size());
+        let cau_hinh = egui::containers::menu::MenuConfig::new().style(super::widget::kieu_drop);
+        let (r, _) = egui::containers::menu::MenuButton::from_button(nut).config(cau_hinh).ui(&mut con, |ui| {
+            let duoc_lai = self.chay.is_none();
+            if ui.add_enabled_ui(duoc_lai, |ui| super::widget::dong_drop(ui, &format!("Chạy lại mọi file đã tick ({k})"), 228.0)).inner.clicked() {
                 self.bam_chay(true);
                 ui.close();
             }
@@ -335,88 +343,68 @@ impl ManXoaGhim {
         }
     }
 
+    /// Hộp **Đang thực hiện…** (như prototype, rộng 460): thanh 8 px, "i / n file · t trang" + "%", tên file đang làm;
+    /// chân: Dừng.
     fn hop_dang_chay(&mut self, ctx: &egui::Context) {
+        use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
+        use super::thiet_ke as tk;
         let Some(c) = &self.chay else { return };
         ctx.request_repaint_after(Duration::from_millis(100));
         let tong = c.viec.len();
         let phan = c.xong as f32 / tong.max(1) as f32;
-        let chu_thanh = format!("{}/{} file · {}%", c.xong, tong, (phan * 100.0) as u32);
         let tg = c.bat_dau.elapsed();
         let con = if c.xong > 0 && c.xong < tong { format!(" · còn ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(tg.mul_f64((tong - c.xong) as f64 / c.xong as f64))) } else { String::new() };
         let thoi_gian = format!("Đã chạy {}{con}", crate::giao_dien::dinh_dang::gio_phut_giay(tg));
-        let ra = c.ra.display().to_string();
-        let trang = format!("{} trang · đã xoá ghim {} trang", so_nguyen(c.trang as usize), so_nguyen(c.xu_ly as usize));
-        let ten = self.thu_muc.as_ref().and_then(|p| p.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+        let dem = format!("{} / {} file · {} trang", so_nguyen(c.xong), so_nguyen(tong), so_nguyen(c.trang as usize));
+        let dang_lam = c.viec.get(c.xong.min(tong.saturating_sub(1))).and_then(|&i| self.ds.get(i)).and_then(|(n, _)| n.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
         let dung = c.dung.clone();
         let dang_dung = dung.load(Ordering::Relaxed);
-        khung_hop::hop(ctx, "xg_dang_chay", 480.0, khung_hop::tieu_de_dam("Đang thực hiện ", &ten), |ui| {
-            egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
-                ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
-                ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
-            });
-            khung_hop::bang_gon_rong(ui, 110.0, &[("Đã làm", &trang, true, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, false, 12.0)]);
-            khung_hop::chan(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if dang_dung {
-                        ui.label(egui::RichText::new("Đang dừng — đợi file đang làm…").color(CHU_PHU));
-                    } else if ui.add(khung_hop::nut_chan_mau("Dừng", DO)).on_hover_text("Dừng sau trang đang làm; file chưa xong không ghi").clicked() {
-                        dung.store(true, Ordering::Relaxed);
-                    }
-                });
+        hop_xg(ctx, "xg_dang_chay", RONG_HOP_CHAY, CAO_TIEU_DE_HOP, egui::Color32::WHITE, |ui| chu_tieu_de(ui, "Đang thực hiện…", tk::CHU), |ui| {
+            than_hop_chay(ui, phan, tk::XANH, &dem, &thoi_gian, &dang_lam, &[]);
+            chan_xg(ui, |ui| {
+                if dang_dung {
+                    ui.label(egui::RichText::new("Đang dừng — đợi file đang làm…").font(super::widget::font(tk::CHU_CO)).color(tk::CHU_PHU));
+                } else if nut_hop(ui, "Dừng", None).on_hover_text("Dừng sau trang đang làm; file chưa xong không ghi").clicked() {
+                    dung.store(true, Ordering::Relaxed);
+                }
             });
         });
     }
 
-    /// Hộp kết quả: dòng đầu "✓ Đã xong N file (…) · t giây" (nền xanh khi xong hẳn), nơi đã lưu, lỗi (nếu có).
+    /// Hộp kết quả (như prototype, rộng 460): tiêu đề "✓ Đã xong N file (…) · t giây" chữ #15803d nền #f0fdf4 (dừng: "Đã
+    /// dừng"), thanh 8 px, số file / trang + "%", nơi đã lưu; lỗi / file bỏ qua (nếu có) bên dưới; chân: Mở thư mục kết
+    /// quả · Mở ở Tách · Đóng.
     fn hop_da_chay(&mut self, ctx: &egui::Context) {
+        use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
+        use super::thiet_ke as tk;
         let Some(x) = &self.da_chay else { return };
         let (mut dong, mut mo, mut tach) = (false, false, false);
         let xong_han = !x.da_dung && x.ok > 0;
-        let ten = self.thu_muc.as_ref().and_then(|p| p.file_name()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
-        let tieu_de = khung_hop::tieu_de_dam(if x.da_dung { "Đã dừng thực hiện " } else { "Đã thực hiện " }, &ten);
-        let dau = x.tieu_de();
-        let dau = dau.strip_prefix("✓ ").unwrap_or(&dau).to_string();
-        let file = format!("{} / {} file · {} trang", so_nguyen(x.ok), so_nguyen(x.tong), so_nguyen(x.trang as usize));
-        let noi_luu = x.noi_luu();
-        let ph = khung_hop::hop(ctx, "xg_da_chay", 560.0, tieu_de, |ui| {
-            let nen = if xong_han { egui::Color32::from_rgb(0xF0, 0xFD, 0xF4) } else { crate::giao_dien::khung_hop::NEN_DAU_HOP };
-            egui::Frame::new().fill(nen).inner_margin(egui::Margin::symmetric(18, 10)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let mau = if xong_han { super::thiet_ke::XANH_LA_OK } else { CHU };
-                    if xong_han {
-                        super::hop_thuc_hien::dau_tich(ui, mau);
-                    }
-                    ui.add(egui::Label::new(egui::RichText::new(&dau).size(13.0).strong().color(mau)).wrap());
-                });
-            });
-            egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 16, bottom: 4 }).show(ui, |ui| {
-                let phan = x.ok as f32 / x.tong.max(1) as f32;
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(8.0).fill(if xong_han { super::thiet_ke::XANH_LA_OK } else { super::thiet_ke::XANH }).corner_radius(4));
-                ui.painter().rect_stroke(thanh.rect, 4.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
-            });
-            khung_hop::bang_gon(ui, &[("Đã làm", &file, true, 12.0), ("Nơi lưu", &noi_luu, false, 11.5)]);
-            for (f, l) in x.loi.iter().take(5) {
-                khung_hop::ghi_gon(ui, &format!("{f}: {l}"), DO);
-            }
-            if x.loi.len() > 5 {
-                khung_hop::ghi_gon(ui, &format!("… và {} lỗi khác", so_nguyen(x.loi.len() - 5)), DO);
-            }
-            if !x.bo_qua.is_empty() {
-                let ds: Vec<&str> = x.bo_qua.iter().take(5).map(String::as_str).collect();
-                let them = if x.bo_qua.len() > 5 { format!(" … và {} file khác", so_nguyen(x.bo_qua.len() - 5)) } else { String::new() };
-                khung_hop::ghi_gon(ui, &format!("{}: {}{them} — {DA_GHI_DE_TRUOC}", so_nguyen(x.bo_qua.len()), ds.join(", ")), super::thiet_ke::CAM_CHU);
-            }
-            if x.co_telegram {
-                khung_hop::ghi_gon(ui, "Thông tin xoá ghim đã được ghi lại", CHU_PHU);
-            }
-            khung_hop::chan(ui, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    dong = ui.add(khung_hop::nut_chan_mau("Đóng", super::thiet_ke::XANH)).clicked();
-                    tach = x.ok > 0 && ui.add(khung_hop::nut_chan("Mở ở Tách")).on_hover_text("Mở thư mục kết quả ở màn Tách văn bản").clicked();
-                    mo = x.ok > 0 && ui.add(khung_hop::nut_chan("Mở thư mục kết quả")).clicked();
-                });
+        let tieu_de = if x.da_dung { "Đã dừng".to_string() } else { x.tieu_de() };
+        let (nen_td, chu_td) = if xong_han { (NEN_XONG, CHU_XONG) } else { (egui::Color32::WHITE, tk::CHU) };
+        let dem = format!("{} / {} file · {} trang", so_nguyen(x.ok), so_nguyen(x.tong), so_nguyen(x.trang as usize));
+        let ghi_chu = if x.da_dung { "Các file chưa chạy giữ nguyên trạng thái.".to_string() } else { x.noi_luu() };
+        let giay = x.thoi_gian.as_secs_f64();
+        let thoi_gian = format!("Thời gian: {}", if giay < 60.0 { format!("{} giây", format!("{giay:.1}").replace('.', ",")) } else { crate::giao_dien::dinh_dang::thoi_gian_phut_giay(x.thoi_gian) });
+        let mut them: Vec<(String, egui::Color32)> = x.loi.iter().take(5).map(|(f, l)| (format!("{f}: {l}"), DO)).collect();
+        if x.loi.len() > 5 {
+            them.push((format!("… và {} lỗi khác", so_nguyen(x.loi.len() - 5)), DO));
+        }
+        if !x.bo_qua.is_empty() {
+            let ds: Vec<&str> = x.bo_qua.iter().take(5).map(String::as_str).collect();
+            let hon = if x.bo_qua.len() > 5 { format!(" … và {} file khác", so_nguyen(x.bo_qua.len() - 5)) } else { String::new() };
+            them.push((format!("{}: {}{hon} — {DA_GHI_DE_TRUOC}", so_nguyen(x.bo_qua.len()), ds.join(", ")), tk::CAM_CHU));
+        }
+        if x.co_telegram {
+            them.push(("Thông tin xoá ghim đã được ghi lại".to_string(), CHU_PHU));
+        }
+        let phan = x.ok as f32 / x.tong.max(1) as f32;
+        let ph = hop_xg(ctx, "xg_da_chay", RONG_HOP_CHAY, CAO_TIEU_DE_HOP, nen_td, |ui| chu_tieu_de(ui, &tieu_de, chu_td), |ui| {
+            than_hop_chay(ui, phan, if xong_han { tk::XANH_LA_OK } else { tk::XANH }, &dem, &thoi_gian, &ghi_chu, &them);
+            chan_xg(ui, |ui| {
+                dong = nut_hop(ui, "Đóng", Some(tk::XANH)).clicked();
+                mo = x.ok > 0 && nut_hop(ui, "Mở thư mục kết quả", None).clicked();
+                tach = x.ok > 0 && nut_hop(ui, "Mở ở Tách", None).on_hover_text("Mở thư mục kết quả ở màn Tách văn bản").clicked();
             });
         });
         if mo {
@@ -429,4 +417,38 @@ impl ManXoaGhim {
             self.da_chay = None;
         }
     }
+}
+
+/// Bề rộng hộp tiến độ / kết quả chạy (`.dlg` 460).
+const RONG_HOP_CHAY: f32 = 460.0;
+/// Tiêu đề hộp kết quả khi xong hẳn: chữ #15803d nền #f0fdf4.
+const CHU_XONG: egui::Color32 = egui::Color32::from_rgb(0x15, 0x80, 0x3D);
+const NEN_XONG: egui::Color32 = egui::Color32::from_rgb(0xF0, 0xFD, 0xF4);
+const NEN_THANH: egui::Color32 = egui::Color32::from_rgb(0xE5, 0xE7, 0xEB);
+
+/// Thân hộp chạy (đệm 16 18, cách 10): thanh 8 px bo 4 nền #e5e7eb phần đã chạy `mau`; "i / n file · t trang" + "%" mờ
+/// bên phải (rê: thời gian); dòng mờ 12 px `ghi_chu`; `them` = dòng phụ (lỗi…) cùng cỡ.
+fn than_hop_chay(ui: &mut egui::Ui, phan: f32, mau: egui::Color32, dem: &str, thoi_gian: &str, ghi_chu: &str, them: &[(String, egui::Color32)]) {
+    use super::thiet_ke as tk;
+    use super::widget::font;
+    egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 16, bottom: 16 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 10.0;
+        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), egui::Sense::hover());
+        ui.painter().rect_filled(o, 4.0, NEN_THANH);
+        if phan > 0.0 {
+            let da = egui::Rect::from_min_size(o.min, egui::vec2(o.width() * phan.clamp(0.0, 1.0), o.height()));
+            ui.painter().with_clip_rect(da).rect_filled(o, 4.0, mau);
+        }
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(dem).font(font(tk::CHU_CO)).color(tk::CHU));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(format!("{}%", (phan * 100.0).round() as u32)).font(font(tk::CHU_CO)).color(tk::CHU_PHU)).on_hover_text(thoi_gian);
+            });
+        });
+        ui.add(egui::Label::new(egui::RichText::new(ghi_chu).font(font(12.0)).color(tk::CHU_PHU)).wrap());
+        for (chu, mau) in them {
+            ui.add(egui::Label::new(egui::RichText::new(chu).font(font(12.0)).color(*mau)).wrap());
+        }
+    });
 }

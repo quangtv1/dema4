@@ -74,6 +74,19 @@ const MN_TAT: Color32 = Color32::from_rgb(0xA3, 0xA8, 0xAE);
 const MN_VACH: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF1);
 const MN_HIEN: Color32 = Color32::from_rgb(0x1F, 0x5F, 0xBF);
 const MN_CAO_DONG: f32 = 27.0;
+/// Cột biểu tượng `.mic` của menu chuột phải: rộng 16, chữ 14 px #4b5563.
+const MN_ICON: Color32 = Color32::from_rgb(0x4B, 0x55, 0x63);
+
+/// Biểu tượng đầu dòng menu chuột phải: ký tự (▣ ✚ ⟳ ⟲ ⇅ ↺) hoặc icon SVG (khoá `icon_svg`, crop Lucide 14 px).
+#[derive(Clone, Copy)]
+enum IconMenu {
+    Chu(&'static str),
+    Svg(&'static str),
+}
+const IC_XOA: Option<IconMenu> = Some(IconMenu::Chu("▣"));
+const IC_BAO: Option<IconMenu> = Some(IconMenu::Chu("✚"));
+const IC_CAT: Option<IconMenu> = Some(IconMenu::Svg("menu_crop"));
+const IC_XOAY_PHAI: Option<IconMenu> = Some(IconMenu::Chu("⟳"));
 
 /// (nền, viền, nét đứt) của vùng.
 fn mau_vung(z: &Vung, chon: bool) -> (Color32, Color32, bool) {
@@ -154,9 +167,8 @@ fn nut_x(ui: &mut egui::Ui, ten: &str, goi_y: &str) -> bool {
     let re = ph.hovered();
     let (nen, vien, dau) = if re { (X_NEN_RE, X_VIEN_RE, X_CHU_RE) } else { (X_NEN, X_VIEN, TV_CHU) };
     ui.painter().rect(o, 3.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
-    let (c, s) = (o.center(), Stroke::new(1.2, dau));
-    ui.painter().line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)], s);
-    ui.painter().line_segment([c + egui::vec2(-3.5, 3.5), c + egui::vec2(3.5, -3.5)], s);
+    // `.x`: chữ "✕" 12 px
+    ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "✕", font(12.0), dau);
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
     ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(goi_y).clicked()
 }
@@ -1001,7 +1013,7 @@ impl ManXoaGhim {
         ui.spacing_mut().item_spacing.y = 0.0;
         let phim = |ui: &egui::Ui, k: egui::Key| ui.input(|i| i.key_pressed(k) && !i.modifiers.command && !i.modifiers.alt);
         let crop = self.cong_cu == CongCu::Crop;
-        let ap_cho = |ui: &mut egui::Ui, ten: &str| dong_con(ui, None, &[("Áp cho:  ", false), (ten, true)]);
+        let ap_cho = |ui: &mut egui::Ui, ten: &str| dong_con(ui, None, &[("Áp cho:", false), (ten, true)]);
         if self.bo.chon.is_empty() {
             let (goc_canh, canh) = self.menu_vi_tri;
             tieu_de_menu(ui, &format!("Trang {} · {}", t + 1, if crop { canh.or(goc_canh) } else { goc_canh }.map_or("giữa trang", |v| v.ten()).to_lowercase()));
@@ -1010,16 +1022,16 @@ impl ManXoaGhim {
             if let (false, Some(v)) = (crop, goc_canh) {
                 let ten = v.ten().to_lowercase();
                 let chu = format!("{}oá ghim {ten}", if co_ap(self, v, false) { "Bỏ x" } else { "X" });
-                if dong(ui, Some("m_ve_xoa"), &chu, "X", true).clicked() || phim(ui, egui::Key::X) {
+                if dong(ui, IC_XOA, &chu, "X", true).clicked() || phim(ui, egui::Key::X) {
                     self.bat_tat_co_san(v);
                     ui.close();
                 }
-            } else if dong(ui, Some("m_ve_xoa"), "Xoá ghim vùng này", "X", true).clicked() || phim(ui, egui::Key::X) {
+            } else if dong(ui, IC_XOA, "Xoá ghim vùng này", "X", true).clicked() || phim(ui, egui::Key::X) {
                 self.chon_cong_cu(CongCu::XoaGhim);
                 self.bat_ve(LoaiVung::Xoa);
                 ui.close();
             }
-            if dong(ui, Some("m_ve_bao"), "Bảo vệ vùng này", "B", true).clicked() || phim(ui, egui::Key::B) {
+            if dong(ui, IC_BAO, "Bảo vệ vùng này", "B", true).clicked() || phim(ui, egui::Key::B) {
                 self.chon_cong_cu(CongCu::XoaGhim);
                 self.bat_ve(LoaiVung::BaoVe);
                 ui.close();
@@ -1028,13 +1040,13 @@ impl ManXoaGhim {
             if let Some(v) = canh {
                 let ten = v.ten().to_lowercase();
                 let chu = format!("{}ắt bỏ mép này ({ten})", if co_ap(self, v, true) { "Bỏ c" } else { "C" });
-                if dong(ui, Some("m_ve_xoa"), &chu, "C", true).clicked() || phim(ui, egui::Key::C) {
+                if dong(ui, IC_CAT, &chu, "C", true).clicked() || phim(ui, egui::Key::C) {
                     if self.co_the_ap(&muc_ap) {
                         self.bo.bat_tat(v, true, &muc_ap, self.trang);
                     }
                     ui.close();
                 }
-            } else if dong(ui, Some("m_ve_xoa"), "Crop: vẽ khung giữ…", "C", true).clicked() || phim(ui, egui::Key::C) {
+            } else if dong(ui, IC_CAT, "Crop: vẽ khung giữ…", "C", true).clicked() || phim(ui, egui::Key::C) {
                 self.chon_cong_cu(CongCu::Crop);
                 self.bat_ve(LoaiVung::Giu);
                 ui.close();
@@ -1042,24 +1054,24 @@ impl ManXoaGhim {
             vach_menu(ui);
             let g = self.bo.bien_doi(t);
             let gia_tri = format!("{}° · {}°", g.xoay, super::khung_trang::dinh_dang_do(g.nghieng));
-            let nut = dong_con(ui, Some("m_trang"), &[("Xoay · nghiêng  ", false), (&gia_tri, true)]);
+            let nut = dong_con(ui, IC_XOAY_PHAI, &[("Xoay · nghiêng", false), (&gia_tri, true)]);
             egui::containers::menu::SubMenu::new().show(ui, &nut, |ui| {
                 ui.set_min_width(220.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if dong(ui, Some("m_trang"), "Xoay phải 90°", "R", true).clicked() || phim(ui, egui::Key::R) {
+                if dong(ui, IC_XOAY_PHAI, "Xoay phải 90°", "R", true).clicked() || phim(ui, egui::Key::R) {
                     self.xoay_chon(90);
                     ui.close();
                 }
-                if dong(ui, Some("m_trang"), "Xoay trái 90°", "", true).clicked() {
+                if dong(ui, Some(IconMenu::Chu("⟲")), "Xoay trái 90°", "", true).clicked() {
                     self.xoay_chon(270);
                     ui.close();
                 }
-                if dong(ui, Some("m_trang"), "Lật trang 180°", "", true).clicked() {
+                if dong(ui, Some(IconMenu::Chu("⇅")), "Lật trang 180°", "", true).clicked() {
                     self.xoay_chon(180);
                     ui.close();
                 }
                 vach_menu(ui);
-                if dong(ui, Some("m_trang"), "Đưa nghiêng về 0°", "0", g.nghieng != 0).clicked() {
+                if dong(ui, Some(IconMenu::Chu("↺")), "Đưa nghiêng về 0°", "0", g.nghieng != 0).clicked() {
                     let m = self.muc();
                     if self.co_the_ap(&m) {
                         self.bo.nghieng_ve_0(&m);
@@ -1067,7 +1079,7 @@ impl ManXoaGhim {
                     ui.close();
                 }
                 vach_menu(ui);
-                if dong(ui, Some("m_trang"), "Scan hướng trang và trang trắng… (AI)", "", true).clicked() {
+                if dong(ui, IC_XOAY_PHAI, "Scan hướng trang và trang trắng… (AI)", "", true).clicked() {
                     let ctx = ui.ctx().clone();
                     self.bat_dau_quet(&ctx);
                     ui.close();
@@ -1106,8 +1118,8 @@ impl ManXoaGhim {
             }
             if let Some((c, z)) = mot {
                 let la_ve = z.vi_tri == ViTri::Tay && !z.loai.la_cat();
-                let (bt, doi) = if z.loai == LoaiVung::BaoVe { ("m_ve_xoa", "Đổi thành vùng xoá") } else { ("m_ve_bao", "Đổi thành vùng bảo vệ") };
-                if !z.loai.la_cat() && dong(ui, Some(bt), doi, "", la_ve).clicked() {
+                let (bt, doi, chu_phim, k) = if z.loai == LoaiVung::BaoVe { (IC_XOA, "Đổi thành vùng xoá", "X", egui::Key::X) } else { (IC_BAO, "Đổi thành vùng bảo vệ", "B", egui::Key::B) };
+                if !z.loai.la_cat() && (dong(ui, bt, doi, chu_phim, la_ve).clicked() || (la_ve && phim(ui, k))) {
                     self.bo.doi_loai(c);
                     ui.close();
                 }
@@ -1181,16 +1193,20 @@ fn vach_menu(ui: &mut egui::Ui) {
 
 /// Một dòng menu: đệm 6 14, [biểu tượng 16] cách 10, chữ (đoạn `true` = đậm), phím tắt `#8a8f96` 12 px ở cột phải
 /// (hoặc mũi ▸ của menu con). Rê: nền `#eef3fb`; tắt: chữ `#a3a8ae`.
-fn dong_menu(ui: &mut egui::Ui, bt: Option<&str>, doan: &[(&str, bool)], phim: &str, mui: bool, duoc: bool, mau: Color32) -> egui::Response {
+fn dong_menu(ui: &mut egui::Ui, bt: Option<IconMenu>, doan: &[(&str, bool)], phim: &str, mui: bool, duoc: bool, mau: Color32) -> egui::Response {
     let mau = if duoc { mau } else { MN_TAT };
     let mut job = egui::text::LayoutJob::default();
-    for (chu, dam) in doan {
-        job.append(chu, 0.0, egui::TextFormat { font_id: if *dam { super::widget::font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) }, color: mau, ..Default::default() });
+    // Mỗi đoạn sau là 1 phần tử flex riêng của `.dit` (cách 10), đoạn đậm mở đầu bằng khoảng trắng không ngắt (`<b>&nbsp;`)
+    for (i, (chu, dam)) in doan.iter().enumerate() {
+        let chu = if i > 0 && *dam { format!("\u{a0}{chu}") } else { chu.to_string() };
+        job.append(&chu, if i > 0 { 10.0 } else { 0.0 }, egui::TextFormat { font_id: if *dam { super::widget::font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) }, color: mau, ..Default::default() });
     }
     let chu: String = doan.iter().map(|x| x.0).collect();
     let g = ui.painter().layout_job(job);
-    let gk = (!phim.is_empty()).then(|| ui.painter().layout_no_wrap(phim.to_string(), font(12.0), if duoc { MN_MO } else { MN_TAT }));
-    let rong_k = gk.as_ref().map_or(if mui { 18.0 + 6.0 } else { 0.0 }, |k| 18.0 + k.size().x);
+    // Cột phải: phím tắt, hoặc "▸" của menu con — chữ 12 px #8a8f96 (cả khi dòng tắt), cách chữ ít nhất 18
+    let phim = if mui { "▸" } else { phim };
+    let gk = (!phim.is_empty()).then(|| ui.painter().layout_no_wrap(phim.to_string(), font(12.0), MN_MO));
+    let rong_k = gk.as_ref().map_or(0.0, |k| 18.0 + k.size().x);
     let rong_ic = if bt.is_some() { 26.0 } else { 0.0 };
     let can = 14.0 + rong_ic + g.size().x + rong_k + 14.0;
     // Lượt đo cỡ: chỉ chiếm đúng phần cần, menu lấy bề rộng theo dòng dài nhất; lượt vẽ: hết bề rộng menu
@@ -1201,19 +1217,22 @@ fn dong_menu(ui: &mut egui::Ui, bt: Option<&str>, doan: &[(&str, bool)], phim: &
         p.rect_filled(o, 0.0, MN_RE);
     }
     let mut x = o.left() + 14.0;
-    if let Some(bt) = bt {
-        let anh = super::bieu_tuong::anh(bt, 14.0, 14.0);
-        let anh = if duoc { anh } else { anh.tint(Color32::from_white_alpha(110)) };
-        anh.paint_at(ui, Rect::from_center_size(egui::pos2(x + 8.0, o.center().y), egui::vec2(14.0, 14.0)));
+    // Cột biểu tượng `.mic` giữ màu #4b5563 cả khi dòng tắt (như prototype)
+    match bt {
+        Some(IconMenu::Chu(c)) => {
+            ui.painter().text(egui::pos2(x + 8.0, o.center().y), egui::Align2::CENTER_CENTER, c, font(14.0), MN_ICON);
+        }
+        // Icon crop 14 px nét 1,8, lệch xuống 1 px (`vertical-align:-1px`)
+        Some(IconMenu::Svg(k)) => super::icon_svg::ve(ui, Rect::from_center_size(egui::pos2(x + 8.0, o.center().y + 1.0), egui::vec2(14.0, 14.0)), k, Some(MN_ICON)),
+        None => {}
+    }
+    if bt.is_some() {
         x += rong_ic;
     }
     let p = ui.painter();
     p.galley(egui::pos2(x, o.center().y - g.size().y / 2.0), g, mau);
     if let Some(k) = gk {
         p.galley(egui::pos2(o.right() - 14.0 - k.size().x, o.center().y - k.size().y / 2.0), k, MN_MO);
-    } else if mui {
-        let c = egui::pos2(o.right() - 14.0 - 3.0, o.center().y);
-        p.add(Shape::convex_polygon(vec![c + egui::vec2(-2.0, -3.0), c + egui::vec2(2.0, 0.0), c + egui::vec2(-2.0, 3.0)], MN_MO, Stroke::NONE));
     }
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, duoc, &chu));
     if duoc {
@@ -1223,12 +1242,12 @@ fn dong_menu(ui: &mut egui::Ui, bt: Option<&str>, doan: &[(&str, bool)], phim: &
     }
 }
 
-fn dong(ui: &mut egui::Ui, bt: Option<&str>, chu: &str, phim: &str, duoc: bool) -> egui::Response {
+fn dong(ui: &mut egui::Ui, bt: Option<IconMenu>, chu: &str, phim: &str, duoc: bool) -> egui::Response {
     dong_menu(ui, bt, &[(chu, false)], phim, false, duoc, TV_CHU)
 }
 
 /// Dòng mở menu con (mũi ▸ ở cột phải).
-fn dong_con(ui: &mut egui::Ui, bt: Option<&str>, doan: &[(&str, bool)]) -> egui::Response {
+fn dong_con(ui: &mut egui::Ui, bt: Option<IconMenu>, doan: &[(&str, bool)]) -> egui::Response {
     dong_menu(ui, bt, doan, "", true, true, TV_CHU)
 }
 

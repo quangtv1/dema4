@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
-use super::{bieu_tuong, ManXoaGhim};
+use super::{icon_svg, ManXoaGhim};
 use crate::chung::cau_hinh::{CauHinhXoaGhim, KieuBo};
 use crate::chuc_nang::cau_hinh::gui::{self as gc, Pham};
 use crate::chuc_nang::xoa_ghim::loi::kho::{CauHinhGhi, CauHinhXuat, KieuGhi};
@@ -122,7 +122,7 @@ fn the(ui: &mut egui::Ui, bt: &str, ten: &str, pham: Pham, duoc: bool, noi: impl
         ui,
         |ui| {
             let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-            bieu_tuong::ve(ui, bt, o);
+            icon_svg::ve(ui, o, &format!("cfg_{bt}"), None);
             ui.label(egui::RichText::new(ten).font(font_dam(13.5)).color(tk::CHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| gc::nhan_pham(ui, pham));
         },
@@ -139,7 +139,7 @@ fn dong(ui: &mut egui::Ui, bt: &str, ten: &str, mo_ta: &str, rong_dk: f32, dk: i
     ui.add_space(6.0);
     ui.horizontal_top(|ui| {
         let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-        bieu_tuong::ve(ui, bt, Rect::from_center_size(o.center() + egui::vec2(0.0, 1.0), egui::vec2(16.0, 16.0)));
+        icon_svg::ve(ui, Rect::from_center_size(o.center() + egui::vec2(0.0, 1.0), egui::vec2(16.0, 16.0)), &format!("cfg_{bt}"), None);
         ui.add_space(4.0);
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - rong_dk).max(80.0));
@@ -204,7 +204,7 @@ impl TabXoaGhim {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-                bieu_tuong::ve(ui, "thu_muc", o);
+                icon_svg::ve(ui, o, "menu_tep", Some(gc::CAM_CHU));
                 ui.label(egui::RichText::new("Mở 1 file hoặc thư mục ở màn Xóa ghim để chỉnh phần theo thư mục").font(font(12.0)).color(gc::CAM_CHU));
             });
         });
@@ -256,7 +256,7 @@ impl TabXoaGhim {
                             if ui.add(egui::Button::new(egui::RichText::new("…").font(font(tk::CHU_CO))).min_size(egui::vec2(24.0, 24.0))).on_hover_text("Máy không có mạng: chọn file mô hình đã chép sẵn").clicked() {
                                 nhap = true;
                             }
-                            let r = ui.add(egui::Button::image_and_text(bieu_tuong::anh("tai", 12.0, 12.0), egui::RichText::new("Tải mô hình").font(font(tk::CHU_CO)).color(tk::XANH_DAM_CHU)).fill(Color32::WHITE).stroke(Stroke::new(1.0, tk::VIEN_NUT_LINK)).min_size(egui::vec2(0.0, 24.0)));
+                            let r = ui.add(egui::Button::image_and_text(icon_svg::anh(ui.ctx(), "tai", None, egui::vec2(12.0, 12.0)), egui::RichText::new("Tải mô hình").font(font(tk::CHU_CO)).color(tk::XANH_DAM_CHU)).fill(Color32::WHITE).stroke(Stroke::new(1.0, tk::VIEN_NUT_LINK)).min_size(egui::vec2(0.0, 24.0)));
                             if r.on_hover_text("Tải 37,5 MB từ kho XoaGhim trên GitHub, kiểm SHA-256 rồi lưu vào thư mục dữ liệu; dùng ngoại tuyến sau đó").clicked() {
                                 tai = true;
                             }
@@ -265,7 +265,7 @@ impl TabXoaGhim {
                             ui.add_space(6.0);
                             ui.label(egui::RichText::new("sẵn sàng").font(font(tk::CHU_NHO)).color(tk::XANH_LA_OK));
                             let (o, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), Sense::hover());
-                            bieu_tuong::ve(ui, "dau_xanh", o);
+                            icon_svg::ve(ui, o, "dau_xanh", None);
                         }
                         TrangThaiMoHinh::DangTai { .. } | TrangThaiMoHinh::KiemTra => {
                             ui.add_space(4.0);
@@ -299,7 +299,7 @@ impl TabXoaGhim {
             ui.add_enabled_ui(duoc, |ui| {
                 dong(ui, "net_den", "Bảo vệ nét đen", "Không coi điểm rất tối là vết bẩn — giữ nét chữ", 30.0, |ui| tick(ui, &mut tm.tc.bao_ve_net_den, "Bảo vệ nét đen"), |_| {});
                 dong(ui, "dau", "Bảo vệ dấu đỏ / chữ ký xanh", "Giữ con dấu, chữ ký mực màu", 30.0, |ui| tick(ui, &mut tm.tc.bao_ve_do_xanh, "Bảo vệ dấu đỏ / chữ ký xanh"), |_| {});
-                dong(ui, "tu_nghieng", "Tự chỉnh nghiêng", "Đo góc lệch từng trang và xoay thẳng lại khi xuất; nghiêng chỉnh tay thắng", 30.0, |ui| tick(ui, &mut tm.tc.tu_nghieng, "Tự chỉnh nghiêng"), |_| {});
+                dong(ui, "den_trang", "Tự chỉnh nghiêng", "Đo góc lệch từng trang và xoay thẳng lại khi xuất; nghiêng chỉnh tay thắng", 30.0, |ui| tick(ui, &mut tm.tc.tu_nghieng, "Tự chỉnh nghiêng"), |_| {});
             });
         });
         if duoc {

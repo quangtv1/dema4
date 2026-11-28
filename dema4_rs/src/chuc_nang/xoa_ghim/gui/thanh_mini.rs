@@ -5,7 +5,7 @@
 use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind};
 
 use super::sua_vung::CongCu;
-use super::bieu_tuong::icon_svg;
+use super::icon_svg;
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{LocTrang, ManXoaGhim};
