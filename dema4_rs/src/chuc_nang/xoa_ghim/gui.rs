@@ -1,15 +1,18 @@
 //! Màn Xóa ghim — bố cục theo prototype đã chốt (`plans/261126-0727-prototype-man-xoa-ghim/`):
 //! - trái: **Danh sách** file (kéo rộng 200–520, thu nhỏ thành dải dọc), sắp xếp, trạng thái, lọc gộp, Lọc nâng cao;
-//! - trên: thanh công cụ 2 nửa thẳng ranh giới Gốc | Đích (Góc / Cạnh / Tùy biến · lọc trang · Vùng / Rộng / Cao /
-//!   Ngưỡng ‖ Đầu vào · File đích · tuỳ chọn);
+//! - trên: thanh công cụ **1 hàng** (công cụ Xóa ghim | Crop · góc / mép · vùng vẽ · phạm vi trang gồm Trang chọn ·
+//!   AI · Nền trắng · xoay · nghiêng · Xoá vẽ · Hoàn tác · Cấu hình);
 //! - giữa: khung **Gốc** (cột trang thu nhỏ + trang) và **Đích** rộng bằng nhau, cuộn đồng bộ;
-//! - đáy: đếm vùng, chuyển trang, kiểu xem, tỉ lệ, nút **Xóa ghim (n)**.
+//! - đáy: đếm vùng, chuyển trang, kiểu xem, tỉ lệ, nút **Thực hiện (n)**.
 //!
-//! Góc / Cạnh = vùng chung thư mục; Tùy biến (vẽ tay) = vùng riêng của file. Ảnh Đích vẽ ở đúng DPI xuất bằng đúng
-//! bước xoá. Vùng / tuỳ chọn theo thư mục lưu kho Xóa ghim; tuỳ chọn chung (hiển thị, hiệu năng) lưu cấu hình app.
+//! Mọi thao tác (góc / mép, vùng vẽ, xoay, nghiêng, cắt) theo **phạm vi**: Mọi trang / Trang lẻ / Trang chẵn = chung
+//! thư mục (áp mọi file đã tick); Trang chọn = riêng file, mỗi trang chọn 1 mục. Mỗi công cụ nhớ phạm vi của nó.
+//! Ảnh Đích vẽ ở đúng DPI xuất bằng đúng bước xoá. Vùng / tuỳ chọn theo thư mục lưu kho Xóa ghim; tuỳ chọn chung
+//! (hiển thị, hiệu năng) lưu cấu hình app.
 
 mod bieu_tuong;
 mod chay;
+mod chon_trang;
 mod danh_sach;
 mod hop;
 mod khung_trang;
@@ -33,7 +36,9 @@ use crate::chung::cau_hinh::CauHinhXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use crate::chuc_nang::xoa_ghim::loi::xuat;
-use sua_vung::{BoVung, Canh, ChonVung};
+use crate::giao_dien::bo_chon::PhimPhu;
+use sua_vung::{BoVung, Canh, ChonVung, CongCu, Muc};
+use thanh_tren::KhoCat;
 use xem_truoc::{CauHinhXem, KetQua, XemTruoc, YeuCau};
 
 pub use the_cau_hinh::{CauHinhThuMuc, TabXoaGhim};
@@ -54,26 +59,17 @@ pub fn thu_muc_mac_dinh() -> ThuMuc {
     ThuMuc::default()
 }
 
-/// Lọc trang (cột nút tròn): Tất cả / Lẻ / Chẵn / Từng trang (+ Vô đối khi vẽ / chọn vùng xoá vẽ).
+/// Phạm vi trang: Mọi trang / Lẻ / Chẵn / Trang chọn (+ Vô đối khi vẽ / chọn vùng xoá vẽ).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LocTrang {
     TatCa,
     Le,
     Chan,
-    TungTrang,
+    TrangChon,
     VoDoi,
 }
 
 impl LocTrang {
-    fn ap(self, trang: u32) -> ApTrang {
-        match self {
-            LocTrang::TatCa => ApTrang::TatCa,
-            LocTrang::Le => ApTrang::Le,
-            LocTrang::Chan => ApTrang::Chan,
-            LocTrang::TungTrang | LocTrang::VoDoi => ApTrang::MotTrang(trang),
-        }
-    }
-
     /// Lựa chọn tương ứng phạm vi / loại của 1 vùng (hiện ở cột lọc trang khi chọn đúng 1 vùng).
     fn cua_vung(z: &Vung) -> Self {
         if z.loai == LoaiVung::VoDoi {
@@ -83,7 +79,7 @@ impl LocTrang {
             ApTrang::TatCa => LocTrang::TatCa,
             ApTrang::Le => LocTrang::Le,
             ApTrang::Chan => LocTrang::Chan,
-            ApTrang::MotTrang(_) => LocTrang::TungTrang,
+            ApTrang::MotTrang(_) => LocTrang::TrangChon,
         }
     }
 }
@@ -210,9 +206,21 @@ pub struct ManXoaGhim {
     ds_mo: Option<bool>,
     chon: usize,
     bo: BoVung,
-    /// Đang vẽ vùng tay: `Some(Xoa)` = "−", `Some(BaoVe)` = "+"; `None` = chọn / kéo vùng.
+    /// Đang vẽ: `Some(Xoa)` = "−", `Some(BaoVe)` = "+", `Some(Giu)` = khung giữ (Crop); `None` = chọn / kéo vùng.
     ve: Option<LoaiVung>,
+    /// Công cụ đang dùng (Tab đổi).
+    cong_cu: CongCu,
+    /// Phạm vi trang của công cụ đang dùng; `pham_vi_nho` giữ phạm vi riêng của từng công cụ (theo `CongCu::chi_so`).
     loc_trang: LocTrang,
+    pham_vi_nho: [LocTrang; 2],
+    /// Trang chọn của file đang xem (chọn tuỳ ý nhiều trang).
+    chon_trang: chon_trang::ChonTrang,
+    /// Đang giữ chuột kéo thanh nghiêng mà chưa ghi bước hoàn tác của lượt kéo.
+    nghieng_moi_keo: bool,
+    /// Khổ giấy đã chọn ở Frame ▾ của Crop.
+    kho_cat: KhoCat,
+    /// Ctrl+A chọn mọi trang (đang thao tác ở cột trang thu nhỏ / trang) thay vì mọi vùng.
+    tieu_diem_trang: bool,
     an_cong_cu: bool,
     keo: Option<Keo>,
     // --- Xem ---
@@ -304,7 +312,14 @@ impl Default for ManXoaGhim {
             chon: 0,
             bo: BoVung::moi(thu_muc_mac_dinh()),
             ve: None,
+            cong_cu: CongCu::XoaGhim,
             loc_trang: LocTrang::TatCa,
+            // Crop mặc định theo Trang chọn (cắt từng trang theo nhu cầu); Xóa ghim mặc định Mọi trang
+            pham_vi_nho: [LocTrang::TatCa, LocTrang::TrangChon],
+            chon_trang: chon_trang::ChonTrang::default(),
+            nghieng_moi_keo: false,
+            kho_cat: KhoCat::default(),
+            tieu_diem_trang: false,
             an_cong_cu: false,
             keo: None,
             xem: XemTruoc::default(),
@@ -414,6 +429,113 @@ impl ManXoaGhim {
         self.doc_trang_thai();
         if self.ds.is_empty() && self.loi.is_none() {
             self.loi = Some("Thư mục không có PDF".into());
+        }
+    }
+
+    /// Dựng lại danh sách (đích đổi theo kiểu ghi) mà vẫn giữ file đang xem.
+    pub(super) fn lap_ds_giu_chon(&mut self) {
+        let dang = self.ds.get(self.chon).map(|(n, _)| n.clone());
+        self.ghi_ngay();
+        self.lap_ds();
+        if let Some(i) = dang.and_then(|n| self.ds.iter().position(|(x, _)| *x == n)) {
+            self.chon = i;
+        }
+    }
+
+    /// File đang xem vừa biết số trang: bỏ khỏi Trang chọn các trang không còn, và đổi vùng xoá riêng kiểu cũ
+    /// (áp Mọi / Lẻ / Chẵn trang của file) thành vùng Trang chọn — kết quả xoá không đổi.
+    fn khi_biet_so_trang(&mut self) {
+        let so_trang = self.so_trang_xem();
+        self.chon_trang.giu_trong(so_trang);
+        let Some(id) = self.bo.id_file else { return };
+        if self.bo.doi_rieng || so_trang == 0 || !self.bo.vf.vung.iter().any(|z| !z.loai.la_cat() && !matches!(z.ap_trang, ApTrang::MotTrang(_))) {
+            return;
+        }
+        let mut k = kho_xg::kho();
+        if kho_xg::chuyen_vung_rieng_file(&mut k, id, id, so_trang, &self.bo.tm, crate::chung::moc_sua::bay_gio_ms()) {
+            if let Some(vf) = kho_xg::doc_vung_file(&mut k, id) {
+                self.bo.doi_file(Some(id), vf);
+            }
+            if let Err(e) = k.day() {
+                self.loi = Some(format!("Chưa lưu được vùng: {e}"));
+            }
+        }
+    }
+
+    // ---------------- Công cụ, phạm vi, Trang chọn ----------------
+
+    /// Các trang đang áp thao tác khi xem trang hiện tại (Trang chọn; chưa chọn → chỉ trang đang xem).
+    fn ds_trang_chon(&self) -> Vec<u32> {
+        self.chon_trang.ds(self.trang, self.so_trang_xem())
+    }
+
+    /// Số trang đang chọn (huy hiệu ở nút Trang chọn).
+    fn so_trang_chon(&self) -> usize {
+        self.chon_trang.so_luong(self.trang, self.so_trang_xem())
+    }
+
+    /// Mức áp của thao tác theo phạm vi đang hiện ở thanh công cụ: Mọi / Lẻ / Chẵn → chung; Trang chọn → riêng.
+    fn muc(&self) -> Muc {
+        match self.loc_hien() {
+            LocTrang::TatCa => Muc::Chung(ApTrang::TatCa),
+            LocTrang::Le => Muc::Chung(ApTrang::Le),
+            LocTrang::Chan => Muc::Chung(ApTrang::Chan),
+            LocTrang::TrangChon | LocTrang::VoDoi => Muc::Rieng(self.ds_trang_chon()),
+        }
+    }
+
+    /// Mức riêng cần PDF đã đọc được (để có id nội dung): báo lỗi khi chưa có.
+    fn co_the_ap(&mut self, muc: &Muc) -> bool {
+        if matches!(muc, Muc::Rieng(_)) && self.bo.id_file.is_none() {
+            self.loi = Some("Không đọc được PDF này — không áp riêng cho trang chọn được".into());
+            return false;
+        }
+        true
+    }
+
+    /// Đổi công cụ (Xóa ghim ↔ Crop): nhớ phạm vi của công cụ cũ, nạp phạm vi của công cụ mới, thôi vẽ / bỏ chọn vùng.
+    pub(super) fn chon_cong_cu(&mut self, cc: CongCu) {
+        if cc == self.cong_cu {
+            return;
+        }
+        self.pham_vi_nho[self.cong_cu.chi_so()] = self.loc_trang;
+        self.cong_cu = cc;
+        self.loc_trang = self.pham_vi_nho[cc.chi_so()];
+        self.ve = None;
+        self.keo = None;
+        self.bo.chon.clear();
+    }
+
+    /// Xoay thêm `delta` độ theo phạm vi / Trang chọn hiện tại (kể cả khi ngoài bộ lọc).
+    pub(super) fn xoay_chon(&mut self, delta: i16) {
+        let muc = self.muc();
+        if self.dang_mo() && self.co_the_ap(&muc) {
+            self.bo.xoay(&muc, self.trang, delta);
+        }
+    }
+
+    /// Nghiêng thêm `buoc` (0,1°) theo phạm vi hiện tại (phím [ ]).
+    fn nghieng_them(&mut self, buoc: i16) {
+        let muc = self.muc();
+        if self.dang_mo() && self.co_the_ap(&muc) {
+            let g = self.bo.bien_doi(self.trang).nghieng;
+            self.bo.dat_nghieng(&muc, g + buoc, true);
+        }
+    }
+
+    /// Bấm trang `t` (cột trang thu nhỏ hoặc chỗ trống trên trang Gốc): bấm = chỉ trang đó, Ctrl / Cmd = thêm / bỏ,
+    /// Shift = dải từ neo. Trang vừa bấm thành trang đang xem (cột thu nhỏ thì cuộn tới).
+    pub(super) fn bam_trang(&mut self, t: u32, phu: PhimPhu, tu_cot_nho: bool) {
+        let n = self.so_trang_xem();
+        if n == 0 {
+            return;
+        }
+        let xem = self.chon_trang.bam(t.min(n - 1), phu, self.trang.min(n - 1), n);
+        self.tieu_diem_trang = tu_cot_nho;
+        if tu_cot_nho {
+            self.sang_trang(xem);
+        } else {
+            self.trang = xem;
         }
     }
 
@@ -527,6 +649,8 @@ impl ManXoaGhim {
         self.anh_nho.clear();
         self.cho_nho.clear();
         self.keo = None;
+        self.chon_trang.bo_het();
+        self.tieu_diem_trang = false;
         self.xem.gui(YeuCau::Mo { the_he: self.the_he, pdf: self.ds[i].0.clone(), bo_nho: self.bo.tm.ghi.ghi_de });
         // Id qua bảng đường dẫn của kho Tách (Dọn dữ liệu cũ dựa vào bảng này để biết PDF còn dùng)
         let id = crate::chung::kho::ids_cua(std::slice::from_ref(&self.ds[i].0))[0];
@@ -541,7 +665,7 @@ impl ManXoaGhim {
     /// Cấu hình xoá hiện tại + mã của nó (đổi mã → ảnh Đích phải làm lại).
     fn cau_hinh_xem(&self) -> (CauHinhXem, u64) {
         let ch = CauHinhXem { vung: self.bo.vung(), tc: self.bo.tm.tuy_chon, dpi_chon: self.bo.tm.xuat.dpi };
-        let ma = kho_xg::ma_cau_hinh(&ch.vung, &[], &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+        let ma = kho_xg::ma_cau_hinh(&ch.vung, &self.bo.thao_tac(), &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
         (ch, ma)
     }
 
@@ -558,7 +682,10 @@ impl ManXoaGhim {
         }
         for kq in self.xem.nhan() {
             match kq {
-                KetQua::KhoTrang { the_he, kho } if the_he == self.the_he => self.kho_trang = kho,
+                KetQua::KhoTrang { the_he, kho } if the_he == self.the_he => {
+                    self.kho_trang = kho;
+                    self.khi_biet_so_trang();
+                }
                 KetQua::AnhNho { the_he, trang, anh } if the_he == self.the_he => {
                     self.cho_nho.remove(&trang);
                     self.anh_nho.insert(trang, ctx.load_texture(format!("xg_nho_{trang}"), anh, egui::TextureOptions::LINEAR));
@@ -682,15 +809,18 @@ impl ManXoaGhim {
         self.cuon_toi = Some(self.trang);
     }
 
+    /// Phím tắt của màn (khi không gõ chữ và không có hộp / menu mở):
+    /// Tab đổi công cụ · R xoay phải 90° (Shift+R 180°) · `[` `]` nghiêng −/+0,1° (Shift 1°, Alt 5°) · `0` nghiêng về 0 ·
+    /// Alt+← / Alt+→ file trước / sau · PageUp / PageDown trang · Ctrl+A chọn mọi trang (khi đang ở cột trang thu nhỏ)
+    /// hoặc mọi vùng · Delete xoá vùng · Esc thôi vẽ / bỏ chọn vùng / về trang đang xem · Ctrl+Z hoàn tác.
     fn phim(&mut self, ctx: &egui::Context) {
-        if ctx.egui_wants_keyboard_input() {
+        if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
             return;
         }
         use egui::Key;
-        let (truoc, sau, len, xuong, xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input(|i| {
+        let (tab, len, xuong, xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
             (
-                i.key_pressed(Key::OpenBracket),
-                i.key_pressed(Key::CloseBracket),
+                i.consume_key(egui::Modifiers::NONE, Key::Tab),
                 i.key_pressed(Key::PageUp),
                 i.key_pressed(Key::PageDown),
                 i.key_pressed(Key::Delete) || i.key_pressed(Key::Backspace),
@@ -705,11 +835,46 @@ impl ManXoaGhim {
                 i.modifiers.command && i.modifiers.shift && i.key_pressed(Key::O),
             )
         });
-        if truoc && self.chon > 0 && self.mot_file.is_none() {
+        let (xoay, nghieng, ve_0, file_truoc, file_sau) = ctx.input(|i| {
+            let m = i.modifiers;
+            let chi_phim = !m.command && !m.alt;
+            let buoc = if m.alt { 50 } else if m.shift { 10 } else { 1 };
+            (
+                (i.key_pressed(Key::R) && chi_phim).then_some(if m.shift { 180 } else { 90 }),
+                (i.key_pressed(Key::OpenBracket) && !m.command).then_some(-buoc).or_else(|| (i.key_pressed(Key::CloseBracket) && !m.command).then_some(buoc)),
+                i.key_pressed(Key::Num0) && chi_phim,
+                m.alt && i.key_pressed(Key::ArrowLeft),
+                m.alt && i.key_pressed(Key::ArrowRight),
+            )
+        });
+        if tab && self.dang_mo() {
+            self.chon_cong_cu(self.cong_cu.doi());
+        }
+        if tab {
+            // Tab của egui chuyển tiêu điểm trước khi ta đọc phím: trả tiêu điểm về để Space / Enter không bấm nhầm nút
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
+        if file_truoc && self.chon > 0 && self.mot_file.is_none() {
             self.chon_file(self.chon - 1);
         }
-        if sau && self.mot_file.is_none() {
+        if file_sau && self.mot_file.is_none() {
             self.chon_file(self.chon + 1);
+        }
+        if let Some(d) = xoay {
+            self.xoay_chon(d);
+        }
+        if let Some(b) = nghieng {
+            self.nghieng_them(b);
+        }
+        if ve_0 && self.dang_mo() {
+            let muc = self.muc();
+            if self.co_the_ap(&muc) {
+                self.bo.nghieng_ve_0(&muc);
+            }
         }
         if len && self.trang > 0 {
             self.sang_trang(self.trang - 1);
@@ -718,7 +883,7 @@ impl ManXoaGhim {
             self.sang_trang(self.trang + 1);
         }
         if xoa && !self.bo.chon.is_empty() {
-            let ve = self.bo.chi_vung_ve(&self.bo.chon.clone());
+            let ve = self.bo.chi_vung_ve_cua(&self.bo.chon.clone(), self.cong_cu);
             if ve.is_empty() {
                 self.bao("Vùng cạnh / góc: bỏ bằng cách bấm lại trên biểu tượng");
             } else {
@@ -732,8 +897,10 @@ impl ManXoaGhim {
         if thoat {
             if self.ve.is_some() {
                 self.ve = None;
-            } else {
+            } else if !self.bo.chon.is_empty() {
                 self.bo.chon.clear();
+            } else if self.chon_trang.nhieu() {
+                self.chon_trang.ve_trang_xem(self.trang);
             }
         }
         if phong_to {
@@ -747,7 +914,12 @@ impl ManXoaGhim {
             self.cuon_toi = Some(self.trang);
         }
         if chon_het && self.dang_mo() {
-            self.bo.chon = self.bo.tat_ca();
+            if self.tieu_diem_trang && self.bo.chon.is_empty() && self.so_trang_xem() > 0 {
+                self.chon_trang.chon_het(self.so_trang_xem());
+            } else {
+                let cc = self.cong_cu;
+                self.bo.chon = self.bo.tat_ca().into_iter().filter(|c| self.bo.lay(*c).is_some_and(|z| sua_vung::hien_trong(cc, z))).collect();
+            }
         }
         if f1 {
             self.tro_giup = true;
@@ -760,28 +932,28 @@ impl ManXoaGhim {
         }
     }
 
-    /// Bấm 1 góc / cạnh trên biểu tượng: bật (phạm vi theo cột lọc trang) / tắt.
+    /// Bấm 1 góc / mép trên thanh công cụ: bật (theo phạm vi: Mọi / Lẻ / Chẵn → chung, Trang chọn → từng trang chọn) /
+    /// tắt. Ở Crop là dải cắt mép (3 %), ở Xóa ghim là vùng xoá.
     fn bat_tat_co_san(&mut self, v: ViTri) {
-        if self.bo.bat_tat(v) {
-            let ap = match self.loc_trang {
-                LocTrang::Le => ApTrang::Le,
-                LocTrang::Chan => ApTrang::Chan,
-                LocTrang::TungTrang | LocTrang::VoDoi => ApTrang::MotTrang(self.trang),
-                LocTrang::TatCa => ApTrang::TatCa,
-            };
-            if let Some(i) = self.bo.tm.vung.iter().position(|z| z.vi_tri == v) {
-                self.bo.tm.vung[i].ap_trang = ap;
-                self.bo.chon = vec![(false, i)];
-            }
+        let muc = self.muc();
+        if !self.co_the_ap(&muc) {
+            return;
         }
+        self.bo.bat_tat(v, self.cong_cu == CongCu::Crop, &muc, self.trang);
     }
 
-    /// Thêm vùng vẽ tay (vùng riêng của file) theo chế độ vẽ + lọc trang.
+    /// Thêm vùng vẽ (vùng xoá / bảo vệ / vô đối, hoặc khung giữ ở Crop) theo phạm vi: Mọi / Lẻ / Chẵn → vùng chung;
+    /// Trang chọn / Vô đối → mỗi trang chọn 1 vùng riêng (trang vừa vẽ nằm ngoài lựa chọn nhiều trang thì chỉ trang đó).
     fn them_ve(&mut self, khung: (f64, f64, f64, f64), trang: u32) {
         let Some(loai) = self.ve else { return };
         let loai = if loai == LoaiVung::Xoa && self.loc_trang == LocTrang::VoDoi { LoaiVung::VoDoi } else { loai };
-        let pham_vi = if matches!(self.loc_trang, LocTrang::TungTrang | LocTrang::VoDoi) { sua_vung::PhamVi::Trang } else { sua_vung::PhamVi::File };
-        if !self.bo.them_ve(khung, loai, pham_vi, self.loc_trang.ap(trang), trang) && self.bo.id_file.is_none() {
+        let muc = match self.loc_trang {
+            LocTrang::TatCa => Muc::Chung(ApTrang::TatCa),
+            LocTrang::Le => Muc::Chung(ApTrang::Le),
+            LocTrang::Chan => Muc::Chung(ApTrang::Chan),
+            LocTrang::TrangChon | LocTrang::VoDoi => Muc::Rieng(self.chon_trang.ds_ve(trang, self.so_trang_xem())),
+        };
+        if !self.bo.them_ve(khung, loai, &muc) && matches!(muc, Muc::Rieng(_)) && self.bo.id_file.is_none() {
             self.loi = Some("Không đọc được PDF này — không vẽ được vùng riêng".into());
         }
     }

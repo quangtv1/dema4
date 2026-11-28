@@ -104,11 +104,23 @@ pub struct CauHinhXoaGhim {
     pub khung_dich: bool,
     pub cuon_cung: bool,
     pub rong_ds: f32,
+    /// Kiểu tô phần bị bỏ (dải cắt) khi xem trước Crop.
+    pub kieu_bo: KieuBo,
+}
+
+/// Kiểu tô phần bị cắt bỏ trên trang Gốc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KieuBo {
+    /// Lưới ô vuông.
+    #[default]
+    LuoiO,
+    /// Sọc caro chéo.
+    CaroCheo,
 }
 
 impl Default for CauHinhXoaGhim {
     fn default() -> Self {
-        CauHinhXoaGhim { lo_10: true, tu_luu_phut: 0, tung_trang: false, thu_nho: true, khung_dich: true, cuon_cung: true, rong_ds: 282.0 }
+        CauHinhXoaGhim { lo_10: true, tu_luu_phut: 0, tung_trang: false, thu_nho: true, khung_dich: true, cuon_cung: true, rong_ds: 282.0, kieu_bo: KieuBo::default() }
     }
 }
 
@@ -477,6 +489,11 @@ impl CauHinh {
                 "xg_thu_nho" => c.xoa_ghim.thu_nho = bool_().unwrap_or(c.xoa_ghim.thu_nho),
                 "xg_khung_dich" => c.xoa_ghim.khung_dich = bool_().unwrap_or(c.xoa_ghim.khung_dich),
                 "xg_cuon_cung" => c.xoa_ghim.cuon_cung = bool_().unwrap_or(c.xoa_ghim.cuon_cung),
+                "xg_kieu_bo" => match v {
+                    "luoi_o" => c.xoa_ghim.kieu_bo = KieuBo::LuoiO,
+                    "caro_cheo" => c.xoa_ghim.kieu_bo = KieuBo::CaroCheo,
+                    _ => {}
+                },
                 "xg_rong_ds" => c.xoa_ghim.rong_ds = so().map_or(c.xoa_ghim.rong_ds, |x| (x as f32).clamp(200.0, 520.0)),
                 "ml_thu_muc_ra" => c.muc_luc.thu_muc_ra = v.to_string(),
                 "ml_mau_ten" => c.muc_luc.mau_ten = v.to_string(),
@@ -545,14 +562,18 @@ impl CauHinh {
         s += &format!("ch_cua_so_nho={}\nch_thu_ds={}\n", bool_(self.ch_cua_so_nho), bool_(self.ch_thu_ds));
         let x = &self.xoa_ghim;
         s += &format!(
-            "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\n",
+            "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\nxg_kieu_bo={}\n",
             bool_(x.lo_10),
             x.tu_luu_phut,
             bool_(x.tung_trang),
             bool_(x.thu_nho),
             bool_(x.khung_dich),
             bool_(x.cuon_cung),
-            x.rong_ds
+            x.rong_ds,
+            match x.kieu_bo {
+                KieuBo::LuoiO => "luoi_o",
+                KieuBo::CaroCheo => "caro_cheo",
+            }
         );
         let m = &self.muc_luc;
         s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), m.rong_trai);
@@ -757,7 +778,7 @@ mod tests {
                 (b.ghi_sheet, b.sheet_file_khoa) = (true, r"D:\khoa=1.json".into());
                 b
             },
-            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0 },
+            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()), c);
@@ -784,6 +805,13 @@ mod tests {
         assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::chuc_nang::boc_tach::loi::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Claude).model, "claude-haiku-4-5", "có sẵn model mặc định");
         assert_eq!(CauHinh::phan_tich("bt_gemini_model=\n").boc_tach.mo_hinh(NhaCungCap::Gemini).model, "gemini-3.7-flash", "model trống → mặc định");
+    }
+
+    #[test]
+    fn kieu_bo_file_cu_va_gia_tri_la_ve_mac_dinh() {
+        assert_eq!(CauHinh::phan_tich("xg_lo_10=0\n").xoa_ghim.kieu_bo, KieuBo::LuoiO, "file cũ không có khoá → lưới ô");
+        assert_eq!(CauHinh::phan_tich("xg_kieu_bo=caro_cheo\n").xoa_ghim.kieu_bo, KieuBo::CaroCheo);
+        assert_eq!(CauHinh::phan_tich("xg_kieu_bo=khac\n").xoa_ghim.kieu_bo, KieuBo::LuoiO, "giá trị lạ → giữ mặc định");
     }
 
     #[test]
