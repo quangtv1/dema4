@@ -1,7 +1,7 @@
 ---
 phase: 1
 title: "Khoá hành vi hiện có + tái hiện nháy"
-status: pending
+status: completed
 priority: P1
 dependencies: []
 ---
@@ -51,8 +51,8 @@ Tái hiện nháy (đỏ trên code cũ):
 Theo quyết định đã chốt 1: test nháy **commit ở phase này** với `#[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]` (lý do mô tả hành vi, không ghi mã kế hoạch); phase 04 bỏ `#[ignore]`. Không dùng stash (dễ mất, không ai review được).
 
 ## Success Criteria
-- 3 test khoá mới xanh (`menu_…_dong…`, `menu_…_mo…`, `go_chu_…`); 4 test có sẵn xanh (gồm `lo.rs:334`).
-- Test nháy đỏ trên code cũ với số liệu ghi trong báo cáo (vd. ≥ 1 yêu cầu ảnh / khung lúc rảnh); đổi tạm dòng 1381 sang quy tắc Tách thì xanh → nguyên nhân được chứng minh.
+- [x] 3 test khoá mới xanh (`menu_…_dong…`, `menu_…_mo…`, `go_chu_…`); 4 test có sẵn xanh (gồm `lo.rs:334`).
+- [x] Test nháy đỏ trên code cũ với số liệu ghi trong báo cáo (vd. ≥ 1 yêu cầu ảnh / khung lúc rảnh); đổi tạm dòng 1381 sang quy tắc Tách thì xanh → nguyên nhân được chứng minh.
 
 ## Risk Assessment
 | Rủi ro | Khả năng × Ảnh hưởng | Giảm thiểu |
@@ -62,3 +62,8 @@ Theo quyết định đã chốt 1: test nháy **commit ở phase này** với `
 | Hook `#[cfg(test)]` lọt vào bản build | Thấp × Thấp | `cfg(test)` + clippy release |
 
 Rollback: chỉ thêm test + 1 trường `cfg(test)` → revert commit.
+
+## Kết quả (hoàn thành)
+- Test nháy `#[ignore]` đỏ trên code cũ (32 ô thấy, bậc 2: 8 ô bị xin lại MỖI khung, không bao giờ yên); đổi tạm `bac_cho(..).min(3)` sang quy tắc Tách → cả 3 xanh; đã hoàn lại dòng cũ. Nguyên nhân thrash LRU 24 được chứng minh.
+- Số ô thấy ở cỡ mặc định 200, ppp 2 (cửa sổ = kích thước màn): 1440x900 → 15; 1512x982 → 20; 1728x1117 → 24; 1920x1080 → 28; 2560x1440 → 50. Chỉ ≥ 1920x1080 điểm (hoặc thu nhỏ ảnh còn 160 từ 1728x1117) mới > 24 và nháy. Laptop Retina cỡ mặc định KHÔNG nháy bằng cơ chế này.
+- Lệch so với bản kế hoạch: `luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc` cũng `#[ignore]` (cùng nguyên nhân); test đo số ô không khẳng định nên không `#[ignore]`. Test khoá có sẵn không chép lại.
