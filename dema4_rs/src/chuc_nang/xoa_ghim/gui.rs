@@ -15,6 +15,7 @@ mod chay;
 mod chon_trang;
 mod danh_sach;
 mod hop;
+mod hop_thuc_hien;
 mod khung_trang;
 mod sua_vung;
 mod thanh_mini;
@@ -255,8 +256,12 @@ pub struct ManXoaGhim {
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     /// Việc chờ chạy sau khi hộp license cho phép (chỉ số file).
     cho_chay: Option<Vec<usize>>,
-    /// Hỏi trước khi chạy: (file đã sửa vùng riêng, file không sửa) trong số file đã tick sẽ chạy.
-    hoi_chay: Option<(Vec<usize>, Vec<usize>)>,
+    /// Hộp đang mở trước khi chạy: Thực hiện (nơi lưu + phạm vi xử lý) hoặc "Chưa thực hiện được" (còn trang Nghi).
+    hoi_chay: Option<hop_thuc_hien::Hop>,
+    /// Việc màn Duyệt Nghi cần làm sau khi bấm nút ở hộp "Chưa thực hiện được" (màn Duyệt lấy bằng `take()`).
+    pub yeu_cau_duyet: Option<hop_thuc_hien::YeuCauDuyet>,
+    /// Báo nhỏ "xong" góc dưới phải (tự ẩn sau `hop_thuc_hien::THOI_BAO_XONG`).
+    toast_xong: Option<(String, Instant)>,
     so_da_xoa: Option<(usize, usize)>,
     /// Bấm "Mở ở Tách" ở hộp kết quả → màn chính chuyển sang Tách với thư mục này.
     pub mo_o_tach: Option<PathBuf>,
@@ -347,6 +352,8 @@ impl Default for ManXoaGhim {
             hop_license: None,
             cho_chay: None,
             hoi_chay: None,
+            yeu_cau_duyet: None,
+            toast_xong: None,
             so_da_xoa: None,
             mo_o_tach: None,
             ve_trang_chu: false,

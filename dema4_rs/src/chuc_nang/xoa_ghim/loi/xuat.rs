@@ -5,6 +5,10 @@
 //! chỉ cắt (± xoay, không xoá, không nghiêng) → chép + `CropBox` / `MediaBox` (giữ ảnh / chữ vector, không vẽ lại);
 //! còn lại → vẽ, xoá ghim, xoay 90°, nghiêng, cắt (`bien_doi::xu_ly_anh`) rồi ghi thành trang ảnh mới.
 //!
+//! Nghiêng: góc chỉnh tay (Mọi / Lẻ / Chẵn / Trang chọn) lưu là **tổng góc** của trang và thắng góc tự động
+//! (`giai_trang`); chỉ trang không có nghiêng tay mới dùng góc đo tự động (`nghieng_tu_dong`, bật bằng
+//! `TuyChon::tu_nghieng`). Góc đo lưu ở kho theo id nội dung (kể cả trang đo ra 0) nên lượt sau không đo lại.
+//!
 //! Nơi ghi theo `CauHinhGhi` (`dich_cua`): mặc định `<tên nguồn>_xoaghim/` giữ thư mục con và tên file; hoặc thư mục
 //! chọn; hoặc cạnh file (`<tên>_xoaghim.pdf`); hoặc ghi đè chính file nguồn. Ghi file tạm → đẩy xuống đĩa → đổi tên
 //! (mất điện không để lại file kết quả dở, ghi đè không làm hỏng nguồn); nhật ký ghi sau khi đổi tên xong.
@@ -205,6 +209,9 @@ pub struct VungChay<'a> {
     pub tt_rieng: &'a [ThaoTac],
     /// Trang (từ 0) gán Trắng đã duyệt — không có trong file ra.
     pub trang_trang: &'a [u32],
+    /// Góc nghiêng tự động đã đo (0,1°) theo chỉ số trang; ngắn hơn số trang / rỗng = trang không có góc đo (0).
+    /// Chỉ dùng khi trang không có nghiêng chỉnh tay (tay thắng tự động).
+    pub nghieng_tu: &'a [i16],
 }
 
 impl<'a> VungChay<'a> {
@@ -223,14 +230,30 @@ impl<'a> VungChay<'a> {
         self.tt_chung.iter().chain(self.tt_rieng).copied().collect()
     }
 
-    /// Mã cấu hình của file (vùng + thao tác + tuỳ chọn) — nhật ký và trạng thái dùng chung 1 cách tính.
+    /// Mã cấu hình của file (vùng + thao tác + tuỳ chọn + trang bỏ) — nhật ký và trạng thái dùng chung 1 cách tính.
+    /// Không có trang bỏ thì đúng mã của `kho_xg::ma_cau_hinh` (kết quả cũ vẫn "đúng cấu hình"); có thì trộn thêm danh
+    /// sách trang bỏ (không phụ thuộc thứ tự) nên gán / bỏ gán nhãn Trắng đổi mã.
     pub fn ma_cau_hinh(&self, tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
-        kho_xg::ma_cau_hinh(&self.tat_ca(), &self.thao_tac(), tc, xuat)
+        let ma = kho_xg::ma_cau_hinh(&self.tat_ca(), &self.thao_tac(), tc, xuat);
+        if self.trang_trang.is_empty() {
+            return ma;
+        }
+        let mut bo = self.trang_trang.to_vec();
+        bo.sort_unstable();
+        bo.dedup();
+        let dau = b"bo-trang".iter().copied().chain(bo.iter().flat_map(|t| t.to_le_bytes()));
+        dau.fold(ma, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3))
     }
 
-    /// Biến đổi của trang `so` (từ 0). Tự chỉnh nghiêng chưa có góc đo → chỉ thao tác tay.
+    /// Biến đổi của trang `so` (từ 0): thao tác chỉnh tay, không có nghiêng tay thì lấy góc đo tự động của trang.
     pub fn bien_doi(&self, so: usize) -> BienDoiTrang {
-        giai_trang(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, None)
+        giai_trang(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, self.nghieng_tu.get(so).copied())
+    }
+
+    /// Trang `so` có nghiêng chỉnh tay áp dụng (kể cả 0°) — khi đó góc đo tự động bị bỏ qua nên không cần đo.
+    fn co_nghieng_tay(&self, so: usize) -> bool {
+        // Góc ngoài miền hợp lệ làm "góc tự động": còn nguyên sau giải trang ⇔ không có nghiêng tay nào áp dụng.
+        giai_trang(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, Some(i16::MAX)).nghieng != i16::MAX
     }
 }
 
@@ -328,6 +351,9 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
             kq.so_nghieng += (bd.nghieng != 0) as u32;
             kq.so_cat += bd.khung.is_some() as u32;
         }
+    }
+    if so_trang > 0 && thu_tu == 0 {
+        return Err("mọi trang đều bị bỏ (gán Trắng) — không còn gì để ghi".into());
     }
     kq.so_trang_ra = thu_tu as u32;
     let mut tuy_chon = PdfWriteOptions::default();
@@ -504,6 +530,62 @@ pub fn xoa_ghim_file(
     xoa_ghim_file_voi(kho, nguon_theo_ket_qua, nguon, id_nguon, dich, &VungChay::chi_vung(vung), tc, xuat, TuyChonChay::default(), dung)
 }
 
+/// Góc nghiêng tự động (0,1°) của từng trang `nguon`, theo chỉ số trang (0 = thẳng / không đo / không cần đo).
+///
+/// Không đo: trang bị bỏ (gán Trắng) và trang có nghiêng chỉnh tay (tay thắng tự động). Trang không xoay 90° lấy góc
+/// đã lưu ở kho (`id` = id nội dung nguồn gốc) hoặc đo rồi lưu — kể cả góc 0, để lượt sau khỏi vẽ lại. Trang xoay 90°
+/// đo trên ảnh đã xoay (đúng hướng ảnh sẽ được nghiêng) và không lưu: góc lưu ở kho không gắn với hướng xoay, người
+/// dùng đổi hướng xoay sau đó sẽ làm góc cũ sai. Trang không dựng được ảnh đo → 0 (trang vẫn được chép nguyên; lỗi
+/// vẽ thật sẽ báo ở bước xuất nếu trang đó phải vẽ). Đo song song trên `pool()`, mỗi luồng mở PDF riêng.
+fn nghieng_tu_dong(kho: &std::sync::Mutex<crate::chung::kho::Kho>, id: Id, nguon: &Path, so_trang: usize, vc: &VungChay, dung: &AtomicBool) -> Result<Vec<i16>, String> {
+    let khoa = || kho.lock().unwrap_or_else(|e| e.into_inner());
+    let mut da_do = kho_xg::doc_nghieng(&mut khoa(), id).unwrap_or_default();
+    let mut ra = vec![0i16; so_trang];
+    // (trang, xoay, lưu được)
+    let mut can_do: Vec<(usize, u16)> = Vec::new();
+    for so in (0..so_trang).filter(|&so| !vc.trang_trang.contains(&(so as u32)) && !vc.co_nghieng_tay(so)) {
+        let xoay = vc.bien_doi(so).xoay;
+        match da_do.trang.get(&(so as u32)) {
+            Some(&g) if xoay == 0 => ra[so] = g,
+            _ => can_do.push((so, xoay)),
+        }
+    }
+    if can_do.is_empty() {
+        return Ok(ra);
+    }
+    let ten = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
+    let moi: Vec<Result<(usize, u16, i16), String>> = pool().install(|| {
+        can_do
+            .par_iter()
+            .map_init(
+                || PdfDocument::open(ten).map_err(loi),
+                |doc, &(so, xoay)| {
+                    if dung.load(Ordering::Relaxed) {
+                        return Err(super::lo::DA_DUNG.to_string());
+                    }
+                    let doc = doc.as_ref().map_err(|e| e.clone())?;
+                    let g = doc.load_page(so as i32).map_err(loi).and_then(|t| super::nghieng::do_nghieng_trang_da_xoay(&t, xoay)).unwrap_or(0);
+                    Ok((so, xoay, g))
+                },
+            )
+            .collect()
+    });
+    let mut co_moi = false;
+    for m in moi {
+        let (so, xoay, g) = m?;
+        ra[so] = g;
+        if xoay == 0 {
+            da_do.trang.insert(so as u32, g);
+            co_moi = true;
+        }
+    }
+    if co_moi {
+        da_do.luc = crate::chung::moc_sua::bay_gio_ms();
+        kho_xg::ghi_nghieng(&mut khoa(), id, &da_do);
+    }
+    Ok(ra)
+}
+
 /// Như `xoa_ghim_file`, theo `chay`. `dich == nguon` = ghi đè nguồn: ghi nguyên tử (file tạm cùng thư mục rồi đổi
 /// tên), nhật ký khoá theo id nguồn gốc (`id_goc`) để file đã ghi đè vẫn tra ra nhật ký / vùng riêng.
 #[allow(clippy::too_many_arguments)]
@@ -527,6 +609,9 @@ pub fn xoa_ghim_file_voi(
     } else {
         id_nguon
     };
+    // Tự chỉnh nghiêng: đo (hoặc lấy góc đã lưu) trước khi vẽ; góc đo đưa vào lượt chạy qua `nghieng_tu`.
+    let nghieng_tu = if tc.tu_nghieng && vc.nghieng_tu.is_empty() { nghieng_tu_dong(kho, id_nguon, nguon, trang_cua(nguon)?, vc, dung)? } else { Vec::new() };
+    let vc = &VungChay { nghieng_tu: if nghieng_tu.is_empty() { vc.nghieng_tu } else { &nghieng_tu }, ..*vc };
     let (noi_dung, kq) = xoa_ghim_pdf_voi(nguon, vc, tc, xuat, chay, dung)?;
     ghi_chac(dich, &noi_dung).map_err(|e| format!("không ghi được {}: {e}", dich.display()))?;
     let ket_qua = id_file(dich).ok_or_else(|| format!("không đọc lại được {}", dich.display()))?;
@@ -543,6 +628,13 @@ pub fn xoa_ghim_file_voi(
     kho_xg::ghi_nhat_ky(&mut k, id_nguon, &nk);
     k.day().map_err(|e| format!("đã ghi {} nhưng chưa lưu được nhật ký: {e}", dich.display()))?;
     Ok(kq)
+}
+
+/// Số trang của PDF `nguon`.
+fn trang_cua(nguon: &Path) -> Result<usize, String> {
+    let ten = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
+    let doc = PdfDocument::open(ten).map_err(loi)?;
+    Ok(doc.page_count().map_err(loi)? as usize)
 }
 
 /// Số luồng xoá ghim song song theo file: nửa số nhân (để chừa máy cho giao diện / việc khác), 1–8.
@@ -999,5 +1091,69 @@ mod tests {
         // Chung rồi riêng: đổi chỗ chung / riêng cùng danh sách → cùng mã (thứ tự nối cố định)
         let (a, b) = ([xoay(ApTrang::TatCa, 90)], [nghieng(ApTrang::TatCa, 30)]);
         assert_eq!(VungChay { tt_chung: &a, tt_rieng: &b, ..vc }.ma_cau_hinh(&tc, &xuat), VungChay { tt_chung: &[a[0], b[0]], ..vc }.ma_cau_hinh(&tc, &xuat));
+    }
+    #[test]
+    fn ma_cau_hinh_trang_bo_khong_doi_khi_rong_doi_theo_nhan_khong_theo_thu_tu() {
+        let (vung, tc, xuat) = ([goc_tren_trai()], TuyChon::default(), CauHinhXuat::default());
+        let vc = VungChay::chi_vung(&vung);
+        assert_eq!(VungChay { trang_trang: &[], ..vc }.ma_cau_hinh(&tc, &xuat), kho_xg::ma_cau_hinh(&vung, &[], &tc, &xuat), "không trang bỏ → mã như cũ");
+        let ma = |bo: &[u32]| VungChay { trang_trang: bo, ..vc }.ma_cau_hinh(&tc, &xuat);
+        assert_ne!(ma(&[2]), ma(&[]));
+        assert_ne!(ma(&[2]), ma(&[3]));
+        assert_ne!(ma(&[2]), ma(&[2, 3]));
+        assert_eq!(ma(&[3, 2]), ma(&[2, 3, 3]), "thứ tự / trùng không đổi mã");
+    }
+
+    #[test]
+    fn bo_het_trang_bao_loi_ro_khong_ghi_pdf_rong() {
+        let d = tam("bo_het");
+        let nguon = d.join("a.pdf");
+        tao_pdf(&nguon, 2);
+        let vc = VungChay { trang_trang: &[0, 1], ..Default::default() };
+        let loi = xoa_ghim_pdf_voi(&nguon, &vc, &TuyChon::default(), &CauHinhXuat::default(), TuyChonChay::default(), &AtomicBool::new(false)).unwrap_err();
+        assert!(loi.contains("mọi trang đều bị bỏ"), "{loi}");
+    }
+
+    #[test]
+    fn tu_nghieng_do_luu_kho_dung_lai_va_nghieng_tay_thang_tu_dong() {
+        use super::super::nghieng::{do_nghieng_trang, mau};
+        let d = tam("tu_nghieng");
+        let kho = std::sync::Mutex::new(Kho::mo(&d.join("kho_xoa_ghim.bin")).unwrap());
+        let nguon = d.join("a.pdf");
+        // Trang 0 nghiêng +3°, trang 1 thẳng, trang 2 nghiêng −2°
+        mau::ghi_pdf(&nguon, &[(mau::noi_dung_chu(3.0), 0), (mau::noi_dung_chu(0.0), 0), (mau::noi_dung_chu(-2.0), 0)]);
+        let id = id_file(&nguon).unwrap();
+        let (tc, xuat, dung) = (TuyChon { tu_nghieng: true, ..Default::default() }, CauHinhXuat::default(), AtomicBool::new(false));
+        let chay = |vc: &VungChay, ra: &str| xoa_ghim_file_voi(&kho, &bang(&kho), &nguon, id, &d.join(ra), vc, &tc, &xuat, TuyChonChay::default(), &dung).unwrap();
+        let da_do = || kho_xg::doc_nghieng(&mut kho.lock().unwrap(), id);
+        // Lượt 1: đo, lưu cả trang đo ra 0, nghiêng 2 trang, trang ra thẳng lại
+        let kq = chay(&VungChay::default(), "ra1.pdf");
+        assert_eq!((kq.so_trang_ra, kq.so_nghieng), (3, 2));
+        let g = da_do().expect("đã lưu góc đo").trang;
+        assert_eq!(g.keys().copied().collect::<Vec<_>>(), vec![0, 1, 2], "lưu cả trang đo ra 0");
+        assert!((g[&0] as f64 / 10.0 - 3.0).abs() <= 0.2 && g[&1] == 0 && (g[&2] as f64 / 10.0 + 2.0).abs() <= 0.2, "{g:?}");
+        let thang = |ra: &str, so: i32| do_nghieng_trang(&mupdf::Document::open(d.join(ra).to_str().unwrap()).unwrap().load_page(so).unwrap()).unwrap().abs();
+        assert!(thang("ra1.pdf", 0) <= 3 && thang("ra1.pdf", 2) <= 3, "trang ra đã thẳng lại");
+        // Lượt 2 dùng góc đã lưu, không đo lại: sửa góc trang 0 về 0 trong kho → chỉ còn trang 2 nghiêng
+        let mut da = da_do().unwrap();
+        da.trang.insert(0, 0);
+        kho_xg::ghi_nghieng(&mut kho.lock().unwrap(), id, &da);
+        assert_eq!(chay(&VungChay::default(), "ra2.pdf").so_nghieng, 1, "góc lấy từ kho");
+        // Nghiêng tay thắng tự động (kể cả tay đặt 0°) và trang đó không cần đo
+        kho_xg::ghi_nghieng(&mut kho.lock().unwrap(), id, &kho_xg::DoNghieng::default());
+        let tay = [nghieng(ApTrang::MotTrang(1), 100), nghieng(ApTrang::MotTrang(2), 0)];
+        let vc = VungChay { tt_rieng: &tay, ..Default::default() };
+        let kq = chay(&vc, "ra3.pdf");
+        assert_eq!(kq.so_nghieng, 2, "trang 0 tự động +3°, trang 1 tay 10°, trang 2 tay 0° thắng −2° tự động");
+        assert_eq!(da_do().unwrap().trang.keys().copied().collect::<Vec<_>>(), vec![0], "trang có nghiêng tay không đo / không lưu");
+        // Xoay 90° chạy trước nghiêng: góc đo theo ảnh đã xoay, không lưu (hướng xoay đổi được sau này)
+        let xoay_ct = [xoay(ApTrang::MotTrang(0), 90)];
+        kho_xg::ghi_nghieng(&mut kho.lock().unwrap(), id, &kho_xg::DoNghieng::default());
+        chay(&VungChay { tt_rieng: &xoay_ct, trang_trang: &[1, 2], ..Default::default() }, "ra4.pdf");
+        assert!(!da_do().is_some_and(|x| x.trang.contains_key(&0)), "trang xoay 90° không lưu góc");
+        // Tắt Tự chỉnh nghiêng: không đo, không nghiêng
+        let tat = TuyChon::default();
+        let kq = xoa_ghim_file_voi(&kho, &bang(&kho), &nguon, id, &d.join("ra5.pdf"), &VungChay::default(), &tat, &xuat, TuyChonChay::default(), &dung).unwrap();
+        assert_eq!(kq.so_nghieng, 0);
     }
 }

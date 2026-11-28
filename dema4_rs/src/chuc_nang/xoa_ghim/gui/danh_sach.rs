@@ -289,7 +289,24 @@ impl ManXoaGhim {
                 let o_tt = Rect::from_center_size(egui::pos2(x_phai - 26.0 - 12.0, o.center().y), egui::vec2(14.0, 14.0));
                 let mau_ten = if i == self.chon { tk::XANH_DAM_CHU } else { tk::CHU };
                 let x_ten = con.cursor().min.x;
-                let o_ten = Rect::from_min_max(egui::pos2(x_ten, o.top()), egui::pos2(o_tt.left() - 8.0, o.bottom()));
+                // Trước ô trạng thái (phải → trái): huy hiệu số trang bỏ, chấm màu file có xoay / nghiêng
+                let mut x_ngoai = o_tt.left() - 8.0;
+                let so_bo = self.tinh_trang.get(i).map_or(0, |t| t.trang_trang.len());
+                if so_bo > 0 {
+                    let g = p.layout_no_wrap(so_bo.to_string(), font_dam(10.5), Color32::WHITE);
+                    let o_huy = Rect::from_center_size(egui::pos2(x_ngoai - (g.size().x + 10.0) / 2.0, o.center().y), egui::vec2(g.size().x + 10.0, 15.0));
+                    p.rect_filled(o_huy, 7.5, tk::CHU_PHU);
+                    p.galley(o_huy.center() - g.size() / 2.0, g, Color32::WHITE);
+                    con.interact(o_huy, con.scope_id().with(("xg_bo", i)), Sense::hover()).on_hover_text(format!("{so_bo} trang trắng sẽ bỏ khi thực hiện"));
+                    x_ngoai = o_huy.left() - 6.0;
+                }
+                if self.co_xoay_nghieng(i) {
+                    let o_cham = Rect::from_center_size(egui::pos2(x_ngoai - 4.0, o.center().y), egui::vec2(8.0, 8.0));
+                    p.circle_filled(o_cham.center(), 3.5, tk::CAM_CHU);
+                    con.interact(o_cham.expand(3.0), con.scope_id().with(("xg_xoay", i)), Sense::hover()).on_hover_text("Có xoay / nghiêng");
+                    x_ngoai = o_cham.left() - 6.0;
+                }
+                let o_ten = Rect::from_min_max(egui::pos2(x_ten, o.top()), egui::pos2(x_ngoai, o.bottom()));
                 let mut ui_ten = con.new_child(egui::UiBuilder::new().max_rect(o_ten).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 ui_ten.add(egui::Label::new(egui::RichText::new(&ten).font(font(tk::CHU_CO)).color(mau_ten)).truncate().selectable(false));
                 bieu_tuong::ve(&con, bt, Rect::from_center_size(o_tt.center(), egui::vec2(11.0, 11.0)));
