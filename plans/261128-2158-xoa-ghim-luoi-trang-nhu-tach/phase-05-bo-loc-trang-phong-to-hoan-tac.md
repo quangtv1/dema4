@@ -17,13 +17,13 @@ Tab lọc thành `Tất cả (x/y) · Trắng (n) · ── · Nghi trắng (n) 
 - Trắng rỗng sau khi C hết trang → ở lại lưới với thông báo trống như Nghi (`luoi_nghi` `loc_nghi.rs:1356-1366`), không tự nhảy.
 - Phóng to (`phong_to.rs:40-210`): danh sách điều hướng = thứ tự lưới đang hiện (Trắng / Nghi) hoặc mọi trang file đang xem (Tất cả); thanh hỏi trong hộp: Nghi như cũ; Trắng & Tất cả: "Trang X gán nhãn: Trắng (B) · Nội dung (C) · Xong (Enter)" như Tách nhóm thường trong hộp (`thanh_cong_cu.rs:192-202`, `Viec::ApNhanHop`); R / Shift+R xoay; ← → trang; Esc đóng. B / C trong hộp ở Tất cả ghi qua cùng `ghi_sua` (bước hoàn tác màn chính).
 - Hoàn tác: ở lưới → `BangNhanXg::hoan_tac(nhóm bộ lọc)`; ở Tất cả → `hoan_tac_chinh` (BoVung, gồm B/C ở Tất cả); trong hộp phóng to → theo bộ lọc dưới hộp.
-- Đổi bộ lọc không đọc lại nền (bỏ `can_doc = true` ở `dat_loc` `loc_nghi.rs:561`).
+- Đổi bộ lọc không đọc lại nền (bỏ `can_doc = true` ở `dat_loc` `loc_nghi.rs:557`).
 - `yeu_cau_duyet` từ hộp "Chưa thực hiện được" (`gui.rs` `YeuCauDuyet`) giữ.
 
 ## Architecture
 - `BoLoc { TatCa, Trang, NghiTrang, NghiXoay }` ánh xạ 1-1 `LocXg`; nhóm hoàn tác = bộ lọc.
 - `PhongToXg { k, i, ti_le, rong_hoi }` giữ; thêm `chon_nhan: Option<(u32, NhanDuyet)>` cho thanh hỏi trong hộp (như `chon_nghi` Tách).
-- Số đếm tab lấy `bang.dem(loc)` (cộng dồn, không quét lại).
+- Số đếm tab lấy `bang.dem(loc)` = tổng `dem_file` của file tick (cache theo `tick`, xem phase 02), không quét lại.
 
 ## Related Code Files
 - Modify: `XG/gui/loc_trang.rs` (tab lọc, `dat_loc`), `XG/gui/phong_to.rs`, `XG/gui/viec_luoi.rs` (Viec trong hộp, định tuyến hoàn tác), `XG/gui/khung_trang.rs` (tiêu đề khi ở lưới), `XG/gui/tests.rs`.

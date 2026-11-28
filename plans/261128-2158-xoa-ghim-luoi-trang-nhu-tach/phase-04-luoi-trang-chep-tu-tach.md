@@ -12,15 +12,15 @@ dependencies: [3]
 Thay `luoi_nghi` / `phim_nghi` / `phim_duyet` / `ap_viec_nghi` / `thanh_hoi_xg` (`XG/gui/loc_nghi.rs:995-1508`) bằng bản chép từ Tách: `TA/gui/luoi.rs` (lưới + `menu_phai`), `TA/gui/xu_ly_viec.rs` (`lam`, `phim_tat`), `TA/gui/thanh_cong_cu.rs:123-206` (`thanh_hoi_cua`), đổi sang `BangNhanXg` + khoá (file, trang). Giữ hình ảnh prototype (hằng / màu / bố cục của `luoi_nghi` hiện tại). Áp quy tắc bậc ảnh của Tách → hết nháy; commit test nháy từ phase 01.
 
 ## Requirements
-- Viec (chép `TA/gui/mod.rs` `Viec`, rút gọn): `Gan(NhanDuyet)`, `ChonNghi(NhanDuyet)`, `DuyetNghiTrang(NhanDuyet)`, `Xoay(i16)`, `XoayDeXuat`, `VeGoc`, `XacNhanXoay`, `HoanTac`, `LamLai`, `PhongTo(KhoaTrang)`, `ChonTat`, `BoChon`, `CoAnh(i8)`.
+- Viec (chép `enum Viec` ở `TA/gui.rs:95`, rút gọn — `TA/gui/mod.rs` không tồn tại): `Gan(NhanDuyet)`, `ChonNghi(NhanDuyet)`, `DuyetNghiTrang(NhanDuyet)`, `Xoay(i16)`, `XoayDeXuat`, `VeGoc`, `XacNhanXoay`, `HoanTac`, `LamLai`, `PhongTo(KhoaTrang)`, `ChonTat`, `BoChon`, `CoAnh(i8)`.
 - Phím như `TA/gui/xu_ly_viec.rs:246-345` trừ I / S / Del / Ctrl+S / Backspace: mũi tên / Home / End / PgUp / PgDn, Ctrl+A, Ctrl+Space, Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, Esc, R / Shift+R; Nghi trắng: B / C chỉ chọn, Enter áp + sang trang kế (mặc định chọn Trắng — `nhan_duyet_cua` `thanh_cong_cu.rs:130-135`); bộ lọc khác: B / C gán ngay; Nghi xoay: C = về chiều gốc, Enter = xoay đề xuất → xác nhận; Trắng: Enter = phóng to. Space = phóng to (Xóa ghim hiện có, giữ). + / − cỡ ảnh, F1, Ctrl+O / Ctrl+Shift+O (giữ từ `phim_nghi`).
 - Menu chuột phải lưới: chép `menu_phai` (`TA/gui/luoi.rs:213-262`) bỏ Split / Index / Xoá khỏi lưới / Khôi phục; kiểu menu Xóa ghim (`widget::kieu_drop`, `muc_loc`-style, icon `icon_svg` nếu có, không thì không icon).
-- Bậc ảnh lưới: `bac_cho(co * ppp).min(if co > 230.0 { 3 } else { 1 })` (`TA/gui/luoi.rs:60`). Cỡ ảnh `CO_ANH_MAX = 360` (`loc_nghi.rs:89`) > 230 → ở cỡ lớn bậc 3 vào LRU 24: chỉ chấp nhận khi số ô thấy ≤ 24, không thì hạ bậc 1 — hoặc giảm `CO_ANH_MAX` ≤ 230 (chọn khi làm, test nháy quyết).
+- Bậc ảnh lưới: nền là quy tắc Tách `bac_cho(co * ppp).min(if co > 230.0 { 3 } else { 1 })` (`TA/gui/luoi.rs:60`), **cộng** chặn theo số ô: bậc ≥ 2 chỉ khi `so_cot × (so_hang_nhin + 1) ≤ 20` (chừa 4 chỗ trong `SO_ANH_LON_TOI_DA = 24` cho hộp phóng to), không thì bậc 1. Lý do: quy tắc Tách một mình vẫn thrash ở cỡ > 230 trên màn lớn (2560×1440 ppp 2, cỡ 240 → ~9 cột × 5 hàng = 45 ô bậc 3). Số ô tính từ bố cục (không phụ thuộc ảnh) nên không dao động. `CO_ANH_MAX = 360` (`loc_nghi.rs:95`) giữ.
 - Sau duyệt: tự chọn trang còn cờ kế tiếp theo thứ tự đang hiện (Tách `sang_ke`, `xu_ly_viec.rs:112-135`; Xóa ghim `chon_ke` `loc_nghi.rs:379`).
 - Không đọc lại nền, không dựng `AnhNho` lại khi duyệt; `bao_dam_anh` chỉ dựng lại khi danh sách file đổi.
 
 ## Architecture
-- `XG/gui/luoi_trang.rs` (vẽ): `luoi_trang(ui, vung, viec)`, `menu_phai_xg`, `thanh_hoi_xg(trong_hop)`, `tieu_de_luoi`; dùng `BoChon`, `BoCucLuoi`, `chuot_luoi` (`GD/bo_chon.rs`, `GD/luoi_chon.rs` — dùng chung, không sửa). Khoá ô lưới `u32` = `khoa(vao, trang)` (giữ `BUOC_FILE` `loc_nghi.rs:50,104-110`, chuyển sang file này).
+- `XG/gui/luoi_trang.rs` (vẽ): `luoi_trang(ui, vung, viec)`, `menu_phai_xg`, `thanh_hoi_xg(trong_hop)`, `tieu_de_luoi`; dùng `BoChon`, `BoCucLuoi`, `chuot_luoi` (`GD/bo_chon.rs`, `GD/luoi_chon.rs` — dùng chung, không sửa). Khoá ô lưới `u32` = `khoa(vao, trang)` (giữ `BUOC_FILE` `loc_nghi.rs:53,104-110`, chuyển sang file này).
 - `XG/gui/viec_luoi.rs` (hành vi): `enum ViecLuoi`, `phim_luoi(ctx) -> Vec<ViecLuoi>`, `lam_viec_luoi(v)` → `BangNhanXg::*` → `ghi_sua` (phase 03) → toast.
 - Thứ tự hiện lưới cache theo `(loc, phien_ban, tick)` như `cap_nhat_thu_tu` (`TA/gui/xu_ly_viec.rs:18-29`) — không dựng lại mỗi khung.
 - `cho_yeu_cau` / `day_yeu_cau_anh` (`loc_nghi.rs:1165-1173`) giữ; thêm hook `#[cfg(test)] so_yeu_cau_cuoi`.
@@ -31,7 +31,7 @@ Thay `luoi_nghi` / `phim_nghi` / `phim_duyet` / `ap_viec_nghi` / `thanh_hoi_xg` 
 - Read (chép): `TA/gui/luoi.rs`, `TA/gui/xu_ly_viec.rs`, `TA/gui/thanh_cong_cu.rs`, `TA/gui/bang_trang.rs:286-430`.
 
 ## Implementation Steps
-1. Đưa 3 test nháy của phase 01 vào nhánh (đỏ).
+1. Bỏ `#[ignore]` 3 test nháy đã commit ở phase 01 (đỏ).
 2. Viết test hành vi lưới mới (mục dưới) → đỏ.
 3. Chép + đổi kiểu `luoi.rs` → `luoi_trang.rs`; thay phần vẽ ô bằng phần vẽ ô của `luoi_nghi` hiện tại (nền chọn / hover / vòng duyệt, viền đứt vàng / cam, nhãn góc "Trắng?" / "270°?", tên "HS_001 · tr.3", nút ⤢) — giữ đúng prototype.
 4. Ô ở bộ lọc Trắng: viền liền / nhãn góc "B" màu `HH_BO` (`khung_trang.rs` huy hiệu) — chi tiết hình ở phase 07.
@@ -42,7 +42,7 @@ Thay `luoi_nghi` / `phim_nghi` / `phim_duyet` / `ap_viec_nghi` / `thanh_hoi_xg` 
 
 ## Tests First
 Mới (đỏ trước):
-- 3 test nháy từ phase 01 (`luoi_nghi_trang_retina_khong_xin_lai_anh_khi_ranh`, `luoi_nghi_trang_sau_quyet_dinh_khong_xin_lai_anh_cu`, `luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc`) + `luoi_nghi_xoay_retina_khong_xin_lai_anh_khi_ranh`.
+- 3 test nháy từ phase 01 (`luoi_nghi_trang_retina_khong_xin_lai_anh_khi_ranh`, `luoi_nghi_trang_sau_quyet_dinh_khong_xin_lai_anh_cu`, `luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc`) — bỏ `#[ignore]` + `luoi_nghi_xoay_retina_khong_xin_lai_anh_khi_ranh` + `luoi_man_lon_co_anh_lon_nhat_khong_xin_lai_anh` (2560×1440, ppp 2, `co_anh = CO_ANH_MAX`, 200 ô; cùng tiêu chí 20 khung liên tiếp).
 - `luoi_nghi_trang_b_c_chi_chon_enter_ap_va_sang_trang_ke_mac_dinh_trang`.
 - `luoi_nghi_xoay_enter_xoay_de_xuat_roi_xac_nhan_c_ve_chieu_goc_r_xoay_tay`.
 - `luoi_ctrl_z_va_ctrl_shift_z_hoan_tac_lam_lai_theo_bo_loc`.
@@ -63,6 +63,7 @@ Giữ (sửa gọi API, giữ khẳng định): `scan_tu_chon_…` (phần duy�
 | Chép kéo theo kiểu Tách (`PhienPhanTich`, `Nhan`, `BieuTuong`) | Trung × Trung | Quy tắc: `rg "tach_van_ban" XG/gui/luoi_trang.rs XG/gui/viec_luoi.rs` phải rỗng |
 | Đổi hành vi phím đang quen (Enter ở Trắng, Space) | Trung × Trung | Test từng phím; ghi bảng phím vào trợ giúp F1 (phase 07) |
 | Quy tắc bậc ảnh làm ảnh mờ ở cỡ lớn | Thấp × Thấp | Bậc 1 = 240 px rộng, đủ cho ô ≤ 230 điểm ở ppp 1; cỡ lớn hơn theo bước 7 |
-| `ctrl+space`, `Ctrl+Y` đụng phím app | Thấp × Thấp | Grep phím toàn `src/app` trước khi thêm |
+| `ctrl+space`, `Ctrl+Y` đụng phím app | Thấp × Thấp | Grep phím toàn `src/app` trước khi thêm; Ctrl+Space là phím đổi bộ gõ của macOS — giữ như Tách nhưng ghi chú |
+| Phím lưới khi hộp khác mở | Thấp × Trung | `phim_luoi` chỉ gọi qua `ManXoaGhim::phim` (đã chặn ở `gui.rs:836-837` khi có hộp / Scan / phóng to và `gui.rs:928` khi gõ chữ / popup) — không gọi từ chỗ khác |
 
 Rollback: revert commit phase (03 vẫn chạy với lưới cũ).
