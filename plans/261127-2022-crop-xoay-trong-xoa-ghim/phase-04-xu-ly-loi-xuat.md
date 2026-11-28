@@ -15,7 +15,8 @@ Mỗi trang: xoá ghim trên ảnh gốc → xoay 90° → nghiêng quanh tâm 1
 
 ## Yêu cầu
 
-- Khổ ra = khung cắt × khổ đã xoay 90°; không cắt = khổ đã xoay.
+- Khung giữ / dải mép lưu theo toạ độ **trang gốc chưa xoay** (như vùng xoá); `giai_trang` đổi sang trang đã xoay 90° (`xoay_khung`) nên đổi góc xoay sau đó vẫn cắt đúng phần nội dung đã chọn.
+- Khổ ra = khung cắt **đã đổi sang trang đã xoay** × khổ đã xoay 90°; không cắt = khổ đã xoay.
 - Phần hở: màu nền trung bình dải viền; `nen_trang` → trắng.
 - Không thao tác mới → byte như cũ (kiểm thử tải trùng byte).
 - **Lô 10 tự hạ còn 4 trang** khi file có trang nghiêng (bộ nhớ: A4 600 dpi ~100 MB / ảnh `xuat.rs:23`, nghiêng cần ảnh thứ 2).
@@ -59,7 +60,7 @@ Mỗi trang: xoá ghim trên ảnh gốc → xoay 90° → nghiêng quanh tâm 1
 
 ## Kiểm thử
 
-- `bien_doi`: `xoay_90` ×4 = gốc; +2° đúng ± 0,1°, góc = `nen`; `mau_nen_vien` bỏ viền đen; `khung_sau_xoay` khứ hồi.
+- `bien_doi`: `xoay_90` ×4 = gốc; +2° đúng ± 0,1°, góc = `nen`; `mau_nen_vien` bỏ viền đen; `xoay_khung` / `khung_ve_goc` khứ hồi 4 góc; khung lưu theo trang gốc → khổ ra = khung đã đổi × khổ đã xoay.
 - `xuat` (PDF `chung::thu_nghiem`):
   - chỉ xoay → `/Rotate` mới, `hash_anh_trang` (`cat.rs:96`) = nguồn, `dpi = 0`;
   - chỉ cắt → `CropBox` / `MediaBox` mới, băm ảnh = nguồn, chữ vector trích được; với nguồn `/Rotate 0/90/180/270`, MediaBox gốc ≠ 0, có `TrimBox` / `ArtBox` / `BleedBox`, có `UserUnit 2` → `bounds()` MuPDF khớp khung mong đợi ± 0,5 pt, hộp phụ nằm trong;

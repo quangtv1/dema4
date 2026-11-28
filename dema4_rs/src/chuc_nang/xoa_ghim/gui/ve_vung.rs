@@ -22,7 +22,7 @@ use super::thiet_ke as tk;
 use super::widget::font;
 use super::{ten_pham_vi, Keo, LocTrang, ManXoaGhim};
 use crate::chung::cau_hinh::KieuBo;
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::KHUNG_TOI_THIEU;
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{khung_ve_goc, xoay_khung, KHUNG_TOI_THIEU};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Khoảng bắt cạnh khi kéo đổi cỡ (điểm màn hình).
@@ -516,21 +516,35 @@ impl ManXoaGhim {
                 let (w, h) = (mm.0 as f64 / trang_mm.0 as f64, mm.1 as f64 / trang_mm.1 as f64);
                 let thu = (1.0 / w).min(1.0 / h).min(1.0);
                 let (w, h) = (w * thu, h * thu);
-                ((z.x + z.rong / 2.0 - w / 2.0).clamp(0.0, 1.0 - w), (z.y + z.cao / 2.0 - h / 2.0).clamp(0.0, 1.0 - h), w, h)
+                let (zx, zy, zr, zc) = self.khung_hien(t, &z);
+                ((zx + zr / 2.0 - w / 2.0).clamp(0.0, 1.0 - w), (zy + zc / 2.0 - h / 2.0).clamp(0.0, 1.0 - h), w, h)
             }
         };
         let muc = self.muc();
         if self.co_the_ap(&muc) {
-            self.bo.them_ve(khung, LoaiVung::Giu, &muc);
+            self.bo.them_ve(khung_ve_goc(khung, self.xoay_trang_hien(t)), LoaiVung::Giu, &muc);
         }
     }
 
+    /// Góc xoay (độ) của trang `t` đang hiển thị.
+    fn xoay_trang_hien(&self, t: u32) -> u16 {
+        self.bd_hien.get(t as usize).map_or(0, |b| b.xoay)
+    }
+
+    /// Khung giữ `z` (lưu theo trang gốc) theo trang `t` đã xoay như đang thấy: `(x, y, rộng, cao)`.
+    pub(super) fn khung_hien(&self, t: u32, z: &Vung) -> (f64, f64, f64, f64) {
+        xoay_khung((z.x, z.y, z.rong, z.cao), self.xoay_trang_hien(t))
+    }
+
     /// Áp 1 bước kéo khung giữ: mỗi khung trong `goc` (chọn, bản lúc bắt đầu kéo, trang) đổi theo cùng độ dời
-    /// (tỉ lệ trang đã xoay) và cùng cạnh; `khoa` = khoá tỉ lệ khổ của Frame ▾ (giữ Shift thì tự do).
+    /// (tỉ lệ trang đã xoay) và cùng cạnh; `khoa` = khoá tỉ lệ khổ của Frame ▾ (giữ Shift thì tự do). Kéo theo trang
+    /// đang thấy rồi đổi ngược về toạ độ trang gốc để lưu.
     pub(super) fn dat_khung_keo(&mut self, canh: Canh, goc: &[(ChonVung, Vung, u32)], delta: (f64, f64), khoa: bool) {
         for (c, g, trang) in goc {
             let ty = if khoa { self.ty_khoa(*trang) } else { None };
-            let (x, y, rong, cao) = keo_khung((g.x, g.y, g.rong, g.cao), canh, delta, ty);
+            let xoay = self.xoay_trang_hien(*trang);
+            let hien = keo_khung(self.khung_hien(*trang, g), canh, delta, ty);
+            let (x, y, rong, cao) = khung_ve_goc(hien, xoay);
             if let Some(v) = self.bo.lay_mut(*c) {
                 (v.x, v.y, v.rong, v.cao) = (x, y, rong, cao);
             }
@@ -644,7 +658,8 @@ impl ManXoaGhim {
                     let delta = (((q.x - dau.x) / rong.max(1.0)) as f64, ((q.y - dau.y) / cao.max(1.0)) as f64);
                     self.dat_khung_keo(canh, &goc, delta, !shift);
                     if let Some(v) = self.bo.lay(c) {
-                        let chu = self.chu_kho_ra(t, v.rong, v.cao);
+                        let (_, _, rong, cao) = self.khung_hien(t, v);
+                        let chu = self.chu_kho_ra(t, rong, cao);
                         self.goi_y_chu(ctx, q, &chu);
                     }
                 }
@@ -739,7 +754,10 @@ impl ManXoaGhim {
         let ten = if nhieu { format!("{} vùng đang chọn", self.bo.chon.len()) } else if z.loai == LoaiVung::Giu { "Khung giữ".to_string() } else { self.ten_vung(c) };
         let pham_vi = ten_pham_vi(z.ap_trang);
         let them_trang = if !nhieu && matches!(z.ap_trang, ApTrang::MotTrang(_)) && n_chon > 1 && self.chon_trang.co(t) { format!(" · {n_chon} trang chọn") } else { String::new() };
-        let kho_ra = (!nhieu && z.loai == LoaiVung::Giu).then(|| self.chu_kho_ra(t, z.rong, z.cao));
+        let kho_ra = (!nhieu && z.loai == LoaiVung::Giu).then(|| {
+            let (_, _, rong, cao) = self.khung_hien(t, &z);
+            self.chu_kho_ra(t, rong, cao)
+        });
         let co_muc = !nhieu && matches!(z.loai, LoaiVung::Xoa | LoaiVung::VoDoi) && z.vi_tri == ViTri::Tay;
         let mut muc = z.muc;
         let mut buoc_moi = false;
@@ -944,7 +962,7 @@ impl ManXoaGhim {
         }
         ui.separator();
         if muc(ui, "m_hoan_tac", "Hoàn tác (Ctrl+Z)", self.bo.co_hoan_tac()) {
-            self.bo.hoan_tac();
+            self.hoan_tac_chinh();
             ui.close();
         }
     }

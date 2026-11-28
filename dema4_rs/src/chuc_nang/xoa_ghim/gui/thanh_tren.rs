@@ -197,7 +197,7 @@ impl ManXoaGhim {
             self.mo_cau_hinh = true;
         }
         if nut_kich(&mut phai, Hinh::Hoan, nhan("Hoàn tác"), kich, false, self.bo.co_hoan_tac(), "Hoàn tác", "Hoàn tác (Ctrl+Z)").clicked() {
-            self.bo.hoan_tac();
+            self.hoan_tac_chinh();
         }
         // Trái: các nhóm công cụ, cuộn ngang khi cửa sổ quá hẹp
         let o_trai = Rect::from_min_max(o.min, egui::pos2(o_phai.left(), o.bottom()));
@@ -397,8 +397,9 @@ impl ManXoaGhim {
 
     /// Nghiêng: [−] thanh ±45° phi tuyến [+] ô số (độ) và ↺ 0°; áp theo phạm vi trang đang chọn.
     fn nhom_nghieng(&mut self, ui: &mut egui::Ui, che: Che, giam_thanh: f32) {
-        let g = self.bo.bien_doi(self.trang).nghieng;
         let muc = self.muc();
+        // Giá trị của đúng mức đang áp (Mọi / Lẻ / Chẵn / Trang chọn), không phải góc đang thắng ở trang đang xem
+        let g = self.bo.gia_tri_hien(crate::chuc_nang::xoa_ghim::loi::thao_tac::LoaiThaoTac::Nghieng, &muc, self.trang);
         let buoc_nut = |ui: &mut egui::Ui, chu: &str, dau: i16, ten: &str| -> Option<i16> {
             let (o, ph) = ui.allocate_exact_size(egui::vec2(20.0, 24.0), Sense::click());
             let p = ui.painter();

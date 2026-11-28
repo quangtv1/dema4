@@ -157,6 +157,31 @@ fn thu_muc_mau(ten: &str, ds: &[(&str, usize)]) -> PathBuf {
     d
 }
 
+/// Bấm Thực hiện rồi đợi kiểm trang Nghi ở nền xong (không có khung hình nào để nhận kết quả).
+fn bam_chay_cho(man: &mut ManXoaGhim, tat_ca: bool) {
+    man.bam_chay_voi(tat_ca, &Default::default());
+    let ctx = egui::Context::default();
+    let het_han = std::time::Instant::now() + Duration::from_secs(10);
+    while man.cho_nghi.is_some() && std::time::Instant::now() < het_han {
+        std::thread::sleep(Duration::from_millis(10));
+        man.nhan_kiem_nghi(&ctx);
+    }
+    assert!(man.cho_nghi.is_none(), "kiểm trang Nghi phải xong");
+}
+
+/// Như `bam_chay_cho` khi màn đang chạy trong khung thử: chạy khung hình tới khi hộp mở.
+fn bam_chay_cho_khung(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, h: &mut egui_kittest::Harness<'static>, tat_ca: bool) {
+    man.borrow_mut().bam_chay_voi(tat_ca, &Default::default());
+    for _ in 0..600 {
+        if man.borrow().cho_nghi.is_none() {
+            break;
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(man.borrow().cho_nghi.is_none(), "kiểm trang Nghi phải xong");
+}
+
 /// Chờ luồng nền đọc xong số trang.
 fn cho_thong_tin(man: &mut ManXoaGhim) {
     for _ in 0..200 {
@@ -832,7 +857,7 @@ fn bam_thuc_hien_mo_hop_va_chua_chay_ngay() {
     let khac = (0..3).find(|&i| i != dau).unwrap();
     man.chon_file(khac);
     assert!(man.da_sua(dau), "file vừa vẽ rồi rời đi vẫn là có sửa");
-    man.bam_chay_voi(false, &Default::default());
+    bam_chay_cho(&mut man, false);
     let Some(Hop::ThucHien(h)) = man.hoi_chay.clone() else { panic!("phải mở hộp Thực hiện") };
     assert_eq!((h.sua, h.khong_sua), ((0..3).collect::<Vec<_>>(), vec![]), "chưa chạy file nào → cả 3 đều cần chạy");
     assert!(man.chay.is_none(), "chưa chạy khi đang hỏi");
@@ -1142,19 +1167,19 @@ mod thuc_hien {
     use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
     use hop_thuc_hien::{CheDoLuu, ConNghi, Hop};
 
-    fn tt(loai: LoaiThaoTac, ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
+    pub(super) fn tt(loai: LoaiThaoTac, ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
         ThaoTac { loai, ap_trang, gia_tri }
     }
 
     /// Màn mở thư mục `d` với lượt license giả (cho chạy thật).
-    fn man_chay_duoc(d: &Path) -> ManXoaGhim {
+    pub(super) fn man_chay_duoc(d: &Path) -> ManXoaGhim {
         let mut man = ManXoaGhim { license: crate::chung::license::KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10))), ..Default::default() };
         man.mo_thu_muc(d.to_path_buf());
         cho_trang_thai(&mut man);
         man
     }
 
-    fn cho_trang_thai(man: &mut ManXoaGhim) {
+    pub(super) fn cho_trang_thai(man: &mut ManXoaGhim) {
         let het_han = Instant::now() + Duration::from_secs(10);
         while man.nhan_tt.is_some() && Instant::now() < het_han {
             std::thread::sleep(Duration::from_millis(20));
@@ -1164,7 +1189,7 @@ mod thuc_hien {
     }
 
     /// Chờ lượt chạy xong và trạng thái được đọc lại.
-    fn chay_xong(man: &mut ManXoaGhim) {
+    pub(super) fn chay_xong(man: &mut ManXoaGhim) {
         let het_han = Instant::now() + Duration::from_secs(60);
         while man.chay.is_some() && Instant::now() < het_han {
             man.nhan_chay();
@@ -1175,7 +1200,7 @@ mod thuc_hien {
     }
 
     /// Bấm nút chính của hộp Thực hiện đang mở.
-    fn ok_hop(man: &mut ManXoaGhim) {
+    pub(super) fn ok_hop(man: &mut ManXoaGhim) {
         let Some(Hop::ThucHien(h)) = man.hoi_chay.take() else { panic!("không có hộp Thực hiện") };
         man.xac_nhan_thuc_hien(h);
     }
@@ -1218,7 +1243,7 @@ mod thuc_hien {
         man.bo.doi_rieng = true;
         man.chon_chay[2.min(man.ds.len() - 1)] = false; // bỏ tick 1 file: không được chạy
         let bo_tick = man.ds.iter().enumerate().find(|(i, _)| !man.chon_chay[*i]).map(|(i, _)| i).unwrap();
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         assert!(matches!(man.hoi_chay, Some(Hop::ThucHien(_))), "luôn hiện hộp");
         ok_hop(&mut man);
         chay_xong(&mut man);
@@ -1247,7 +1272,7 @@ mod thuc_hien {
     fn co_sua_tinh_ca_xoay_rieng_cua_file_khong_dang_xem_va_chi_file_co_sua_chay_dung_tap() {
         let d = thu_muc_mau("co_sua", &[("a.pdf", 2), ("b.pdf", 3), ("c.pdf", 4)]);
         let mut man = man_chay_duoc(&d);
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         ok_hop(&mut man);
         chay_xong(&mut man);
         let tat_ca: Vec<usize> = (0..3).collect();
@@ -1266,7 +1291,7 @@ mod thuc_hien {
         man.bo.doi_rieng = true;
         assert!(man.da_sua(dang_xem));
         // Hộp: có cả hai loại → hỏi phạm vi; mặc định Chỉ file có sửa; Tất cả chạy cả 3
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         let Some(Hop::ThucHien(mut h)) = man.hoi_chay.clone() else { panic!("phải mở hộp") };
         let mut sua = vec![khac, dang_xem];
         sua.sort_unstable();
@@ -1286,7 +1311,7 @@ mod thuc_hien {
     fn tu_nghieng_nghieng_chung_duoc_tinh_cho_file_dang_xem_ca_khi_chua_luu() {
         let d = thu_muc_mau("tay_chung", &[("a.pdf", 1)]);
         let mut man = man_chay_duoc(&d);
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         ok_hop(&mut man);
         chay_xong(&mut man);
         assert!(!man.da_sua(0));
@@ -1304,7 +1329,7 @@ mod thuc_hien {
         let cfg = std::rc::Rc::new(std::cell::RefCell::new(CauHinhXoaGhim::default()));
         let (man, mut h) = khung_co_cfg(man, cfg.clone());
         h.run_steps(3);
-        man.borrow_mut().bam_chay_voi(false, &Default::default());
+        bam_chay_cho_khung(&man, &mut h, false);
         h.run_steps(3);
         for nhan in ["Thư mục riêng", "Cạnh file gốc", "Ghi đè file gốc", "Nhớ lựa chọn này", "Huỷ"] {
             h.get_by_label(nhan);
@@ -1326,7 +1351,7 @@ mod thuc_hien {
         assert!(man.borrow().hoi_chay.is_none() && man.borrow().chay.is_none());
         assert_eq!(man.borrow().bo.tm.ghi, CauHinhGhi::default());
         // Cạnh file gốc + Nhớ + Enter: nơi lưu của thư mục đổi, đích dựng lại, chạy ra file cạnh gốc
-        man.borrow_mut().bam_chay_voi(false, &Default::default());
+        bam_chay_cho_khung(&man, &mut h, false);
         h.run_steps(3);
         h.get_by_label("Cạnh file gốc").click();
         h.get_by_label("Nhớ lựa chọn này").click();
@@ -1344,7 +1369,7 @@ mod thuc_hien {
         assert!(d.join("a_xoaghim.pdf").exists() && d.join("b_xoaghim.pdf").exists());
         // Lần sau: chọn sẵn lựa chọn đã nhớ nhưng hộp vẫn hiện; đổi sang cách khác rồi bỏ tick → xoá lựa chọn nhớ
         man.borrow_mut().da_chay = None;
-        man.borrow_mut().bam_chay_voi(true, &Default::default());
+        bam_chay_cho_khung(&man, &mut h, true);
         h.run_steps(3);
         assert_eq!(che_do(&man), CheDoLuu::CanhFileGoc);
         h.get_by_label("Nhớ lựa chọn này");
@@ -1371,7 +1396,7 @@ mod thuc_hien {
         man.cfg.nho_thuc_hien = Some((KieuGhi::NhanBan, true));
         man.mo_thu_muc(d.clone());
         cho_trang_thai(&mut man);
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         let Some(Hop::ThucHien(h)) = &man.hoi_chay else { panic!("hộp luôn hiện") };
         assert_eq!(h.che_do(), CheDoLuu::GhiDe, "chọn sẵn Ghi đè theo lựa chọn đã nhớ");
         assert!(!man.bo.tm.ghi.ghi_de, "chọn sẵn chưa đổi nơi lưu của thư mục");
@@ -1404,7 +1429,7 @@ mod thuc_hien {
         let man = man_chay_duoc(&d);
         let (man, mut h) = khung_thu(man, 1400.0, 900.0);
         h.run_steps(3);
-        man.borrow_mut().bam_chay_voi(false, &Default::default());
+        bam_chay_cho_khung(&man, &mut h, false);
         h.run_steps(3);
         assert!(matches!(man.borrow().hoi_chay, Some(Hop::ChuaThucHien(ConNghi { trang: 1, xoay: 0 }))), "còn 1 trang Nghi trắng → chặn");
         assert!(man.borrow().chay.is_none());
@@ -1427,7 +1452,7 @@ mod thuc_hien {
         man.borrow_mut().doc_trang_thai();
         cho_trang_thai(&mut man.borrow_mut());
         assert_eq!(man.borrow().so_trang_bo(), 1);
-        man.borrow_mut().bam_chay_voi(false, &Default::default());
+        bam_chay_cho_khung(&man, &mut h, false);
         assert!(matches!(man.borrow().hoi_chay, Some(Hop::ThucHien(_))));
         let mut m = man.borrow_mut();
         ok_hop(&mut m);
@@ -1458,13 +1483,13 @@ mod thuc_hien {
         // Tách đã Phân tích: trang 0 dưới ngưỡng Trắng, chưa Scan hướng ở Xóa ghim → không chặn
         crate::chung::kho::chung().lock().unwrap().ghi_phan_tich(id, &[trang(0.004), trang(0.3), trang(0.3)]);
         let mut man = man_chay_duoc(&d);
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         assert!(matches!(man.hoi_chay, Some(Hop::ThucHien(_))), "chỉ Phân tích ở Tách thì không chặn: {:?}", man.hoi_chay);
         man.hoi_chay = None;
         // Scan hướng ở Xóa ghim chạy xong (mọi trang đã có kết quả từ Tách → bản ghi QUET chỉ đánh dấu đã quét) → chặn
         let rong: Vec<TrangCache> = (0..3).map(|_| TrangCache { thong_tin, ..Default::default() }).collect();
         kho_xg::ghi_quet(&mut kho_xg::kho(), id, &rong);
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         assert!(matches!(man.hoi_chay, Some(Hop::ChuaThucHien(ConNghi { trang: 1, .. }))), "{:?}", man.hoi_chay);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1476,7 +1501,7 @@ mod thuc_hien {
         let d = thu_muc_mau("ghi_de_lai", &[("a.pdf", 2)]);
         let mut man = man_chay_duoc(&d);
         man.bo.tm.thao_tac = vec![tt(LoaiThaoTac::Xoay, ApTrang::TatCa, 90)];
-        man.bam_chay_voi(false, &Default::default());
+        bam_chay_cho(&mut man, false);
         let Some(Hop::ThucHien(mut hop)) = man.hoi_chay.take() else { panic!("không có hộp Thực hiện") };
         hop.dat_che_do(CheDoLuu::GhiDe);
         man.xac_nhan_thuc_hien(hop);
@@ -1489,7 +1514,8 @@ mod thuc_hien {
         man.da_chay = None;
         man.bo.tm.thao_tac = vec![tt(LoaiThaoTac::Xoay, ApTrang::TatCa, 180)];
         man.bo.doi_chung();
-        man.bam_chay_voi(false, &Default::default());
+        assert!(!man.da_sua(0) && man.can_chay().is_empty(), "file sẽ bị bỏ qua thì không đếm là cần chạy");
+        bam_chay_cho(&mut man, true);
         ok_hop(&mut man);
         chay_xong(&mut man);
         assert_eq!(std::fs::read(d.join("a.pdf")).unwrap(), sau_lan_1, "không ghi lại file đã ghi đè");
@@ -1981,8 +2007,8 @@ mod nghi {
     use crate::chung::phan_tich::phan_tich_trang::KetQuaTrang;
     use egui_kittest::kittest::Queryable;
 
-    type Man = std::rc::Rc<std::cell::RefCell<ManXoaGhim>>;
-    type Khung = egui_kittest::Harness<'static>;
+    pub(super) type Man = std::rc::Rc<std::cell::RefCell<ManXoaGhim>>;
+    pub(super) type Khung = egui_kittest::Harness<'static>;
 
     /// Cần xoay 270° theo kim đồng hồ với độ tin cậy cao (chỉ số k = góc / 90).
     const XOAY_270: [f32; 4] = [0.02, 0.01, 0.02, 0.95];
@@ -2000,7 +2026,7 @@ mod nghi {
     }
 
     /// Thư mục `files` file 4 trang đã có kết quả quét: trang 0 nghi trắng, trang 1 nội dung, trang 2 nghi xoay 270°, trang 3 nghi trắng.
-    fn thu_muc_da_quet(ten: &str, files: &[&str]) -> PathBuf {
+    pub(super) fn thu_muc_da_quet(ten: &str, files: &[&str]) -> PathBuf {
         let ds: Vec<(&str, usize)> = files.iter().map(|f| (*f, 4)).collect();
         let d = thu_muc_mau(ten, &ds);
         for f in files {
@@ -2037,7 +2063,7 @@ mod nghi {
     }
 
     /// Mở thư mục, chờ biết số trang + dữ liệu Nghi.
-    fn man_nghi(d: &Path, so_trang: usize) -> (Man, Khung) {
+    pub(super) fn man_nghi(d: &Path, so_trang: usize) -> (Man, Khung) {
         let mut man = ManXoaGhim::default();
         man.mo_thu_muc(d.to_path_buf());
         man.ty_le = TyLe::CoDinh(0.5);
@@ -2075,11 +2101,11 @@ mod nghi {
         h.run_steps(3);
     }
 
-    fn dem(man: &Man) -> (usize, usize) {
+    pub(super) fn dem(man: &Man) -> (usize, usize) {
         man.borrow().loc_nghi.dem()
     }
 
-    fn duyet_cua(d: &Path, ten: &str, trang: u32) -> Option<crate::chuc_nang::xoa_ghim::loi::kho::DuyetTrang> {
+    pub(super) fn duyet_cua(d: &Path, ten: &str, trang: u32) -> Option<crate::chuc_nang::xoa_ghim::loi::kho::DuyetTrang> {
         kho_xg::doc_duyet(&mut kho_xg::kho(), id_cua(&d.join(ten))).and_then(|f| f.trang.get(&trang).copied())
     }
 
@@ -2335,5 +2361,312 @@ mod nghi {
         h.run_steps(3);
         assert_eq!(man.borrow().loc_nghi.loc, BoLoc::TatCa);
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// ===================================================================================================================
+// Sửa theo review: hoàn tác duyệt, file đã ghi đè, góc theo mức, khung cắt theo trang gốc, kiểm Nghi ở nền, xem trước
+// ===================================================================================================================
+
+mod sua_theo_review {
+    use super::loc_nghi::{BoLoc, ViecNghi};
+    use super::nghi::{dem, man_nghi, thu_muc_da_quet};
+    use super::sua_vung::{BoVung, Muc};
+    use super::thuc_hien::{chay_xong, man_chay_duoc};
+    use super::*;
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, DuyetFile, DuyetTrang, NhanDuyet, ThuMuc, VungFile};
+    use crate::chuc_nang::xoa_ghim::loi::thao_tac::KhungCat;
+    use hop_thuc_hien::{CheDoLuu, Hop};
+
+    const TAT_CA: Muc = Muc::Chung(ApTrang::TatCa);
+
+    fn bo_co_file() -> BoVung {
+        let mut b = BoVung::moi(ThuMuc::default());
+        b.doi_file(Some((1, 1)), VungFile::default());
+        b
+    }
+
+    fn xoay_tt(ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
+        ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang, gia_tri }
+    }
+
+    /// Hoàn tác bước do duyệt tạo trả lại cả thao tác riêng lẫn duyệt; bước vẽ vùng trước đó không làm mất xoay đã duyệt.
+    #[test]
+    fn hoan_tac_buoc_duyet_tra_lai_duyet_va_xoay_rieng_theo_thu_tu() {
+        let mut b = bo_co_file();
+        assert!(b.them_ve((0.1, 0.1, 0.2, 0.2), LoaiVung::Xoa, &Muc::Rieng(vec![0])));
+        let duyet_cu = DuyetFile::default();
+        b.ghi_buoc_duyet(duyet_cu.clone());
+        b.thay_thao_tac_rieng(vec![xoay_tt(ApTrang::MotTrang(5), 90)]);
+        assert!(b.hoan_tac());
+        assert!(b.vf.thao_tac.is_empty(), "bước duyệt trả lại xoay riêng như trước");
+        assert_eq!(b.lay_duyet_khoi_phuc(), Some(duyet_cu));
+        assert!(b.lay_duyet_khoi_phuc().is_none(), "lấy 1 lần");
+        assert_eq!(b.vf.vung.len(), 1, "vùng vẽ trước đó còn nguyên");
+        assert!(b.hoan_tac() && b.vf.vung.is_empty());
+        assert!(b.lay_duyet_khoi_phuc().is_none(), "bước vẽ vùng không mang duyệt");
+        // Đổi file: bước cũ không còn trả lại phần riêng / duyệt (duyệt, lượt chạy xen giữa làm bản chụp lệch)
+        b.ghi_buoc_duyet(DuyetFile::default());
+        b.doi_file(Some((1, 1)), VungFile { luc: 1, thao_tac: vec![xoay_tt(ApTrang::MotTrang(1), 180)], ..Default::default() });
+        assert!(b.hoan_tac());
+        assert_eq!(b.vf.thao_tac.len(), 1, "phần riêng của file không bị bước cũ ghi đè");
+        assert!(b.lay_duyet_khoi_phuc().is_none());
+    }
+
+    /// Ctrl+Z ở màn chính sau khi xác nhận Nghi xoay: trang quay về hàng Nghi xoay, xoay và duyệt cùng được hoàn tác.
+    #[test]
+    fn ctrl_z_man_chinh_hoan_tac_xac_nhan_nghi_xoay_va_nhan_trang_nhat_quan() {
+        let d = thu_muc_da_quet("sua_duyet", &["a.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        let id = man.borrow().bo.id_file.unwrap();
+        assert!(man.borrow_mut().bo.them_ve((0.1, 0.1, 0.2, 0.2), LoaiVung::Xoa, &Muc::Rieng(vec![0])));
+        let duyet_trang_2 = || kho_xg::doc_duyet(&mut kho_xg::kho(), id).and_then(|f| f.trang.get(&2).copied()).unwrap_or_default();
+        // Nghi xoay: xoay thử rồi xác nhận trang 3 (chỉ số 2)
+        man.borrow_mut().dat_loc(BoLoc::NghiXoay);
+        h.run_steps(3);
+        man.borrow_mut().ap_viec_nghi(ViecNghi::XoayThu);
+        man.borrow_mut().ap_viec_nghi(ViecNghi::XacNhanXoay);
+        assert_eq!(dem(&man).1, 0);
+        assert!(duyet_trang_2().xac_nhan_xoay);
+        assert!(man.borrow().bo.vf.thao_tac.iter().any(|t| t.ap_trang == ApTrang::MotTrang(2) && t.gia_tri == 270));
+        // Ctrl+Z (màn chính) lần 1: bỏ xác nhận (xoay thử còn); trang về hàng Nghi xoay
+        man.borrow_mut().hoan_tac_chinh();
+        assert!(!duyet_trang_2().xac_nhan_xoay, "duyệt trong kho cũng được trả lại");
+        assert_eq!(dem(&man).1, 1, "trang quay lại hàng Nghi xoay");
+        assert!(man.borrow().bo.vf.thao_tac.iter().any(|t| t.ap_trang == ApTrang::MotTrang(2) && t.gia_tri == 270));
+        // Lần 2: bỏ xoay thử; lần 3: bỏ vùng vẽ — xoay không còn mà duyệt không lệch
+        man.borrow_mut().hoan_tac_chinh();
+        assert!(man.borrow().bo.vf.thao_tac.is_empty(), "{:?}", man.borrow().bo.vf.thao_tac);
+        assert_eq!(man.borrow().bo.vf.vung.len(), 1);
+        man.borrow_mut().hoan_tac_chinh();
+        assert!(man.borrow().bo.vf.vung.is_empty() && man.borrow().bo.vf.thao_tac.is_empty());
+        assert_eq!(dem(&man).1, 1);
+        // Gán nhãn Trắng ở Nghi trắng cũng hoàn tác được bằng Ctrl+Z màn chính
+        man.borrow_mut().dat_loc(BoLoc::NghiTrang);
+        h.run_steps(3);
+        let con_truoc = dem(&man).0;
+        man.borrow_mut().ap_viec_nghi(ViecNghi::Xong);
+        assert_eq!(dem(&man).0, con_truoc - 1);
+        man.borrow_mut().hoan_tac_chinh();
+        assert_eq!(dem(&man).0, con_truoc, "nhãn Trắng được hoàn tác, trang về hàng Nghi trắng");
+        assert!(!kho_xg::doc_duyet(&mut kho_xg::kho(), id).is_some_and(|f| f.trang.values().any(|t| t.nhan == Some(NhanDuyet::Trang))));
+        // Hoàn tác bằng lịch sử của bộ lọc không để lại bước thừa ở màn chính
+        man.borrow_mut().dat_loc(BoLoc::NghiXoay);
+        h.run_steps(3);
+        man.borrow_mut().ap_viec_nghi(ViecNghi::XoayThu);
+        man.borrow_mut().ap_viec_nghi(ViecNghi::HoanTac);
+        assert!(!man.borrow().bo.co_hoan_tac(), "bước duyệt đã hoàn tác bằng lịch sử duyệt thì bỏ khỏi lịch sử chính");
+        let _ = DuyetTrang::default();
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// File đã ghi đè: mở như hiện có (không áp lại thao tác cũ), sửa tiếp khoá theo nội dung mới, không đếm cần chạy.
+    #[test]
+    fn mo_file_da_ghi_de_khong_ap_lai_thao_tac_cu_va_du_lieu_moi_khoa_theo_id_hien_tai() {
+        let d = thu_muc_mau("sua_ghi_de", &[("a.pdf", 2)]);
+        let mut man = man_chay_duoc(&d);
+        let id_goc = man.bo.id_file.unwrap();
+        man.bo.tm.thao_tac = vec![xoay_tt(ApTrang::TatCa, 90)];
+        man.bo.doi_chung();
+        assert!(man.bo.them_ve((0.1, 0.1, 0.2, 0.2), LoaiVung::Xoa, &Muc::Rieng(vec![0])));
+        bam_chay_cho(&mut man, false);
+        let Some(Hop::ThucHien(mut hop)) = man.hoi_chay.take() else { panic!("không có hộp Thực hiện") };
+        hop.dat_che_do(CheDoLuu::GhiDe);
+        man.xac_nhan_thuc_hien(hop);
+        chay_xong(&mut man);
+        assert!(man.bo.da_ghi_de, "file đang xem đã là kết quả ghi đè");
+        assert_ne!(man.bo.id_file, Some(id_goc));
+        assert!(man.bo.vf.vung.is_empty() && man.bo.vf.thao_tac.is_empty(), "vùng riêng của nguồn gốc không áp lại");
+        assert_eq!(man.bo.bien_doi(0), Default::default(), "không xoay thêm lần nữa trên Gốc / Đích");
+        assert!(man.chu_trang_thai().contains("Đã ghi đè") || man.kho_trang.is_empty());
+        // Sửa tiếp: khoá theo id hiện tại; bản của nguồn gốc không bị ghi
+        assert!(man.bo.them_ve((0.3, 0.3, 0.2, 0.2), LoaiVung::Xoa, &Muc::Rieng(vec![1])));
+        man.ghi_ngay();
+        let (id_moi, mut k) = (man.bo.id_file.unwrap(), kho_xg::kho());
+        assert_eq!(kho_xg::doc_vung_file(&mut k, id_moi).unwrap().vung.len(), 1);
+        let cu = kho_xg::doc_vung_file(&mut k, id_goc).unwrap();
+        assert_eq!(cu.vung.len(), 1);
+        assert_eq!(cu.vung[0].ap_trang, ApTrang::MotTrang(0), "bản của nguồn gốc nguyên vẹn");
+        drop(k);
+        // Xoay / cắt không đặt thêm được (đã áp vào file)
+        assert!(!man.bo.dat_thao_tac(LoaiThaoTac::Xoay, &TAT_CA, 90, true));
+        assert!(!man.bo.them_ve((0.1, 0.1, 0.5, 0.5), LoaiVung::Giu, &TAT_CA));
+        // Cấu hình còn xoay: sẽ bị bỏ qua → không đếm là cần chạy; đổi về chỉ xoá ghim thì chạy lại được
+        assert!(!man.da_sua(0) && man.can_chay().is_empty());
+        man.bo.tm.thao_tac.clear();
+        man.bo.doi_chung();
+        assert!(man.da_sua(0), "chỉ còn vùng xoá: chạy lại được");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Bấm Thực hiện không đọc Nghi ở luồng giao diện: lúc bấm chỉ báo đang kiểm tra, hộp mở khi luồng nền xong.
+    #[test]
+    fn bam_thuc_hien_kiem_nghi_o_nen_khong_chan_luong_giao_dien() {
+        let d = thu_muc_mau("sua_kiem_nghi", &[("a.pdf", 1), ("b.pdf", 1)]);
+        let mut man = man_chay_duoc(&d);
+        man.chon_chay = vec![true; man.ds.len()];
+        man.bam_chay_voi(true, &Default::default());
+        assert!(man.cho_nghi.is_some() && man.hoi_chay.is_none(), "chưa mở hộp ngay: đang kiểm ở nền");
+        man.bam_chay_voi(true, &Default::default());
+        assert!(man.hoi_chay.is_none(), "bấm lần nữa khi đang kiểm không làm gì");
+        let ctx = egui::Context::default();
+        let het = std::time::Instant::now() + Duration::from_secs(10);
+        while man.hoi_chay.is_none() && std::time::Instant::now() < het {
+            std::thread::sleep(Duration::from_millis(10));
+            man.nhan_kiem_nghi(&ctx);
+        }
+        assert!(matches!(man.hoi_chay, Some(Hop::ThucHien(_))) && man.cho_nghi.is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// R / [ ] / ↺0 ở mức chung tính từ giá trị của đúng mức, không từ góc đang thắng ở trang đang xem.
+    #[test]
+    fn xoay_nghieng_muc_chung_tinh_tu_gia_tri_cua_muc() {
+        let mut b = bo_co_file();
+        // Trang 3 (từ 0) có xoay riêng 90°; xem trang 3, bấm xoay 90° ở Mọi trang → Mọi trang = 90° (không phải 180°)
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![3]), 90, true));
+        assert!(b.xoay(&TAT_CA, 3, 90));
+        assert_eq!(b.tm.thao_tac, vec![xoay_tt(ApTrang::TatCa, 90)]);
+        assert_eq!(b.bien_doi(3).xoay, 90, "Trang chọn vẫn thắng");
+        // Mức Lẻ chưa có mục: bắt đầu từ giá trị thừa hưởng của Mọi trang (90°) dù trang xem đang ở 270°
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![0]), 270, true));
+        assert!(b.xoay(&Muc::Chung(ApTrang::Le), 0, 90));
+        assert!(b.tm.thao_tac.contains(&xoay_tt(ApTrang::Le, 180)), "{:?}", b.tm.thao_tac);
+        // Nghiêng: [ ] cộng vào giá trị của mức
+        assert!(b.dat_nghieng(&TAT_CA, 20, true));
+        assert!(b.dat_nghieng(&Muc::Rieng(vec![0]), -90, true));
+        assert!(b.nghieng_them(&TAT_CA, 0, 5, true));
+        assert_eq!(b.gia_tri_hien(LoaiThaoTac::Nghieng, &TAT_CA, 0), 25, "không lấy -9,0° của trang 0");
+    }
+
+    /// Đặt về giá trị mức thấp hơn thì bỏ mục; đặt 0 khi mức thấp hơn khác 0 vẫn là mục "giữ nguyên".
+    #[test]
+    fn dat_ve_gia_tri_mac_dinh_bo_muc_o_moi_muc() {
+        let mut b = bo_co_file();
+        assert!(b.dat_nghieng(&Muc::Chung(ApTrang::Le), 15, true) && b.dat_nghieng(&Muc::Chung(ApTrang::Le), 0, true));
+        assert!(b.tm.thao_tac.is_empty(), "Lẻ về 0 = như Mọi trang (0) → bỏ mục");
+        assert!(b.dat_nghieng(&Muc::Rieng(vec![2]), 40, true) && b.nghieng_ve_0(&Muc::Rieng(vec![2])));
+        assert!(b.vf.thao_tac.is_empty(), "Trang chọn về 0 = như phần chung → bỏ mục");
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &TAT_CA, 90, true));
+        assert!(!b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::Chan), 90, true), "Chẵn = Mọi trang → không cần mục, không đổi");
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::Chan), 180, true) && b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::Chan), 90, true));
+        assert_eq!(b.tm.thao_tac, vec![xoay_tt(ApTrang::TatCa, 90)], "Chẵn về giá trị của Mọi trang → bỏ mục");
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![1]), 0, true));
+        assert_eq!(b.vf.thao_tac, vec![xoay_tt(ApTrang::MotTrang(1), 0)], "0 khi chung xoay 90° là 'giữ nguyên' — giữ mục");
+    }
+
+    /// Nhân bản vùng chung ra vùng chung (vùng riêng luôn là Trang chọn).
+    #[test]
+    fn nhan_ban_vung_chung_ra_vung_chung() {
+        let mut b = bo_co_file();
+        assert!(b.them_ve((0.2, 0.2, 0.3, 0.3), LoaiVung::Xoa, &TAT_CA));
+        assert!(b.nhan_ban((false, 0), (1000, 1000), 100.0));
+        assert_eq!((b.tm.vung.len(), b.vf.vung.len()), (2, 0));
+        assert_eq!(b.tm.vung[1].ap_trang, ApTrang::TatCa);
+        assert_eq!(b.chon, vec![(false, 1)]);
+        assert!(b.them_ve((0.2, 0.2, 0.3, 0.3), LoaiVung::Xoa, &Muc::Rieng(vec![2])));
+        assert!(b.nhan_ban((true, 0), (1000, 1000), 100.0));
+        assert_eq!((b.vf.vung.len(), b.vf.vung[1].ap_trang), (2, ApTrang::MotTrang(2)));
+    }
+
+    /// Dải cắt và khung giữ lưu theo trang gốc: đổi xoay sau đó vẫn cắt đúng phần nội dung đã chọn.
+    #[test]
+    fn dai_cat_va_khung_giu_theo_trang_goc_khi_doi_xoay() {
+        let mut b = bo_co_file();
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &TAT_CA, 90, true));
+        // Bật cắt mép trái đang thấy (trang xoay 90°): lưu vào cạnh dưới của trang gốc
+        assert!(b.bat_tat(ViTri::CanhTrai, true, &TAT_CA, 0));
+        assert_eq!(b.tm.vung[0].vi_tri, ViTri::CanhDuoi);
+        assert!(b.co_vung(ViTri::CanhTrai, true, 0) && !b.co_vung(ViTri::CanhPhai, true, 0));
+        let k = b.bien_doi(0).khung.unwrap();
+        assert!(k.x > 0.0 && k.y == 0.0 && k.cao == 1.0 && k.rong < 1.0, "mép trái đang thấy: {k:?}");
+        // Đổi về không xoay: vẫn là dải ở mép dưới của nội dung
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &TAT_CA, 0, true));
+        let k = b.bien_doi(0).khung.unwrap();
+        assert!(k.x == 0.0 && k.y == 0.0 && k.rong == 1.0 && k.cao < 1.0, "mép dưới của nội dung: {k:?}");
+        // Tắt bằng chính nút mép đang thấy
+        assert!(b.dat_thao_tac(LoaiThaoTac::Xoay, &TAT_CA, 90, true));
+        assert!(!b.bat_tat(ViTri::CanhTrai, true, &TAT_CA, 0) && b.tm.vung.is_empty());
+    }
+
+    #[test]
+    fn ve_khung_giu_tren_trang_xoay_luu_theo_trang_goc_va_hien_dung_cho() {
+        let d = thu_muc_mau("sua_khung_goc", &[("a.pdf", 1)]);
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.clone());
+        man.bo.tm.thao_tac = vec![xoay_tt(ApTrang::TatCa, 90)];
+        man.bd_hien = vec![man.bo.bien_doi(0)];
+        man.ve = Some(LoaiVung::Giu);
+        man.loc_trang = LocTrang::TatCa;
+        man.them_ve((0.1, 0.2, 0.3, 0.4), 0);
+        let k = man.bo.bien_doi(0).khung.unwrap();
+        let tl = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(tl(k.x, 0.1) && tl(k.y, 0.2) && tl(k.rong, 0.3) && tl(k.cao, 0.4), "khung hiện đúng chỗ đã vẽ: {k:?}");
+        let g = &man.bo.tm.vung[0];
+        assert!(!tl(g.x, 0.1) || !tl(g.rong, 0.3), "lưu theo trang gốc (chưa xoay): {g:?}");
+        // Bỏ xoay: khung theo nội dung nên dịch chỗ trên trang không xoay
+        man.bo.tm.thao_tac.clear();
+        let k0 = man.bo.bien_doi(0).khung.unwrap();
+        assert_eq!(k0, KhungCat { x: g.x, y: g.y, rong: g.rong, cao: g.cao });
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Ảnh Đích đánh mã theo từng trang: vùng / thao tác của trang khác không làm trang này vẽ lại.
+    #[test]
+    fn ma_anh_dich_theo_tung_trang() {
+        let d = thu_muc_mau("sua_ma_trang", &[("a.pdf", 5)]);
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.clone());
+        let ma = |m: &ManXoaGhim, t: u32| super::khung_trang::ma_trang(&m.cau_hinh_xem().0, t, &m.bo.bien_doi(t));
+        let truoc: Vec<u64> = (0..5).map(|t| ma(&man, t)).collect();
+        assert!(man.bo.them_ve((0.1, 0.1, 0.2, 0.2), LoaiVung::Xoa, &Muc::Rieng(vec![3])));
+        assert!(man.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Rieng(vec![1]), 90, true));
+        let sau: Vec<u64> = (0..5).map(|t| ma(&man, t)).collect();
+        assert_eq!([truoc[0], truoc[2], truoc[4]], [sau[0], sau[2], sau[4]], "trang không liên quan giữ ảnh cũ");
+        assert!(truoc[3] != sau[3] && truoc[1] != sau[1]);
+        assert!(man.bo.them_ve((0.1, 0.1, 0.2, 0.2), LoaiVung::Xoa, &TAT_CA));
+        assert!((0..5).all(|t| ma(&man, t) != sau[t as usize]), "vùng chung đổi mọi trang");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Tự chỉnh nghiêng: có ô trong Cấu hình; xem trước dùng đúng góc đo như lúc xuất, đo ở nền một lần.
+    #[test]
+    fn tu_chinh_nghieng_bat_o_cau_hinh_va_xem_truoc_dung_goc_do() {
+        use crate::chuc_nang::xoa_ghim::loi::nghieng::{self, mau};
+        let d = std::env::temp_dir().join(format!("dema4_man_xg_tu_nghieng_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        mau::ghi_pdf(&d.join("a.pdf"), &[(mau::noi_dung_chu(3.0), 0)]);
+        let doc = mupdf::pdf::PdfDocument::open(d.join("a.pdf").to_str().unwrap()).unwrap();
+        let mong = nghieng::do_nghieng_trang(&doc.load_page(0).unwrap()).unwrap();
+        assert!(mong.abs() >= nghieng::NGHIENG_TOI_THIEU, "trang mẫu phải đo ra nghiêng: {mong}");
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.clone());
+        // Bật từ hộp Cấu hình
+        let mut c = man.cau_hinh_thu_muc().unwrap();
+        assert!(!c.tc.tu_nghieng);
+        c.tc.tu_nghieng = true;
+        man.ap_cau_hinh_thu_muc(c);
+        assert!(man.bo.tm.tuy_chon.tu_nghieng);
+        let (man, mut h) = khung_thu(man, 1500.0, 900.0);
+        cho_so_trang(&man, &mut h, 1);
+        for _ in 0..400 {
+            h.run_steps(1);
+            if man.borrow().bd_hien.first().is_some_and(|b| b.nghieng != 0) {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(15));
+        }
+        assert_eq!(man.borrow().bd_hien[0].nghieng, mong, "xem trước dùng đúng góc đo như lúc xuất");
+        // Nghiêng tay thắng góc đo
+        assert!(man.borrow_mut().bo.dat_nghieng(&TAT_CA, 70, true));
+        h.run_steps(3);
+        assert_eq!(man.borrow().bd_hien[0].nghieng, 70);
+        // Tắt: bỏ góc đo
+        man.borrow_mut().bo.tm.tuy_chon.tu_nghieng = false;
+        man.borrow_mut().bo.nghieng_ve_0(&TAT_CA);
+        h.run_steps(3);
+        assert_eq!(man.borrow().bd_hien[0].nghieng, 0);
+        let _ = (CauHinhGhi::default(), std::fs::remove_dir_all(&d));
     }
 }

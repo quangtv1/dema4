@@ -86,12 +86,10 @@ impl LoaiVung {
 }
 
 /// Độ sâu dải cắt khi người dùng bật 1 mép (tỉ lệ cạnh trang).
-#[allow(dead_code)] // màn hình Crop gọi tiếp
 pub const SAU_CAT_MAC_DINH: f64 = 0.03;
 
 /// Dải mép cắt có sẵn cho `vi_tri` (chỉ `Canh*`): sâu 3 % cạnh trang, suốt chiều dài mép; áp mọi trang.
 /// Mặc định không có dải nào — chỉ tạo khi người dùng bật mép.
-#[allow(dead_code)] // màn hình Crop gọi tiếp
 pub fn co_san_cat(vi_tri: ViTri) -> Vung {
     let v = Vung { vi_tri, loai: LoaiVung::Cat, ap_trang: ApTrang::TatCa, x: 0.0, y: 0.0, rong: 1.0, cao: 1.0, rong_px: 0, cao_px: 0, muc: 0 };
     match vi_tri {

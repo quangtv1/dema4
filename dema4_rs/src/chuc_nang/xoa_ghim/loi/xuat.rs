@@ -29,7 +29,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const HAU_TO: &str = "_xoaghim";
 /// Số trang tối đa của 1 file vẽ + xoá song song khi bật "Lô 10 trang".
 pub const LO_TRANG: usize = 10;
-/// Số trang vẽ song song tối đa khi file có trang nghiêng (nghiêng cần thêm 1 ảnh cùng cỡ — A4 600 dpi ~ 100 MB).
+/// Số trang vẽ song song tối đa của 1 file khi file có trang nghiêng (nghiêng cần thêm 1 ảnh cùng cỡ — A4 600 dpi ~
+/// 100 MB). Đỉnh RAM của cả lượt chạy do `gioi_han` chặn trên mọi file.
 pub const LO_TRANG_NGHIENG: usize = 4;
 /// DPI khi trang không có ảnh scan (trang chữ / vector) — như XoaGhim.
 const DPI_KHONG_ANH: u16 = 150;
@@ -160,7 +161,7 @@ fn them_trang_anh(dst: &mut PdfDocument, thu_tu: usize, rong: f32, cao: f32, anh
 /// Vẽ trang `so` (từ 0) như lúc xuất: ở DPI chọn (`dpi_chon`, 0 = theo ảnh scan, chặn 600). Trả (ảnh RGB, DPI đã vẽ,
 /// khổ trang điểm). Xem trước dùng đúng hàm này + `xoa_ghim_trang` nên ảnh xem trước = ảnh ghi vào PDF (trước nén JPEG).
 pub fn ve_trang(doc: &PdfDocument, so: usize, dpi_chon: u16) -> Result<(Anh, u16, (f32, f32)), String> {
-    let dpi = if dpi_chon == 0 { dpi_anh_trang(doc, so) } else { dpi_chon.min(DPI_TOI_DA) };
+    let dpi = dpi_ve(doc, so, dpi_chon);
     let trang = doc.load_page(so as i32).map_err(loi)?;
     let khung = trang.bounds().map_err(loi)?;
     let anh = crate::chung::pdf::render::render_rgb(&trang, dpi as f32)?;
@@ -216,6 +217,7 @@ pub struct VungChay<'a> {
 
 impl<'a> VungChay<'a> {
     /// Chỉ vùng (không thao tác hình học, không bỏ trang) — đường cũ.
+    #[cfg(test)]
     pub fn chi_vung(vung: &'a [Vung]) -> Self {
         VungChay { chung: vung, ..Default::default() }
     }
@@ -271,7 +273,21 @@ fn co_vung_ve(vung: &[Vung], so: usize) -> bool {
     vung.iter().any(|v| !v.loai.la_cat() && v.ap_trang.ap_dung(so as u32))
 }
 
+/// DPI vẽ trang `so`: `dpi_chon` (chặn 600), 0 = theo ảnh scan.
+fn dpi_ve(doc: &PdfDocument, so: usize, dpi_chon: u16) -> u16 {
+    if dpi_chon == 0 { dpi_anh_trang(doc, so) } else { dpi_chon.min(DPI_TOI_DA) }
+}
+
+/// Bộ nhớ ảnh trang `so` cần khi nghiêng (ước tính theo khổ trang × DPI vẽ); 0 nếu không đọc được khổ.
+fn byte_trang_nghieng(doc: &PdfDocument, so: usize, dpi_chon: u16) -> u64 {
+    let Ok(khung) = doc.load_page(so as i32).and_then(|t| t.bounds()) else { return 0 };
+    let he_so = dpi_ve(doc, so, dpi_chon) as f64 / 72.0;
+    super::gioi_han::byte_trang_nghieng(((khung.x1 - khung.x0) as f64 * he_so) as usize, ((khung.y1 - khung.y0) as f64 * he_so) as usize)
+}
+
 fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], bd: &BienDoiTrang, tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
+    // Trang nghiêng giữ nhiều ảnh cỡ trang cùng lúc: xin phần bộ nhớ trên cả pool (mọi file chạy song song) trước khi vẽ
+    let _phan = (bd.nghieng != 0).then(|| super::gioi_han::toan_cuc().xin(byte_trang_nghieng(doc, so, xuat.dpi)));
     let (anh, dpi, kho_goc) = ve_trang(doc, so, xuat.dpi)?;
     let ai = super::xu_ly::khung_ai(&anh, vung, so as u32, tc);
     let anh = bien_doi::xu_ly_anh(anh, dpi, vung, so as u32, bd, tc, &ai);
@@ -279,7 +295,7 @@ fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], bd: &BienDoiTrang, t
 }
 
 /// Xoá ghim `nguon` → nội dung PDF kết quả (chưa ghi file). `vung`: vùng chung rồi vùng riêng của file, đúng thứ tự.
-#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
+#[cfg(test)]
 pub fn xoa_ghim_pdf(nguon: &Path, vung: &[Vung], tc: &TuyChon, xuat: &CauHinhXuat, dung: &AtomicBool) -> Result<(Vec<u8>, KetQuaFile), String> {
     xoa_ghim_pdf_voi(nguon, &VungChay::chi_vung(vung), tc, xuat, TuyChonChay::default(), dung)
 }
@@ -453,7 +469,7 @@ pub fn ds_pdf(nguon: &Path, dung: &AtomicBool) -> Vec<PathBuf> {
 }
 
 /// Các PDF của nguồn (`ds_pdf`) kèm đường dẫn kết quả tương ứng trong `ra` (giữ thư mục con, giữ tên file).
-#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
+#[cfg(test)]
 pub fn ds_viec(nguon: &Path, ra: &Path, dung: &AtomicBool) -> Vec<(PathBuf, PathBuf)> {
     ds_pdf(nguon, dung)
         .into_iter()
@@ -515,7 +531,7 @@ pub const LOI_NGUON_KHAC: &str = "file kết quả đã có là kết quả củ
 /// Xoá ghim 1 file nguồn (`id_nguon` = id nội dung của nó) vào `dich`, rồi ghi nhật ký vào `kho`.
 /// Không ghi đè file kết quả của nguồn khác (`nguon_theo_ket_qua`: dựng 1 lần / lượt); chạy lại cùng nguồn thì ghi đè.
 #[allow(clippy::too_many_arguments)]
-#[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
+#[cfg(test)]
 pub fn xoa_ghim_file(
     kho: &std::sync::Mutex<crate::chung::kho::Kho>,
     nguon_theo_ket_qua: &std::collections::HashMap<Id, Id>,
@@ -587,7 +603,7 @@ fn nghieng_tu_dong(kho: &std::sync::Mutex<crate::chung::kho::Kho>, id: Id, nguon
 }
 
 /// Như `xoa_ghim_file`, theo `chay`. `dich == nguon` = ghi đè nguồn: ghi nguyên tử (file tạm cùng thư mục rồi đổi
-/// tên), nhật ký khoá theo id nguồn gốc (`id_goc`) để file đã ghi đè vẫn tra ra nhật ký / vùng riêng.
+/// tên), nhật ký khoá theo id nguồn gốc (`id_goc`) để file đã ghi đè vẫn tra ra nhật ký.
 #[allow(clippy::too_many_arguments)]
 pub fn xoa_ghim_file_voi(
     kho: &std::sync::Mutex<crate::chung::kho::Kho>,
@@ -618,7 +634,8 @@ pub fn xoa_ghim_file_voi(
     let nk = NhatKy {
         luc: crate::chung::moc_sua::bay_gio_ms(),
         ket_qua,
-        ma_cau_hinh: vc.ma_cau_hinh(tc, xuat),
+        // Ghi đè: dữ liệu riêng của file đã áp vào kết quả — nội dung mới không mang nó nên mã chỉ gồm phần chung
+        ma_cau_hinh: if dich == nguon { VungChay { rieng: &[], tt_rieng: &[], trang_trang: &[], ..*vc }.ma_cau_hinh(tc, xuat) } else { vc.ma_cau_hinh(tc, xuat) },
         so_trang: kq.so_trang,
         dpi: kq.dpi,
         ai: false,
@@ -962,12 +979,14 @@ mod tests {
     #[test]
     fn chi_cat_dat_khung_dung_voi_xoay_nguon_goc_lech_hop_phu_va_user_unit() {
         let d = tam("chi_cat");
+        // Khung mong muốn theo trang đã xoay; lưu theo trang gốc (chưa xoay thêm)
         let k = KhungCat { x: 0.25, y: 0.125, rong: 0.5, cao: 0.25 };
-        let vung = [khung_giu(k.x, k.y, k.rong, k.cao)];
         for r0 in [0, 90, 180, 270] {
             for them in [0i16, 90, 180, 270] {
                 for uu in [None, Some(2.0f32)] {
                     let nhan = format!("/Rotate {r0} + {them}°, UserUnit {uu:?}");
+                    let (gx, gy, gr, gc) = super::super::thao_tac::khung_ve_goc((k.x, k.y, k.rong, k.cao), them as u16);
+                    let vung = [khung_giu(gx, gy, gr, gc)];
                     let nguon = d.join("luoi.pdf");
                     pdf_luoi(&nguon, r0, uu);
                     let tt = [xoay(ApTrang::TatCa, them)];
@@ -1038,8 +1057,9 @@ mod tests {
         let d = tam("nghieng");
         let nguon = d.join("a.pdf");
         tao_pdf(&nguon, 1);
-        // Xoay 90° + nghiêng 10°, giữ nửa rộng × 1/4 cao của trang đã xoay (203,76 × 144 điểm)
-        let (tt, vung) = ([xoay(ApTrang::TatCa, 90), nghieng(ApTrang::TatCa, 100)], [khung_giu(0.0, 0.0, 0.5, 0.25)]);
+        // Xoay 90° + nghiêng 10°, giữ nửa rộng × 1/4 cao của trang đã xoay (203,76 × 144 điểm); khung lưu theo trang gốc
+        let (gx, gy, gr, gc) = super::super::thao_tac::khung_ve_goc((0.0, 0.0, 0.5, 0.25), 90);
+        let (tt, vung) = ([xoay(ApTrang::TatCa, 90), nghieng(ApTrang::TatCa, 100)], [khung_giu(gx, gy, gr, gc)]);
         let vc = VungChay { chung: &vung, tt_chung: &tt, ..Default::default() };
         let pixel_goc = |tc: &TuyChon| {
             let (b, kq) = chay_vc(&nguon, &vc, tc, false);

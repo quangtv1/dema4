@@ -569,7 +569,6 @@ pub fn ghi_vung_file(k: &mut Kho, id: Id, vf: &VungFile) {
 /// Đổi vùng xoá riêng của file kiểu cũ (áp Mọi / Lẻ / Chẵn trang) thành vùng Trang chọn: mỗi vùng thành các vùng
 /// `MotTrang(t)` cho đúng những trang áp dụng của file `so_trang` trang, giữ thứ tự. Kết quả xoá không đổi (vùng nào
 /// áp trang nào vẫn y nguyên). `true` khi có đổi; `so_trang` = 0 thì không đổi gì.
-#[allow(dead_code)] // màn hình gọi khi mở file (biết số trang)
 pub fn chuyen_vung_rieng_cu(vf: &mut VungFile, so_trang: u32) -> bool {
     let can_doi = |v: &Vung| !v.loai.la_cat() && !matches!(v.ap_trang, ApTrang::MotTrang(_));
     if so_trang == 0 || !vf.vung.iter().any(can_doi) {
@@ -589,14 +588,11 @@ pub fn chuyen_vung_rieng_cu(vf: &mut VungFile, so_trang: u32) -> bool {
 /// `chuyen_vung_rieng_cu` cho PDF `id_file` trong kho, ghi lại bản ghi. Nhật ký của nguồn `id_nguon` đang "đúng cấu
 /// hình" theo mã cũ (vùng chung của `chung` + vùng riêng cũ) thì ghi mã mới — kết quả thật không đổi nên vẫn đúng.
 /// `true` khi đã đổi.
-#[allow(dead_code)] // màn hình gọi khi mở file (biết số trang)
 pub fn chuyen_vung_rieng_file(k: &mut Kho, id_file: Id, id_nguon: Id, so_trang: u32, chung: &ThuMuc, luc: u64) -> bool {
     let Some(mut vf) = doc_vung_file(k, id_file) else { return false };
-    let ma = |vf: &VungFile| {
-        let vung: Vec<Vung> = chung.vung.iter().chain(&vf.vung).cloned().collect();
-        let tt: Vec<ThaoTac> = chung.thao_tac.iter().chain(&vf.thao_tac).copied().collect();
-        ma_cau_hinh(&vung, &tt, &chung.tuy_chon, &chung.xuat)
-    };
+    // Mã tính đúng như lúc chạy (`VungChay`): gồm cả trang gán Trắng đã duyệt của file
+    let bo: Vec<u32> = doc_duyet(k, id_file).map(|d| d.trang.iter().filter(|(_, t)| t.nhan == Some(NhanDuyet::Trang)).map(|(&p, _)| p).collect()).unwrap_or_default();
+    let ma = |vf: &VungFile| super::xuat::VungChay { chung: &chung.vung, rieng: &vf.vung, tt_chung: &chung.thao_tac, tt_rieng: &vf.thao_tac, trang_trang: &bo, ..Default::default() }.ma_cau_hinh(&chung.tuy_chon, &chung.xuat);
     let ma_cu = ma(&vf);
     if !chuyen_vung_rieng_cu(&mut vf, so_trang) {
         return false;
@@ -640,7 +636,6 @@ pub fn kho() -> std::sync::MutexGuard<'static, Kho> {
 
 /// Nhãn người dùng gán cho 1 trang khi duyệt Nghi trắng.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub enum NhanDuyet {
     /// Trang trắng: bỏ khi xuất.
     Trang,
@@ -650,29 +645,25 @@ pub enum NhanDuyet {
 
 /// Trạng thái duyệt của 1 trang: nhãn (nếu đã gán) và đã xác nhận hướng xoay hay chưa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub struct DuyetTrang {
     pub nhan: Option<NhanDuyet>,
     pub xac_nhan_xoay: bool,
 }
 
 /// Cỡ 1 mục `DUYET_FILE` khi ghi (byte): trang 4 + nhãn 1 + xác nhận xoay 1.
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 const CO_MUC_DUYET: usize = 6;
 /// Cỡ 1 mục `NGHIENG` khi ghi (byte): trang 4 + góc 2.
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 const CO_MUC_NGHIENG: usize = 6;
 
 /// Duyệt của 1 PDF (nội dung của `DUYET_FILE`): chỉ giữ trang có gì đó khác mặc định; trang đánh số từ 0.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub struct DuyetFile {
     pub luc: u64,
     pub trang: std::collections::BTreeMap<u32, DuyetTrang>,
 }
 
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 impl DuyetFile {
+    #[cfg(test)]
     pub fn rong(&self) -> bool {
         self.trang.is_empty()
     }
@@ -721,13 +712,11 @@ impl DuyetFile {
 /// Góc nghiêng đã đo (nội dung của `NGHIENG`): trang đánh số từ 0 → đơn vị 0,1° (dương = theo kim đồng hồ).
 /// Có cả trang đo ra 0 — để biết trang đã đo, khỏi vẽ lại.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub struct DoNghieng {
     pub luc: u64,
     pub trang: std::collections::BTreeMap<u32, i16>,
 }
 
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 impl DoNghieng {
     pub fn ma_hoa(&self) -> Vec<u8> {
         let mut g = Ghi::moi(PHIEN_BAN, self.luc);
@@ -754,40 +743,33 @@ impl DoNghieng {
 }
 
 /// Khoá giả của file trong định dạng cache phân tích: bản ghi `QUET` tra theo id nên đường dẫn / thời điểm sửa để trống.
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 fn khoa_quet(id: Id) -> crate::chung::pdf::cache_trang::KhoaFile {
     crate::chung::pdf::cache_trang::KhoaFile { duong_dan: String::new(), kich_thuoc: id.1, sua_luc: 0, van_tay: id.0 }
 }
 
 /// Kết quả Scan hướng đã lưu của PDF (mỗi phần tử = 1 trang, `ket_qua = None` = trang chưa quét).
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn doc_quet(k: &mut Kho, id: Id) -> Option<Vec<crate::chung::pdf::cache_trang::TrangCache>> {
     crate::chung::pdf::cache_trang::giai_ma(&k.khac(QUET, id)?).map(|(_, t)| t)
 }
 
 /// Ghi kết quả Scan hướng của PDF; danh sách rỗng = bỏ bản ghi. Gom, ghi xuống đĩa khi `day`.
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn ghi_quet(k: &mut Kho, id: Id, trang: &[crate::chung::pdf::cache_trang::TrangCache]) {
     k.ghi_khac(QUET, id, &if trang.is_empty() { Vec::new() } else { crate::chung::pdf::cache_trang::ma_hoa(&khoa_quet(id), trang) });
 }
 
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn doc_nghieng(k: &mut Kho, id: Id) -> Option<DoNghieng> {
     DoNghieng::giai_ma(&k.khac(NGHIENG, id)?)
 }
 
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn ghi_nghieng(k: &mut Kho, id: Id, dn: &DoNghieng) {
     k.ghi_khac(NGHIENG, id, &if dn.trang.is_empty() { Vec::new() } else { dn.ma_hoa() });
 }
 
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn doc_duyet(k: &mut Kho, id: Id) -> Option<DuyetFile> {
     DuyetFile::giai_ma(&k.khac(DUYET_FILE, id)?)
 }
 
 /// Ghi duyệt của PDF; không còn trang nào có nhãn / xác nhận → bỏ bản ghi.
-#[allow(dead_code)] // màn hình quét / duyệt gọi tiếp
 pub fn ghi_duyet(k: &mut Kho, id: Id, d: &DuyetFile) {
     let co_gi = d.trang.values().any(|t| *t != DuyetTrang::default());
     k.ghi_khac(DUYET_FILE, id, &if co_gi { d.ma_hoa() } else { Vec::new() });
@@ -1210,6 +1192,24 @@ mod tests {
         assert!(chuyen_vung_rieng_file(&mut k, (2, 2), (2, 2), 4, &chung, 50));
         assert_eq!(doc_nhat_ky(&mut k, (2, 2)).unwrap().ma_cau_hinh, 12345);
         assert!(!chuyen_vung_rieng_file(&mut k, (7, 7), (7, 7), 4, &chung, 50), "file không có vùng riêng");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// File đã gán nhãn Trắng: mã nhật ký mới tính cả trang bỏ như lúc chạy, nên chuyển vùng riêng cũ không làm trạng
+    /// thái hiện "đổi cấu hình" giả.
+    #[test]
+    fn chuyen_vung_rieng_cu_tinh_ca_trang_bo_khi_cap_nhat_nhat_ky() {
+        use super::super::xuat::VungChay;
+        let (d, mut k) = tao_kho("chuyen_bo");
+        let chung = ThuMuc { luc: 1, vung: vec![super::super::vung::co_san(ViTri::GocTrenTrai)], ..Default::default() };
+        let rieng = vec![Vung { ap_trang: ApTrang::Chan, ..vung_mau()[0].clone() }];
+        ghi_vung_file(&mut k, (5, 5), &VungFile { luc: 2, vung: rieng.clone(), ..Default::default() });
+        ghi_duyet(&mut k, (5, 5), &DuyetFile { luc: 2, trang: [(2, DuyetTrang { nhan: Some(NhanDuyet::Trang), xac_nhan_xoay: false })].into_iter().collect() });
+        let ma = |v: &[Vung]| VungChay { chung: &chung.vung, rieng: v, trang_trang: &[2], ..Default::default() }.ma_cau_hinh(&chung.tuy_chon, &chung.xuat);
+        ghi_nhat_ky(&mut k, (5, 5), &NhatKy { luc: 3, ket_qua: (9, 9), ma_cau_hinh: ma(&rieng), so_trang: 4, dpi: 0, ai: false, trang: vec![(0, 3)] });
+        assert!(chuyen_vung_rieng_file(&mut k, (5, 5), (5, 5), 4, &chung, 50));
+        let vf = doc_vung_file(&mut k, (5, 5)).unwrap();
+        assert_eq!(doc_nhat_ky(&mut k, (5, 5)).unwrap().ma_cau_hinh, ma(&vf.vung), "mã mới gồm trang bỏ, đúng như lúc chạy");
         let _ = std::fs::remove_dir_all(&d);
     }
 

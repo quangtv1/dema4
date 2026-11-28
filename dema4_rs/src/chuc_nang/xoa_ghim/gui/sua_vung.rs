@@ -6,8 +6,8 @@
 //! Trang chọn là mức riêng (mỗi trang chọn một mục `MotTrang`, lưu theo nội dung file).
 
 use crate::chung::kho::Id;
-use crate::chuc_nang::xoa_ghim::loi::kho::{ThuMuc, VungFile};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, BienDoiTrang, LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetFile, ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang, BienDoiTrang, LoaiThaoTac, ThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Số bước hoàn tác giữ lại (XoaGhim: 79).
@@ -64,6 +64,8 @@ struct Buoc {
     tt_chung: Vec<ThaoTac>,
     tt_rieng: Vec<ThaoTac>,
     id_file: Option<Id>,
+    /// Duyệt Nghi của file đang xem trước quyết định (bước do duyệt tạo): hoàn tác trả cả duyệt lẫn thao tác riêng.
+    duyet: Option<DuyetFile>,
 }
 
 #[derive(Debug, Default)]
@@ -75,6 +77,11 @@ pub struct BoVung {
     /// Vùng đang chọn theo thứ tự chọn; phần tử cuối = vùng chính (thanh trượt / combo Vùng sửa khi chọn đúng 1).
     pub chon: Vec<ChonVung>,
     lich_su: Vec<Buoc>,
+    /// File đang xem là kết quả ghi đè của lần chạy trước: thao tác hình học (xoay / nghiêng / cắt) đã áp vào file nên
+    /// không áp lại, không đặt thêm — chỉ còn vùng xoá / bảo vệ.
+    pub da_ghi_de: bool,
+    /// Duyệt cần khôi phục sau lần hoàn tác gần nhất (bước do duyệt tạo); màn lấy ra bằng `lay_duyet_khoi_phuc`.
+    duyet_khoi_phuc: Option<DuyetFile>,
     /// Phần chung / riêng đã đổi, chưa ghi kho.
     pub doi_chung: bool,
     pub doi_rieng: bool,
@@ -93,6 +100,13 @@ impl BoVung {
     /// Đổi sang PDF khác (vùng riêng của nó đã đọc từ kho). Lịch sử hoàn tác giữ (bước của file khác chỉ hoàn tác
     /// phần chung).
     pub fn doi_file(&mut self, id: Option<Id>, vf: VungFile) {
+        // Phần riêng của bước cũ là bản chụp của 1 lần xem trước: duyệt Nghi / lượt chạy xen giữa làm nó lệch → bỏ
+        for b in &mut self.lich_su {
+            b.id_file = None;
+            b.duyet = None;
+        }
+        self.duyet_khoi_phuc = None;
+        self.da_ghi_de = false;
         self.id_file = id;
         self.vf = vf;
         self.chon.clear();
@@ -111,11 +125,19 @@ impl BoVung {
 
     /// Xoay, nghiêng, khung cắt cuối cùng của `trang` (từ 0) theo mức thắng.
     pub fn bien_doi(&self, trang: u32) -> BienDoiTrang {
-        giai_trang(&self.tm.vung, &self.vf.vung, &self.tm.thao_tac, &self.vf.thao_tac, trang, None)
+        self.bien_doi_voi(trang, None)
+    }
+
+    /// Như `bien_doi`, thêm góc nghiêng tự động đã đo (0,1°) của trang; chỉ dùng khi không có nghiêng tay.
+    pub fn bien_doi_voi(&self, trang: u32, nghieng_tu_dong: Option<i16>) -> BienDoiTrang {
+        if self.da_ghi_de {
+            return BienDoiTrang::default();
+        }
+        giai_trang(&self.tm.vung, &self.vf.vung, &self.tm.thao_tac, &self.vf.thao_tac, trang, nghieng_tu_dong)
     }
 
     /// Thay thao tác xoay / nghiêng riêng của file đang xem (duyệt Nghi xoay: xoay thử, về như cũ). Không ghi bước hoàn
-    /// tác của màn chính — duyệt có lịch sử hoàn tác riêng.
+    /// tác — bước của quyết định duyệt do `ghi_buoc_duyet` ghi trước đó.
     pub fn thay_thao_tac_rieng(&mut self, moi: Vec<ThaoTac>) {
         if self.vf.thao_tac != moi {
             self.vf.thao_tac = moi;
@@ -125,13 +147,38 @@ impl BoVung {
 
     /// Ghi lại trạng thái trước khi đổi (để hoàn tác).
     pub fn ghi_buoc(&mut self) {
-        let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), id_file: self.id_file };
+        self.ghi_buoc_kem(None);
+    }
+
+    fn ghi_buoc_kem(&mut self, duyet: Option<DuyetFile>) {
+        let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), id_file: self.id_file, duyet };
         if self.lich_su.last() != Some(&b) {
             self.lich_su.push(b);
             if self.lich_su.len() > BUOC_HOAN_TAC {
                 self.lich_su.remove(0);
             }
         }
+    }
+
+    /// Ghi bước hoàn tác cho 1 quyết định duyệt Nghi của file đang xem, **trước** khi áp: `duyet_cu` là duyệt hiện có.
+    /// Hoàn tác bước này trả lại cả thao tác riêng lẫn duyệt (nhãn, xác nhận xoay) nên trang xoay đã xác nhận quay về
+    /// hàng Nghi xoay chứ không mất xoay mà vẫn "đã xác nhận".
+    pub fn ghi_buoc_duyet(&mut self, duyet_cu: DuyetFile) {
+        if self.id_file.is_some() {
+            self.ghi_buoc_kem(Some(duyet_cu));
+        }
+    }
+
+    /// Bỏ bước duyệt gần nhất khi chính lịch sử duyệt vừa hoàn tác nó (khỏi để lại bước thừa không đổi gì).
+    pub fn bo_buoc_duyet_cuoi(&mut self) {
+        if self.lich_su.last().is_some_and(|b| b.duyet.is_some() && b.id_file == self.id_file) {
+            self.lich_su.pop();
+        }
+    }
+
+    /// Duyệt cần trả lại sau lần `hoan_tac` vừa rồi (có khi bước hoàn tác do duyệt tạo); lấy 1 lần.
+    pub fn lay_duyet_khoi_phuc(&mut self) -> Option<DuyetFile> {
+        self.duyet_khoi_phuc.take()
     }
 
     pub fn co_hoan_tac(&self) -> bool {
@@ -162,47 +209,65 @@ impl BoVung {
             self.tm.thao_tac = b.tt_chung;
             self.da_doi(false);
         }
-        if b.id_file == self.id_file && (self.vf.vung != b.rieng || self.vf.thao_tac != b.tt_rieng) {
-            self.vf.vung = b.rieng;
-            self.vf.thao_tac = b.tt_rieng;
-            self.da_doi(true);
+        // Phần riêng chỉ trả lại khi bước ghi đúng ở file đang xem (và đọc được id nội dung)
+        if b.id_file.is_some() && b.id_file == self.id_file {
+            if self.vf.vung != b.rieng || self.vf.thao_tac != b.tt_rieng {
+                self.vf.vung = b.rieng;
+                self.vf.thao_tac = b.tt_rieng;
+                self.da_doi(true);
+            }
+            self.duyet_khoi_phuc = b.duyet;
         }
         self.chon.clear();
         true
     }
 
-    /// Góc / mép `v` đang áp cho `trang` (vùng chung hoặc riêng) — đèn của nút trên thanh công cụ.
-    pub fn co_vung(&self, v: ViTri, cat: bool, trang: u32) -> bool {
-        self.tm.vung.iter().chain(&self.vf.vung).any(|z| khop(z, v, cat) && z.ap_trang.ap_dung(trang))
+    /// Vị trí lưu của góc / mép `v` đang thấy ở `trang`: dải cắt lưu theo cạnh của trang gốc nên mép đang thấy ở trang
+    /// xoay 90° là cạnh khác; vùng xoá lưu đúng vị trí.
+    fn vi_tri_luu(&self, v: ViTri, cat: bool, trang: u32) -> ViTri {
+        if cat { canh_goc(v, self.bien_doi(trang).xoay) } else { v }
     }
 
-    /// Bật / tắt góc / mép `v` (nhóm xoá hoặc nhóm cắt) theo mức `muc`, `trang_xem` = trang đang xem. Đang áp ở
-    /// `trang_xem` thì bỏ, chưa thì thêm; trả `true` nếu vừa thêm.
+    /// Góc / mép `v` (như đang thấy ở `trang`) đang áp cho `trang` (vùng chung hoặc riêng) — đèn của nút trên thanh
+    /// công cụ.
+    pub fn co_vung(&self, v: ViTri, cat: bool, trang: u32) -> bool {
+        let luu = self.vi_tri_luu(v, cat, trang);
+        self.tm.vung.iter().chain(&self.vf.vung).any(|z| khop(z, luu, cat) && z.ap_trang.ap_dung(trang))
+    }
+
+    /// Bật / tắt góc / mép `v` (nhóm xoá hoặc nhóm cắt) theo mức `muc`, `trang_xem` = trang đang xem; `v` là mép như
+    /// đang thấy (dải cắt được lưu vào cạnh tương ứng của trang gốc). Đang áp ở `trang_xem` thì bỏ, chưa thì thêm;
+    /// trả `true` nếu vừa thêm.
     /// - Mức chung: bỏ cả mục chung lẫn riêng đang áp ở trang đang xem; thêm 1 mục chung (góc → mép, giữ thứ tự).
     /// - Trang chọn 1 trang: như trên nhưng thêm 1 mục riêng. Nhiều trang: bỏ các mục riêng của đúng những trang
     ///   chọn, hoặc thêm 1 mục riêng cho mỗi trang (mục chung không đụng).
     pub fn bat_tat(&mut self, v: ViTri, cat: bool, muc: &Muc, trang_xem: u32) -> bool {
+        if cat && self.da_ghi_de {
+            return false;
+        }
         if let Muc::Rieng(ds) = muc {
             if ds.is_empty() || self.id_file.is_none() {
                 return false;
             }
         }
         let nhieu = matches!(muc, Muc::Rieng(ds) if ds.len() > 1);
-        let rieng_trang = |z: &Vung, ds: &[u32]| matches!(z.ap_trang, ApTrang::MotTrang(t) if ds.contains(&t));
-        let dang = match muc {
-            Muc::Rieng(ds) if nhieu => self.vf.vung.iter().any(|z| khop(z, v, cat) && rieng_trang(z, ds)),
-            _ => self.co_vung(v, cat, trang_xem),
+        // Mỗi trang chọn có thể xoay khác nhau → vị trí lưu riêng
+        let luu_chon: Vec<(u32, ViTri)> = match muc {
+            Muc::Rieng(ds) => ds.iter().map(|&t| (t, self.vi_tri_luu(v, cat, t))).collect(),
+            Muc::Chung(_) => Vec::new(),
         };
+        let luu_xem = self.vi_tri_luu(v, cat, trang_xem);
+        let cua_trang_chon = |z: &Vung| luu_chon.iter().any(|&(t, l)| khop(z, l, cat) && z.ap_trang == ApTrang::MotTrang(t));
+        let dang = if nhieu { self.vf.vung.iter().any(cua_trang_chon) } else { self.co_vung(v, cat, trang_xem) };
         self.ghi_buoc();
         self.chon.clear();
         if dang {
             let (n_chung, n_rieng) = self.dem();
-            match muc {
-                Muc::Rieng(ds) if nhieu => self.vf.vung.retain(|z| !(khop(z, v, cat) && rieng_trang(z, ds))),
-                _ => {
-                    self.tm.vung.retain(|z| !(khop(z, v, cat) && z.ap_trang.ap_dung(trang_xem)));
-                    self.vf.vung.retain(|z| !(khop(z, v, cat) && z.ap_trang.ap_dung(trang_xem)));
-                }
+            if nhieu {
+                self.vf.vung.retain(|z| !cua_trang_chon(z));
+            } else {
+                self.tm.vung.retain(|z| !(khop(z, luu_xem, cat) && z.ap_trang.ap_dung(trang_xem)));
+                self.vf.vung.retain(|z| !(khop(z, luu_xem, cat) && z.ap_trang.ap_dung(trang_xem)));
             }
             let (c2, r2) = self.dem();
             if c2 != n_chung {
@@ -213,7 +278,7 @@ impl BoVung {
             }
             return false;
         }
-        let moi = |ap: ApTrang| Vung { ap_trang: ap, ..if cat { co_san_cat(v) } else { co_san(v) } };
+        let moi = |ap: ApTrang, vi_tri: ViTri| Vung { ap_trang: ap, ..if cat { co_san_cat(vi_tri) } else { co_san(vi_tri) } };
         match muc {
             Muc::Chung(ap) => {
                 let vi = if cat {
@@ -225,13 +290,13 @@ impl BoVung {
                         None => self.tm.vung.iter().position(|z| z.vi_tri.la_goc_canh() && !z.loai.la_cat()).unwrap_or(0),
                     }
                 };
-                self.tm.vung.insert(vi, moi(*ap));
+                self.tm.vung.insert(vi, moi(*ap, luu_xem));
                 self.chon = vec![(false, vi)];
                 self.da_doi(false);
             }
-            Muc::Rieng(ds) => {
+            Muc::Rieng(_) => {
                 let dau = self.vf.vung.len();
-                self.vf.vung.extend(ds.iter().map(|&t| moi(ApTrang::MotTrang(t))));
+                self.vf.vung.extend(luu_chon.iter().map(|&(t, l)| moi(ApTrang::MotTrang(t), l)));
                 self.chon = (dau..self.vf.vung.len()).map(|i| (true, i)).collect();
                 self.da_doi(true);
             }
@@ -243,6 +308,9 @@ impl BoVung {
     /// 1 vùng riêng. Khung giữ (`Giu`) thay khung cùng mức đã có (1 khung / trang / mức). Vùng quá nhỏ hoặc chưa có
     /// PDF (mức riêng) → bỏ. Vùng mới được chọn.
     pub fn them_ve(&mut self, (x, y, rong, cao): (f64, f64, f64, f64), loai: LoaiVung, muc: &Muc) -> bool {
+        if loai.la_cat() && self.da_ghi_de {
+            return false;
+        }
         let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
         let (rong, cao) = (rong.min(1.0 - x), cao.min(1.0 - y));
         if rong < VE_TOI_THIEU || cao < VE_TOI_THIEU {
@@ -281,26 +349,31 @@ impl BoVung {
     /// Trang chọn: 1 mục cho mỗi trang. `ghi_lich_su = false` khi đang kéo thanh (bước hoàn tác đã ghi lúc bắt đầu
     /// kéo). Trả `true` khi có đổi.
     pub fn dat_thao_tac(&mut self, loai: LoaiThaoTac, muc: &Muc, gia_tri: i16, ghi_lich_su: bool) -> bool {
-        let dat = |ds: &mut Vec<ThaoTac>, ap_trang: ApTrang| {
+        if self.da_ghi_de {
+            return false;
+        }
+        // `ke_thua` = giá trị mức này có khi không có mục: đặt đúng giá trị đó thì bỏ mục (Mọi trang về 0, Lẻ / Chẵn
+        // về giá trị của Mọi trang, Trang chọn về giá trị chung); đặt 0 khi mức dưới khác 0 vẫn là mục "giữ nguyên".
+        let dat = |ds: &mut Vec<ThaoTac>, ap_trang: ApTrang, ke_thua: i16| {
             let tim = ds.iter().position(|t| t.loai == loai && t.ap_trang == ap_trang);
-            match tim {
-                Some(i) => ds[i].gia_tri = gia_tri,
-                None => ds.push(ThaoTac { loai, ap_trang, gia_tri }),
-            }
-            // Mức Mọi trang về 0 = mặc định → không cần mục
-            if ap_trang == ApTrang::TatCa && gia_tri == 0 {
-                ds.retain(|t| !(t.loai == loai && t.ap_trang == ApTrang::TatCa));
+            match (tim, gia_tri != ke_thua) {
+                (Some(i), true) => ds[i].gia_tri = gia_tri,
+                (Some(i), false) => {
+                    ds.remove(i);
+                }
+                (None, true) => ds.push(ThaoTac { loai, ap_trang, gia_tri }),
+                (None, false) => {}
             }
         };
         let (mut tt_chung, mut tt_rieng) = (self.tm.thao_tac.clone(), self.vf.thao_tac.clone());
         match muc {
-            Muc::Chung(ap) => dat(&mut tt_chung, *ap),
+            Muc::Chung(ap) => dat(&mut tt_chung, *ap, gia_tri_ke_thua(loai, &self.tm.thao_tac, *ap)),
             Muc::Rieng(ds) => {
                 if ds.is_empty() || self.id_file.is_none() {
                     return false;
                 }
                 for &t in ds {
-                    dat(&mut tt_rieng, ApTrang::MotTrang(t));
+                    dat(&mut tt_rieng, ApTrang::MotTrang(t), gia_tri_ke_thua(loai, &self.tm.thao_tac, ApTrang::MotTrang(t)));
                 }
             }
         }
@@ -322,10 +395,33 @@ impl BoVung {
         true
     }
 
-    /// Xoay thêm `delta` độ (±90, 180) so với góc đang có ở `trang_xem`, đặt cho mọi trang của mức `muc`.
+    /// Giá trị hiện có của thao tác `loai` ở mức `muc`, làm gốc để cộng thêm: mức chung lấy giá trị của đúng mức đó (mục
+    /// của Mọi / Lẻ / Chẵn, không có thì thừa hưởng mức thấp hơn), không lấy góc đang thắng ở trang đang xem — trang
+    /// ấy có thể do Trang chọn hay mức khác quyết định. Trang chọn lấy góc đang áp ở `trang_xem`.
+    pub fn gia_tri_hien(&self, loai: LoaiThaoTac, muc: &Muc, trang_xem: u32) -> i16 {
+        match muc {
+            Muc::Chung(ap) => gia_tri_muc(loai, &self.tm.thao_tac, &self.tm.thao_tac, *ap),
+            Muc::Rieng(_) => {
+                let b = self.bien_doi(trang_xem);
+                match loai {
+                    LoaiThaoTac::Xoay => b.xoay as i16,
+                    LoaiThaoTac::Nghieng => b.nghieng,
+                }
+            }
+        }
+    }
+
+    /// Xoay thêm `delta` độ (±90, 180) so với giá trị hiện có của mức `muc` (xem `gia_tri_hien`), đặt cho mọi trang
+    /// của mức đó.
     pub fn xoay(&mut self, muc: &Muc, trang_xem: u32, delta: i16) -> bool {
-        let moi = (self.bien_doi(trang_xem).xoay as i16 + delta).rem_euclid(360);
+        let moi = (self.gia_tri_hien(LoaiThaoTac::Xoay, muc, trang_xem) + delta).rem_euclid(360);
         self.dat_thao_tac(LoaiThaoTac::Xoay, muc, moi, true)
+    }
+
+    /// Nghiêng thêm `buoc` (0,1°) so với giá trị hiện có của mức `muc`.
+    pub fn nghieng_them(&mut self, muc: &Muc, trang_xem: u32, buoc: i16, ghi_lich_su: bool) -> bool {
+        let g = self.gia_tri_hien(LoaiThaoTac::Nghieng, muc, trang_xem);
+        self.dat_nghieng(muc, g + buoc, ghi_lich_su)
     }
 
     /// Đặt góc nghiêng (đơn vị 0,1°) theo mức `muc`; tay thắng giá trị đo tự động nên ghi thẳng tổng số.
@@ -454,7 +550,9 @@ impl BoVung {
         };
         let (x, y) = ((x + 0.03).min(1.0 - rong).max(0.0), (y + 0.03).min(1.0 - cao).max(0.0));
         let moi = Vung { vi_tri: ViTri::Tay, x, y, rong, cao, rong_px: 0, cao_px: 0, ..z };
-        let rieng = c.0 || self.id_file.is_some();
+        // Bản sao ở cùng danh sách với bản gốc: vùng chung (Mọi / Lẻ / Chẵn) thành vùng chung, vùng riêng (Trang chọn)
+        // thành vùng riêng — vùng riêng luôn là Trang chọn
+        let rieng = c.0;
         if rieng && self.id_file.is_none() {
             return false;
         }
@@ -866,8 +964,8 @@ mod tests {
         b.doi_loai((true, 0));
         assert_eq!(b.vf.vung[0].loai, LoaiVung::BaoVe);
         assert!(b.nhan_ban((false, 0), (1000, 1000), 120.0), "nhân bản góc → vùng vẽ");
-        assert_eq!(b.vf.vung.last().unwrap().vi_tri, ViTri::Tay);
-        assert_eq!(b.chon, vec![(true, 1)]);
+        assert_eq!(b.tm.vung.last().unwrap().vi_tri, ViTri::Tay, "vùng chung nhân bản vẫn là vùng chung (riêng chỉ là Trang chọn)");
+        assert_eq!(b.chon, vec![(false, b.tm.vung.len() - 1)]);
     }
 
     #[test]

@@ -2,7 +2,8 @@
 //! - `BienHinh`: ánh xạ giữa toạ độ **trang gốc** (tỉ lệ 0..1 của trang chưa xoay) và điểm trên màn hình khi trang
 //!   được xoay 90° rồi nghiêng quanh tâm ô; trang nghiêng mạnh thu lại `k` cho lọt ô. Vùng xoá / bảo vệ lưu theo
 //!   trang gốc, chỉ qua phép này khi vẽ và khi bắt chuột.
-//! - Lớp Crop (khung giữ, dải mép) lưu theo trang **đã xoay 90° nhưng chưa nghiêng**: `ra_man_khung` / `tu_man_khung`.
+//! - Lớp Crop vẽ và bắt chuột theo trang **đã xoay 90° nhưng chưa nghiêng** (`ra_man_khung` / `tu_man_khung`); khung
+//!   giữ và dải mép lưu theo trang gốc, đổi qua `xoay_khung` / `khung_ve_goc` ở chỗ vẽ và chỗ ghi.
 //! - Kéo khung giữ (di chuyển, đổi cỡ, khoá tỉ lệ khổ giấy), tên khổ giấy, các dải của lớp phủ phần bị cắt.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
@@ -139,16 +140,7 @@ pub fn he_so_thu(rong: f32, cao: f32, rad: f32) -> f32 {
     (rong / a).min(cao / b).min(1.0)
 }
 
-/// Khung (x, y, rộng, cao — tỉ lệ trang gốc chưa xoay) → tỉ lệ trang đã xoay `xoay` độ theo kim đồng hồ.
-pub fn xoay_khung(k: (f64, f64, f64, f64), xoay: u16) -> (f64, f64, f64, f64) {
-    let (x, y, w, h) = k;
-    match xoay % 360 {
-        90 => (1.0 - (y + h), x, h, w),
-        180 => (1.0 - (x + w), 1.0 - (y + h), w, h),
-        270 => (y, 1.0 - (x + w), h, w),
-        _ => k,
-    }
-}
+pub use crate::chuc_nang::xoa_ghim::loi::thao_tac::xoay_khung;
 
 // ---------------- Vị trí gần mép (chuột phải) ----------------
 

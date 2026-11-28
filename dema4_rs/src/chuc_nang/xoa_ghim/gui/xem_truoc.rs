@@ -17,6 +17,7 @@ use eframe::egui;
 use crate::chung::pdf::anh::Anh;
 use super::bien_hinh::xoay_khung;
 use crate::chuc_nang::xoa_ghim::loi::bien_doi::{mau_nen_vien, xu_ly_anh};
+use crate::chuc_nang::xoa_ghim::loi::{kho as kho_xg, nghieng};
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{BienDoiTrang, KhungCat, KHUNG_TOI_THIEU};
 use crate::chuc_nang::xoa_ghim::loi::vung::{Hcn, LoaiVung, Vung};
 use crate::chuc_nang::xoa_ghim::loi::xu_ly::{khung_ai_anh, TuyChon};
@@ -43,6 +44,9 @@ pub enum YeuCau {
     AnhNho { the_he: u64, trang: u32 },
     /// `bd`: xoay 90° / nghiêng / khung cắt của trang (đã tính theo mức thắng); đổi thì `ma` đổi theo.
     Trang { the_he: u64, trang: u32, ma: u64, ch: CauHinhXem, bd: BienDoiTrang },
+    /// Đo góc nghiêng tự động của trang (sau khi xoay 90° `xoay`), cùng cách đo với lúc xuất; `id` = id nội dung file để
+    /// dùng góc đã lưu ở kho (không xoay).
+    DoNghieng { the_he: u64, trang: u32, xoay: u16, id: Option<crate::chung::kho::Id> },
 }
 
 pub enum KetQua {
@@ -51,6 +55,8 @@ pub enum KetQua {
     /// `ai`: khung bảo vệ nhận diện layout (điểm ảnh của ảnh `co_anh`), trống khi tắt nhận diện.
     /// `noi_dung`: khung bao nội dung (tỉ lệ trang đã xoay 90°) cho Frame "Theo nội dung trang"; `None` = trang trắng.
     Trang { the_he: u64, trang: u32, ma: u64, dpi: u16, co_anh: (usize, usize), goc: egui::ColorImage, dich: egui::ColorImage, ai: Vec<Hcn>, noi_dung: Option<KhungCat> },
+    /// Góc nghiêng tự động đo được (0,1°, 0 = thẳng / không đo được).
+    Nghieng { the_he: u64, trang: u32, xoay: u16, goc: i16 },
     Loi { the_he: u64, loi: String },
 }
 
@@ -175,6 +181,15 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                 if let Ok(a) = crate::chung::pdf::render::render_rgb(&p, dpi) {
                     let _ = gui.send(KetQua::AnhNho { the_he, trang, anh: anh_hien(&a, 4 * RONG_ANH_NHO) });
                 }
+            }
+            YeuCau::DoNghieng { the_he, trang, xoay, id } => {
+                let Some((t, d)) = &doc else { continue };
+                if *t != the_he {
+                    continue;
+                }
+                let luu = (xoay == 0).then_some(id).flatten().and_then(|id| kho_xg::doc_nghieng(&mut kho_xg::kho(), id)).and_then(|dn| dn.trang.get(&trang).copied());
+                let goc = luu.unwrap_or_else(|| d.load_page(trang as i32).map_err(|e| e.to_string()).and_then(|p| nghieng::do_nghieng_trang_da_xoay(&p, xoay)).unwrap_or(0));
+                let _ = gui.send(KetQua::Nghieng { the_he, trang, xoay, goc });
             }
             YeuCau::Trang { the_he, trang, ma, ch, bd } => {
                 let Some((t, d)) = &doc else { continue };
