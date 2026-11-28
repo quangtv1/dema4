@@ -1,7 +1,7 @@
 ---
 phase: 2
 title: "Mô hình nhãn BangNhanXg (chép BangTrang của Tách)"
-status: pending
+status: completed
 priority: P1
 dependencies: []
 ---
@@ -65,7 +65,7 @@ pub struct BangNhanXg { trang: BTreeMap<KhoaTrang, TrangXg>, da_quet: BTreeSet<u
 - `bo_lich_su_file_sau_ghi_de_hoan_tac_khong_dung_trang_cu`.
 
 ## Success Criteria
-- Mọi test trên xanh; `bang_nhan.rs` không import egui / kho; không file `TA/` nào đổi (`git diff --stat -- dema4_rs/src/chuc_nang/tach_van_ban` rỗng).
+- [x] Mọi test trên xanh; `bang_nhan.rs` không import egui / kho (chỉ dùng kiểu `DuyetFile` / `NhanDuyet`); không file `TA/` nào đổi (`git diff --stat -- dema4_rs/src/chuc_nang/tach_van_ban` rỗng).
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -75,3 +75,15 @@ pub struct BangNhanXg { trang: BTreeMap<KhoaTrang, TrangXg>, da_quet: BTreeSet<u
 | Hai bản code (Tách / Xóa ghim) lệch dần | Cao × Thấp | Chấp nhận theo quyết định B; doc comment ghi nguồn chép |
 
 Rollback: file mới độc lập → xoá file + dòng `mod`.
+
+## Ghi chú hoàn thành / lệch so với thiết kế
+- Test nằm cùng file (`mod tests` trong `bang_nhan.rs`), thêm: `buoc_hoan_tac_toi_da_100`, `goc_xoay_rieng_doc_tu_thao_tac_mot_trang`, `sua_tu_ghi_phien_ban_cua_file_vua_sua_va_nap_file_giu_lich_su`.
+- Đầu vào: struct `DuLieuFile {vao, da_quet, ket_qua, duyet, thao_tac}` thay tuple; `nap_file(&DuLieuFile, ch)` thay lại dữ liệu 1 file (đổi ngưỡng / đọc nền về) mà không đụng lịch sử.
+- Hàm sửa trả `Vec<Doi>` = `(KhoaTrang, SuaXg trước, SuaXg sau)` để lớp trên ghi kho; `KetQuaDao` thêm `doi` (hoàn tác / làm lại cũng trả trang đã đổi thực sự). `sua` / `gan` / ... nhận thêm `chon` như Tách.
+- `LocXg` có 4 nhóm lịch sử (TatCa dùng cho B/C ở màn chính). `dem(TatCa)` = 0: tổng trang không nằm trong bảng thưa. `thu_tu(TatCa)` rỗng.
+- Không giữ cache tổng tick: `dem_tick(tick)` cộng lại `dem_file` (O(số file)), đủ nhanh.
+- `co_sua_tay(tick: &[bool])` tính nhãn B/C hoặc xác nhận xoay ở file tick đã quét; không tính góc xoay riêng (phân tích lại giữ xoay làm bằng thanh công cụ).
+- `loi.rs`: `#[allow(dead_code)]` trên `pub mod bang_nhan` tới khi màn nối mô hình (phase 03 bỏ dòng này).
+- Mới đủ cho phase 03: `sua_tu(vao)` (so với `phien_ban` lúc bắt đầu đọc nền), `duyet_file(vao, luc)`, `trang_b(vao)`, `goc` qua `trang(k).sua.goc` (ghi xuống `quet::xoay_thu` / `bo_xoay_rieng` do lớp trên).
+- Test thuộc tính chạy 200 tổ hợp ngẫu nhiên (LCG seed cố định) so với `quet::phan_nhom`.
+- Không viết bước "đỏ" riêng bằng `todo!()`; viết test cùng thân hàm rồi sửa 1 test sai kỳ vọng (chỉ số hướng = góc / 90).
