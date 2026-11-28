@@ -80,7 +80,7 @@ export class HomeComponent {
 
   /** Phụ lục A, L948 — nguyên văn. */
   protected readonly introTip =
-    'Ký ngay trên máy — văn bản không gửi lên máy chủ.\nGiữ nguyên file gốc; file đã ký lưu riêng thư mục DaKySo.\nĐịnh dạng: PDF · DOCX · ảnh chữ ký PNG.\nPhím tắt: F1 hướng dẫn · Ctrl+K ký số · Ctrl+N tạo văn bản · Ctrl+E kiểm tra.';
+    'Ký ngay trên máy — văn bản không gửi lên máy chủ.\nGiữ nguyên file gốc; file đã ký lưu riêng thư mục <tên thư mục>_DaKySo cùng cấp.\nĐịnh dạng: PDF · DOCX · ảnh chữ ký PNG.\nPhím tắt: F1 hướng dẫn · Ctrl+K ký số · Ctrl+N tạo văn bản · Ctrl+E kiểm tra.';
 
   protected readonly version = computed(() => this.ui.info()?.version ?? '—');
 

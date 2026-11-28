@@ -79,6 +79,8 @@ fn main() {
             commands::config::config_defaults,
             commands::config::config_save,
             commands::sign::sign_run,
+            commands::sign::sign_pause,
+            commands::sign::sign_resume,
             commands::sign::verify_file,
             commands::report::report_export_pdf,
             commands::notify::notify_status,

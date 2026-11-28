@@ -7,9 +7,10 @@
 //!
 //! Khác bản cũ (ADR 0004): lưu vào `<thư mục nguồn>\DaKySo\<tên>_signed.pdf` (hoặc thư mục cố định). Ký cả thư
 //! mục thì duyệt cả thư mục con và lưu vào thư mục cùng cấp `<tên thư mục>_DaKySo`, giữ nguyên cấu trúc thư mục
-//! con (TD-50). Không bao giờ ghi đè file gốc, trùng tên thì thêm ` (1)`, ` (2)`… trừ khi người dùng chọn ghi đè bản đã ký.
+//! con (TD-50). Từ TD-61 giao diện bật `sibling`: chọn từng file cũng lưu vào `<thư mục chứa file>_DaKySo` cùng cấp,
+//! và có thể thêm số thứ tự vào đầu tên file (`numbers`). Không bao giờ ghi đè file gốc, trùng tên thì thêm ` (1)`, ` (2)`… trừ khi người dùng chọn ghi đè bản đã ký.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError, mpsc};
@@ -291,6 +292,15 @@ pub struct OutputOptions {
     /// Thư mục người dùng chọn để ký cả thư mục (`FileItem::root`). File nằm trong một thư mục này được lưu vào thư
     /// mục song song `<tên thư mục>_<subfolder>` (cạnh thư mục đó, hoặc trong `fixed_folder`), giữ nguyên thư mục con.
     pub source_roots: Vec<PathBuf>,
+    /// File không nằm trong `source_roots` (chọn từng file) cũng lưu vào thư mục song song của thư mục chứa nó,
+    /// `<thư mục chứa file>_<subfolder>` cùng cấp, thay cho thư mục con `<subfolder>` (TD-61). Có `fixed_folder` thì
+    /// thư mục song song nằm trong thư mục cố định (như khi ký cả thư mục).
+    pub sibling: bool,
+    /// Số thứ tự thêm vào đầu tên file (đường dẫn file nguồn → số), theo cột # của danh sách văn bản để "Ký tiếp"
+    /// vẫn giữ đúng số. Rỗng: không thêm. File không có trong bảng thì không thêm số.
+    pub numbers: HashMap<String, u32>,
+    /// Số chữ số của số thứ tự (đệm 0); 0 thì theo số lớn nhất trong `numbers`, tối thiểu 2.
+    pub number_width: usize,
 }
 
 impl Default for OutputOptions {
@@ -302,6 +312,9 @@ impl Default for OutputOptions {
             overwrite: false,
             replace_original: false,
             source_roots: Vec::new(),
+            sibling: false,
+            numbers: HashMap::new(),
+            number_width: 0,
         }
     }
 }
@@ -354,6 +367,17 @@ pub enum JobEvent {
         /// File chưa ký vì lô tạm dừng (người dùng bấm Tạm dừng, hoặc rút token): không phải lỗi của file, "Ký
         /// tiếp" sẽ ký lại. `reason` nói lý do dừng.
         paused: bool,
+        done: usize,
+        total: usize,
+    },
+    /// Lô tạm dừng / tiếp tục (TD-62), gửi khi trạng thái đổi. `paused`: đã bấm Tạm dừng hoặc rút token; `idle`:
+    /// văn bản đang ký dở đã xong, lô đứng chờ; `token_removed`: đã rút USB token (cắm lại rồi mới tiếp tục được);
+    /// `token_present`: token đang cắm.
+    Hold {
+        paused: bool,
+        idle: bool,
+        token_removed: bool,
+        token_present: bool,
         done: usize,
         total: usize,
     },
@@ -430,8 +454,9 @@ impl BatchClock {
 }
 
 /// Thư mục đã chọn (trong `source_roots`) chứa `source`, lấy thư mục sâu nhất, kèm đường dẫn tương đối của thư mục
-/// chứa file so với nó (rỗng nếu file nằm ngay trong thư mục đã chọn).
-fn source_root<'a>(source: &Path, out: &'a OutputOptions) -> Option<(&'a Path, PathBuf)> {
+/// chứa file so với nó (rỗng nếu file nằm ngay trong thư mục đã chọn). Không có mà bật `sibling` thì thư mục gốc là
+/// thư mục chứa file.
+fn source_root(source: &Path, out: &OutputOptions) -> Option<(PathBuf, PathBuf)> {
     let parent = source.parent()?;
     out.source_roots
         .iter()
@@ -439,9 +464,37 @@ fn source_root<'a>(source: &Path, out: &'a OutputOptions) -> Option<(&'a Path, P
             parent
                 .strip_prefix(r)
                 .ok()
-                .map(|rel| (r.as_path(), rel.to_path_buf()))
+                .map(|rel| (r.clone(), rel.to_path_buf()))
         })
         .max_by_key(|(r, _)| r.components().count())
+        .or_else(|| {
+            (out.sibling && !parent.as_os_str().is_empty())
+                .then(|| (parent.to_path_buf(), PathBuf::new()))
+        })
+}
+
+/// Tên file kết quả (chưa thêm ` (n)`): `[<số thứ tự>_]<tên gốc><hậu tố>`.
+fn output_stem(source: &Path, out: &OutputOptions) -> String {
+    let stem = source
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "van-ban".into());
+    let number = out.numbers.get(&source.to_string_lossy().into_owned());
+    match number {
+        Some(n) => {
+            let width = match out.number_width {
+                0 => out
+                    .numbers
+                    .values()
+                    .max()
+                    .map_or(1, |m| m.to_string().len())
+                    .max(2),
+                w => w.min(9),
+            };
+            format!("{n:0width$}_{stem}{}", out.suffix)
+        }
+        None => format!("{stem}{}", out.suffix),
+    }
 }
 
 /// Thư mục song song khi ký cả thư mục: `<thư mục cha>\<tên>_DaKySo`, hoặc `<thư mục cố định>\<tên>_DaKySo`. Thư
@@ -464,7 +517,7 @@ fn output_top(source: &Path, out: &OutputOptions) -> PathBuf {
     if !out.replace_original
         && let Some((root, _)) = source_root(source, out)
     {
-        return mirror_root(root, out);
+        return mirror_root(&root, out);
     }
     output_dir(source, out)
 }
@@ -474,7 +527,7 @@ fn output_dir(source: &Path, out: &OutputOptions) -> PathBuf {
         return source.parent().unwrap_or(Path::new(".")).to_path_buf();
     }
     if let Some((root, rel)) = source_root(source, out) {
-        return mirror_root(root, out).join(rel);
+        return mirror_root(&root, out).join(rel);
     }
     match &out.fixed_folder {
         Some(dir) => dir.clone(),
@@ -498,16 +551,13 @@ fn reserve_output(
             format!("Không tạo được thư mục lưu {}: {e}", dir.display()),
         )
     })?;
-    let stem = source
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "van-ban".into());
+    let stem = output_stem(source, out);
     let mut taken = taken.lock().unwrap_or_else(PoisonError::into_inner);
     for n in 0..10_000 {
         let name = if n == 0 {
-            format!("{stem}{}.pdf", out.suffix)
+            format!("{stem}.pdf")
         } else {
-            format!("{stem}{} ({n}).pdf", out.suffix)
+            format!("{stem} ({n}).pdf")
         };
         let path = dir.join(name);
         let key = path.to_string_lossy().to_lowercase();
@@ -552,11 +602,7 @@ pub fn plan_outputs(files: &[PathBuf], out: &OutputOptions) -> Vec<PlannedOutput
                     exists: false,
                 };
             }
-            let stem = source
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "van-ban".into());
-            let path = output_dir(source, out).join(format!("{stem}{}.pdf", out.suffix));
+            let path = output_dir(source, out).join(format!("{}.pdf", output_stem(source, out)));
             PlannedOutput {
                 source: source.display().to_string(),
                 exists: path.is_file() && !same_path(&path, source),
@@ -1105,7 +1151,58 @@ pub fn parallelism() -> usize {
         .clamp(k::MIN_PARALLELISM, k::MAX_PARALLELISM)
 }
 
-/// Chạy lô ký. `token_present`: kiểm token còn cắm (gọi mỗi 2 giây); `cancel`: người dùng bấm Dừng.
+/// Điều khiển một lô đang chạy (TD-62): tạm dừng / tiếp tục / kết thúc. Tạm dừng (bấm nút, hoặc rút USB token) không
+/// kết thúc lô: văn bản đang ký dở ký xong rồi lô đứng chờ tới khi tiếp tục; chỉ "kết thúc" mới dừng hẳn.
+#[derive(Debug, Default)]
+pub struct JobControl {
+    cancel: AtomicBool,
+    hold: AtomicBool,
+    token_removed: AtomicBool,
+}
+
+impl JobControl {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Kết thúc lô: văn bản chưa ký báo "Tạm dừng" (Ký tiếp sẽ ký).
+    pub fn cancel(&self) {
+        self.cancel.store(true, Ordering::SeqCst);
+    }
+
+    /// Tạm dừng: không lấy văn bản mới, văn bản đang ký dở ký xong.
+    pub fn pause(&self) {
+        self.hold.store(true, Ordering::SeqCst);
+    }
+
+    /// Tiếp tục sau khi tạm dừng (bên gọi kiểm token đã cắm lại và mở lại khoá trước khi gọi).
+    pub fn resume(&self) {
+        self.token_removed.store(false, Ordering::SeqCst);
+        self.hold.store(false, Ordering::SeqCst);
+    }
+
+    /// Đã rút USB token (lô đang chờ cắm lại).
+    pub fn token_removed(&self) -> bool {
+        self.token_removed.load(Ordering::SeqCst)
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.hold.load(Ordering::SeqCst)
+    }
+
+    pub fn is_cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+
+    fn remove_token(&self) {
+        self.token_removed.store(true, Ordering::SeqCst);
+        self.hold.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Chạy lô ký. `token_present`: kiểm token còn cắm (gọi mỗi 2 giây, và khi một văn bản ký lỗi); `control`: tạm dừng /
+/// tiếp tục / kết thúc. Rút token thì lô tạm dừng (văn bản ký dở vì rút token được đưa lại hàng chờ, không tính lỗi),
+/// cắm lại rồi tiếp tục thì ký tiếp.
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     job_id: &str,
@@ -1113,7 +1210,7 @@ pub fn run(
     key: &dyn SigningKey,
     chain: &[Cert],
     tsa: Option<&TsaClient>,
-    cancel: &AtomicBool,
+    control: &JobControl,
     token_present: Option<&(dyn Fn() -> bool + Sync)>,
     emit: &mut dyn FnMut(JobEvent),
 ) {
@@ -1163,20 +1260,25 @@ pub fn run(
     let signer = key.certificate().common_name();
     let images = Images::load(&request.appearance);
     let taken = Mutex::new(HashSet::new());
-    let next = AtomicUsize::new(0);
-    let token_removed = AtomicBool::new(false);
+    // Hàng chờ: văn bản ký dở khi rút token được đưa lại đầu hàng.
+    let queue = Mutex::new((0..total).collect::<VecDeque<usize>>());
+    // Số văn bản đang ký (đã lấy khỏi hàng, chưa có kết quả).
+    let active = AtomicUsize::new(0);
+    let present = AtomicBool::new(true);
     let finished = AtomicBool::new(false);
-    let stop = || cancel.load(Ordering::SeqCst) || token_removed.load(Ordering::SeqCst);
     let (tx, rx) = mpsc::channel::<(
         usize,
         std::result::Result<(PathBuf, crate::verify::SignatureReport), String>,
     )>();
     let mut done = vec![false; total];
     let (mut success, mut failed, mut done_count) = (0usize, 0usize, 0usize);
+    // Thời gian đứng chờ (đã tạm dừng hẳn) không tính vào thời gian ký.
+    let mut held_total = Duration::ZERO;
+    let mut held_since: Option<Instant> = None;
 
     std::thread::scope(|scope| {
-        if let Some(present) = token_present {
-            let (finished, token_removed) = (&finished, &token_removed);
+        if let Some(check) = token_present {
+            let (finished, present) = (&finished, &present);
             scope.spawn(move || {
                 let interval = Duration::from_secs(k::TOKEN_MONITOR_INTERVAL_SECONDS);
                 let mut last = Instant::now();
@@ -1184,9 +1286,10 @@ pub fn run(
                     std::thread::sleep(Duration::from_millis(100));
                     if last.elapsed() >= interval {
                         last = Instant::now();
-                        if !present() {
-                            token_removed.store(true, Ordering::SeqCst);
-                            return;
+                        let now = check();
+                        present.store(now, Ordering::SeqCst);
+                        if !now {
+                            control.remove_token();
                         }
                     }
                 }
@@ -1194,72 +1297,147 @@ pub fn run(
         }
         for _ in 0..parallelism().min(total.max(1)) {
             let tx = tx.clone();
-            let (next, taken, images, signer, clock) = (&next, &taken, &images, &signer, &clock);
-            let stop = &stop;
+            let (queue, active, present) = (&queue, &active, &present);
+            let (taken, images, signer, clock) = (&taken, &images, &signer, &clock);
             scope.spawn(move || {
+                let nap = || std::thread::sleep(Duration::from_millis(50));
                 loop {
-                    if stop() {
+                    if control.is_cancelled() {
                         return;
                     }
-                    let index = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(source) = request.files.get(index) else {
-                        return;
+                    if control.is_paused() {
+                        nap();
+                        continue;
+                    }
+                    let index = {
+                        let mut q = queue.lock().unwrap_or_else(PoisonError::into_inner);
+                        match q.pop_front() {
+                            Some(i) => {
+                                active.fetch_add(1, Ordering::SeqCst);
+                                i
+                            }
+                            // Hết hàng: chờ các văn bản đang ký (có thể được đưa lại hàng nếu rút token).
+                            None if active.load(Ordering::SeqCst) == 0 => return,
+                            None => {
+                                drop(q);
+                                nap();
+                                continue;
+                            }
+                        }
                     };
+                    let source = &request.files[index];
                     let result = sign_one(
                         source, request, key, chain, tsa, ltv, clock, images, signer, taken,
                     );
-                    if tx.send((index, result)).is_err() {
+                    // Lỗi vì rút token: không phải lỗi của văn bản, đưa lại hàng chờ và tạm dừng lô.
+                    if result.is_err()
+                        && (control.token_removed() || token_present.is_some_and(|p| !p()))
+                    {
+                        present.store(false, Ordering::SeqCst);
+                        control.remove_token();
+                        queue
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .push_front(index);
+                        active.fetch_sub(1, Ordering::SeqCst);
+                        continue;
+                    }
+                    let sent = tx.send((index, result));
+                    active.fetch_sub(1, Ordering::SeqCst);
+                    if sent.is_err() {
                         return;
                     }
                 }
             });
         }
         drop(tx);
-        for (index, result) in rx {
-            done[index] = true;
-            done_count += 1;
-            let name = request.files[index]
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let event = match result {
-                Ok((path, check)) => {
-                    success += 1;
-                    JobEvent::File {
-                        index,
-                        name,
-                        success: true,
-                        output_path: Some(path.display().to_string()),
-                        reason: check.reason.clone(),
-                        verdict: Some(check.verdict),
-                        trusted_time: check.trusted_time.clone(),
-                        paused: false,
-                        done: done_count,
-                        total,
-                    }
+        let mut last_hold: Option<(bool, bool, bool, bool)> = None;
+        loop {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok((index, result)) => {
+                    done[index] = true;
+                    done_count += 1;
+                    let name = request.files[index]
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let event = match result {
+                        Ok((path, check)) => {
+                            success += 1;
+                            JobEvent::File {
+                                index,
+                                name,
+                                success: true,
+                                output_path: Some(path.display().to_string()),
+                                reason: check.reason.clone(),
+                                verdict: Some(check.verdict),
+                                trusted_time: check.trusted_time.clone(),
+                                paused: false,
+                                done: done_count,
+                                total,
+                            }
+                        }
+                        Err(reason) => {
+                            failed += 1;
+                            JobEvent::File {
+                                index,
+                                name,
+                                success: false,
+                                output_path: None,
+                                reason: Some(reason),
+                                verdict: None,
+                                trusted_time: None,
+                                paused: false,
+                                done: done_count,
+                                total,
+                            }
+                        }
+                    };
+                    emit(event);
                 }
-                Err(reason) => {
-                    failed += 1;
-                    JobEvent::File {
-                        index,
-                        name,
-                        success: false,
-                        output_path: None,
-                        reason: Some(reason),
-                        verdict: None,
-                        trusted_time: None,
-                        paused: false,
-                        done: done_count,
-                        total,
-                    }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+            if control.is_cancelled() {
+                continue;
+            }
+            // Báo trạng thái tạm dừng khi đổi: đang dừng (chờ văn bản dở ký xong) → đã dừng hẳn, rút / cắm lại
+            // token, tiếp tục.
+            let paused = control.is_paused();
+            let idle = paused && active.load(Ordering::SeqCst) == 0;
+            let state = (
+                paused,
+                idle,
+                control.token_removed(),
+                present.load(Ordering::SeqCst),
+            );
+            match (idle, held_since) {
+                (true, None) => held_since = Some(Instant::now()),
+                (false, Some(t)) => {
+                    held_total += t.elapsed();
+                    held_since = None;
                 }
-            };
-            emit(event);
+                _ => {}
+            }
+            if last_hold.map_or(paused, |l| l != state) {
+                last_hold = Some(state);
+                emit(JobEvent::Hold {
+                    paused: state.0,
+                    idle: state.1,
+                    token_removed: state.2,
+                    token_present: state.3,
+                    done: done_count,
+                    total,
+                });
+            }
         }
         finished.store(true, Ordering::SeqCst);
     });
+    if let Some(t) = held_since {
+        held_total += t.elapsed();
+    }
 
-    let removed = token_removed.load(Ordering::SeqCst);
+    let removed = control.token_removed();
     let pending_reason = if removed {
         "Chưa ký: đã rút USB token khi đang ký nên tạm dừng."
     } else {
@@ -1293,9 +1471,10 @@ pub fn run(
         success,
         failed,
         paused,
-        stopped: cancel.load(Ordering::SeqCst) || removed,
+        stopped: control.is_cancelled(),
         token_removed: removed,
-        elapsed_ms: u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        elapsed_ms: u64::try_from(started.elapsed().saturating_sub(held_total).as_millis())
+            .unwrap_or(u64::MAX),
         output_folder,
         clock_note: clock.note.clone(),
     });
@@ -1568,7 +1747,7 @@ mod tests {
             &key,
             &[],
             None,
-            &AtomicBool::new(false),
+            &JobControl::new(),
             None,
             &mut |e| events.push(e),
         );
@@ -1599,7 +1778,7 @@ mod tests {
             &key,
             &[],
             None,
-            &AtomicBool::new(false),
+            &JobControl::new(),
             None,
             &mut |e| again.push(e),
         );
@@ -1661,7 +1840,7 @@ mod tests {
             &key,
             &[],
             Some(&tsa),
-            &AtomicBool::new(false),
+            &JobControl::new(),
             None,
             &mut |e| events.push(e),
         );
@@ -1723,7 +1902,7 @@ mod tests {
             &key,
             &[],
             None,
-            &AtomicBool::new(false),
+            &JobControl::new(),
             None,
             &mut |e| events.push(e),
         );
@@ -1971,7 +2150,7 @@ mod tests {
                 &key,
                 &[],
                 None,
-                &AtomicBool::new(false),
+                &JobControl::new(),
                 None,
                 &mut |e| {
                     if let JobEvent::File {
@@ -2092,7 +2271,7 @@ mod tests {
             &key,
             &[],
             None,
-            &AtomicBool::new(false),
+            &JobControl::new(),
             None,
             &mut |e| events.push(e),
         );
@@ -2149,6 +2328,109 @@ mod tests {
         assert!(p.iter().all(|x| !x.exists && x.output == x.source));
     }
 
+    /// TD-61: chọn từng file cũng lưu vào `<thư mục chứa file>_DaKySo` cùng cấp; số thứ tự ở đầu tên giữ theo
+    /// bảng `numbers` (Ký tiếp vẫn đúng số); thư mục cố định thì bỏ `sibling`.
+    #[test]
+    fn sibling_folder_and_numbered_names() {
+        let dir = workdir("sibling");
+        let sub = dir.join("PhongA");
+        std::fs::create_dir_all(&sub).unwrap();
+        let a = dir.join("van ban 1.pdf");
+        let b = sub.join("b.pdf");
+        let base = OutputOptions {
+            sibling: true,
+            ..OutputOptions::default()
+        };
+        let sib = dir.parent().unwrap().join("smks-job-sibling_DaKySo");
+        let p = plan_outputs(std::slice::from_ref(&a), &base);
+        assert_eq!(
+            PathBuf::from(&p[0].output),
+            sib.join("van ban 1_signed.pdf")
+        );
+
+        // Chọn cả thư mục: giữ thư mục con trong thư mục song song.
+        let tree = OutputOptions {
+            source_roots: vec![dir.clone()],
+            ..base.clone()
+        };
+        let p = plan_outputs(std::slice::from_ref(&b), &tree);
+        assert_eq!(
+            PathBuf::from(&p[0].output),
+            sib.join("PhongA").join("b_signed.pdf")
+        );
+
+        // Số thứ tự: đệm theo số lớn nhất (tối thiểu 2 chữ số), hoặc theo number_width; file không có số giữ tên.
+        let numbered = OutputOptions {
+            numbers: HashMap::from([
+                (a.to_string_lossy().into_owned(), 7),
+                (b.to_string_lossy().into_owned(), 12),
+            ]),
+            ..tree.clone()
+        };
+        let p = plan_outputs(
+            &[a.clone(), b.clone(), dir.join("van ban 2.pdf")],
+            &numbered,
+        );
+        let names: Vec<String> = p
+            .iter()
+            .map(|x| {
+                PathBuf::from(&x.output)
+                    .file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "07_van ban 1_signed.pdf",
+                "12_b_signed.pdf",
+                "van ban 2_signed.pdf"
+            ]
+        );
+        let wide = OutputOptions {
+            number_width: 3,
+            suffix: String::new(),
+            ..numbered.clone()
+        };
+        let p = plan_outputs(std::slice::from_ref(&a), &wide);
+        assert!(
+            p[0].output.ends_with("007_van ban 1.pdf"),
+            "{}",
+            p[0].output
+        );
+
+        // Ký thật một file: tên có số, nằm trong thư mục song song.
+        let taken = Mutex::new(HashSet::new());
+        let path = reserve_output(&a, &numbered, &taken).unwrap();
+        assert_eq!(path, sib.join("07_van ban 1_signed.pdf"));
+        assert!(sib.is_dir());
+        let _ = std::fs::remove_dir_all(&sib);
+
+        // Thư mục cố định: thư mục song song nằm trong thư mục cố định; tắt `sibling` (IPC cũ) thì vào thẳng.
+        let fixed = OutputOptions {
+            fixed_folder: Some(dir.join("Ra")),
+            ..base
+        };
+        let p = plan_outputs(std::slice::from_ref(&a), &fixed);
+        assert_eq!(
+            PathBuf::from(&p[0].output),
+            dir.join("Ra")
+                .join("smks-job-sibling_DaKySo")
+                .join("van ban 1_signed.pdf")
+        );
+        let old = OutputOptions {
+            sibling: false,
+            ..fixed
+        };
+        let p = plan_outputs(std::slice::from_ref(&a), &old);
+        assert_eq!(
+            PathBuf::from(&p[0].output),
+            dir.join("Ra").join("van ban 1_signed.pdf")
+        );
+    }
+
     #[test]
     fn replace_source_moves_original_to_trash_or_keeps_it() {
         let dir = workdir("replace");
@@ -2194,7 +2476,7 @@ mod tests {
     }
 
     #[test]
-    fn cancel_and_token_removal_report_pending_files() {
+    fn cancel_pause_resume_and_token_removal() {
         let dir = workdir("stop");
         let pki = TestPki::new();
         let key = pki.software_key();
@@ -2207,17 +2489,13 @@ mod tests {
             files,
             ..JobRequest::default()
         };
+        // 1. Kết thúc: file chưa ký là "tạm dừng", không tính là lỗi.
+        let ended = JobControl::new();
+        ended.cancel();
         let mut events = Vec::new();
-        run(
-            "j3",
-            &request,
-            &key,
-            &[],
-            None,
-            &AtomicBool::new(true),
-            None,
-            &mut |e| events.push(e),
-        );
+        run("j3", &request, &key, &[], None, &ended, None, &mut |e| {
+            events.push(e)
+        });
         let Some(JobEvent::Summary {
             success,
             failed,
@@ -2228,7 +2506,6 @@ mod tests {
         else {
             panic!()
         };
-        // Tạm dừng: file chưa ký là "tạm dừng", không tính là lỗi.
         assert_eq!((*success, *failed, *paused, *stopped), (0, 0, 3, true));
         assert_eq!(
             events
@@ -2237,49 +2514,149 @@ mod tests {
                 .count(),
             3
         );
-        // Token biến mất: theo dõi phát hiện, các file còn lại báo đúng lý do.
-        let gone = || false;
-        let slow_key = SlowKey(pki.software_key());
-        let mut events = Vec::new();
-        run(
-            "j4",
-            &request,
-            &slow_key,
-            &[],
-            None,
-            &AtomicBool::new(false),
-            Some(&gone),
-            &mut |e| events.push(e),
-        );
+
+        // 2. Rút token giữa lô: lô đứng yên (văn bản ký dở vì rút token đưa lại hàng chờ, không báo lỗi); cắm lại
+        //    rồi tiếp tục thì ký hết.
+        let present = AtomicBool::new(true);
+        let flaky = FlakyKey(pki.software_key(), &present);
+        let check = || present.load(Ordering::SeqCst);
+        let control = JobControl::new();
+        let events = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                run(
+                    "j4",
+                    &request,
+                    &flaky,
+                    &[],
+                    None,
+                    &control,
+                    Some(&check),
+                    &mut |e| events.lock().unwrap().push(e),
+                );
+            });
+            present.store(false, Ordering::SeqCst);
+            wait_for(&events, |e| {
+                matches!(
+                    e,
+                    JobEvent::Hold {
+                        paused: true,
+                        idle: true,
+                        token_removed: true,
+                        token_present: false,
+                        ..
+                    }
+                )
+            });
+            let n = events.lock().unwrap().len();
+            std::thread::sleep(Duration::from_millis(800));
+            assert_eq!(
+                events.lock().unwrap().len(),
+                n,
+                "đang chờ token thì không ký tiếp"
+            );
+            assert!(
+                !events
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|e| matches!(e, JobEvent::File { success: false, .. }))
+            );
+            present.store(true, Ordering::SeqCst);
+            // Theo dõi token thấy token cắm lại (mỗi 2 giây): giao diện mở nút Tiếp tục.
+            wait_for(&events, |e| {
+                matches!(
+                    e,
+                    JobEvent::Hold {
+                        paused: true,
+                        token_removed: true,
+                        token_present: true,
+                        ..
+                    }
+                )
+            });
+            control.resume();
+        });
+        let events = events.into_inner().unwrap();
         let Some(JobEvent::Summary {
-            token_removed,
+            success,
+            failed,
             paused,
+            stopped,
+            token_removed,
             ..
         }) = events.last()
         else {
             panic!()
         };
-        assert!(*token_removed);
-        // File chưa kịp ký khi rút token (nếu có) là "tạm dừng" với lý do rút token, không tính là lỗi.
-        let paused_events: Vec<_> = events
-            .iter()
-            .filter_map(|e| match e {
-                JobEvent::File {
-                    paused: true,
-                    reason,
-                    ..
-                } => Some(reason.clone().unwrap_or_default()),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(paused_events.len(), *paused);
-        assert!(paused_events.iter().all(|r| r.contains("rút USB token")));
+        assert_eq!(
+            (*success, *failed, *paused, *stopped, *token_removed),
+            (3, 0, 0, false, false)
+        );
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, JobEvent::Hold { paused: false, .. }))
+        );
+
+        // 3. Bấm Tạm dừng: văn bản đang ký dở ký xong, lô đứng yên tới khi bấm Tiếp tục.
+        let present = AtomicBool::new(true);
+        let slow = FlakyKey(pki.software_key(), &present);
+        let control = JobControl::new();
+        let events = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            s.spawn(|| {
+                run("j5", &request, &slow, &[], None, &control, None, &mut |e| {
+                    events.lock().unwrap().push(e)
+                });
+            });
+            control.pause();
+            wait_for(&events, |e| {
+                matches!(
+                    e,
+                    JobEvent::Hold {
+                        paused: true,
+                        idle: true,
+                        token_removed: false,
+                        ..
+                    }
+                )
+            });
+            let n = events.lock().unwrap().len();
+            std::thread::sleep(Duration::from_millis(800));
+            assert_eq!(
+                events.lock().unwrap().len(),
+                n,
+                "tạm dừng thì không ký tiếp"
+            );
+            control.resume();
+        });
+        let events = events.into_inner().unwrap();
+        let Some(JobEvent::Summary {
+            success, failed, ..
+        }) = events.last()
+        else {
+            panic!()
+        };
+        assert_eq!((*success, *failed), (3, 0));
     }
 
-    /// Khoá ký chậm 2,5 giây để theo dõi token kịp phát hiện.
-    struct SlowKey(smks_crypto::key::software::SoftwareKey);
+    /// Chờ tới khi có sự kiện thoả `pred` (tối đa 15 giây).
+    fn wait_for(events: &Mutex<Vec<JobEvent>>, pred: impl Fn(&JobEvent) -> bool) {
+        let start = Instant::now();
+        while !events.lock().unwrap().iter().any(&pred) {
+            assert!(
+                start.elapsed() < Duration::from_secs(15),
+                "không thấy sự kiện mong đợi"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
 
-    impl SigningKey for SlowKey {
+    /// Khoá ký chậm 300 ms, lỗi như token bị rút khi `present` tắt.
+    struct FlakyKey<'a>(smks_crypto::key::software::SoftwareKey, &'a AtomicBool);
+
+    impl SigningKey for FlakyKey<'_> {
         fn certificate(&self) -> &Cert {
             self.0.certificate()
         }
@@ -2287,7 +2664,10 @@ mod tests {
             self.0.algorithm()
         }
         fn sign_digest(&self, d: &[u8; 32]) -> Result<Vec<u8>> {
-            std::thread::sleep(Duration::from_millis(2500));
+            std::thread::sleep(Duration::from_millis(300));
+            if !self.1.load(Ordering::SeqCst) {
+                return Err(SmksError::from(ErrorCode::TokenRemoved));
+            }
             self.0.sign_digest(d)
         }
         fn provider(&self) -> String {

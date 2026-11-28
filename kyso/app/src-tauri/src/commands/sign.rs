@@ -2,7 +2,8 @@
 //!
 //! Luồng (kế hoạch 6.6): `cert_list` → người dùng chọn chứng thư trong hộp "Xác nhận ký" → `token_check`
 //! (ký thử, lúc này middleware hỏi PIN; khoá được giữ cho cả lô để không hỏi PIN hai lần) → `sign_run`
-//! (chạy nền, tiến độ qua Channel) → `job_cancel` khi bấm Dừng.
+//! (chạy nền, tiến độ qua Channel) → `sign_pause` / `sign_resume` (Tạm dừng / Tiếp tục, TD-62) → `job_cancel` khi
+//! kết thúc hẳn. Rút USB token giữa lô thì lô tự tạm dừng; cắm lại rồi `sign_resume` mở lại khoá và ký tiếp.
 //!
 //! Mã PIN (D2, spike S6): hộp Xác nhận ký có thể gửi PIN người dùng gõ, hoặc dùng PIN đã lưu (DPAPI,
 //! [`super::pin`]). PIN được đưa cho middleware trước khi ký thử; middleware không nhận thì tự hiện hộp PIN như cũ.
@@ -10,8 +11,8 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use serde::Serialize;
 use smks_core::config::{Placement, SignatureMode};
@@ -20,7 +21,9 @@ use smks_crypto::cert::Cert;
 use smks_crypto::key::SigningKey;
 use smks_crypto::store::{CertScan, PinHandoff, StoreKey};
 use smks_crypto::tsa::TsaClient;
-use smks_sign::job::{Appearance, FileItem, JobEvent, JobRequest, OutputOptions, PlannedOutput};
+use smks_sign::job::{
+    Appearance, FileItem, JobControl, JobEvent, JobRequest, OutputOptions, PlannedOutput,
+};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
@@ -37,10 +40,78 @@ struct Session {
     dev: bool,
 }
 
+/// Khoá dùng cho một lô: thay được khi mở lại token sau khi rút / cắm lại (Tiếp tục, TD-62).
+struct LiveKey {
+    cert: Cert,
+    inner: RwLock<Arc<dyn SigningKey>>,
+}
+
+impl LiveKey {
+    fn new(key: Arc<dyn SigningKey>) -> Self {
+        Self {
+            cert: key.certificate().clone(),
+            inner: RwLock::new(key),
+        }
+    }
+
+    fn current(&self) -> Arc<dyn SigningKey> {
+        self.inner
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    fn replace(&self, key: Arc<dyn SigningKey>) {
+        *self.inner.write().unwrap_or_else(PoisonError::into_inner) = key;
+    }
+}
+
+impl SigningKey for LiveKey {
+    fn certificate(&self) -> &Cert {
+        &self.cert
+    }
+
+    fn algorithm(&self) -> smks_crypto::key::SigAlg {
+        self.current().algorithm()
+    }
+
+    fn sign_digest(&self, digest: &[u8; 32]) -> smks_core::Result<Vec<u8>> {
+        // Bài kiểm giả lập rút token: khoá thử lỗi như token thật bị rút.
+        #[cfg(feature = "dev-keys")]
+        if !dev::present() {
+            return Err(SmksError::from(ErrorCode::TokenRemoved));
+        }
+        self.current().sign_digest(digest)
+    }
+
+    fn provider(&self) -> String {
+        self.current().provider()
+    }
+}
+
+/// Lô ký đang chạy.
+struct RunningJob {
+    control: JobControl,
+    key: LiveKey,
+    thumbprint: String,
+    dev: bool,
+}
+
+/// Token còn cắm không. Khoá thử: luôn có, trừ khi bài kiểm đặt `SMKS_DEV_TOKEN_FILE` (có file = token đang cắm).
+fn token_present(dev: bool, thumbprint: &str) -> bool {
+    if dev {
+        #[cfg(feature = "dev-keys")]
+        return dev::present();
+        #[cfg(not(feature = "dev-keys"))]
+        return true;
+    }
+    smks_crypto::store::is_present(thumbprint)
+}
+
 /// Trạng thái dùng chung của màn Ký số.
 pub struct SignState {
     session: Mutex<Option<Session>>,
-    jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    jobs: Mutex<HashMap<String, Arc<RunningJob>>>,
     next_id: AtomicU64,
     tsa: Arc<TsaClient>,
     /// File PDF giao diện được phép đọc qua asset protocol (đã liệt kê hoặc là kết quả ký).
@@ -82,12 +153,19 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl SignState {
-    /// Dừng lô ký `job_id`; trả về có lô đó không.
+    /// Kết thúc lô ký `job_id`; trả về có lô đó không.
     pub fn cancel(&self, job_id: &str) -> bool {
         lock(&self.jobs)
             .get(job_id)
-            .map(|f| f.store(true, Ordering::SeqCst))
+            .map(|j| j.control.cancel())
             .is_some()
+    }
+
+    fn job(&self, job_id: &str) -> Result<Arc<RunningJob>, SmksError> {
+        lock(&self.jobs)
+            .get(job_id)
+            .cloned()
+            .ok_or_else(|| SmksError::new(ErrorCode::InternalError, "Lượt ký này đã kết thúc."))
     }
 
     fn allow_preview(&self, paths: impl IntoIterator<Item = PathBuf>) {
@@ -532,8 +610,13 @@ async fn start_sign(
     };
     request.require_trusted = !dev;
     let job_id = format!("ky-{}", state.next_id.fetch_add(1, Ordering::Relaxed));
-    let cancel = Arc::new(AtomicBool::new(false));
-    lock(&state.jobs).insert(job_id.clone(), cancel.clone());
+    let job = Arc::new(RunningJob {
+        control: JobControl::new(),
+        key: LiveKey::new(key.clone()),
+        thumbprint: thumbprint.clone(),
+        dev,
+    });
+    lock(&state.jobs).insert(job_id.clone(), job.clone());
     let tsa = state.tsa.clone();
     let id = job_id.clone();
     let mut report = SignReport::new(
@@ -545,9 +628,9 @@ async fn start_sign(
         .name(format!("job-{job_id}"))
         .spawn(move || {
             tracing::info!(job = %id, total = request.files.len(), "bắt đầu ký");
-            let monitor = move || dev || smks_crypto::store::is_present(&thumbprint);
+            let monitor = move || token_present(dev, &thumbprint);
             let mut outputs = Vec::new();
-            smks_sign::job::run(&id, &request, key.as_ref(), &chain, Some(&tsa), &cancel, Some(&monitor), &mut |event| {
+            smks_sign::job::run(&id, &request, &job.key, &chain, Some(&tsa), &job.control, Some(&monitor), &mut |event| {
                 report.observe(&event);
                 match &event {
                     JobEvent::File { paused: true, .. } => {}
@@ -555,6 +638,9 @@ async fn start_sign(
                         tracing::warn!(job = %id, file = %name, "{}", reason.as_deref().unwrap_or(""));
                     }
                     JobEvent::File { output_path: Some(p), .. } => outputs.push(PathBuf::from(p)),
+                    JobEvent::Hold { paused, idle, token_removed, token_present, .. } => {
+                        tracing::info!(job = %id, paused, idle, token_removed, token_present, "tạm dừng / tiếp tục");
+                    }
                     JobEvent::Summary { success, failed, paused, stopped, token_removed, elapsed_ms, .. } => {
                         tracing::info!(job = %id, success, failed, paused, stopped, token_removed, elapsed_ms, "kết thúc ký");
                     }
@@ -567,12 +653,52 @@ async fn start_sign(
             let state = app.state::<SignState>();
             state.allow_preview(outputs);
             lock(&state.jobs).remove(&id);
-            if !dev && !smks_crypto::store::is_present(&key.certificate().thumbprint()) {
+            if !token_present(dev, &key.certificate().thumbprint()) {
                 *lock(&state.session) = None;
             }
         })
         .map_err(|e| SmksError::new(ErrorCode::InternalError, format!("Không tạo được luồng ký: {e}")))?;
     Ok(job_id)
+}
+
+/// Tạm dừng lô ký (TD-62): văn bản đang ký dở ký xong rồi lô đứng chờ "Tiếp tục".
+#[tauri::command]
+pub fn sign_pause(state: State<'_, SignState>, job_id: String) -> Result<(), SmksError> {
+    state.job(&job_id)?.control.pause();
+    tracing::info!(job = %job_id, "người dùng tạm dừng lô");
+    Ok(())
+}
+
+/// Tiếp tục lô đang tạm dừng. Đã rút USB token thì token phải cắm lại: mở lại khoá (tự nhập PIN đã lưu nếu có,
+/// không thì middleware hỏi PIN) rồi mới ký tiếp; chưa cắm hoặc không mở được thì lô vẫn tạm dừng.
+#[tauri::command]
+pub async fn sign_resume(state: State<'_, SignState>, job_id: String) -> Result<(), SmksError> {
+    let job = state.job(&job_id)?;
+    if job.control.token_removed() {
+        let (dev, tp) = (job.dev, job.thumbprint.clone());
+        let session = blocking(move || {
+            if !token_present(dev, &tp) {
+                return Err(SmksError::new(
+                    ErrorCode::TokenRemoved,
+                    "Chưa thấy USB token. Cắm lại token rồi bấm \"Tiếp tục\".",
+                ));
+            }
+            if dev {
+                return Ok(None);
+            }
+            let source = super::pin::saved(&tp).map_or(PinSource::None, PinSource::Saved);
+            open_with(&tp, &source).map(|(s, _)| Some(s))
+        })
+        .await?;
+        if let Some(session) = session {
+            job.key.replace(session.key.clone());
+            *lock(&state.session) = Some(session);
+        }
+        tracing::info!(job = %job_id, "đã cắm lại USB token, mở lại khoá");
+    }
+    job.control.resume();
+    tracing::info!(job = %job_id, "tiếp tục lô");
+    Ok(())
 }
 
 /// Xác minh chữ ký của một file (màn Kiểm tra, và để xem lại file vừa ký). File kiểm được thì giao diện được
@@ -629,6 +755,11 @@ mod dev {
 
     fn dir() -> Option<PathBuf> {
         std::env::var_os("SMKS_DEV_PKI").map(PathBuf::from)
+    }
+
+    /// Giả lập rút / cắm USB token cho bài kiểm: đặt `SMKS_DEV_TOKEN_FILE` thì token "đang cắm" khi file đó có.
+    pub fn present() -> bool {
+        std::env::var_os("SMKS_DEV_TOKEN_FILE").is_none_or(|p| PathBuf::from(p).exists())
     }
 
     fn cert() -> Option<Cert> {

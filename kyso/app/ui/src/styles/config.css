@@ -91,5 +91,8 @@ input.mau{width:40px;height:28px;padding:2px;border:1px solid var(--ctl);border-
 /* Tab Thư mục & tên file */
 .cfg-tm{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
 .cfg-ngan{width:200px}
+.cfg-duoi{display:inline-flex;align-items:center;gap:2px}
+.cfg-duoi .cfg-ngan{width:150px}
+.cfg-vidu .hint{white-space:normal}
 .cfg-dai{width:320px}
 .cfg-bt{width:30px;text-align:right}

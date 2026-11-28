@@ -89,6 +89,8 @@
 | KS-verify | Sửa phần kiểm tra chữ ký theo rà soát: DocTimeStamp, sửa sau chữ ký, không TSA vẫn kiểm người ký, thu hồi tại thời điểm ký, nhãn file chưa ký, thuật toán chưa hỗ trợ, keyUsage (V1–V8, TD-57) | DONE | TEST_REPORT #107, #108 |
 | KS-ltv | Ký dài hạn PAdES B-LT: OCSP / CRL của Ban Cơ yếu nhúng vào `/DSS` lúc ký, dùng khi kiểm không có mạng (TD-58) | DONE (chưa thử token thật) | TEST_REPORT #109 |
 | KT-man | Màn Kiểm tra chữ ký số: chọn / kéo thả file, 5 điều kiện Điều 30, chi tiết chứng thư, vị trí chữ ký trên văn bản, xuất báo cáo PDF (TD-57) | DONE | TEST_REPORT #108 (`app/tests/kt-ui.mjs` 16/16) |
+| KS-tenfile | Nơi lưu mặc định thư mục cùng cấp `<tên>_DaKySo` giữ cấu trúc (cả khi chọn từng file); tuỳ chọn số thứ tự ở đầu tên file (TD-61) | DONE | TEST_REPORT #113 |
+| KS-tamdung2 | Tạm dừng / rút USB token: lượt ký đứng yên, cắm lại mới Tiếp tục được; nút Kết thúc (TD-62) | DONE (chưa thử token thật) | TEST_REPORT #114 |
 | KS-thumuc | Ký cả thư mục: lấy cả thư mục con, lưu vào thư mục song song `<tên>_DaKySo` giữ nguyên cấu trúc (TD-50) | DONE | TEST_REPORT #100 |
 | KS-token | Thử với USB token thật (bit4id, SafeNet), hộp PIN gắn cửa sổ | IN_PROGRESS | bit4id: `smks-cli` (#71) và giao diện app (#72) đạt, hộp PIN gắn cửa sổ chính. **Lỗi mở:** rút token giữa lô, app treo đến khi cắm lại mới báo (#72). Chưa có SafeNet |
 | KS-pin | Lưu PIN / tự nhập PIN (D2, KS-23, CH-08) và xoá chứng thư khỏi danh sách (CH-07) | IN_PROGRESS | Đã kiểm bằng khoá thử (TEST_REPORT #85, #86). Chưa kiểm S6 với token bit4id thật (TD-41) |

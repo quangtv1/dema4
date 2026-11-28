@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sign-pause"
+description = "Enables the sign_pause command without any pre-configured scope."
+commands.allow = ["sign_pause"]
+
+[[permission]]
+identifier = "deny-sign-pause"
+description = "Denies the sign_pause command without any pre-configured scope."
+commands.deny = ["sign_pause"]

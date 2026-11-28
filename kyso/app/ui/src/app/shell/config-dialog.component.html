@@ -252,19 +252,25 @@
         <div class="cfg-tm">
           <div class="the">
             <div class="row">
-              <span class="dan">Thư mục lưu file đã ký <span class="trai" tip="Mặc định tạo thư mục con DaKySo bên trong thư mục của file cần ký. Ký cả thư mục thì tạo thư mục &lt;tên thư mục&gt;_DaKySo cùng cấp (hoặc trong thư mục cố định), giữ nguyên thư mục con. File gốc luôn giữ nguyên."></span></span>
-              <label class="hop"><input type="radio" name="cfg-out" [checked]="d.output.mode === 'subfolder'" (change)="setOut('mode', 'subfolder')" />Thư mục con cạnh file gốc</label>
-              <input class="fld cfg-ngan" [value]="d.output.subfolderName" [disabled]="d.output.mode !== 'subfolder'" (change)="setOut('subfolderName', val($event))" />
-            </div>
-            <div class="row vach-tren">
-              <span class="dan"></span>
-              <label class="hop"><input type="radio" name="cfg-out" [checked]="d.output.mode === 'fixed'" [disabled]="!d.output.fixedFolder" (change)="setOut('mode', 'fixed')" />Một thư mục cố định</label>
-              <span pathInput class="cfg-dai" [value]="d.output.fixedFolder ?? ''" placeholder="Chưa chọn thư mục" (cleared)="setOut('fixedFolder', null); setOut('mode', 'subfolder')"></span>
+              <span class="dan">Thư mục lưu file đã ký <span class="trai" tip="File đã ký lưu vào thư mục &lt;tên thư mục gốc&gt;_DaKySo, bên trong giữ nguyên cấu trúc thư mục con như thư mục gốc (ví dụ HoSo → HoSo_DaKySo). Chọn từng file thì thư mục gốc là thư mục chứa file. Ô đường dẫn để trống: thư mục này nằm cạnh thư mục gốc. Bấm Chọn… để đặt nó vào một thư mục cố định; bấm ✕ để về mặc định. File gốc luôn giữ nguyên."></span></span>
+              <span pathInput class="cfg-dai" [value]="d.output.mode === 'fixed' ? (d.output.fixedFolder ?? '') : ''" placeholder="Cạnh thư mục gốc (mặc định)" (cleared)="setOut('fixedFolder', null); setOut('mode', 'sibling')"></span>
               <button class="nut" type="button" (click)="pickFolder()"><svg icon="folder"></svg>Chọn…</button>
+              <span class="cfg-duoi">
+                <span class="hint">\ &lt;tên thư mục gốc&gt;_</span>
+                <input class="fld cfg-ngan" [value]="d.output.subfolderName" (change)="setOut('subfolderName', val($event))" aria-label="Đuôi tên thư mục lưu" />
+              </span>
             </div>
             <div class="row vach-tren">
-              <span class="dan">Hậu tố khi ký thành công <span class="trai" [tip]="'Ví dụ: QD_001_2026' + d.output.suffix + '.pdf'"></span></span>
-              <input class="fld cfg-ngan" [value]="d.output.suffix" (change)="setOut('suffix', val($event))" />
+              <span class="dan">Tên file đã ký <span class="trai" tip="Số thứ tự là số ở cột # của danh sách văn bản, đệm 0 theo số văn bản (01, 02… hoặc 001, 002…)."></span></span>
+              <label class="hop"><input type="radio" name="cfg-ten" [checked]="!d.output.numbered" (change)="setOut('numbered', false)" />Tên gốc + hậu tố</label>
+              <label class="hop"><input type="radio" name="cfg-ten" [checked]="d.output.numbered" (change)="setOut('numbered', true)" />Số thứ tự + tên gốc + hậu tố</label>
+            </div>
+            <div class="row vach-tren">
+              <span class="dan">Hậu tố khi ký thành công <span class="trai" tip="Để trống thì giữ nguyên tên gốc."></span></span>
+              <input class="fld cfg-ngan" [value]="d.output.suffix" (change)="setOut('suffix', val($event))" aria-label="Hậu tố khi ký thành công" />
+            </div>
+            <div class="row vach-tren cfg-vidu">
+              <span class="hint">Ví dụ: {{ outExample(d.output) }}</span>
             </div>
           </div>
           <div><button advBtn [open]="advFolder()" (click)="advFolder.set(!advFolder())"></button></div>

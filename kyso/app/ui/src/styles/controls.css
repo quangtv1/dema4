@@ -173,6 +173,8 @@ input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--acce
 .so-ok b{color:var(--ok)!important}
 .so-loi b{color:var(--danger)!important}
 .so-dung b{color:#9a6700!important}
+.chan .dan .ks-dung-tt b{color:#9a6700}
+.chan .dan svg.i.canh-do,.chan .dan .ks-dung-tt.canh-do b{color:#c62828}
 .td-line{position:absolute;left:0;bottom:0;height:2px;width:0;background:var(--accent);transition:width .25s;z-index:3}
 .td-line.xong{background:#1f9a3f}
 .td-line.dung{background:var(--tx3)}

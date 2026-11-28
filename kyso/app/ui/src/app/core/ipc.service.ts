@@ -355,10 +355,14 @@ export interface AppConfig {
   /** Tab USB Token: chứng thư đã xoá khỏi danh sách của ứng dụng (thumbprint chữ hoa); vẫn còn trong kho Windows. */
   token: { hiddenCerts: string[] };
   output: {
-    mode: 'subfolder' | 'fixed';
+    /** `sibling`: thư mục `<tên thư mục gốc>_<subfolderName>` cùng cấp, giữ cấu trúc (TD-61). */
+    mode: 'sibling' | 'fixed';
+    /** Đuôi tên thư mục lưu (mặc định `DaKySo`). */
     subfolderName: string;
     fixedFolder: string | null;
     suffix: string;
+    /** Thêm số thứ tự (cột #) vào đầu tên file đã ký. */
+    numbered: boolean;
     overwrite: boolean;
   };
 }
@@ -411,6 +415,12 @@ export interface SignOutputOptions {
   replaceOriginal: boolean;
   /** Thư mục đã chọn để ký cả thư mục: kết quả vào `<tên>_<subfolder>` cùng cấp, giữ nguyên thư mục con (TD-50). */
   sourceRoots: string[];
+  /** Chọn từng file cũng lưu vào `<thư mục chứa file>_<subfolder>` cùng cấp (TD-61). */
+  sibling?: boolean;
+  /** Số thứ tự thêm vào đầu tên file: đường dẫn → số (cột #). Rỗng: không thêm. */
+  numbers?: Record<string, number>;
+  /** Số chữ số của số thứ tự (đệm 0). */
+  numberWidth?: number;
 }
 
 /** Nơi lưu dự kiến của một file; `exists`: đã có file trùng tên (hộp "File đã ký / trùng tên"). */
@@ -545,6 +555,19 @@ export type SignEvent =
       total: number;
     }
   | {
+      /** Lô tạm dừng / tiếp tục (TD-62), gửi khi trạng thái đổi. */
+      type: 'hold';
+      /** Đã bấm Tạm dừng hoặc rút USB token. */
+      paused: boolean;
+      /** Văn bản đang ký dở đã xong, lô đứng chờ "Tiếp tục". */
+      idle: boolean;
+      /** Đã rút USB token: cắm lại rồi mới tiếp tục được. */
+      tokenRemoved: boolean;
+      tokenPresent: boolean;
+      done: number;
+      total: number;
+    }
+  | {
       type: 'summary';
       jobId: string;
       total: number;
@@ -675,6 +698,16 @@ export class IpcService {
 
   jobCancel(jobId: string): Promise<void> {
     return invoke('job_cancel', { jobId });
+  }
+
+  /** Tạm dừng lô ký (văn bản đang ký dở ký xong, lô đứng chờ). */
+  signPause(jobId: string): Promise<void> {
+    return invoke('sign_pause', { jobId });
+  }
+
+  /** Tiếp tục lô ký đang tạm dừng; đã rút token thì lõi kiểm token cắm lại và mở lại khoá trước. */
+  signResume(jobId: string): Promise<void> {
+    return invoke('sign_resume', { jobId });
   }
 
   // ---- Ký số --------------------------------------------------------------------------------

@@ -75,13 +75,13 @@ export class KySoComponent {
 
   protected readonly tipXoaGoc = computed(() => {
     const o = this.s.output();
-    const where = o.fixedFolder ? `thư mục ${o.fixedFolder}` : `thư mục ${o.subfolder}`;
-    return `Bật: thay file gốc bằng file đã ký (file gốc vào Thùng rác).\nTắt: giữ file gốc; file đã ký lưu vào ${where}, thêm hậu tố ${o.suffix}.`;
+    const where = `thư mục <tên thư mục gốc>_${o.subfolder} ${o.fixedFolder ? 'trong ' + o.fixedFolder : 'cùng cấp'}`;
+    return `Bật: thay file gốc bằng file đã ký (file gốc vào Thùng rác).\nTắt: giữ file gốc; file đã ký lưu vào ${where}.`;
   });
   /** Nơi có file trùng tên (hộp trùng tên). */
   protected readonly dupWhere = computed(() => {
     const o = this.s.output();
-    return o.fixedFolder ? `thư mục ${o.fixedFolder}` : `thư mục ${o.subfolder}`;
+    return o.fixedFolder ? `thư mục ${o.fixedFolder}\\…_${o.subfolder}` : `thư mục …_${o.subfolder}`;
   });
   protected readonly tipCauHinh = 'Vị trí, cỡ khung chữ ký, kiểu hiển thị cho từng văn bản';
   protected readonly tipGioiThieu = computed(
@@ -97,9 +97,11 @@ export class KySoComponent {
     this.s.available ? '' : 'Cần chạy trong ứng dụng Sao Mai Ký số (trình duyệt không có lõi).',
   );
 
-  protected readonly tdClass = computed(() => (this.s.running() ? 'dang' : this.s.allDone() ? 'xong' : 'dung'));
+  protected readonly tdClass = computed(() =>
+    this.s.running() && !this.s.heldIdle() ? 'dang' : this.s.allDone() ? 'xong' : 'dung',
+  );
   protected readonly tdText = computed(() => {
-    const state = this.s.running() ? 'Đang ký' : this.s.allDone() ? 'Đã xong' : 'Tạm dừng';
+    const state = this.s.heldIdle() ? 'Tạm dừng' : this.s.running() ? 'Đang ký' : this.s.allDone() ? 'Đã xong' : 'Tạm dừng';
     return `${state} ${this.s.doneCount()}/${this.s.files().length}`;
   });
   protected readonly progressPct = computed(() => {

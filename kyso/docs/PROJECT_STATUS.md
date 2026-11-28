@@ -20,6 +20,10 @@
   hộp Cấu hình. Đã ký thật bằng khoá thử và đo trên PDF (#99).
 - **Ký cả thư mục (TD-50, 23/11/2026):** lấy cả thư mục con; file đã ký lưu vào thư mục cùng cấp `<tên thư mục>_DaKySo`,
   giữ nguyên cấu trúc thư mục con, thư mục gốc không bị ghi thêm. Đã kiểm bằng khoá thử (#100).
+- **Nơi lưu / tên file (TD-61, 25/11/2026):** mặc định mọi trường hợp (kể cả chọn từng file) lưu vào thư mục cùng cấp
+  `<tên thư mục gốc>_DaKySo` giữ cấu trúc; tuỳ chọn thêm số thứ tự (cột #) ở đầu tên file. Đã kiểm bằng khoá thử (#113).
+- **Tạm dừng / rút USB token (TD-62, 26/11/2026):** Tạm dừng hoặc rút token thì lượt ký đứng yên (không kết thúc), cắm lại token mới
+  bấm được **Tiếp tục**; **Kết thúc** để dừng hẳn. Đã kiểm bằng khoá thử, rút / cắm giả lập (#114); chưa thử token thật.
 - **Ảnh so với thông tin (TD-51, 23/11/2026):** nút "Cấu hình vị trí" (đổi tên từ "Cấu hình chữ ký"); ở Nâng cao chọn vị trí ảnh,
   kéo "Ảnh chiếm" và "Khoảng cách", áp cho mọi văn bản. Đã ký thật bằng khoá thử và đo trên PDF (#101).
 - **Kéo thả ảnh / thông tin (TD-52, 23/11/2026):** nút "Tự do" ở hàng Vị trí ảnh mở ô sửa phóng to, kéo ô ảnh và ô thông tin,

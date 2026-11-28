@@ -40,6 +40,8 @@
     "allow-config-defaults",
     "allow-config-save",
     "allow-sign-run",
+    "allow-sign-pause",
+    "allow-sign-resume",
     "allow-verify-file",
     "allow-report-export-pdf",
     "allow-notify-status",

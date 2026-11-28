@@ -136,7 +136,7 @@ impl SignReport {
     pub fn observe(&mut self, event: &JobEvent) {
         match event {
             JobEvent::Manifest { total, .. } => self.total = *total,
-            JobEvent::File { paused: true, .. } => {}
+            JobEvent::File { paused: true, .. } | JobEvent::Hold { .. } => {}
             JobEvent::File {
                 name,
                 success: true,

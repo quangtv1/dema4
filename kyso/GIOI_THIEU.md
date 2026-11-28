@@ -55,15 +55,16 @@ Kiểm tra chữ ký · <kbd>F1</kbd> Hướng dẫn.
    - chuột phải vào trang để thêm khung, chuột phải vào khung để xoá;
    - **Cấu hình vị trí** để đặt khung chung cho mọi văn bản hoặc riêng từng văn bản.
 3. Bấm **Ký số**, chọn chứng thư trong hộp **Xác nhận ký**, nhập mã PIN, bấm **Ký số**.
-4. File đã ký nằm trong thư mục **DaKySo** cạnh file gốc, tên thêm `_signed`. Ký cả thư mục thì kết quả ở thư mục
-   **`<tên thư mục>_DaKySo`** cùng cấp, giữ nguyên các thư mục con. File gốc giữ nguyên.
+4. File đã ký nằm trong thư mục **`<tên thư mục gốc>_DaKySo`** cùng cấp với thư mục gốc, giữ nguyên các thư mục con
+   (ví dụ `D:\HoSo\PhongA\QD.pdf` → `D:\HoSo_DaKySo\PhongA\QD_signed.pdf`). Chọn từng file thì thư mục gốc là thư
+   mục chứa file. File gốc giữ nguyên.
 
 **Ký nháy rồi ký chính** (hai người):
 
 1. Cắm token người nháy, chọn lượt **Nháy**, ký.
-2. Nạp thư mục kết quả `DaKySo`, cắm token người ký chính, chọn lượt **Chính**, ký.
+2. Nạp thư mục kết quả `…_DaKySo`, cắm token người ký chính, chọn lượt **Chính**, ký.
 
-Khi đang ký có thể bấm **Tạm dừng**, sau đó **Ký tiếp** các văn bản còn lại.
+Khi đang ký có thể bấm **Tạm dừng**: văn bản đang ký dở ký xong rồi lượt ký đứng yên, bấm **Tiếp tục** để ký tiếp, hoặc **Kết thúc** để dừng hẳn (sau đó bấm **Ký tiếp** để ký các văn bản còn lại). Lỡ rút USB token khi đang ký thì lượt ký cũng tự tạm dừng, không văn bản nào bị tính lỗi; cắm lại token rồi bấm **Tiếp tục** (có thể phải nhập lại PIN).
 
 ### 2. Tạo văn bản từ mẫu (<kbd>Ctrl</kbd>+<kbd>N</kbd>)
 
@@ -102,7 +103,8 @@ Nút **Cấu hình** trên thanh menu:
 
 - **Chữ ký theo khổ giấy**: mẫu A1–A5, phông, cỡ, màu chữ, lý do ký, nơi ký, ảnh chữ ký.
 - **USB Token & chứng thư số**: danh sách chứng thư, PIN đã lưu.
-- **Thư mục & tên file**: nơi lưu và hậu tố tên file.
+- **Thư mục & tên file**: nơi lưu (thư mục cùng cấp `…_DaKySo` hoặc một thư mục cố định), hậu tố tên file, thêm
+  số thứ tự ở đầu tên file (`01_QD_signed.pdf`, theo cột # của danh sách).
 
 Bấm **Lưu cấu hình** để áp dụng. Cấu hình nằm ở `%APPDATA%\SaoMai-KySo\config.json`.
 

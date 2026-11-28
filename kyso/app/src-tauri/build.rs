@@ -29,6 +29,8 @@ const COMMANDS: &[&str] = &[
     "config_defaults",
     "config_save",
     "sign_run",
+    "sign_pause",
+    "sign_resume",
     "verify_file",
     "report_export_pdf",
     "notify_status",

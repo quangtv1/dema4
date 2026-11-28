@@ -338,6 +338,16 @@ export class ConfigDialogComponent {
     });
   }
 
+  /** Câu ví dụ nơi lưu và tên file đã ký theo cấu hình đang sửa. */
+  protected outExample(o: AppConfig['output']): string {
+    const name = `${o.numbered ? '01_' : ''}QD_001${o.suffix}.pdf`;
+    const sub = o.subfolderName.trim() || 'DaKySo';
+    if (o.mode === 'fixed' && o.fixedFolder) {
+      return `HoSo\\PhongA\\QD_001.pdf → ${o.fixedFolder}\\HoSo_${sub}\\PhongA\\${name}`;
+    }
+    return `HoSo\\PhongA\\QD_001.pdf → HoSo_${sub}\\PhongA\\${name} (HoSo_${sub} nằm cạnh HoSo)`;
+  }
+
   protected async pickFolder(): Promise<void> {
     try {
       const path = await openDialog({ directory: true, multiple: false, title: 'Chọn thư mục lưu file đã ký' });

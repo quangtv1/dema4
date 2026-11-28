@@ -114,6 +114,14 @@ export interface KsJob {
   firstOutput: string | null;
   summary: Extract<SignEvent, { type: 'summary' }> | null;
   error: string | null;
+  /** Trạng thái tạm dừng mới nhất của lõi (TD-62); null: chưa từng tạm dừng. */
+  hold: Extract<SignEvent, { type: 'hold' }> | null;
+  /** Đang gửi "Tiếp tục" (mở lại token có thể hỏi PIN). */
+  resuming: boolean;
+  /** Lúc lô bắt đầu đứng chờ (để không tính thời gian tạm dừng); null: không đứng chờ. */
+  heldAt: number | null;
+  /** Tổng thời gian đã đứng chờ của lượt này. */
+  heldMs: number;
 }
 
 export type LogTag = 'INFO' | 'TOKEN' | 'OK' | 'LỖI' | 'XONG';
@@ -298,6 +306,17 @@ export class KySoStore {
   // ---- Suy ra -------------------------------------------------------------------------------
   readonly loaded = computed(() => this.files().length > 0);
   readonly running = computed(() => this.job()?.running ?? false);
+  /** Lượt đang chạy nhưng tạm dừng (bấm Tạm dừng hoặc rút token): đứng chờ "Tiếp tục" (TD-62). */
+  readonly held = computed(() => {
+    const j = this.job();
+    return !!j?.running && !!j.hold?.paused;
+  });
+  /** Đã tạm dừng hẳn (văn bản đang ký dở đã xong). */
+  readonly heldIdle = computed(() => this.held() && !!this.job()?.hold?.idle);
+  /** Đã rút USB token, chưa cắm lại. */
+  readonly tokenOut = computed(() => this.held() && !!this.job()?.hold?.tokenRemoved && !this.job()?.hold?.tokenPresent);
+  /** "Tiếp tục" bấm được: đã dừng hẳn, token (nếu đã rút) đã cắm lại. */
+  readonly canResume = computed(() => this.heldIdle() && !this.tokenOut() && !this.job()?.resuming);
   readonly locked = computed(() => !this.available || this.running() || this.tokenBusy());
   readonly hasImage = computed(() => !!this.imagePath());
   /** Kiểu hiển thị của file đang xem: kiểu riêng của file, không có thì kiểu chung. */
@@ -314,7 +333,7 @@ export class KySoStore {
   /** File đang ký: file đầu tiên của lượt chạy chưa có kết quả (lõi ký tuần tự theo `request.files`). */
   readonly runningPath = computed(() => {
     const job = this.job();
-    if (!job?.running) {
+    if (!job?.running || job.hold?.idle) {
       return null;
     }
     const res = this.results();
@@ -345,8 +364,8 @@ export class KySoStore {
 
   readonly elapsedMs = computed(() => {
     const j = this.job();
-    const cur = j?.running ? this.now() - j.startedAt : 0;
-    return this.accMs() + cur;
+    const cur = j?.running ? (j.heldAt ?? this.now()) - j.startedAt - j.heldMs : 0;
+    return this.accMs() + Math.max(0, cur);
   });
 
   /** Ước lượng còn lại cho `n` file theo tốc độ trung bình đã chạy. */
@@ -449,13 +468,19 @@ export class KySoStore {
   readonly output = computed(() => {
     const o = this.cfg.config()?.output;
     const fixed = o?.mode === 'fixed' && o.fixedFolder ? o.fixedFolder : null;
+    const files = this.files();
+    // Số thứ tự theo cột # của danh sách (cả khi Ký tiếp một phần), đệm 0 theo số văn bản, tối thiểu 2 chữ số.
+    const numbered = !!o?.numbered;
     return {
-      subfolder: o?.subfolderName ?? 'DaKySo',
+      subfolder: o?.subfolderName || 'DaKySo',
       suffix: o?.suffix ?? '_signed',
       fixedFolder: fixed,
       overwrite: o?.overwrite ?? false,
       replaceOriginal: this.replaceOriginal(),
-      sourceRoots: [...new Set(this.files().flatMap((f) => (f.root ? [f.root] : [])))],
+      sourceRoots: [...new Set(files.flatMap((f) => (f.root ? [f.root] : [])))],
+      sibling: true,
+      numbers: numbered ? Object.fromEntries(files.map((f, i) => [f.path, i + 1])) : {},
+      numberWidth: numbered ? Math.max(2, String(files.length).length) : 0,
     };
   });
 
@@ -465,13 +490,14 @@ export class KySoStore {
     if (o.replaceOriginal) {
       return 'thay vào chỗ file gốc (file gốc chuyển vào Thùng rác sau khi chữ ký kiểm lại hợp lệ)';
     }
-    const roots = o.sourceRoots.map((r) => `${baseName(r)}_${o.subfolder || 'DaKySo'}`).join(', ');
+    const roots = o.sourceRoots.map((r) => `${baseName(r)}_${o.subfolder}`).join(', ');
     const where = roots
-      ? `thư mục ${roots} ${o.fixedFolder ? 'trong ' + o.fixedFolder : 'cạnh thư mục gốc'} (giữ nguyên thư mục con)`
-      : o.fixedFolder
-        ? `thư mục ${o.fixedFolder}`
-        : `thư mục ${o.subfolder} cạnh file gốc`;
-    return `lưu vào ${where}, thêm hậu tố ${o.suffix}`;
+      ? `thư mục ${roots} ${o.fixedFolder ? 'trong ' + o.fixedFolder : 'cùng cấp với thư mục gốc'} (giữ nguyên thư mục con)`
+      : `thư mục <tên thư mục chứa file>_${o.subfolder} ${o.fixedFolder ? 'trong ' + o.fixedFolder : 'cùng cấp'}`;
+    const name = [o.numberWidth ? 'thêm số thứ tự ở đầu tên' : '', o.suffix ? `thêm hậu tố ${o.suffix}` : '']
+      .filter(Boolean)
+      .join(', ');
+    return `lưu vào ${where}${name ? ', ' + name : ''}`;
   });
 
   /** Khung chữ ký trên bản xem trước; không vẽ khi kiểu "Ẩn", file lỗi, hoặc đang xem file đã ký (có khối thật). */
@@ -616,6 +642,10 @@ export class KySoStore {
     }
     if (r) {
       return r.paused ? 'dung' : 'loi';
+    }
+    if (this.heldIdle() && this.job()?.files.includes(path)) {
+      // Lượt đang tạm dừng: văn bản chưa ký của lượt đứng yên ở "Tạm dừng" (TD-62).
+      return 'dung';
     }
     return path === this.runningPath() ? 'dang' : 'cho';
   }
@@ -1020,7 +1050,7 @@ export class KySoStore {
   /** Nút chính: Tạm dừng khi đang chạy; ngược lại mở hộp Xác nhận ký (Ký số / Ký tiếp / Ký lại). */
   primaryAction(): void {
     if (this.running()) {
-      void this.stop();
+      void (this.held() ? this.resume() : this.stop());
       return;
     }
     if (!this.available || !this.loaded() || this.tokenBusy()) {
@@ -1264,6 +1294,10 @@ export class KySoStore {
       firstOutput: null,
       summary: null,
       error: null,
+      hold: null,
+      resuming: false,
+      heldAt: null,
+      heldMs: 0,
     });
     this.view.set('files');
     this.filterOpen.set(false);
@@ -1298,10 +1332,42 @@ export class KySoStore {
     this.patchJob((j) => ({ ...j, stopping: true }));
     this.addLog('INFO', 'Đang tạm dừng… (văn bản đang ký dở sẽ ký xong)');
     try {
-      await this.ipc.jobCancel(job.jobId);
+      await this.ipc.signPause(job.jobId);
     } catch (error) {
       this.patchJob((j) => ({ ...j, stopping: false }));
       this.addLog('LỖI', `Không tạm dừng được: ${errorMessage(error)}`);
+    }
+  }
+
+  /** Tiếp tục lượt đang tạm dừng (TD-62). Đã rút token thì phải cắm lại; lõi mở lại khoá (có thể hỏi PIN). */
+  async resume(): Promise<void> {
+    const job = this.job();
+    if (!job?.jobId || !this.canResume()) {
+      return;
+    }
+    const again = !!job.hold?.tokenRemoved;
+    this.patchJob((j) => ({ ...j, resuming: true }));
+    this.addLog(again ? 'TOKEN' : 'INFO', again ? 'Đang mở lại USB token để ký tiếp…' : 'Tiếp tục ký…');
+    try {
+      await this.ipc.signResume(job.jobId);
+    } catch (error) {
+      this.addLog('LỖI', `Chưa tiếp tục được: ${errorMessage(error)}`);
+    } finally {
+      this.patchJob((j) => ({ ...j, resuming: false }));
+    }
+  }
+
+  /** Kết thúc lượt đang tạm dừng: văn bản chưa ký giữ "Tạm dừng", bấm "Ký tiếp" sau để ký (sửa được danh sách). */
+  async endRun(): Promise<void> {
+    const job = this.job();
+    if (!job?.running || !job.jobId) {
+      return;
+    }
+    this.addLog('INFO', 'Kết thúc lượt ký đang tạm dừng.');
+    try {
+      await this.ipc.jobCancel(job.jobId);
+    } catch (error) {
+      this.addLog('LỖI', `Không kết thúc được: ${errorMessage(error)}`);
     }
   }
 
@@ -1362,6 +1428,33 @@ export class KySoStore {
           );
         } else if (!event.paused) {
           this.addLog('LỖI', `${event.name} – ${event.reason ?? 'Không ký được'}`);
+        }
+        break;
+      }
+      case 'hold': {
+        const prev = this.job()?.hold;
+        const now = Date.now();
+        this.patchJob((j) => {
+          const startHeld = event.idle && j.heldAt === null;
+          const endHeld = !event.idle && j.heldAt !== null;
+          return {
+            ...j,
+            hold: event,
+            stopping: event.paused && !event.idle,
+            heldAt: startHeld ? now : endHeld ? null : j.heldAt,
+            heldMs: endHeld && j.heldAt !== null ? j.heldMs + (now - j.heldAt) : j.heldMs,
+          };
+        });
+        const remain = (this.job()?.files.length ?? 0) - event.done;
+        if (event.tokenRemoved && !prev?.tokenRemoved) {
+          this.addLog('TOKEN', 'Đã rút USB token khi đang ký: lượt ký tạm dừng. Cắm lại token rồi bấm "Tiếp tục".');
+        } else if (event.tokenRemoved && event.tokenPresent && prev?.tokenRemoved && !prev.tokenPresent) {
+          this.addLog('TOKEN', 'Đã cắm lại USB token. Bấm "Tiếp tục" để ký tiếp.');
+        }
+        if (event.idle && !prev?.idle) {
+          this.addLog('INFO', `Đã tạm dừng. Còn ${remain} văn bản chưa ký; bấm "Tiếp tục" để ký tiếp.`);
+        } else if (!event.paused && prev?.paused) {
+          this.addLog('INFO', `Tiếp tục ký ${(this.job()?.files.length ?? 0) - (prev.done ?? event.done)} văn bản còn lại.`);
         }
         break;
       }
@@ -1435,7 +1528,7 @@ export class KySoStore {
     const j = this.job();
     this.stopTicker();
     if (j?.running) {
-      this.accMs.update((a) => a + (elapsedMs ?? Date.now() - j.startedAt));
+      this.accMs.update((a) => a + (elapsedMs ?? (j.heldAt ?? Date.now()) - j.startedAt - j.heldMs));
     }
   }
 

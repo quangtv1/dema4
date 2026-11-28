@@ -43,7 +43,7 @@ export const HELP: HelpTopic[] = [
           'Bấm **1 file** hoặc **Thư mục** để nạp văn bản PDF; cũng có thể kéo thả file / thư mục vào cửa sổ.',
           'Chọn ảnh chữ ký / con dấu và kiểu **Hiển thị**; xem khung chữ ký trên bản xem trước bên phải.',
           'Bấm **Ký số**, chọn chứng thư số trong hộp **Xác nhận ký**, nhập mã PIN rồi bấm **Ký số**.',
-          'File đã ký nằm trong thư mục **DaKySo** cạnh file gốc, tên thêm **_signed**. Ký cả thư mục thì lưu vào thư mục **<tên thư mục>_DaKySo** cùng cấp, giữ nguyên các thư mục con. File gốc giữ nguyên.',
+          'File đã ký nằm trong thư mục **<tên thư mục gốc>_DaKySo** cùng cấp với thư mục gốc (ví dụ `HoSo` → `HoSo_DaKySo`), giữ nguyên các thư mục con; tên file thêm **_signed**. Chọn từng file thì thư mục gốc là thư mục chứa file. File gốc giữ nguyên. Đổi đuôi thư mục, hậu tố, hoặc thêm số thứ tự ở đầu tên file ở **Cấu hình › Thư mục & tên file**.',
         ],
       },
     ],
@@ -70,7 +70,7 @@ export const HELP: HelpTopic[] = [
         items: [
           'Mỗi lần ký, mỗi văn bản nhận **một** chữ ký của một chứng thư, hiện ở mọi khung trên trang. Văn bản đã ký vẫn ký tiếp được bằng chứng thư của người khác.',
           'Chọn lượt ký **Chính** hoặc **Nháy** trên thanh xem trước. Ký nháy mặc định có khung ở mọi trang, góc dưới đối diện chữ ký chính.',
-          'Văn bản cần nháy và ký chính của hai người: cắm USB của người nháy, chọn **Nháy** rồi ký; sau đó nạp thư mục kết quả (**DaKySo**, hoặc **<tên thư mục>_DaKySo** nếu đã ký cả thư mục), chọn **Chính** và ký bằng USB của người ký chính.',
+          'Văn bản cần nháy và ký chính của hai người: cắm USB của người nháy, chọn **Nháy** rồi ký; sau đó nạp thư mục kết quả (**<tên thư mục>_DaKySo**), chọn **Chính** và ký bằng USB của người ký chính.',
         ],
       },
       {
@@ -89,7 +89,8 @@ export const HELP: HelpTopic[] = [
           'Mỗi file được kiểm lại chữ ký ngay sau khi ký; file lỗi ghi rõ lý do ở danh sách và Nhật ký.',
           'Nơi lưu và hậu tố tên file đổi ở **Cấu hình › Thư mục & tên file**.',
           '**Xóa file gốc** (ô góc trên phải): thay file gốc bằng file đã ký, bản gốc vào Thùng rác, chỉ khi chữ ký kiểm lại hợp lệ. Ô này chỉ có tác dụng trong lần mở app hiện tại.',
-          'Rút USB Token khi đang ký: app dừng lô ký và báo các file chưa ký.',
+          '**Tạm dừng** khi đang ký: văn bản đang ký dở ký xong rồi lượt ký đứng yên, bấm **Tiếp tục** để ký tiếp, hoặc **Kết thúc** để dừng hẳn (sau đó bấm **Ký tiếp** để ký các văn bản còn lại).',
+          'Rút USB Token khi đang ký: lượt ký tự tạm dừng, văn bản đang ký dở không bị tính lỗi. Cắm lại token thì nút **Tiếp tục** mới bấm được (có thể phải nhập lại PIN).',
         ],
       },
     ],

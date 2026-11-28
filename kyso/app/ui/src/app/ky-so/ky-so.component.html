@@ -95,8 +95,10 @@
     <div class="phai-tab">
       @if (s.hasRun()) {
         <span class="td-tt" [class.dang]="tdClass() === 'dang'" [class.xong]="tdClass() === 'xong'" [class.dung]="tdClass() === 'dung'">
-          @if (running) {
+          @if (running && !s.heldIdle()) {
             <svg icon="spin" class="quay"></svg>
+          } @else if (running) {
+            <svg [icon]="s.tokenOut() ? 'alert' : 'pause'"></svg>
           } @else {
             <svg [icon]="s.allDone() ? 'checkC' : 'pause'"></svg>
           }
@@ -457,6 +459,22 @@
       <svg icon="info"></svg><span>Mở bằng ứng dụng Sao Mai Ký số để chọn văn bản và ký số.</span>
     } @else if (!loaded) {
       <svg icon="info"></svg><span>Chọn văn bản cần ký để bắt đầu.</span>
+    } @else if (s.heldIdle()) {
+      <svg [icon]="s.tokenOut() ? 'alert' : 'pause'" [class.canh-do]="s.tokenOut()"></svg>
+      <span class="ks-dung-tt" [class.canh-do]="s.tokenOut()">
+        @if (s.tokenOut()) {
+          <b>Đã rút USB token</b> · lượt ký tạm dừng, cắm lại token để tiếp tục
+        } @else if (job?.hold?.tokenRemoved) {
+          <b>Đã cắm lại USB token</b> · bấm Tiếp tục để ký tiếp
+        } @else {
+          <b>Đã tạm dừng</b>
+        }
+        · đã chạy <b>{{ fmtDur(s.elapsedMs()) }}</b> · còn <b>{{ files.length - s.doneCount() }}</b> văn bản
+      </span>
+      <span class="ngan"></span><span class="so-ok">Đã ký <b>{{ s.okCount() }}</b></span>
+      @if (s.errCount()) {
+        <span class="so-loi">Lỗi <b>{{ s.errCount() }}</b></span>
+      }
     } @else if (running) {
       <svg icon="clock"></svg>
       <span>
@@ -497,7 +515,15 @@
   @if (!running && s.hasRun() && s.outputFolder()) {
     <button class="nut" type="button" (click)="s.openOutputFolder()"><svg icon="folderOpen"></svg>Mở thư mục</button>
   }
-  @if (running) {
+  @if (running && s.heldIdle()) {
+    <button class="nut" type="button" [disabled]="job?.resuming" (click)="s.endRun()" title="Kết thúc lượt ký: văn bản chưa ký giữ trạng thái Tạm dừng, bấm Ký tiếp để ký sau.">
+      <svg icon="stop"></svg>Kết thúc
+    </button>
+    <button class="nut chinh rong" type="button" [disabled]="!s.canResume()" (click)="s.resume()"
+      [title]="s.tokenOut() ? 'Cắm lại USB token để tiếp tục' : 'Ký tiếp các văn bản còn lại của lượt này'">
+      <svg [icon]="job?.resuming ? 'spin' : 'play'" [class.quay]="job?.resuming"></svg>{{ job?.resuming ? 'Đang mở token…' : 'Tiếp tục' }}
+    </button>
+  } @else if (running) {
     <button class="nut rong" type="button" [disabled]="!job?.jobId || job?.stopping" (click)="s.primaryAction()">
       <svg icon="pause"></svg>{{ job?.stopping ? 'Đang tạm dừng…' : 'Tạm dừng' }}
     </button>

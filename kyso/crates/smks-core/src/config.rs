@@ -506,9 +506,12 @@ impl Default for SignatureConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub enum OutputMode {
-    /// Thư mục con cạnh file gốc (mặc định `DaKySo`).
+    /// Thư mục cùng cấp với thư mục gốc, tên `<tên thư mục gốc>_<subfolder_name>`, giữ nguyên cấu trúc thư mục con
+    /// (yêu cầu người phụ trách ngày 25/11/2026). Chọn từng file thì thư mục gốc là thư mục chứa file. Cấu hình cũ
+    /// `"subfolder"` (thư mục con `DaKySo` cạnh file gốc) được đọc thành kiểu này.
     #[default]
-    Subfolder,
+    #[serde(alias = "subfolder")]
+    Sibling,
     /// Một thư mục cố định cho mọi file.
     Fixed,
 }
@@ -520,6 +523,8 @@ pub struct OutputConfig {
     pub subfolder_name: String,
     pub fixed_folder: Option<String>,
     pub suffix: String,
+    /// Thêm số thứ tự (theo cột # của danh sách văn bản) vào đầu tên file: `01_<tên gốc><hậu tố>.pdf`.
+    pub numbered: bool,
     /// Trùng tên thì ghi đè; tắt thì thêm " (1)", " (2)"…
     pub overwrite: bool,
 }
@@ -527,10 +532,11 @@ pub struct OutputConfig {
 impl Default for OutputConfig {
     fn default() -> Self {
         Self {
-            mode: OutputMode::Subfolder,
+            mode: OutputMode::Sibling,
             subfolder_name: out::DEFAULT_SUBFOLDER_NAME.into(),
             fixed_folder: None,
             suffix: out::DEFAULT_SIGNED_SUFFIX.into(),
+            numbered: false,
             overwrite: false,
         }
     }
@@ -708,7 +714,7 @@ impl AppConfig {
         let sub = o.subfolder_name.trim();
         if sub.is_empty() || has_bad_name_chars(sub) || sub == "." || sub == ".." {
             notes.push(format!(
-                "Tên thư mục con không hợp lệ, dùng {}.",
+                "Đuôi tên thư mục lưu không hợp lệ, dùng {}.",
                 out::DEFAULT_SUBFOLDER_NAME
             ));
             o.subfolder_name = out::DEFAULT_SUBFOLDER_NAME.into();
@@ -729,8 +735,10 @@ impl AppConfig {
             o.fixed_folder = None;
         }
         if o.mode == OutputMode::Fixed && o.fixed_folder.is_none() {
-            notes.push("Chưa chọn thư mục lưu cố định, dùng thư mục con cạnh file gốc.".into());
-            o.mode = OutputMode::Subfolder;
+            notes.push(
+                "Chưa chọn thư mục lưu cố định, dùng thư mục cùng cấp với thư mục gốc.".into(),
+            );
+            o.mode = OutputMode::Sibling;
         }
         self.version = self.version.max(CURRENT_VERSION);
         notes
@@ -1171,8 +1179,20 @@ mod tests {
         assert!(s.profiles[0].is_default && !s.profiles[1].is_default);
         assert_eq!(c.output.subfolder_name, "DaKySo");
         assert_eq!(c.output.suffix, "_signed");
-        assert_eq!(c.output.mode, OutputMode::Subfolder);
+        assert_eq!(c.output.mode, OutputMode::Sibling);
         assert!(notes.len() >= 5, "{notes:?}");
+    }
+
+    #[test]
+    fn old_subfolder_mode_reads_as_sibling() {
+        let (c, _) = AppConfig::from_json(
+            r#"{"output": {"mode": "subfolder", "subfolderName": "DaKySo", "suffix": "_signed"}}"#,
+        )
+        .unwrap();
+        assert_eq!(c.output.mode, OutputMode::Sibling);
+        assert!(!c.output.numbered);
+        let text = c.to_json().unwrap();
+        assert!(text.contains(r#""mode": "sibling""#), "{text}");
     }
 
     #[test]
