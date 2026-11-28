@@ -1,6 +1,7 @@
-use super::sua_vung::PhamVi;
+use super::sua_vung::Muc;
 use super::*;
 use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{LoaiThaoTac, ThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use std::time::Duration;
 
@@ -16,8 +17,8 @@ fn vung_chung_va_rieng_luu_kho_mo_lai_thu_muc_thay_lai() {
     man.mo_thu_muc(nguon.clone());
     assert_eq!(man.ds.len(), 2);
     assert!(man.bo.tm.vung.is_empty(), "thư mục mới: chưa có vùng nào (góc / cạnh / Tùy biến đều tắt)");
-    man.bo.bat_tat(ViTri::CanhTrai);
-    assert!(man.bo.them_ve((0.2, 0.2, 0.3, 0.1), LoaiVung::BaoVe, PhamVi::Trang, ApTrang::TatCa, 1));
+    man.bo.bat_tat(ViTri::CanhTrai, false, &Muc::Chung(ApTrang::TatCa), 0);
+    assert!(man.bo.them_ve((0.2, 0.2, 0.3, 0.1), LoaiVung::BaoVe, &Muc::Rieng(vec![1])));
     man.chon_file(1); // đổi file → ghi ngay phần riêng của file trước
     assert!(man.bo.vf.vung.is_empty());
     man.ghi_ngay();
@@ -35,7 +36,7 @@ fn vung_chung_va_rieng_luu_kho_mo_lai_thu_muc_thay_lai() {
 }
 
 #[test]
-fn goc_canh_theo_loc_trang_tuy_bien_la_vung_rieng_vo_doi_chi_khi_ve_xoa() {
+fn goc_mep_theo_pham_vi_vung_ve_theo_trang_chon_vo_doi_chi_khi_ve_xoa() {
     let d = std::env::temp_dir().join(format!("dema4_man_xg_tt_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
@@ -51,21 +52,22 @@ fn goc_canh_theo_loc_trang_tuy_bien_la_vung_rieng_vo_doi_chi_khi_ve_xoa() {
     // Bấm lại → tắt
     man.bat_tat_co_san(ViTri::GocDuoiPhai);
     assert!(!man.bo.tm.vung.iter().any(|z| z.vi_tri == ViTri::GocDuoiPhai));
-    // Tùy biến "−" + Từng trang → vùng riêng file, chỉ trang đang vẽ
+    // "−" + Trang chọn (trang 3 đang chọn) → vùng riêng của file, chỉ trang đó
     man.ve = Some(LoaiVung::Xoa);
-    man.loc_trang = LocTrang::TungTrang;
+    man.loc_trang = LocTrang::TrangChon;
     man.them_ve((0.1, 0.1, 0.2, 0.2), 2);
     assert_eq!((man.bo.vf.vung[0].loai, man.bo.vf.vung[0].ap_trang), (LoaiVung::Xoa, ApTrang::MotTrang(2)));
     // "−" + Vô đối → vùng vô đối riêng trang
     man.loc_trang = LocTrang::VoDoi;
     man.them_ve((0.5, 0.5, 0.2, 0.2), 1);
     assert_eq!((man.bo.vf.vung[1].loai, man.bo.vf.vung[1].ap_trang), (LoaiVung::VoDoi, ApTrang::MotTrang(1)));
-    // "+" + Tất cả → vùng bảo vệ riêng file mọi trang
+    // "+" + Mọi trang → vùng bảo vệ chung thư mục (áp mọi file đã tick)
     man.ve = Some(LoaiVung::BaoVe);
     man.loc_trang = LocTrang::TatCa;
     man.them_ve((0.3, 0.3, 0.1, 0.1), 0);
-    assert_eq!((man.bo.vf.vung[2].loai, man.bo.vf.vung[2].ap_trang), (LoaiVung::BaoVe, ApTrang::TatCa));
-    assert!(man.bo.tm.vung.iter().all(|z| z.vi_tri != ViTri::Tay), "Tùy biến không vào vùng chung");
+    assert_eq!(man.bo.vf.vung.len(), 2);
+    let chung = man.bo.tm.vung.last().unwrap();
+    assert_eq!((chung.loai, chung.ap_trang, chung.vi_tri), (LoaiVung::BaoVe, ApTrang::TatCa, ViTri::Tay), "Mọi trang → vùng chung");
     // Bỏ chọn file → không chạy file đó
     man.chon_chay[0] = false;
     assert!(man.can_chay().is_empty());
@@ -100,10 +102,10 @@ fn chup_man_xoa_ghim() {
     }
     man.mo_thu_muc(PathBuf::from(mau));
     if !man.bo.tm.vung.iter().any(|z| z.vi_tri == ViTri::CanhTrai) {
-        man.bo.bat_tat(ViTri::CanhTrai);
+        man.bo.bat_tat(ViTri::CanhTrai, false, &Muc::Chung(ApTrang::TatCa), 0);
     }
     man.bo.chon = man.bo.tm.vung.iter().position(|z| z.vi_tri == ViTri::CanhTrai).map(|i| (false, i)).into_iter().collect();
-    man.bo.them_ve((0.62, 0.035, 0.3, 0.05), LoaiVung::BaoVe, PhamVi::File, ApTrang::TatCa, 0);
+    man.bo.them_ve((0.62, 0.035, 0.3, 0.05), LoaiVung::BaoVe, &Muc::Rieng(vec![0]));
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
     let hop: std::rc::Rc<std::cell::RefCell<Option<crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh>>> = Default::default();
@@ -240,19 +242,19 @@ fn chon_nhieu_xoa_vung_ve_can_xac_nhan_va_hoan_tac() {
     man.them_ve((0.1, 0.1, 0.2, 0.2), 0);
     man.them_ve((0.5, 0.5, 0.2, 0.2), 0);
     man.ve = None;
-    assert_eq!(man.bo.moi_vung_ve().len(), 2);
+    assert_eq!(man.bo.moi_vung_ve_cua(CongCu::XoaGhim).len(), 2);
     // Ctrl+A chọn cả góc lẫn vùng vẽ; xoá chỉ lấy vùng vẽ
     man.bo.chon = man.bo.tat_ca();
     let ve = man.bo.chi_vung_ve(&man.bo.chon.clone());
     assert_eq!(ve.len(), 2);
     // Nút "Xóa vùng vẽ" mở hộp xác nhận, chưa xoá
-    man.xac_nhan_xoa = Some(man.bo.moi_vung_ve());
-    assert_eq!(man.bo.moi_vung_ve().len(), 2);
+    man.xac_nhan_xoa = Some(man.bo.moi_vung_ve_cua(CongCu::XoaGhim));
+    assert_eq!(man.bo.moi_vung_ve_cua(CongCu::XoaGhim).len(), 2);
     assert_eq!(man.bo.xoa(&man.xac_nhan_xoa.take().unwrap()), 2);
-    assert!(man.bo.moi_vung_ve().is_empty());
+    assert!(man.bo.moi_vung_ve_cua(CongCu::XoaGhim).is_empty());
     assert_eq!(man.bo.tm.vung.len(), 1, "góc giữ nguyên");
     assert!(man.bo.hoan_tac());
-    assert_eq!(man.bo.moi_vung_ve().len(), 2);
+    assert_eq!(man.bo.moi_vung_ve_cua(CongCu::XoaGhim).len(), 2);
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -350,39 +352,81 @@ fn chup_doi_chieu_prototype() {
     chup("doi-chieu-cau-hinh.png", man, true);
 }
 
-/// Cửa sổ mặc định / hẹp: khối Vùng · Rộng · Cao · Mức xoá không tràn sang nửa phải (Đầu vào); hẹp thì chỉ còn ô số.
+/// Dựng màn trong khung kittest `rong × cao`; trả (màn dùng chung, khung thử).
+fn khung_thu(man: ManXoaGhim, rong: f32, cao: f32) -> (std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, egui_kittest::Harness<'static>) {
+    let man = std::rc::Rc::new(std::cell::RefCell::new(man));
+    let m2 = man.clone();
+    let mut da_cai = false;
+    let h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, cao)).build_ui(move |ui| {
+        if !std::mem::replace(&mut da_cai, true) {
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+        }
+        m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
+    });
+    (man, h)
+}
+
+/// Chờ luồng nền báo xong số trang của file đang xem (`n` trang).
+fn cho_so_trang(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, h: &mut egui_kittest::Harness<'static>, n: usize) {
+    for _ in 0..300 {
+        h.run_steps(1);
+        if man.borrow().kho_trang.len() == n {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("không đọc xong số trang ({} ≠ {n})", man.borrow().kho_trang.len());
+}
+
+/// Giữ phím phụ `phu` suốt lúc `f` chạy (kittest chỉ giữ phím phụ qua các khung hình khi đặt riêng).
+fn voi_phim_phu(h: &mut egui_kittest::Harness<'static>, phu: egui::Modifiers, f: impl FnOnce(&mut egui_kittest::Harness<'static>)) {
+    h.event(egui::Event::ModifiersChanged(phu));
+    h.run_steps(1);
+    f(h);
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::default()));
+    h.run_steps(1);
+}
+
+/// Thanh công cụ là 1 hàng: đủ nút, Hoàn tác / Cấu hình ở mép phải, mọi nút cùng 1 dải dọc và nút cuối của nhóm trái
+/// (Xóa vùng vẽ) không bị nhóm phải che ở các bề rộng của bốn chế độ hiện (≥ 1840, 1550–1839, 1346–1549, ≤ 1345).
 #[test]
-fn khoi_vung_khong_tran_sang_nua_phai() {
+fn thanh_cong_cu_mot_hang_o_moi_be_rong() {
     use egui_kittest::kittest::Queryable;
-    for (rong, co_thanh) in [(1120.0, false), (1600.0, true), (980.0, false)] {
+    for rong in [1920.0, 1840.0, 1839.0, 1700.0, 1550.0, 1549.0, 1400.0, 1346.0, 1345.0] {
+        let d = thu_muc_mau("mot_hang", &[("a.pdf", 2)]);
         let mut man = ManXoaGhim::default();
-        man.ds_mo = Some(false);
-        let mut da_cai = false;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 760.0)).build_ui(move |ui| {
-            if !std::mem::replace(&mut da_cai, true) {
-                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
-            }
-            man.ve(ui, &mut CauHinhXoaGhim::default());
-        });
+        man.mo_thu_muc(d.clone());
+        let (_man, mut h) = khung_thu(man, rong, 760.0);
         h.run_steps(3);
-        let dau_vao = h.get_by_label("Đầu vào").rect();
-        let vung = h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Vùng:").rect();
-        assert!(vung.max.x <= dau_vao.min.x - 20.0, "{rong}: ô Vùng ({vung:?}) tràn");
-        for o in ["Rộng (số)", "Cao (số)", "Mức xoá (số)"] {
-            let r = h.get_by_label(o).rect();
-            assert!(r.max.x <= dau_vao.min.x - 60.0, "{rong}: ô {o} ({r:?}) tràn sang Đầu vào ({dau_vao:?})");
+        let cao_hang = if rong >= 1840.0 { 60.0 } else { 44.0 };
+        let hoan_tac = h.get_by_label("Hoàn tác").rect();
+        let cau_hinh = h.get_by_label("Cấu hình Xóa ghim").rect();
+        assert!(hoan_tac.max.x <= cau_hinh.min.x + 1.0 && cau_hinh.max.x <= rong, "{rong}: Hoàn tác / Cấu hình nằm mép phải");
+        let cuoi = h.get_by_label("Xóa vùng vẽ").rect();
+        assert!(cuoi.max.x <= hoan_tac.min.x, "{rong}: nút cuối nhóm trái ({cuoi:?}) bị nhóm phải ({hoan_tac:?}) che — hàng quá dài");
+        for ten in ["Xóa ghim", "Crop", "Góc trên trái", "Mép trái", "Vẽ vùng xoá", "Vẽ vùng bảo vệ", "Mọi trang", "Trang lẻ", "Trang chẵn", "Trang chọn", "Nhận diện layout", "Nền trắng", "Trái 90°", "Phải 90°", "Nghiêng", "Nghiêng (số)", "Nghiêng về 0°", "Xóa vùng vẽ"] {
+            let r = h.get_by_label(ten).rect();
+            // Mọi nút nằm trong dải dọc của hàng; nút 1 dòng cùng tâm với Cấu hình (nút xếp 2 dòng chỉ cần trong hàng)
+            let hai_dong = ["Xóa ghim", "Crop", "Mọi trang", "Trang lẻ", "Trang chẵn", "Trang chọn"].contains(&ten);
+            let nua = cao_hang / 2.0 + 1.0;
+            assert!(r.top() >= cau_hinh.center().y - nua && r.bottom() <= cau_hinh.center().y + nua, "{rong}: nút '{ten}' ({r:?}) ngoài hàng quanh Cấu hình ({cau_hinh:?})");
+            assert!(hai_dong || (r.center().y - cau_hinh.center().y).abs() <= 6.0, "{rong}: nút '{ten}' ({r:?}) không cùng tâm với Cấu hình ({cau_hinh:?})");
+            assert!(r.max.x <= hoan_tac.min.x, "{rong}: nút '{ten}' ({r:?}) nằm sau nhóm phải");
         }
-        assert_eq!(h.query_by_role_and_label(egui::accesskit::Role::Slider, "Rộng").is_some(), co_thanh, "{rong}: thanh trượt");
-        // Có DEMA4_ANH (máy có GPU): lưu ảnh để xem bằng mắt
-        if let Some(d) = std::env::var_os("DEMA4_ANH") {
+        // Các nút đã gỡ khỏi thanh
+        for ten in ["Đầu vào", "Kiểu ghi", "File đích", "Ghi ra"] {
+            assert!(h.query_by_label(ten).is_none(), "{rong}: '{ten}' đã chuyển khỏi màn chính");
+        }
+        if let Some(dd) = std::env::var_os("DEMA4_ANH") {
             if let Ok(anh) = h.render() {
-                let _ = anh.save(PathBuf::from(d).join(format!("xoa-ghim-rong-{rong}.png")));
+                let _ = anh.save(PathBuf::from(dd).join(format!("xoa-ghim-thanh-{rong}.png")));
             }
         }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 
-/// Bấm ô "Tô nền trắng" ở thanh công cụ → đổi tuỳ chọn thư mục (bật / tắt), ảnh Đích làm lại (mã cấu hình đổi).
+/// Bấm ô "Nền trắng" ở thanh công cụ → đổi tuỳ chọn thư mục (bật / tắt), ảnh Đích làm lại (mã cấu hình đổi).
 #[test]
 fn o_to_nen_trang_bat_tat_duoc() {
     use egui_kittest::kittest::Queryable;
@@ -401,18 +445,18 @@ fn o_to_nen_trang_bat_tat_duoc() {
     h.run_steps(3);
     let truoc = man.borrow().bo.tm.tuy_chon.nen_trang;
     let ma_truoc = man.borrow().cau_hinh_xem().1;
-    h.get_by_label("Tô nền trắng").click();
+    h.get_by_label("Nền trắng").click();
     h.run_steps(2);
     assert_eq!(man.borrow().bo.tm.tuy_chon.nen_trang, !truoc, "bấm 1 lần → đổi");
     assert_ne!(man.borrow().cau_hinh_xem().1, ma_truoc, "ảnh Đích phải làm lại");
-    h.get_by_label("Tô nền trắng").click();
+    h.get_by_label("Nền trắng").click();
     h.run_steps(2);
     assert_eq!(man.borrow().bo.tm.tuy_chon.nen_trang, truoc, "bấm lần 2 → về như cũ");
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// Thu gọn (^) → hàng mini: bấm góc / cạnh bật-tắt vùng, − / + vẽ vùng, phạm vi trang đổi vùng đang chọn,
-/// Xóa vùng vẽ hỏi lại, AI mờ khi chưa có mô hình; bấm ^ lần nữa về thanh đầy đủ.
+/// Thu gọn (^) → hàng mini: bấm góc / mép bật-tắt vùng, − / + vẽ vùng, phạm vi trang đổi vùng đang chọn, xoay,
+/// Xóa vùng vẽ hỏi lại; Tab đổi công cụ; bấm ^ lần nữa về thanh đầy đủ.
 #[test]
 fn thanh_mini_du_chuc_nang() {
     use egui_kittest::kittest::{NodeT, Queryable};
@@ -431,16 +475,17 @@ fn thanh_mini_du_chuc_nang() {
         m.ve(ui, &mut CauHinhXoaGhim::default());
     });
     h.run_steps(3);
+    assert!(h.query_by_label("Nghiêng").is_some(), "thanh đầy đủ có thanh nghiêng");
     h.get_by_label("Thu gọn / mở thanh công cụ").click();
     h.run_steps(2);
     assert!(man.borrow().an_cong_cu);
-    assert!(h.query_by_label("Đầu vào").is_none(), "thanh đầy đủ đã ẩn");
+    assert!(h.query_by_label("Nghiêng").is_none(), "thanh đầy đủ đã ẩn");
     // Góc dưới phải: bật rồi tắt
     h.get_by_label("Góc dưới phải").click();
     h.run_steps(2);
     assert!(man.borrow().bo.tm.vung.iter().any(|z| z.vi_tri == ViTri::GocDuoiPhai));
-    // Cạnh trái bật; phạm vi "Trang lẻ" áp cho vùng vừa bật (đang chọn)
-    h.get_by_label("Cạnh trái").click();
+    // Mép trái bật; phạm vi "Trang lẻ" áp cho vùng vừa bật (đang chọn)
+    h.get_by_label("Mép trái").click();
     h.run_steps(2);
     h.get_by_label("Trang lẻ").click();
     h.run_steps(2);
@@ -468,10 +513,15 @@ fn thanh_mini_du_chuc_nang() {
     assert!(man.borrow().xac_nhan_xoa.is_some());
     man.borrow_mut().xac_nhan_xoa = None;
     h.run_steps(1);
-    // AI: chưa có mô hình → mờ
-    if !crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san() {
-        assert!(h.get_by_label("Nhận diện layout").accesskit_node().is_disabled());
-    }
+    // Xoay phải theo phạm vi hiện tại (đang chọn vùng vẽ Mọi trang → mức chung Mọi trang)
+    h.get_by_label("Phải 90°").click();
+    h.run_steps(2);
+    assert_eq!(man.borrow().bo.tm.thao_tac.len(), 1, "xoay theo mức Mọi trang → 1 mục chung");
+    // Công cụ Crop: mép trái bật là dải cắt, không phải vùng xoá
+    h.get_by_label("Crop").click();
+    h.run_steps(2);
+    assert_eq!(man.borrow().cong_cu, CongCu::Crop);
+    h.get_by_label("Khung giữ");
     if let Some(dd) = std::env::var_os("DEMA4_ANH") {
         if let Ok(anh) = h.render() {
             let _ = anh.save(PathBuf::from(dd).join("xoa-ghim-mini.png"));
@@ -481,7 +531,7 @@ fn thanh_mini_du_chuc_nang() {
     h.get_by_label("Thu gọn / mở thanh công cụ").click();
     h.run_steps(2);
     assert!(!man.borrow().an_cong_cu);
-    h.get_by_label("Đầu vào");
+    h.get_by_label("Nghiêng");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -702,36 +752,48 @@ fn vua_ngang_tron_doc_ngang_khong_cuon_ngang() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
-/// File đích → Ghi đè (mục cuối dropdown): bật ghi đè, đích = nguồn; chọn lại Thư mục mới thì tắt.
+/// Nơi lưu kết quả nằm ở Cấu hình › Xuất file (không còn trên màn chính): đổi Ghi đè / Cạnh file gốc / Thư mục riêng
+/// → dựng lại đích, Ghi đè thì đích = nguồn.
 #[test]
-fn file_dich_chon_ghi_de_trong_dropdown() {
+fn noi_luu_ket_qua_chon_o_cau_hinh() {
     use egui_kittest::kittest::Queryable;
-    let d = thu_muc_mau("ghi_de_dd", &[("a.pdf", 1), ("b.pdf", 1)]);
+    let d = thu_muc_mau("ghi_de_cfg", &[("a.pdf", 1), ("b.pdf", 1)]);
     let mut man = ManXoaGhim::default();
     man.mo_thu_muc(d.clone());
-    let man = std::rc::Rc::new(std::cell::RefCell::new(man));
-    let m2 = man.clone();
+    // Tab Cấu hình: bản nháp theo thư mục, chọn "Ghi đè file gốc" ở combo "Lưu kết quả"
+    let tab = std::rc::Rc::new(std::cell::RefCell::new(TabXoaGhim { thu_muc: man.cau_hinh_thu_muc(), mo_hinh: None }));
+    let t2 = tab.clone();
     let mut da_cai = false;
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).build_ui(move |ui| {
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 800.0)).build_ui(move |ui| {
         if !std::mem::replace(&mut da_cai, true) {
             crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
         }
-        m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
+        t2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
     h.run_steps(3);
-    assert!(!man.borrow().bo.tm.ghi.ghi_de);
-    h.get_by_label("Kiểu ghi").click();
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Lưu kết quả").click();
     h.run_steps(2);
-    h.get_by_label("Ghi đè").click();
+    h.get_by_label("Ghi đè file gốc").click();
     h.run_steps(2);
-    assert!(man.borrow().bo.tm.ghi.ghi_de, "chọn Ghi đè → bật ghi đè");
-    assert!(man.borrow().ds.iter().all(|(n, dich)| n == dich), "đích = nguồn");
-    h.get_by_label("Kiểu ghi").click();
+    let c = tab.borrow().thu_muc.clone().unwrap();
+    assert!(c.ghi.ghi_de, "chọn Ghi đè → bật ghi đè trong bản nháp");
+    man.ap_cau_hinh_thu_muc(c);
+    assert!(man.bo.tm.ghi.ghi_de);
+    assert!(man.ds.iter().all(|(n, dich)| n == dich), "đích = nguồn");
+    // Chọn Thư mục riêng lại: về nhân bản, đích khác nguồn
+    h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Lưu kết quả").click();
     h.run_steps(2);
-    h.get_by_label("Thư mục mới").click();
+    h.get_by_label("Thư mục riêng").click();
     h.run_steps(2);
-    assert!(!man.borrow().bo.tm.ghi.ghi_de && man.borrow().bo.tm.ghi.kieu == KieuGhi::NhanBan);
-    assert!(man.borrow().ds.iter().all(|(n, dich)| n != dich));
+    let c = tab.borrow().thu_muc.clone().unwrap();
+    assert!(!c.ghi.ghi_de && c.ghi.kieu == KieuGhi::NhanBan);
+    man.ap_cau_hinh_thu_muc(c);
+    assert!(!man.bo.tm.ghi.ghi_de && man.ds.iter().all(|(n, dich)| n != dich));
+    // Thư mục đích nằm trong nguồn → từ chối phần đích
+    let mut c = man.cau_hinh_thu_muc().unwrap();
+    c.ghi.thu_muc = Some(d.join("trong"));
+    man.ap_cau_hinh_thu_muc(c);
+    assert!(man.bo.tm.ghi.thu_muc.is_none(), "đích trong nguồn bị từ chối");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -765,5 +827,300 @@ fn hoi_truoc_khi_chay_khi_co_file_sua_va_khong_sua() {
     let (sua, khong) = man.hoi_chay.clone().expect("phải hỏi trước khi chạy");
     assert_eq!((sua, khong), (vec![dau], (0..3).filter(|&i| i != dau).collect::<Vec<_>>()));
     assert!(man.chay.is_none(), "chưa chạy khi đang hỏi");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// ---------------- Thanh công cụ 1 hàng, Trang chọn, phím tắt ----------------
+
+/// Màn mở thư mục 1 file `so_trang` trang, đã đọc xong số trang.
+fn man_nhieu_trang(ten: &str, so_trang: usize) -> (std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, egui_kittest::Harness<'static>, PathBuf) {
+    let d = thu_muc_mau(ten, &[("a.pdf", so_trang)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    cho_so_trang(&man, &mut h, so_trang);
+    (man, h, d)
+}
+
+#[test]
+fn nut_pham_vi_doi_pham_vi_va_ap_cho_goc_mep() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_nhieu_trang("pham_vi", 4);
+    assert_eq!(man.borrow().loc_trang, LocTrang::TatCa, "Xóa ghim mặc định Mọi trang");
+    for (ten, mong) in [("Trang lẻ", LocTrang::Le), ("Trang chẵn", LocTrang::Chan), ("Trang chọn", LocTrang::TrangChon), ("Mọi trang", LocTrang::TatCa)] {
+        h.get_by_label(ten).click();
+        h.run_steps(2);
+        assert_eq!(man.borrow().loc_trang, mong, "{ten}");
+    }
+    // Mép trên theo Trang chẵn → 1 vùng chung; theo Trang chọn (2 trang) → 2 vùng riêng
+    h.get_by_label("Trang chẵn").click();
+    h.run_steps(2);
+    h.get_by_label("Mép trên").click();
+    h.run_steps(2);
+    assert_eq!(man.borrow().bo.tm.vung.iter().filter(|z| z.vi_tri == ViTri::CanhTren).map(|z| z.ap_trang).collect::<Vec<_>>(), vec![ApTrang::Chan]);
+    // Vùng vừa bật đang được chọn: đổi phạm vi lúc này sẽ đổi phạm vi của nó; bỏ chọn để chỉ đổi phạm vi cho lần bấm sau
+    man.borrow_mut().bo.chon.clear();
+    h.get_by_label("Trang chọn").click();
+    h.run_steps(2);
+    {
+        let mut m = man.borrow_mut();
+        m.bam_trang(1, PhimPhu { ctrl: false, shift: false }, false);
+        m.bam_trang(3, PhimPhu { ctrl: true, shift: false }, false);
+        assert_eq!(m.ds_trang_chon(), vec![1, 3]);
+    }
+    h.get_by_label("Góc trên trái").click();
+    h.run_steps(2);
+    let m = man.borrow();
+    assert_eq!(m.bo.vf.vung.iter().map(|z| (z.vi_tri, z.ap_trang)).collect::<Vec<_>>(), vec![(ViTri::GocTrenTrai, ApTrang::MotTrang(1)), (ViTri::GocTrenTrai, ApTrang::MotTrang(3))]);
+    assert!(m.bo.tm.vung.iter().all(|z| z.vi_tri != ViTri::GocTrenTrai), "Trang chọn không vào vùng chung");
+    drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn trang_chon_ctrl_shift_tren_cot_trang_thu_nho() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_nhieu_trang("trang_chon", 5);
+    h.run_steps(3);
+    let ctrl = egui::Modifiers::COMMAND;
+    // Bấm = chỉ trang đó
+    h.get_by_label("Trang thu nhỏ 2").click();
+    h.run_steps(2);
+    assert_eq!((man.borrow().trang, man.borrow().ds_trang_chon()), (1, vec![1]));
+    // Ctrl + bấm: thêm trang 4, rồi bỏ trang 2
+    voi_phim_phu(&mut h, ctrl, |h| {
+        h.get_by_label("Trang thu nhỏ 4").click();
+        h.run_steps(2);
+    });
+    assert_eq!(man.borrow().ds_trang_chon(), vec![1, 3]);
+    assert_eq!(man.borrow().so_trang_chon(), 2);
+    voi_phim_phu(&mut h, ctrl, |h| {
+        h.get_by_label("Trang thu nhỏ 2").click();
+        h.run_steps(2);
+    });
+    assert_eq!(man.borrow().ds_trang_chon(), vec![3]);
+    // Bấm trang 1 rồi Shift + bấm trang 3 → dải 1..=3
+    h.get_by_label("Trang thu nhỏ 1").click();
+    h.run_steps(2);
+    voi_phim_phu(&mut h, egui::Modifiers::SHIFT, |h| {
+        h.get_by_label("Trang thu nhỏ 3").click();
+        h.run_steps(2);
+    });
+    assert_eq!(man.borrow().ds_trang_chon(), vec![0, 1, 2]);
+    // Ctrl+A ở cột trang thu nhỏ → mọi trang; Esc → về trang đang xem
+    voi_phim_phu(&mut h, ctrl, |h| {
+        h.key_press(egui::Key::A);
+        h.run_steps(2);
+    });
+    assert_eq!(man.borrow().ds_trang_chon(), vec![0, 1, 2, 3, 4]);
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert_eq!(man.borrow().ds_trang_chon().len(), 1);
+    // Huy hiệu số trang ở nút Trang chọn khi chọn nhiều trang: ds áp đúng số trang chọn
+    man.borrow_mut().chon_trang.chon_het(5);
+    h.run_steps(2);
+    assert_eq!(man.borrow().so_trang_chon(), 5);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn phim_r_shift_r_xoay_theo_pham_vi_va_trang_chon() {
+    let (man, mut h, d) = man_nhieu_trang("phim_r", 4);
+    // Mọi trang: R ×2 → 1 mục chung 180°
+    h.key_press(egui::Key::R);
+    h.run_steps(2);
+    h.key_press(egui::Key::R);
+    h.run_steps(2);
+    assert_eq!(man.borrow().bo.tm.thao_tac, vec![ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::TatCa, gia_tri: 180 }]);
+    // Shift+R: +180° → về 0, mục Mọi trang biến mất
+    voi_phim_phu(&mut h, egui::Modifiers::SHIFT, |h| {
+        h.key_press(egui::Key::R);
+        h.run_steps(2);
+    });
+    assert!(man.borrow().bo.tm.thao_tac.is_empty());
+    // Trang chọn 2 trang → R tạo 2 mục riêng, không đụng mức chung
+    {
+        let mut m = man.borrow_mut();
+        m.chon_cong_cu(CongCu::Crop);
+        m.chon_cong_cu(CongCu::XoaGhim);
+        m.chon_loc_trang(LocTrang::TrangChon);
+        m.bam_trang(0, PhimPhu::default(), false);
+        m.bam_trang(2, PhimPhu { ctrl: true, shift: false }, false);
+    }
+    h.key_press(egui::Key::R);
+    h.run_steps(2);
+    let m = man.borrow();
+    assert!(m.bo.tm.thao_tac.is_empty());
+    assert_eq!(m.bo.vf.thao_tac.iter().map(|t| (t.ap_trang, t.gia_tri)).collect::<Vec<_>>(), vec![(ApTrang::MotTrang(0), 90), (ApTrang::MotTrang(2), 90)]);
+    assert_eq!((m.bo.bien_doi(0).xoay, m.bo.bien_doi(1).xoay, m.bo.bien_doi(2).xoay), (90, 0, 90));
+    drop(m);
+    // Nút Trái 90° cũng áp theo Trang chọn
+    use egui_kittest::kittest::Queryable;
+    h.get_by_label("Trái 90°").click();
+    h.run_steps(2);
+    assert_eq!((man.borrow().bo.bien_doi(0).xoay, man.borrow().bo.bien_doi(1).xoay), (0, 0));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn phim_ngoac_vuong_nghieng_nut_buoc_va_ve_0() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_nhieu_trang("nghieng", 3);
+    let nghieng = |m: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>| m.borrow().bo.bien_doi(0).nghieng;
+    h.key_press(egui::Key::CloseBracket);
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 1, "] = +0,1°");
+    h.key_press(egui::Key::OpenBracket);
+    h.run_steps(2);
+    h.key_press(egui::Key::OpenBracket);
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), -1, "[ = −0,1°");
+    voi_phim_phu(&mut h, egui::Modifiers::SHIFT, |h| {
+        h.key_press(egui::Key::CloseBracket);
+        h.run_steps(2);
+    });
+    assert_eq!(nghieng(&man), 9, "Shift + ] = +1°");
+    voi_phim_phu(&mut h, egui::Modifiers::ALT, |h| {
+        h.key_press(egui::Key::CloseBracket);
+        h.run_steps(2);
+    });
+    assert_eq!(nghieng(&man), 59, "Alt + ] = +5°");
+    // Nút + và − của thanh
+    h.get_by_label("Nghiêng +0,1°").click();
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 60);
+    h.get_by_label("Nghiêng −0,1°").click();
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 59);
+    // Mọi trang: góc là mục chung; kẹp ±45°
+    assert_eq!(man.borrow().bo.tm.thao_tac.len(), 1);
+    man.borrow_mut().bo.dat_nghieng(&Muc::Chung(ApTrang::TatCa), 449, true);
+    h.key_press(egui::Key::CloseBracket);
+    h.run_steps(2);
+    h.key_press(egui::Key::CloseBracket);
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 450);
+    // Phím 0 và nút "Nghiêng về 0°"
+    h.key_press(egui::Key::Num0);
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 0);
+    assert!(man.borrow().bo.tm.thao_tac.is_empty(), "về 0 ở Mọi trang → bỏ mục");
+    man.borrow_mut().bo.dat_nghieng(&Muc::Chung(ApTrang::TatCa), 77, true);
+    h.run_steps(2);
+    h.get_by_label("Nghiêng về 0°").click();
+    h.run_steps(2);
+    assert_eq!(nghieng(&man), 0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn alt_mui_ten_chuyen_file_truoc_sau() {
+    let d = thu_muc_mau("alt_mui_ten", &[("a.pdf", 1), ("b.pdf", 1), ("c.pdf", 1)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    h.run_steps(3);
+    assert_eq!(man.borrow().chon, 0);
+    voi_phim_phu(&mut h, egui::Modifiers::ALT, |h| {
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        assert_eq!(man.borrow().chon, 1);
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        h.key_press(egui::Key::ArrowRight);
+        h.run_steps(2);
+        assert_eq!(man.borrow().chon, 2, "không vượt file cuối");
+        h.key_press(egui::Key::ArrowLeft);
+        h.run_steps(2);
+        assert_eq!(man.borrow().chon, 1);
+    });
+    // Không có Alt: mũi tên không chuyển file
+    h.key_press(egui::Key::ArrowRight);
+    h.run_steps(2);
+    assert_eq!(man.borrow().chon, 1);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn tab_doi_cong_cu_moi_cong_cu_nho_pham_vi_rieng() {
+    use egui_kittest::kittest::Queryable;
+    let (man, mut h, d) = man_nhieu_trang("tab", 3);
+    assert_eq!((man.borrow().cong_cu, man.borrow().loc_trang), (CongCu::XoaGhim, LocTrang::TatCa));
+    h.get_by_label("Trang chẵn").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Tab);
+    h.run_steps(2);
+    assert_eq!(man.borrow().cong_cu, CongCu::Crop);
+    assert_eq!(man.borrow().loc_trang, LocTrang::TrangChon, "Crop mặc định Trang chọn");
+    assert!(h.query_by_label("Góc trên trái").is_none(), "Crop không có 4 góc");
+    h.get_by_label("Khung giữ");
+    h.get_by_label("Frame");
+    h.get_by_label("Trang lẻ").click();
+    h.run_steps(2);
+    h.key_press(egui::Key::Tab);
+    h.run_steps(2);
+    assert_eq!((man.borrow().cong_cu, man.borrow().loc_trang), (CongCu::XoaGhim, LocTrang::Chan), "Xóa ghim nhớ Trang chẵn");
+    h.get_by_label("Crop").click();
+    h.run_steps(2);
+    assert_eq!(man.borrow().loc_trang, LocTrang::Le, "Crop nhớ Trang lẻ");
+    // Mép trái ở Crop = dải cắt 3 % (không vào nhóm xoá), theo phạm vi Trang lẻ
+    h.get_by_label("Mép trái").click();
+    h.run_steps(2);
+    let m = man.borrow();
+    let z = m.bo.tm.vung.iter().find(|z| z.vi_tri == ViTri::CanhTrai).expect("dải cắt");
+    assert_eq!((z.loai, z.ap_trang), (LoaiVung::Cat, ApTrang::Le));
+    assert!((z.rong - 0.03).abs() < 1e-9);
+    drop(m);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn nut_thuc_hien_hien_so_file_can_chay() {
+    use egui_kittest::kittest::Queryable;
+    let d = thu_muc_mau("thuc_hien", &[("a.pdf", 1), ("b.pdf", 1)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    h.run_steps(3);
+    let n = man.borrow().can_chay().len();
+    h.get_by_label(&format!("Thực hiện ({n})"));
+    assert!(n >= 1);
+    // Bỏ tick 1 file → số trên nút giảm
+    man.borrow_mut().chon_chay[0] = false;
+    h.run_steps(2);
+    let n2 = man.borrow().can_chay().len();
+    assert_eq!(n2, n - 1);
+    h.get_by_label(&format!("Thực hiện ({n2})"));
+    // Chưa mở thư mục: nhãn không số
+    let (_, mut h2) = khung_thu(ManXoaGhim::default(), 1600.0, 900.0);
+    h2.run_steps(2);
+    h2.get_by_label("Thực hiện (0)");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
+    use crate::chuc_nang::xoa_ghim::loi::kho::VungFile;
+    let d = thu_muc_mau("chuyen_cu", &[("a.pdf", 3)]);
+    // Vùng xoá riêng kiểu cũ: áp Mọi trang của file
+    let id = crate::chung::kho::ids_cua(&[d.join("a.pdf")])[0].expect("id nội dung");
+    let cu = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.2, cao: 0.2, rong_px: 0, cao_px: 0, muc: 52 };
+    {
+        let mut k = crate::chuc_nang::xoa_ghim::loi::kho::kho();
+        crate::chuc_nang::xoa_ghim::loi::kho::ghi_vung_file(&mut k, id, &VungFile { luc: 1, vung: vec![cu], thao_tac: Vec::new() });
+        k.day().unwrap();
+    }
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    assert_eq!(man.bo.vf.vung.len(), 1, "chưa biết số trang: giữ nguyên");
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    cho_so_trang(&man, &mut h, 3);
+    let m = man.borrow();
+    assert_eq!(m.bo.vf.vung.iter().map(|z| z.ap_trang).collect::<Vec<_>>(), vec![ApTrang::MotTrang(0), ApTrang::MotTrang(1), ApTrang::MotTrang(2)], "mỗi trang 1 vùng riêng");
+    drop(m);
+    // Đã lưu: mở lại thấy đúng dạng mới (không chuyển lần nữa)
+    let mut lai = ManXoaGhim::default();
+    lai.mo_thu_muc(d.clone());
+    assert_eq!(lai.bo.vf.vung.len(), 3);
     let _ = std::fs::remove_dir_all(&d);
 }

@@ -85,14 +85,14 @@ impl ManXoaGhim {
         self.chay.is_some()
     }
 
-    /// Nút **▶ Xóa ghim (n)** góc dưới phải (n = file đã tick cần chạy) + ▾ "Chạy lại mọi file đã tick (k)".
+    /// Nút **▶ Thực hiện (n)** góc dưới phải (n = file đã tick cần chạy) + ▾ "Chạy lại mọi file đã tick (k)".
     pub(super) fn nut_chay(&mut self, ui: &mut egui::Ui) {
         use super::thiet_ke as tk;
         use super::widget::font_dam;
         let n = if self.thu_muc.is_some() { self.can_chay().len() } else { 0 };
         let k = self.chon_chay.iter().filter(|&&c| c).count();
         let duoc = n > 0 && self.chay.is_none();
-        let chu = if self.thu_muc.is_some() { format!("Xóa ghim ({n})") } else { "Xóa ghim".to_string() };
+        let chu = if self.thu_muc.is_some() { format!("Thực hiện ({n})") } else { "Thực hiện".to_string() };
         // Rộng theo chữ như prototype: đệm trái 36 (biểu tượng ▶) + chữ + đệm 16 + phần ▾ 30
         let rong_chu = ui.painter().layout_no_wrap(chu.clone(), font_dam(tk::CHU_CO), egui::Color32::WHITE).size().x;
         let (o, ph) = ui.allocate_exact_size(egui::vec2(36.0 + rong_chu + 16.0 + 30.0, 28.0), egui::Sense::click());
@@ -105,8 +105,8 @@ impl ManXoaGhim {
         p.vline(o_mui.left(), o.y_range().shrink(5.0), egui::Stroke::new(1.0, egui::Color32::from_white_alpha(110)));
         super::bieu_tuong::ve(ui, "chay", egui::Rect::from_center_size(egui::pos2(o.left() + 22.0, o.center().y), egui::vec2(11.0, 11.0)));
         p.text(egui::pos2(o.left() + 36.0, o.center().y), egui::Align2::LEFT_CENTER, chu, font_dam(tk::CHU_CO), egui::Color32::WHITE);
-        ph_chinh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, duoc, format!("Xóa ghim ({n})")));
-        let goi_y = if self.thu_muc.is_none() { "Mở file hoặc thư mục trước".to_string() } else if n == 0 { "Mọi file đã tick đều đã xoá đúng vùng hiện tại".to_string() } else { format!("Xoá ghim {n} file đã tick chưa xoá / đã đổi vùng / mất kết quả") };
+        ph_chinh.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, duoc, format!("Thực hiện ({n})")));
+        let goi_y = if self.thu_muc.is_none() { "Mở file hoặc thư mục trước".to_string() } else if n == 0 { "Mọi file đã tick đều đã xoá đúng vùng hiện tại".to_string() } else { format!("Thực hiện cho {n} file đã tick chưa xử lý / đã đổi cấu hình / mất kết quả") };
         if ph_chinh.on_hover_text(goi_y).clicked() {
             self.bam_chay(false);
         }
@@ -142,10 +142,11 @@ impl ManXoaGhim {
         self.chay_viec(viec);
     }
 
-    /// File `i` có vùng riêng (đã vẽ / sửa riêng cho file). File đang xem lấy bản đang sửa.
+    /// File `i` có thao tác riêng (vùng vẽ, góc / mép Trang chọn, xoay, nghiêng riêng cho file). File đang xem lấy
+    /// bản đang sửa; file khác theo trạng thái đã nạp từ kho (chưa gồm xoay / nghiêng riêng).
     pub(super) fn da_sua(&self, i: usize) -> bool {
         if i == self.chon {
-            !self.bo.vf.vung.is_empty()
+            !self.bo.vf.vung.is_empty() || !self.bo.vf.thao_tac.is_empty()
         } else {
             self.tinh_trang.get(i).is_some_and(|t| !t.vung_rieng.is_empty())
         }

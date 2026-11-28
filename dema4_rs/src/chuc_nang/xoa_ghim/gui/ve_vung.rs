@@ -274,8 +274,14 @@ impl ManXoaGhim {
                 match self.bo.tim(t, pos_anh(q), kich, dpi as f64) {
                     Some(c) if shift => self.bo.chon_dao(c),
                     Some(c) => self.bo.chon_mot(Some(c)),
-                    None if !shift => self.bo.chon.clear(),
-                    None => {}
+                    None => {
+                        // Chỗ trống trên trang Gốc: bỏ chọn vùng và chọn trang (Ctrl / Cmd thêm / bỏ, Shift dải)
+                        let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
+                        if !shift && !ctrl {
+                            self.bo.chon.clear();
+                        }
+                        self.bam_trang(t, crate::giao_dien::bo_chon::PhimPhu { ctrl, shift }, false);
+                    }
                 }
             }
         }

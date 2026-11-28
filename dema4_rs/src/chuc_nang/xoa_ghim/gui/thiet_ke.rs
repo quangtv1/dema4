@@ -38,8 +38,6 @@ pub const NEN_TOOLTIP: Color32 = rgb(0x1F, 0x29, 0x37);
 pub const NEN_NUT_VUA_DANG: Color32 = rgb(0xDB, 0xE7, 0xFB);
 pub const VIEN_NUT_VUA_DANG: Color32 = rgb(0x93, 0xB4, 0xEA);
 pub const VIEN_NUT_LINK: Color32 = rgb(0xB6, 0xCC, 0xEA);
-pub const XTRON: Color32 = rgb(0x9C, 0xA3, 0xAF);
-pub const XTRON_HOVER: Color32 = rgb(0xDC, 0x26, 0x26);
 pub const CAM_CHU: Color32 = rgb(0xB4, 0x53, 0x09);
 pub const CAM_NEN: Color32 = rgb(0xFF, 0xFB, 0xEB);
 pub const CAM_VIEN: Color32 = rgb(0xFD, 0xE6, 0x8A);
@@ -65,19 +63,11 @@ pub const QUET_CROSSING_VIEN: Color32 = rgb(0x16, 0xA3, 0x4A);
 pub const QUET_CROSSING_NEN: Color32 = rgba(22, 163, 74, 0.08);
 pub const NHAN_DIEN_NEN: Color32 = rgba(232, 84, 96, 0.30);
 pub const NHAN_DIEN_VIEN: Color32 = rgba(200, 40, 55, 0.75);
-// Biểu tượng trang giấy
-pub const ICON_VIEN: Color32 = rgb(0xB3, 0xB7, 0xBD);
-pub const ICON_DONG: Color32 = rgb(0xD3, 0xD6, 0xDA);
-pub const ICON_HOVER: Color32 = rgb(0xCF, 0xE0, 0xFB);
-pub const ICON_VE_XOA_NEN: Color32 = rgb(0xDB, 0xEA, 0xFE);
-pub const ICON_VE_BAO_NEN: Color32 = rgb(0xFC, 0xE7, 0xF3);
-pub const ICON_VE_BAO_VIEN: Color32 = rgb(0xDB, 0x27, 0x77);
 
 // ---------- Cỡ ----------
 pub const CHU_CO: f32 = 12.5;
 pub const CHU_NHO: f32 = 11.5;
 pub const CAO_NUT: f32 = 26.0;
-pub const RONG_BNUT: f32 = 88.0;
 pub const RONG_NUT_VB: f32 = 44.0;
 pub const CAO_NUT_NHO: f32 = 22.0;
 pub const DS_RONG_MIN: f32 = 200.0;
@@ -96,6 +86,4 @@ pub const DEM_TREN_TRANG: f32 = 6.0;
 pub const DEM_DUOI_TRANG: f32 = 30.0;
 /// Lề 2 bên khi vừa bề ngang (12 mỗi bên).
 pub const LE_VUA: f32 = 24.0;
-pub const RONG_NHAN: f32 = 62.0;
-pub const RONG_NHAN_VUNG: f32 = 54.0;
 pub const TAY_NAM: f32 = 9.0;

@@ -445,7 +445,9 @@ impl ManXoaGhim {
                         None => {}
                     }
                     let dang = t == self.trang;
-                    let vien = if dang { Stroke::new(2.0, tk::XANH) } else if ph.hovered() { Stroke::new(1.0, tk::XANH_THANH) } else { Stroke::new(1.0, tk::VIEN) };
+                    // Trang chọn: viền xanh cho mọi trang đang chọn
+                    let chon = self.chon_trang.co(t);
+                    let vien = if dang { Stroke::new(2.0, tk::XANH) } else if chon { Stroke::new(2.0, tk::XANH_THANH) } else if ph.hovered() { Stroke::new(1.0, tk::XANH_THANH) } else { Stroke::new(1.0, tk::VIEN) };
                     p.rect_stroke(anh_o, 0.0, vien, StrokeKind::Outside);
                     let so = egui::pos2(oo.center().x, anh_o.bottom() + 11.0);
                     if dang {
@@ -455,13 +457,14 @@ impl ManXoaGhim {
                 }
                 ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Trang thu nhỏ {}", t + 1)));
                 if ph.clicked() {
-                    bam = Some(t);
+                    // Bấm = chỉ trang đó · Ctrl / Cmd = thêm / bỏ · Shift = dải từ neo
+                    bam = Some((t, ui.input(|i| crate::giao_dien::bo_chon::PhimPhu { ctrl: i.modifiers.command, shift: i.modifiers.shift })));
                 }
             }
             ui.add_space(10.0);
         });
-        if let Some(t) = bam {
-            self.sang_trang(t);
+        if let Some((t, phu)) = bam {
+            self.bam_trang(t, phu, true);
         }
     }
 
