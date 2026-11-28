@@ -44,6 +44,35 @@ pub const CAM_VIEN: Color32 = rgb(0xFD, 0xE6, 0x8A);
 pub const DO_NUT: Color32 = rgb(0xDC, 0x26, 0x26);
 pub const XANH_LA_OK: Color32 = rgb(0x16, 0xA3, 0x4A);
 
+// Thanh công cụ (`.tools.dai` của prototype, bộ icon Lucide mảnh)
+/// Icon nút `.ib` thường / nhãn dưới icon.
+pub const IB_NET: Color32 = rgb(0x37, 0x41, 0x51);
+pub const IB_NHAN: Color32 = rgb(0x6B, 0x72, 0x80);
+/// Nút đang bật: nền / viền (icon + chữ `XANH`).
+pub const IB_BAT_NEN: Color32 = rgb(0xDB, 0xEA, 0xFE);
+pub const IB_BAT_VIEN: Color32 = rgb(0x93, 0xC5, 0xFD);
+/// Mép cắt đang bật ở Crop: nền / viền (icon + chữ `DO_NUT`).
+pub const IB_DO_NEN: Color32 = rgb(0xFE, 0xE2, 0xE2);
+pub const IB_DO_VIEN: Color32 = rgb(0xFC, 0xA5, 0xA5);
+/// Nút mờ: icon + chữ.
+pub const IB_MO: Color32 = rgb(0xC4, 0xC7, 0xCC);
+pub const IB_HOVER: Color32 = rgb(0xF1, 0xF3, 0xF5);
+/// Chữ nút chọn (radio) thường / đang chọn, viền vòng tròn.
+pub const RD_CHU: Color32 = rgb(0x4B, 0x55, 0x63);
+pub const RD_CHU_CHON: Color32 = rgb(0x11, 0x18, 0x27);
+pub const RD_VIEN: Color32 = rgb(0x9A, 0xA0, 0xA6);
+/// Nút − / + và ↺0° của nhóm Nghiêng: viền khi rê / viền thường, nền rê, viền mờ.
+pub const NG_VIEN: Color32 = rgb(0xD5, 0xD8, 0xDC);
+pub const NG_VIEN_MO: Color32 = rgb(0xE5, 0xE7, 0xEB);
+pub const NG_RANH: Color32 = rgb(0xDF, 0xE3, 0xE8);
+pub const NG_VACH_0: Color32 = rgb(0x9A, 0xA0, 0xA6);
+pub const NG_VACH: Color32 = rgb(0xCF, 0xD4, 0xDA);
+pub const NEN_XANH_NHAT: Color32 = rgb(0xEF, 0xF6, 0xFF);
+/// Nền ô chọn Frame khi rê / mở; nền dòng danh sách khi rê; chữ cỡ giấy.
+pub const CB_HOVER: Color32 = rgb(0xF3, 0xF6, 0xFB);
+pub const DIT_HOVER: Color32 = rgb(0xEE, 0xF3, 0xFB);
+pub const DIT_K: Color32 = rgb(0x8A, 0x8F, 0x96);
+
 // Vùng
 pub const VUNG_GOC_NEN: Color32 = rgba(76, 175, 80, 0.26);
 pub const VUNG_GOC_NEN_CHON: Color32 = rgba(76, 175, 80, 0.34);
@@ -67,6 +96,12 @@ pub const NHAN_DIEN_VIEN: Color32 = rgba(200, 40, 55, 0.75);
 // ---------- Cỡ ----------
 pub const CHU_CO: f32 = 12.5;
 pub const CHU_NHO: f32 = 11.5;
+/// Chữ nhãn dưới icon `.ib` (10 px, dòng 12).
+pub const IB_CHU: f32 = 10.0;
+/// Lệch dọc chữ nhãn so với tâm dòng (bù khác phông).
+pub const IB_CHU_LECH: f32 = -1.0;
+/// Chữ nút chọn (radio) 13 px.
+pub const RD_CHU_CO: f32 = 13.0;
 pub const CAO_NUT: f32 = 26.0;
 pub const RONG_NUT_VB: f32 = 44.0;
 pub const CAO_NUT_NHO: f32 = 22.0;

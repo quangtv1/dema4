@@ -424,7 +424,7 @@ fn thanh_cong_cu_mot_hang_o_moi_be_rong() {
         man.mo_thu_muc(d.clone());
         let (_man, mut h) = khung_thu(man, rong, 760.0);
         h.run_steps(3);
-        let cao_hang = if rong >= 1840.0 { 60.0 } else { 44.0 };
+        let cao_hang = if rong >= 1840.0 { 64.0 } else { 52.0 };
         let hoan_tac = h.get_by_label("Hoàn tác").rect();
         let cau_hinh = h.get_by_label("Cấu hình Xóa ghim").rect();
         assert!(hoan_tac.max.x <= cau_hinh.min.x + 1.0 && cau_hinh.max.x <= rong, "{rong}: Hoàn tác / Cấu hình nằm mép phải");
@@ -440,7 +440,8 @@ fn thanh_cong_cu_mot_hang_o_moi_be_rong() {
             if !(r.top() >= cau_hinh.center().y - nua && r.bottom() <= cau_hinh.center().y + nua) {
                 loi.push(format!("{rong}: nút '{ten}' ({r:?}) ngoài hàng quanh Cấu hình ({cau_hinh:?})"));
             }
-            if !(hai_dong || (r.center().y - cau_hinh.center().y).abs() <= 6.0) {
+            let nhom_nghieng = rong >= 1840.0 && ["Nghiêng", "Nghiêng (số)", "Nghiêng về 0°"].contains(&ten);
+            if !(hai_dong || nhom_nghieng || (r.center().y - cau_hinh.center().y).abs() <= 6.0) {
                 loi.push(format!("{rong}: nút '{ten}' ({r:?}) không cùng tâm với Cấu hình ({cau_hinh:?})"));
             }
             if r.max.x > hoan_tac.min.x {
