@@ -48,13 +48,14 @@ fn chup_man_xoa_ghim(mau: &std::path::Path, anh: &std::path::Path, ten: &str, ro
     h.render().unwrap().save(anh.join(ten)).unwrap();
 }
 
-/// Chụp màn Xóa ghim (cả thanh menu) ở trạng thái tương ứng `#hash` của prototype, rộng `rong` × 900, lưu `<ra>/<hash>.png`.
+/// Chụp màn Xóa ghim (cả thanh menu) ở trạng thái tương ứng `#hash` của prototype, rộng `rong` × 870 (ảnh prototype 900
+/// gồm thanh tiêu đề giả 30 px), lưu `<ra>/<hash>.png`.
 /// `thu_muc` = thư mục mở sẵn (`None` = màn đầu); `nghi` = chờ dữ liệu Scan hướng đã đọc.
 fn chup_trang_thai_xg(thu_muc: Option<&std::path::Path>, nghi: bool, hash: &str, rong: f32, ra: &std::path::Path) {
     use crate::chuc_nang::xoa_ghim::gui::tests::chup as tt;
     use egui_kittest::kittest::Queryable;
     let mo = thu_muc.map(|p| p.to_path_buf());
-    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 870.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         let mut app = UngDungChinh { man: Man::XoaGhim, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
         if let Some(p) = &mo {
@@ -117,8 +118,8 @@ fn chup_trang_thai_xg(thu_muc: Option<&std::path::Path>, nghi: bool, hash: &str,
     h.render().unwrap().save(ra.join(format!("{hash}.png"))).unwrap();
 }
 
-/// Các trạng thái màn Xóa ghim tương ứng hash của prototype (`plans/…prototype-man-xoa-ghim/`) để đặt cạnh nhau: 1600 × 900
-/// vào `<DEMA4_ANH>/app/`, #trong / #mo / #mo-cat-giu thêm bản 1900 × 900 (thanh công cụ đủ chữ) vào `<DEMA4_ANH>/app1900/`.
+/// Các trạng thái màn Xóa ghim tương ứng hash của prototype (`plans/…prototype-man-xoa-ghim/`) để đặt cạnh nhau: 1600 × 870
+/// vào `<DEMA4_ANH>/app/`, #trong / #mo / #mo-cat-giu thêm bản 1900 × 870 (thanh công cụ đủ chữ) vào `<DEMA4_ANH>/app1900/`.
 /// `DEMA4_TRANG_THAI=mo,mo-cat` chỉ chụp các hash này. Chạy:
 /// DEMA4_MAU_XG=<thư mục PDF mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_xoa_ghim_trang_thai
 #[test]
