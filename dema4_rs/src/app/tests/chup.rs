@@ -24,6 +24,55 @@ fn chup_xoa_ghim_doi_chieu() {
     h.render().unwrap().save(PathBuf::from(anh).join("app-xoa-ghim.png")).unwrap();
 }
 
+/// Chụp màn Xóa ghim (`crop` = false) hoặc Crop (`crop` = true) rộng `rong` điểm, đã mở thư mục mẫu, lưu `<ten>`.
+fn chup_man_xoa_ghim(mau: &std::path::Path, anh: &std::path::Path, ten: &str, rong: f32, crop: bool) {
+    let mau = mau.to_path_buf();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::XoaGhim, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+        app.xoa_ghim.mo_thu_muc(mau.clone());
+        app
+    });
+    let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, n: usize| {
+        for _ in 0..n {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    };
+    cho(&mut h, 60);
+    if crop {
+        use egui_kittest::kittest::Queryable;
+        h.get_by_label("Crop").click();
+        cho(&mut h, 20);
+    }
+    h.render().unwrap().save(anh.join(ten)).unwrap();
+}
+
+/// Ảnh màn Xóa ghim và Crop ở 1900 / 1700 px (thanh công cụ đủ chữ). Chạy:
+/// DEMA4_MAU_XG=<thư mục PDF mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_xoa_ghim_rong
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_rong() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    for rong in [1900.0, 1700.0] {
+        for (crop, ten) in [(false, "xoa-ghim"), (true, "crop")] {
+            chup_man_xoa_ghim(&PathBuf::from(&mau), &PathBuf::from(&anh), &format!("xg-{ten}-{rong}.png"), rong, crop);
+        }
+    }
+}
+
+/// Ảnh màn Xóa ghim và Crop ở 1500 / 1300 px (thanh công cụ thu gọn, không chồng nút). Chạy như `chup_xoa_ghim_rong`.
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_hep() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    for rong in [1500.0, 1300.0] {
+        for (crop, ten) in [(false, "xoa-ghim"), (true, "crop")] {
+            chup_man_xoa_ghim(&PathBuf::from(&mau), &PathBuf::from(&anh), &format!("xg-{ten}-{rong}.png"), rong, crop);
+        }
+    }
+}
+
 /// Ảnh trang Cấu hình 1600 × 900 để đặt cạnh ảnh prototype (`plans/…prototype-cau-hinh-toan-cua-so/assets/`).
 /// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_cau_hinh
 #[test]
