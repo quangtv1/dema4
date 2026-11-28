@@ -1,7 +1,7 @@
 ---
 phase: 6
 title: "Scan hướng phân tích lại từ đầu + hỏi + dừng"
-status: pending
+status: completed
 priority: P1
 dependencies: [3]
 ---
@@ -72,7 +72,8 @@ chay_phien: QUET trống (đủ trang) cho mọi file ─► hang_doi::chay(mọ
 - Viết lại đoạn cuối `scan_tu_chon_nghi_trang_duyet_het_roi_nghi_xoay_xac_nhan_dem_giam_hoan_tac`: thay "dùng lại từ bộ nhớ: 8 trang" bằng: bấm Scan → hộp hỏi (đã có nhãn) → Phân tích lại → xong, `da_quet == 8`, `dem == (4, 2)`.
 
 ## Success Criteria
-- Tiêu chí 1–3 của plan.md đạt; `rg "ket_qua_da_co|gop_huong|doc_hai_nguon" dema4_rs/src` rỗng; `TA/` không đổi.
+- [x] Tiêu chí 1–3 của plan.md đạt; `rg "ket_qua_da_co|gop_huong|doc_hai_nguon" dema4_rs/src` rỗng; `TA/` không đổi.
+- [x] `cargo test --release --bin dema4_saomai xoa_ghim` xanh; clippy không thêm cảnh báo.
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -86,3 +87,17 @@ chay_phien: QUET trống (đủ trang) cho mọi file ─► hang_doi::chay(mọ
 | Trang index (Tách đã đọc mã) nay được chạy hướng → có thể thêm Nghi xoay ở tờ index | Thấp × Thấp | Chấp nhận (Xóa ghim không biết index); ghi trong báo cáo |
 
 Rollback: 06a/06b commit riêng; revert 06b giữ được nút cũ trên lõi mới chỉ khi sửa lại chữ ký gọi — nên revert cả hai cùng lúc. QUET cùng định dạng, không cần chuyển dữ liệu.
+
+## Kết quả (hoàn thành)
+- 06a: `PhienQuet::bat_dau(kho_xg, file, ch, bao)` (không còn `kho_tach`); chạy mọi trang; `QUET` của file chỉ ghi khi file xong hết trang (mỗi ~1 s + lúc kết thúc); `TienDo` thêm `tong_file`, `file_xong` (`dung_lai` giữ, luôn 0). `kho::ghi_duyet_rong`, `quet::bo_lam_lai`, `lo::doc_nghi_chi_tiet` chỉ đọc `QUET`. Xoá `gop*`, `doc_hai_nguon`, `ket_qua_da_co`, `viec_can_chay`. `kiem_thu_tai::xoa_ghim_quet` đổi khẳng định (lượt 2 chạy lại mọi trang).
+- 06b: `gui/scan_huong.rs` (`bam_scan_huong`, `dung_quet`, hộp hỏi, hộp tiến độ); `LocTrangXg::{id_da_quet_tick, bo_nhan}`; `BoVung::bo_moi_buoc_duyet`.
+- Test mới: `quet::tests::{quet_hai_lan_lan_hai_chay_lai_mo_hinh_moi_trang, co_ket_qua_tach_van_chay_mo_hinh_va_khong_mo_kho_tach, dung_giua_chung_file_chua_xong_giu_quet_cu_nguyen_ven, dung_truoc_khi_file_dau_xong_khong_tao_quet_cho_file_chua_quet, bo_lam_lai_bo_nhan_giu_xoay_rieng_va_co_moc}`, `lo::tests::nghi_chi_tu_quet_khong_gop_tach`, `phien_lam_viec::tests::nhap_goi_phien_cu_khong_hoi_sinh_nhan_da_bo`, `gui::tests::scan_lai::*` (9 test) và đoạn cuối e2e Scan lại.
+
+### Lệch so với thiết kế
+- Dừng: vòng nhận kết quả thoát ngay khi có cờ dừng (không đợi các luồng xong) → dừng < 1 s và xác định: file nào chưa nhận đủ trang trước lúc bấm Dừng giữ `QUET` cũ, kể cả trang đang chạy dở.
+- `da_quet` đếm cả trang lỗi (xong trang = có `Trang` hoặc `Loi`); file có trang lỗi vẫn được ghi với trang đó `ket_qua = None`.
+- Bỏ nhãn: làm ở bước đồng ý (trước khi chuẩn bị quét), không đợi id từ luồng nền: id lấy từ bảng nhãn (`id_da_quet_tick`), bảng nạp lại bằng `nap_file` với duyệt rỗng (không thì đọc nền về muộn giữ nhãn trong bộ nhớ của file đã sửa).
+- `#[allow(dead_code)]` của `quet` đã gỡ; các hàm duyệt cũ không còn dùng ngoài test (`gan_nhan`, `xac_nhan_xoay`, `ve_nhu_cu`, `ap_quyet_dinh`, `liet_ke_nghi`, `QuyetDinh`, `TrangNghi`) chuyển thành `#[cfg(test)]` để giữ test cũ theo kế hoạch.
+- Sửa thêm ngoài danh sách file: `loc_trang.rs` (2 hàm), `hop.rs` + tooltip thanh công cụ (chữ trợ giúp Scan hướng), `thanh_tren.rs` / `thanh_mini.rs` / `ve_vung.rs` (người gọi), test cũ `chi_chan_thuc_hien_khi_file_da_scan_huong_o_xoa_ghim` (QUET nay chứa kết quả riêng thay vì dựa Tách).
+- Nút Scan hướng không đổi trạng thái khi đang quét (Modal che nút); dừng bằng Dừng / Esc trong hộp.
+- Trang index (Tách đã đọc mã) nay chạy hướng như mọi trang: có thể thêm Nghi xoay ở tờ index.

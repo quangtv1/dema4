@@ -775,6 +775,12 @@ pub fn ghi_duyet(k: &mut Kho, id: Id, d: &DuyetFile) {
     k.ghi_khac(DUYET_FILE, id, &if co_gi { d.ma_hoa() } else { Vec::new() });
 }
 
+/// Bỏ hết nhãn và xác nhận xoay của PDF nhưng **giữ bản ghi** (rỗng, mốc `luc`): nhập gói phiên cũ gộp theo mốc nên
+/// bản ghi bị xoá sẽ để gói cũ hồi sinh nhãn đã bỏ.
+pub fn ghi_duyet_rong(k: &mut Kho, id: Id, luc: u64) {
+    k.ghi_khac(DUYET_FILE, id, &DuyetFile { luc, trang: Default::default() }.ma_hoa());
+}
+
 /// Dọn dữ liệu Xóa ghim cũ: giữ vùng / nhật ký của PDF còn sống (`con_song` — lấy từ kho Tách **trước** khi dọn kho Tách)
 /// và vùng thư mục sửa từ `truoc` (ms) trở đi.
 pub fn don(k: &mut Kho, con_song: &std::collections::HashSet<Id>, truoc: u64) -> std::io::Result<usize> {

@@ -166,29 +166,25 @@ pub struct DuLieuNghi {
     pub da_quet: bool,
     pub nhom: super::quet::NhomTrang,
     pub duyet: kho_xg::DuyetFile,
-    /// Kết quả quét thô (kho Tách gộp `QUET`) — để tính lại nhóm sau mỗi quyết định duyệt mà không đọc lại kho.
+    /// Kết quả quét thô (`QUET`) — để tính lại nhóm sau mỗi quyết định duyệt mà không đọc lại kho.
     pub ket_qua: Vec<crate::chung::pdf::cache_trang::TrangCache>,
 }
 
-/// Dữ liệu Nghi của từng file trong `viec` theo kết quả quét đã có (kho Tách + Scan hướng) và duyệt đã lưu. Chỉ file đã
-/// Scan hướng ở Xóa ghim (có bản ghi `QUET`) mới có trang Nghi: thư mục mới chỉ Phân tích ở Tách thì không chặn Thực
-/// hiện. File không đọc được hoặc chưa quét → nhóm rỗng. Khoá theo id nội dung hiện tại của file như vùng riêng.
+/// Dữ liệu Nghi của từng file trong `viec` theo kết quả Scan hướng đã lưu (`QUET`) và duyệt đã lưu. Chỉ file đã Scan
+/// hướng ở Xóa ghim (có bản ghi `QUET`) mới có trang Nghi: kết quả Phân tích của Tách không được dùng và thư mục chưa
+/// Scan không chặn Thực hiện. File không đọc được hoặc chưa quét → nhóm rỗng. Khoá theo id nội dung hiện tại của file
+/// như vùng riêng (`kho_tach` chỉ để tra id).
 pub fn doc_nghi_chi_tiet(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf, PathBuf)], ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) -> Vec<DuLieuNghi> {
     let id_vung = ids_file(kho_tach, viec);
-    let da_quet: Vec<bool> = {
-        let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
-        id_vung.iter().map(|id| id.is_some_and(|id| kho_xg::doc_quet(&mut k, id).is_some())).collect()
-    };
-    let co: Vec<Id> = id_vung.iter().zip(&da_quet).filter(|(_, q)| **q).filter_map(|(id, _)| *id).collect();
-    let mut ket_qua = super::quet::ket_qua_da_co(kho_tach, kho, &co).into_iter();
     let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
     id_vung
         .iter()
-        .zip(da_quet)
-        .map(|(id, da_quet)| match id {
+        .map(|id| match id {
             Some(id) => {
+                let quet = kho_xg::doc_quet(&mut k, *id);
                 let duyet = kho_xg::doc_duyet(&mut k, *id).unwrap_or_default();
-                let kq = if da_quet { ket_qua.next().unwrap_or_default() } else { Vec::new() };
+                let da_quet = quet.is_some();
+                let kq = quet.unwrap_or_default();
                 let nhom = if da_quet { super::quet::phan_nhom(&kq, &duyet, ch) } else { Default::default() };
                 DuLieuNghi { id: Some(*id), da_quet, nhom, duyet, ket_qua: kq }
             }
@@ -404,6 +400,30 @@ mod tests {
         kho_xg::ghi_duyet(&mut kx.lock().unwrap(), id_a, &DuyetFile { luc: 1, trang: [(0, nhan(NhanDuyet::Trang)), (1, nhan(NhanDuyet::NoiDung))].into_iter().collect() });
         let nhom = doc_nghi(&kt, &kx, &viec, &ch);
         assert_eq!((super::super::quet::con_lai_tat_ca(&nhom), nhom[0].bo.clone()), (0, vec![0]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nghi_chi_tu_quet_khong_gop_tach() {
+        use crate::chung::pdf::cache_trang::TrangCache;
+        use crate::chung::phan_tich::chi_so_trang::ChiSoTrang;
+        use crate::chung::phan_tich::dung_luong::ThongTinTrang;
+        use crate::chung::phan_tich::phan_tich_trang::{CauHinhPhanTich, KetQuaTrang};
+        let d = std::env::temp_dir().join(format!("dema4_lo_xg_nghi_khong_tach_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        crate::chung::thu_nghiem::tao_pdf(&d.join("a.pdf"), 3);
+        let (kt, kx) = (Mutex::new(Kho::mo(&d.join("tach.bin")).unwrap()), Mutex::new(Kho::mo(&d.join("xg.bin")).unwrap()));
+        let viec = vec![(d.join("a.pdf"), d.join("a.pdf"))];
+        let ch = CauHinhPhanTich { quet_ma: false, ..Default::default() };
+        let id_a = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
+        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
+        // Tách: cả 3 trang là nội dung; Xóa ghim: trang 0 trắng → chỉ QUET quyết định Nghi
+        kt.lock().unwrap().ghi_phan_tich(id_a, &[trang(0.3), trang(0.3), trang(0.3)]);
+        kho_xg::ghi_quet(&mut kx.lock().unwrap(), id_a, &[trang(0.005), trang(0.3), trang(0.3)]);
+        let d_nghi = doc_nghi_chi_tiet(&kt, &kx, &viec, &ch);
+        assert_eq!(d_nghi[0].nhom.nghi_trang.iter().map(|t| t.trang).collect::<Vec<_>>(), vec![0]);
+        assert_eq!(d_nghi[0].ket_qua[0].ket_qua.as_ref().unwrap().chi_so.unwrap().dam, 0.005, "kết quả thô là của QUET");
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -20,6 +20,7 @@ mod hop_thuc_hien;
 pub(crate) mod icon_svg;
 mod khung_trang;
 mod loc_nghi;
+mod scan_huong;
 mod loc_trang;
 mod luoi_trang;
 mod phong;
@@ -827,7 +828,7 @@ impl ManXoaGhim {
         self.cap_nhat_nghi(&ctx);
         self.cac_hop(&ctx);
         self.hop_phu(&ctx);
-        self.hop_quet(&ctx);
+        self.hop_scan_huong(&ctx);
         self.hop_ai_layout(&ctx);
         self.hop_phong_to(&ctx);
         if (self.bo.doi_chung || self.bo.doi_rieng) && self.can_ghi.is_none() {
@@ -839,7 +840,7 @@ impl ManXoaGhim {
         } else if self.can_ghi.is_some() {
             ctx.request_repaint_after(tre.min(Duration::from_secs(30)));
         }
-        let hop_phu_mo = self.phong_to.is_some() || self.loc_nghi.dang_quet() || self.loc_nghi.hop_ai;
+        let hop_phu_mo = self.phong_to.is_some() || self.loc_nghi.dang_quet() || self.loc_nghi.hoi_lam_lai || self.loc_nghi.hop_ai;
         if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && self.hoi_chay.is_none() && self.cho_nghi.is_none() && !self.tro_giup && !hop_phu_mo {
             self.phim(&ctx);
             self.tha_vao(&ctx);

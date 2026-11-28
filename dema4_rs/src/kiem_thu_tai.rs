@@ -459,7 +459,8 @@ fn xoa_ghim_chi_xoay() {
 }
 
 /// Scan hướng của Xóa ghim trên gốc dữ liệu trống (kho Tách + kho Xóa ghim chưa có gì: test dùng thư mục tạm riêng
-/// của tiến trình): lượt 1 chạy động cơ phân tích (không quét mã), lượt 2 không vẽ / không chạy mô hình; kho Tách không bị ghi.
+/// của tiến trình): mỗi lượt chạy động cơ phân tích (không quét mã) cho mọi trang, lượt 2 cũng vậy (không dùng lại
+/// kết quả); kho Tách không bị ghi.
 #[test]
 #[ignore]
 fn xoa_ghim_quet() {
@@ -471,27 +472,30 @@ fn xoa_ghim_quet() {
     let ids = crate::chung::kho::ids_cua(&ds);
     let file: Vec<quet::FileQuet> = ds.iter().zip(&ids).filter_map(|(p, id)| Some(quet::FileQuet { pdf: p.clone(), id: (*id)? })).collect();
     let ids_ok: Vec<_> = file.iter().map(|f| f.id).collect();
-    let co_san = quet::ket_qua_da_co(kho_tach, kho_xg, &ids_ok).iter().filter(|k| !k.is_empty()).count();
+    let doc_quet = || -> Vec<Vec<crate::chung::pdf::cache_trang::TrangCache>> {
+        let mut k = kho_xg.lock().unwrap();
+        ids_ok.iter().map(|&id| kho_xg::doc_quet(&mut k, id).unwrap_or_default()).collect()
+    };
+    let co_san = doc_quet().iter().filter(|k| !k.is_empty()).count();
     assert_eq!(co_san, 0, "gốc dữ liệu phải trống trước lượt 1");
     let dl_tach = kho_tach.lock().unwrap().dung_luong();
     let tong_trang = |t: &quet::TienDo| format!("tong_trang={} dung_lai={} can_quet={} da_quet={} loi={}", t.tong_trang, t.dung_lai, t.can_quet, t.da_quet, t.so_loi);
 
     let bd = Instant::now();
-    let t1 = quet::PhienQuet::bat_dau(kho_tach, kho_xg, file.clone(), &ch, Box::new(|_| {})).cho();
+    let t1 = quet::PhienQuet::bat_dau(kho_xg, file.clone(), &ch, Box::new(|_| {})).cho();
     let tg1 = bd.elapsed();
     assert_eq!(t1.giai_doan, quet::GiaiDoan::Xong);
-    assert_eq!(t1.dung_lai, 0, "lượt 1 không có kết quả dùng lại");
+    assert_eq!((t1.dung_lai, t1.can_quet, t1.da_quet), (0, t1.tong_trang, t1.tong_trang), "lượt 1 chạy mọi trang");
     assert_eq!(kho_tach.lock().unwrap().dung_luong(), dl_tach, "kho Tách chỉ đọc");
 
     let bd = Instant::now();
-    let t2 = quet::PhienQuet::bat_dau(kho_tach, kho_xg, file.clone(), &ch, Box::new(|_| {})).cho();
+    let t2 = quet::PhienQuet::bat_dau(kho_xg, file.clone(), &ch, Box::new(|_| {})).cho();
     let tg2 = bd.elapsed();
-    assert_eq!((t2.can_quet, t2.da_quet), (0, 0), "lượt 2 không vẽ trang, không chạy mô hình");
-    assert_eq!(t2.dung_lai, t2.tong_trang);
+    assert_eq!((t2.dung_lai, t2.can_quet, t2.da_quet), (0, t2.tong_trang, t2.tong_trang), "lượt 2 chạy lại mọi trang");
     assert_eq!(kho_tach.lock().unwrap().dung_luong(), dl_tach, "kho Tách chỉ đọc");
 
     // Nhóm Nghi từ kết quả đã lưu + số trang đã chạy mô hình hướng
-    let da_co = quet::ket_qua_da_co(kho_tach, kho_xg, &ids_ok);
+    let da_co = doc_quet();
     let (mut co_huong, mut nghi_trang, mut nghi_xoay, mut chua_quet) = (0usize, 0usize, 0usize, 0usize);
     let mut dong = Vec::new();
     for (f, kq) in file.iter().zip(&da_co) {

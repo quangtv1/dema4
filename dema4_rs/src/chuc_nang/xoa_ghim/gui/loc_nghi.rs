@@ -1,7 +1,7 @@
 //! Bộ lọc trang **Nghi trắng / Nghi xoay** của màn Xóa ghim và Scan hướng.
 //!
-//! - Nút **Scan hướng** (thanh công cụ) chạy `quet::PhienQuet` ở nền; hộp tiến độ "Đang quét hướng trang…" (file i/N ·
-//!   trang j, số trang nghi, dùng lại từ bộ nhớ, Dừng); xong thì tự chuyển sang bộ lọc Nghi đầu tiên còn trang.
+//! - Nút **Scan hướng** (`scan_huong.rs`) chạy lại mô hình cho mọi trang của file đã tick; hộp tiến độ "Đang quét hướng
+//!   trang…" (file i/N · trang j, số trang nghi, Dừng); xong thì tự chuyển sang bộ lọc Nghi đầu tiên còn trang.
 //! - Tab lọc ở đầu trái tiêu đề Gốc (rộng đúng cột trang thu nhỏ): "Tất cả (x/y)" · "Nghi trắng (N)" · "Nghi xoay (N)".
 //!   Hai mục Nghi mờ khi chưa file đã tick nào được Scan hướng ở Xóa ghim.
 //! - Bộ lọc Nghi thay Gốc | Đích bằng lưới các trang còn cờ của mọi file đã tick, kèm thanh hỏi duyệt như Tách:
@@ -14,25 +14,22 @@
 //! ghi kho, rồi để luồng nền xác nhận lại.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::{Duration, Instant};
+use std::sync::mpsc::Receiver;
+use std::time::Duration;
 
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
 
 use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
 use super::loc_trang::{BoLoc, MucNghi};
 use super::luoi_trang::tach_khoa;
+use super::scan_huong::{ChuanBiQuet, HopQuet};
 use super::viec_luoi::ViecLuoi;
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
-use crate::chuc_nang::xoa_ghim::loi::lo;
-use crate::chuc_nang::xoa_ghim::loi::quet::{FileQuet, GiaiDoan, PhienQuet, TienDo};
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, LoaiThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::ApTrang;
-use crate::chuc_nang::xoa_ghim::loi::kho as kho_xg;
-use crate::chung::kho::Id;
 use crate::giao_dien::anh_nho::{AnhNho, YeuCau};
 use crate::giao_dien::bo_chon::BoChon;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB_CHON, VIEN_TAB_CHON};
@@ -44,19 +41,11 @@ const NEN_NUT_SM_HOVER: Color32 = Color32::from_rgb(0xE9, 0xEC, 0xEF);
 const VIEN_NUT_SM: Color32 = Color32::from_rgb(0xC9, 0xCC, 0xD1);
 /// Chữ mục menu tắt (`.dit:disabled`).
 const MAU_MUC_TAT: Color32 = Color32::from_rgb(0xA3, 0xA8, 0xAE);
-/// Hộp Scan hướng: tiêu đề khi chạy; nền tiêu đề khi xong; thanh tiến độ (nền, chạy, xong).
-const TIEU_DE_QUET: &str = "Scan hướng: đang phân tích trang (hướng, trang trắng)…";
-const NEN_QUET_XONG: Color32 = Color32::from_rgb(0xF0, 0xFD, 0xF4);
-const NEN_TIEN_DO: Color32 = Color32::from_rgb(0xE5, 0xE7, 0xEB);
-const XANH_TIEN_DO: Color32 = Color32::from_rgb(0x0D, 0x94, 0x88);
-const XANH_TIEN_DO_XONG: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
 /// "Không còn trang …" khi lưới trống; tiêu đề "Xong" của hộp Scan hướng.
 pub(super) const XANH_XONG: Color32 = Color32::from_rgb(0x15, 0x80, 0x3D);
 pub(super) const CO_ANH_MIN: f32 = 120.0;
 pub(super) const CO_ANH_MAX: f32 = 360.0;
 pub(super) const BUOC_CO_ANH: f32 = 20.0;
-/// Quét đang chạy: đọc lại dữ liệu Nghi chừng này một lần để số trang nghi cập nhật.
-const NHIP_DOC_KHI_QUET: Duration = Duration::from_millis(700);
 /// Bấm đúp: 2 lần nhấn trái trên cùng 1 đối tượng trong chừng này và không lệch quá `DUNG_SAI_BAM_DUP` điểm.
 const THOI_BAM_DUP: f64 = 0.4;
 const DUNG_SAI_BAM_DUP: f32 = 6.0;
@@ -102,24 +91,6 @@ impl BamDup {
 }
 
 
-/// Hộp tiến độ Scan hướng.
-pub(super) struct HopQuet {
-    phien: PhienQuet,
-    bat_dau: Instant,
-    tien: TienDo,
-    /// Chỉ số file (trong `ds`) đưa vào quét, theo thứ tự.
-    vao: Vec<usize>,
-    /// Quét đã kết thúc (xong / dừng) và đang chờ đọc lại dữ liệu Nghi lần cuối.
-    cho_doc: bool,
-    /// Đã có dữ liệu cuối: hiện "Xong: …".
-    ket_thuc: Option<Duration>,
-    lan_doc: Instant,
-    da_quet_lan_doc: usize,
-}
-
-/// Kết quả chuẩn bị quét ở luồng nền: chỉ số file (trong `ds`) đã tick, cặp (nguồn, đích) tương ứng, id nội dung.
-type ChuanBiQuet = (Vec<usize>, Vec<(PathBuf, PathBuf)>, Vec<Option<Id>>);
-
 /// Trạng thái lưới Nghi, hộp tiến độ Scan hướng của màn (dữ liệu nhãn nằm ở `LocTrangXg`).
 pub(super) struct LocNghi {
     pub(super) chon: BoChon,
@@ -133,6 +104,8 @@ pub(super) struct LocNghi {
     pub(super) anh_so_file: usize,
     pub(super) cho_yeu_cau: Vec<YeuCau>,
     pub(super) quet: Option<HopQuet>,
+    /// Hộp hỏi "Scan hướng lại từ đầu?" đang mở.
+    pub(super) hoi_lam_lai: bool,
     /// Đang đọc id nội dung các file đã tick ở luồng nền trước khi bắt đầu quét: (chỉ số file, cặp việc, id).
     pub(super) cho_quet: Option<Receiver<ChuanBiQuet>>,
     pub bam_dup: BamDup,
@@ -166,6 +139,7 @@ impl Default for LocNghi {
             #[cfg(test)]
             bac_cuoi: 0,
             quet: None,
+            hoi_lam_lai: false,
             cho_quet: None,
             bam_dup: BamDup::default(),
             hop_ai: false,
@@ -320,225 +294,6 @@ impl ManXoaGhim {
         self.lam_moi_ds();
         if self.loc_nhan.ch != crate::chung::cau_hinh::doc().cau_hinh_phan_tich() {
             self.loc_nhan.can_doc = true;
-        }
-    }
-
-    // ---------------------------------------------------------------- Scan hướng
-
-    /// Bấm Scan hướng: quét các file đã tick (luôn chạy — mô hình hướng nhúng sẵn trong app, không cần tải). Id nội dung
-    /// các file (đọc / băm đầu file khi chưa có trong bảng) lấy ở luồng nền; `nhan_chuan_bi_quet` bắt đầu quét khi có.
-    pub(super) fn bat_dau_quet(&mut self, ctx: &egui::Context) {
-        if self.loc_nghi.dang_quet() || self.thu_muc.is_none() || self.chay.is_some() {
-            return;
-        }
-        let vao: Vec<usize> = (0..self.ds.len()).filter(|&i| self.chon_chay.get(i).copied().unwrap_or(false)).collect();
-        if vao.is_empty() {
-            self.bao("Chưa tick file nào để quét");
-            return;
-        }
-        let viec: Vec<(PathBuf, PathBuf)> = vao.iter().map(|&i| self.ds[i].clone()).collect();
-        let (gui, nhan) = mpsc::channel();
-        let c = ctx.clone();
-        std::thread::spawn(move || {
-            let ids = lo::ids_file(crate::chung::kho::chung(), &viec);
-            let _ = gui.send((vao, viec, ids));
-            c.request_repaint();
-        });
-        self.loc_nghi.cho_quet = Some(nhan);
-    }
-
-    /// Nhận id nội dung từ luồng nền rồi bắt đầu phiên quét.
-    fn nhan_chuan_bi_quet(&mut self, ctx: &egui::Context) {
-        let Some(n) = &self.loc_nghi.cho_quet else { return };
-        let (vao, viec, ids) = match n.try_recv() {
-            Ok(kq) => kq,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(Duration::from_millis(60));
-                return;
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.loc_nghi.cho_quet = None;
-                return;
-            }
-        };
-        self.loc_nghi.cho_quet = None;
-        let (vao, file): (Vec<usize>, Vec<FileQuet>) = vao.into_iter().zip(&viec).zip(ids).filter_map(|((v, (n, _)), id)| id.map(|id| (v, FileQuet { pdf: n.clone(), id }))).unzip();
-        if file.is_empty() {
-            self.bao("Chưa tick file nào để quét");
-            return;
-        }
-        let ch = crate::chung::cau_hinh::doc().cau_hinh_phan_tich();
-        let c = ctx.clone();
-        let phien = PhienQuet::bat_dau(crate::chung::kho::chung(), kho_xg::chung(), file, &ch, Box::new(move |_| c.request_repaint()));
-        let tien = phien.tien_do();
-        let bay_gio = Instant::now();
-        self.loc_nghi.quet = Some(HopQuet { phien, bat_dau: bay_gio, tien, vao, cho_doc: false, ket_thuc: None, lan_doc: bay_gio, da_quet_lan_doc: 0 });
-    }
-
-    fn theo_doi_quet(&mut self, ctx: &egui::Context) {
-        let Some(q) = &mut self.loc_nghi.quet else { return };
-        q.tien = q.phien.tien_do();
-        let dang = matches!(q.tien.giai_doan, GiaiDoan::ChuanBi | GiaiDoan::DangQuet) && !q.phien.da_ket_thuc();
-        if dang {
-            ctx.request_repaint_after(Duration::from_millis(150));
-            if q.tien.da_quet != q.da_quet_lan_doc && q.lan_doc.elapsed() >= NHIP_DOC_KHI_QUET {
-                q.lan_doc = Instant::now();
-                q.da_quet_lan_doc = q.tien.da_quet;
-                self.loc_nhan.can_doc = true;
-            }
-        } else if q.ket_thuc.is_none() && !q.cho_doc {
-            // Xong / dừng: đọc dữ liệu lần cuối rồi mới báo "Xong: …" và chuyển bộ lọc
-            q.cho_doc = true;
-            self.loc_nhan.can_doc = true;
-            self.loc_nhan.nhan = None;
-        }
-    }
-
-    /// (file thứ i trong số n, trang j của file đó) đang quét, ước theo số trang đã xử lý + dùng lại.
-    fn vi_tri_quet(&self, q: &HopQuet) -> Option<(usize, usize, usize)> {
-        let xong = q.tien.da_quet + q.tien.dung_lai;
-        let mut con = xong;
-        for (i, &v) in q.vao.iter().enumerate() {
-            let n = self.thong_tin.get(v)?.as_ref()?.so_trang as usize;
-            if con < n {
-                return Some((i + 1, q.vao.len(), con + 1));
-            }
-            con -= n;
-        }
-        None
-    }
-
-    /// Hộp tiến độ Scan hướng: đang quét (file i/N · trang j, số trang nghi, dùng lại từ bộ nhớ, Dừng) rồi "✓ Xong: …".
-    pub(super) fn hop_quet(&mut self, ctx: &egui::Context) {
-        if self.loc_nghi.cho_quet.is_some() {
-            let ph = hop_xg(ctx, "xg_quet_huong", 460.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, TIEU_DE_QUET, CHU), |ui| {
-                egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.label(egui::RichText::new("Đang kiểm tra các file đã tick…").font(font(12.0)).color(CHU_PHU));
-                });
-            });
-            if ph.should_close() {
-                self.loc_nghi.cho_quet = None;
-            }
-            return;
-        }
-        let Some(q) = &self.loc_nghi.quet else { return };
-        let (n_trang, n_xoay) = self.loc_nhan.dem();
-        let n_bo = self.loc_nhan.dem_bo();
-        let ket_thuc = q.ket_thuc;
-        let dang = ket_thuc.is_none();
-        let da_dung = q.tien.giai_doan == GiaiDoan::DaDung;
-        let xong_het = !dang && !da_dung;
-        let tong = q.tien.tong_trang.max(1);
-        let xong = (q.tien.da_quet + q.tien.dung_lai).min(tong);
-        let phan = xong as f32 / tong as f32;
-        let vi_tri = if dang && q.tien.tong_trang > 0 { self.vi_tri_quet(q) } else { None };
-        let dong_tien = match (dang, vi_tri) {
-            (true, Some((i, n, j))) => format!("file {i}/{n} · trang {j}"),
-            _ => format!("{} / {} trang", so_nguyen(xong), so_nguyen(q.tien.tong_trang)),
-        };
-        let tieu_de = if dang {
-            TIEU_DE_QUET.to_string()
-        } else if da_dung {
-            "Đã dừng Scan hướng".to_string()
-        } else {
-            format!("Xong: {} trang Nghi trắng · {} trang Nghi xoay", so_nguyen(n_trang), so_nguyen(n_xoay))
-        };
-        let dung_lai = q.tien.dung_lai;
-        let loi: Vec<String> = q.tien.thong_bao_loi.iter().take(3).cloned().collect();
-        let so_loi = q.tien.so_loi;
-        let ten_file = vi_tri.and_then(|(i, _, _)| q.vao.get(i - 1)).and_then(|&v| self.ds.get(v)).and_then(|(n, _)| n.file_name()).map(|t| t.to_string_lossy().into_owned());
-        let loc_moi = match self.loc_nhan.loc {
-            BoLoc::NghiTrang => "Nghi trắng",
-            BoLoc::NghiXoay => "Nghi xoay",
-            BoLoc::Trang => "Trắng",
-            BoLoc::TatCa => "",
-        };
-        let giay = ket_thuc.map(|d| d.as_secs_f32());
-        let (mut dung, mut dong) = (false, false);
-        let (nen_td, chu_td) = if xong_het { (NEN_QUET_XONG, XANH_XONG) } else { (Color32::WHITE, CHU) };
-        let tieu_de = if xong_het { format!("✓ {tieu_de}") } else { tieu_de };
-        let td = |ui: &mut egui::Ui| chu_tieu_de(ui, &tieu_de, chu_td);
-        let ph = hop_xg(ctx, "xg_quet_huong", 460.0, CAO_TIEU_DE_HOP, nen_td, td, |ui| {
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 16)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 9.0;
-                // Thanh tiến độ 8 px bo 4: nền xám, xanh ngọc khi chạy, xanh lá khi xong
-                let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), Sense::hover());
-                ui.painter().rect_filled(r, 4.0, NEN_TIEN_DO);
-                if phan > 0.0 {
-                    let cat = ui.painter().with_clip_rect(Rect::from_min_size(r.min, egui::vec2(r.width() * phan, r.height())));
-                    cat.rect_filled(r, 4.0, if xong_het { XANH_TIEN_DO_XONG } else { XANH_TIEN_DO });
-                }
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(&dong_tien).font(font(tk::CHU_CO)).color(CHU));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.label(egui::RichText::new(format!("{}%", (phan * 100.0).round() as u32)).font(font(tk::CHU_CO)).color(CHU_PHU)));
-                });
-                // "Nghi trắng: **2** · Nghi xoay: **3** · Trắng (tự bỏ khi xuất): **1**" (+ dùng lại từ bộ nhớ)
-                let mut job = egui::text::LayoutJob::default();
-                let thuong = |m: Color32| egui::TextFormat::simple(font(tk::CHU_CO), m);
-                let dam = |m: Color32| egui::TextFormat::simple(font_dam(tk::CHU_CO), m);
-                for (i, (chu, so)) in [("Nghi trắng: ", n_trang), ("Nghi xoay: ", n_xoay), ("Trắng (tự bỏ khi xuất): ", n_bo)].into_iter().enumerate() {
-                    if i > 0 {
-                        job.append(" · ", 0.0, thuong(CHU));
-                    }
-                    job.append(chu, 0.0, thuong(CHU));
-                    job.append(&so_nguyen(so), 0.0, dam(CHU));
-                }
-                if dung_lai > 0 {
-                    job.append(" · ", 0.0, thuong(CHU));
-                    job.append("dùng lại từ bộ nhớ: ", 0.0, thuong(CHU_PHU));
-                    job.append(&so_nguyen(dung_lai), 0.0, dam(CHU_PHU));
-                    job.append(" trang", 0.0, thuong(CHU_PHU));
-                }
-                ui.label(job);
-                match (&ten_file, dang) {
-                    (Some(t), true) => {
-                        ui.label(egui::RichText::new(t).font(font(12.0)).color(CHU_PHU));
-                    }
-                    (_, false) => {
-                        let mut chu = String::new();
-                        if da_dung {
-                            chu += "Giữ kết quả các trang đã quét. ";
-                        }
-                        if n_trang + n_xoay == 0 {
-                            chu += "Không có trang nào cần duyệt. ";
-                        } else if !loc_moi.is_empty() {
-                            chu += &format!("Đã chuyển sang bộ lọc *{loc_moi}*. ");
-                        }
-                        if let Some(g) = giay {
-                            chu += &format!("{} giây", format!("{g:.1}").replace('.', ","));
-                        }
-                        let mut job = egui::text::LayoutJob::default();
-                        for (i, d) in chu.split('*').enumerate() {
-                            job.append(d, 0.0, egui::TextFormat::simple(if i % 2 == 1 { font_dam(12.0) } else { font(12.0) }, CHU_PHU));
-                        }
-                        ui.label(job);
-                    }
-                    _ => {}
-                }
-                if so_loi > 0 {
-                    ui.label(egui::RichText::new(format!("{} lỗi: {}", so_nguyen(so_loi), loi.join(" · "))).font(font(11.5)).color(tk::DO_NUT));
-                }
-            });
-            chan_xg(ui, |ui| {
-                if dang {
-                    dung = nut_hop(ui, "Dừng", None).clicked();
-                } else {
-                    dong = nut_hop(ui, "Đóng", Some(tk::XANH)).clicked();
-                }
-            });
-        });
-        if ph.should_close() && !dang {
-            dong = true;
-        }
-        if dang && (dung || ph.should_close()) {
-            if let Some(q) = &self.loc_nghi.quet {
-                q.phien.dung();
-            }
-        }
-        if dong || (!dang && ctx.input(|i| i.key_pressed(egui::Key::Enter))) {
-            self.loc_nghi.quet = None;
         }
     }
 

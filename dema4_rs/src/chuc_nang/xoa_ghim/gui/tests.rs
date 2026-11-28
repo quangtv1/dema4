@@ -1503,9 +1503,8 @@ mod thuc_hien {
         bam_chay_cho(&mut man, false);
         assert!(matches!(man.hoi_chay, Some(Hop::ThucHien(_))), "chỉ Phân tích ở Tách thì không chặn: {:?}", man.hoi_chay);
         man.hoi_chay = None;
-        // Scan hướng ở Xóa ghim chạy xong (mọi trang đã có kết quả từ Tách → bản ghi QUET chỉ đánh dấu đã quét) → chặn
-        let rong: Vec<TrangCache> = (0..3).map(|_| TrangCache { thong_tin, ..Default::default() }).collect();
-        kho_xg::ghi_quet(&mut kho_xg::kho(), id, &rong);
+        // Scan hướng ở Xóa ghim chạy xong (kết quả riêng của Xóa ghim, không gộp Tách) → chặn
+        kho_xg::ghi_quet(&mut kho_xg::kho(), id, &[trang(0.004), trang(0.3), trang(0.3)]);
         bam_chay_cho(&mut man, false);
         assert!(matches!(man.hoi_chay, Some(Hop::ChuaThucHien(ConNghi { trang: 1, .. }))), "{:?}", man.hoi_chay);
         let _ = std::fs::remove_dir_all(&d);
@@ -2285,13 +2284,18 @@ mod nghi {
         h.run_steps(4);
         assert_eq!(dem(&man).1, 1);
         assert!(!kho_xg::doc_duyet(&mut kho_xg::kho(), id_b).is_some_and(|f| f.trang.get(&1).is_some_and(|t| t.xac_nhan_xoay)));
-        // Quét lại: mọi trang dùng lại từ bộ nhớ, hộp báo số trang dùng lại
+        // Scan lại: file đã tick có nhãn tay nên hỏi; đồng ý thì phân tích lại cả 8 trang, nhãn cũ mất
         man.borrow_mut().dat_loc(BoLoc::TatCa);
         h.run_steps(3);
         h.get_by_label("Scan hướng").click();
-        h.run_steps(2);
+        h.run_steps(3);
+        h.get_by_label("Scan hướng lại từ đầu?");
+        h.get_by_label("Phân tích lại").click();
+        h.run_steps(3);
         cho_den(&man, &mut h, "quét lại xong", |m| m.loc_nghi.quet_xong());
-        h.get_by_label_contains("dùng lại từ bộ nhớ: 8 trang");
+        let tien = man.borrow().loc_nghi.quet.as_ref().unwrap().tien.clone();
+        assert_eq!((tien.da_quet, tien.tong_trang, tien.dung_lai), (8, 8, 0), "{tien:?}");
+        assert_eq!(dem(&man), (4, 2), "nhãn đã bỏ nên Nghi hiện lại đủ");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -3032,7 +3036,7 @@ pub(crate) mod chup {
                 man.bo.dat_nghieng(&Muc::Rieng(vec![0]), -300, true);
                 man.chon_loc_trang(LocTrang::TatCa);
             }
-            "mo-quet" => man.bat_dau_quet(ctx),
+            "mo-quet" => man.bam_scan_huong(ctx),
             "mo-nghi-trang" => man.dat_loc(BoLoc::NghiTrang),
             "mo-nghi-xoay" => man.dat_loc(BoLoc::NghiXoay),
             "mo-nghi-xoay-to" => {
@@ -3746,6 +3750,264 @@ mod luoi_phim {
         assert!(vf.thao_tac.iter().any(|t| t.loai == LoaiThaoTac::Xoay && t.ap_trang == ApTrang::MotTrang(0) && t.gia_tri.rem_euclid(360) == 180), "{:?}", vf.thao_tac);
         assert!(man.borrow().bo.vf.thao_tac.is_empty(), "file đang xem không bị đụng");
         assert_eq!(man.borrow().xoay_hien(1, 0), 180);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+// ===================================================================================================================
+// Scan hướng chạy lại từ đầu: hỏi trước khi bỏ nhãn tay, dừng, không đụng kho Tách
+// ===================================================================================================================
+
+mod scan_lai {
+    use super::nghi::{cho_den, duyet_cua, id_cua, man_nghi, phim, thu_muc_da_quet, Khung, Man};
+    use super::loc_trang::BoLoc;
+    use super::scan_huong::HopQuet;
+    use crate::chung::pdf::cache_trang::TrangCache;
+    use super::*;
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::loi::quet::{FileQuet, GiaiDoan, PhienQuet};
+    use egui_kittest::kittest::Queryable;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+
+    /// Mở thư mục `d` (file chưa Scan, đã biết số trang).
+    fn man_chua_scan(d: &Path, so_trang: usize) -> (Man, Khung) {
+        let mut man = ManXoaGhim::default();
+        man.mo_thu_muc(d.to_path_buf());
+        man.ty_le = TyLe::CoDinh(0.5);
+        let (man, mut h) = super::nghi::khung_nhanh(man, 1600.0, 900.0);
+        cho_so_trang(&man, &mut h, so_trang);
+        cho_den(&man, &mut h, "bảng nhãn đã nạp", |m| m.loc_nhan.id(0).is_some());
+        (man, h)
+    }
+
+    fn cho_quet_xong(man: &Man, h: &mut Khung) {
+        cho_den(man, h, "quét xong", |m| m.loc_nghi.quet_xong());
+    }
+
+    fn dong_hop_tien_do(man: &Man, h: &mut Khung) {
+        h.get_by_label("Đóng").click();
+        h.run_steps(3);
+        assert!(man.borrow().loc_nghi.quet.is_none());
+    }
+
+    fn tien_do(man: &Man) -> crate::chuc_nang::xoa_ghim::loi::quet::TienDo {
+        man.borrow().loc_nghi.quet.as_ref().expect("hộp quét").tien.clone()
+    }
+
+    /// Kho Tách dùng chung cả tiến trình test nên chỉ so kết quả phân tích của đúng file đang quét.
+    fn tach_co_phan_tich(id: crate::chung::kho::Id) -> bool {
+        crate::chung::kho::chung().lock().unwrap().phan_tich(id).is_some()
+    }
+
+    #[test]
+    fn scan_huong_lan_hai_khong_sua_tay_chay_lai_khong_hoi() {
+        let d = thu_muc_mau("scan_lai_hai_lan", &[("a.pdf", 4)]);
+        let (man, mut h) = man_chua_scan(&d, 4);
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        assert!(!man.borrow().loc_nghi.hoi_lam_lai, "chưa Scan lần nào: không hỏi");
+        cho_quet_xong(&man, &mut h);
+        let t1 = tien_do(&man);
+        assert_eq!((t1.da_quet, t1.tong_trang, t1.dung_lai, t1.giai_doan), (4, 4, 0, GiaiDoan::Xong), "{t1:?}");
+        dong_hop_tien_do(&man, &mut h);
+        man.borrow_mut().dat_loc(BoLoc::TatCa);
+        h.run_steps(3);
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        assert!(!man.borrow().loc_nghi.hoi_lam_lai, "không sửa tay: không hỏi");
+        cho_quet_xong(&man, &mut h);
+        let t2 = tien_do(&man);
+        assert_eq!((t2.da_quet, t2.tong_trang, t2.dung_lai), (4, 4, 0), "lượt 2 chạy lại mọi trang: {t2:?}");
+        assert!(!tach_co_phan_tich(id_cua(&d.join("a.pdf"))), "kết quả quét không ghi vào kho Tách");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Thư mục a, b (4 trang, đã có kết quả quét); trang 1 của a gán Trắng bằng phím B ở Gốc | Đích.
+    fn man_co_nhan(ten: &str) -> (Man, Khung, PathBuf) {
+        let d = thu_muc_da_quet(ten, &["a.pdf", "b.pdf"]);
+        let (man, mut h) = man_nghi(&d, 4);
+        man.borrow_mut().sang_trang(1);
+        h.run_steps(3);
+        phim(&mut h, egui::Key::B);
+        assert_eq!(duyet_cua(&d, "a.pdf", 1).and_then(|t| t.nhan), Some(NhanDuyet::Trang));
+        (man, h, d)
+    }
+
+    #[test]
+    fn scan_huong_co_nhan_tay_hoi_huy_giu_nguyen() {
+        let (man, mut h, d) = man_co_nhan("scan_lai_huy");
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        h.get_by_label("Scan hướng lại từ đầu?");
+        assert!(!man.borrow().loc_nghi.dang_quet(), "chưa chạy khi chưa đồng ý");
+        h.get_by_label("Huỷ").click();
+        h.run_steps(3);
+        assert!(h.query_by_label("Scan hướng lại từ đầu?").is_none());
+        assert!(!man.borrow().loc_nghi.dang_quet());
+        assert_eq!(duyet_cua(&d, "a.pdf", 1).and_then(|t| t.nhan), Some(NhanDuyet::Trang), "nhãn còn nguyên");
+        assert_eq!(man.borrow().tinh_trang[0].trang_trang, vec![1]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scan_huong_co_nhan_tay_dong_y_bo_nhan_va_chay_lai() {
+        let (man, mut h, d) = man_co_nhan("scan_lai_dong_y");
+        let (id_a, id_b) = (id_cua(&d.join("a.pdf")), id_cua(&d.join("b.pdf")));
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        h.get_by_label("Phân tích lại").click();
+        h.run_steps(3);
+        let duyet = kho_xg::doc_duyet(&mut kho_xg::kho(), id_a).expect("bản ghi rỗng có mốc vẫn còn");
+        assert!(duyet.trang.is_empty() && duyet.luc > 0, "{duyet:?}");
+        assert_eq!(man.borrow().tinh_trang[0].trang_trang, Vec::<u32>::new(), "huy hiệu B mất ngay");
+        assert!(man.borrow().loc_nghi.dang_quet());
+        cho_quet_xong(&man, &mut h);
+        let t = tien_do(&man);
+        assert_eq!((t.da_quet, t.tong_trang, t.dung_lai), (8, 8, 0), "{t:?}");
+        assert_eq!(man.borrow().loc_nhan.dem_bo(), 0);
+        let _ = kho_xg::doc_duyet(&mut kho_xg::kho(), id_b);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scan_huong_dong_y_chi_bo_nhan_file_da_quet() {
+        let d = thu_muc_mau("scan_lai_chi_da_quet", &[("a.pdf", 4), ("b.pdf", 4)]);
+        let (id_a, id_b) = (id_cua(&d.join("a.pdf")), id_cua(&d.join("b.pdf")));
+        {
+            let mut k = kho_xg::kho();
+            // a đã Scan và có nhãn C; b chưa Scan lần nào nhưng có nhãn B
+            let rong: Vec<_> = (0..4).map(|_| TrangCache::default()).collect();
+            kho_xg::ghi_quet(&mut k, id_a, &rong);
+            let nhan = |n| kho_xg::DuyetTrang { nhan: Some(n), xac_nhan_xoay: false };
+            kho_xg::ghi_duyet(&mut k, id_a, &kho_xg::DuyetFile { luc: 5, trang: [(0, nhan(NhanDuyet::NoiDung))].into_iter().collect() });
+            kho_xg::ghi_duyet(&mut k, id_b, &kho_xg::DuyetFile { luc: 5, trang: [(1, nhan(NhanDuyet::Trang))].into_iter().collect() });
+        }
+        let (man, mut h) = man_chua_scan(&d, 4);
+        cho_den(&man, &mut h, "đọc xong nhãn cả hai file", |m| m.loc_nhan.id(1).is_some());
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        h.get_by_label("Phân tích lại").click();
+        h.run_steps(3);
+        assert!(duyet_cua(&d, "a.pdf", 0).is_none(), "file đã quét mất nhãn");
+        assert_eq!(duyet_cua(&d, "b.pdf", 1).and_then(|t| t.nhan), Some(NhanDuyet::Trang), "file chưa quét giữ nhãn");
+        cho_quet_xong(&man, &mut h);
+        assert_eq!(duyet_cua(&d, "b.pdf", 1).and_then(|t| t.nhan), Some(NhanDuyet::Trang));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn hop_hoi_scan_mo_phim_b_khong_gan_nhan() {
+        let (man, mut h, d) = man_co_nhan("scan_lai_phim");
+        man.borrow_mut().sang_trang(3);
+        h.run_steps(3);
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        assert!(man.borrow().loc_nghi.hoi_lam_lai);
+        phim(&mut h, egui::Key::B);
+        assert!(duyet_cua(&d, "a.pdf", 3).is_none(), "B không lọt xuống màn khi hộp hỏi mở");
+        assert!(man.borrow().loc_nghi.hoi_lam_lai);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn gan_b_truoc_khi_scan_lan_dau_khong_hoi_va_giu_nhan() {
+        let d = thu_muc_mau("scan_lai_b_truoc", &[("a.pdf", 4)]);
+        let (man, mut h) = man_chua_scan(&d, 4);
+        man.borrow_mut().sang_trang(2);
+        h.run_steps(3);
+        phim(&mut h, egui::Key::B);
+        assert_eq!(duyet_cua(&d, "a.pdf", 2).and_then(|t| t.nhan), Some(NhanDuyet::Trang));
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        assert!(!man.borrow().loc_nghi.hoi_lam_lai, "file chưa quét lần nào: không hỏi");
+        assert!(man.borrow().loc_nghi.dang_quet());
+        cho_quet_xong(&man, &mut h);
+        assert_eq!(duyet_cua(&d, "a.pdf", 2).and_then(|t| t.nhan), Some(NhanDuyet::Trang), "nhãn tay giữ qua lần Scan đầu");
+        assert_eq!(man.borrow().tinh_trang[0].trang_trang, vec![2]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scan_huong_dong_y_lam_lai_xoa_lich_su_hoan_tac() {
+        let (man, mut h, d) = man_co_nhan("scan_lai_hoan_tac");
+        h.get_by_label("Scan hướng").click();
+        h.run_steps(3);
+        h.get_by_label("Phân tích lại").click();
+        h.run_steps(3);
+        cho_quet_xong(&man, &mut h);
+        dong_hop_tien_do(&man, &mut h);
+        man.borrow_mut().dat_loc(BoLoc::TatCa);
+        h.run_steps(3);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+        h.run_steps(4);
+        assert!(duyet_cua(&d, "a.pdf", 1).is_none(), "Ctrl+Z không trả nhãn đã bỏ");
+        assert_eq!(man.borrow().tinh_trang[0].trang_trang, Vec::<u32>::new());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Phiên quét giữ ở bước đầu cho tới khi `tha` bật — để bấm Dừng khi chắc chắn còn đang chạy.
+    fn man_dang_quet_giu(ten: &str) -> (Man, Khung, PathBuf, Arc<AtomicBool>) {
+        let d = thu_muc_mau(ten, &[("a.pdf", 4)]);
+        let (man, mut h) = man_chua_scan(&d, 4);
+        let id = id_cua(&d.join("a.pdf"));
+        let tha = Arc::new(AtomicBool::new(false));
+        let t = tha.clone();
+        let ch = crate::chung::cau_hinh::doc().cau_hinh_phan_tich();
+        let phien = PhienQuet::bat_dau(
+            kho_xg::chung(),
+            vec![FileQuet { pdf: d.join("a.pdf"), id }],
+            &ch,
+            Box::new(move |_| {
+                while !t.load(Ordering::SeqCst) {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+            }),
+        );
+        // Chờ tới khi đã lập xong danh sách trang (callback đầu tiên đang bị giữ) rồi mới bấm Dừng
+        for _ in 0..2000 {
+            if phien.tien_do().giai_doan == GiaiDoan::DangQuet {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let tien = phien.tien_do();
+        assert_eq!(tien.giai_doan, GiaiDoan::DangQuet);
+        let bay_gio = std::time::Instant::now();
+        man.borrow_mut().loc_nghi.quet = Some(HopQuet { phien, bat_dau: bay_gio, tien, vao: vec![0], cho_doc: false, ket_thuc: None, lan_doc: bay_gio, da_quet_lan_doc: 0 });
+        h.run_steps(3);
+        (man, h, d, tha)
+    }
+
+    fn kiem_tra_da_dung(man: &Man, h: &mut Khung, tha: &AtomicBool, bd: std::time::Instant) {
+        tha.store(true, Ordering::SeqCst);
+        cho_quet_xong(man, h);
+        assert!(bd.elapsed() < Duration::from_secs(1), "dừng chậm: {:?}", bd.elapsed());
+        let t = tien_do(man);
+        assert_eq!(t.giai_doan, GiaiDoan::DaDung, "{t:?}");
+        h.get_by_label("Đã dừng Scan hướng");
+        h.get_by_label_contains("1 / 1 file chưa phân tích lại");
+    }
+
+    #[test]
+    fn scan_huong_dang_chay_bam_dung_trong_hop() {
+        let (man, mut h, d, tha) = man_dang_quet_giu("scan_lai_dung_hop");
+        h.get_by_label("Scan hướng: đang phân tích trang (hướng, trang trắng)…");
+        let bd = std::time::Instant::now();
+        h.get_by_label("Dừng").click();
+        h.run_steps(2);
+        kiem_tra_da_dung(&man, &mut h, &tha, bd);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn scan_huong_dang_chay_bam_lan_hai_la_dung() {
+        let (man, mut h, d, tha) = man_dang_quet_giu("scan_lai_dung_api");
+        let bd = std::time::Instant::now();
+        man.borrow_mut().bam_scan_huong(&egui::Context::default());
+        h.run_steps(2);
+        assert!(!man.borrow().loc_nghi.hoi_lam_lai, "đang chạy thì bấm lại chỉ dừng");
+        kiem_tra_da_dung(&man, &mut h, &tha, bd);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

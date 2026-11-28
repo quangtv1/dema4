@@ -217,6 +217,21 @@ impl LocTrangXg {
         }
     }
 
+    /// (chỉ số file, id) của các file đã tick và đã Scan hướng ở Xóa ghim.
+    pub fn id_da_quet_tick(&self, tick: &[bool]) -> Vec<(usize, Id)> {
+        let mut ds: Vec<(usize, Id)> = self.files.iter().filter(|(v, f)| f.da_quet && tick.get(**v).copied().unwrap_or(false)).map(|(v, f)| (*v, f.id)).collect();
+        ds.sort_unstable_by_key(|d| d.0);
+        ds
+    }
+
+    /// Bỏ nhãn Trắng / Nội dung và xác nhận xoay của file `vao` trong bảng (không ghi bước hoàn tác); góc xoay riêng theo
+    /// `thao_tac`. Phân tích lại dùng sau khi đã ghi bản duyệt rỗng vào kho.
+    pub fn bo_nhan(&mut self, vao: usize, thao_tac: &[ThaoTac]) {
+        if let Some(f) = self.files.get(&vao) {
+            self.bang.nap_file(&DuLieuFile { vao: vao as u32, da_quet: f.da_quet, ket_qua: &f.ket_qua, duyet: &Default::default(), thao_tac }, &self.ch);
+        }
+    }
+
     /// Nhóm Nghi của file `vao` (rỗng khi chưa Scan) — tính theo nhãn hiện có trong bảng.
     fn nhom_file(&self, vao: usize) -> NhomTrang {
         match self.files.get(&vao) {

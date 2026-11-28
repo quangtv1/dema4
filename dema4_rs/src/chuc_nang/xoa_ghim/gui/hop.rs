@@ -24,7 +24,7 @@ pub const THAO_TAC: &[(&str, &str)] = &[
     ("Crop", "Mép trên / dưới / trái / phải: bật = cắt dải 3 % mép đó (mặc định không cắt) · Khung giữ: bấm rồi kéo trên trang Gốc, áp theo phạm vi đang chọn (Trang chọn > Lẻ / Chẵn > Mọi trang) · Frame ▾: khổ giấy cho khung giữ"),
     (
         "Scan hướng",
-        "nút sau Xoá vẽ: quét hướng trang và trang trắng của các file đã tick (hộp tiến độ, dùng lại kết quả đã có, Dừng được); xong tự chuyển sang bộ lọc Nghi đầu tiên còn trang. Mô hình hướng có sẵn trong app, không cần tải",
+        "nút sau Xoá vẽ: quét hướng trang và trang trắng của các file đã tick (mỗi lần bấm phân tích lại mọi trang; hộp tiến độ có Dừng; file tick đã quét có nhãn tay thì hỏi trước khi bỏ nhãn); xong tự chuyển sang bộ lọc Nghi đầu tiên còn trang. Mô hình hướng có sẵn trong app, không cần tải",
     ),
     (
         "Bộ lọc trang",

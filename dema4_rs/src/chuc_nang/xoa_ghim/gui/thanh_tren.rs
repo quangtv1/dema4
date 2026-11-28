@@ -423,10 +423,10 @@ impl ManXoaGhim {
         }
         // Scan hướng: quét hướng trang + trang trắng các file đã tick (luôn chạy), duyệt ở bộ lọc Nghi; đang quét thì mờ
         let dang_quet = self.loc_nghi.dang_quet();
-        let tip = "Scan hướng — quét hướng trang và trang trắng của các file đã tick, rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay (tab lọc đầu khung Gốc)";
+        let tip = "Scan hướng — phân tích lại từ đầu hướng trang và trang trắng của các file đã tick (có hỏi nếu sẽ bỏ nhãn đã gán), rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay (tab lọc đầu khung Gốc)";
         if ib(ui, che, "scan_huong", "Scan hướng", None, !dang_quet, "Scan hướng", tip).clicked() {
             let ctx = ui.ctx().clone();
-            self.bat_dau_quet(&ctx);
+            self.bam_scan_huong(&ctx);
         }
     }
 

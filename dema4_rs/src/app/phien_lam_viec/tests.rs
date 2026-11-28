@@ -541,3 +541,27 @@ fn xoa_ghim_goi_phien_mang_nhan_duyet_moc_sau_thang_du_lieu_sai_bo() {
     let kq = xoa_ghim::nhap(&mut Kho::bo_nho(), &b, &nd, &[ia].into_iter().collect(), u64::MAX / 2);
     assert_eq!((kq.nhan, kq.bo), (0, 1), "{kq:?}");
 }
+
+#[test]
+fn nhap_goi_phien_cu_khong_hoi_sinh_nhan_da_bo() {
+    use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, DuyetFile, DuyetTrang, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::loi::quet;
+    let (d, f_loai) = tam("xoa_ghim_lam_lai");
+    let a = thu_muc(&d, "may_a/HS");
+    let ka = may(&d, "a");
+    let xa = Mutex::new(Kho::mo(&d.join("a_xg.kho")).unwrap());
+    let ia = id(&ka, &a.join("a.pdf"));
+    let co_b = DuyetFile { luc: 100, trang: [(1, DuyetTrang { nhan: Some(NhanDuyet::Trang), xac_nhan_xoay: false })].into_iter().collect() };
+    {
+        let mut k = xa.lock().unwrap();
+        xg::ghi_duyet(&mut k, ia, &co_b);
+        k.day().unwrap();
+    }
+    let goi = d.join("goi_cu.zip");
+    xuat_trong(&a, &goi, &f_loai, &ka, &xa).unwrap();
+    // Phân tích lại: bỏ nhãn (bản ghi rỗng có mốc sau gói) rồi nhập lại gói cũ có B
+    quet::bo_lam_lai(&xa, &[ia], crate::chung::moc_sua::bay_gio_ms()).unwrap();
+    nhap_trong(&a, &goi, &f_loai, &ka, &xa).unwrap();
+    let mut k = xa.lock().unwrap();
+    assert!(xg::doc_duyet(&mut k, ia).is_some_and(|f| f.trang.is_empty()), "gói cũ không hồi sinh nhãn đã bỏ");
+}

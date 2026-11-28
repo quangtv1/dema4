@@ -179,6 +179,12 @@ impl BoVung {
         }
     }
 
+    /// Bỏ mọi bước hoàn tác do duyệt nhãn tạo (phân tích lại: nhãn đã bỏ, hoàn tác không được trả lại); bước xoay /
+    /// nghiêng / crop làm bằng thanh công cụ giữ nguyên.
+    pub fn bo_moi_buoc_duyet(&mut self) {
+        self.lich_su.retain(|b| b.duyet.is_none());
+    }
+
     /// Duyệt cần trả lại sau lần `hoan_tac` vừa rồi (có khi bước hoàn tác do duyệt tạo); lấy 1 lần.
     pub fn lay_duyet_khoi_phuc(&mut self) -> Option<DuyetCuaBuoc> {
         self.duyet_khoi_phuc.take()

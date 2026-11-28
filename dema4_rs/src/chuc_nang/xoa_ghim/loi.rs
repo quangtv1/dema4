@@ -12,8 +12,6 @@ pub mod kho;
 pub mod lo;
 pub mod mo_hinh;
 pub mod nghieng;
-// Các hàm duyệt từng quyết định (`ap_quyet_dinh`, `liet_ke_nghi`, …) không còn dùng ở màn: nhãn đi qua `bang_nhan`.
-#[allow(dead_code)]
 pub mod quet;
 pub mod thao_tac;
 pub mod vung;

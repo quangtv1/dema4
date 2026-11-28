@@ -1081,7 +1081,7 @@ impl ManXoaGhim {
                 vach_menu(ui);
                 if dong(ui, IC_XOAY_PHAI, "Scan hướng trang và trang trắng… (AI)", "", true).clicked() {
                     let ctx = ui.ctx().clone();
-                    self.bat_dau_quet(&ctx);
+                    self.bam_scan_huong(&ctx);
                     ui.close();
                 }
             });
