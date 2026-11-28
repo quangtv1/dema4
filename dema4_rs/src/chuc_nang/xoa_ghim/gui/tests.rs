@@ -2749,3 +2749,96 @@ mod sua_theo_review {
         let _ = (CauHinhGhi::default(), std::fs::remove_dir_all(&d));
     }
 }
+
+// ===================================================================================================================
+// Đưa màn vào từng trạng thái của prototype để chụp đối chiếu (dùng ở `app::tests::chup`)
+// ===================================================================================================================
+
+pub(crate) mod chup {
+    use super::loc_nghi::BoLoc;
+    use super::*;
+    use crate::giao_dien::bo_chon::PhimPhu;
+
+    /// Thư mục 3 file 4 trang đã có kết quả Scan hướng (trang Nghi trắng + Nghi xoay) — cho các trạng thái lưới Nghi.
+    pub(crate) fn thu_muc_nghi() -> PathBuf {
+        super::nghi::thu_muc_da_quet("chup_nghi", &["HS_001.pdf", "HS_002.pdf", "HS_003.pdf"])
+    }
+
+    /// Đã đọc xong số trang mọi file, ảnh trang đầu đã về (và dữ liệu Nghi đã đọc nếu `nghi`).
+    pub(crate) fn san_sang(man: &ManXoaGhim, nghi: bool) -> bool {
+        !man.kho_trang.is_empty() && man.thong_tin.iter().all(Option::is_some) && man.anh.contains_key(&0) && (!nghi || man.loc_nghi.da_quet)
+    }
+
+    /// Đang đợi kiểm trang Nghi sau khi bấm Thực hiện.
+    pub(crate) fn dang_cho_nghi(man: &ManXoaGhim) -> bool {
+        man.cho_nghi.is_some()
+    }
+
+    /// Ô trang Gốc `t` trên màn ở khung hình vừa vẽ.
+    pub(crate) fn o_trang_goc(man: &ManXoaGhim, t: u32) -> Option<egui::Rect> {
+        man.o_goc_man.iter().find(|(x, _)| *x == t).map(|x| x.1)
+    }
+
+    /// Trang `t` của file đang xem: phạm vi Trang chọn, chỉ trang đó.
+    fn chi_trang(man: &mut ManXoaGhim, t: u32) {
+        man.chon_loc_trang(LocTrang::TrangChon);
+        man.bam_trang(t, PhimPhu::default(), true);
+    }
+
+    /// Trạng thái Crop như prototype `#mo-cat`: trang 3 xoay 180° + nghiêng −10°, công cụ Crop, phạm vi Mọi trang.
+    fn crop_trang_3(man: &mut ManXoaGhim) {
+        let t = 2.min(man.so_trang_xem().saturating_sub(1));
+        chi_trang(man, t);
+        man.xoay_chon(180);
+        man.bo.dat_nghieng(&Muc::Rieng(vec![t]), -100, true);
+        man.chon_loc_trang(LocTrang::TatCa);
+        man.chon_cong_cu(CongCu::Crop);
+    }
+
+    /// Đưa màn (đã `san_sang`) vào trạng thái tương ứng `#hash` của prototype. Hash không cần dựng gì thêm thì để nguyên.
+    pub(crate) fn dat(man: &mut ManXoaGhim, ctx: &egui::Context, hash: &str) {
+        match hash {
+            "mo" => {
+                // Góc TT + Mép trái bật, đang chọn vùng Góc trên trái (thanh nổi của vùng hiện)
+                for v in [ViTri::GocTrenTrai, ViTri::CanhTrai] {
+                    if !man.bo.co_vung(v, false, man.trang) {
+                        man.bat_tat_co_san(v);
+                    }
+                }
+                man.bo.chon = man.bo.tm.vung.iter().position(|z| z.vi_tri == ViTri::GocTrenTrai).map(|i| (false, i)).into_iter().collect();
+            }
+            "mo-chon" => {
+                // Phạm vi Trang chọn, chọn trang 2, 4, 5 (đang xem trang 2)
+                man.chon_loc_trang(LocTrang::TrangChon);
+                man.bam_trang(3, PhimPhu::default(), true);
+                for t in [4, 1] {
+                    man.bam_trang(t, PhimPhu { ctrl: true, shift: false }, true);
+                }
+            }
+            "mo-cat" => crop_trang_3(man),
+            "mo-cat-giu" => {
+                crop_trang_3(man);
+                let t = man.trang;
+                man.bo.them_ve((0.1, 0.07, 0.8, 0.82), LoaiVung::Giu, &Muc::Rieng(vec![t]));
+                man.chon_loc_trang(LocTrang::TrangChon);
+            }
+            "mo-nghieng" => {
+                chi_trang(man, 0);
+                man.bo.dat_nghieng(&Muc::Rieng(vec![0]), -300, true);
+                man.chon_loc_trang(LocTrang::TatCa);
+            }
+            "mo-quet" => man.bat_dau_quet(ctx),
+            "mo-nghi-trang" => man.dat_loc(BoLoc::NghiTrang),
+            "mo-nghi-xoay" => man.dat_loc(BoLoc::NghiXoay),
+            "mo-nghi-xoay-to" => {
+                man.dat_loc(BoLoc::NghiXoay);
+                if let Some(&k) = man.loc_nghi.thu_tu().first() {
+                    man.mo_phong_to(k);
+                }
+            }
+            "mo-to" => man.mo_phong_to_trang(2.min(man.so_trang_xem().saturating_sub(1))),
+            "mo-thuc-hien" | "mo-chua-duyet" => man.bam_chay(false),
+            _ => {}
+        }
+    }
+}

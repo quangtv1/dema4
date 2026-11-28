@@ -1201,4 +1201,4 @@ pub fn dem_file(ds: &[Option<ThongTinFile>], qt: &crate::chung::pdf::dem::QuyTac
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
