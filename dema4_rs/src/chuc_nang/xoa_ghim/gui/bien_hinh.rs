@@ -514,10 +514,10 @@ mod tests {
         // A4 dọc trên trang A4 dọc: khung phủ cả trang (rộng / cao tỉ lệ = 1)
         let r = ty_le_khung((210.0, 297.0), (595.0, 842.0));
         assert!((r - 1.0).abs() < 0.01);
-        // Cùng khổ A4 dọc trên trang đã xoay ngang: tỉ lệ theo trang đổi, khổ vật lý giữ nguyên 210:297
-        let r90 = ty_le_khung((210.0, 297.0), (842.0, 595.0));
-        assert!((r90 - 0.5).abs() < 0.01, "{r90}");
+        // Trang đã xoay ngang: khổ đổi chiều theo trang (297 × 210) → khung phủ vừa cả trang
+        let r90 = ty_le_khung((297.0, 210.0), (842.0, 595.0));
+        assert!((r90 - 1.0).abs() < 0.01, "{r90}");
         let (w, h) = khung_ra_mm(r90, 1.0, (842.0, 595.0));
-        assert!(((w / h) as f64 - 210.0 / 297.0).abs() / (210.0 / 297.0) < 0.005);
+        assert!(((w / h) as f64 - 297.0 / 210.0).abs() / (297.0 / 210.0) < 0.005);
     }
 }

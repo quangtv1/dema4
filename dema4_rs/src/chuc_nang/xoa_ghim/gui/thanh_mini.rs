@@ -34,6 +34,8 @@ pub(super) enum Hinh {
     BanhRang,
     /// Công cụ Xóa ghim / Crop (trang giấy có vết / có dải cắt).
     CongCu(CongCu),
+    /// Scan hướng: trang giấy có vạch quét ngang.
+    Quet,
 }
 
 /// Trang giấy 11 × 14 giữa nút.
@@ -129,6 +131,14 @@ pub(super) fn ve_hinh(p: &egui::Painter, o: Rect, h: Hinh, mau: Color32) {
                 p.line_segment([c + d * 5.0, c + d * 7.5], Stroke::new(1.6, mau));
             }
             p.circle_stroke(c, 5.2, Stroke::new(1.0, mau));
+        }
+        Hinh::Quet => {
+            // Trang giấy + vạch quét ngang vượt ra 2 bên
+            let t = trang(c);
+            p.rect_stroke(t, 1.0, net, StrokeKind::Inside);
+            p.line_segment([c + egui::vec2(-9.0, 0.5), c + egui::vec2(9.0, 0.5)], Stroke::new(1.8, mau));
+            p.line_segment([t.left_top() + egui::vec2(2.5, 3.0), t.right_top() + egui::vec2(-2.5, 3.0)], Stroke::new(1.0, mau));
+            p.line_segment([t.left_bottom() + egui::vec2(2.5, -3.0), t.right_bottom() + egui::vec2(-2.5, -3.0)], Stroke::new(1.0, mau));
         }
         Hinh::CongCu(cc) => {
             let t = Rect::from_center_size(c, egui::vec2(13.0, 16.0));
@@ -261,13 +271,21 @@ impl ManXoaGhim {
         if nut(ui, Hinh::Choi, false, co_ve, "Xóa vùng vẽ", "Xoá hết các vùng vẽ của công cụ đang dùng (có hỏi lại). Cạnh, góc giữ nguyên.").clicked() {
             self.xac_nhan_xoa = Some(self.bo.moi_vung_ve_cua(self.cong_cu));
         }
+        if nut(ui, Hinh::Quet, self.loc_nghi.dang_quet(), !self.loc_nghi.dang_quet(), "Scan hướng", "Scan hướng — quét hướng trang và trang trắng của các file đã tick, rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay").clicked() {
+            let ctx = ui.ctx().clone();
+            self.bat_dau_quet(&ctx);
+        }
         vach(ui);
         let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
         let nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
-        let tip = if co_mo_hinh { "Nhận diện layout — bảo vệ khối chữ, bảng" } else { "Nhận diện layout — cần tải mô hình AI trong Cấu hình" };
-        if nut(ui, Hinh::Ai, nd, co_mo_hinh, "Nhận diện layout", tip).clicked() {
-            self.bo.tm.tuy_chon.nhan_dien = !nd;
-            self.bo.doi_chung();
+        let tip = if co_mo_hinh { "Nhận diện layout — bảo vệ khối chữ, bảng" } else { "Nhận diện layout — chưa có mô hình: bấm để tải ngay (37,5 MB)" };
+        if nut(ui, Hinh::Ai, nd, true, "Nhận diện layout", tip).clicked() {
+            if co_mo_hinh {
+                self.bo.tm.tuy_chon.nhan_dien = !nd;
+                self.bo.doi_chung();
+            } else {
+                self.loc_nghi.hop_ai = true;
+            }
         }
     }
 }

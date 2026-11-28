@@ -157,6 +157,9 @@ fn khoi_hai_dong(ui: &mut egui::Ui, rong: f32, mut noi: impl FnMut(&mut egui::Ui
     }
 }
 
+/// Thanh nghiêng ngắn nhất khi hàng công cụ hẹp.
+const THANH_TOI_THIEU: f32 = 24.0;
+
 /// Bước nghiêng của nút ± (đơn vị 0,1°): 0,1° · Shift 1° · Alt 5°.
 fn buoc_nghieng(shift: bool, alt: bool) -> i16 {
     if alt {
@@ -204,7 +207,7 @@ impl ManXoaGhim {
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.add_space(10.0);
                 ui.spacing_mut().item_spacing.x = che.khoang();
-                self.hang_cong_cu(ui, che);
+                self.hang_cong_cu(ui, che, o_trai.width() - 10.0);
             });
         });
         let p = ui.painter();
@@ -212,7 +215,23 @@ impl ManXoaGhim {
         ui.allocate_rect(o, Sense::hover());
     }
 
-    fn hang_cong_cu(&mut self, ui: &mut egui::Ui, che: Che) {
+    /// `kha_dung` = bề rộng còn cho nhóm công cụ (bên trái nhóm Hoàn tác / Cấu hình). Hàng quá dài thì thanh nghiêng co lại
+    /// (tới `THANH_TOI_THIEU`) trước khi phải cuộn ngang.
+    fn hang_cong_cu(&mut self, ui: &mut egui::Ui, che: Che, kha_dung: f32) {
+        let id_giam = ui.scope_id().with("xg_thanh_nghieng_giam");
+        let giam: f32 = ui.data(|d| d.get_temp(id_giam)).unwrap_or(0.0);
+        let x0 = ui.cursor().left();
+        self.cac_nhom_cong_cu(ui, che, giam);
+        // Bề rộng hàng nếu thanh nghiêng đủ dài, trừ phần được phép co → mức co cần ở khung hình sau
+        let tu_nhien = ui.cursor().left() - x0 - che.khoang() + giam;
+        let can = (tu_nhien - kha_dung).clamp(0.0, (che.rong_thanh() - THANH_TOI_THIEU).max(0.0));
+        if (can - giam).abs() > 0.5 {
+            ui.data_mut(|d| d.insert_temp(id_giam, can));
+            ui.ctx().request_repaint();
+        }
+    }
+
+    fn cac_nhom_cong_cu(&mut self, ui: &mut egui::Ui, che: Che, giam_thanh: f32) {
         let kich = che.kich_nut();
         let nhan = |t| che.co_nhan().then_some(t);
         let (cat, trang) = (self.cong_cu == CongCu::Crop, self.trang);
@@ -269,13 +288,14 @@ impl ManXoaGhim {
         // AI layout · Nền trắng
         let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
         let nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
-        let tip = if co_mo_hinh { "Nhận diện layout (AI) — bảo vệ khối chữ, bảng" } else { "Nhận diện layout (AI) — chưa có mô hình: bấm để mở Cấu hình và tải (37,5 MB)" };
+        let tip = if co_mo_hinh { "Nhận diện layout (AI) — bảo vệ khối chữ, bảng" } else { "Nhận diện layout (AI) — chưa có mô hình: bấm để tải ngay (37,5 MB)" };
         if nut_kich(ui, Hinh::Ai, nhan("AI layout"), kich, nd, true, "Nhận diện layout", tip).clicked() {
             if co_mo_hinh {
                 self.bo.tm.tuy_chon.nhan_dien = !nd;
                 self.bo.doi_chung();
             } else {
-                self.mo_cau_hinh = true;
+                // Chưa có mô hình: hộp tải ngay tại chỗ (không nhảy sang Cấu hình)
+                self.loc_nghi.hop_ai = true;
             }
         }
         let mut nt = self.bo.tm.tuy_chon.nen_trang;
@@ -291,13 +311,20 @@ impl ManXoaGhim {
         if nut_kich(ui, Hinh::XoayPhai, nhan("Phải 90°"), kich, false, true, "Phải 90°", "Xoay phải 90° (R; Shift+R: 180°) — theo phạm vi trang đang chọn").clicked() {
             self.xoay_chon(90);
         }
-        self.nhom_nghieng(ui, che);
+        self.nhom_nghieng(ui, che, giam_thanh);
         vach(ui);
         // Xoá vẽ
         let co_ve = !self.bo.moi_vung_ve_cua(self.cong_cu).is_empty();
         let tip = if cat { "Xóa khung giữ — xoá hết khung giữ đã vẽ (có hỏi lại)" } else { "Xóa vùng vẽ — xoá hết các vùng vẽ (có hỏi lại). Cạnh, góc giữ nguyên. Xoá riêng vùng đang chọn: phím Delete" };
         if nut_kich(ui, Hinh::Choi, nhan("Xoá vẽ"), kich, false, co_ve, "Xóa vùng vẽ", tip).clicked() {
             self.xac_nhan_xoa = Some(self.bo.moi_vung_ve_cua(self.cong_cu));
+        }
+        // Scan hướng: quét hướng trang + trang trắng các file đã tick (luôn chạy), duyệt ở bộ lọc Nghi
+        let dang_quet = self.loc_nghi.dang_quet();
+        let tip = "Scan hướng — quét hướng trang và trang trắng của các file đã tick, rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay (tab lọc đầu khung Gốc)";
+        if nut_kich(ui, Hinh::Quet, nhan("Scan hướng"), kich, dang_quet, !dang_quet, "Scan hướng", tip).clicked() {
+            let ctx = ui.ctx().clone();
+            self.bat_dau_quet(&ctx);
         }
     }
 
@@ -369,7 +396,7 @@ impl ManXoaGhim {
     }
 
     /// Nghiêng: [−] thanh ±45° phi tuyến [+] ô số (độ) và ↺ 0°; áp theo phạm vi trang đang chọn.
-    fn nhom_nghieng(&mut self, ui: &mut egui::Ui, che: Che) {
+    fn nhom_nghieng(&mut self, ui: &mut egui::Ui, che: Che, giam_thanh: f32) {
         let g = self.bo.bien_doi(self.trang).nghieng;
         let muc = self.muc();
         let buoc_nut = |ui: &mut egui::Ui, chu: &str, dau: i16, ten: &str| -> Option<i16> {
@@ -389,7 +416,7 @@ impl ManXoaGhim {
                 moi = Some((g + d, true));
             }
         }
-        let kq = widget::thanh_nghieng(ui, g, che.rong_thanh(), true);
+        let kq = widget::thanh_nghieng(ui, g, che.rong_thanh() - giam_thanh, true);
         if kq.bat_dau {
             self.nghieng_moi_keo = true;
         }
