@@ -1500,6 +1500,85 @@ mod thuc_hien {
         assert_eq!(x.bo_qua, vec!["a.pdf".to_string()]);
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    /// Khổ (rộng, cao) từng trang của file `p`.
+    fn kho_cac_trang(p: &Path) -> Vec<(f32, f32)> {
+        let doc = mupdf::pdf::PdfDocument::open(p.to_str().unwrap()).unwrap();
+        (0..doc.page_count().unwrap()).map(|i| doc.load_page(i).unwrap().bounds().map(|k| (k.x1 - k.x0, k.y1 - k.y0)).unwrap()).collect()
+    }
+
+    /// File 200 trang: chọn mọi trang (Ctrl+A) rồi bật 4 mép cắt → 800 vùng riêng, lưu, mở lại còn đủ, chạy ra file 200
+    /// trang, mỗi trang bị cắt 3 % mỗi mép.
+    #[test]
+    fn file_200_trang_chon_het_bat_4_mep_800_vung_luu_mo_lai_va_chay_duoc() {
+        use egui_kittest::kittest::Queryable;
+        let d = thu_muc_mau("800_vung", &[("a.pdf", 200)]);
+        let nguon = kho_cac_trang(&d.join("a.pdf"));
+        let (man, mut h) = khung_thu(man_chay_duoc(&d), 1900.0, 900.0);
+        cho_so_trang(&man, &mut h, 200);
+        h.key_press(egui::Key::Tab);
+        h.run_steps(2);
+        assert_eq!(man.borrow().cong_cu, CongCu::Crop);
+        h.get_by_label("Trang thu nhỏ 1").click();
+        h.run_steps(2);
+        voi_phim_phu(&mut h, egui::Modifiers::COMMAND, |h| {
+            h.key_press(egui::Key::A);
+            h.run_steps(2);
+        });
+        assert_eq!(man.borrow().so_trang_chon(), 200);
+        for nhan in ["Mép trên", "Mép dưới", "Mép trái", "Mép phải"] {
+            h.get_by_label(nhan).click();
+            h.run_steps(2);
+        }
+        {
+            let m = man.borrow();
+            assert_eq!(m.bo.vf.vung.len(), 800);
+            assert!(m.bo.vf.vung.iter().all(|z| z.loai == LoaiVung::Cat && matches!(z.ap_trang, ApTrang::MotTrang(_))));
+        }
+        man.borrow_mut().ghi_ngay();
+        drop(h);
+        drop(man);
+        // Mở lại thư mục: đủ 800 vùng, chạy được
+        let mut lai = man_chay_duoc(&d);
+        assert_eq!(lai.bo.vf.vung.len(), 800, "không giới hạn số vùng");
+        assert_eq!(lai.can_chay(), vec![0]);
+        lai.bam_chay_voi(false, &Default::default());
+        ok_hop(&mut lai);
+        chay_xong(&mut lai);
+        let ra = kho_cac_trang(&lai.ds[0].1);
+        assert_eq!(ra.len(), 200);
+        for (i, ((rw, rh), (w, h))) in ra.iter().zip(&nguon).enumerate() {
+            assert!((rw - w * 0.94).abs() < 0.6 && (rh - h * 0.94).abs() < 0.6, "trang {i}: {rw}×{rh} từ {w}×{h}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Thư mục chỉ có vùng xoá (như dữ liệu bản cũ): mở lại không có dải cắt hay thao tác nào, kết quả đã chạy vẫn
+    /// "đã xoá" đúng cấu hình, không file nào bị coi là cần chạy lại.
+    #[test]
+    fn thu_muc_chi_co_vung_xoa_mo_lai_khong_dai_cat_ket_qua_cu_van_da_xoa() {
+        let d = thu_muc_mau("thu_muc_cu", &[("a.pdf", 2), ("b.pdf", 1)]);
+        let vung = vec![crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::GocTrenTrai), crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::CanhTrai)];
+        kho_xg::ghi_thu_muc(&mut kho_xg::kho(), &d, &kho_xg::ThuMuc { luc: 5, vung: vung.clone(), ..Default::default() });
+        let mut man = man_chay_duoc(&d);
+        assert_eq!(man.bo.tm.vung, vung);
+        man.bam_chay_voi(false, &Default::default());
+        ok_hop(&mut man);
+        chay_xong(&mut man);
+        for i in 0..2 {
+            assert_eq!(man.trang_thai_file(i), Some(TrangThai::DaXoa { dung_cau_hinh: true }));
+        }
+        drop(man);
+        let lai = man_chay_duoc(&d);
+        assert_eq!(lai.bo.tm.vung, vung, "đúng vùng cũ, không thêm dải cắt");
+        assert!(lai.bo.tm.vung.iter().all(|v| !v.loai.la_cat()) && lai.bo.tm.thao_tac.is_empty() && lai.bo.vf.vung.is_empty() && lai.bo.vf.thao_tac.is_empty());
+        for i in 0..2 {
+            assert_eq!(lai.trang_thai_file(i), Some(TrangThai::DaXoa { dung_cau_hinh: true }), "file {i}");
+            assert!(!lai.da_sua(i));
+        }
+        assert!(lai.can_chay().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 // ===================================================================================================================
