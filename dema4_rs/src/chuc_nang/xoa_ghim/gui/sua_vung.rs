@@ -6,7 +6,7 @@
 //! Trang chọn là mức riêng (mỗi trang chọn một mục `MotTrang`, lưu theo nội dung file).
 
 use crate::chung::kho::Id;
-use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetFile, ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetTrang, ThuMuc, VungFile};
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang, BienDoiTrang, LoaiThaoTac, ThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
@@ -57,6 +57,9 @@ pub enum Muc {
 /// Vùng đang chọn: (`true` = vùng riêng của file, chỉ số trong danh sách tương ứng).
 pub type ChonVung = (bool, usize);
 
+/// Phần duyệt của 1 bước: (trang từ 0, duyệt trước, duyệt sau) của từng trang bị đổi.
+pub type DuyetCuaBuoc = Vec<(u32, DuyetTrang, DuyetTrang)>;
+
 #[derive(Clone, Debug, PartialEq)]
 struct Buoc {
     chung: Vec<Vung>,
@@ -64,8 +67,8 @@ struct Buoc {
     tt_chung: Vec<ThaoTac>,
     tt_rieng: Vec<ThaoTac>,
     id_file: Option<Id>,
-    /// Duyệt Nghi của file đang xem trước quyết định (bước do duyệt tạo): hoàn tác trả cả duyệt lẫn thao tác riêng.
-    duyet: Option<DuyetFile>,
+    /// Trang đổi duyệt ở quyết định (bước do duyệt tạo): hoàn tác trả thao tác riêng, màn trả duyệt đúng các trang này.
+    duyet: Option<DuyetCuaBuoc>,
 }
 
 #[derive(Debug, Default)]
@@ -81,7 +84,7 @@ pub struct BoVung {
     /// không áp lại, không đặt thêm — chỉ còn vùng xoá / bảo vệ.
     pub da_ghi_de: bool,
     /// Duyệt cần khôi phục sau lần hoàn tác gần nhất (bước do duyệt tạo); màn lấy ra bằng `lay_duyet_khoi_phuc`.
-    duyet_khoi_phuc: Option<DuyetFile>,
+    duyet_khoi_phuc: Option<DuyetCuaBuoc>,
     /// Phần chung / riêng đã đổi, chưa ghi kho.
     pub doi_chung: bool,
     pub doi_rieng: bool,
@@ -150,7 +153,7 @@ impl BoVung {
         self.ghi_buoc_kem(None);
     }
 
-    fn ghi_buoc_kem(&mut self, duyet: Option<DuyetFile>) {
+    fn ghi_buoc_kem(&mut self, duyet: Option<DuyetCuaBuoc>) {
         let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), id_file: self.id_file, duyet };
         if self.lich_su.last() != Some(&b) {
             self.lich_su.push(b);
@@ -160,12 +163,12 @@ impl BoVung {
         }
     }
 
-    /// Ghi bước hoàn tác cho 1 quyết định duyệt Nghi của file đang xem, **trước** khi áp: `duyet_cu` là duyệt hiện có.
-    /// Hoàn tác bước này trả lại cả thao tác riêng lẫn duyệt (nhãn, xác nhận xoay) nên trang xoay đã xác nhận quay về
-    /// hàng Nghi xoay chứ không mất xoay mà vẫn "đã xác nhận".
-    pub fn ghi_buoc_duyet(&mut self, duyet_cu: DuyetFile) {
+    /// Ghi bước hoàn tác cho 1 quyết định duyệt (B / C, Nghi) của file đang xem, **trước** khi áp thao tác riêng: `duyet`
+    /// là các trang đổi duyệt. Hoàn tác bước này trả lại thao tác riêng và báo cho màn đúng các trang đó (không đặt lại
+    /// cả file nên sửa ở các trang khác không bị xoá).
+    pub fn ghi_buoc_duyet(&mut self, duyet: DuyetCuaBuoc) {
         if self.id_file.is_some() {
-            self.ghi_buoc_kem(Some(duyet_cu));
+            self.ghi_buoc_kem(Some(duyet));
         }
     }
 
@@ -177,7 +180,7 @@ impl BoVung {
     }
 
     /// Duyệt cần trả lại sau lần `hoan_tac` vừa rồi (có khi bước hoàn tác do duyệt tạo); lấy 1 lần.
-    pub fn lay_duyet_khoi_phuc(&mut self) -> Option<DuyetFile> {
+    pub fn lay_duyet_khoi_phuc(&mut self) -> Option<DuyetCuaBuoc> {
         self.duyet_khoi_phuc.take()
     }
 

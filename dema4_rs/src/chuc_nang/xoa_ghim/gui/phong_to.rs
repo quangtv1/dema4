@@ -6,7 +6,8 @@
 
 use eframe::egui::{self, Rect, Sense};
 
-use super::loc_nghi::{khoa, tach_khoa, BoLoc, ViecNghi};
+use super::loc_nghi::{khoa, tach_khoa, ViecNghi};
+use super::loc_trang::BoLoc;
 use super::hop::hop_xg;
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
@@ -51,8 +52,8 @@ impl ManXoaGhim {
 
     /// Danh sách điều hướng: bộ lọc Nghi → các trang còn cờ; Tất cả → mọi trang của file đang xem.
     fn ds_phong_to(&self) -> Vec<u32> {
-        if self.loc_nghi.dang_nghi() {
-            self.loc_nghi.thu_tu().to_vec()
+        if self.loc_nhan.dang_nghi() {
+            self.loc_nhan.thu_tu().to_vec()
         } else {
             (0..self.so_trang_xem()).map(|t| khoa(self.chon, t)).collect()
         }
@@ -65,7 +66,7 @@ impl ManXoaGhim {
         p.i = i;
         p.k = ds[i];
         let k = p.k;
-        if self.loc_nghi.dang_nghi() {
+        if self.loc_nhan.dang_nghi() {
             self.chon_o_nghi(k);
         } else {
             self.sang_trang(tach_khoa(k).1);
@@ -84,7 +85,7 @@ impl ManXoaGhim {
         let i = ds.iter().position(|&x| x == pt.k).unwrap_or(pt.i.min(ds.len() - 1));
         self.phong_to = Some(PhongToXg { k: ds[i], i, ..pt });
         self.bao_dam_anh(ctx);
-        let nghi = self.loc_nghi.dang_nghi();
+        let nghi = self.loc_nhan.dang_nghi();
         // Phím: ← → + − (+ R / Shift+R ở Tất cả, + phím duyệt ở Nghi)
         let (trai, phai, to, nho, xoay) = ctx.input(|inp| {
             use egui::Key;
@@ -115,13 +116,13 @@ impl ManXoaGhim {
         let Some(pt) = self.phong_to.clone() else { return };
         let (vao, trang) = tach_khoa(pt.k);
         let ten = self.ten_trang_nghi(vao, trang);
-        let nhom = match self.loc_nghi.loc {
+        let nhom = match self.loc_nhan.loc {
             BoLoc::NghiTrang if nghi => "Nghi trắng",
             BoLoc::NghiXoay if nghi => "Nghi xoay",
             _ => "trang",
         };
         let vi_tri = format!("{nhom} {}/{}", pt.i + 1, ds.len());
-        let bo = !nghi && self.loc_nghi.trang_bo(vao, trang);
+        let bo = !nghi && self.loc_nhan.trang_bo(vao, trang);
         let goi_y = format!("{}% · ← → trang trước / sau · Esc đóng", pt.ti_le);
         // Như prototype: ô xem vuông min(72 % cao cửa sổ, 780) ở giữa, hộp nở theo thanh hỏi nếu thanh rộng hơn
         let man = ctx.content_rect();

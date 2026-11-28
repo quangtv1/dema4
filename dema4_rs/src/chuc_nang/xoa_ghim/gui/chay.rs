@@ -166,6 +166,13 @@ impl ManXoaGhim {
         if let Some(Ok(tt)) = self.nhan_tt.as_ref().map(|n| n.try_recv()) {
             if tt.len() == self.ds.len() {
                 self.tinh_trang = tt;
+                // Bảng nhãn là nguồn đúng của trang Trắng ở file đã sửa: kết quả nền gửi trước một lần gán nhãn không
+                // được xoá huy hiệu vừa hiện
+                for (vao, t) in self.tinh_trang.iter_mut().enumerate() {
+                    if self.loc_nhan.bang.sua_tu(vao as u32) > 0 {
+                        t.trang_trang = self.loc_nhan.bang.trang_b(vao as u32);
+                    }
+                }
             }
             self.nhan_tt = None;
         }
@@ -315,7 +322,7 @@ impl ManXoaGhim {
         if c.ok > 0 && !da_dung {
             self.bao_xong(format!("Thực hiện xong — {} file", so_nguyen(c.ok)));
         }
-        self.lam_moi_nghi();
+        self.lam_moi_nghi(if c.luu == CheDoLuu::GhiDe { &c.viec } else { &[] });
         self.da_chay = Some(DaChay { tong: c.viec.len(), ok: c.ok, da_dung, loi: c.loi, bo_qua: c.bo_qua, trang: c.trang, dem: c.dem, thoi_gian, ra: c.ra, luu: c.luu, da_nap_lai, co_telegram });
         self.doc_trang_thai();
     }

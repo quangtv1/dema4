@@ -359,7 +359,7 @@ impl ManXoaGhim {
             self.bao("Đang đọc trạng thái các file — bấm lại sau giây lát");
             return;
         }
-        if let Some(nhom) = self.loc_nghi.nhom_da_doc(&da_tick, &self.chon_chay, ch) {
+        if let Some(nhom) = (!self.loc_nghi.dang_quet()).then(|| self.loc_nhan.nhom_da_doc(&da_tick, ch)).flatten() {
             self.mo_hop_sau_kiem_nghi(tat_ca, &da_tick, &nhom);
             return;
         }

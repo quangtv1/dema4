@@ -1,7 +1,7 @@
 ---
 phase: 3
 title: "Nối mô hình vào màn + phím B/C ở Tất cả"
-status: pending
+status: completed
 priority: P1
 dependencies: [1, 2]
 ---
@@ -67,8 +67,8 @@ Giữ (sửa đường dẫn trường nếu cần, không đổi khẳng địn
 Viết lại: `sua_theo_review::hoan_tac_buoc_duyet_tra_lai_duyet_va_xoay_rieng_theo_thu_tu` (dùng `BuocDuyet` nội bộ → chuyển sang khẳng định qua mô hình: hoàn tác nhóm trả DUYET_FILE + xoay riêng theo thứ tự).
 
 ## Success Criteria
-- Test mới + test giữ xanh; lưới cũ vẫn duyệt được (e2e `scan_tu_chon_…` xanh trừ đoạn cuối "dùng lại từ bộ nhớ" — đoạn đó đổi ở phase 06, chưa đổi ở đây).
-- `rg "can_doc = true" XG/gui` chỉ còn ở: tick đổi, đổi bộ lọc? (không — bỏ), Scan xong, ghi đè, mở thư mục.
+- [x] Test mới + test giữ xanh; lưới cũ vẫn duyệt được (e2e `scan_tu_chon_…` xanh trừ đoạn cuối "dùng lại từ bộ nhớ" — đoạn đó đổi ở phase 06, chưa đổi ở đây).
+- [x] `rg "can_doc = true" XG/gui`: chỉ còn ở mở thư mục (mặc định), Scan (định kỳ + xong), ghi đè xong, đổi ngưỡng (`dat_loc`), thế hệ lệch.
 
 ## Risk Assessment
 | Rủi ro | K × A | Giảm thiểu |
@@ -81,3 +81,19 @@ Viết lại: `sua_theo_review::hoan_tac_buoc_duyet_tra_lai_duyet_va_xoay_rieng_
 | Khoá lưới `khoa(vao, trang)` = `vao × 100 000` bão hoà u32 khi `vao ≥ 42 950` (`loc_nghi.rs:104-106`) → trùng khoá | Thấp × Trung | Thư mục > 42 949 file chưa gặp — kiểm `ds.len()` và báo nếu vượt |
 
 Rollback: revert commit; dữ liệu kho cùng định dạng DUYET_FILE (không đổi `PHIEN_BAN = 3`, `kho.rs:41`) → không cần di chuyển dữ liệu. Tương thích bản cũ: B gán ở file chưa Scan là `DuyetTrang{Trang}` thường — bản cũ vẫn bỏ trang khi xuất (`lo::trang_bo` đọc DUYET_FILE, không cần QUET); bản cũ chỉ không hiện mục Trắng.
+
+## Kết quả (hoàn thành)
+- File mới `XG/gui/loc_trang.rs` (`LocTrangXg`: bảng nhãn, đọc nền theo thế hệ, `ghi_sua`, B / C ở Tất cả, hoàn tác màn chính theo trang). `LocNghi` (`loc_nghi.rs`) chỉ còn trạng thái lưới + hộp Scan + ảnh; lưới cũ đọc danh sách từ `loc_trang::LocTrangXg`.
+- Test mới trong `gui/tests.rs` mod `nhan_trang` (14 test, kể cả `gan_c_ca_loat_2000_file_mot_lan_day` `#[ignore]`) + 2 test bảng nhãn (`dat_lai_…`, `dong_bo_goc_…`); `hoan_tac_buoc_duyet_…` viết lại theo bước duyệt theo trang.
+
+### Lệch so với thiết kế
+- Tên trường trên `ManXoaGhim`: `loc_nhan` (không phải `loc_trang` — trùng với phạm vi Mọi / Lẻ / Chẵn `LocTrang` đã có). Struct vẫn là `LocTrangXg`.
+- `BoLoc` chưa có biến thể `Trang` (chưa dùng → cảnh báo dead code); phase 05 thêm cùng tab.
+- `nhan_trang_thai`: chỉ đè `trang_trang` bằng bảng ở file **đã sửa trong phiên** (`bang.sua_tu(vao) > 0`), không phải mọi file — file chưa sửa vẫn lấy kết quả đọc đĩa (test `thuc_hien::con_nghi_…` ghi kho trực tiếp rồi đọc lại); chặn đúng cuộc đua cần chặn.
+- `bang_nhan.rs` thêm 2 hàm cho phase này: `dat_lai` (đặt lại 1 trang, không ghi bước nhóm — hoàn tác màn chính) và `dong_bo_goc` (góc xoay riêng theo thao tác thực tế: xoay bằng thanh công cụ / hoàn tác màn chính đổi thao tác mà không qua bảng).
+- Góc xoay riêng không đọc từ đĩa lúc nạp (lo.rs không đổi): `ap_du_lieu` truyền thao tác hiện có của màn (`tinh_trang[vao].thao_tac` / `bo.vf`), và `ap_viec_nghi` gọi `dong_bo_goc_file` trước các lệnh xoay. Nghi xoay vẫn đọc `da_chinh` / `xoay_hien` từ thao tác như trước.
+- Nghi xoay: "C về như cũ" nay là `ve_chieu_goc` (góc riêng = 0°, giữ cờ) thay vì bỏ xoay riêng + bỏ xác nhận; "R" cộng dồn góc riêng (không cộng xoay chung của thư mục).
+- B ở Tất cả khi dữ liệu file chưa về / id lệch (vd. vừa ghi đè): đọc riêng file đó đồng bộ (`bao_dam_file_nhan`) rồi mới gán, để `DUYET_FILE` ghi từ bảng không làm mất nhãn các trang khác.
+- `#[allow(dead_code)]` ở `loi.rs` đổi chỗ: bỏ khỏi cả `bang_nhan` không được (còn hàm cho lưới: Enter xoay, `lam_lai`, `buoc_ke`, …), thêm cho `quet` (`ap_quyet_dinh`, `liet_ke_nghi`, … không còn dùng ở màn). Phase 06 / 07 gỡ khi dọn.
+- Ghi đè xong: lịch sử bảng của các file bị ghi đè được bỏ (`lam_moi_nghi(ghi_de)`); bước màn chính của id cũ tự bị bỏ qua vì `id_file` đổi.
+- Test nháy lưới (phase 01) vẫn `#[ignore]` — phase 04 xử lý.

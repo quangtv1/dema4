@@ -20,6 +20,7 @@ mod hop_thuc_hien;
 pub(crate) mod icon_svg;
 mod khung_trang;
 mod loc_nghi;
+mod loc_trang;
 mod phong;
 mod phong_to;
 mod sua_vung;
@@ -311,6 +312,8 @@ pub struct ManXoaGhim {
     toast_xong: Option<(String, Instant)>,
     /// Bộ lọc trang (Tất cả / Nghi trắng / Nghi xoay), Scan hướng, lưới và duyệt Nghi.
     loc_nghi: loc_nghi::LocNghi,
+    /// Bảng nhãn Trắng / Nội dung, cờ Nghi và bộ lọc trang (nguồn đúng duy nhất của nhãn).
+    loc_nhan: loc_trang::LocTrangXg,
     /// Hộp phóng to 1 trang.
     phong_to: Option<phong_to::PhongToXg>,
     so_da_xoa: Option<(usize, usize)>,
@@ -416,6 +419,7 @@ impl Default for ManXoaGhim {
             yeu_cau_duyet: None,
             toast_xong: None,
             loc_nghi: loc_nghi::LocNghi::default(),
+            loc_nhan: loc_trang::LocTrangXg::moi(0),
             phong_to: None,
             so_da_xoa: None,
             mo_o_tach: None,
@@ -495,6 +499,7 @@ impl ManXoaGhim {
         self.chon_chay = vec![true; self.ds.len()];
         // Danh sách file đổi: bộ lọc Nghi, lưới và hộp phóng to theo chỉ số file cũ không còn đúng
         self.loc_nghi = loc_nghi::LocNghi::default();
+        self.lam_moi_nhan();
         self.phong_to = None;
         self.doc_thong_tin();
         self.tinh_trang.clear();
@@ -928,10 +933,11 @@ impl ManXoaGhim {
         if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
             return;
         }
-        if self.loc_nghi.dang_nghi() {
+        if self.loc_nhan.dang_nghi() {
             self.phim_nghi(ctx);
             return;
         }
+        self.phim_nhan_tat_ca(ctx);
         use egui::Key;
         let (tab, len, xuong, xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
             (

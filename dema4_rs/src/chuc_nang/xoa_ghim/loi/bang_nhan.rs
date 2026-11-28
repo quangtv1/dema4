@@ -302,6 +302,36 @@ impl BangNhanXg {
         }
     }
 
+    /// Đặt lại phần sửa của 1 trang mà không ghi bước hoàn tác (lớp trên đã tự xử lý lịch sử: hoàn tác ở màn chính, đồng
+    /// bộ góc xoay riêng). Vẫn tính là người dùng đã sửa file (`sua_tu`).
+    pub fn dat_lai(&mut self, k: KhoaTrang, sua: SuaXg) {
+        if self.trang(k).sua != sua {
+            self.dat(k, sua);
+        }
+    }
+
+    /// Đồng bộ góc xoay riêng của file `vao` theo danh sách thao tác riêng hiện có (xoay bằng thanh công cụ, hoàn tác ở
+    /// màn chính làm thao tác đổi mà không qua bảng). Không ghi bước hoàn tác.
+    pub fn dong_bo_goc(&mut self, vao: u32, thao_tac: &[ThaoTac]) {
+        let mut moi: BTreeMap<u32, u16> = BTreeMap::new();
+        for th in thao_tac {
+            if let (LoaiThaoTac::Xoay, ApTrang::MotTrang(t)) = (th.loai, th.ap_trang) {
+                moi.insert(t, th.gia_tri.rem_euclid(360) as u16);
+            }
+        }
+        let cu: Vec<(KhoaTrang, SuaXg)> = self.trang.range(khoang(vao)).filter(|(_, t)| t.sua.goc.is_some()).map(|(k, t)| (*k, t.sua)).collect();
+        for (k, s) in cu {
+            if !moi.contains_key(&k.trang) {
+                self.dat_lai(k, SuaXg { goc: None, ..s });
+            }
+        }
+        for (t, g) in moi {
+            let k = KhoaTrang { vao, trang: t };
+            let s = self.trang(k).sua;
+            self.dat_lai(k, SuaXg { goc: Some(g), ..s });
+        }
+    }
+
     /// Điểm duy nhất người dùng sửa trang: áp `f` lên từng trang trong `ds` (bỏ trùng), ghi 1 bước vào nhóm `nhom`.
     /// Trả các trang thực sự đổi (rỗng → không ghi bước).
     pub fn sua(&mut self, nhom: LocXg, mo_ta: &str, ds: &[KhoaTrang], chon: &[KhoaTrang], f: impl Fn(&TrangXg) -> SuaXg) -> Vec<Doi> {
@@ -850,5 +880,30 @@ mod tests {
         assert!(!b.trang(k(3, 0)).nghi_trang());
         assert_eq!(b.dem_file(3), Dem { trang: 1, nghi_trang: 0, nghi_xoay: 0 });
         assert!(b.hoan_tac(LocXg::TatCa).is_some());
+    }
+
+    #[test]
+    fn dat_lai_khong_ghi_buoc_nhung_tinh_la_da_sua() {
+        let mut b = BangNhanXg::moi();
+        b.dat_lai(k(2, 1), SuaXg { tay: Some(NhanDuyet::Trang), ..Default::default() });
+        assert_eq!(b.trang_b(2), vec![1]);
+        assert!(b.sua_tu(2) > 0);
+        assert!(b.hoan_tac(LocXg::TatCa).is_none(), "không có bước hoàn tác");
+        b.dat_lai(k(2, 1), SuaXg::default());
+        assert!(b.trang_b(2).is_empty() && b.dem_file(2) == Dem::default());
+    }
+
+    #[test]
+    fn dong_bo_goc_theo_thao_tac_rieng_them_doi_va_bo_goc() {
+        let xoay = |t: u32, g: i16| ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::MotTrang(t), gia_tri: g };
+        let mut b = BangNhanXg::moi();
+        b.xoay(LocXg::TatCa, &[k(0, 1)], &[], 90);
+        b.dong_bo_goc(0, &[xoay(2, 180), xoay(3, 270)]);
+        assert_eq!(b.trang(k(0, 1)).sua.goc, None, "thao tác không còn → bỏ góc");
+        assert_eq!((b.trang(k(0, 2)).sua.goc, b.trang(k(0, 3)).sua.goc), (Some(180), Some(270)));
+        b.dong_bo_goc(0, &[xoay(2, 90)]);
+        assert_eq!((b.trang(k(0, 2)).sua.goc, b.trang(k(0, 3)).sua.goc), (Some(90), None));
+        b.dong_bo_goc(1, &[]);
+        assert_eq!(b.trang(k(0, 2)).sua.goc, Some(90), "file khác không bị đụng");
     }
 }
