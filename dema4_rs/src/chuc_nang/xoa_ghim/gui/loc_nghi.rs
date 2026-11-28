@@ -82,8 +82,8 @@ const KHE_Y: f32 = 18.0;
 const TI_LE_TRANG: f32 = 0.94;
 /// Bóng trang `0 1 4 rgba(0,0,0,.3)`.
 const BONG_TRANG: egui::Shadow = egui::Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(77) };
-const CO_ANH_MIN: f32 = 120.0;
-const CO_ANH_MAX: f32 = 360.0;
+pub(super) const CO_ANH_MIN: f32 = 120.0;
+pub(super) const CO_ANH_MAX: f32 = 360.0;
 const BUOC_CO_ANH: f32 = 20.0;
 /// Quét đang chạy: đọc lại dữ liệu Nghi chừng này một lần để số trang nghi cập nhật.
 const NHIP_DOC_KHI_QUET: Duration = Duration::from_millis(700);
@@ -1100,7 +1100,6 @@ impl ManXoaGhim {
         let cao_o = DEM_O + co + KHE_TEN + CAO_TEN + DEM_O;
         let nghi_trang = self.loc_nhan.loc == BoLoc::NghiTrang;
         let ppp = ctx.pixels_per_point();
-        let bac = bac_cho(co * ppp).min(3);
         let mut chon = std::mem::take(&mut self.loc_nghi.chon);
         let thu_tu = std::mem::take(&mut self.loc_nhan.thu_tu);
         let ds = std::mem::take(&mut self.loc_nhan.ds);
@@ -1109,6 +1108,7 @@ impl ManXoaGhim {
         let mut cuon_toi = self.loc_nghi.cuon_toi.take();
         let mut yeu: Vec<YeuCau> = Vec::new();
         let (mut so_cot, mut so_hang_nhin) = (1, 1);
+        let mut bac = 0u8;
         let mut bam_o: Option<u32> = None;
         let mut o_man: Vec<(u32, Rect)> = Vec::new();
         let n = ds.len();
@@ -1124,6 +1124,7 @@ impl ManXoaGhim {
             let goc = ui.max_rect().min + egui::vec2(0.0, LE);
             let vung_nhin = Rect::from_min_size(ui.max_rect().min + vp.min.to_vec2(), vp.size());
             so_hang_nhin = ((vp.height() / bc.cao_hang()).floor() as usize).max(1);
+            bac = bac_luoi(co, ppp, so_cot, so_hang_nhin);
             let phan_hoi = ui.interact(vung_nhin, ui.scope_id().with("luoi_nghi"), Sense::click_and_drag());
             let ChuotLuoi { hover, nhan, .. } = chuot_luoi(ui, &phan_hoi, &bc, goc, vung_nhin, &thu_tu, &mut chon, &mut keo_tu);
             if nhan {
@@ -1232,6 +1233,21 @@ impl ManXoaGhim {
         }
     }
 }
+
+/// Bậc ảnh lưới: quy tắc của lưới Tách (ô ≤ 230 điểm lấy bậc 1, lớn hơn tối đa bậc 3), và bậc ≥ 2 chỉ khi số ô thấy
+/// (cột × (hàng nhìn + 1), tính từ bố cục nên không dao động theo ảnh) còn chừa chỗ trong bộ nhớ ảnh lớn cho hộp phóng
+/// to — không thì ảnh bị đẩy ra rồi xin lại liên tục.
+pub(super) fn bac_luoi(co: f32, ppp: f32, so_cot: usize, so_hang_nhin: usize) -> u8 {
+    let bac = bac_cho(co * ppp).min(if co > 230.0 { 3 } else { 1 });
+    if bac >= 2 && so_cot * (so_hang_nhin + 1) > anh_nho::SO_ANH_LON_TOI_DA - CHO_HOP_PHONG_TO {
+        1
+    } else {
+        bac
+    }
+}
+
+/// Số chỗ ảnh lớn chừa cho hộp phóng to.
+const CHO_HOP_PHONG_TO: usize = 4;
 
 /// Nút thanh hỏi (`.hoiNut`): cao 24, nền trắng; `mau` = nút đề xuất (nền xanh lá, chữ trắng đậm).
 fn nut_hoi(ui: &mut egui::Ui, chu: &str, mau: bool) -> egui::Response {

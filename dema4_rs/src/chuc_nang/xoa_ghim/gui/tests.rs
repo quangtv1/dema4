@@ -2868,7 +2868,7 @@ pub(crate) mod chup {
 mod khoa_luoi {
     use super::nghi::{cho_den, id_cua, phim, Khung, Man};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::gui::loc_trang::BoLoc;
+    use crate::chuc_nang::xoa_ghim::gui::{loc_nghi, loc_trang::BoLoc};
     use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg};
     use std::time::Instant;
 
@@ -2935,7 +2935,6 @@ mod khoa_luoi {
     }
 
     #[test]
-    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
     fn luoi_nghi_trang_retina_khong_xin_lai_anh_khi_ranh() {
         let (man, mut h, d) = man_luoi("khoa_luoi_ranh", 20, 140.0, 1600.0, 900.0, 2.0);
         let thay = man.borrow().loc_nghi.o_man.len();
@@ -2946,7 +2945,6 @@ mod khoa_luoi {
     }
 
     #[test]
-    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
     fn luoi_nghi_trang_sau_quyet_dinh_khong_xin_lai_anh_cu() {
         let (man, mut h, d) = man_luoi("khoa_luoi_quyet_dinh", 20, 140.0, 1600.0, 900.0, 2.0);
         assert!(man.borrow().loc_nghi.o_man.len() > 24, "điều kiện trước: > 24 ô thấy");
@@ -2961,7 +2959,6 @@ mod khoa_luoi {
     }
 
     #[test]
-    #[ignore = "lưới Nghi xin lại ảnh khi rảnh ở màn Retina"]
     fn luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc() {
         let (man, mut h, d) = man_luoi("khoa_luoi_ve_lai", 20, 140.0, 1600.0, 900.0, 2.0);
         let (dai, _) = do_ranh(&man, &mut h, Duration::from_secs(15), 20);
@@ -2988,6 +2985,36 @@ mod khoa_luoi {
                 let _ = std::fs::remove_dir_all(&d);
             }
         }
+    }
+
+    /// Màn người dùng (2056 × 1138 điểm, ppp 2) và màn 2560 × 1440: ở các cỡ ảnh từ thu nhỏ hết cỡ tới lớn nhất, lúc
+    /// rảnh không xin lại ảnh nào, kể cả khi số ô thấy vượt bộ nhớ ảnh lớn.
+    #[test]
+    fn luoi_man_lon_moi_co_anh_khong_xin_lai_anh_khi_ranh() {
+        for (rong, cao) in [(2056.0, 1138.0), (2560.0, 1440.0)] {
+            for co in [loc_nghi::CO_ANH_MIN, 160.0, 200.0, 240.0, loc_nghi::CO_ANH_MAX] {
+                let (man, mut h, d) = man_luoi("khoa_luoi_man_lon", 100, co, rong, cao, 2.0);
+                let (dai, nhat_ky) = do_ranh(&man, &mut h, Duration::from_secs(10), 20);
+                let (thay, bac) = (man.borrow().loc_nghi.o_man.len(), man.borrow().loc_nghi.bac_cuoi);
+                let _ = std::fs::remove_dir_all(&d);
+                assert!(thay > 0, "{rong}x{cao} cỡ {co}: không có ô nào");
+                assert!(dai >= 20, "{rong}x{cao} ppp2 cỡ {co}: bậc {bac} · {thay} ô: chỉ {dai} khung liên tiếp không xin ảnh; yêu cầu mỗi khung: {nhat_ky:?}");
+                if bac >= 2 {
+                    assert!(thay <= 20, "bậc {bac} nhưng thấy {thay} ô (> 20)");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn bac_anh_luoi_ha_xuong_khi_nhieu_o() {
+        use loc_nghi::bac_luoi;
+        // Ô lớn, ít ô: giữ bậc cao; quá 20 ô: về bậc 1
+        assert_eq!(bac_luoi(360.0, 2.0, 3, 2), 3);
+        assert_eq!(bac_luoi(360.0, 2.0, 6, 3), 1);
+        // Ô nhỏ: theo quy tắc nền (bậc 1) bất kể số ô
+        assert_eq!(bac_luoi(200.0, 2.0, 2, 1), 1);
+        assert_eq!(bac_luoi(120.0, 1.0, 20, 9), 0);
     }
 
     fn gan_menu_phai(h: &mut Khung, p: egui::Pos2) {
