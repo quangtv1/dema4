@@ -1,0 +1,62 @@
+---
+phase: 1
+title: "Khoá hành vi hiện có + tái hiện nháy"
+status: pending
+priority: P1
+dependencies: []
+---
+
+# Phase 01 — Khoá hành vi + tái hiện nháy
+
+## Overview
+Trước khi đụng code: khoá bằng test những hành vi phải sống sót qua lần làm lại, và viết test tái hiện lỗi nháy lưới Nghi trắng (đỏ trên code cũ) để chứng minh nguyên nhân. Không sửa code sản phẩm (trừ khi người dùng chọn vá sớm — câu hỏi 1).
+
+## Requirements
+- Test khoá (xanh ngay) cho: trang B bị bỏ khi xuất; Nghi còn lại chặn Thực hiện; R / Shift+R ở Gốc|Đích; phím B / X / C của menu chuột phải chỉ khi menu mở; ô gõ chữ nuốt phím.
+- Test nháy (đỏ trên code cũ) đo được: ảnh lưới bị xin lại giữa các khung hình rảnh.
+- Ghi kết quả chạy (đỏ / xanh, số liệu) vào báo cáo phase dưới `plans/261128-2158-xoa-ghim-luoi-trang-nhu-tach/reports/`.
+
+## Architecture
+Nguyên nhân nháy đã truy vết (cần test xác nhận):
+- `XG/gui/loc_nghi.rs:1381` `let bac = bac_cho(co * ppp).min(3);` — `co_anh` mặc định 200 (`loc_nghi.rs:292`), trên Retina ppp = 2 → 400 px → `bac_cho` = 2 (`GD/anh_nho.rs:39-41`).
+- Bậc ≥ 2 vào `lru_lon` giới hạn `SO_ANH_LON_TOI_DA = 24` (`GD/anh_nho.rs:13`, `:107-109`). Lưới thấy > 24 ô → nạp ô mới đẩy ô cũ ra → khung sau ô cũ thiếu → `yeu.push` (`loc_nghi.rs:1440-1444`) → render lại → vòng lặp vô tận; `lay` (`anh_nho.rs:118-123`) chỉ lùi về bậc thấp hơn **đã có** — bậc 0/1 chưa từng xin nên rơi về ô xám (`loc_nghi.rs:1456-1460`) = nháy.
+- Tách tránh đúng lỗi này: `TA/gui/luoi.rs:59-60` "tối đa bậc 240 px (ảnh lớn có LRU nhỏ…)" `.min(if co > 230.0 { 3 } else { 1 })`.
+- Nghi ngờ trong brainstorm (`loc_nghi.rs:513` request_repaint vô điều kiện) **sai**: dòng đó nằm trong luồng nền, gọi 1 lần sau khi gửi kết quả. Đọc lại nền sau mỗi quyết định (`hoan_tat_duyet` `loc_nghi.rs:932-934`, `dat_loc` `:561`) là phụ — dựng lại `ds` nhưng không xoá ảnh. Test vẫn đo cả hai.
+
+## Related Code Files
+- Modify: `XG/gui/tests.rs` (thêm `mod khoa_luoi` cuối file; dùng lại helper `nghi::thu_muc_da_quet`, `khung_nhanh`, `cho_den`, `phim`).
+- Read: `XG/gui/loc_nghi.rs`, `GD/anh_nho.rs`, `XG/gui.rs:927-1053` (`phim`), `XG/gui/ve_vung.rs:1020-1125` (menu chuột phải).
+- Create: `plans/261128-2158-xoa-ghim-luoi-trang-nhu-tach/reports/` (báo cáo kết quả chạy).
+
+## Implementation Steps
+1. Thêm hook đếm chỉ cho test trong `XG` (không đụng `GD`): `LocNghi` thêm `#[cfg(test)] pub so_yeu_cau_cuoi: usize` = `yeu.len()` của khung vừa vẽ (gán ở cuối `luoi_nghi`, `loc_nghi.rs:1499`). Đây là thay đổi duy nhất ngoài test, chỉ biên dịch khi test.
+2. Viết các test ở mục dưới; chạy `cargo test xoa_ghim::gui::tests::khoa_luoi`.
+3. Ghi kết quả vào báo cáo (test nào đỏ, số yêu cầu ảnh / khung).
+
+## Tests First
+Khoá hành vi (phải xanh trên code hiện tại, giữ xanh tới hết kế hoạch):
+- `trang_gan_trang_bi_bo_khi_thuc_hien_va_doi_ma_cau_hinh` — đã có ở `XG/loi/lo.rs` (`trang_trang_da_duyet_bi_bo_khi_chay_va_doi_ma_cau_hinh`); chỉ xác nhận còn chạy, không chép.
+- `menu_chuot_phai_dong_thi_phim_b_c_x_khong_doi_vung` — Gốc|Đích, không mở menu, bấm B / C / X: không thêm / đổi vùng, không mở Crop (khoá: B / C rảnh để gán nhãn ở phase 03).
+- `menu_chuot_phai_mo_phim_b_doi_vung_bao_ve` — mở menu trên vùng xoá, bấm B → vùng thành Bảo vệ (không bị phím nhãn cướp).
+- `go_chu_o_loc_ten_khong_kich_hoat_phim_tat` — tiêu điểm ô lọc tên Danh sách, gõ "bcr": không xoay, không đổi DUYET_FILE.
+- Đã có, giữ: `phim_r_shift_r_xoay_theo_pham_vi_va_trang_chon`, `con_nghi_chua_duyet_chan_thuc_hien_duyet_xong_thi_chay_va_bo_trang_trang`, `chi_chan_thuc_hien_khi_file_da_scan_huong_o_xoa_ghim`.
+
+Tái hiện nháy (đỏ trên code cũ):
+- `luoi_nghi_trang_retina_khong_xin_lai_anh_khi_ranh` — 20 file × 4 trang (`thu_muc_da_quet`, 2 trang nghi trắng / file = 40 ô), harness 1600×900 `with_pixels_per_point(2.0)` (có ở egui_kittest 0.37 `builder.rs:106`), `co_anh = 140` (→ bậc 2, ~40 ô thấy). Chờ tới khi mọi ô thấy có ảnh (hoặc tối đa 15 s), rồi 20 khung: mọi khung `so_yeu_cau_cuoi == 0`. Mong đợi hiện tại: **đỏ** (thrash LRU).
+- `luoi_nghi_trang_sau_quyet_dinh_khong_xin_lai_anh_cu` — như trên, bấm Enter 1 lần, đợi dữ liệu nền (nếu có), 20 khung rảnh: chỉ được xin ảnh các ô mới lộ ra (≤ số cột), không xin lại ô đã có.
+- `luoi_nghi_trang_ranh_khong_ve_lai_lien_tuc` — sau khi ổn định, `h.try_run()` trả `Ok` (không yêu cầu vẽ lại mỗi khung). Nếu `try_run` coi `request_repaint_after` là vẽ lại ngay [UNVERIFIED] → thay bằng đếm `ctx.cumulative_pass_nr()` qua `run_steps` có `with_step_dt` lớn.
+
+Test nháy **không** commit ở phase này nếu đỏ (quy tắc không để test đỏ trên nhánh); giữ bản vá test trong báo cáo / stash, commit cùng phase 04 khi xanh. Nếu người dùng chọn vá sớm (câu hỏi 1): đổi `loc_nghi.rs:1381` theo quy tắc Tách, test xanh, commit ngay.
+
+## Success Criteria
+- 4 test khoá mới xanh; 3 test có sẵn xanh.
+- Test nháy đỏ trên code cũ với số liệu ghi trong báo cáo (vd. ≥ 1 yêu cầu ảnh / khung lúc rảnh); đổi tạm dòng 1381 sang quy tắc Tách thì xanh → nguyên nhân được chứng minh.
+
+## Risk Assessment
+| Rủi ro | Khả năng × Ảnh hưởng | Giảm thiểu |
+|---|---|---|
+| Ảnh luồng render chậm trong test → chờ lâu / lúc có lúc không | Trung × Trung | Chờ có điều kiện (`cho_den`), giới hạn 15 s, PDF mẫu nhỏ 4 trang |
+| `try_run` của kittest không phân biệt repaint_after | Trung × Thấp | Phương án đếm pass đã ghi ở trên |
+| Hook `#[cfg(test)]` lọt vào bản build | Thấp × Thấp | `cfg(test)` + clippy release |
+
+Rollback: chỉ thêm test + 1 trường `cfg(test)` → revert commit.
