@@ -263,19 +263,6 @@ pub fn nut_phang<'a>(atoms: impl egui::IntoAtoms<'a>, sang: bool) -> egui::Butto
     }
 }
 
-/// Mục menu: icon sát lề trái, chữ, cuối dòng là ✓ (đang dùng) hoặc phím tắt.
-pub fn muc_menu_day(ui: &mut egui::Ui, icon: BieuTuong, chu: &str, dang_chon: bool, phim: Option<&str>, rong: f32) -> Response {
-    let r = ui.add(egui::Button::new(format!("      {chu}")).min_size(egui::vec2(rong, 0.0)));
-    let mau = ui.visuals().text_color();
-    ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.left() + 13.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, mau);
-    if dang_chon {
-        ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
-    } else if let Some(p) = phim {
-        ui.painter().text(egui::pos2(r.rect.right() - 8.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, p, egui::TextStyle::Small.resolve(ui.style()), ui.visuals().weak_text_color());
-    }
-    r
-}
-
 /// Nút trong menu có dấu ✓ ở cuối dòng khi `dang_chon`.
 #[allow(dead_code)] // chưa màn nào dùng (trước đây được che bởi allow của mô-đun tach_van_ban)
 pub fn muc_menu(ui: &mut egui::Ui, chu: impl Into<egui::WidgetText>, dang_chon: bool, rong: f32) -> Response {
