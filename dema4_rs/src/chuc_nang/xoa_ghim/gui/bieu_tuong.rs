@@ -3,6 +3,10 @@
 
 use eframe::egui;
 
+/// Icon SVG nguyên văn của prototype (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
+#[path = "icon_svg.rs"]
+pub(super) mod icon_svg;
+
 /// (tên, khung viewBox, nội dung). Màu cố định như prototype; chữ trong biểu tượng ("PDF") vẽ bằng painter vì bộ đọc SVG
 /// không nạp phông.
 const DS: &[(&str, &str, &str)] = &[
