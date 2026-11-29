@@ -180,6 +180,13 @@ fn find_font_file(dirs: &[std::path::PathBuf], file: &str) -> Option<std::path::
     dirs.iter().map(|d| d.join(file)).find(|p| p.is_file())
 }
 
+/// Font `family` có trong thư mục font của máy (chỉ tìm file, không nạp).
+pub fn font_co_tren_may(family: &str) -> bool {
+    font_file(family).is_some_and(|(win, mac)| {
+        find_font_file(&fonts_dirs(), if cfg!(windows) { win } else { mac }).is_some()
+    })
+}
+
 /// Font đã nạp.
 #[derive(Debug, Clone)]
 pub struct FontData {

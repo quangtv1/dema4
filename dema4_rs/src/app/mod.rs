@@ -614,6 +614,10 @@ impl UngDungChinh {
             (moi.ch_cua_so_nho, moi.ch_thu_ds) = (hop.cua_so_nho, hop.thu_ds);
             // Thứ tự ô Trang chủ sửa ngoài hộp Cấu hình: giữ bản đang có, không ghi đè bằng bản cũ trong hộp
             moi.tc_thu_tu = self.cfg.tc_thu_tu.clone();
+            // Cấu hình Ký số: chỉ lấy phần trang Cấu hình sửa; nhớ PIN, mẫu, ảnh… do màn Ký số tự ghi nên giữ bản đang có
+            let mut ky_so = self.cfg.ky_so.clone();
+            ky_so.ap_phan_cau_hinh(&moi.ky_so);
+            moi.ky_so = ky_so;
             if let Some(c) = hop.xg.thu_muc.clone() {
                 self.xoa_ghim.ap_cau_hinh_thu_muc(c);
             }

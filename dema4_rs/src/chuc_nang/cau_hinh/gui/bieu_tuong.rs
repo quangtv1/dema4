@@ -13,6 +13,7 @@ const DS: &[(&str, &str)] = &[
     ("muc_luc", r#"<path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.8" cy="4" r=".6" fill="{m}"/><circle cx="2.8" cy="8" r=".6" fill="{m}"/><circle cx="2.8" cy="12" r=".6" fill="{m}"/>"#),
     ("boc_tach", r#"<rect x="2" y="2" width="12" height="12" rx="1.2"/><path d="M5 5.5h6M5 8h6M5 10.5h3.5"/>"#),
     ("xoa_ghim", r#"<path d="M3.5 12.5l3-3"/><path d="M6 2.5l7.5 7.5M9.5 2l4.5 4.5-2.5 2.5L7 4.5z"/>"#),
+    ("ky_so", r#"<path d="M4 1.8h5.5L13 5.3v8.9H4z"/><path d="M9.5 1.8v3.5H13"/><path d="M5.8 11.6c1-1.6 1.6-2.3 2.2-2.3.9 0 .2 2 1.1 2 .5 0 1-.7 1.6-1.5"/>"#),
     ("du_lieu", r#"<ellipse cx="8" cy="3.8" rx="5.5" ry="2"/><path d="M2.5 3.8v8.4c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V3.8M2.5 8c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2"/>"#),
     ("quay_lai", r#"<path d="M10 3L5 8l5 5"/>"#),
     // Sidebar: khung có cột trái; thu nhỏ → cột tô đặc

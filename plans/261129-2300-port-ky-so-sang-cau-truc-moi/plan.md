@@ -56,7 +56,7 @@ Planner chốt (kỹ thuật):
 | 05 | [Ký trên Windows: kho chứng thư, CNG/CAPI, chuỗi CA](phase-05-ky-windows-cng-capi.md) | 10 | 04 | pending |
 | 06 | [Ký trên macOS: PKCS#11 + chuỗi CA thuần Rust](phase-06-ky-macos-pkcs11.md) | 12 (no-go: 5) | 02, 04 | code xong, chờ kiểm token bit4id trên Mac |
 | 07 | [Lưu PIN: DPAPI / Keychain](phase-07-luu-pin.md) | 5 | 05, 06 | xong trên macOS, chờ CI Windows (DPAPI) |
-| 08 | [Cấu hình Ký số + bố trí chữ ký](phase-08-cau-hinh-va-bo-tri.md) | 8 | 03, 07 (nút Xoá PIN) | pending |
+| 08 | [Cấu hình Ký số + bố trí chữ ký](phase-08-cau-hinh-va-bo-tri.md) | 8 | 03, 07 (nút Xoá PIN) | xong trên macOS, chờ CI Windows |
 | 09 | [Lô ký nền + license / trạm](phase-09-lo-ky-va-license.md) | 14 | 03, 04, 05 hoặc 06, 07, 08 | pending |
 | 10 | [Màn Ký số: D1, chọn chứng thư, hộp PIN, chạy lô](phase-10-man-ky-so.md) | 16 | 09 | pending |
 | 11 | [Vị trí chữ ký: xem trước, kéo thả](phase-11-vi-tri-chu-ky.md) | 14 | 08, 10 | pending |

@@ -58,3 +58,22 @@ Phần phân tích khoá đặt ở `KS/loi/cau_hinh.rs` để `chung/cau_hinh.r
 - Hộp Cấu hình làm việc trên bản sao `CauHinh` rồi ghi đè → có thể ghi đè `ky_so.*` vừa đổi ở màn Ký số. Giảm: test "đổi ở màn rồi lưu Cấu hình vẫn giữ".
 - Một dòng JSON dài cho `ky_so.mau` → vẫn đọc được bằng parser khoá=giá trị (tách ở `=` đầu tiên — đúng như `split_once('=')` hiện tại, `chung/cau_hinh.rs:439`). Test có `=` trong JSON.
 - Rollback: bỏ trường `ky_so` + tab; khoá `ky_so.*` trong file cũ sẽ bị bỏ qua.
+
+## Kết quả thực hiện (2026-11-30)
+- [x] `KS/loi/bo_tri.rs`: bộ lập kế hoạch dấu đỏ / chữ ký tươi theo trang (`build_rules`, `plan`, `parse_custom_pages`); 16 test (15 port + 1 viết lại không qua JSON). Lỗi dùng `StampImageInvalid` (mã `MergeStampInvalid` đã bỏ ở lõi PDF); bỏ `serde` (không còn đường JSON từ giao diện web).
+- [x] `KS/loi/cau_hinh.rs`: `CauHinhKySo` (đủ 20 khoá `ky_so.*` như bảng, gồm `pkcs11_them`), `doc_khoa` / `ghi_khoa` / `lam_sach`, mẫu vị trí `SignatureProfile` + `default_profiles` + `pick_profile`, `hien_thi_hieu_luc`, `pkcs11_them_duong_dan()` (cho `nguon_voi_them`), `tsa_hop_le`. Mặc định không ghi khoá; `ky_so.mau` là một dòng JSON (tự viết bằng `serde_json::Value`, không đụng kiểu của lõi PDF). TSA mặc định `http://tsa.ca.gov.vn/`.
+- [x] `chung/cau_hinh.rs`: trường `ky_so`, nhánh `ky_so.` trong `phan_tich`, `lam_sach` sau vòng đọc, `ghi_khoa` trong `noi_dung` (3 dòng sửa + 1 import).
+- [x] Tab Cấu hình › Ký số (`than_ky_so.rs`): TSA + nút "Mặc định" (báo đỏ nếu sai), font (combobox 5 font, báo "không có trên máy"), lý do / nơi ký, số file song song, (macOS) module PKCS#11 thêm, nút "Xoá PIN đã lưu" (`HopCauHinh::kho_pin`, báo số mục đã xoá). `TabCauHinh::KySo`, `CHUC_NANG` 6 tab, icon `ky_so`.
+- [x] Giữ `ky_so.*` do màn Ký số ghi: tab chỉ sửa 6 trường (tsa, font, lý do, nơi ký, song song, pkcs11_them); `sau_cau_hinh` lấy 6 trường đó từ bản nháp, phần còn lại (nhớ PIN, mẫu, ảnh, kiểu…) giữ bản đang chạy; chấm cam của tab chỉ so 6 trường này (`chi_phan_cau_hinh`).
+- Test mới: cau_hinh 14 (mặc định không ghi, ghi-đọc bằng nhau, JSON có `=` / hỏng, TSA sai, ngoài khoảng, khoá lạ, xuống dòng, mẫu trùng / nhiều mặc định, mẫu mặc định, chọn mẫu, kiểu ảnh, pkcs11, phần trang Cấu hình, không lộ PIN), `chung::cau_hinh` 2 (file 2.9.0, khoá lạ, JSON có `=`), kittest 2 (tab có ô / nút, Mặc định, Xoá PIN dùng kho trong bộ nhớ; chấm cam chỉ theo 6 trường), `phan.rs` thêm tab vào bảng kiểm.
+- Kết quả macOS: `cargo test --release` 867 passed, 0 failed, 79 ignored; tập Tách của CI + `chuc_nang::ky_so` xanh; `cargo clippy --release --bin dema4_saomai` không cảnh báo; crate kiểm kiểu Windows (`clippy --tests --target x86_64-pc-windows-msvc`) sạch.
+- [ ] CI Windows xanh (controller).
+
+Lệch / quyết định:
+- `stamp_plan` thực chất là bộ lập kế hoạch dấu đỏ / chữ ký tươi (không phải bố trí khung chữ ký, phần đó nằm ở `pdf/hinh_hoc.rs`); vẫn port nguyên theo bảng. Chưa có nơi gọi (dấu đỏ ngoài phạm vi các quyết định hiện tại): giữ vì đã chốt port; có thể gỡ nếu phase giao diện không dùng.
+- `ky_so.ly_do` / `ky_so.noi_ky` mặc định rỗng (theo bảng), khác hằng `DEFAULT_REASON` / `DEFAULT_LOCATION` của nhánh; phase lô quyết định có dùng hằng đó khi rỗng hay không ghi trường.
+- Chưa có khoá cho loại ảnh (dấu / chữ ký tươi) và hậu tố tên file của chế độ "cạnh file gốc" (bảng không liệt kê); thêm khi phase giao diện / lô cần.
+- Bỏ các phần của config nhánh không thuộc kế hoạch: vị trí riêng từng file, `skip_files`, thiết lập token ẩn, nâng version JSON.
+- `lam_sach` không đổi kiểu hiển thị có ảnh thành chữ khi chưa chọn ảnh (tránh làm mất lựa chọn lúc người dùng đang chỉnh); dùng `hien_thi_hieu_luc()` khi ký.
+- Thêm `font_co_tren_may` vào `pdf/khoi_chu_ky.rs` (chỉ tìm file font, không nạp) cho báo "không có trên máy".
+- Chưa chụp ảnh đối chiếu prototype tab Cấu hình › Ký số (yêu cầu bỏ chụp màn hình khi chỉnh UI nhanh); hộp Cấu hình chưa thêm cột như prototype 1060 px, dùng thân tab một cột như các tab có sẵn.

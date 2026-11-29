@@ -30,6 +30,7 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
         TabCauHinh::BocTach => CauHinh { boc_tach: c.boc_tach.clone(), ..md },
         // Độ rộng danh sách do màn Xóa ghim tự nhớ
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
+        TabCauHinh::KySo => CauHinh { ky_so: c.ky_so.chi_phan_cau_hinh(), ..md },
         TabCauHinh::DuLieu => md,
     }
 }
@@ -43,7 +44,7 @@ pub fn khac(tab: TabCauHinh, a: &CauHinh, b: &CauHinh) -> bool {
 mod tests {
     use super::*;
 
-    const MOI_TAB: [TabCauHinh; 6] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::DuLieu];
+    const MOI_TAB: [TabCauHinh; 7] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::DuLieu];
 
     /// Đổi 1 trường của 1 chức năng → chỉ chức năng đó báo đổi; trường giao diện không làm chức năng nào đổi.
     #[test]
@@ -87,6 +88,7 @@ mod tests {
             muc_luc: _,
             boc_tach: _,
             xoa_ghim: _,
+            ky_so: _,
             // Trạng thái giao diện
             rong_cot_trai: _,
             co_anh_hs: _,
