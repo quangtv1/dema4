@@ -14,6 +14,7 @@ pub enum ChucNang {
     MucLuc,
     BocTach,
     XoaGhim,
+    ScanCanon,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +80,13 @@ impl ChucNang {
             ChucNang::MucLuc => "muc_luc",
             ChucNang::BocTach => "boc_tach",
             ChucNang::XoaGhim => "xoa_ghim",
+            ChucNang::ScanCanon => "scan_canon",
         }
+    }
+    /// Chức năng ra đời sau khi trạm đã triển khai: trạm cũ từ chối cả lô có mã lạ, nên lượt của các chức năng này
+    /// được gửi lô riêng (xem `Chung::dong_bo_trong`). Chức năng mới thêm vào đây cùng với mã của nó.
+    pub fn la_ma_moi(self) -> bool {
+        matches!(self, ChucNang::ScanCanon)
     }
     fn tu_ma(s: &str) -> Option<Self> {
         match s {
@@ -88,6 +95,7 @@ impl ChucNang {
             "muc_luc" => Some(ChucNang::MucLuc),
             "boc_tach" => Some(ChucNang::BocTach),
             "xoa_ghim" => Some(ChucNang::XoaGhim),
+            "scan_canon" => Some(ChucNang::ScanCanon),
             _ => None,
         }
     }
@@ -408,11 +416,18 @@ impl Chung {
             }
             return;
         }
-        for phan in cho.chunks(TOI_DA_LAN_MOI_LOI_GOI) {
-            let online = self.xong_phien.lock().unwrap().clone();
-            match kho.ghi_lan(&may, phan, &online) {
-                Ok(kq) => self.nhan(&kq),
-                Err(_) => return,
+        // Lô riêng cho chức năng mã mới: trạm chưa nâng cấp từ chối cả lô có mã lạ, không được kéo theo lượt cũ.
+        // Lô cũ gửi trước; lô mới lỗi thì lượt mới nằm lại sổ, gửi lại ở lần đồng bộ sau.
+        let (moi, cu): (Vec<LanChay>, Vec<LanChay>) = cho.into_iter().partition(|l| l.cn.la_ma_moi());
+        for nhom in [cu, moi] {
+            for phan in nhom.chunks(TOI_DA_LAN_MOI_LOI_GOI) {
+                let online = self.xong_phien.lock().unwrap().clone();
+                match kho.ghi_lan(&may, phan, &online) {
+                    Ok(kq) => self.nhan(&kq),
+                    // Mất mạng / trạm lỗi: dừng hẳn. Lỗi do mã lạ chỉ có ở lô mới (gửi sau cùng) nên không chặn lô cũ.
+                    Err(_) if nhom.first().is_some_and(|l| l.cn.la_ma_moi()) => break,
+                    Err(_) => return,
+                }
             }
         }
     }

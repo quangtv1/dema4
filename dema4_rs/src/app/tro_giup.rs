@@ -55,6 +55,7 @@ pub enum TabHuongDan {
     MucLuc,
     BocTach,
     XoaGhim,
+    ScanCanon,
 }
 
 pub enum HopTroGiup {
@@ -105,7 +106,7 @@ impl HopTroGiup {
                 })
             }
             HopTroGiup::HuongDan(tab) => kh::hop(ctx, "hop_tro_giup", RONG, "Hướng dẫn sử dụng", |ui| {
-                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim")], tab);
+                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim"), (TabHuongDan::ScanCanon, "Scan Canon")], tab);
                 kh::than(ui, "than_huong_dan", CAO_THAN, Margin { left: 22, right: 22, top: 4, bottom: 16 }, |ui| {
                     ve_khoi(
                         ui,
@@ -115,6 +116,7 @@ impl HopTroGiup {
                             TabHuongDan::MucLuc => HD_MUC_LUC,
                             TabHuongDan::BocTach => HD_BOC_TACH,
                             TabHuongDan::XoaGhim => HD_XOA_GHIM,
+                            TabHuongDan::ScanCanon => HD_SCAN_CANON,
                         },
                     );
                 });
@@ -290,6 +292,17 @@ const HD_XOA_GHIM: &[Khoi] = &[
         ("Kết quả", "Ghi vào thư mục `<tên nguồn>_xoaghim` cạnh nguồn, giữ thư mục con và tên file; file gốc không bị sửa. Chạy lại cùng thư mục thì ghi đè kết quả cũ."),
         ("Bảo mật", "Xóa ghim chỉ tô lại vùng ảnh có vết — không phải công cụ che thông tin."),
     ]),
+];
+
+const HD_SCAN_CANON: &[Khoi] = &[
+    Khoi::Muc("Các bước"),
+    Khoi::Buoc(&[
+        "*Chọn hồ sơ quét* (độ phân giải, màu, một hay hai mặt) rồi đặt giấy vào máy quét Canon DR-G1130 / DR-G1100.",
+        "Bấm *Quét*: trang hiện dần khi máy nạp. Trang trắng không bị bỏ ngầm — vào tab *Nghi trắng* gán nhãn rồi xác nhận.",
+        "*Lưu PDF*: mỗi lần nạp giấy hoặc cả lô ra một file PDF trong thư mục đích, không ghi đè file có sẵn.",
+    ]),
+    Khoi::Muc("Lưu ý"),
+    Khoi::Bang(&[("Trạng thái", "Chức năng đang hoàn thiện: hiện chưa quét được, hướng dẫn đầy đủ sẽ có ở bản phát hành.")]),
 ];
 
 const CO_CHU: f32 = 12.5;

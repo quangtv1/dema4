@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 pub const TOI_DA_CHUC_NANG: usize = 10;
 /// Số dòng mới nhất hiện ở Trang chủ và menu Tệp tin › Gần đây.
 pub const TOI_DA_TOM: usize = 5;
-/// 5 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
-pub const TOI_DA_LUU: usize = 50;
+/// 6 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
+pub const TOI_DA_LUU: usize = 60;
 const TEN_FILE: &str = "gan_day.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -22,6 +22,7 @@ pub enum ChucNang {
     MucLuc,
     BocTach,
     XoaGhim,
+    ScanCanon,
 }
 
 /// Loại đầu vào của một dòng: thư mục hay file (PDF / bảng biên mục).
@@ -47,7 +48,7 @@ pub struct TinhTrang {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MucGanDay {
     pub cn: ChucNang,
-    /// Thư mục (Đếm, Tách, Bóc tách) hoặc file biên mục (Mục lục).
+    /// Thư mục (Đếm, Tách, Bóc tách, thư mục đích của Scan Canon) hoặc file biên mục (Mục lục).
     pub duong_dan: String,
     /// Bóc tách: loại tài liệu.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -407,6 +408,21 @@ mod tests {
         assert_eq!(doc(&p), ds);
         std::fs::write(&p, "{hỏng").unwrap();
         assert!(doc(&p).is_empty(), "file hỏng → rỗng");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn muc_scan_canon_ghi_doc_lai_la_thu_muc_va_toi_da_luu_du_6_chuc_nang() {
+        let d = std::env::temp_dir().join(format!("dema4_gan_day_sc_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join(TEN_FILE);
+        let m = muc(ChucNang::ScanCanon, "/x/Scan_2026");
+        assert_eq!(m.loai(), Loai::ThuMuc);
+        ghi_kem(&p, &[m.clone()], &[]).unwrap();
+        assert!(std::fs::read_to_string(&p).unwrap().contains("\"ScanCanon\""));
+        assert_eq!(doc(&p), [m]);
+        assert!(doc_la(&p).is_empty(), "bản này biết Scan Canon");
+        assert_eq!(TOI_DA_LUU, 6 * TOI_DA_CHUC_NANG);
         let _ = std::fs::remove_dir_all(&d);
     }
 

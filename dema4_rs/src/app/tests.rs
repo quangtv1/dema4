@@ -11,6 +11,7 @@ use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
 mod boc_tach;
 mod chup;
 mod man_dau_boc_tach_xoa_ghim;
+mod scan_canon;
 
 #[test]
 fn xuat_nhap_phien_chi_o_tach_boc_tach_xoa_ghim_khi_da_mo_thu_muc() {
@@ -319,7 +320,7 @@ fn cau_hinh_hoi_khi_roi_va_luu_o_lai_trang() {
 fn cau_hinh_xem_khong_sua_quay_lai_khong_hoi() {
     use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh;
     use egui_kittest::kittest::Queryable;
-    for man in [Man::Tach, Man::XoaGhim, Man::BocTach] {
+    for man in [Man::Tach, Man::XoaGhim, Man::BocTach, Man::ScanCanon] {
         let mut h = harness_chinh(man);
         h.run();
         h.get_by_label("Cấu hình").click();
@@ -341,7 +342,7 @@ fn cau_hinh_xem_khong_sua_quay_lai_khong_hoi() {
 fn cau_hinh_mo_dung_chuc_nang_cua_man() {
     use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh;
     use egui_kittest::kittest::Queryable;
-    for (man, tab) in [(Man::TrangChu, TabCauHinh::Dem), (Man::Dem, TabCauHinh::Dem), (Man::Tach, TabCauHinh::Tach), (Man::MucLuc, TabCauHinh::MucLuc), (Man::BocTach, TabCauHinh::BocTach), (Man::XoaGhim, TabCauHinh::XoaGhim)] {
+    for (man, tab) in [(Man::TrangChu, TabCauHinh::Dem), (Man::Dem, TabCauHinh::Dem), (Man::Tach, TabCauHinh::Tach), (Man::MucLuc, TabCauHinh::MucLuc), (Man::BocTach, TabCauHinh::BocTach), (Man::XoaGhim, TabCauHinh::XoaGhim), (Man::ScanCanon, TabCauHinh::ScanCanon)] {
         let mut h = harness_chinh(man);
         h.run();
         h.get_by_label("Cấu hình").click();
@@ -473,12 +474,11 @@ fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
 #[test]
 fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     use egui_kittest::kittest::Queryable;
-    const MUC: [&str; 9] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP"];
+    const MUC: [&str; 10] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon"];
     fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
         h.get_by_label("Chức năng").click();
         h.run_steps(4);
         let mut ds: Vec<(f32, &'static str)> = MUC.iter().map(|t| (h.get_by_role_and_label(egui::Role::MenuItem, t).rect().top(), *t)).collect();
-        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Scan Canon").is_none());
         assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Nhaplieu.com").is_none());
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
@@ -502,7 +502,7 @@ fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     h.run_steps(4);
     let ds = thu_tu_menu(&mut h);
     assert_eq!(ds[..3], ["Trang chủ", "Xóa ghim", "Đếm trang A4"]);
-    assert_eq!(ds.len(), 9);
+    assert_eq!(ds.len(), 10);
 }
 
 /// Thư mục tạm có 1 PDF và 1 file CSV biên mục, dùng làm đầu vào thật cho các màn đầu.

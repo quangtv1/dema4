@@ -91,6 +91,25 @@ pub struct CauHinh {
     pub muc_luc: CauHinhMucLuc,
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
+    pub scan_canon: CauHinhScanCanon,
+}
+
+/// Cấu hình Scan Canon (khoá `sc_*` trong file).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CauHinhScanCanon {
+    /// Danh sách hồ sơ quét dạng JSON một dòng; rỗng = dùng hồ sơ mặc định.
+    pub ho_so_json: String,
+    /// Hồ sơ đang chọn (chỉ số trong danh sách).
+    pub ho_so_chon: usize,
+    /// Ngưỡng dò trang trắng / nghi trắng (phần trăm, như Tách).
+    pub nguong_trang: f32,
+    pub nguong_nghi: f32,
+}
+
+impl Default for CauHinhScanCanon {
+    fn default() -> Self {
+        CauHinhScanCanon { ho_so_json: String::new(), ho_so_chon: 0, nguong_trang: 1.0, nguong_nghi: 3.2 }
+    }
 }
 
 /// Tuỳ chọn **chung** của màn Xóa ghim (mọi thư mục): hiệu năng, tự lưu, hiển thị. Tuỳ chọn theo thư mục (vùng,
@@ -323,6 +342,7 @@ impl Default for CauHinh {
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
             xoa_ghim: CauHinhXoaGhim::default(),
+            scan_canon: CauHinhScanCanon::default(),
         }
     }
 }
@@ -520,6 +540,10 @@ impl CauHinh {
                     }
                 }
                 "xg_rong_ds" => c.xoa_ghim.rong_ds = so().map_or(c.xoa_ghim.rong_ds, |x| (x as f32).clamp(200.0, 520.0)),
+                "sc_ho_so" => c.scan_canon.ho_so_json = v.to_string(),
+                "sc_chon" => c.scan_canon.ho_so_chon = so().filter(|x| (0.0..=1000.0).contains(x)).map_or(c.scan_canon.ho_so_chon, |x| x as usize),
+                "sc_nguong_trang" => c.scan_canon.nguong_trang = so().filter(|x| (0.0..=100.0).contains(x)).map_or(c.scan_canon.nguong_trang, |x| x as f32),
+                "sc_nguong_nghi" => c.scan_canon.nguong_nghi = so().filter(|x| (0.0..=100.0).contains(x)).map_or(c.scan_canon.nguong_nghi, |x| x as f32),
                 "ml_thu_muc_ra" => c.muc_luc.thu_muc_ra = v.to_string(),
                 "ml_mau_ten" => c.muc_luc.mau_ten = v.to_string(),
                 "ml_ghi_de" => c.muc_luc.ghi_de = bool_().unwrap_or(c.muc_luc.ghi_de),
@@ -544,6 +568,10 @@ impl CauHinh {
                 LoiCauHinh::MauTenMucLuc => c.muc_luc.mau_ten = md.muc_luc.mau_ten.clone(),
                 LoiCauHinh::A0LonHeSo => {}
             }
+        }
+        // Ngưỡng nghi trắng thấp hơn ngưỡng trắng là vô nghĩa: về mặc định cả hai
+        if c.scan_canon.nguong_nghi < c.scan_canon.nguong_trang {
+            (c.scan_canon.nguong_trang, c.scan_canon.nguong_nghi) = (md.scan_canon.nguong_trang, md.scan_canon.nguong_nghi);
         }
         // Sửa hệ số A0 có thể làm hệ số cố định thấp hơn → kiểm lại sau cùng
         if c.kiem_tra().contains(&LoiCauHinh::A0LonHeSo) {
@@ -615,6 +643,9 @@ impl CauHinh {
         s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), m.rong_trai);
         s += &format!("ml_file={}\nml_sheet={}\nml_dong_tieu_de={}\nml_mau={}\nml_bien={}\n", m.file, m.sheet, m.dong_tieu_de, m.mau, m.bien);
         s += &ghi_boc_tach(&self.boc_tach);
+        let sc = &self.scan_canon;
+        // Hồ sơ là JSON một dòng; ký tự xuống dòng (nếu lọt vào) bỏ đi để không làm hỏng định dạng khoá=giá trị
+        s += &format!("sc_ho_so={}\nsc_chon={}\nsc_nguong_trang={:.2}\nsc_nguong_nghi={:.2}\n", sc.ho_so_json.replace(['\r', '\n'], ""), sc.ho_so_chon, sc.nguong_trang, sc.nguong_nghi);
         s
     }
 
@@ -815,6 +846,7 @@ mod tests {
                 (b.ghi_sheet, b.sheet_file_khoa) = (true, r"D:\khoa=1.json".into());
                 b
             },
+            scan_canon: CauHinhScanCanon { ho_so_json: r#"[{"ten":"Hồ sơ A=1","dpi":300}]"#.into(), ho_so_chon: 2, nguong_trang: 0.5, nguong_nghi: 2.5 },
             xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
@@ -823,6 +855,18 @@ mod tests {
             let c = CauHinh { loai_ma: loai, ..Default::default() };
             assert_eq!(CauHinh::phan_tich(&c.noi_dung()).loai_ma, loai);
         }
+    }
+
+    #[test]
+    fn khoa_scan_canon_di_roi_ve_va_thieu_thi_mac_dinh() {
+        let md = CauHinhScanCanon::default();
+        assert_eq!(CauHinh::phan_tich("dem=1\n").scan_canon, md, "khoá thiếu → mặc định");
+        let c = CauHinh::phan_tich("sc_ho_so=[{\"ten\":\"a=b\"}]\nsc_chon=3\nsc_nguong_trang=0.8\nsc_nguong_nghi=2.9\n");
+        assert_eq!(c.scan_canon, CauHinhScanCanon { ho_so_json: "[{\"ten\":\"a=b\"}]".into(), ho_so_chon: 3, nguong_trang: 0.8, nguong_nghi: 2.9 });
+        assert_eq!(CauHinh::phan_tich(&c.noi_dung()).scan_canon, c.scan_canon, "ghi rồi đọc lại");
+        assert_eq!(CauHinh::phan_tich("sc_nguong_trang=abc\nsc_nguong_nghi=500\nsc_chon=-1\n").scan_canon, md, "giá trị sai / ngoài khoảng bị bỏ");
+        let nguoc = CauHinh::phan_tich("sc_nguong_trang=5\nsc_nguong_nghi=2\n").scan_canon;
+        assert_eq!((nguoc.nguong_trang, nguoc.nguong_nghi), (md.nguong_trang, md.nguong_nghi), "nghi < trắng → mặc định");
     }
 
     #[test]

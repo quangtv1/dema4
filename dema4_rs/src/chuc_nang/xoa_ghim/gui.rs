@@ -925,7 +925,7 @@ impl ManXoaGhim {
             Some(BamManDau::Dan(p)) => {
                 self.mo_duong_dan(p);
             }
-            None => {}
+            None | Some(BamManDau::Lenh(_)) => {}
         }
     }
 

@@ -15,7 +15,7 @@ var COT = { MA: 1, TEN: 2, MAC: 3, IP_NB: 4, IP_PUB: 5, PHIEN_BAN: 6, NGAY_DK: 7
 var SO_COT_MAY = 14;
 // Số mã lần gần nhất giữ trong dòng máy để chống trùng (app gửi lại tối đa vài lần chưa được xác nhận)
 var GIU_MA_LAN = 20;
-var TEN_CN = { dem: 'Đếm', tach: 'Tách', muc_luc: 'Mục lục', boc_tach: 'Bóc tách', xoa_ghim: 'Xóa ghim' };
+var TEN_CN = { dem: 'Đếm', tach: 'Tách', muc_luc: 'Mục lục', boc_tach: 'Bóc tách', xoa_ghim: 'Xóa ghim', scan_canon: 'Scan Canon' };
 // Sao lưu kết quả Bóc tách (dữ liệu để nâng chất lượng bóc / đánh nhãn): giới hạn kích thước, số lần mỗi máy
 var SAO_LUU = { DONG: 5000, COT: 60, O: 5000, MOI_GIO: 120 };
 
@@ -136,7 +136,7 @@ function xuLy(yc, kho, bayGio) {
     if (!Array.isArray(yc.lan) || yc.lan.length === 0 || yc.lan.length > TOI_DA_LAN_MOI_LOI_GOI) return { ok: false, loi: 'lan' };
     for (var i = 0; i < yc.lan.length; i++) {
       var l = yc.lan[i] || {};
-      if (!MAU_MA_LAN.test(String(l.ma_lan)) || !TEN_CN[l.cn]) return { ok: false, loi: 'lan' };
+      if (!MAU_MA_LAN.test(String(l.ma_lan)) || !Object.prototype.hasOwnProperty.call(TEN_CN, l.cn)) return { ok: false, loi: 'lan' };
       lan.push({ ma_lan: l.ma_lan, cn: l.cn, nguon: l.nguon === 'bu_offline' ? 'bu_offline' : 'online' });
     }
   }

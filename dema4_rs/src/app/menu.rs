@@ -187,6 +187,7 @@ impl UngDungChinh {
                             ChonChucNang::ChuanTen => Logo::ChuanTen,
                             ChonChucNang::Ky => Logo::Ky,
                             ChonChucNang::Aip => Logo::Aip,
+                            ChonChucNang::ScanCanon => Logo::ScanCanon,
                         };
                         let mut ds = vec![(Man::TrangChu, IconMuc::TrangChu, "Trang chủ")];
                         ds.extend(crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu).into_iter().map(|(ten, cn)| (super::man_cua(cn), IconMuc::Logo(logo(cn)), ten)));
@@ -210,6 +211,7 @@ impl UngDungChinh {
                         Man::MucLuc => TabCauHinh::MucLuc,
                         Man::BocTach => TabCauHinh::BocTach,
                         Man::XoaGhim => TabCauHinh::XoaGhim,
+                        Man::ScanCanon => TabCauHinh::ScanCanon,
                         _ => TabCauHinh::Dem,
                     };
                     self.mo_cau_hinh(&ui.ctx().clone(), HopCauHinh::moi(&self.cfg, tab));
@@ -309,6 +311,7 @@ impl UngDungChinh {
                         crate::giao_dien::gan_day::ChucNang::MucLuc => "Mục lục",
                         crate::giao_dien::gan_day::ChucNang::BocTach => "Bóc tách",
                         crate::giao_dien::gan_day::ChucNang::XoaGhim => "Xóa ghim",
+                        crate::giao_dien::gan_day::ChucNang::ScanCanon => "Scan Canon",
                     };
                     let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None, false)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {

@@ -242,6 +242,23 @@ test('boc_tach_dem_luot_va_tin_thong_ke', () => {
   assert.equal(goi(k, { hanh_dong: 'thong_ke_bat_ky', so_lieu: {} }).loi, 'hanh_dong');
 });
 
+test('scan_canon_dem_luot_chung_va_ma_la_van_bi_tu_choi', () => {
+  const k = khoGia();
+  goi(k, { hanh_dong: 'kiem_tra' });
+  const r = goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(981), cn: 'scan_canon', nguon: 'online' }] });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.du_lieu.han, r.du_lieu.da_dung], [10, 1], 'lượt Scan Canon tính chung hạn mức');
+  assert.deepEqual([r.du_lieu.han_scan_canon, r.du_lieu.da_dung_scan_canon], [10, 1]);
+  assert.equal(k.may[0].length, 14, 'không thêm cột');
+  // Lô cũ (không có mã mới) vẫn được nhận như trước
+  assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(982), cn: 'dem', nguon: 'online' }, { ma_lan: ML(983), cn: 'xoa_ghim', nguon: 'online' }] }).ok, true);
+  // Mã lạ (kể cả tên thuộc tính của Object) vẫn bị từ chối cả lô
+  for (const cn of ['chuc_nang_la', 'constructor', '__proto__', 'toString']) {
+    assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(984), cn, nguon: 'online' }] }).loi, 'lan', cn);
+  }
+  assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(985), cn: 'dem', nguon: 'online' }, { ma_lan: ML(986), cn: 'chuc_nang_la', nguon: 'online' }] }).loi, 'lan');
+});
+
 test('xoa_ghim_dem_luot_chung_va_tin_thong_ke', () => {
   const k = khoGia();
   goi(k, { hanh_dong: 'kiem_tra' });

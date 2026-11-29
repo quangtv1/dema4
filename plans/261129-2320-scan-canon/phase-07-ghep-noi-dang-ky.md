@@ -50,3 +50,22 @@
 - Xung đột với Ký số ở cùng chỗ match / enum: cùng một kiểu thêm biến thể nên dễ gộp. Làm sau Ký số merge để chỉ một bên phải rebase.
 - Quên deploy trạm: mọi lần chạy (mọi chức năng) không được xác nhận trên máy dùng bản mới. Giảm thiểu: checklist phát hành phase 13 + test Node.
 - Rollback: revert commit của phase này. Ô Trang chủ quay lại "đang phát triển"; `SC/` còn nhưng không còn chỗ nào gọi tới.
+
+## Trạng thái: completed (30/11/2026)
+- [x] `cargo test --release` đủ: 848 xanh trên macOS (trước phase: 791 + phase 06 thêm); tập con CI Tách 119 xanh; `chuc_nang::scan_canon` 95 test khớp (bước CI "Test scan canon" có `grep` chặn 0 test); clippy sạch; `node --test apps-script/test/loi.test.js` 21 xanh.
+- [x] Trang Trang chủ: ô Scan Canon mở màn (D1), hết nhãn "đang phát triển"; có trong menu Chức năng, Cấu hình (tab stub), Gần đây (`ScanCanon` = `ThuMuc`), trợ giúp F1 (tab ngắn).
+- [ ] Deploy Apps Script lên trạm thật trước khi phát hành: việc của phase 13 (chờ chủ Sheet).
+
+Quyết định / sai khác:
+- **Gửi lượt mã mới thành lô riêng (an toàn trạm cũ):** `ChucNang::la_ma_moi()` (hiện chỉ `ScanCanon`; Ký số thêm mã của nó vào đó). `Chung::dong_bo_trong` tách lượt chờ ghi thành lô cũ (gửi trước) và lô mới (gửi sau), mỗi lô chia ≤ 3 lần / lời gọi. Lô cũ lỗi → dừng; lô mới lỗi (trạm cũ từ chối mã lạ) → bỏ lô mới, lượt nằm lại sổ, gửi lại lần đồng bộ sau (trạm chống trùng theo mã lần). Giả lập trạm cũ trong `KhoGia` (`tu_choi_ma_moi`, `cac_lo`). Hệ quả đã biết: trạm chưa deploy thì lượt Scan Canon chưa tính vào hạn mức trạm, nhưng vẫn tính vào giới hạn offline (2) của máy, nên không dùng vô hạn.
+- `TOI_DA_LUU` = 60 (6 chức năng × 10, Scan Canon đi trước Ký số). Ký số merge sau thì tăng lên 70 (một dòng + comment trong `gan_day.rs`).
+- Màu nhấn `NHAN_SCAN_CANON` = teal `#0f766e` / `#115e59`, test khẳng định khác 6 màu còn lại.
+- `man_dau`: thêm `NutVao::Lenh` / `BamManDau::Lenh`, `NhanVao::KHONG` (Scan Canon không nhận dán / kéo thả: không dòng nhắc dán, không lớp phủ kéo thả). Màn Xóa ghim có một dòng `None | Some(Lenh(_)) => {}` vì `match` phải đầy đủ. Ô giả "Chưa có máy quét" + nút "Quét" trong D1 hiện chưa làm gì.
+- `ManScanCanon` tối thiểu (`ve`, `dang_ban`, `muc_gan_day`); `ViecDangChay.scan_canon` đã nối để màn sau chỉ cần trả `dang_ban()`.
+- `Logo::ScanCanon` (logo menu Chức năng) và icon `scan_canon` ở sidebar Cấu hình thêm mới (nét đơn giản, cần mắt người duyệt khi chụp màn hình).
+- `CauHinhScanCanon` (`sc_ho_so`, `sc_chon`, `sc_nguong_trang`, `sc_nguong_nghi`; ngưỡng ngoài [0, 100] bỏ; nghi < trắng → về mặc định). `ho_so_json` bỏ ký tự xuống dòng khi ghi để không phá định dạng `khoá=giá trị`.
+- **`#![allow(dead_code)]` của `scan_canon.rs` đã bỏ, nhưng phải giữ `#[allow(dead_code)]` hẹp trên `mod loi`:** màn quét chưa gọi tới lô, hồ sơ, backend, giao thức nên không bỏ hết được mà vẫn sạch clippy. Bỏ nốt khi màn quét dùng tới (phase màn quét). `main.rs` đã gọi con TWAIN / con giả nên phần đó không cần allow.
+- Kiểm "Xoá cache phân tích": chỉ gọi `bo_phan_tich` trên kho của thư mục đang mở (không xoá thư mục nào); "Dọn dữ liệu cũ" chỉ bỏ bản ghi kho. Không có đường nào xoá thư mục con của gốc dữ liệu, nên `scan_canon/` không bị đụng: không cần sửa `du_lieu.rs`.
+- Apps Script: `TEN_CN.scan_canon`; thêm kiểm `hasOwnProperty` cho `cn` (trước đây `cn: 'constructor'` / `toString` lọt qua `TEN_CN[...]`); README trạm có ghi chú quy trình thêm mã.
+- CI: bước "Test scan canon" thêm sau bước Tách (chạy trên mọi HĐH của ma trận).
+- Merge với Ký số: sửa của phase này đều cộng thêm một biến thể / một dòng cạnh `XoaGhim`; xung đột chủ yếu ở `match` và mảng `CAC_O` / `CHUC_NANG` / `MOI_TAB` (đổi độ dài mảng).

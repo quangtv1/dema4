@@ -30,6 +30,7 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
         TabCauHinh::BocTach => CauHinh { boc_tach: c.boc_tach.clone(), ..md },
         // Độ rộng danh sách do màn Xóa ghim tự nhớ
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
+        TabCauHinh::ScanCanon => CauHinh { scan_canon: c.scan_canon.clone(), ..md },
         TabCauHinh::DuLieu => md,
     }
 }
@@ -42,8 +43,9 @@ pub fn khac(tab: TabCauHinh, a: &CauHinh, b: &CauHinh) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chung::cau_hinh::CauHinhScanCanon;
 
-    const MOI_TAB: [TabCauHinh; 6] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::DuLieu];
+    const MOI_TAB: [TabCauHinh; 7] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::ScanCanon, TabCauHinh::DuLieu];
 
     /// Đổi 1 trường của 1 chức năng → chỉ chức năng đó báo đổi; trường giao diện không làm chức năng nào đổi.
     #[test]
@@ -57,6 +59,7 @@ mod tests {
         bt.boc_tach.jpeg = bt.boc_tach.jpeg.wrapping_add(1);
         assert_eq!(bao(&bt), [TabCauHinh::BocTach]);
         assert_eq!(bao(&CauHinh { xoa_ghim: CauHinhXoaGhim { lo_10: false, ..Default::default() }, ..goc.clone() }), [TabCauHinh::XoaGhim]);
+        assert_eq!(bao(&CauHinh { scan_canon: CauHinhScanCanon { ho_so_chon: 1, ..Default::default() }, ..goc.clone() }), [TabCauHinh::ScanCanon]);
         // Trạng thái giao diện
         assert!(bao(&CauHinh { rong_cot_trai: 999.0, ch_thu_ds: true, xoa_ghim: CauHinhXoaGhim { rong_ds: 400.0, ..Default::default() }, ..goc.clone() }).is_empty());
     }
@@ -87,6 +90,7 @@ mod tests {
             muc_luc: _,
             boc_tach: _,
             xoa_ghim: _,
+            scan_canon: _,
             // Trạng thái giao diện
             rong_cot_trai: _,
             co_anh_hs: _,

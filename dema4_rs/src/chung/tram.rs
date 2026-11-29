@@ -307,6 +307,10 @@ pub struct KhoGia {
     /// IP nội bộ của từng lời gọi, theo thứ tự.
     pub ip: std::sync::Mutex<Vec<String>>,
     pub thong_ke_da_gui: std::sync::Mutex<Vec<String>>,
+    /// Trạm cũ: từ chối cả lô có chức năng mã mới.
+    pub tu_choi_ma_moi: std::sync::atomic::AtomicBool,
+    /// Chức năng của từng lô `ghi_lan`, theo thứ tự gọi (kể cả lô bị từ chối).
+    pub cac_lo: std::sync::Mutex<Vec<Vec<crate::chung::license::ChucNang>>>,
 }
 
 #[cfg(test)]
@@ -326,6 +330,8 @@ impl KhoGia {
             dong_thoi_toi_da: Default::default(),
             ip: Default::default(),
             thong_ke_da_gui: Default::default(),
+            tu_choi_ma_moi: Default::default(),
+            cac_lo: Default::default(),
         }
     }
 
@@ -359,7 +365,11 @@ impl KhoLicense for KhoGia {
     }
 
     fn ghi_lan(&self, may: &ThongTinMay, lan: &[LanChay], _online: &std::collections::HashSet<String>) -> Result<KetQuaTram, String> {
+        self.cac_lo.lock().unwrap().push(lan.iter().map(|l| l.cn).collect());
         self.goi(may, || {
+            if self.tu_choi_ma_moi.load(std::sync::atomic::Ordering::SeqCst) && lan.iter().any(|l| l.cn.la_ma_moi()) {
+                return Err("chức năng không hợp lệ".into());
+            }
             let mut ghi = Vec::new();
             for l in lan {
                 if self.da_ghi.lock().unwrap().insert(l.ma.clone()) {

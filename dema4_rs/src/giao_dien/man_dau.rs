@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::app::trang_chu::ChonChucNang;
 use crate::giao_dien::chan_trang::{self, ViecChung};
-use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_MUC_LUC, NHAN_TACH, NHAN_XOA_GHIM};
+use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_MUC_LUC, NHAN_SCAN_CANON, NHAN_TACH, NHAN_XOA_GHIM};
 use crate::giao_dien::gan_day::ChucNang;
 use crate::giao_dien::{icon_svg, lich_su_mo};
 
@@ -42,6 +42,8 @@ pub enum NutVao {
     FileBienMuc,
     /// Menu "Nguồn khác ▾" (Drive, Cloud Storage, S3 — chưa có).
     NguonKhac,
+    /// Nút lệnh của chức năng (không chọn thư mục / file), chữ nút do chức năng đặt.
+    Lenh(&'static str),
 }
 
 /// Loại đầu vào chức năng nhận: dùng cho dán đường dẫn và lớp phủ kéo thả.
@@ -53,6 +55,13 @@ pub struct NhanVao {
 }
 
 impl NhanVao {
+    /// Chức năng không nhận đường dẫn (không dán, không kéo thả).
+    pub const KHONG: NhanVao = NhanVao { thu_muc: false, pdf: false, bien_muc: false };
+
+    fn co_nhan(self) -> bool {
+        self.thu_muc || self.pdf || self.bien_muc
+    }
+
     /// "thư mục", "thư mục hoặc file PDF", "file biên mục" — dùng trong câu báo dán sai.
     fn ten_loai(self) -> &'static str {
         match (self.thu_muc, self.pdf, self.bien_muc) {
@@ -108,6 +117,8 @@ pub enum BamManDau {
     MoFile,
     /// Dán đường dẫn hợp lệ (có thật, đúng loại chức năng nhận).
     Dan(PathBuf),
+    /// Nút lệnh `NutVao::Lenh`: mang chữ của nút.
+    Lenh(&'static str),
 }
 
 const NHAN_THU_MUC: NhanVao = NhanVao { thu_muc: true, pdf: false, bien_muc: false };
@@ -256,6 +267,24 @@ pub const AIP: ManDau = ManDau {
     cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen), ("Ký số", ChonChucNang::Ky)],
 };
 
+pub const SCAN_CANON: ManDau = ManDau {
+    ten: "Scan Canon",
+    mo_ta: "Quét tài liệu từ máy scan Canon DR-G1130 / DR-G1100 ra PDF: duyệt trang trắng trước khi bỏ, chia file theo lần nạp giấy, tuỳ chọn mở Bóc tách với các file vừa quét.",
+    icon: "quet",
+    mau: NHAN_SCAN_CANON,
+    cn: Some(ChucNang::ScanCanon),
+    vao: &[NutVao::Lenh("Quét")],
+    nhan: NhanVao::KHONG,
+    goi_y: "Chưa có máy quét",
+    buoc: [
+        BuocDau { icon: "may", ten: "Chọn hồ sơ quét", goi_y: "Độ phân giải, màu, một hay hai mặt." },
+        BuocDau { icon: "quet", ten: "Đặt giấy, bấm Quét", goi_y: "Máy nạp từng tờ, trang hiện dần khi quét." },
+        BuocDau { icon: "duyet", ten: "Duyệt trang trắng, Lưu PDF", goi_y: "Trang trắng chỉ bị bỏ khi bạn xác nhận." },
+    ],
+    dang_phat_trien: false,
+    cung_dang_phat_trien: &[],
+};
+
 /// (bề ngang khối nội dung, có cột "Cách làm" không): khối rộng ≤ 1040, trừ lề 2 bên; hẹp hơn 900 thì ẩn cột.
 pub(crate) fn bo_cuc(rong_vung: f32) -> (f32, bool) {
     let rong = (rong_vung - 40.0).clamp(0.0, RONG_TOI_DA);
@@ -309,7 +338,7 @@ pub fn ve(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
 /// Ctrl+V (Cmd+V trên macOS) ở màn đầu: đường dẫn trong clipboard hợp lệ → mở; sai → ghi lại để báo ở dòng nhắc. Không nhận khi
 /// đang gõ vào ô chữ khác (hộp Cấu hình…). egui-winit phát `Event::Paste` cả khi không ô nào có focus.
 fn xu_ly_dan(ctx: &egui::Context, md: &ManDau) -> Option<BamManDau> {
-    if md.dang_phat_trien || ctx.text_edit_focused() {
+    if md.dang_phat_trien || !md.nhan.co_nhan() || ctx.text_edit_focused() {
         return None;
     }
     let chu = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Paste(s) = e { Some(s.clone()) } else { None }))?;
@@ -344,7 +373,7 @@ fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
     let kq = ve_hang_vao(ui, md, x0, rong_trai, y_vao);
     // Dòng nhắc dán (chỉ chức năng mở được)
     let y_nhac = y_vao + CAO_O + 6.0;
-    if !md.dang_phat_trien {
+    if !md.dang_phat_trien && md.nhan.co_nhan() {
         ve_nhac_dan(ui, md, egui::pos2(x0, y_nhac), rong_trai);
     }
     let y_gd = y_nhac + 16.0 + 14.0;
@@ -432,6 +461,7 @@ enum IconNut {
     Pdf,
     BangTinh(Color32),
     May,
+    Quet,
 }
 
 struct NutHang {
@@ -447,6 +477,7 @@ fn nut_cua(v: NutVao, mau: MauNhan) -> NutHang {
         NutVao::FilePdf => NutHang { nhan: "Mở file PDF", icon: IconNut::Pdf, caret: false, bam: Some(BamManDau::MoFile) },
         NutVao::FileBienMuc => NutHang { nhan: "Mở file biên mục", icon: IconNut::BangTinh(mau.dam), caret: false, bam: Some(BamManDau::MoFile) },
         NutVao::NguonKhac => NutHang { nhan: "Nguồn khác", icon: IconNut::May, caret: true, bam: None },
+        NutVao::Lenh(t) => NutHang { nhan: t, icon: IconNut::Quet, caret: false, bam: Some(BamManDau::Lenh(t)) },
     }
 }
 
@@ -507,6 +538,7 @@ fn ve_nut(ui: &egui::Ui, r: Rect, n: &NutHang, bat: bool, re: bool) {
         IconNut::Pdf => lich_su_mo::ve_to_giay(p, o_icon, "PDF", Color32::from_rgb(0xC0, 0x39, 0x2B), |c| mo_mau(c, mo)),
         IconNut::BangTinh(c) => icon_svg::ve_net(ui, o_icon, "bang_tinh", Some(mo_mau(c, mo)), 1.5),
         IconNut::May => icon_svg::ve_net(ui, o_icon, "may", Some(mo_mau(Color32::from_rgb(0x4b, 0x55, 0x63), mo)), 1.5),
+        IconNut::Quet => icon_svg::ve_net(ui, o_icon, "quet", Some(mo_mau(Color32::from_rgb(0x4b, 0x55, 0x63), mo)), 1.5),
     }
     let g = p.layout_no_wrap(n.nhan.into(), font(12.5, false), mo_mau(MD_CHU, mo));
     let x_chu = r.left() + 14.0 + 15.0 + 6.0;
@@ -594,7 +626,7 @@ fn ve_cach_lam(ui: &mut egui::Ui, md: &ManDau, goc: egui::Pos2, day: f32) {
 /// Lớp phủ khi kéo file vào cửa sổ (chỉ chức năng nhận đầu vào): viền đứt xanh + chữ theo loại. Việc mở khi thả do
 /// chức năng làm; lớp phủ chỉ để báo.
 fn ve_lop_phu(ui: &egui::Ui, md: &ManDau, vung: Rect) {
-    if md.dang_phat_trien || ui.ctx().input(|i| i.raw.hovered_files.is_empty()) {
+    if md.dang_phat_trien || !md.nhan.co_nhan() || ui.ctx().input(|i| i.raw.hovered_files.is_empty()) {
         return;
     }
     let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::NULL.with("man_dau_keo_tha")));
@@ -822,6 +854,24 @@ mod tests {
         t.h.run();
         t.h.get_by_label("Chưa có thư mục hay file nào");
         t.h.get_by_label_contains("Thư mục, file bạn mở ở Xóa ghim sẽ hiện ở đây");
+    }
+
+    #[test]
+    fn man_scan_canon_nut_lenh_khong_nhan_duong_dan() {
+        let mut t = dung(&SCAN_CANON, rong());
+        t.h.run();
+        t.h.get_by_label("Đầu vào:");
+        t.h.get_by_label("Cách làm");
+        assert!(t.h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
+        assert!(t.h.query_by_label_contains("để dán đường dẫn").is_none());
+        t.h.get_by_role_and_label(Role::Button, "Quét").click();
+        t.h.run();
+        assert_eq!(t.bam.borrow_mut().take(), Some(BamManDau::Lenh("Quét")));
+        let d = thu_muc_tam("sc_dan");
+        t.h.event(egui::Event::Paste(d.display().to_string()));
+        t.h.run();
+        assert_eq!(t.bam.borrow_mut().take(), None, "không nhận dán đường dẫn");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

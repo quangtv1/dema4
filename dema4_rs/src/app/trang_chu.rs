@@ -24,6 +24,7 @@ pub enum ChonChucNang {
     Ky,
     Aip,
     XoaGhim,
+    ScanCanon,
 }
 
 /// Việc người dùng bấm trên Trang chủ.
@@ -87,7 +88,7 @@ const CAC_O: [O; 10] = [
     O { khoa: "doi_ten", cn: Some(ChonChucNang::ChuanTen), icon: "ten", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đổi tên (Bàn giao)", tom: "Đổi tên file, thư mục theo quy tắc bàn giao", dang_phat_trien: true },
     O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), icon: "ky", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Ký số", tom: "Ký số văn bản PDF bằng chứng thư đơn vị", dang_phat_trien: true },
     O { khoa: "aip", cn: Some(ChonChucNang::Aip), icon: "goi", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đóng gói AIP", tom: "Gói hồ sơ nộp lưu, kèm mã toàn vẹn", dang_phat_trien: true },
-    O { khoa: "scan_canon", cn: None, icon: "quet", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: true },
+    O { khoa: "scan_canon", cn: Some(ChonChucNang::ScanCanon), icon: "quet", mau: chu_de::NHAN_SCAN_CANON, ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: false },
     O { khoa: "nhaplieu", cn: None, icon: "web", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Nhaplieu.com", tom: "Kết nối nền tảng nhập liệu Nhaplieu.com", dang_phat_trien: true },
 ];
 
@@ -536,6 +537,7 @@ fn o_cua(cn: gan_day::ChucNang) -> &'static O {
         gan_day::ChucNang::MucLuc => "muc_luc",
         gan_day::ChucNang::BocTach => "boc_tach",
         gan_day::ChucNang::XoaGhim => "xoa_ghim",
+        gan_day::ChucNang::ScanCanon => "scan_canon",
     };
     CAC_O.iter().find(|o| o.khoa == khoa).unwrap_or(&CAC_O[0])
 }
@@ -862,12 +864,13 @@ mod tests {
             ("Ký số", ChonChucNang::Ky),
             ("Đóng gói AIP", ChonChucNang::Aip),
             ("Xóa ghim", ChonChucNang::XoaGhim),
+            ("Scan Canon", ChonChucNang::ScanCanon),
         ] {
             h.get_by_label(ten).click();
             h.run_steps(3);
             assert_eq!(chon.take(), Some(ChonTrangChu::ChucNang(cn)), "{ten}");
         }
-        for ten in ["Scan Canon", "Nhaplieu.com"] {
+        for ten in ["Nhaplieu.com"] {
             h.get_by_label(ten).click();
             h.run_steps(3);
             assert_eq!(chon.take(), None, "{ten}: đang phát triển, bấm không mở");
@@ -974,7 +977,7 @@ mod tests {
         assert!(chon.tat_ca().is_empty(), "huỷ: không gửi thứ tự mới");
         assert!(h.query_by_label("Mặc định").is_some(), "Esc khi đang kéo vẫn ở chế độ sửa");
         // Ô đang phát triển kéo được như ô khác
-        let (tu, den) = (tam(&h, "Scan Canon"), tam(&h, "Đếm trang A4"));
+        let (tu, den) = (tam(&h, "Nhaplieu.com"), tam(&h, "Đếm trang A4"));
         h.drag_at(tu);
         h.run_steps(2);
         h.hover_at(tu + egui::vec2(-30.0, 0.0));
@@ -984,7 +987,7 @@ mod tests {
         h.drop_at(den);
         h.run_steps(3);
         let gui = chon.tat_ca();
-        assert!(matches!(gui.last(), Some(ChonTrangChu::DoiThuTu(v)) if v.iter().position(|k| k == "scan_canon") < v.iter().position(|k| k == "dem")), "{gui:?}");
+        assert!(matches!(gui.last(), Some(ChonTrangChu::DoiThuTu(v)) if v.iter().position(|k| k == "nhaplieu") < v.iter().position(|k| k == "dem")), "{gui:?}");
     }
 
     #[test]
@@ -1067,8 +1070,9 @@ mod tests {
     fn ds_menu_theo_thu_tu_o_va_bo_o_khong_co_man() {
         let ten = |luu_: &[&str]| ds_menu(&luu(luu_)).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
         let mac_dinh = ten(&[]);
-        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP"]);
+        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon"]);
         assert_eq!(ten(&["xoa_ghim"])[..2], ["Xóa ghim", "Đếm trang A4"]);
-        assert!(!ten(&["scan_canon", "nhaplieu"]).iter().any(|t| *t == "Scan Canon" || *t == "Nhaplieu.com"));
+        assert_eq!(ten(&["scan_canon", "nhaplieu"])[0], "Scan Canon");
+        assert!(!ten(&["scan_canon", "nhaplieu"]).iter().any(|t| *t == "Nhaplieu.com"));
     }
 }

@@ -17,13 +17,14 @@ pub enum TabCauHinh {
     MucLuc,
     BocTach,
     XoaGhim,
+    ScanCanon,
     /// Dữ liệu ứng dụng: thư mục dữ liệu, xoá cache, dọn dữ liệu cũ (không có tuỳ chọn để lưu).
     DuLieu,
 }
 
 impl TabCauHinh {
     /// Thứ tự sidebar.
-    pub const CHUC_NANG: [TabCauHinh; 5] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim];
+    pub const CHUC_NANG: [TabCauHinh; 6] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::ScanCanon];
 
     pub fn ten(self) -> &'static str {
         match self {
@@ -32,6 +33,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "Sinh mục lục",
             TabCauHinh::BocTach => "Bóc tách dữ liệu",
             TabCauHinh::XoaGhim => "Xóa ghim",
+            TabCauHinh::ScanCanon => "Scan Canon",
             TabCauHinh::DuLieu => "Dữ liệu ứng dụng",
         }
     }
@@ -43,6 +45,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "Nơi ghi và tên file mục lục.",
             TabCauHinh::BocTach => "Nguồn văn bản → mô hình đọc → nơi ghi kết quả.",
             TabCauHinh::XoaGhim => "",
+            TabCauHinh::ScanCanon => "Hồ sơ quét và ngưỡng dò trang trắng.",
             TabCauHinh::DuLieu => "Thư mục dữ liệu, cache phân tích và dọn dữ liệu cũ — dùng chung mọi chức năng.",
         }
     }
@@ -55,6 +58,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "muc_luc",
             TabCauHinh::BocTach => "boc_tach",
             TabCauHinh::XoaGhim => "xoa_ghim",
+            TabCauHinh::ScanCanon => "scan_canon",
             TabCauHinh::DuLieu => "du_lieu",
         }
     }
@@ -254,6 +258,7 @@ impl HopCauHinh {
                 self.xg.mac_dinh(&mut n.xoa_ghim);
                 n
             }
+            TabCauHinh::ScanCanon => CauHinh { scan_canon: Default::default(), ..self.nhap.clone() },
             TabCauHinh::DuLieu => return,
         };
         self.dong_bo_o();
@@ -302,6 +307,7 @@ impl HopCauHinh {
             TabCauHinh::MucLuc => self.tab_muc_luc(ui),
             TabCauHinh::BocTach => self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa),
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
+            TabCauHinh::ScanCanon => than_scan::ve(ui, &mut self.nhap.scan_canon),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
                 let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
@@ -317,6 +323,7 @@ impl HopCauHinh {
 
 mod than_dem;
 mod than_muc_luc;
+mod than_scan;
 mod than_tach;
 
 #[cfg(test)]

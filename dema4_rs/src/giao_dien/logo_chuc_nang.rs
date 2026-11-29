@@ -1,7 +1,7 @@
 //! Logo lớn của từng chức năng (màn giới thiệu): nét mảnh một màu kiểu cổ điển, không nền —
 //! Đếm trang A4 (chồng trang + "A4"), Tách văn bản (một văn bản rẽ nhánh thành hai),
 //! Sinh mục lục (trang danh sách đánh số), Bóc tách dữ liệu (văn bản → bảng), Đổi tên (Bàn giao) (văn bản + ô tên có con trỏ),
-//! Ký số (trang có chữ ký + bút), Đóng gói AIP (hộp gói), Xóa ghim (trang + kẹp ghim + dấu ✕).
+//! Ký số (trang có chữ ký + bút), Đóng gói AIP (hộp gói), Xóa ghim (trang + kẹp ghim + dấu ✕), Scan Canon (máy quét nạp tờ giấy).
 //! Các nét không chồng lên nhau nên không cần tô nền che (đặt được trên nền trắng hay xám).
 
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke};
@@ -16,6 +16,7 @@ pub enum Logo {
     Ky,
     Aip,
     XoaGhim,
+    ScanCanon,
 }
 
 /// Màu nét chung của mọi logo.
@@ -162,6 +163,16 @@ pub fn ve_mau(p: &egui::Painter, o: Rect, logo: Logo, mau: Color32) {
             p.add(Shape::line(ghim, net));
             p.line_segment([q(0.75, 0.14), q(0.91, 0.30)], net);
             p.line_segment([q(0.91, 0.14), q(0.75, 0.30)], net);
+        }
+        Logo::ScanCanon => {
+            // Thân máy quét nằm ngang với khe nạp, tờ giấy cắm vào khe từ phía trên, vạch đèn quét trên thân
+            p.rect_stroke(hcn(0.10, 0.52, 0.90, 0.82), s * 0.04, net, egui::StrokeKind::Inside);
+            p.line_segment([q(0.20, 0.60), q(0.80, 0.60)], net_manh);
+            p.line_segment([q(0.20, 0.74), q(0.34, 0.74)], net_manh);
+            trang(p, hcn(0.30, 0.08, 0.70, 0.52), s * 0.09, net);
+            for (y, x1) in [(0.24, 0.56), (0.33, 0.56), (0.42, 0.46)] {
+                p.line_segment([q(0.38, y), q(x1, y)], net_manh);
+            }
         }
     }
 }

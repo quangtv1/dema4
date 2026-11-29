@@ -26,6 +26,8 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 - Dự án Apps Script gắn Monitor_dema4 (tạo bằng `clasp create --parentId <id Sheet>`); deployment web app `AKfycbyR90…` — URL nằm ở `URL_TRAM` (`src/tram.rs`).
 - Sửa script: chép `loi.js`, `license.gs` (đổi tên `license.js`), `appsscript.json` vào thư mục có `.clasp.json` → `clasp push --force` → `clasp update-deployment <deploymentId>` (giữ URL). clasp 3 có thể báo "already up to date" khi chỉ xoá file: sửa 1 file rồi push lại, kiểm bằng `clasp pull` vào thư mục trống.
 
+- **Thêm chức năng mới (mã `cn`):** thêm mã vào `TEN_CN` trong `loi.js`, chạy `node --test apps-script/test/loi.test.js`, **deploy trạm trước khi phát hành app** có chức năng đó. Trạm cũ từ chối cả lô `ghi_lan` có `cn` lạ; app mới gửi lượt của mã mới thành lô riêng (`ChucNang::la_ma_moi`) nên lượt của các chức năng cũ không bị kéo theo, nhưng lượt mã mới chỉ được ghi sau khi trạm nâng cấp. Mã hiện có: `dem`, `tach`, `muc_luc`, `boc_tach`, `xoa_ghim`, `scan_canon`.
+
 ## Sao lưu Bóc tách
 App gửi `sao_luu_boc_tach` (bảng kết quả 1 thư mục nguồn) khi có thay đổi, tối đa 1 lần/phút. Trạm ghi lại cả file
 `Bóc tách dữ liệu/<mã máy>/<tên thư mục>_<băm đường dẫn>` (tab Kết quả + Thông tin), chạy ngoài khoá trạm. Trạm chỉ nhận ghi,
