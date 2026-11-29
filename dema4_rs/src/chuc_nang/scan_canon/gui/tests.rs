@@ -581,6 +581,24 @@ fn het_luot_truoc_khi_ghi_hien_hop_license_ngay_va_khong_ghi_gi() {
 }
 
 #[test]
+fn doi_ho_so_o_cau_hinh_thi_lan_quet_sau_dung_gia_tri_moi() {
+    let goc = goc_tam("ho_so_moi");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(2, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    let moi = HoSoQuet { ten: "Đất đai".into(), dpi: 200, mau: Mau::Xam, jpeg_q: 60, ..HoSoQuet::mac_dinh() };
+    h.state_mut().cfg.ho_so_json = serde_json::to_string(&[HoSoQuet { dpi: 150, ..HoSoQuet::mac_dinh() }, moi.clone()]).unwrap();
+    h.state_mut().cfg.ho_so_chon = 1;
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Quét").click();
+    cho(&mut h, |t| t.man.lo.as_ref().is_some_and(|l| l.trang.len() == 2) && t.man.phien.is_none());
+    let lo = h.state().man.lo.as_ref().unwrap();
+    assert_eq!((lo.ho_so.ten.as_str(), lo.ho_so.dpi, lo.ho_so.mau, lo.ho_so.jpeg_q), ("Đất đai", 200, Mau::Xam, 60));
+    assert_eq!(lo.ho_so.cau_hinh_quet().dpi, 200);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
 fn bo_lo_chua_luu_o_man_dau_phai_hoi_lai() {
     let goc = goc_tam("bo_cu");
     let thu_muc_lo = dung_lo_san(&goc, 2);

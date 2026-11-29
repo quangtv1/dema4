@@ -906,5 +906,22 @@ fn chup_scan_canon() {
         h.state_mut().scan_canon.thu_dat_loi(loi);
         luu(&mut h, ten);
     }
+    // Cấu hình › Scan Canon
+    {
+        use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+        use crate::chuc_nang::scan_canon::loi::ho_so::HoSoQuet;
+        let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+        let ds = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), thu_muc_dich: r"D:\SoHoa\Scan".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Xám 300 dpi · 2 mặt".into(), mau: crate::chuc_nang::scan_canon::loi::may_quet::Mau::Xam, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
+        cfg.scan_canon.ho_so_json = serde_json::to_string(&ds).unwrap();
+        let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", th::goc_tam("chup_cau_hinh"), Vec::new());
+        cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+        let ctx = h.ctx.clone();
+        let mut hop = HopCauHinh::moi(&cfg, TabCauHinh::ScanCanon);
+        hop.scan.dat_may(h.state().scan_canon.thiet_bi());
+        h.state_mut().cfg = cfg;
+        h.state_mut().mo_cau_hinh(&ctx, hop);
+        h.state_mut().hop_cau_hinh.as_mut().unwrap().nhap.scan_canon.nguong_trang = 1.0;
+        luu(&mut h, "cau-hinh-scan");
+    }
     let _ = std::fs::remove_dir_all(&goc);
 }

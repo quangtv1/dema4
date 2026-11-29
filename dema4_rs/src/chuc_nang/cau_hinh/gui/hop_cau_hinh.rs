@@ -95,6 +95,8 @@ pub struct HopCauHinh {
     pub khoa: std::collections::BTreeMap<String, String>,
     /// Tab Xóa ghim: tuỳ chọn thư mục đang mở + việc tải mô hình AI (app nạp vào khi mở, lấy ra khi đóng).
     pub xg: crate::chuc_nang::xoa_ghim::gui::TabXoaGhim,
+    /// Tab Scan Canon: danh sách hồ sơ đang sửa, ô đổi tên, thanh ngưỡng, danh sách máy (app nạp khi mở).
+    pub scan: than_scan::TrangThaiScan,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
     pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
@@ -198,6 +200,7 @@ impl HopCauHinh {
             bt: crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach::moi(&cfg.boc_tach),
             khoa: Default::default(),
             xg: Default::default(),
+            scan: Default::default(),
             du_lieu: None,
             goc: cfg.clone(),
             khoa_goc: Default::default(),
@@ -307,7 +310,7 @@ impl HopCauHinh {
             TabCauHinh::MucLuc => self.tab_muc_luc(ui),
             TabCauHinh::BocTach => self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa),
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
-            TabCauHinh::ScanCanon => than_scan::ve(ui, &mut self.nhap.scan_canon),
+            TabCauHinh::ScanCanon => self.tab_scan(ui),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
                 let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
@@ -323,7 +326,7 @@ impl HopCauHinh {
 
 mod than_dem;
 mod than_muc_luc;
-mod than_scan;
+pub mod than_scan;
 mod than_tach;
 
 #[cfg(test)]
@@ -454,5 +457,118 @@ mod tests {
             h.run_steps(3);
             h.render().unwrap().save(thu_muc.join(format!("than_{ten}.png"))).unwrap();
         }
+    }
+
+    fn harness_scan(cfg: CauHinh) -> egui_kittest::Harness<'static, HopCauHinh> {
+        let mut da_cai = false;
+        egui_kittest::Harness::builder().with_size(egui::vec2(1180.0, 760.0)).build_ui_state(
+            move |ui, h: &mut HopCauHinh| {
+                if !std::mem::replace(&mut da_cai, true) {
+                    crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+                }
+                egui::Frame::new().fill(crate::chuc_nang::cau_hinh::gui::NEN_TRANG).inner_margin(egui::Margin::same(16)).show(ui, |ui| h.tab_scan(ui));
+            },
+            {
+                let mut h = HopCauHinh::moi(&cfg, TabCauHinh::ScanCanon);
+                h.chot_goc();
+                h
+            },
+        )
+    }
+
+    fn cfg_hai_ho_so() -> CauHinh {
+        let json = r#"[{"ten":"Màu 300","dpi":300},{"ten":"Xám 300","dpi":300,"mau":"Xam"}]"#;
+        CauHinh { scan_canon: crate::chung::cau_hinh::CauHinhScanCanon { ho_so_json: json.into(), ..Default::default() }, ..Default::default() }
+    }
+
+    #[test]
+    fn than_scan_co_ba_khu_vuc_va_cac_tuy_chon() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_scan(CauHinh::default());
+        h.run();
+        for nhan in ["Hồ sơ quét", "Máy và ảnh", "Trang trắng", "Lưu", "Chất lượng JPEG", "Dò trang trắng", "Chỉnh nghiêng", "Tự cắt khổ giấy", "Phát hiện nạp chồng", "Tiền tố tên file", "Mở Bóc tách sau khi lưu"] {
+            h.get_by_label(nhan);
+        }
+        h.get_by_label_contains("không bị bỏ ngay, mà vào tab Nghi trắng");
+        for b in ["Thêm", "Nhân bản", "Đổi tên", "Đặt mặc định", "Xoá"] {
+            h.get_by_role_and_label(egui::accesskit::Role::Button, b);
+        }
+        assert!(!h.state().doi(TabCauHinh::ScanCanon), "chưa sửa gì thì không có chấm cam");
+    }
+
+    #[test]
+    fn than_scan_nhan_ban_ghi_json_hien_cham_cam_va_huy_tra_ve_nhu_cu() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_scan(cfg_hai_ho_so());
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Nhân bản").click();
+        h.run();
+        let ds = crate::chuc_nang::scan_canon::gui::doc_ds_ho_so(&h.state().nhap.scan_canon.ho_so_json);
+        assert_eq!(ds.iter().map(|x| x.ten.as_str()).collect::<Vec<_>>(), ["Màu 300", "Màu 300 (2)", "Xám 300"]);
+        assert!(h.state().doi(TabCauHinh::ScanCanon));
+        h.state_mut().huy_thay_doi();
+        h.run();
+        assert!(!h.state().doi(TabCauHinh::ScanCanon));
+        assert_eq!(h.state().scan.ho_so_dang_sua().map(|x| x.ten.as_str()), Some("Xám 300"), "danh sách đọc lại từ cấu hình đã huỷ (còn 2 hồ sơ), vị trí đang sửa giữ nguyên");
+    }
+
+    #[test]
+    fn than_scan_dat_mac_dinh_doi_ho_so_chon_va_dich_theo_khi_xoa() {
+        use egui_kittest::kittest::{NodeT, Queryable};
+        let mut h = harness_scan(cfg_hai_ho_so());
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Xám 300").click();
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Đặt mặc định").click();
+        h.run();
+        assert_eq!(h.state().nhap.scan_canon.ho_so_chon, 1);
+        // Xoá hồ sơ đầu: hồ sơ mặc định dồn lên chỗ 0
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Màu 300").click();
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Xoá").click();
+        h.run();
+        assert_eq!(h.state().nhap.scan_canon.ho_so_chon, 0);
+        let ds = crate::chuc_nang::scan_canon::gui::doc_ds_ho_so(&h.state().nhap.scan_canon.ho_so_json);
+        assert_eq!(ds.len(), 1);
+        h.run();
+        // Hồ sơ cuối cùng: nút Xoá bị khoá
+        assert!(h.get_by_role_and_label(egui::accesskit::Role::Button, "Xoá").accesskit_node().is_disabled());
+    }
+
+    #[test]
+    fn than_scan_doi_ten_trung_bi_tu_choi() {
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_scan(cfg_hai_ho_so());
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Đổi tên").click();
+        h.run();
+        h.state_mut().scan.doi_ten = Some("xám 300".into());
+        h.run();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Đổi").click();
+        h.run();
+        h.get_by_label_contains("Đã có hồ sơ tên");
+        assert!(!h.state().doi(TabCauHinh::ScanCanon), "tên không đổi");
+    }
+
+    #[test]
+    fn than_scan_khoi_phuc_mac_dinh_ve_hai_ho_so_co_san() {
+        let mut h = harness_scan(cfg_hai_ho_so());
+        h.run();
+        h.state_mut().mac_dinh_tab();
+        h.run();
+        assert_eq!(h.state().nhap.scan_canon, crate::chung::cau_hinh::CauHinhScanCanon::default());
+        assert_eq!(h.state().scan.ho_so_dang_sua().map(|x| x.ten.as_str()), Some("Mặc định"));
+    }
+
+    #[test]
+    fn than_scan_tuy_chon_may_khong_ho_tro_hien_mo_kem_ghi_chu() {
+        use egui_kittest::kittest::Queryable;
+        use crate::chuc_nang::scan_canon::loi::ho_so::KhaNangMay;
+        let mut h = harness_scan(CauHinh::default());
+        h.run();
+        assert!(h.query_by_label("Máy không hỗ trợ").is_none());
+        h.state_mut().scan.dat_kha_nang(KhaNangMay { trung_nap: false, ..Default::default() });
+        h.run();
+        h.get_by_label("Máy không hỗ trợ");
     }
 }

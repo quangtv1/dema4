@@ -192,95 +192,108 @@ impl HopCauHinh {
         });
     }
 
-    /// Thanh khoảng 2 ngưỡng: kéo mép, kéo cả khung, bấm thước, ←/→ (Shift = 0,1).
+    /// Thanh khoảng ngưỡng của Tách.
     fn thanh_khoang(&mut self, ui: &mut egui::Ui, sai: bool, rong: f32) {
-        let (vung, _) = ui.allocate_exact_size(egui::vec2(rong, 44.0), Sense::hover());
-        let thuoc = Rect::from_min_size(vung.min + egui::vec2(0.0, 16.0), egui::vec2(rong, 12.0));
-        let x_cua = |v: f32| thuoc.left() + tn::vi_tri(v) * thuoc.width();
-        let v_tai = |x: f32| tn::gia_tri((x - thuoc.left()) / thuoc.width());
-        let (t, n) = (self.nhap.nguong_trang, self.nhap.nguong_nghi);
-        let id = ui.make_persistent_id("thanh_nguong");
-        let p_thuoc = ui.interact(thuoc.expand2(egui::vec2(0.0, 4.0)), id.with("thuoc"), Sense::click());
-        let khung = Rect::from_x_y_ranges(x_cua(t)..=x_cua(n), (thuoc.top() - 3.0)..=(thuoc.bottom() + 3.0));
-        let p_khung = ui.interact(khung.shrink2(egui::vec2(5.0, 0.0)), id.with("khung"), Sense::drag());
-        let p_trai = ui.interact(Rect::from_center_size(egui::pos2(x_cua(t), thuoc.center().y), egui::vec2(10.0, 22.0)), id.with("trai"), Sense::click_and_drag());
-        let p_phai = ui.interact(Rect::from_center_size(egui::pos2(x_cua(n), thuoc.center().y), egui::vec2(10.0, 22.0)), id.with("phai"), Sense::click_and_drag());
-        let vi_tri = ui.input(|i| i.pointer.interact_pos());
-        // Bắt đầu kéo
-        if p_trai.drag_started() || p_trai.clicked() {
-            self.keo = p_trai.drag_started().then_some(Keo::Mep(Mep::Trai));
-            self.mep_chon = Some(Mep::Trai);
-        } else if p_phai.drag_started() || p_phai.clicked() {
-            self.keo = p_phai.drag_started().then_some(Keo::Mep(Mep::Phai));
-            self.mep_chon = Some(Mep::Phai);
-        } else if p_khung.drag_started() {
-            if let Some(p) = vi_tri {
-                self.keo = Some(Keo::Khung { v0: v_tai(p.x), t0: t, n0: n });
-            }
-        } else if p_thuoc.clicked() {
-            if let Some(p) = vi_tri {
-                (self.nhap.nguong_trang, self.nhap.nguong_nghi) = tn::bam_thuoc(t, n, (p.x - thuoc.left()) / thuoc.width());
-                self.dong_bo_o();
-            }
-        }
-        if let (Some(k), Some(p)) = (self.keo, vi_tri) {
-            if ui.input(|i| i.pointer.primary_down()) {
-                let moi = match k {
-                    Keo::Mep(m) => tn::dat_mep(t, n, m, v_tai(p.x)),
-                    Keo::Khung { v0, t0, n0 } => tn::doi_khung(t0, n0, v_tai(p.x) - v0),
-                };
-                (self.nhap.nguong_trang, self.nhap.nguong_nghi) = moi;
-                self.dong_bo_o();
-            } else {
-                self.keo = None;
-            }
-        }
-        // Phím ←/→ trên mép đang chọn (khi không gõ trong ô chữ)
-        if let Some(m) = self.mep_chon {
-            if !ui.ctx().egui_wants_keyboard_input() {
-                let (trai, phai, lon) = ui.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.modifiers.shift));
-                if trai || phai {
-                    (self.nhap.nguong_trang, self.nhap.nguong_nghi) = tn::phim(self.nhap.nguong_trang, self.nhap.nguong_nghi, m, phai, lon);
-                    self.dong_bo_o();
-                }
-            }
-        }
-        // Vẽ: mốc + vạch nhỏ, 3 vùng (trắng · caro · xám), khung kính, 2 mép, 2 số
-        let (t, n) = (self.nhap.nguong_trang, self.nhap.nguong_nghi);
-        let mo = if sai || !ui.is_enabled() { 0.4 } else { 1.0 };
-        let p = ui.painter();
-        for m in tn::MOC {
-            let x = x_cua(m);
-            p.text(egui::pos2(x, vung.top()), egui::Align2::CENTER_TOP, tn::so_vn(m), egui::FontId::proportional(9.0), Color32::from_gray(0x99).gamma_multiply(mo));
-            p.vline(x, (vung.top() + 11.0)..=(vung.top() + 15.0), Stroke::new(1.0, Color32::from_gray(0xC8).gamma_multiply(mo)));
-        }
-        let (xt, xn) = (x_cua(t), x_cua(n));
-        let vien = Stroke::new(1.0, Color32::from_gray(0xBD).gamma_multiply(mo));
-        p.rect_filled(Rect::from_x_y_ranges(thuoc.left()..=xt, thuoc.y_range()), CornerRadius { nw: 2, sw: 2, ne: 0, se: 0 }, Color32::WHITE);
-        ve_caro(p, Rect::from_x_y_ranges(xt..=xn, thuoc.y_range()), 4.0, Color32::from_gray(0xA8).gamma_multiply(mo));
-        p.rect_filled(Rect::from_x_y_ranges(xn..=thuoc.right(), thuoc.y_range()), CornerRadius { nw: 0, sw: 0, ne: 2, se: 2 }, Color32::from_gray(0x8C).gamma_multiply(mo));
-        p.hline(thuoc.left()..=xn, thuoc.top(), vien);
-        p.hline(thuoc.left()..=xn, thuoc.bottom(), vien);
-        p.vline(thuoc.left(), thuoc.y_range(), vien);
-        p.rect_stroke(Rect::from_x_y_ranges(xt..=xn, (vung.top() + 13.0)..=(vung.top() + 31.0)), 2.0, Stroke::new(1.0, Color32::from_gray(0x5A).gamma_multiply(mo)), StrokeKind::Inside);
         let md = CauHinh::default();
-        for (x, pr, mep) in [(xt, &p_trai, Mep::Trai), (xn, &p_phai, Mep::Phai)] {
-            let sang = pr.hovered() || pr.dragged() || self.mep_chon == Some(mep);
-            let mau = if sang { VIEN_TAB_CHON } else { Color32::from_rgba_unmultiplied(70, 70, 70, 140) };
-            p.vline(x, (vung.top() + 13.0)..=(vung.top() + 31.0), Stroke::new(2.0, mau.gamma_multiply(mo)));
-        }
-        let so = |v: f32, v_md: f32, x: f32, duoi: &str| {
-            let doi = (v - v_md).abs() > 1e-4;
-            let chu = if doi { egui::FontId::new(10.0, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(10.0) };
-            p.text(egui::pos2(x, vung.top() + 33.0), egui::Align2::CENTER_TOP, format!("{}{duoi}", so_o(v)), chu, (if doi { VIEN_TAB_CHON } else { CHU }).gamma_multiply(mo));
-        };
-        so(t, md.nguong_trang, xt, "");
-        // Số thứ hai cách số đầu ít nhất 15 % bề ngang để không đè nhau
-        so(n, md.nguong_nghi, xn.max(xt + 0.15 * thuoc.width()), " %");
-        if pr_hover(&p_trai, &p_phai, &p_khung) {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        let mut gt = (self.nhap.nguong_trang, self.nhap.nguong_nghi);
+        if ve_thanh_khoang(ui, sai, rong, "thanh_nguong", &mut gt, (md.nguong_trang, md.nguong_nghi), &mut self.keo, &mut self.mep_chon) {
+            (self.nhap.nguong_trang, self.nhap.nguong_nghi) = gt;
+            self.dong_bo_o();
         }
     }
+}
+
+/// Thanh khoảng 2 ngưỡng: kéo mép, kéo cả khung, bấm thước, ←/→ (Shift = 0,1). `gt` = (trắng, nghi trắng) đang sửa,
+/// `mac_dinh` = giá trị mặc định (số đậm khi khác). Trả về `true` khi giá trị vừa đổi.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn ve_thanh_khoang(ui: &mut egui::Ui, sai: bool, rong: f32, id_salt: &str, gt: &mut (f32, f32), mac_dinh: (f32, f32), keo: &mut Option<Keo>, mep_chon: &mut Option<Mep>) -> bool {
+    let mut doi = false;
+    let (vung, _) = ui.allocate_exact_size(egui::vec2(rong, 44.0), Sense::hover());
+    let thuoc = Rect::from_min_size(vung.min + egui::vec2(0.0, 16.0), egui::vec2(rong, 12.0));
+    let x_cua = |v: f32| thuoc.left() + tn::vi_tri(v) * thuoc.width();
+    let v_tai = |x: f32| tn::gia_tri((x - thuoc.left()) / thuoc.width());
+    let (t, n) = *gt;
+    let id = ui.make_persistent_id(id_salt);
+    let p_thuoc = ui.interact(thuoc.expand2(egui::vec2(0.0, 4.0)), id.with("thuoc"), Sense::click());
+    let khung = Rect::from_x_y_ranges(x_cua(t)..=x_cua(n), (thuoc.top() - 3.0)..=(thuoc.bottom() + 3.0));
+    let p_khung = ui.interact(khung.shrink2(egui::vec2(5.0, 0.0)), id.with("khung"), Sense::drag());
+    let p_trai = ui.interact(Rect::from_center_size(egui::pos2(x_cua(t), thuoc.center().y), egui::vec2(10.0, 22.0)), id.with("trai"), Sense::click_and_drag());
+    let p_phai = ui.interact(Rect::from_center_size(egui::pos2(x_cua(n), thuoc.center().y), egui::vec2(10.0, 22.0)), id.with("phai"), Sense::click_and_drag());
+    let vi_tri = ui.input(|i| i.pointer.interact_pos());
+    // Bắt đầu kéo
+    if p_trai.drag_started() || p_trai.clicked() {
+        *keo = p_trai.drag_started().then_some(Keo::Mep(Mep::Trai));
+        *mep_chon = Some(Mep::Trai);
+    } else if p_phai.drag_started() || p_phai.clicked() {
+        *keo = p_phai.drag_started().then_some(Keo::Mep(Mep::Phai));
+        *mep_chon = Some(Mep::Phai);
+    } else if p_khung.drag_started() {
+        if let Some(p) = vi_tri {
+            *keo = Some(Keo::Khung { v0: v_tai(p.x), t0: t, n0: n });
+        }
+    } else if p_thuoc.clicked() {
+        if let Some(p) = vi_tri {
+            *gt = tn::bam_thuoc(t, n, (p.x - thuoc.left()) / thuoc.width());
+            doi = true;
+        }
+    }
+    if let (Some(k), Some(p)) = (*keo, vi_tri) {
+        if ui.input(|i| i.pointer.primary_down()) {
+            let moi = match k {
+                Keo::Mep(m) => tn::dat_mep(t, n, m, v_tai(p.x)),
+                Keo::Khung { v0, t0, n0 } => tn::doi_khung(t0, n0, v_tai(p.x) - v0),
+            };
+            *gt = moi;
+            doi = true;
+        } else {
+            *keo = None;
+        }
+    }
+    // Phím ←/→ trên mép đang chọn (khi không gõ trong ô chữ)
+    if let Some(m) = *mep_chon {
+        if !ui.ctx().egui_wants_keyboard_input() {
+            let (trai, phai, lon) = ui.input(|i| (i.key_pressed(egui::Key::ArrowLeft), i.key_pressed(egui::Key::ArrowRight), i.modifiers.shift));
+            if trai || phai {
+                *gt = tn::phim(gt.0, gt.1, m, phai, lon);
+                doi = true;
+            }
+        }
+    }
+    // Vẽ: mốc + vạch nhỏ, 3 vùng (trắng · caro · xám), khung kính, 2 mép, 2 số
+    let (t, n) = *gt;
+    let mo = if sai || !ui.is_enabled() { 0.4 } else { 1.0 };
+    let p = ui.painter();
+    for m in tn::MOC {
+        let x = x_cua(m);
+        p.text(egui::pos2(x, vung.top()), egui::Align2::CENTER_TOP, tn::so_vn(m), egui::FontId::proportional(9.0), Color32::from_gray(0x99).gamma_multiply(mo));
+        p.vline(x, (vung.top() + 11.0)..=(vung.top() + 15.0), Stroke::new(1.0, Color32::from_gray(0xC8).gamma_multiply(mo)));
+    }
+    let (xt, xn) = (x_cua(t), x_cua(n));
+    let vien = Stroke::new(1.0, Color32::from_gray(0xBD).gamma_multiply(mo));
+    p.rect_filled(Rect::from_x_y_ranges(thuoc.left()..=xt, thuoc.y_range()), CornerRadius { nw: 2, sw: 2, ne: 0, se: 0 }, Color32::WHITE);
+    ve_caro(p, Rect::from_x_y_ranges(xt..=xn, thuoc.y_range()), 4.0, Color32::from_gray(0xA8).gamma_multiply(mo));
+    p.rect_filled(Rect::from_x_y_ranges(xn..=thuoc.right(), thuoc.y_range()), CornerRadius { nw: 0, sw: 0, ne: 2, se: 2 }, Color32::from_gray(0x8C).gamma_multiply(mo));
+    p.hline(thuoc.left()..=xn, thuoc.top(), vien);
+    p.hline(thuoc.left()..=xn, thuoc.bottom(), vien);
+    p.vline(thuoc.left(), thuoc.y_range(), vien);
+    p.rect_stroke(Rect::from_x_y_ranges(xt..=xn, (vung.top() + 13.0)..=(vung.top() + 31.0)), 2.0, Stroke::new(1.0, Color32::from_gray(0x5A).gamma_multiply(mo)), StrokeKind::Inside);
+    for (x, pr, mep) in [(xt, &p_trai, Mep::Trai), (xn, &p_phai, Mep::Phai)] {
+        let sang = pr.hovered() || pr.dragged() || *mep_chon == Some(mep);
+        let mau = if sang { VIEN_TAB_CHON } else { Color32::from_rgba_unmultiplied(70, 70, 70, 140) };
+        p.vline(x, (vung.top() + 13.0)..=(vung.top() + 31.0), Stroke::new(2.0, mau.gamma_multiply(mo)));
+    }
+    let so = |v: f32, v_md: f32, x: f32, duoi: &str| {
+        let doi = (v - v_md).abs() > 1e-4;
+        let chu = if doi { egui::FontId::new(10.0, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(10.0) };
+        p.text(egui::pos2(x, vung.top() + 33.0), egui::Align2::CENTER_TOP, format!("{}{duoi}", so_o(v)), chu, (if doi { VIEN_TAB_CHON } else { CHU }).gamma_multiply(mo));
+    };
+    so(t, mac_dinh.0, xt, "");
+    // Số thứ hai cách số đầu ít nhất 15 % bề ngang để không đè nhau
+    so(n, mac_dinh.1, xn.max(xt + 0.15 * thuoc.width()), " %");
+    if pr_hover(&p_trai, &p_phai, &p_khung) {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+    }
+    doi
 }
 
 fn pr_hover(a: &egui::Response, b: &egui::Response, c: &egui::Response) -> bool {

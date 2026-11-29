@@ -324,6 +324,14 @@ impl ManScanCanon {
         self.gan_nhat.clone()
     }
 
+    /// Máy thấy ở lần liệt kê gần nhất (cho ô Máy trong Cấu hình).
+    pub fn thiet_bi(&self) -> Vec<ThietBi> {
+        match &self.ds_may {
+            DsMay::Co(ds) => ds.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub(crate) fn chon_ho_so(&self) -> usize {
         self.chon
     }

@@ -43,3 +43,15 @@ Ngoài ra màn quét có nút "Sửa hồ sơ…" mở đúng tab này (mẫu `m
 ## Risks
 - Phình tab Cấu hình: chỉ đưa vào trường đã liệt kê. "Nâng cao" (ví dụ độ nhạy nạp chồng) không làm (YAGNI).
 - Rollback: `than_scan.rs` về stub.
+
+## Trạng thái: completed (30/11/2026)
+- [x] Test mới: 6 test thuần `ho_so` (nhân bản, đổi tên, xoá, thêm, dịch chỉ số mặc định, `KhaNangMay` từ `BaoCaoCap`), 6 kittest tab Cấu hình › Scan Canon (khu vực và tuỳ chọn, nhân bản → JSON + chấm cam + Huỷ trả về, đặt mặc định và dịch khi xoá, khoá xoá hồ sơ cuối, đổi tên trùng bị từ chối, Khôi phục mặc định, tuỳ chọn máy không hỗ trợ mờ), 1 kittest màn quét (đổi hồ sơ thì lần Quét sau dùng giá trị mới). Ảnh chụp: `ss/scan/cau-hinh-scan.png` so với prototype.
+- Nút "Sửa hồ sơ…" / "Tùy chỉnh…" của màn quét đã mở đúng tab từ phase trước.
+
+Quyết định / sai khác:
+- Thanh ngưỡng của Tách tách thành hàm dùng chung `ve_thanh_khoang` (`than_tach.rs`, Tách gọi qua bản bọc, hành vi giữ nguyên, test Tách xanh); tab Scan Canon dùng lại với ngưỡng riêng `sc_nguong_*` (mặc định 1,0 / 3,2 %). Không thêm ô gõ số cho ngưỡng.
+- Ngưỡng là chung cho mọi hồ sơ (nằm trong `CauHinhScanCanon`), không theo hồ sơ.
+- Ô Máy lấy danh sách từ lần liệt kê gần nhất của màn Scan Canon (`ManScanCanon::thiet_bi`), nạp khi mở Cấu hình; chưa liệt kê thì chỉ có "Máy đầu tiên tìm thấy" (và mã máy đã lưu, ghi "chưa thấy").
+- **Mờ tuỳ chọn máy không hỗ trợ:** `KhaNangMay` + `tu_bao_cao(&BaoCaoCap)` đã có và có test, nhưng chưa có nguồn báo cáo thật (CAP chỉ biết khi đã quét trên máy thật), nên app luôn truyền "hỗ trợ hết". Nối nguồn khi kiểm thiết bị.
+- Chất lượng JPEG dùng thanh trượt 50–95; thư mục đích sửa tay hoặc nút Chọn… (hộp chọn chạy luồng nền).
+- Khôi phục mặc định về hai hồ sơ có sẵn (Màu, Xám) và ngưỡng mặc định; chấm "còn thay đổi" so JSON thô nên sửa rồi sửa lại về cũ vẫn còn chấm tới khi Huỷ / Lưu.

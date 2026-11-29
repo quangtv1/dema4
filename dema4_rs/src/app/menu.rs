@@ -252,6 +252,7 @@ impl UngDungChinh {
         hop.xg.thu_muc = self.xoa_ghim.cau_hinh_thu_muc();
         hop.xg.mo_hinh = self.xoa_ghim.mo_hinh.take();
         hop.du_lieu = Some(crate::chuc_nang::cau_hinh::gui::du_lieu::TrangDuLieu::moi(ctx, crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), self.tach.cache_dang_mo()));
+        hop.scan.dat_may(self.scan_canon.thiet_bi());
         hop.tu = self.man.ten_ngan();
         hop.chot_goc();
         self.hop_cau_hinh = Some(hop);
