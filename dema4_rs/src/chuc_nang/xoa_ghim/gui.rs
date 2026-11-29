@@ -937,7 +937,7 @@ impl ManXoaGhim {
 
     /// Phím tắt của màn (khi không gõ chữ và không có hộp / menu mở):
     /// Tab đổi công cụ · R xoay phải 90° (Shift+R 180°) · `[` `]` nghiêng −/+0,1° (Shift 1°, Alt 5°) · `0` nghiêng về 0 ·
-    /// Alt+← / Alt+→ file trước / sau · PageUp / PageDown trang · Ctrl+A chọn mọi trang (khi đang ở cột trang thu nhỏ)
+    /// Alt+← / Alt+→ file trước / sau · ← ↑ PageUp trang trước, → ↓ PageDown trang sau, Home / End trang đầu / cuối file · Ctrl+A chọn mọi trang (khi đang ở cột trang thu nhỏ)
     /// hoặc mọi vùng · Delete xoá vùng · Esc thôi vẽ / bỏ chọn vùng / về trang đang xem · Ctrl+Z hoàn tác.
     fn phim(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
@@ -949,11 +949,19 @@ impl ManXoaGhim {
         }
         self.phim_nhan_tat_ca(ctx);
         use egui::Key;
-        let (tab, len, xuong, xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
+        let (tab, (len, xuong, dau, cuoi), xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, Key::Tab),
-                i.key_pressed(Key::PageUp),
-                i.key_pressed(Key::PageDown),
+                {
+                    // Phím trang chỉ khi không giữ Alt / Ctrl (Alt+← → là đổi file)
+                    let tron = !i.modifiers.alt && !i.modifiers.command;
+                    (
+                        tron && (i.key_pressed(Key::PageUp) || i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowUp)),
+                        tron && (i.key_pressed(Key::PageDown) || i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowDown)),
+                        tron && i.key_pressed(Key::Home),
+                        tron && i.key_pressed(Key::End),
+                    )
+                },
                 i.key_pressed(Key::Delete) || i.key_pressed(Key::Backspace),
                 i.modifiers.command && i.key_pressed(Key::Z),
                 i.key_pressed(Key::Escape),
@@ -1015,6 +1023,12 @@ impl ManXoaGhim {
         }
         if xuong {
             self.sang_trang(self.trang + 1);
+        }
+        if dau {
+            self.sang_trang(0);
+        }
+        if cuoi {
+            self.sang_trang(u32::MAX);
         }
         if xoa && !self.bo.chon.is_empty() {
             let ve = self.bo.chi_vung_ve_cua(&self.bo.chon.clone(), self.cong_cu);

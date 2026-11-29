@@ -93,10 +93,10 @@ impl ManXoaGhim {
         kieu_o_chon(&mut giua);
         let co = !self.kho_trang.is_empty();
         let n = self.so_trang_xem();
-        if nut_day(&mut giua, "chev_trai", (8.0, 8.0), self.trang > 0, false, "Trang trước").on_hover_text("Trang trước (PageUp)").clicked() {
+        if nut_day(&mut giua, "chev_trai", (8.0, 8.0), self.trang > 0, false, "Trang trước").on_hover_text("Trang trước (← ↑ PageUp)").clicked() {
             self.sang_trang(self.trang.saturating_sub(1));
         }
-        if nut_day(&mut giua, "chev_phai", (8.0, 8.0), self.trang + 1 < n, false, "Trang sau").on_hover_text("Trang sau (PageDown)").clicked() {
+        if nut_day(&mut giua, "chev_phai", (8.0, 8.0), self.trang + 1 < n, false, "Trang sau").on_hover_text("Trang sau (→ ↓ PageDown)").clicked() {
             self.sang_trang(self.trang + 1);
         }
         giua.add_space(6.0);

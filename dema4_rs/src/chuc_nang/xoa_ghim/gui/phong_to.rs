@@ -271,12 +271,15 @@ impl ManXoaGhim {
         let luoi = self.loc_nhan.dang_luoi();
         let loc = self.loc_nhan.loc;
         // Phím: ← → + − (+ R / Shift+R ở Tất cả); phím duyệt: lưới như ngoài lưới, Tất cả chọn nhãn rồi Enter
-        let (trai, phai, to, nho, xoay) = ctx.input(|inp| {
+        let (trai, phai, dau, cuoi, to, nho, xoay) = ctx.input(|inp| {
             use egui::Key;
             let m = inp.modifiers;
+            let tron = !m.alt && !m.command;
             (
-                inp.key_pressed(Key::ArrowLeft) && !m.alt,
-                inp.key_pressed(Key::ArrowRight) && !m.alt,
+                tron && (inp.key_pressed(Key::ArrowLeft) || inp.key_pressed(Key::ArrowUp) || inp.key_pressed(Key::PageUp)),
+                tron && (inp.key_pressed(Key::ArrowRight) || inp.key_pressed(Key::ArrowDown) || inp.key_pressed(Key::PageDown)),
+                tron && inp.key_pressed(Key::Home),
+                tron && inp.key_pressed(Key::End),
                 (inp.key_pressed(Key::Plus) || inp.key_pressed(Key::Equals)) && !m.command,
                 inp.key_pressed(Key::Minus) && !m.command,
                 (inp.key_pressed(Key::R) && !m.command && !m.alt).then_some(if m.shift { 180 } else { 90 }),
@@ -291,6 +294,12 @@ impl ManXoaGhim {
         }
         if phai && i + 1 < ds.len() {
             self.phong_to_di(&ds, true);
+        }
+        if dau && i > 0 {
+            self.phong_to_den(&ds, 0);
+        }
+        if cuoi && i + 1 < ds.len() {
+            self.phong_to_den(&ds, ds.len() - 1);
         }
         let doi_nac = i32::from(to) - i32::from(nho);
         if let (Some(p), true) = (&mut self.phong_to, doi_nac != 0) {
