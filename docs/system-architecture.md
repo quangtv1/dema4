@@ -15,16 +15,23 @@ app/                 vỏ ứng dụng
   phien_lam_viec/    đóng gói / nhập dữ liệu làm dở của mọi chức năng (zip)
 chuc_nang/
   dem_a4/gui/        màn Đếm trang A4
-  tach_van_ban/      loi/ (phân tích, nhãn, tách PDF) + gui/ (màn Tách)
-  xoa_ghim/          loi/ (vùng, xử lý ảnh, AI, kho vùng) + gui/
+  tach_van_ban/      loi/ (nhãn, gán nhãn tự động, tách PDF, phiên phân tích theo thư mục, chuyển kho) + gui/ (màn Tách)
+  xoa_ghim/          loi/ (vùng, thao tác xoay / nghiêng / cắt, biến đổi trang, xử lý ảnh, AI, đo nghiêng, Scan hướng,
+                     kho vùng + kết quả quét + duyệt, lõi xuất) + gui/ (màn Xóa ghim / Crop: Gốc | Đích, lưới Nghi,
+                     phóng to, hộp Thực hiện)
   boc_tach/          loi/ (mô hình AI, Excel, Sheet) + gui/
   muc_luc/           loi/ (đọc bảng, sinh DOCX) + gui/
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
 giao_dien/           UI dùng chung: chu_de (màu, phông), widget, bang, cot_trai, khung_hop,
-                     bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license
+                     bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license,
+                     chon_thu_muc; thành phần lưới / chọn trang dùng chung Tách + Xóa ghim:
+                     bo_chon (chọn kiểu Explorer + bố cục lưới), anh_nho (ảnh thu nhỏ, luồng vẽ + LRU),
+                     luoi_chon (chuột trên lưới), tab_loc (tab lọc), thanh_hoi (khung thanh hỏi duyệt)
 chung/               lõi dùng chung, không UI: pdf/ (dem, cat, anh, cache_trang, render), kho,
-                     du_lieu_an, moc_sua, duong_dan, duyet_thu_muc, cau_hinh, license, tram,
-                     telegram, ghi_file, thu_nghiem (chỉ test)
+                     phan_tich/ (động cơ phân tích trang: huong_trang, chi_so_trang, doc_ma,
+                     phan_tich_trang, hang_doi, dung_luong), du_lieu_an, moc_sua, duong_dan,
+                     duyet_thu_muc, cau_hinh, license, tram, telegram, ghi_file,
+                     thu_nghiem (chỉ test)
 ```
 
 ## Quy tắc phụ thuộc
@@ -33,7 +40,8 @@ chung/               lõi dùng chung, không UI: pdf/ (dem, cat, anh, cache_tra
 app  →  chuc_nang/*  →  giao_dien  →  chung
 ```
 
-- Chức năng không `use` chức năng khác; thứ hai chức năng cùng cần → đưa xuống `giao_dien` (có egui) hoặc `chung` (không egui).
+- Chức năng không `use` chức năng khác; thứ hai chức năng cùng cần → đưa xuống `giao_dien` (có egui) hoặc `chung` (không egui). Tách và Xóa ghim dùng chung động cơ `chung/phan_tich/` (vẽ trang → chỉ số trắng / hướng / mã) và các thành phần lưới ở `giao_dien/`; Xóa ghim không `use` Tách.
+- Scan hướng của Xóa ghim chỉ **đọc** kết quả Tách trong `chung/kho` (bản ghi phân tích); kết quả quét riêng ghi ở kho Xóa ghim.
 - `chung/` và `chuc_nang/*/loi/` không dùng giao diện.
 
 ### Ngoại lệ còn lại (đã biết, chưa gỡ)
@@ -41,8 +49,8 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 | Chỗ | Lý do | Hướng gỡ khi cần |
 |---|---|---|
 | `chuc_nang/cau_hinh` ↔ từng chức năng | Màn Cấu hình vẽ thân cấu hình của từng chức năng; Xóa ghim, Bóc tách nhúng thẻ cấu hình | Có chủ đích |
-| `chung/cau_hinh.rs` → boc_tach / tach_van_ban / muc_luc | Hàm đổi cấu hình sang kiểu riêng của chức năng (`ket_noi`, `cau_hinh_phan_tich`…) | Chuyển các hàm đổi vào từng chức năng |
-| `chung/kho.rs`, `chung/pdf/cache_trang.rs`, `chung/moc_sua.rs` → `tach_van_ban::loi` (nhãn, kết quả phân tích) | Kho dữ liệu chung lưu cả bản ghi Tách; định dạng lưu không được đổi | Chuyển các kiểu dữ liệu đó xuống `chung` |
+| `chung/cau_hinh.rs` → boc_tach / tach_van_ban / muc_luc / xoa_ghim | Hàm đổi cấu hình sang kiểu riêng của chức năng (`ket_noi`, `anh`, kiểm mẫu tên Tách…) và `KieuGhi` của Xóa ghim trong thẻ cấu hình | Chuyển các hàm đổi vào từng chức năng |
+| `chung/kho.rs` → `tach_van_ban::loi::nhan::{Nhan, Xoay}`, `chung/moc_sua.rs` → `BangNhan` | Kho dữ liệu chung lưu cả bản ghi nhãn của Tách; định dạng lưu không được đổi. (Kết quả phân tích trang đã ở `chung/phan_tich` + `chung/pdf/cache_trang.rs`, không còn phụ thuộc Tách.) | Chuyển `Nhan`, `Xoay`, `BangNhan` xuống `chung` |
 | `chung/tram.rs` → muc_luc / tach_van_ban | Gói số liệu thống kê theo kiểu của chức năng | Chuyển `so_lieu_muc_luc`, `so_lieu_tach` vào chức năng |
 | `giao_dien::chu_de::cai_giao_dien` → đăng ký biểu tượng Xóa ghim, Cấu hình | Nạp một lần lúc mở app | Để từng màn tự đăng ký |
 | `boc_tach` → `tach_van_ban::loi::nhan`, `muc_luc::loi::{khop, doc_bang}` | Dùng hàm chuẩn hoá tên / đọc bảng | Chuyển các hàm chuỗi thuần xuống `chung` |
@@ -57,6 +65,7 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 
 ## Kiểm tra
 
-- `cargo test --release` (440 test; 55 bỏ qua cần dữ liệu mẫu qua biến môi trường).
+- `cargo test --release` (568 test; 66 bỏ qua cần dữ liệu mẫu / GPU qua biến môi trường).
+- Kiểm thử tải (chạy tay, `kiem_thu_tai.rs`): `xoa_ghim`, `xoa_ghim_crop_xoay`, `xoa_ghim_chi_cat`, `xoa_ghim_chi_xoay`, `xoa_ghim_quet`, `tach`… trên thư mục PDF lớn (`DEMA4_TAI`), ghi TSV + tổng kết để so byte giữa hai bản.
 - `cargo clippy --release` không cảnh báo.
 - Mục chưa dùng ghi `#[allow(dead_code)] // chưa dùng` hoặc `// chỉ test dùng, chưa nối vào giao diện` tại chỗ — không đặt cho cả module.

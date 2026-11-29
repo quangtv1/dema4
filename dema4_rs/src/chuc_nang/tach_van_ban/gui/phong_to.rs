@@ -7,7 +7,8 @@
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Stroke, StrokeKind};
 
-use super::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+pub use crate::giao_dien::bo_chon::PhongTo;
 use super::bang_trang::EnterXoay;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, ve_net_dut, Loc, ManTach, NoiDungNut, Tab, Viec, CAM, MAU_S};
@@ -22,46 +23,6 @@ const RONG_COT_NGHI: f32 = 104.0;
 const BAO_NOI_VAO: f32 = 0.2;
 const BAO_NOI_GIU: f32 = 2.0;
 const BAO_NOI_MO: f32 = 1.4;
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PhongTo {
-    /// Thứ tự trang đang xem lúc mở (lọc + sắp tab Hồ sơ, hoặc trang của văn bản).
-    pub ds: Vec<u32>,
-    pub i: usize,
-    /// Chỉ số trong `TY_LE`.
-    pub nac: usize,
-    /// Cột ảnh Nghi trắng cần cuộn tới trang đang xem (mở hộp / đổi trang).
-    pub cuon_cot: bool,
-}
-
-impl PhongTo {
-    pub fn moi(ds: Vec<u32>, k: u32) -> Self {
-        let i = ds.iter().position(|&x| x == k).unwrap_or(0);
-        Self { ds, i, nac: 2, cuon_cot: true }
-    }
-
-    pub fn trang(&self) -> Option<u32> {
-        self.ds.get(self.i).copied()
-    }
-
-    /// ‹ / ›: vô hiệu ở đầu / cuối.
-    pub fn di(&mut self, toi: bool) {
-        if toi {
-            self.i = (self.i + 1).min(self.ds.len().saturating_sub(1));
-        } else {
-            self.i = self.i.saturating_sub(1);
-        }
-        self.cuon_cot = true;
-    }
-
-    pub fn co_truoc(&self) -> bool {
-        self.i > 0
-    }
-
-    pub fn co_sau(&self) -> bool {
-        self.i + 1 < self.ds.len()
-    }
-}
 
 impl ManTach {
     /// Vẽ hộp phóng to nếu đang mở.
@@ -639,22 +600,5 @@ mod tests {
         assert_eq!(man.thu_tu, [1, 3], "vẫn trong danh sách Nghi trắng");
         assert_eq!(man.phong_to.as_ref().and_then(|p| p.trang()), Some(1), "hộp đứng ở trang đang xem");
         assert_eq!(man.nhan_duyet_cua(Some(1)), Nhan::Split);
-    }
-
-    #[test]
-    fn di_theo_thu_tu_dang_xem_vo_hieu_o_dau_cuoi() {
-        let mut p = PhongTo::moi(vec![7, 3, 9], 3);
-        assert_eq!((p.i, p.trang()), (1, Some(3)));
-        p.di(true);
-        assert_eq!(p.trang(), Some(9));
-        assert!(!p.co_sau());
-        p.di(true);
-        assert_eq!(p.trang(), Some(9), "cuối: đứng yên");
-        p.di(false);
-        p.di(false);
-        p.di(false);
-        assert_eq!(p.trang(), Some(7));
-        assert!(!p.co_truoc());
-        assert_eq!(PhongTo::moi(vec![1, 2], 99).i, 0, "trang không còn trong danh sách → đầu");
     }
 }

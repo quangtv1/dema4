@@ -104,11 +104,36 @@ pub struct CauHinhXoaGhim {
     pub khung_dich: bool,
     pub cuon_cung: bool,
     pub rong_ds: f32,
+    /// Kiểu tô phần bị bỏ (dải cắt) khi xem trước Crop.
+    pub kieu_bo: KieuBo,
+    /// Lựa chọn ở hộp Thực hiện khi bấm "Nhớ lựa chọn này": (kiểu ghi, ghi đè file gốc). Chỉ **chọn sẵn** ở lần mở
+    /// hộp sau — hộp vẫn luôn hiện. `None` = chưa nhớ (hộp chọn sẵn theo nơi lưu của thư mục).
+    pub nho_thuc_hien: Option<(KieuGhi, bool)>,
+}
+
+/// Kiểu đặt file kết quả của Xóa ghim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum KieuGhi {
+    /// Thư mục nhân bản cây nguồn (`<nguồn>_xoaghim/` hoặc thư mục chọn), giữ thư mục con và tên file.
+    #[default]
+    NhanBan,
+    /// Cạnh file nguồn, tên `<tên>_xoaghim.pdf`.
+    CanhFile,
+}
+
+/// Kiểu tô phần bị cắt bỏ trên trang Gốc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KieuBo {
+    /// Lưới ô vuông.
+    #[default]
+    LuoiO,
+    /// Sọc caro chéo.
+    CaroCheo,
 }
 
 impl Default for CauHinhXoaGhim {
     fn default() -> Self {
-        CauHinhXoaGhim { lo_10: true, tu_luu_phut: 0, tung_trang: false, thu_nho: true, khung_dich: true, cuon_cung: true, rong_ds: 282.0 }
+        CauHinhXoaGhim { lo_10: true, tu_luu_phut: 0, tung_trang: false, thu_nho: true, khung_dich: true, cuon_cung: true, rong_ds: 282.0, kieu_bo: KieuBo::default(), nho_thuc_hien: None }
     }
 }
 
@@ -477,6 +502,19 @@ impl CauHinh {
                 "xg_thu_nho" => c.xoa_ghim.thu_nho = bool_().unwrap_or(c.xoa_ghim.thu_nho),
                 "xg_khung_dich" => c.xoa_ghim.khung_dich = bool_().unwrap_or(c.xoa_ghim.khung_dich),
                 "xg_cuon_cung" => c.xoa_ghim.cuon_cung = bool_().unwrap_or(c.xoa_ghim.cuon_cung),
+                "xg_kieu_bo" => match v {
+                    "luoi_o" => c.xoa_ghim.kieu_bo = KieuBo::LuoiO,
+                    "caro_cheo" => c.xoa_ghim.kieu_bo = KieuBo::CaroCheo,
+                    _ => {}
+                },
+                "xg_nho_thuc_hien" => {
+                    match v {
+                        "nhan_ban" => c.xoa_ghim.nho_thuc_hien = Some((KieuGhi::NhanBan, false)),
+                        "canh_file" => c.xoa_ghim.nho_thuc_hien = Some((KieuGhi::CanhFile, false)),
+                        "ghi_de" => c.xoa_ghim.nho_thuc_hien = Some((KieuGhi::NhanBan, true)),
+                        _ => {}
+                    }
+                }
                 "xg_rong_ds" => c.xoa_ghim.rong_ds = so().map_or(c.xoa_ghim.rong_ds, |x| (x as f32).clamp(200.0, 520.0)),
                 "ml_thu_muc_ra" => c.muc_luc.thu_muc_ra = v.to_string(),
                 "ml_mau_ten" => c.muc_luc.mau_ten = v.to_string(),
@@ -545,15 +583,27 @@ impl CauHinh {
         s += &format!("ch_cua_so_nho={}\nch_thu_ds={}\n", bool_(self.ch_cua_so_nho), bool_(self.ch_thu_ds));
         let x = &self.xoa_ghim;
         s += &format!(
-            "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\n",
+            "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\nxg_kieu_bo={}\n",
             bool_(x.lo_10),
             x.tu_luu_phut,
             bool_(x.tung_trang),
             bool_(x.thu_nho),
             bool_(x.khung_dich),
             bool_(x.cuon_cung),
-            x.rong_ds
+            x.rong_ds,
+            match x.kieu_bo {
+                KieuBo::LuoiO => "luoi_o",
+                KieuBo::CaroCheo => "caro_cheo",
+            }
         );
+        if let Some((kieu, ghi_de)) = x.nho_thuc_hien {
+            let v = match (ghi_de, kieu) {
+                (true, _) => "ghi_de",
+                (false, KieuGhi::CanhFile) => "canh_file",
+                (false, KieuGhi::NhanBan) => "nhan_ban",
+            };
+            s += &format!("xg_nho_thuc_hien={v}\n");
+        }
         let m = &self.muc_luc;
         s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), m.rong_trai);
         s += &format!("ml_file={}\nml_sheet={}\nml_dong_tieu_de={}\nml_mau={}\nml_bien={}\n", m.file, m.sheet, m.dong_tieu_de, m.mau, m.bien);
@@ -576,8 +626,8 @@ impl CauHinh {
     }
 
     /// Cấu hình phân tích trang (ngưỡng % → tỷ lệ). Loại mã chưa hỗ trợ → không đọc mã.
-    pub fn cau_hinh_phan_tich(&self) -> crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
-        crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich {
+    pub fn cau_hinh_phan_tich(&self) -> crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
+        crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
             quet_trang: self.quet_trang,
             quet_ma: self.quet_ma && self.loai_ma == LoaiMa::Code128,
             quet_xoay: self.quet_xoay,
@@ -757,7 +807,7 @@ mod tests {
                 (b.ghi_sheet, b.sheet_file_khoa) = (true, r"D:\khoa=1.json".into());
                 b
             },
-            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0 },
+            xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()), c);
@@ -784,6 +834,25 @@ mod tests {
         assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::chuc_nang::boc_tach::loi::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Claude).model, "claude-haiku-4-5", "có sẵn model mặc định");
         assert_eq!(CauHinh::phan_tich("bt_gemini_model=\n").boc_tach.mo_hinh(NhaCungCap::Gemini).model, "gemini-3.7-flash", "model trống → mặc định");
+    }
+
+    #[test]
+    fn nho_thuc_hien_khu_hoi_gia_tri_la_va_file_cu_la_chua_nho() {
+        assert_eq!(CauHinh::phan_tich("xg_lo_10=0\n").xoa_ghim.nho_thuc_hien, None, "file cũ không có khoá → chưa nhớ");
+        for (v, mong) in [("nhan_ban", (KieuGhi::NhanBan, false)), ("canh_file", (KieuGhi::CanhFile, false)), ("ghi_de", (KieuGhi::NhanBan, true))] {
+            let c = CauHinh::phan_tich(&format!("xg_nho_thuc_hien={v}\n"));
+            assert_eq!(c.xoa_ghim.nho_thuc_hien, Some(mong));
+            assert_eq!(CauHinh::phan_tich(&c.noi_dung()).xoa_ghim.nho_thuc_hien, Some(mong), "ghi rồi đọc lại");
+        }
+        assert_eq!(CauHinh::phan_tich("xg_nho_thuc_hien=khac\n").xoa_ghim.nho_thuc_hien, None, "giá trị lạ → chưa nhớ");
+        assert!(!CauHinh::default().noi_dung().contains("xg_nho_thuc_hien"), "chưa nhớ thì không ghi khoá");
+    }
+
+    #[test]
+    fn kieu_bo_file_cu_va_gia_tri_la_ve_mac_dinh() {
+        assert_eq!(CauHinh::phan_tich("xg_lo_10=0\n").xoa_ghim.kieu_bo, KieuBo::LuoiO, "file cũ không có khoá → lưới ô");
+        assert_eq!(CauHinh::phan_tich("xg_kieu_bo=caro_cheo\n").xoa_ghim.kieu_bo, KieuBo::CaroCheo);
+        assert_eq!(CauHinh::phan_tich("xg_kieu_bo=khac\n").xoa_ghim.kieu_bo, KieuBo::LuoiO, "giá trị lạ → giữ mặc định");
     }
 
     #[test]

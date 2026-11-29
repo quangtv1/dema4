@@ -11,6 +11,8 @@ use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bam {
     Chon,
+    /// Xóa ghim: mở 1 file PDF (link "Mở file PDF" ở bước 1).
+    MoFile,
     PhanTich,
     /// Bóc tách: tới ô Mô hình đọc / Loại tài liệu / tab Trường dữ liệu.
     MoHinh,
@@ -133,6 +135,19 @@ pub const AIP: GioiThieu = GioiThieu {
     dang_phat_trien: true,
 };
 
+pub const XOA_GHIM: GioiThieu = GioiThieu {
+    tieu_de: "Xóa ghim",
+    mo_ta: "Xoá vết ghim, lỗ bấm, vết bẩn ở mép trang PDF scan; cắt khung giữ (Crop), xoay, chỉnh nghiêng và bỏ trang trắng — ghi ra thư mục <nguồn>_xoaghim, file gốc không bị sửa (trừ khi chọn Ghi đè).",
+    buoc: [
+        Buoc { ten: "Mở thư mục / file", than: &[Doan::Chu("Bấm "), Doan::Link("Mở thư mục", Bam::Chon), Doan::Chu(" hoặc "), Doan::Link("Mở file PDF", Bam::MoFile), Doan::Chu(", hay kéo thả vào cửa sổ.")] },
+        Buoc { ten: "Chọn vùng · Crop", than: &[Doan::Chu("Bật góc, mép hoặc vẽ vùng xoá; Crop đặt Khung giữ theo khổ; Scan hướng rồi duyệt Nghi trắng, Nghi xoay.")] },
+        Buoc { ten: "Thực hiện", than: &[Doan::Chu("Bấm Thực hiện; trang B bị bỏ, kết quả kiểm ngay ở khung Đích.")] },
+    ],
+    kho: false,
+    logo: Logo::XoaGhim,
+    dang_phat_trien: false,
+};
+
 const RONG_MO_TA: f32 = 560.0;
 const KICH_LOGO: f32 = 68.0;
 const RONG_THE: f32 = 160.0;
@@ -152,6 +167,32 @@ pub fn ve_noi_bat(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>) -> 
 
 /// Như `ve_noi_bat`, bước đã xong (`xong[i]`) hiện dấu ✓ nền xanh ở ô số.
 pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: [bool; 3]) -> Option<Bam> {
+    let bam = ve_than(ui, gt, noi_bat, xong);
+    // Chưa mở đầu vào: gợi ý mở lại thư mục / file đã làm gần đây của chính chức năng này
+    if !xong[0] {
+        if let Some(cn) = chuc_nang_cua(gt.logo) {
+            ui.add_space(8.0);
+            let cao = ui.available_height().max(120.0);
+            egui::ScrollArea::vertical().id_salt(("gt_gan_day", gt.tieu_de)).max_height(cao).auto_shrink([false, true]).show(ui, |ui| crate::giao_dien::lich_su_mo::ve(ui, cn));
+        }
+    }
+    bam
+}
+
+pub fn chuc_nang_cua(logo: Logo) -> Option<crate::giao_dien::gan_day::ChucNang> {
+    use crate::giao_dien::gan_day::ChucNang;
+    match logo {
+        Logo::Dem => Some(ChucNang::Dem),
+        Logo::Tach => Some(ChucNang::Tach),
+        Logo::MucLuc => Some(ChucNang::MucLuc),
+        Logo::BocTach => Some(ChucNang::BocTach),
+        Logo::XoaGhim => Some(ChucNang::XoaGhim),
+        _ => None,
+    }
+}
+
+/// Khối giới thiệu thuần (không kèm "Gần đây").
+pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: [bool; 3]) -> Option<Bam> {
     let vung = ui.available_rect_before_wrap();
     let mut bam = None;
     let mut cho_nhan = None;

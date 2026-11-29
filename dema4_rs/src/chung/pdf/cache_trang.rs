@@ -5,11 +5,11 @@
 //! của người dùng (giữ nội dung, đã xoá khỏi lưới, đang chỉnh xoay) → mở lại thư mục giữ nguyên trạng thái cuối,
 //! đổi Cấu hình gán lại nhãn không cần render. Ghi file tạm rồi đổi tên; file hỏng → coi như chưa có.
 
-use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::ChiSoTrang;
-use crate::chuc_nang::tach_van_ban::loi::doc_ma::MaDoc;
-use crate::chuc_nang::tach_van_ban::loi::dung_luong::ThongTinTrang;
-use crate::chuc_nang::tach_van_ban::loi::huong_trang::PhanBoHuong;
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang;
+use crate::chung::phan_tich::chi_so_trang::ChiSoTrang;
+use crate::chung::phan_tich::doc_ma::MaDoc;
+use crate::chung::phan_tich::dung_luong::ThongTinTrang;
+use crate::chung::phan_tich::huong_trang::PhanBoHuong;
+use crate::chung::phan_tich::phan_tich_trang::KetQuaTrang;
 use std::path::{Path, PathBuf};
 
 const DAU_FILE: &[u8; 4] = b"SMD4";

@@ -5,7 +5,9 @@ use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, 
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, atom, muc_menu_icon, nut_phang, BieuTuong};
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB, NEN_TAB_CHON, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB, VIEN_NHAT, XANH_LA};
+use crate::giao_dien::tab_loc::{menu_loc, tab_loc, MucLoc};
+use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XOAY, NEN_HOI_XAC_NHAN};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::{nut, nut_mau};
 
@@ -34,17 +36,15 @@ impl ManTach {
                 if r.clicked() && self.loc == Loc::DiemCat {
                     viec.push(Viec::DatLoc(muc));
                 }
-                egui::Popup::menu(&r).show(|ui| {
-                    for (i, (l, icon)) in [(Loc::TatCa, BieuTuong::ChongTrang), (Loc::Index, BieuTuong::MaVach), (Loc::Trang, BieuTuong::TrangTrong), (Loc::NghiTrang, BieuTuong::TrangHoi), (Loc::NghiXoay, BieuTuong::XoayMenu)].into_iter().enumerate() {
-                        if i == 3 {
-                            ui.separator();
-                        }
-                        if muc_menu_icon(ui, icon, format!("{} ({})", ten_loc(l), so_nguyen(dem.theo_loc(l) as usize)), muc == l, RONG_MENU_LOC).clicked() {
-                            viec.push(Viec::DatLoc(l));
-                            ui.close();
-                        }
-                    }
-                });
+                let nhom = [(Loc::TatCa, BieuTuong::ChongTrang), (Loc::Index, BieuTuong::MaVach), (Loc::Trang, BieuTuong::TrangTrong), (Loc::NghiTrang, BieuTuong::TrangHoi), (Loc::NghiXoay, BieuTuong::XoayMenu)];
+                let muc_loc: Vec<MucLoc> = nhom
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &(l, icon))| MucLoc { icon, chu: format!("{} ({})", ten_loc(l), so_nguyen(dem.theo_loc(l) as usize)), dang_chon: muc == l, ngan_truoc: i == 3 })
+                    .collect();
+                if let Some(i) = menu_loc(&r, &muc_loc) {
+                    viec.push(Viec::DatLoc(nhom[i].0));
+                }
                 let cat = tab_loc(ui, &format!("Điểm cắt ({})", so_nguyen(dem.split as usize)), self.loc == Loc::DiemCat, false).on_hover_text("Các trang Split (S) · bấm lại để về bộ lọc trước");
                 if cat.clicked() {
                     viec.push(Viec::DatLoc(if self.loc == Loc::DiemCat { muc } else { Loc::DiemCat }));
@@ -143,25 +143,16 @@ impl ManTach {
             format!("{}.{}", ten_hien[t.ho_so as usize], t.so)
         };
         let (co, nen): (Vec<u32>, Color32) = match loc {
-            Loc::NghiTrang => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_trang()).collect(), Color32::from_rgb(0xFF, 0xF4, 0xCC)),
-            Loc::NghiXoay => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_xoay().is_some()).collect(), Color32::from_rgb(0xFD, 0xEB, 0xD8)),
+            Loc::NghiTrang => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_trang()).collect(), NEN_HOI_NGHI_TRANG),
+            Loc::NghiXoay => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_xoay().is_some()).collect(), NEN_HOI_NGHI_XOAY),
             // Nhóm thường: thanh xác nhận chỉ có trong hộp phóng to (lưới vẫn áp ngay)
-            _ if trong_hop => (ds.to_vec(), Color32::from_rgb(0xEA, 0xF2, 0xFC)),
+            _ if trong_hop => (ds.to_vec(), NEN_HOI_XAC_NHAN),
             _ => return,
         };
         if co.is_empty() {
             return;
         }
-        // Nền trải hết bề ngang; nội dung căn giữa theo bề rộng hàng đo ở khung hình trước (egui không biết trước bề rộng)
-        let id = ui.scope_id().with("thanh_hoi_rong");
-        let rong_truoc: Option<f32> = ui.data(|d| d.get_temp(id));
-        egui::Frame::new().fill(nen).inner_margin(Margin::symmetric(8, 4)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                if let Some(w) = rong_truoc {
-                    ui.add_space(((ui.available_width() - w) / 2.0).max(0.0));
-                }
-                let x0 = ui.cursor().left();
+        thanh_hoi(ui, nen, |ui| {
                 match loc {
                 Loc::NghiTrang => {
                     let chu = if trong_hop || co.len() == 1 { format!("Trang {} gán nhãn:", ten(co[0])) } else { format!("{} trang gán nhãn:", co.len()) };
@@ -208,13 +199,7 @@ impl ManTach {
                         viec.push(Viec::ApNhanHop(nhan_chon));
                     }
                 }
-                }
-                let rong = ui.min_rect().right() - x0;
-                if rong_truoc.is_none_or(|w| (w - rong).abs() > 0.5) {
-                    ui.data_mut(|d| d.insert_temp(id, rong));
-                    ui.ctx().request_repaint();
-                }
-            });
+            }
         });
     }
 }
@@ -230,29 +215,6 @@ pub(super) fn nut_nho(chu: impl Into<egui::WidgetText>) -> egui::Button<'static>
     egui::Button::new(chu).min_size(egui::vec2(24.0, 22.0))
 }
 
-/// Tab lọc phẳng trên thanh công cụ: đang chọn = nền xanh nhạt + gạch dưới 2 px + chữ đậm; `mui` = có ▾ (mở menu).
-pub(super) fn tab_loc(ui: &mut egui::Ui, chu: &str, chon: bool, mui: bool) -> egui::Response {
-    let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
-    let rong_chu = ui.fonts_mut(|f| f.layout_no_wrap(chu.to_owned(), font.clone(), CHU).size().x);
-    let rong = if mui { (rong_chu + 40.0).max(128.0) } else { rong_chu + 20.0 };
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, ui.available_height()), Sense::click());
-    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chon, chu));
-    if chon {
-        ui.painter().rect_filled(r, 0.0, NEN_TAB_CHON);
-        ui.painter().hline(r.x_range(), r.bottom() - 1.0, Stroke::new(2.0, VIEN_TAB_CHON));
-    } else if ph.hovered() {
-        ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
-    }
-    let x_chu = if mui { r.left() + 14.0 } else { r.left() + 10.0 };
-    ui.painter().text(egui::pos2(x_chu, r.center().y), egui::Align2::LEFT_CENTER, chu, font, CHU);
-    if mui {
-        bieu_tuong::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.right() - 16.0, r.center().y), egui::vec2(11.0, 11.0)), BieuTuong::ChevronXuong, CHU_PHU);
-    }
-    ph
-}
-
-/// Rộng menu lọc "Tất cả ▾".
-pub(super) const RONG_MENU_LOC: f32 = 156.0;
 /// Chữ nút S (cam nâu như prototype).
 pub(super) const MAU_S: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
 /// Nền nhóm nút cùng loại trên thanh công cụ (xanh xám nhạt) và nền khi rê chuột.

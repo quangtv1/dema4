@@ -1,11 +1,6 @@
-//! Tách văn bản: đọc mã vạch tờ index, đoán hướng trang scan, cắt PDF thành các văn bản.
+//! Tách văn bản: nhãn trang theo kết quả phân tích (`chung::phan_tich`), cắt PDF thành các văn bản.
 
 pub mod chuyen_kho;
-pub mod chi_so_trang;
-pub mod doc_ma;
-pub mod dung_luong;
-pub mod hang_doi;
-pub mod huong_trang;
 pub mod nhan;
 pub mod phan_tich;
 pub mod phien;

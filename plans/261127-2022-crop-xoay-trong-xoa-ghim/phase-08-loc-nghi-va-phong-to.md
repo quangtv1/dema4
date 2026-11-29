@@ -1,7 +1,7 @@
 ---
 phase: 8
 title: "Lọc Nghi trắng / Nghi xoay, lưới, thanh hỏi, phóng to mỏng, hộp Scan hướng"
-status: pending
+status: completed
 priority: P1
 release: R2
 dependencies: [2, 5]

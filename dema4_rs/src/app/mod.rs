@@ -121,6 +121,9 @@ struct UngDungChinh {
     cho_dong: bool,
     /// Tự vẽ dải tiêu đề (macOS, cửa sổ thật — test không bật).
     tieu_de_rieng: bool,
+    /// (màn, đường dẫn) vừa ghi vào "Gần đây" lúc mở đầu vào, và lần kiểm gần nhất.
+    da_ghi_khi_mo: Option<(Man, String)>,
+    lan_kiem_ghi: std::time::Instant,
 }
 
 impl Default for UngDungChinh {
@@ -137,7 +140,7 @@ impl Default for UngDungChinh {
         let mut xoa_ghim = crate::chuc_nang::xoa_ghim::gui::ManXoaGhim::default();
         xoa_ghim.license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
     }
 }
 
@@ -268,6 +271,7 @@ impl UngDungChinh {
             self.boc_tach.dat_lai();
         }
         self.man = man;
+        self.da_ghi_khi_mo = None;
     }
 
     /// Rời màn (đổi chức năng, về Trang chủ, đóng app): ghi thư mục / file đang làm + tình trạng vào Làm tiếp gần đây.
@@ -281,6 +285,32 @@ impl UngDungChinh {
             _ => None,
         };
         if let Some(m) = m {
+            self.gan_day.them(m);
+        }
+    }
+
+    /// Mở đầu vào (thư mục / file) ở màn đang làm → ghi ngay vào "Gần đây", không đợi tới lúc rời màn. Kiểm ≤ 1 lần / giây;
+    /// chỉ ghi khi đường dẫn đổi (rời màn vẫn ghi lại tình trạng cuối như cũ).
+    fn ghi_khi_mo(&mut self) {
+        if self.lan_kiem_ghi.elapsed() < std::time::Duration::from_secs(1) {
+            return;
+        }
+        self.lan_kiem_ghi = std::time::Instant::now();
+        let m = match self.man {
+            Man::Dem => self.dem.muc_gan_day(),
+            Man::Tach => self.tach.muc_gan_day(),
+            Man::MucLuc => self.muc_luc.muc_gan_day(),
+            Man::BocTach => self.boc_tach.muc_gan_day(),
+            Man::XoaGhim => self.xoa_ghim.muc_gan_day(),
+            _ => None,
+        };
+        let Some(m) = m else {
+            self.da_ghi_khi_mo = None;
+            return;
+        };
+        let khoa = (self.man, m.duong_dan.clone());
+        if self.da_ghi_khi_mo.as_ref() != Some(&khoa) {
+            self.da_ghi_khi_mo = Some(khoa);
             self.gan_day.them(m);
         }
     }
@@ -322,9 +352,7 @@ impl UngDungChinh {
             ChucNang::BocTach => self.boc_tach.mo_tu_gan_day(&m.duong_dan, m.loai.as_deref(), ctx),
             ChucNang::MucLuc => self.muc_luc.mo_tu_gan_day(&m.duong_dan, m.sheet.clone(), m.dong_tieu_de, m.mau.as_deref(), ctx),
             ChucNang::XoaGhim => {
-                if self.xoa_ghim.thu_muc.as_deref() != Some(Path::new(m.duong_dan.trim())) {
-                    self.xoa_ghim.mo_thu_muc(PathBuf::from(m.duong_dan.trim()));
-                }
+                self.xoa_ghim.mo_tu_gan_day(&m.duong_dan);
             }
         }
         m.luc = crate::giao_dien::gan_day::bay_gio_ms();
@@ -441,9 +469,13 @@ impl eframe::App for UngDungChinh {
         if self.hop_cau_hinh.is_none() && self.tro_giup.is_none() && !self.hop_phien.dang_mo() && !self.dang_chay() {
             self.tha_vao(&ctx);
         }
+        crate::giao_dien::lich_su_mo::dat_du_lieu(&ctx, &self.gan_day.ds, &self.gan_day.mat);
         match self.man {
             Man::TrangChu => {
-                if let Some(c) = self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds, &self.gan_day.mat) {
+                if let Some(c) = {
+                    let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA);
+                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)])
+                } {
                     self.chon_trang_chu(c, &ctx);
                 }
             }
@@ -501,6 +533,12 @@ impl eframe::App for UngDungChinh {
             }
         }
         }
+        match crate::giao_dien::lich_su_mo::lay_viec(&ctx) {
+            Some(crate::giao_dien::lich_su_mo::Viec::Mo(i)) => self.mo_gan_day(i, &ctx),
+            Some(crate::giao_dien::lich_su_mo::Viec::Xoa(i)) => self.gan_day.xoa(i),
+            None => {}
+        }
+        self.ghi_khi_mo();
         // Bấm logo Sao Mai góc dưới phải màn giới thiệu → về Trang chủ (không đổi màn khi đang chạy)
         if ctx.data_mut(|d| d.remove_temp::<bool>(crate::giao_dien::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
             self.chuyen_man(Man::TrangChu);

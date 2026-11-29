@@ -22,7 +22,7 @@ use crate::giao_dien::widget::nut_mau;
 use crate::chuc_nang::tach_van_ban::loi::nhan::{Nhan, Xoay};
 use crate::chung::du_lieu_an::thu_muc_an;
 use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
-use crate::chuc_nang::tach_van_ban::loi::chi_so_trang::phan_loai;
+use crate::chung::phan_tich::chi_so_trang::phan_loai;
 use crate::chuc_nang::tach_van_ban::loi::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
 use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
 use crate::chung::telegram;
@@ -541,7 +541,7 @@ mod tests {
         assert_eq!(ly_do_khoa_tach(true, false, &ok), None);
     }
 
-    fn cho_xong(man: &mut ManTach, ch: &crate::chuc_nang::tach_van_ban::loi::phan_tich::CauHinhPhanTich) {
+    fn cho_xong(man: &mut ManTach, ch: &crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich) {
         let bat_dau = Instant::now();
         while man.dang_chay() {
             assert!(bat_dau.elapsed() < Duration::from_secs(30));

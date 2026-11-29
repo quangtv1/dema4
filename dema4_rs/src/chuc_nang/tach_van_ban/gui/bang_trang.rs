@@ -7,7 +7,8 @@
 use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
 use crate::chuc_nang::tach_van_ban::loi::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
 use std::collections::BTreeMap;
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, CauHinhPhanTich, NhanTuDong};
+use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, NhanTuDong};
+use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
 
 /// Cờ của trang (3 bit đầu trùng `trang_thai` trong cache).

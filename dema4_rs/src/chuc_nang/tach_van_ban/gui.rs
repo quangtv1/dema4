@@ -3,9 +3,7 @@
 //!
 //! File này giữ trạng thái màn (`ManTach`, `Viec`, hằng số lưới); phần xử lý / vẽ chia theo vùng màn ở các file con.
 
-pub mod anh_nho;
 pub mod bang_trang;
-pub mod chon;
 pub mod nut_tach;
 pub mod phong_to;
 pub mod tab_van_ban;
@@ -22,7 +20,6 @@ mod xu_ly_viec;
 mod tests;
 
 
-pub(crate) use luoi::{chuot_luoi, ChuotLuoi};
 use bang_ho_so::cot_trai_panel;
 use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, LE_O_BANG, VACH_DONG};
 use crate::giao_dien::cot_trai;
@@ -36,12 +33,13 @@ use std::time::Instant;
 
 use eframe::egui::{Color32, Pos2, Rect};
 
-use crate::chuc_nang::tach_van_ban::loi::hang_doi::{self, HangDoi, SuKienPhanTich};
+use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
-use anh_nho::{AnhNho, YeuCau};
+use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
 use bang_trang::{BangTrang, Loc, Sap};
-use chon::BoChon;
+// Tên `chon` giữ cho các file con chưa đổi đường dẫn (`du_lieu`, `ve`).
+use crate::giao_dien::bo_chon::{self as chon, BoChon};
 
 /// Nấc cỡ ảnh lưới (bề ngang ô, px) dùng chung tab Hồ sơ và Văn bản. 100 % = `PX_100` (cỡ trang ở hộp phóng to
 /// của prototype); nấc cuối 1075 px = 250 % như khi bấm vào từng trang. Ô lớn hơn khung thì co vừa bề ngang.
@@ -67,9 +65,8 @@ pub(super) const LE: f32 = 12.0;
 const SU_KIEN_MOI_KHUNG: usize = 5_000;
 
 pub(super) const NEN_HOVER: Color32 = Color32::from_rgb(0xE5, 0xF3, 0xFF);
-pub(super) const NEN_CHON: Color32 = Color32::from_rgb(0xCC, 0xE8, 0xFF);
 pub(super) const VIEN_CHON: Color32 = Color32::from_rgb(0x99, 0xD1, 0xFF);
-pub(super) const XANH_NUT: Color32 = Color32::from_rgb(0x00, 0x67, 0xC0);
+pub(super) use crate::giao_dien::luoi_chon::{NEN_CHON, XANH_NUT};
 pub(super) const CAM: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
 const NEN_TRANG_NHAN: Color32 = Color32::from_rgb(0xEA, 0xF3, 0xFC);
@@ -89,7 +86,7 @@ enum Chay {
 
 /// Kết quả 1 trang chờ tới lượt hiển thị (nhiều luồng về lệch thứ tự).
 enum KetQuaVe {
-    Trang(crate::chuc_nang::tach_van_ban::loi::phan_tich::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
+    Trang(crate::chung::phan_tich::phan_tich_trang::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
     Loi,
 }
 

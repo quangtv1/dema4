@@ -1,4 +1,5 @@
-//! Bộ chọn kiểu Windows Explorer dùng chung cho lưới tab Hồ sơ và trang trong văn bản (tab Văn bản).
+//! Bộ chọn kiểu Windows Explorer cho lưới trang (Tách: tab Hồ sơ và tab Văn bản; Xóa ghim: lưới Nghi), kèm bố cục
+//! lưới ô cùng cỡ và danh sách điều hướng của hộp phóng to.
 //! Thuần dữ liệu: khoá là số hiệu trang (`u32`), thứ tự là danh sách đang hiện; giao diện chỉ đổi sự kiện
 //! chuột/phím thành lời gọi ở đây.
 
@@ -172,6 +173,12 @@ impl BoChon {
         }
     }
 
+    /// Bật/tắt ô `k` bằng cách đặt làm tiêu điểm rồi đảo (khôi phục vùng chọn khi hoàn tác).
+    pub fn dao_tieu_diem_k(&mut self, k: u32) {
+        self.tieu_diem = Some(k);
+        self.dao_tieu_diem();
+    }
+
     /// Ctrl+Space: bật/tắt ô tiêu điểm.
     pub fn dao_tieu_diem(&mut self) {
         if let Some(t) = self.tieu_diem {
@@ -306,6 +313,48 @@ impl BoCucLuoi {
             }
         }
         ds
+    }
+}
+
+/// Danh sách điều hướng của hộp phóng to 1 trang: thứ tự trang đang xem lúc mở, vị trí hiện tại, nấc thu phóng.
+/// Vỏ hộp (vẽ, phím, thanh hỏi) do từng chức năng tự viết; ở đây chỉ giữ trạng thái đi trước / sau.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhongTo {
+    /// Thứ tự trang đang xem lúc mở (lọc + sắp của lưới, hoặc trang của văn bản).
+    pub ds: Vec<u32>,
+    pub i: usize,
+    /// Chỉ số nấc thu phóng (bảng nấc do chức năng quy định).
+    pub nac: usize,
+    /// Cột ảnh nhỏ cần cuộn tới trang đang xem (mở hộp / đổi trang).
+    pub cuon_cot: bool,
+}
+
+impl PhongTo {
+    pub fn moi(ds: Vec<u32>, k: u32) -> Self {
+        let i = ds.iter().position(|&x| x == k).unwrap_or(0);
+        Self { ds, i, nac: 2, cuon_cot: true }
+    }
+
+    pub fn trang(&self) -> Option<u32> {
+        self.ds.get(self.i).copied()
+    }
+
+    /// ‹ / ›: vô hiệu ở đầu / cuối.
+    pub fn di(&mut self, toi: bool) {
+        if toi {
+            self.i = (self.i + 1).min(self.ds.len().saturating_sub(1));
+        } else {
+            self.i = self.i.saturating_sub(1);
+        }
+        self.cuon_cot = true;
+    }
+
+    pub fn co_truoc(&self) -> bool {
+        self.i > 0
+    }
+
+    pub fn co_sau(&self) -> bool {
+        self.i + 1 < self.ds.len()
     }
 }
 
@@ -492,5 +541,22 @@ mod tests {
                 .collect();
             assert_eq!(l.o_giao_khung(a, b, 10), tung_o, "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn di_theo_thu_tu_dang_xem_vo_hieu_o_dau_cuoi() {
+        let mut p = PhongTo::moi(vec![7, 3, 9], 3);
+        assert_eq!((p.i, p.trang()), (1, Some(3)));
+        p.di(true);
+        assert_eq!(p.trang(), Some(9));
+        assert!(!p.co_sau());
+        p.di(true);
+        assert_eq!(p.trang(), Some(9), "cuối: đứng yên");
+        p.di(false);
+        p.di(false);
+        p.di(false);
+        assert_eq!(p.trang(), Some(7));
+        assert!(!p.co_truoc());
+        assert_eq!(PhongTo::moi(vec![1, 2], 99).i, 0, "trang không còn trong danh sách → đầu");
     }
 }

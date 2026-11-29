@@ -25,9 +25,6 @@ pub(crate) const NEN_TAB_CHON: Color32 = Color32::from_rgb(0xDC, 0xEB, 0xFA);
 pub(crate) const VIEN_TAB_CHON: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 
-/// Họ phông riêng của màn Xóa ghim (Segoe UI trên Windows; nơi khác = phông giao diện chung).
-pub(crate) const HO_FONT_XG: &str = "xoa_ghim";
-pub(crate) const HO_FONT_XG_DAM: &str = "xoa_ghim_dam";
 /// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
 pub(crate) const HO_FONT_DAM: &str = "dam";
 pub(crate) const HO_FONT_TRANG: &str = "trang";
@@ -84,19 +81,9 @@ pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
         fonts.font_data.insert("trang".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
         trang.insert(0, "trang".into());
     }
-    // Màn Xóa ghim: Segoe UI như prototype (Windows); máy khác dùng phông giao diện chung
-    let mut xg = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
-    if let Some(du_lieu) = doc(&[r"C:\Windows\Fonts\segoeui.ttf"]) {
-        fonts.font_data.insert("xg".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        xg.insert(0, "xg".into());
-    }
-    let mut xg_dam = dam.clone();
-    if let Some(du_lieu) = doc(&[r"C:\Windows\Fonts\segoeuisb.ttf", r"C:\Windows\Fonts\segoeuib.ttf"]) {
-        fonts.font_data.insert("xg_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
-        xg_dam.insert(0, "xg_dam".into());
-    }
-    fonts.families.insert(egui::FontFamily::Name(HO_FONT_XG.into()), xg);
-    fonts.families.insert(egui::FontFamily::Name(HO_FONT_XG_DAM.into()), xg_dam);
+    // Màn Xóa ghim: phông như prototype (Segoe UI / SF), dự phòng = phông giao diện chung
+    let thuong = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    crate::chuc_nang::xoa_ghim::gui::cai_phong(&mut fonts, &thuong, &dam);
     let mut trang_dam = dam;
     if let Some(du_lieu) = doc(&FONT_TRANG_DAM) {
         fonts.font_data.insert("trang_dam".into(), Arc::new(egui::FontData::from_owned(du_lieu)));
@@ -107,7 +94,6 @@ pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
     ctx.set_fonts(fonts);
 
     crate::giao_dien::bieu_tuong::dang_ky_svg(ctx);
-    crate::chuc_nang::xoa_ghim::gui::dang_ky_bieu_tuong(ctx);
     crate::chuc_nang::cau_hinh::gui::bieu_tuong::dang_ky(ctx);
     ctx.set_theme(egui::ThemePreference::Light);
     ctx.all_styles_mut(|style| {

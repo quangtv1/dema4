@@ -24,6 +24,186 @@ fn chup_xoa_ghim_doi_chieu() {
     h.render().unwrap().save(PathBuf::from(anh).join("app-xoa-ghim.png")).unwrap();
 }
 
+/// Chụp màn Xóa ghim (`crop` = false) hoặc Crop (`crop` = true) rộng `rong` điểm, đã mở thư mục mẫu, lưu `<ten>`.
+fn chup_man_xoa_ghim(mau: &std::path::Path, anh: &std::path::Path, ten: &str, rong: f32, crop: bool) {
+    let mau = mau.to_path_buf();
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::XoaGhim, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+        app.xoa_ghim.mo_thu_muc(mau.clone());
+        app
+    });
+    let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, n: usize| {
+        for _ in 0..n {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    };
+    cho(&mut h, 60);
+    if crop {
+        use egui_kittest::kittest::Queryable;
+        h.get_by_label("Crop").click();
+        cho(&mut h, 20);
+    }
+    h.render().unwrap().save(anh.join(ten)).unwrap();
+}
+
+/// Chụp màn Xóa ghim (cả thanh menu) ở trạng thái tương ứng `#hash` của prototype, rộng `rong` × 870 (ảnh prototype 900
+/// gồm thanh tiêu đề giả 30 px), lưu `<ra>/<hash>.png`.
+/// `thu_muc` = thư mục mở sẵn (`None` = màn đầu); `nghi` = chờ dữ liệu Scan hướng đã đọc.
+fn chup_trang_thai_xg(thu_muc: Option<&std::path::Path>, nghi: bool, hash: &str, rong: f32, ra: &std::path::Path) {
+    use crate::chuc_nang::xoa_ghim::gui::tests::chup as tt;
+    use egui_kittest::kittest::Queryable;
+    let mo = thu_muc.map(|p| p.to_path_buf());
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 870.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDungChinh { man: Man::XoaGhim, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+        if let Some(p) = &mo {
+            app.xoa_ghim.mo_thu_muc(p.clone());
+        }
+        app
+    });
+    let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, n: usize| {
+        for _ in 0..n {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+    };
+    let cho_den = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, dk: &dyn Fn(&UngDungChinh) -> bool| {
+        let het = Instant::now() + Duration::from_secs(30);
+        while !dk(h.state()) && Instant::now() < het {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    cho(&mut h, 5);
+    if thu_muc.is_some() {
+        cho_den(&mut h, &|a| tt::san_sang(&a.xoa_ghim, nghi));
+        cho(&mut h, 20);
+        let ctx = h.ctx.clone();
+        tt::dat(&mut h.state_mut().xoa_ghim, &ctx, hash);
+    }
+    match hash {
+        "mo-quet" => cho(&mut h, 3),
+        "mo-thuc-hien" | "mo-chua-duyet" => {
+            cho_den(&mut h, &|a| !tt::dang_cho_nghi(&a.xoa_ghim));
+            cho(&mut h, 10);
+        }
+        "mo-menu" => {
+            cho(&mut h, 10);
+            if let Some(o) = tt::o_trang_goc(&h.state().xoa_ghim, 0) {
+                let p = o.left_top() + egui::vec2(o.width() * 0.93, o.height() * 0.05);
+                h.hover_at(p);
+                h.run_steps(2);
+                for nhan in [true, false] {
+                    h.event(egui::Event::PointerButton { pos: p, button: egui::PointerButton::Secondary, pressed: nhan, modifiers: egui::Modifiers::NONE });
+                }
+                cho(&mut h, 5);
+            }
+        }
+        "mo-tep" => {
+            h.get_by_label("Tệp tin").click();
+            cho(&mut h, 5);
+        }
+        "mo-cfg" => {
+            use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+            let ctx = h.ctx.clone();
+            let hop = HopCauHinh::moi(&h.state().cfg, TabCauHinh::XoaGhim);
+            h.state_mut().mo_cau_hinh(&ctx, hop);
+            cho(&mut h, 10);
+        }
+        _ => cho(&mut h, 40),
+    }
+    std::fs::create_dir_all(ra).unwrap();
+    h.render().unwrap().save(ra.join(format!("{hash}.png"))).unwrap();
+}
+
+/// Các trạng thái màn Xóa ghim tương ứng hash của prototype (`plans/…prototype-man-xoa-ghim/`) để đặt cạnh nhau: 1600 × 870
+/// vào `<DEMA4_ANH>/app/`, #trong / #mo / #mo-cat-giu thêm bản 1900 × 870 (thanh công cụ đủ chữ) vào `<DEMA4_ANH>/app1900/`.
+/// `DEMA4_TRANG_THAI=mo,mo-cat` chỉ chụp các hash này. Chạy:
+/// DEMA4_MAU_XG=<thư mục PDF mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_xoa_ghim_trang_thai
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_trang_thai() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    let (mau, anh) = (PathBuf::from(mau), PathBuf::from(anh));
+    let chi: Option<Vec<String>> = std::env::var("DEMA4_TRANG_THAI").ok().map(|v| v.split(',').map(|x| x.trim().to_string()).collect());
+    let can = |hash: &str| chi.as_ref().is_none_or(|ds| ds.iter().any(|x| x == hash));
+    let nghi = crate::chuc_nang::xoa_ghim::gui::tests::chup::thu_muc_nghi();
+    // (hash, thư mục mở, cần dữ liệu Nghi)
+    let ds: [(&str, Option<&std::path::Path>, bool); 18] = [
+        ("trong", None, false),
+        ("mo", Some(&mau), false),
+        ("mo-chon", Some(&mau), false),
+        ("mo-cat", Some(&mau), false),
+        ("mo-cat-giu", Some(&mau), false),
+        ("mo-nghieng", Some(&mau), false),
+        ("mo-quet", Some(&mau), false),
+        ("mo-nghi-trang", Some(&nghi), true),
+        ("mo-nghi-xoay", Some(&nghi), true),
+        ("mo-nghi-xoay-to", Some(&nghi), true),
+        ("mo-trang", Some(&nghi), true),
+        ("mo-hoi-scan", Some(&nghi), true),
+        ("mo-to", Some(&mau), false),
+        ("mo-chua-duyet", Some(&nghi), true),
+        ("mo-thuc-hien", Some(&mau), false),
+        ("mo-menu", Some(&mau), false),
+        ("mo-tep", Some(&mau), false),
+        ("mo-cfg", Some(&mau), false),
+    ];
+    // Mỗi lần chụp mở 1 bản chép riêng của thư mục mẫu, đuôi PDF thêm 1 dòng chú thích → id nội dung mới, vùng / xoay /
+    // nghiêng của trạng thái trước không lẫn sang (kho lưu theo id nội dung và theo thư mục)
+    let ban_rieng = |tm: &std::path::Path, ten: &str| -> PathBuf {
+        let d = std::env::temp_dir().join(format!("dema4_chup_xg_{ten}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for f in std::fs::read_dir(tm).unwrap().flatten().filter(|f| f.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))) {
+            let mut b = std::fs::read(f.path()).unwrap();
+            b.extend_from_slice(format!("\n%chup {ten} {}\n", std::process::id()).as_bytes());
+            std::fs::write(d.join(f.file_name()), b).unwrap();
+        }
+        d
+    };
+    for (hash, tm, can_nghi) in ds {
+        for (rong, thu_muc) in [(1600.0, "app"), (1900.0, "app1900")] {
+            if !can(hash) || (rong > 1600.0 && !matches!(hash, "trong" | "mo" | "mo-cat-giu")) {
+                continue;
+            }
+            let rieng = tm.filter(|_| !can_nghi).map(|p| ban_rieng(p, &format!("{hash}_{rong}")));
+            chup_trang_thai_xg(rieng.as_deref().or(tm), can_nghi, hash, rong, &anh.join(thu_muc));
+            if let Some(d) = rieng {
+                let _ = std::fs::remove_dir_all(d);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir_all(&nghi);
+}
+
+/// Ảnh màn Xóa ghim và Crop ở 1900 / 1700 px (thanh công cụ đủ chữ). Chạy:
+/// DEMA4_MAU_XG=<thư mục PDF mẫu> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_xoa_ghim_rong
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_rong() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    for rong in [1900.0, 1700.0] {
+        for (crop, ten) in [(false, "xoa-ghim"), (true, "crop")] {
+            chup_man_xoa_ghim(&PathBuf::from(&mau), &PathBuf::from(&anh), &format!("xg-{ten}-{rong}.png"), rong, crop);
+        }
+    }
+}
+
+/// Ảnh màn Xóa ghim và Crop ở 1500 / 1300 px (thanh công cụ thu gọn, không chồng nút). Chạy như `chup_xoa_ghim_rong`.
+#[test]
+#[ignore = "cần GPU và thư mục mẫu"]
+fn chup_xoa_ghim_hep() {
+    let (Some(mau), Some(anh)) = (std::env::var_os("DEMA4_MAU_XG"), std::env::var_os("DEMA4_ANH")) else { return };
+    for rong in [1500.0, 1300.0] {
+        for (crop, ten) in [(false, "xoa-ghim"), (true, "crop")] {
+            chup_man_xoa_ghim(&PathBuf::from(&mau), &PathBuf::from(&anh), &format!("xg-{ten}-{rong}.png"), rong, crop);
+        }
+    }
+}
+
 /// Ảnh trang Cấu hình 1600 × 900 để đặt cạnh ảnh prototype (`plans/…prototype-cau-hinh-toan-cua-so/assets/`).
 /// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_cau_hinh
 #[test]
