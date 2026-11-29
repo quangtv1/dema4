@@ -1311,6 +1311,7 @@ dependencies = [
  "png 0.18.1",
  "quick-xml 0.42.0",
  "rand_core 0.6.4",
+ "raw-window-handle",
  "rayon",
  "rfd",
  "rsa 0.10.0",

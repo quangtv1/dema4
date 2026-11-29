@@ -5,8 +5,9 @@
 #![deny(unsafe_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Test được dùng unwrap / expect / panic
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
-// Lõi chưa có nơi gọi cho tới khi màn Ký số được nối vào app; gỡ dòng này khi ghép nối
-#![allow(dead_code)]
 
 pub(crate) mod gui;
+// Lõi còn các hàm cho phần kiểm tra chữ ký và đặt vị trí chữ ký, chưa nối vào giao diện; phần giao diện (`gui`) không
+// được có mã chết.
+#[allow(dead_code)]
 pub(crate) mod loi;

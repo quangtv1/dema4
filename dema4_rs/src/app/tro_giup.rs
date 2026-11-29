@@ -55,6 +55,7 @@ pub enum TabHuongDan {
     MucLuc,
     BocTach,
     XoaGhim,
+    KySo,
 }
 
 pub enum HopTroGiup {
@@ -105,7 +106,7 @@ impl HopTroGiup {
                 })
             }
             HopTroGiup::HuongDan(tab) => kh::hop(ctx, "hop_tro_giup", RONG, "Hướng dẫn sử dụng", |ui| {
-                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim")], tab);
+                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim"), (TabHuongDan::KySo, "Ký số")], tab);
                 kh::than(ui, "than_huong_dan", CAO_THAN, Margin { left: 22, right: 22, top: 4, bottom: 16 }, |ui| {
                     ve_khoi(
                         ui,
@@ -115,6 +116,7 @@ impl HopTroGiup {
                             TabHuongDan::MucLuc => HD_MUC_LUC,
                             TabHuongDan::BocTach => HD_BOC_TACH,
                             TabHuongDan::XoaGhim => HD_XOA_GHIM,
+                            TabHuongDan::KySo => HD_KY_SO,
                         },
                     );
                 });
@@ -289,6 +291,24 @@ const HD_XOA_GHIM: &[Khoi] = &[
         ("Thứ tự", "Nên *Xóa ghim trước* rồi mới gắn nhãn ở Tách: file kết quả là file mới, nhãn Tách gắn trên file gốc không theo sang."),
         ("Kết quả", "Ghi vào thư mục `<tên nguồn>_xoaghim` cạnh nguồn, giữ thư mục con và tên file; file gốc không bị sửa. Chạy lại cùng thư mục thì ghi đè kết quả cũ."),
         ("Bảo mật", "Xóa ghim chỉ tô lại vùng ảnh có vết — không phải công cụ che thông tin."),
+    ]),
+];
+
+const HD_KY_SO: &[Khoi] = &[
+    Khoi::Muc("Các bước"),
+    Khoi::Buoc(&[
+        "*Mở thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ). Thư mục con được ký luôn; thư mục kết quả `*_DaKySo` bên trong bị bỏ qua. Bỏ tick file không muốn ký.",
+        "Cắm *USB token*, chọn *chứng thư* ở cột phải (bấm *Làm mới* nếu chưa thấy). Chứng thư hết hạn hoặc không dùng được hiện mờ kèm lý do.",
+        "Chỉnh *Hiển thị chữ ký* (kiểu, lý do, nơi ký, ảnh / logo), rồi bấm *Ký số*. Nhập mã PIN một lần cho cả lô; bật *Nhớ mã PIN* nếu máy này chỉ mình bạn dùng.",
+        "Mỗi file được lấy dấu thời gian của máy chủ Ban Cơ yếu rồi tự kiểm lại chữ ký; file không đạt không được ghi ra. Token chỉ ký một file một lúc — đừng rút token khi đang ký.",
+    ]),
+    Khoi::Muc("Lưu ý"),
+    Khoi::Bang(&[
+        ("Kết quả", "Ghi vào thư mục `<tên nguồn>_DaKySo` cạnh nguồn, giữ thư mục con; file gốc không bị sửa. Chọn *Cạnh file gốc* ở ô *Ghi ra* thì thêm hậu tố `_signed`. Mỗi lô có ít nhất một file ra tính 1 lượt."),
+        ("Mã PIN", "Chỉ lưu khi bật *Nhớ mã PIN*, trong kho bảo mật của hệ điều hành, gắn với từng chứng thư. PIN sai thì PIN đã lưu bị xoá và app không tự thử lại. *Xoá PIN đã lưu* xoá hết."),
+        ("Rút token", "Rút token giữa lô thì lô tạm dừng, file đang ký dở không bị ghi. Cắm lại token rồi bấm *Ký tiếp* để ký các file còn lại."),
+        ("Dấu thời gian", "Máy chủ dấu thời gian không trả lời thì app hỏi có ký không dấu thời gian; mặc định không ký. Đổi máy chủ ở Cấu hình › Ký số."),
+        ("Font", "Chữ trong khung chữ ký dùng Times New Roman của máy; thiếu font thì không ký được."),
     ]),
 ];
 

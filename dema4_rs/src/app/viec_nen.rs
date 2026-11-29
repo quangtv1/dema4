@@ -46,8 +46,7 @@ impl UngDungChinh {
             muc_luc: self.muc_luc.dang_chay(),
             boc_tach: self.boc_tach.tien_do_chay(),
             xoa_ghim: self.xoa_ghim.dang_chay(),
-            // Màn Ký số chưa giữ lô đang chạy; nối khi màn được ghép vào app.
-            ky_so: false,
+            ky_so: self.ky_so.dang_chay(),
         }
     }
 

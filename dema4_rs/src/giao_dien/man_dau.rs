@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::app::trang_chu::ChonChucNang;
 use crate::giao_dien::chan_trang::{self, ViecChung};
-use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_MUC_LUC, NHAN_TACH, NHAN_XOA_GHIM};
+use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_KY_SO, NHAN_MUC_LUC, NHAN_TACH, NHAN_XOA_GHIM};
 use crate::giao_dien::gan_day::ChucNang;
 use crate::giao_dien::{icon_svg, lich_su_mo};
 
@@ -217,25 +217,25 @@ pub const DOI_TEN: ManDau = ManDau {
         BuocDau { icon: "chay_net", ten: "Xem trước, đổi tên", goi_y: "Tên cũ → tên mới; có log để hoàn tác." },
     ],
     dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Ký số", ChonChucNang::Ky), ("Đóng gói AIP", ChonChucNang::Aip)],
+    cung_dang_phat_trien: &[("Đóng gói AIP", ChonChucNang::Aip)],
 };
 
 pub const KY_SO: ManDau = ManDau {
     ten: "Ký số",
-    mo_ta: "Ký số văn bản PDF bằng chứng thư số của đơn vị (USB token hoặc chứng thư trong máy); chèn hình chữ ký, kiểm tra file đã ký.",
+    mo_ta: "Ký số văn bản PDF bằng USB token của đơn vị (chuẩn PAdES, có dấu thời gian của Ban Cơ yếu); khung chữ ký hiện trên trang, ký cả thư mục con một lần nhập PIN. Ghi ra <nguồn>_DaKySo — file gốc giữ nguyên.",
     icon: "ky",
-    mau: NHAN_DANG_PHAT_TRIEN,
-    cn: None,
-    vao: &[NutVao::ThuMuc("Chọn thư mục")],
-    nhan: NHAN_THU_MUC,
-    goi_y: "",
+    mau: NHAN_KY_SO,
+    cn: Some(ChucNang::KySo),
+    vao: &[NutVao::ThuMuc("Mở thư mục"), NutVao::FilePdf],
+    nhan: NhanVao { thu_muc: true, pdf: true, bien_muc: false },
+    goi_y: "Chọn hoặc kéo thả thư mục, file PDF vào đây…",
     buoc: [
-        BuocDau { icon: "thu_muc", ten: "Chọn thư mục", goi_y: "Văn bản PDF cần ký số." },
-        BuocDau { icon: "bao_ve", ten: "Chọn chứng thư", goi_y: "USB token hoặc chứng thư trong máy." },
-        BuocDau { icon: "chay_net", ten: "Ký số hàng loạt", goi_y: "Báo file lỗi, ghi log kết quả." },
+        BuocDau { icon: "thu_muc", ten: "Mở thư mục / file", goi_y: "Bấm nút hoặc kéo thả thư mục, file PDF." },
+        BuocDau { icon: "token", ten: "Chọn chứng thư", goi_y: "Cắm USB token; chọn chứng thư, đặt khung chữ ký trên trang." },
+        BuocDau { icon: "ky", ten: "Ký số", goi_y: "Nhập PIN một lần, ký cả lô; kiểm lại ở tab Kiểm tra." },
     ],
-    dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen), ("Đóng gói AIP", ChonChucNang::Aip)],
+    dang_phat_trien: false,
+    cung_dang_phat_trien: &[],
 };
 
 pub const AIP: ManDau = ManDau {
@@ -253,7 +253,7 @@ pub const AIP: ManDau = ManDau {
         BuocDau { icon: "chay_net", ten: "Đóng gói", goi_y: "Gói AIP từng hồ sơ, kèm mã kiểm tra." },
     ],
     dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen), ("Ký số", ChonChucNang::Ky)],
+    cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen)],
 };
 
 /// (bề ngang khối nội dung, có cột "Cách làm" không): khối rộng ≤ 1040, trừ lề 2 bên; hẹp hơn 900 thì ẩn cột.
@@ -297,12 +297,26 @@ fn mo_mau(c: Color32, mo: bool) -> Color32 {
     if mo { c.gamma_multiply(0.5) } else { c }
 }
 
+/// Khối của chức năng chèn giữa hàng "Đầu vào:" và "Gần đây" (ví dụ ô ghi chú vàng): `cao` điểm, tự vẽ trong `Rect` cấp.
+pub struct KhoiPhu<'a> {
+    pub cao: f32,
+    pub ve: &'a mut dyn FnMut(&mut egui::Ui, Rect),
+}
+
+/// Khoảng cách trên / dưới khối phụ.
+const KHE_KHOI_PHU: f32 = 12.0;
+
 /// Vẽ cả vùng dưới thanh menu: thanh đáy + nội dung. Trả về việc bấm nút mở hoặc đường dẫn vừa dán.
 pub fn ve(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
+    ve_voi(ui, md, None)
+}
+
+/// Như `ve`, kèm một khối phụ dưới hàng "Đầu vào:" (đẩy "Gần đây" xuống).
+pub fn ve_voi(ui: &mut egui::Ui, md: &ManDau, khoi: Option<KhoiPhu>) -> Option<BamManDau> {
     let dan = xu_ly_dan(ui.ctx(), md);
     chan_trang::ve(ui, false);
     let mut kq = None;
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| kq = ve_noi_dung(ui, md));
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| kq = ve_noi_dung(ui, md, khoi));
     dan.or(kq)
 }
 
@@ -333,7 +347,7 @@ fn nhan_trai(ui: &mut egui::Ui, r: Rect, chu: impl Into<egui::WidgetText>) -> eg
     ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| ui.add(egui::Label::new(chu))).inner
 }
 
-fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
+fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau, khoi: Option<KhoiPhu>) -> Option<BamManDau> {
     let vung = ui.max_rect();
     let (rong, co_cot) = bo_cuc(vung.width());
     let x0 = vung.center().x - rong / 2.0;
@@ -347,7 +361,12 @@ fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
     if !md.dang_phat_trien {
         ve_nhac_dan(ui, md, egui::pos2(x0, y_nhac), rong_trai);
     }
-    let y_gd = y_nhac + 16.0 + 14.0;
+    let mut y_gd = y_nhac + 16.0 + 14.0;
+    if let Some(k) = khoi {
+        let r = Rect::from_min_size(egui::pos2(x0, y_gd - 14.0 + KHE_KHOI_PHU), egui::vec2(rong_trai, k.cao));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(r), |ui| (k.ve)(ui, r));
+        y_gd += KHE_KHOI_PHU + k.cao;
+    }
     let vung_gd = Rect::from_min_max(egui::pos2(x0, y_gd), egui::pos2(x0 + rong_trai, (vung.bottom() - 10.0).max(y_gd + 60.0)));
     if let Some(cn) = md.cn {
         ui.scope_builder(egui::UiBuilder::new().max_rect(vung_gd), |ui| lich_su_mo::ve(ui, cn, md.ten));
@@ -831,9 +850,10 @@ mod tests {
         t.h.get_by_label("ĐANG PHÁT TRIỂN");
         t.h.get_by_label("Chưa mở được — chức năng đang phát triển");
         assert!(t.h.query_by_label_contains("để dán đường dẫn").is_none(), "không nhận dán");
-        t.h.get_by_role_and_label(Role::Link, "Ký số").click();
+        t.h.get_by_role_and_label(Role::Link, "Đóng gói AIP").click();
         t.h.run();
-        assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::Ky)));
+        assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::Aip)));
+        assert!(t.h.query_by_role_and_label(Role::Link, "Ký số").is_none(), "Ký số đã có màn thật, không còn trong danh sách đang phát triển");
         t.h.get_by_role_and_label(Role::Link, "Bóc tách dữ liệu").click();
         t.h.run();
         assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::BocTach)));
@@ -842,6 +862,43 @@ mod tests {
         t.h.run();
         assert_eq!(t.bam.borrow_mut().take(), None, "màn đang phát triển không nhận dán");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn man_dau_ky_so_nut_dung_mau_nhan_moi_va_khong_dang_phat_trien() {
+        let mut t = dung(&KY_SO, rong());
+        t.h.run();
+        t.h.get_by_label("Đầu vào:");
+        t.h.get_by_role_and_label(Role::Button, "Mở thư mục");
+        t.h.get_by_role_and_label(Role::Button, "Mở file PDF").click();
+        t.h.run();
+        assert_eq!(t.bam.borrow_mut().take(), Some(BamManDau::MoFile));
+        t.h.get_by_role_and_label(Role::Label, "Chọn chứng thư");
+        t.h.get_by_role_and_label(Role::Link, "Trang chủ");
+        assert!(t.h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
+        assert!(!KY_SO.dang_phat_trien && KY_SO.cn == Some(ChucNang::KySo) && KY_SO.mau == NHAN_KY_SO);
+        assert!(KY_SO.nhan.thu_muc && KY_SO.nhan.pdf, "nhận thư mục và file PDF");
+    }
+
+    #[test]
+    fn khoi_phu_day_gan_day_xuong_va_ve_trong_vung_cap() {
+        let da_ve = Rc::new(Cell::new(None::<Rect>));
+        let d2 = da_ve.clone();
+        let mut da_cai = false;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).build_ui(move |ui| {
+            if !std::mem::replace(&mut da_cai, true) {
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+            }
+            let mut ve_khoi = |ui: &mut egui::Ui, r: Rect| {
+                d2.set(Some(r));
+                ui.label("KHOI-PHU");
+            };
+            let _ = ve_voi(ui, &KY_SO, Some(KhoiPhu { cao: 100.0, ve: &mut ve_khoi }));
+        });
+        h.run();
+        h.get_by_label("KHOI-PHU");
+        let r = da_ve.get().expect("khối phụ được vẽ");
+        assert_eq!(r.height(), 100.0);
     }
 
     #[test]
