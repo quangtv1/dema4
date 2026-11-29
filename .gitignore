@@ -42,3 +42,7 @@ sm-dema4.cfg
 .dema4_saomai.cfg
 sm-dema4.cfg
 .sm-dema4/
+
+# Mẫu PDF dùng cho test ký số (không chứa dữ liệu thật, chỉ có chứng thư thử)
+!dema4_rs/src/chuc_nang/ky_so/tests/fixtures/*.pdf
+!dema4_rs/src/chuc_nang/ky_so/tests/fixtures/verify/*.pdf

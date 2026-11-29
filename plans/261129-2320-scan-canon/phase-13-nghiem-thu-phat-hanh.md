@@ -48,3 +48,11 @@ Phase này gồm:
 - ppm không đạt vì USB 2.0 nghẽn ở chế độ Màu: ghi số đo và khuyến nghị Xám cho tài liệu không có màu. Không đổi mặc định khi chưa hỏi người dùng.
 - Ngưỡng trắng chỉnh theo một loại giấy: ghi loại giấy đã đo; ngưỡng sửa được trong Cấu hình.
 - Rollback phát hành: gỡ Release, revert commit phiên bản. Trạm giữ `scan_canon`, vô hại.
+
+## Kết quả (tự quyết)
+- Trạng thái: **hoàn tất phần không cần phần cứng; nghiệm thu thiết bị thật chờ kiểm trên thiết bị thật** (checklist ở `reports/nghiem-thu-scan-canon-report.md`).
+- Merge `origin/main` (Ký số v2.10.0) vào nhánh: giữ cả hai chức năng. `la_ma_moi` gồm `ky_so` và `scan_canon` (cùng đi lô riêng); `TOI_DA_LUU` 70; `TabCauHinh::CHUC_NANG` 7 tab, `MOI_TAB` 8; Cấu hình tab Ký số trước Scan Canon.
+- Xung đột thiết kế `giao_dien/man_dau.rs`: Scan Canon dùng `PhanRieng`, Ký số dùng `KhoiPhu`. Hợp nhất thành `ve_voi(ui, md, rieng, khoi)`; `ve` gọi với `None, None`.
+- Phiên bản 2.11.0 (`Cargo.toml`, `Cargo.lock`, `tao-huong-dan.js`); README có mục "Nâng cấp lên v2.11.0"; chương 9 Scan Canon trong hướng dẫn (docx tạo lại), Xử lý sự cố thành chương 10; trạm README, kiến trúc, quy ước mã đã thêm mục Scan Canon.
+- Hướng dẫn chưa có ảnh chụp màn Scan Canon (chưa thêm cảnh vào `chup.rs`); ghi cho lần sau.
+- Không tag, không merge vào main (người điều phối làm).

@@ -58,6 +58,7 @@ pub(crate) const NHAN_MUC_LUC: MauNhan = MauNhan::moi(0x15803d, 0x11652f);
 pub(crate) const NHAN_BOC_TACH: MauNhan = MauNhan::moi(0xb45309, 0x8a4006);
 pub(crate) const NHAN_XOA_GHIM: MauNhan = MauNhan::moi(0x1f5fbf, 0x174a96);
 pub(crate) const NHAN_SCAN_CANON: MauNhan = MauNhan::moi(0xa21caf, 0x86198f);
+pub(crate) const NHAN_KY_SO: MauNhan = MauNhan::moi(0xbe123c, 0x9f1239);
 pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280);
 
 // Token chữ / viền / nền của Trang chủ và màn đầu (prototype đã duyệt)
@@ -198,8 +199,11 @@ mod tests {
         assert_eq!((NHAN_DANG_PHAT_TRIEN.net, NHAN_DANG_PHAT_TRIEN.dam), (Color32::from_rgb(0x6b, 0x72, 0x80), Color32::from_rgb(0x6b, 0x72, 0x80)));
         assert_ne!(NHAN_DEM, NHAN_TACH);
         assert_eq!((NHAN_SCAN_CANON.net, NHAN_SCAN_CANON.dam), (Color32::from_rgb(0xa2, 0x1c, 0xaf), Color32::from_rgb(0x86, 0x19, 0x8f)), "magenta theo thiết kế đã duyệt");
-        for khac in [NHAN_DEM, NHAN_TACH, NHAN_MUC_LUC, NHAN_BOC_TACH, NHAN_XOA_GHIM, NHAN_DANG_PHAT_TRIEN] {
+        for khac in [NHAN_DEM, NHAN_TACH, NHAN_MUC_LUC, NHAN_BOC_TACH, NHAN_XOA_GHIM, NHAN_KY_SO, NHAN_DANG_PHAT_TRIEN] {
             assert_ne!(NHAN_SCAN_CANON, khac);
+        }
+        for khac in [NHAN_DEM, NHAN_TACH, NHAN_MUC_LUC, NHAN_BOC_TACH, NHAN_XOA_GHIM, NHAN_SCAN_CANON, NHAN_DANG_PHAT_TRIEN] {
+            assert_ne!(NHAN_KY_SO, khac, "màu nhấn Ký số khác các màu còn lại");
         }
     }
 }

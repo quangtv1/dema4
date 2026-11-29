@@ -17,6 +17,30 @@ Lần đầu mở (file chưa ký số với Apple / Microsoft):
 - **Windows** (SmartScreen): **More info › Run anyway**.
 - **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\dema4_saomai.exe`.
 
+**Nâng cấp lên v2.11.0**: chức năng **Scan Canon** — quét thẳng từ máy Canon DR-G1130 / DR-G1100 ra PDF. **Windows** quét qua TWAIN 2.x (cần cài driver Canon và TWAIN DSM), **macOS thử nghiệm** qua SANE (`brew install sane-backends`). Chọn hồ sơ quét (độ phân giải mặc định 300 dpi, màu / xám, một / hai mặt), trang hiện dần khi máy nạp; trang trắng **không bị bỏ ngầm**: trang chắc chắn trắng được loại, trang **Nghi trắng** chờ bạn gán nhãn rồi xác nhận (như Tách / Xóa ghim). Chỉ xuất **PDF**, mỗi lần nạp giấy ra một file, không ghi đè file có sẵn; **mỗi file PDF tính 1 lượt**. Tuỳ chọn **Sau khi lưu, mở Bóc tách** với các file vừa quét (mặc định tắt). Lô chưa lưu giữ ở thư mục tạm và khôi phục ở lần mở sau; nạp chồng, kẹt giấy làm lô tạm dừng, trang đã quét được giữ. Cấu hình › Scan Canon: hồ sơ quét, ngưỡng trắng / nghi trắng.
+
+Giới hạn đã biết của v2.11.0:
+- **Chưa kiểm trên máy Canon DR thật**: phần giao thức, duyệt trắng, xuất PDF đã kiểm tự động bằng máy quét giả (và DS mẫu của TWAIN Working Group trên CI Windows); nghiệm thu 50 tờ hai mặt, nạp chồng / kẹt giấy, chỉnh ngưỡng trắng, đo tốc độ trên DR-G1130 chờ kiểm trên thiết bị thật.
+- Báo cáo **tuỳ chọn bị làm mờ theo khả năng của máy** (capability report) chưa nối vào màn Scan Canon.
+- Bước CI **Test TWAIN với DS mẫu** chưa chặn build (`continue-on-error`) cho tới khi ổn định.
+- **macOS (SANE) là thử nghiệm**, cần `sane-backends` và driver SANE hỗ trợ máy; chưa kiểm trên máy thật.
+- **Phải deploy trạm Apps Script có mã chức năng `scan_canon` trước** khi phát hành, nếu không các lượt Scan Canon không được xác nhận / tính lượt (xem `dema4_rs/apps-script/README.md`).
+- Quay về bản cũ (2.10.x): không mất dữ liệu; cấu hình thêm các khoá `sc_*` mà bản cũ bỏ qua.
+
+**Nâng cấp lên v2.10.0**: chức năng **Ký số** (trước đây "đang phát triển"). Ký hàng loạt PDF bằng chứng thư trên USB token, chuẩn **PAdES B-T** (chữ ký CAdES + dấu thời gian của Ban Cơ yếu, TSA mặc định `http://tsa.ca.gov.vn/`, sửa ở Cấu hình › Ký số): chọn thư mục, chọn chứng thư, nhập PIN (tuỳ chọn **Nhớ mã PIN** bằng DPAPI trên Windows / Keychain trên macOS, nút **Xoá PIN đã lưu**), đặt vị trí chữ ký trên trang xem trước (kéo thả, góc dưới phải / trái, dưới chữ CHỦ TỊCH, áp cho mọi file hoặc riêng file), kết quả ghi vào `<nguồn>_DaKySo` (giữ thư mục con, file gốc không đổi). Có thêm **Kiểm tra chữ ký** (từng chữ ký: toàn vẹn, chứng thư, chuỗi tới Root G1/G2 Ban Cơ yếu, dấu thời gian, thu hồi, sửa sau khi ký) và xuất báo cáo PDF. Ký số tính lượt như chức năng khác (lô có ≥ 1 file ra = 1 lượt); **Kiểm tra chữ ký không tính lượt**. Hướng dẫn tin chứng thư gốc trong Adobe Reader: mục "Tin chứng thư gốc Ban Cơ yếu trong Adobe Reader" của `docs/huong-dan/`.
+
+Giới hạn đã biết của v2.10.0:
+- **Chưa kiểm bằng token thật / Adobe Reader**: các hàng ký bằng token bit4id (Windows, macOS) và hiển thị "valid" trong Adobe chờ kiểm trên thiết bị; phần còn lại đã kiểm tự động (kể cả đối chiếu pyHanko).
+- **SafeNet chưa kiểm** (chưa có token); đường CNG/CAPI (Windows) và module PKCS#11 (macOS) có sẵn nhưng chưa chạy thật.
+- **macOS** ký qua PKCS#11 nên cần driver token bản **arm64** (Apple Silicon); không có thì màn Ký số chỉ **kiểm tra chữ ký**.
+- **Phải deploy trạm Apps Script có mã chức năng `ky_so` trước** khi phát hành, nếu không các lần chạy Ký số không được xác nhận / tính lượt (xem `dema4_rs/apps-script/README.md`).
+- Chỉ **B-T** (có dấu thời gian); chưa nhúng OCSP/CRL (B-LT). Chữ ký hiển thị dùng font Times New Roman của hệ điều hành (không kèm theo app); thiếu font thì báo trước khi chạy.
+- Quay về bản cũ (2.9.x): không mất dữ liệu; cấu hình thêm các khoá `ky_so.*` mà bản cũ bỏ qua.
+
+**Nâng cấp lên v2.9.2**: đầu màn chính các chức năng gọn theo tỉ lệ Trang chủ (ô icon 40, tên chữ nhỏ hơn, dải đầu thấp hơn).
+
+**Nâng cấp lên v2.9.1**: Trang chủ gọn hơn — ô chức năng nhỏ còn khoảng 2/3, dải đầu thấp hơn, không phải cuộn ở cửa sổ thường.
+
 **Nâng cấp lên v2.9.0**: màn đầu mọi chức năng làm lại (hàng **Đầu vào** có nút mở, kéo thả và dán đường dẫn; **Gần đây** 10 mục có bộ lọc; cột **Cách làm**; thanh đáy chung có nút về Trang chủ, Hướng dẫn, thông tin máy), bỏ logo Sao Mai nổi ở góc; **Trang chủ** mới có tiêu đề bộ công cụ, cuộn dọc, ô chức năng icon màu, **sắp xếp ô bằng kéo thả hoặc ← →** (nút bút chì) — **menu Chức năng đi theo thứ tự ô** đã sắp; Xóa ghim chưa mở gì thì ẩn thanh công cụ. Đổi tên: Chuẩn hoá tên → **Đổi tên (Bàn giao)**, Ký văn bản → **Ký số**, Scan tài liệu → **Scan Canon**, Nghiệm thu DA → **Nhaplieu.com**. Gần đây giữ **10 mục** mỗi chức năng. **Quay về bản cũ (2.8.x):** thứ tự ô lưu thêm khoá `tc_thu_tu` trong cấu hình — bản cũ bỏ qua khoá này (thứ tự ô và menu trở về mặc định, không mất dữ liệu); bản cũ chỉ giữ 5 mục Gần đây mỗi loại nên có thể bỏ bớt mục thứ 6–10.
 
 **Nâng cấp lên v2.8.1** (v2.8.0 chỉ có bản macOS; 2.8.1 thêm bản Windows và sửa khoá thư mục dữ liệu khi đường dẫn dạng NFD trên Windows): Xóa ghim thêm **Crop** (Khung giữ theo khổ A4 / A3 / A5 / Letter / Legal tự xoay theo trang, Tự do, Theo nội dung; lưu theo mm nên trang to nhỏ khác nhau vẫn đúng khổ; nhóm Mọi / Lẻ / Chẵn kéo cùng nhau, Trang chọn sửa riêng từng trang, Về khung chung; cảnh báo cắt mất chữ, nhập số mm, dời khung bằng phím mũi tên), **xoay / nghiêng** hàng loạt, nhãn **B (Trắng) / C (Nội dung)** với bộ lọc **Tất cả · Trắng · Nghi trắng · Nghi xoay** và lưới trang như Tách (hết nháy ảnh), **Scan hướng** phân tích lại từ đầu mỗi lần bấm, hộp **phóng to 1 trang** như Tách, phím ← ↑ → ↓ / PageUp / PageDown / Home / End chuyển trang; mọi chức năng có **Gần đây** (5 thư mục + 5 file) ở màn đầu, menu Chức năng có icon. **Khung giữ lưu bằng 2.8.x thì 2.7.0 đọc sai kích thước** — các máy dùng chung kho / phiên nên cùng lên 2.8.1.

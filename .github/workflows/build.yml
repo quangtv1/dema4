@@ -104,6 +104,12 @@ jobs:
           Get-ChildItem "C:\Windows\twain_64" -Recurse | Select-Object FullName
           cargo test --release -- --ignored --nocapture chuc_nang::scan_canon::loi::twain::tests_ds_mau
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Test lõi Ký số (PDF, mật mã, ghi nối bản); không test nào khớp thì báo lỗi thay vì xanh rỗng
+      - name: Test ký số
+        shell: bash
+        run: |
+          cargo test --release -- chuc_nang::ky_so 2>&1 | tee test-ky-so.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' test-ky-so.log
 
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)

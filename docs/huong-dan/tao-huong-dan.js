@@ -9,7 +9,7 @@ const {
   AlignmentType, HeadingLevel, PageBreak, Header, Footer, PageNumber, TableOfContents, LevelFormat, TabStopType,
 } = require('docx');
 
-const PHIEN_BAN = '2.6.0';
+const PHIEN_BAN = '2.11.0';
 const NGAY = '26/11/2026';
 // HD_DIR: chạy bản chép ở thư mục khác (nơi đã cài docx) mà vẫn đọc ảnh / ghi file ở docs/huong-dan
 const GOC = process.env.HD_DIR || __dirname;
@@ -149,7 +149,9 @@ them(H2('1.1 Giới thiệu phần mềm'),
     ['**Sinh mục lục hồ sơ**', 'Từ file biên mục Excel/CSV và mẫu DOCX, sinh mục lục văn bản cho từng hồ sơ.', 'Mỗi hồ sơ 1 file DOCX (mặc định `MLHS_{so_ho_so}`)'],
     ['**Bóc tách dữ liệu**', 'Đọc văn bản PDF bằng mô hình AI để lấy số ký hiệu, ngày tháng, tác giả, trích yếu, người ký…', '`<thư mục>_boc_tach.xlsx`, Google Sheet (tuỳ chọn)'],
     ['**Xóa ghim**', 'Xoá vết ghim, kẹp giấy, lỗ bấm, bóng mép trên PDF scan theo vùng góc / cạnh hoặc vẽ tay; giữ nét chữ, vùng bảo vệ; cắt mép / khung (Crop), xoay 90°, nghiêng theo trang chọn; Scan hướng tìm trang trắng / trang cần xoay; xem trước đúng như file xuất.', 'Thư mục `<nguồn>_xoaghim` (giữ thư mục con, giữ tên file)'],
-    ['Đổi tên (Bàn giao) · Ký số · Đóng gói AIP', 'Đang phát triển.', '—'],
+    ['**Ký số**', 'Ký hàng loạt PDF bằng chứng thư trên USB token (PAdES B-T, có dấu thời gian Ban Cơ yếu); đặt vị trí chữ ký; kiểm tra chữ ký và xuất báo cáo PDF.', 'Thư mục `<nguồn>_DaKySo` (giữ thư mục con); báo cáo kiểm tra `.pdf`'],
+    ['**Scan Canon**', 'Quét trực tiếp từ máy Canon DR-G1130 / DR-G1100 ra PDF; trang trắng chỉ bị loại sau khi bạn duyệt ở tab Nghi trắng; tuỳ chọn mở Bóc tách sau khi lưu.', 'Các file PDF trong thư mục đích bạn chọn'],
+    ['Đổi tên (Bàn giao) · Đóng gói AIP', 'Đang phát triển.', '—'],
   ], [2300, 4426, 2300]),
 );
 them(H2('1.2 Môi trường hoạt động'),
@@ -205,7 +207,7 @@ them(H2('2.1 Tên gọi các phần của Trang chủ'), ...hinh('01-trang-chu-c
     ['Trợ giúp', 'Hướng dẫn sử dụng (`F1`), Kiểm tra cập nhật, Thông tin phần mềm.'],
     ['Logo Sao Mai', 'Logo động; bấm để mở website saomaiso.com.'],
     ['Ô chức năng', 'Bấm để mở chức năng. Rê chuột xem tóm tắt mục đích.'],
-    ['Ô đang phát triển', 'Chức năng sắp có (Đổi tên (Bàn giao), Ký số, Đóng gói AIP, Scan Canon, Nhaplieu.com).'],
+    ['Ô đang phát triển', 'Chức năng sắp có (Đổi tên (Bàn giao), Đóng gói AIP, Scan Canon, Nhaplieu.com).'],
     ['Làm tiếp gần đây', '5 thư mục / file vừa làm kèm tình trạng; bấm 1 dòng để mở lại đúng chức năng, đúng thư mục (Bóc tách: cả loại tài liệu; Mục lục: cả sheet, dòng tiêu đề, mẫu). Thư mục đã đổi chỗ → **Chọn lại…**; × bỏ 1 dòng, **Xoá lịch sử** bỏ hết. Chưa làm gì → chỗ này là các thông tin nhanh của phần mềm.'],
     ['Thanh trạng thái', 'Website, email hỗ trợ, tên máy, MAC, IP, phiên bản đang dùng.'],
   ]),
@@ -491,7 +493,62 @@ them(H2('7.6 Scan hướng, Nghi trắng / Nghi xoay và hộp Thực hiện'),
   P('Còn trang Nghi chưa duyệt trên file đã Scan hướng thì **Thực hiện** hiện hộp **Chưa thực hiện được** (duyệt hết rồi bấm lại). File chưa Scan không bị chặn.'),
 );
 
-// ===== Chương 8: Xử lý sự cố =====
+// ===== Chương 8: Ký số =====
+them(batDauChuong('Ký số'));
+them(H2('8.1 Tổng quan'),
+  P('Ký hàng loạt PDF bằng **chứng thư số trên USB token**, chuẩn **PAdES B-T**: chữ ký CAdES kèm **dấu thời gian** của Ban Cơ yếu (máy chủ cấp dấu thời gian mặc định `http://tsa.ca.gov.vn/`, đổi ở **Cấu hình › Ký số**). Kết quả ghi vào thư mục `<nguồn>_DaKySo` (giữ thư mục con); file gốc không bị sửa. Ký số tính lượt như chức năng khác (một lô có ít nhất 1 file ra = 1 lượt); **Kiểm tra chữ ký không tính lượt**.'),
+  ...hop('luuy', ['Trên **Windows** app dùng kho chứng thư của hệ điều hành (cần cài driver token, ví dụ bit4id). Trên **macOS** app ký qua PKCS#11 nên cần driver token bản **arm64** (Apple Silicon); không có thì chỉ dùng được **Kiểm tra chữ ký**. Token SafeNet chưa được kiểm thử.']),
+);
+batDauThaoTac();
+them(H2('8.2 Ký một thư mục'),
+  ...buoc('Bấm **Chọn thư mục…** (hoặc kéo thả / dán đường dẫn) ở hàng **Đầu vào**; danh sách PDF hiện bên trái, có thể bỏ chọn từng file.'),
+  ...buoc('Cắm token, chọn **chứng thư** trong danh sách (chỉ hiện chứng thư thuộc chuỗi Ban Cơ yếu).'),
+  ...buoc('Bấm **Ký**; nhập **mã PIN** khi được hỏi. Muốn lần sau khỏi hỏi, bật **Nhớ mã PIN**.', 'PIN được cất bằng DPAPI (Windows) hoặc Keychain (macOS); **Xoá PIN đã lưu** để quên. PIN sai thì PIN đã lưu tự bị xoá.'),
+  ...buoc('Theo dõi tiến độ; rút token giữa chừng thì app báo lỗi, cắm lại rồi chạy tiếp.', 'Thư mục `<nguồn>_DaKySo` có các PDF đã ký, giữ cấu trúc thư mục con.'),
+  ...hop('chuy', ['**Nhớ mã PIN**: ai dùng được tài khoản hệ điều hành của bạn trên máy này thì dùng được PIN đã lưu. Chỉ bật trên máy cá nhân; PIN không được ghi vào log, cấu hình hay phiên làm việc.']),
+);
+them(H2('8.3 Vị trí chữ ký'),
+  P('Trang xem trước cho phép **kéo thả và đổi cỡ khung chữ ký**; có sẵn vị trí **góc dưới phải / trái** và **dưới chữ CHỦ TỊCH**. Chọn trang ký, áp dụng cho **mọi file** hoặc **riêng file đang xem**. Xem trước là gần đúng về phông chữ; vị trí khung là chính xác. Chữ ký hiển thị dùng phông **Times New Roman** của hệ điều hành; thiếu phông thì app báo trước khi chạy và không ký.'),
+);
+them(H2('8.4 Kiểm tra chữ ký'),
+  P('Chọn file hoặc thư mục PDF; mỗi chữ ký có một thẻ ghi: toàn vẹn nội dung, chứng thư người ký, chuỗi chứng thư tới **Root G1 / G2 Ban Cơ yếu**, dấu thời gian, thu hồi và việc sửa sau khi ký. Lọc theo kết luận; **Xuất báo cáo** ra file PDF. Kiểm tra **không tính lượt**.'),
+);
+them(H2('8.5 Tin chứng thư gốc Ban Cơ yếu trong Adobe Reader'),
+  P('Adobe Reader mặc định chưa tin Root G2 của Ban Cơ yếu nên hiện chữ ký "chưa xác định". Làm một lần cho mỗi máy:'),
+);
+batDauThaoTac();
+them(
+  ...buoc('Tải chứng thư **RootCA chuyên dùng Chính phủ G2** từ `ca.gov.vn` (app là một file chạy, không kèm file `.crt`). Đối chiếu **SHA-256 (băm bản DER)** phải bằng `f04ba4b459a7c9a1b971ad9b1cb833e695a80c79aea63b174b66a70edfe2fdb8` (kiểm: `openssl x509 -in <file> -outform DER | shasum -a 256`).'),
+  ...buoc('Trong Adobe Reader (Windows: **Edit**; macOS: **Acrobat Reader**) chọn **Preferences › Signatures › Identities & Trusted Certificates › More…**.'),
+  ...buoc('Chọn **Trusted Certificates › Import**, chọn file chứng thư vừa tải, bấm **Import**.'),
+  ...buoc('Chọn chứng thư vừa nhập › **Edit Trust** › bật **Use this certificate as a trusted root** › **OK**.'),
+  ...buoc('Mở lại PDF đã ký; bảng chữ ký báo hợp lệ.', 'Chữ ký hiện dấu tích xanh, có thời điểm đóng dấu thời gian.'),
+  ...hop('chuy', ['Chỉ nhập chứng thư khi SHA-256 khớp giá trị trên; không nhập file lấy từ nguồn khác.']),
+);
+
+// ===== Chương 9: Scan Canon =====
+them(batDauChuong('Scan Canon'));
+them(H2('9.1 Tổng quan'),
+  P('Quét giấy từ máy **Canon DR-G1130 / DR-G1100** ra **PDF** ngay trong ứng dụng. **Windows** quét qua TWAIN 2.x; **macOS** (thử nghiệm) quét qua SANE. Trang hiện dần khi máy nạp giấy. **Trang trắng không bị bỏ ngầm**: trang chắc chắn trắng được loại, còn trang **Nghi trắng** (ví dụ mặt sau chỉ có số trang) chờ bạn quyết định. Mỗi file PDF xuất ra tính **1 lượt**, dùng chung hạn mức với các chức năng khác.'),
+  ...hop('luuy', ['**Windows**: cài trình điều khiển Canon (CaptureOnTouch) và **TWAIN DSM** trước khi dùng. **macOS**: cài `brew install sane-backends` và driver SANE hỗ trợ máy; tính năng này còn thử nghiệm. Chỉ xuất **PDF**; chưa có định dạng ảnh rời.']),
+);
+batDauThaoTac();
+them(H2('9.2 Quét một lô'),
+  ...buoc('Mở **Scan Canon**, chọn **máy quét** và **hồ sơ quét** (độ phân giải mặc định 300 dpi, màu / xám, một mặt / hai mặt). Chọn **thư mục đích** cho các PDF.'),
+  ...buoc('Đặt giấy vào khay nạp, chỉnh thanh dẫn giấy, bấm **Quét**.', 'Các trang hiện dần trong lưới khi máy nạp.'),
+  ...buoc('Vào tab **Nghi trắng**: gán nhãn **Giữ** hoặc **Bỏ** cho từng trang rồi xác nhận.', 'Trang chỉ có số trang thường rơi vào nhóm này. Chỉ trang đã xác nhận Bỏ mới bị loại khỏi PDF.'),
+  ...buoc('Bấm **Lưu**. Muốn chuyển sang Bóc tách, bật **Sau khi lưu, mở Bóc tách với các file vừa quét** (mặc định tắt, nhớ theo hồ sơ quét).', 'Mỗi lần nạp giấy ra một file PDF trong thư mục đích; file có sẵn không bị ghi đè (tên mới có hậu tố số).'),
+  ...hop('chuy', ['**Lô chưa lưu**: đóng app hoặc đổi chức năng khi còn lô chưa lưu thì app hỏi. Lô tạm được giữ trên máy và khôi phục ở lần mở sau; hãy lưu hoặc huỷ lô trước khi giao máy cho người khác.']),
+);
+them(H2('9.3 Nạp chồng, kẹt giấy'),
+  P('Máy báo **nạp chồng** hoặc **kẹt giấy** thì lô tạm dừng và các trang đã quét được giữ lại. Gỡ giấy, đặt lại phần chưa quét rồi quét tiếp; không cần quét lại từ đầu.'),
+);
+them(H2('9.4 Cấu hình Scan Canon'),
+  P('**Cấu hình › Scan Canon** quản lý danh sách hồ sơ quét (thêm, đổi tên, xoá, đặt lại mặc định) và hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
+  ...hop('tk', ['Chưa kiểm trên máy Canon DR thật ở bản 2.11.0: nếu gặp lỗi nạp giấy, tốc độ hoặc tuỳ chọn máy không khớp, xin gửi kèm mã máy và kiểu máy cho hỗ trợ.']),
+);
+
+// ===== Chương 10: Xử lý sự cố =====
 them(batDauChuong('Xử lý sự cố'));
 them(P('Khi gặp sự cố, tra bảng dưới đây trước khi liên hệ hỗ trợ.'),
   ...bang(['Hiện tượng', 'Nguyên nhân thường gặp', 'Cách xử lý'], [
@@ -503,6 +560,8 @@ them(P('Khi gặp sự cố, tra bảng dưới đây trước khi liên hệ h�
     ['Bóc tách báo lỗi 404 (Gemini)', 'Model không có trên dự án / vùng.', 'Chọn model khác trong danh sách (vd `gemini-3.7-flash`).'],
     ['Bóc tách báo lỗi kết nối', 'Sai địa chỉ / khoá API, máy chủ nội bộ tắt, mất mạng.', '**Kiểm tra kết nối** ở Cấu hình; kiểm tra mạng.'],
     ['Không ghi được Google Sheet', 'Chưa chia sẻ Sheet cho service account; sai link / mã bí mật Apps Script.', '**Ghi thử 1 dòng** để xem lỗi chi tiết.'],
+    ['Scan Canon không thấy máy quét', 'Chưa cài driver Canon / TWAIN DSM (Windows) hoặc `sane-backends` (macOS), hoặc máy chưa bật.', 'Cài driver, cắm USB, bật máy rồi mở lại màn Scan Canon.'],
+    ['Scan Canon dừng giữa lô', 'Nạp chồng hoặc kẹt giấy.', 'Gỡ giấy, đặt lại phần chưa quét rồi quét tiếp (mục 9.3).'],
     ['Xóa ghim còn sót vết', 'Mức xoá thấp, vùng nhỏ hơn vết.', 'Chọn vùng → tăng **Mức xoá** / nới kích thước; xem lại khung Đích.'],
     ['Xóa ghim ăn mất chữ / số trang sát mép', 'Vùng phủ lên chữ.', 'Thu nhỏ vùng hoặc vẽ vùng **Bảo vệ** lên chữ.'],
     ['Nút **Thực hiện (0)** mờ', 'Mọi file đã tick đều đã xử lý đúng cấu hình hiện tại.', 'Dùng **▾ › Chạy lại mọi file đã tick** nếu muốn chạy lại.'],
@@ -557,7 +616,9 @@ them(H2('D. Lịch sử sửa đổi'),
     ['1.2', '25/11/2026', '2.4.0', 'Phần đã làm theo nội dung từng PDF: đổi tên / di chuyển / mở thư mục cha-con vẫn thấy lại; Nhập phiên khớp theo nội dung; 1 cửa sổ; Dọn dữ liệu cũ.'],
     ['1.3', NGAY, '2.5.0', 'Chương 7 Xóa ghim; Trang chủ 7 ô / hàng; Xuất / Nhập phiên ở màn Xóa ghim.'],
     ['1.4', NGAY, '2.6.0', 'Chương 7 theo màn Xóa ghim mới: Danh sách lọc / sắp xếp, File đích, chọn nhiều vùng, Nhận diện layout (AI), Cấu hình › Xóa ghim; Cấu hình thành trang toàn cửa sổ (sidebar, cửa sổ thu nhỏ, Dữ liệu ứng dụng); menu Tệp tin.'],
-    ['1.5', '28/11/2026', PHIEN_BAN, 'Chương 7: Crop (cắt mép, khung giữ), xoay 90° và nghiêng theo phạm vi trang / Trang chọn, Scan hướng + Nghi trắng / Nghi xoay, hộp Thực hiện.'],
+    ['1.5', '28/11/2026', '2.9.0', 'Chương 7: Crop (cắt mép, khung giữ), xoay 90° và nghiêng theo phạm vi trang / Trang chọn, Scan hướng + Nghi trắng / Nghi xoay, hộp Thực hiện.'],
+    ['1.6', '30/11/2026', '2.10.0', 'Chương 8 Ký số (ký hàng loạt, vị trí chữ ký, kiểm tra chữ ký) và mục tin chứng thư gốc Ban Cơ yếu trong Adobe Reader.'],
+    ['1.7', '30/11/2026', PHIEN_BAN, 'Chương 9 Scan Canon (quét Canon DR ra PDF, duyệt Nghi trắng, lô chưa lưu, nạp chồng / kẹt giấy, cấu hình); Xử lý sự cố thành chương 10.'],
   ], [2000, 1700, 2000, 3326]),
 );
 

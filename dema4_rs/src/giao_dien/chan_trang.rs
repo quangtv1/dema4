@@ -166,3 +166,8 @@ mod tests {
         h.get_by_label(crate::giao_dien::hop_license::EMAIL);
     }
 }
+
+/// Thông tin máy cửa sổ chính đã đặt (tên máy, MAC, IP); `None` khi chưa đặt.
+pub fn lay_thong_tin(ctx: &egui::Context) -> Option<ThongTinMay> {
+    ctx.data(|d| d.get_temp::<ThongTinMay>(id_thong_tin()))
+}

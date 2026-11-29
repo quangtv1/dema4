@@ -18,6 +18,7 @@ pub(super) struct ViecDangChay {
     pub(super) xoa_ghim: bool,
     /// Đang quét hoặc ghi PDF.
     pub(super) scan_canon: bool,
+    pub(super) ky_so: bool,
 }
 
 impl ViecDangChay {
@@ -29,7 +30,7 @@ impl ViecDangChay {
         if let Some((xong, tong)) = self.boc_tach {
             return Some(format!("bóc tách {xong}/{tong} file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
         }
-        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
+        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
             .into_iter()
             .find(|(co, _)| *co)
             .map(|(_, chu)| chu.to_string())
@@ -48,6 +49,7 @@ impl UngDungChinh {
             boc_tach: self.boc_tach.tien_do_chay(),
             xoa_ghim: self.xoa_ghim.dang_chay(),
             scan_canon: self.scan_canon.dang_ban(),
+            ky_so: self.ky_so.dang_chay(),
         }
     }
 

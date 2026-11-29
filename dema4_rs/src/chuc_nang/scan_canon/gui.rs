@@ -982,7 +982,7 @@ impl ManScanCanon {
         if self.may.is_some() && self.hop_license.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::F5)) {
             self.bam_quet(&ctx);
         }
-        let bam = man_dau::ve_voi(ui, &man_dau::SCAN_CANON, Some(&mut d1::D1 { man: self }));
+        let bam = man_dau::ve_voi(ui, &man_dau::SCAN_CANON, Some(&mut d1::D1 { man: self }), None);
         if let Some(BamManDau::Lenh(NUT_QUET)) = bam {
             self.bam_quet(&ctx);
         }

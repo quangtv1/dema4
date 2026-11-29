@@ -133,6 +133,15 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "thong_tin",
     "thung_rac",
     "trang_trang",
+    // Ký số
+    "anh",
+    "chia_khoa",
+    "chung_thu",
+    "khien_dung",
+    "khien_hoi",
+    "khien_x",
+    "khung_ky",
+    "token",
 );
 
 fn svg_cua(khoa: &str) -> &'static str {

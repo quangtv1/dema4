@@ -21,6 +21,16 @@ chuc_nang/
                      phóng to, hộp Thực hiện)
   boc_tach/          loi/ (mô hình AI, Excel, Sheet) + gui/
   muc_luc/           loi/ (đọc bảng, sinh DOCX) + gui/
+  ky_so/             loi/ (pdf/: ghi nối bản + khối chữ ký + so revision, không đi qua chung/pdf/cat.rs; mat_ma/: CMS, TSA,
+                     xác minh, CA Ban Cơ yếu ghim; trait `SigningKey` + `NguonKhoa` (nguon_khoa.rs): Windows `mat_ma/win` CNG/CAPI,
+                     macOS `mat_ma/mac` PKCS#11 + chuỗi CA thuần Rust; trait `KhoPin` (pin.rs): DPAPI / Keychain; lo/: lô ký nền,
+                     kiem_tra / bao_cao: kiểm tra chữ ký + báo cáo PDF) + gui/ (màn Ký số, vị trí chữ ký, Kiểm tra chữ ký).
+                     Mã theo HĐH nằm sau `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`
+  scan_canon/        loi/ (trait `MayQuet` + máy quét giả; giao_thuc: thông điệp JSON dòng giữa app và tiến trình con quét;
+                     tien_trinh: chạy / dừng tiến trình con, hàng đợi xử lý trang; twain/ (Windows, `#[cfg(windows)]`): TWAIN 2.x qua DSM;
+                     sane (macOS): bọc `scanimage` có sẵn trên máy; trang: dò trắng + Nghi trắng; lo: lô tạm trên đĩa, khôi phục sau khi đóng app; xuat: PDF; ho_so)
+                     + gui/ (màn Scan Canon: hồ sơ quét, lưới trang, tab Nghi trắng, Lưu, mở Bóc tách).
+                     Quét chạy trong tiến trình con để driver hỏng hoặc treo không kéo sập app (app gửi `dung`, quá hạn thì kill)
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
 giao_dien/           UI dùng chung: chu_de (màu, phông), widget, bang, cot_trai, khung_hop,
                      bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license,

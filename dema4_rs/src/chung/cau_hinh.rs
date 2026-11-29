@@ -5,6 +5,7 @@
 //! không phụ thuộc chỗ đặt file chạy. Khoá thiếu / sai → giá trị mặc định, không báo lỗi.
 
 use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chuc_nang::ky_so::loi::cau_hinh::CauHinhKySo;
 use crate::chung::pdf::dem::HE_SO_MAC_DINH;
 use crate::chuc_nang::tach_van_ban::loi::tach::MAU_TEN_MAC_DINH;
 use std::path::{Path, PathBuf};
@@ -92,6 +93,8 @@ pub struct CauHinh {
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
     pub scan_canon: CauHinhScanCanon,
+    /// Khoá `ky_so.*`: phân tích / ghi ở `ky_so::loi::cau_hinh`.
+    pub ky_so: CauHinhKySo,
 }
 
 /// Cấu hình Scan Canon (khoá `sc_*` trong file).
@@ -343,6 +346,7 @@ impl Default for CauHinh {
             boc_tach: CauHinhBocTach::default(),
             xoa_ghim: CauHinhXoaGhim::default(),
             scan_canon: CauHinhScanCanon::default(),
+            ky_so: CauHinhKySo::default(),
         }
     }
 }
@@ -554,9 +558,11 @@ impl CauHinh {
                 "ml_mau" => c.muc_luc.mau = v.to_string(),
                 "ml_bien" => c.muc_luc.bien = v.to_string(),
                 _ if k.starts_with("bt_") => doc_boc_tach(&mut c.boc_tach, &k[3..], v),
+                _ if k.starts_with(crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO) => c.ky_so.doc_khoa(&k[crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO.len()..], v),
                 _ => {}
             }
         }
+        c.ky_so.lam_sach();
         for loi in c.kiem_tra() {
             match loi {
                 LoiCauHinh::HeSo(i) => c.he_so[i] = md.he_so[i],
@@ -646,6 +652,7 @@ impl CauHinh {
         let sc = &self.scan_canon;
         // Hồ sơ là JSON một dòng; ký tự xuống dòng (nếu lọt vào) bỏ đi để không làm hỏng định dạng khoá=giá trị
         s += &format!("sc_ho_so={}\nsc_chon={}\nsc_nguong_trang={:.2}\nsc_nguong_nghi={:.2}\n", sc.ho_so_json.replace(['\r', '\n'], ""), sc.ho_so_chon, sc.nguong_trang, sc.nguong_nghi);
+        s += &self.ky_so.ghi_khoa();
         s
     }
 
@@ -848,6 +855,7 @@ mod tests {
             },
             scan_canon: CauHinhScanCanon { ho_so_json: r#"[{"ten":"Hồ sơ A=1","dpi":300}]"#.into(), ho_so_chon: 2, nguong_trang: 0.5, nguong_nghi: 2.5 },
             xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
+            ky_so: CauHinhKySo { ly_do: "Phê duyệt".into(), tsa: "https://tsa.example.vn/x".into(), nho_pin: true, ..Default::default() },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()), c);
@@ -867,6 +875,31 @@ mod tests {
         assert_eq!(CauHinh::phan_tich("sc_nguong_trang=abc\nsc_nguong_nghi=500\nsc_chon=-1\n").scan_canon, md, "giá trị sai / ngoài khoảng bị bỏ");
         let nguoc = CauHinh::phan_tich("sc_nguong_trang=5\nsc_nguong_nghi=2\n").scan_canon;
         assert_eq!((nguoc.nguong_trang, nguoc.nguong_nghi), (md.nguong_trang, md.nguong_nghi), "nghi < trắng → mặc định");
+    }
+
+    #[test]
+    fn ky_so_mac_dinh_khong_ghi_khoa_va_file_cu_van_doc_duoc() {
+        assert!(!CauHinh::default().noi_dung().contains("ky_so."));
+        // File của bản 2.9.0 (không có khoá ky_so.*) → cấu hình Ký số mặc định
+        assert_eq!(CauHinh::phan_tich("he_so_a0=20\nxg_lo_10=0\n").ky_so, CauHinhKySo::default());
+        // Khoá lạ của nhóm bị bỏ qua, không ảnh hưởng khoá khác
+        let c = CauHinh::phan_tich("ky_so.xyz=1\nky_so.nho_pin=1\nxg_lo_10=0\n");
+        assert!(c.ky_so.nho_pin && !c.xoa_ghim.lo_10);
+    }
+
+    #[test]
+    fn ky_so_ghi_doc_lai_va_json_mau_co_dau_bang() {
+        use crate::chuc_nang::ky_so::loi::cau_hinh::SignatureProfile;
+        let mau = SignatureProfile { name: "Mẫu a=b".into(), scale: 90, ..Default::default() };
+        let c = CauHinh { ky_so: CauHinhKySo { tsa: "https://tsa.example.vn/x".into(), mau: vec![mau], nho_pin: true, pkcs11_them: "/a.dylib;/b.dylib".into(), ..Default::default() }, ..Default::default() };
+        let nd = c.noi_dung();
+        assert!(nd.lines().any(|d| d.starts_with("ky_so.mau=[")), "{nd}");
+        assert_eq!(CauHinh::phan_tich(&nd), c);
+        // Giá trị sai bị làm sạch khi đọc
+        let sai = CauHinh::phan_tich("ky_so.tsa=ftp://x\nky_so.mau=hong\nky_so.song_song=99\n").ky_so;
+        assert_eq!(sai.tsa, "http://tsa.ca.gov.vn/");
+        assert_eq!(sai.mau, crate::chuc_nang::ky_so::loi::cau_hinh::default_profiles());
+        assert_eq!(sai.song_song, 8);
     }
 
     #[test]

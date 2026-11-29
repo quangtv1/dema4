@@ -10,6 +10,7 @@ use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
+mod ky_so_app;
 mod man_dau_boc_tach_xoa_ghim;
 mod scan_canon;
 
@@ -45,6 +46,7 @@ fn dong_app_hoi_khi_bat_ky_chuc_nang_nao_dang_chay() {
     assert_eq!(boc.mo_ta().as_deref(), Some("bóc tách 12/40 file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
     assert_eq!(ViecDangChay { dem: true, ..Default::default() }.mo_ta().as_deref(), Some("đếm trang"));
     assert_eq!(ViecDangChay { muc_luc: true, ..Default::default() }.mo_ta().as_deref(), Some("sinh mục lục"));
+    assert_eq!(ViecDangChay { ky_so: true, ..Default::default() }.mo_ta().as_deref(), Some("ký số — file đang ký dở không ghi"));
     assert_eq!(ViecDangChay { tach: true, ..Default::default() }.mo_ta().as_deref(), Some("tách văn bản"));
     assert_eq!(ViecDangChay { phan_tich: true, ..Default::default() }.mo_ta().as_deref(), Some("phân tích"));
 }
@@ -237,10 +239,11 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.get_by_role_and_label(Role::MenuItem, "Ký số").click();
     h.run();
     assert_eq!(h.state().man, Man::Ky);
-    h.get_by_label_contains("Chức năng đang phát triển");
+    h.get_by_label("Đầu vào:");
+    assert!(h.query_by_label_contains("Chức năng đang phát triển").is_none(), "Ký số là chức năng thật, không còn ô đang phát triển");
     h.key_press(egui::Key::F1);
     h.run();
-    assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::Dem))));
+    assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::KySo))));
 }
 
 /// Đang phân tích: khoá menu Chức năng + Cấu hình; nút Dừng vẫn bấm được.

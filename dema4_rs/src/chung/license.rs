@@ -15,6 +15,7 @@ pub enum ChucNang {
     BocTach,
     XoaGhim,
     ScanCanon,
+    KySo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,12 +82,13 @@ impl ChucNang {
             ChucNang::BocTach => "boc_tach",
             ChucNang::XoaGhim => "xoa_ghim",
             ChucNang::ScanCanon => "scan_canon",
+            ChucNang::KySo => "ky_so",
         }
     }
     /// Chức năng ra đời sau khi trạm đã triển khai: trạm cũ từ chối cả lô có mã lạ, nên lượt của các chức năng này
     /// được gửi lô riêng (xem `Chung::dong_bo_trong`). Chức năng mới thêm vào đây cùng với mã của nó.
     pub fn la_ma_moi(self) -> bool {
-        matches!(self, ChucNang::ScanCanon)
+        matches!(self, ChucNang::ScanCanon | ChucNang::KySo)
     }
     fn tu_ma(s: &str) -> Option<Self> {
         match s {
@@ -96,6 +98,7 @@ impl ChucNang {
             "boc_tach" => Some(ChucNang::BocTach),
             "xoa_ghim" => Some(ChucNang::XoaGhim),
             "scan_canon" => Some(ChucNang::ScanCanon),
+            "ky_so" => Some(ChucNang::KySo),
             _ => None,
         }
     }

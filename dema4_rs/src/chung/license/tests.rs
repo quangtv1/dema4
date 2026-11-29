@@ -235,8 +235,8 @@ mod kiem_tra {
         kt.mo_app();
         cho(&kt);
         kho.mat_mang.store(true, SeqCst);
-        // Offline chỉ chạy được TOI_DA_OFFLINE lần: ScanCanon chạy trước Đếm nhưng lô Đếm đi trước
-        for cn in [ChucNang::ScanCanon, ChucNang::Dem] {
+        // Offline chỉ chạy được TOI_DA_OFFLINE lần: KySo chạy trước Đếm nhưng lô Đếm đi trước
+        for cn in [ChucNang::KySo, ChucNang::Dem] {
             assert!(chay(&kt, cn));
         }
         kho.mat_mang.store(false, SeqCst);
@@ -244,7 +244,7 @@ mod kiem_tra {
         kt.mo_app();
         cho(&kt);
         let lo = kho.cac_lo.lock().unwrap().clone();
-        assert_eq!(lo, vec![vec![ChucNang::Dem], vec![ChucNang::ScanCanon]], "mỗi lô một loại mã, lượt cũ đi trước");
+        assert_eq!(lo, vec![vec![ChucNang::Dem], vec![ChucNang::KySo]], "mỗi lô một loại mã, lượt cũ đi trước");
         assert_eq!(kho.da_dung(), 2);
     }
 
@@ -256,7 +256,7 @@ mod kiem_tra {
         kt.mo_app();
         cho(&kt);
         kho.mat_mang.store(true, SeqCst);
-        for cn in [ChucNang::ScanCanon, ChucNang::Dem] {
+        for cn in [ChucNang::KySo, ChucNang::Dem] {
             assert!(chay(&kt, cn));
         }
         kho.mat_mang.store(false, SeqCst);
@@ -264,7 +264,7 @@ mod kiem_tra {
         cho(&kt);
         assert_eq!(kho.da_dung(), 1, "lượt Đếm vẫn được ghi dù trạm từ chối mã mới");
         let con: Vec<_> = kt.chung.so.cho_ghi().iter().map(|l| l.cn).collect();
-        assert_eq!(con, [ChucNang::ScanCanon], "lượt mã mới ở lại sổ để gửi khi trạm nâng cấp");
+        assert_eq!(con, [ChucNang::KySo], "lượt mã mới ở lại sổ để gửi khi trạm nâng cấp");
         kho.tu_choi_ma_moi.store(false, SeqCst);
         kt.mo_app();
         cho(&kt);
@@ -410,6 +410,21 @@ fn ma_scan_canon_di_roi_ve_va_doc_duoc_tu_so_luot() {
     so.xong(&l.ma, true);
     let doc_lai = SoLuot::moi(vec![d.join("a"), d.join("b")]);
     assert_eq!(doc_lai.cho_ghi().iter().map(|l| l.cn).collect::<Vec<_>>(), [ChucNang::ScanCanon]);
+    assert_eq!(doc_lai.so_cho_la(), 0, "không bị coi là chức năng lạ");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn ma_ky_so_di_roi_ve_va_doc_duoc_tu_so_luot() {
+    assert_eq!(ChucNang::KySo.ma(), "ky_so");
+    assert_eq!(ChucNang::tu_ma("ky_so"), Some(ChucNang::KySo));
+    assert!(ChucNang::KySo.la_ma_moi());
+    assert!(![ChucNang::Dem, ChucNang::Tach, ChucNang::MucLuc, ChucNang::BocTach, ChucNang::XoaGhim].iter().any(|c| c.la_ma_moi()));
+    let (so, d) = so_luot("ky_so");
+    let l = so.dat_cho(ChucNang::KySo);
+    so.xong(&l.ma, true);
+    let doc_lai = SoLuot::moi(vec![d.join("a"), d.join("b")]);
+    assert_eq!(doc_lai.cho_ghi().iter().map(|l| l.cn).collect::<Vec<_>>(), [ChucNang::KySo]);
     assert_eq!(doc_lai.so_cho_la(), 0, "không bị coi là chức năng lạ");
     let _ = std::fs::remove_dir_all(&d);
 }

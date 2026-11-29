@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 pub const TOI_DA_CHUC_NANG: usize = 10;
 /// Số dòng mới nhất hiện ở Trang chủ và menu Tệp tin › Gần đây.
 pub const TOI_DA_TOM: usize = 5;
-/// 6 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
-pub const TOI_DA_LUU: usize = 60;
+/// 7 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
+pub const TOI_DA_LUU: usize = 70;
 const TEN_FILE: &str = "gan_day.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -23,6 +23,8 @@ pub enum ChucNang {
     BocTach,
     XoaGhim,
     ScanCanon,
+    #[serde(rename = "ky_so")]
+    KySo,
 }
 
 /// Loại đầu vào của một dòng: thư mục hay file (PDF / bảng biên mục).
@@ -77,11 +79,11 @@ impl MucGanDay {
         self.cn == khac.cn && thu_muc_an(Path::new(self.duong_dan.trim())) == thu_muc_an(Path::new(khac.duong_dan.trim()))
     }
 
-    /// Mục lục luôn là file biên mục; Xóa ghim là file khi đường dẫn là PDF (mở đúng 1 file), còn lại là thư mục.
+    /// Mục lục luôn là file biên mục; Xóa ghim và Ký số là file khi đường dẫn là PDF (mở đúng 1 file), còn lại là thư mục.
     pub fn loai(&self) -> Loai {
         match self.cn {
             ChucNang::MucLuc => Loai::File,
-            ChucNang::XoaGhim if self.duong_dan.trim().to_lowercase().ends_with(".pdf") => Loai::File,
+            ChucNang::XoaGhim | ChucNang::KySo if self.duong_dan.trim().to_lowercase().ends_with(".pdf") => Loai::File,
             _ => Loai::ThuMuc,
         }
     }
@@ -422,7 +424,7 @@ mod tests {
         assert!(std::fs::read_to_string(&p).unwrap().contains("\"ScanCanon\""));
         assert_eq!(doc(&p), [m]);
         assert!(doc_la(&p).is_empty(), "bản này biết Scan Canon");
-        assert_eq!(TOI_DA_LUU, 6 * TOI_DA_CHUC_NANG);
+        assert_eq!(TOI_DA_LUU, 7 * TOI_DA_CHUC_NANG);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -488,6 +490,38 @@ mod tests {
         ds.xoa_het();
         let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&f).unwrap()).unwrap();
         assert_eq!(v, serde_json::json!([la]), "Xoá hết chỉ xoá mục bản này hiện ra");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+    #[test]
+    fn ky_so_gan_day_gom_theo_chuc_nang_ma_json_ky_so_va_file_cu_van_doc_duoc() {
+        let mut ds = vec![];
+        for i in 0..12 {
+            them(&mut ds, muc(ChucNang::KySo, &format!("/ks/{i}")));
+        }
+        them(&mut ds, muc(ChucNang::Dem, "/dem/1"));
+        let ks: Vec<&str> = ds.iter().filter(|m| m.cn == ChucNang::KySo).map(|m| m.duong_dan.as_str()).collect();
+        assert_eq!(ks.len(), TOI_DA_CHUC_NANG, "Ký số cũng giữ 10 dòng mới nhất");
+        assert_eq!(ks[0], "/ks/11");
+        assert!(ds.iter().any(|m| m.cn == ChucNang::Dem), "chức năng khác không bị cắt");
+        assert_eq!(dong_cua(&ds, &[], ChucNang::KySo).len(), 10);
+        assert!(TOI_DA_LUU >= 7 * TOI_DA_CHUC_NANG, "đủ chỗ cho 7 chức năng × 10 dòng");
+        // Mã JSON của chức năng là `ky_so`; dòng Ký số có đuôi .pdf là loại File như Xóa ghim
+        let m = muc(ChucNang::KySo, "/ks/a.pdf");
+        assert_eq!(serde_json::to_value(&m).unwrap()["cn"], "ky_so");
+        assert_eq!(m.loai(), Loai::File);
+        assert_eq!(muc(ChucNang::KySo, "/ks/thu_muc").loai(), Loai::ThuMuc);
+        let d = std::env::temp_dir().join(format!("dema4_gan_day_ky_so_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("gan_day.json");
+        // File của bản 2.9.0 (không có Ký số) vẫn đọc đủ; mục ky_so đọc được và không làm mất mục khác
+        std::fs::write(&f, serde_json::json!([{"cn": "Dem", "duong_dan": "/a", "tinh": {"chu": "x"}, "luc": 1}]).to_string()).unwrap();
+        assert_eq!(doc(&f).len(), 1);
+        let mut ds2 = DanhSach { ds: doc(&f), la: doc_la(&f), file: Some(f.clone()), phien: 1, ..Default::default() };
+        ds2.them(muc(ChucNang::KySo, "/ks/moi"));
+        let ghi = doc(&f);
+        assert_eq!(ghi.len(), 2);
+        assert!(ghi.iter().any(|m| m.cn == ChucNang::KySo && m.duong_dan == "/ks/moi") && ghi.iter().any(|m| m.cn == ChucNang::Dem));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

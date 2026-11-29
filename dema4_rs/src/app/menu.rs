@@ -212,6 +212,7 @@ impl UngDungChinh {
                         Man::BocTach => TabCauHinh::BocTach,
                         Man::XoaGhim => TabCauHinh::XoaGhim,
                         Man::ScanCanon => TabCauHinh::ScanCanon,
+                        Man::Ky => TabCauHinh::KySo,
                         _ => TabCauHinh::Dem,
                     };
                     self.mo_cau_hinh(&ui.ctx().clone(), HopCauHinh::moi(&self.cfg, tab));
@@ -264,7 +265,7 @@ impl UngDungChinh {
         let ctx = ui.ctx().clone();
         let man = self.man;
         let (ten_file, duoc_file) = match man {
-            Man::XoaGhim => ("Mở file PDF…", true),
+            Man::XoaGhim | Man::Ky => ("Mở file PDF…", true),
             Man::MucLuc => ("Mở file dữ liệu…", true),
             _ => ("Mở file PDF…", false),
         };
@@ -273,6 +274,7 @@ impl UngDungChinh {
             ui.close();
             match man {
                 Man::XoaGhim => self.xoa_ghim.chon_file_pdf(),
+                Man::Ky => self.ky_so.chon_file_pdf(),
                 Man::MucLuc => {
                     if let Some(p) = rfd::FileDialog::new().set_title("Chọn file dữ liệu").add_filter("Bảng tính", &["xlsx", "xls", "csv", "ods"]).pick_file() {
                         self.muc_luc.mo_tu_gan_day(&p.display().to_string(), None, None, None, &ctx);
@@ -281,11 +283,13 @@ impl UngDungChinh {
                 _ => {}
             }
         }
-        let duoc_tm = matches!(man, Man::Dem | Man::Tach | Man::BocTach | Man::XoaGhim);
+        let duoc_tm = matches!(man, Man::Dem | Man::Tach | Man::BocTach | Man::XoaGhim | Man::Ky);
         if ui.add_enabled_ui(duoc_tm, |ui| muc(ui, "Mở thư mục…", Some("Ctrl+Shift+O"), false)).inner.on_disabled_hover_text("Chọn chức năng làm việc theo thư mục trước").clicked() {
             ui.close();
             if man == Man::XoaGhim {
                 self.xoa_ghim.chon_thu_muc();
+            } else if man == Man::Ky {
+                self.ky_so.chon_thu_muc();
             } else if let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục chứa PDF").pick_folder() {
                 let p = p.display().to_string();
                 match man {
@@ -313,6 +317,7 @@ impl UngDungChinh {
                         crate::giao_dien::gan_day::ChucNang::BocTach => "Bóc tách",
                         crate::giao_dien::gan_day::ChucNang::XoaGhim => "Xóa ghim",
                         crate::giao_dien::gan_day::ChucNang::ScanCanon => "Scan Canon",
+                        crate::giao_dien::gan_day::ChucNang::KySo => "Ký số",
                     };
                     let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None, false)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {
@@ -333,7 +338,11 @@ impl UngDungChinh {
             self.chon_trang_chu(c, &ctx);
         }
         vach(ui);
-        let ra = if man == Man::XoaGhim { self.xoa_ghim.thu_muc_ket_qua_hien_tai().filter(|p| p.is_dir()) } else { None };
+        let ra = match man {
+            Man::XoaGhim => self.xoa_ghim.thu_muc_ket_qua_hien_tai().filter(|p| p.is_dir()),
+            Man::Ky => self.ky_so.thu_muc_ket_qua().filter(|p| p.is_dir()),
+            _ => None,
+        };
         if ui.add_enabled_ui(ra.is_some(), |ui| muc(ui, "Mở thư mục kết quả", None, false)).inner.on_disabled_hover_text("Chưa có thư mục kết quả").clicked() {
             ui.close();
             if let Some(p) = &ra {
@@ -363,10 +372,14 @@ impl UngDungChinh {
             }
         });
         vach(ui);
-        let mo = man == Man::XoaGhim && self.xoa_ghim.dang_mo();
+        let mo = (man == Man::XoaGhim && self.xoa_ghim.dang_mo()) || (man == Man::Ky && self.ky_so.dang_mo() && !self.ky_so.dang_chay());
         if ui.add_enabled_ui(mo, |ui| muc(ui, "Đóng thư mục", None, false)).inner.on_disabled_hover_text("Chưa mở thư mục").clicked() {
             ui.close();
-            self.xoa_ghim.dong();
+            if man == Man::Ky {
+                self.ky_so.dong();
+            } else {
+                self.xoa_ghim.dong();
+            }
         }
     }
 }

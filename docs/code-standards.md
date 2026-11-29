@@ -22,3 +22,18 @@ Các ngoại lệ còn lại và hướng gỡ: `docs/system-architecture.md`.
 - Test lớn ở `tests.rs` cạnh module; test nhỏ để `mod tests` trong file.
 - File > ~800 dòng → chia theo trách nhiệm.
 - Tài nguyên nhúng: `include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/…"))` (không phụ thuộc vị trí file nguồn).
+
+## Riêng `chuc_nang/ky_so`
+
+- Lint cấp module: `#![deny(unsafe_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]`; test được phép `unwrap`.
+- `unsafe` chỉ trong file `ffi_*.rs` (Windows: `loi/mat_ma/win/`), mỗi khối có chú thích `// SAFETY:`.
+- Lõi mật mã / PDF giữ tên định danh tiếng Anh (gần nguồn tham chiếu); phần ghép nối và giao diện đặt tên tiếng Việt.
+- Không ghi PIN vào log, cấu hình, thông báo lỗi hay phiên. Không nhúng font Times New Roman vào binary.
+- Test cần token / mạng / Keychain / SoftHSM đánh `#[ignore]` kèm lý do; đối chiếu độc lập bằng `tools/pyhanko_validate.py`.
+
+## Riêng `chuc_nang/scan_canon`
+
+- Mọi thứ chạm máy quét nằm sau trait `MayQuet`; test dùng máy quét giả (`loi/gia.rs`), không cần phần cứng.
+- `unsafe` chỉ trong FFI TWAIN (`loi/twain/`, `#[cfg(windows)]`), mỗi khối có chú thích `// SAFETY:`; phần FFI chỉ dựa vào đặc tả TWAIN công khai, không chép mã của dự án khác.
+- Trang trắng không bị loại ngầm: chỉ trang đã xác nhận mới bị bỏ khỏi PDF; ghi PDF không ghi đè file có sẵn.
+- Test cần máy quét / DSM thật đánh `#[ignore]` kèm lý do; CI Windows chạy với DS mẫu của TWAIN Working Group (chỉ dùng trong CI, không đóng gói).
