@@ -1,7 +1,7 @@
 //! Backend TWAIN 2.x (Windows): máy trạng thái, FFI tới DSM, tiến trình con.
 //!
 //! Tiến trình con `dema4_saomai --quet-twain` là nơi duy nhất gọi DSM. DS (driver máy quét) mặc định giả định 64-bit,
-//! cùng bit với app. Nếu DS của máy thật chỉ có bản 32-bit thì thêm một bin i686 nhỏ chỉ gọi `con::chay`
+//! cùng bit với app. Nếu DS của máy thật chỉ có bản 32-bit thì thêm một bin i686 nhỏ chỉ gọi `tien_trinh_con::chay`
 //! và đổi `chuong_trinh_con` sang bin đó; máy trạng thái, giao thức, `MayQuetTwain` không đổi.
 
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ use super::may_quet::{chay_gom_dong, CauHinhQuet, LenhCon, LoiQuet, MayQuet, SuK
 
 // TWAIN chỉ chạy trên Windows: các phần dưới là mã chỉ Windows dùng nên ngoài Windows không có chỗ gọi.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub(crate) mod con;
+pub(crate) mod tien_trinh_con;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) mod dsm_windows;
@@ -66,7 +66,7 @@ impl MayQuet for MayQuetTwain {
     }
 
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
-        let ts = con::ThamSoTwain { thiet_bi: tb.clone(), cau_hinh: ch.clone(), thu_muc: thu_muc.to_path_buf(), so_dau };
+        let ts = tien_trinh_con::ThamSoTwain { thiet_bi: tb.clone(), cau_hinh: ch.clone(), thu_muc: thu_muc.to_path_buf(), so_dau };
         let json = serde_json::to_string(&ts).map_err(|e| LoiQuet::Khac(e.to_string()))?;
         Ok(LenhCon { chuong_trinh: chuong_trinh_con()?, doi_so: vec![CO_QUET_TWAIN.into(), json], moi_truong: vec![] })
     }
@@ -91,7 +91,7 @@ mod tests {
         let thu_muc = Path::new("/tmp/Tài liệu số/lô 1");
         let lenh = MayQuetTwain.lenh_con(&tb, &ch(), thu_muc, 7).unwrap();
         assert_eq!(lenh.doi_so[0], CO_QUET_TWAIN);
-        let ts: con::ThamSoTwain = serde_json::from_str(&lenh.doi_so[1]).unwrap();
+        let ts: tien_trinh_con::ThamSoTwain = serde_json::from_str(&lenh.doi_so[1]).unwrap();
         assert_eq!((ts.so_dau, ts.thu_muc.as_path(), ts.thiet_bi.ma.as_str()), (7, thu_muc, "DR-G1130"));
         assert_eq!(ts.cau_hinh, ch());
     }

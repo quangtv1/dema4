@@ -22,7 +22,7 @@ fn main() {
         // Tiến trình con của Scan Canon: không giữ khoá ứng dụng, không mở kho / license / giao diện
         Some(co) if co == chuc_nang::scan_canon::loi::twain::CO_QUET_TWAIN => {
             let doi_so: Vec<String> = std::env::args().skip(2).collect();
-            std::process::exit(chuc_nang::scan_canon::loi::twain::con::chay(&doi_so))
+            std::process::exit(chuc_nang::scan_canon::loi::twain::tien_trinh_con::chay(&doi_so))
         }
         Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA && chuc_nang::scan_canon::loi::gia::la_tien_trinh_con() => std::process::exit(chuc_nang::scan_canon::loi::gia::chay_dong_lenh()),
         // Mở app với máy quét giả để thử giao diện Scan Canon không cần phần cứng
