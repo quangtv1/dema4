@@ -38,3 +38,9 @@ Chạy `MayQuetTwain` thật (DSM thật + DLL thật + tiến trình con thật
 - DS mẫu cần hộp thoại hoặc phiên desktop mà runner không có: thử `ShowUI = FALSE` + `CAP_INDICATORS = FALSE`; vẫn không được thì bỏ (bước 1).
 - Tải ngoài làm CI chập chờn: ghim SHA-256 + cache.
 - Rollback: xoá bước CI. Code app không đổi.
+
+## Kết quả (tự quyết)
+- **Giấy phép:** DS mẫu `twain/twain-samples` v2.5.0 (BSD sửa đổi, có MSI 64-bit dựng sẵn) và `twain/twain-dsm` v2.5.1 (`TWAINDSM.dll` 64-bit đã ký). Chỉ tải lúc CI, không đóng gói vào app. Cả hai ghim SHA-256 trong bước CI.
+- **Làm:** bước "Test TWAIN với DS mẫu" trong `.github/workflows/build.yml` (Windows, `continue-on-error: true`): tải + kiểm SHA-256, chép `TWAINDSM.dll` cạnh `dema4_saomai.exe`, cài MSI DS mẫu bằng `msiexec /qn`, liệt kê `C:\Windows\twain_64`, chạy hai test `#[ignore]` ở `twain/tests_ds_mau.rs` (`SC_TWAIN_MAU=1`): liệt kê thấy DS; quét `ShowUI=FALSE` ra ít nhất 1 trang JPEG hợp lệ, con in `xong`, không lỗi, không treo.
+- **Lệch so với kế hoạch:** (1) không thêm `SC_DSM_DUONG_DAN`: DSM nạp từ thư mục của exe nên chỉ cần chép DLL cạnh binary, `dsm_windows.rs` giữ nguyên. (2) Tiến trình con là binary chính đã build (file test không có chế độ `--quet-twain`), tìm từ vị trí file test lên một cấp. (3) Test đòi ít nhất 1 trang thay vì đúng 3: chưa biết DS mẫu trả bao nhiêu ảnh mỗi lần.
+- **Chờ xác nhận bằng chạy CI:** vị trí MSI cài DS (`twain_64` hay Program Files), DS mẫu có chịu `ShowUI=FALSE` và định dạng truyền ảnh nào. Bước đang `continue-on-error`; log liệt kê `twain_64` để chỉnh lần sau. Bước này không thay checklist máy Canon thật.

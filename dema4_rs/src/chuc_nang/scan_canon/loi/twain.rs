@@ -19,6 +19,8 @@ pub(crate) mod tien_trinh_con;
 pub(crate) mod dsm_windows;
 #[cfg(test)]
 pub(crate) mod dsm_gia;
+#[cfg(all(test, windows))]
+mod tests_ds_mau;
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod ffi;
 #[cfg_attr(not(windows), allow(dead_code))]

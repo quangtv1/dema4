@@ -64,7 +64,7 @@ Planner chốt (kỹ thuật, có lý do):
 | 09 | [Màn Scan Canon: D1 (hồ sơ, Gần đây) + màn quét trực tiếp](phase-09-man-quet-d1.md) | 18 | 04 hoặc 05, 06, 07 | — | pending |
 | 10 | [Duyệt Nghi trắng + Lưu + chuyển Bóc tách](phase-10-duyet-trang-luu-boc-tach.md) | 16 | 08, 09 | có (đầu-cuối) | pending |
 | 11 | [Cấu hình › Scan Canon + sửa hồ sơ quét](phase-11-cau-hinh-ho-so.md) | 8 | 07, 09 | — | pending |
-| 12 | [CI: DS mẫu TWAIN trên Windows runner](phase-12-ci-ds-mau-twain.md) | 5 | 04, 07 | — | pending |
+| 12 | [CI: DS mẫu TWAIN trên Windows runner](phase-12-ci-ds-mau-twain.md) | 5 | 04, 07 | — | chờ CI xác nhận |
 | 13 | [Nghiệm thu phần cứng, đo ppm, tài liệu, phát hành](phase-13-nghiem-thu-phat-hanh.md) | 12 | 01–12 | có | pending |
 
 **Tổng:** 151 h (macOS no-go: ~143 h). Chưa tính thời gian chờ phần cứng, chờ Ký số merge, chờ duyệt.
