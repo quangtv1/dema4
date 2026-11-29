@@ -82,6 +82,7 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cr
 memmap2 = "0.9"
 # Ký số trên macOS: PKCS#11 cho USB token (phiên bản chốt sau khi kiểm trên token thật) và Keychain cho mã PIN
 security-framework = "3"
+cryptoki = "0.12"
 
 [build-dependencies]
 winresource = "0.1"

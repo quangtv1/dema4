@@ -130,13 +130,6 @@ mod tests {
         crate::chuc_nang::ky_so::loi::pdf::fixture(name)
     }
 
-    /// Hệ điều hành này kiểm được chuỗi chứng thư (Windows; macOS khi có bộ dựng chuỗi). Khi chưa, các kết luận
-    /// về chuỗi là "chưa kiểm được" thay vì đạt / trượt, còn phần chữ ký và băm vẫn kiểm đầy đủ.
-    fn kiem_duoc_chuoi() -> bool {
-        let pki = TestPki::new();
-        crate::chuc_nang::ky_so::loi::mat_ma::chuoi::kiem(&pki.signer, &[], None, false).is_ok()
-    }
-
     fn request() -> SignRequest {
         SignRequest {
             signer_name: "Nguyễn Văn Thử".into(),
@@ -174,8 +167,7 @@ mod tests {
         assert_eq!(state(s, "integrity"), Some(CheckState::Ok));
         assert_eq!(state(s, "signer"), Some(CheckState::Ok), "{:?}", s.checks);
         assert_eq!(state(s, "time"), Some(CheckState::Warn));
-        let chain_state = if kiem_duoc_chuoi() { CheckState::Fail } else { CheckState::Unknown };
-        assert_eq!(state(s, "chain"), Some(chain_state));
+        assert_eq!(state(s, "chain"), Some(CheckState::Fail));
         assert!(s.display_time.is_some());
 
         // Sửa 1 byte trong vùng được ký.
@@ -239,12 +231,8 @@ mod tests {
             s.timestamp_authority.as_deref(),
             Some("Máy chủ cấp dấu thời gian 02")
         );
-        if kiem_duoc_chuoi() {
-            assert_eq!(check(s, "time"), Some(CheckState::Ok));
-            assert_eq!(check(s, "chain"), Some(CheckState::Fail));
-        } else {
-            assert_eq!(check(s, "chain"), Some(CheckState::Unknown));
-        }
+        assert_eq!(check(s, "time"), Some(CheckState::Ok));
+        assert_eq!(check(s, "chain"), Some(CheckState::Fail));
         assert_eq!(s.changes, ChangeLevel::None);
 
         // Sửa nội dung trang rồi ký thêm: chữ ký đầu "bị sửa sau khi ký", chữ ký sau không bị ảnh hưởng.
@@ -267,17 +255,13 @@ mod tests {
         let r = verify("dau-thoi-gian-tai-lieu.pdf");
         assert_eq!(r.signatures.len(), 2);
         assert_eq!(r.signatures[1].kind, SignatureKind::DocTimestamp);
-        if kiem_duoc_chuoi() {
-            assert_eq!(
-                r.signatures[1].verdict,
-                Verdict::ValidTrusted,
-                "{:?}",
-                r.signatures[1].reason
-            );
-            assert_eq!(r.valid_count, 1);
-        } else {
-            assert_eq!(r.signatures[1].verdict, Verdict::UntrustedTsa);
-        }
+        assert_eq!(
+            r.signatures[1].verdict,
+            Verdict::ValidTrusted,
+            "{:?}",
+            r.signatures[1].reason
+        );
+        assert_eq!(r.valid_count, 1);
         assert_eq!(r.signatures[0].verdict, Verdict::UntrustedSigner);
         assert_eq!(r.signatures[0].changes, ChangeLevel::Signatures);
 
@@ -349,11 +333,6 @@ mod tests {
         let s = &r.signatures[0];
         assert_eq!(s.changes, crate::chuc_nang::ky_so::loi::pdf::doi_ban::ChangeLevel::Signatures);
         assert_eq!(r.dss.as_ref().map(|d| (d.certs, d.crls)), Some((2, 1)));
-        if !kiem_duoc_chuoi() {
-            // Không dựng được chuỗi thì không đọc được thu hồi từ dữ liệu nhúng.
-            assert!(!s.long_term, "{s:?}");
-            return;
-        }
         assert!(s.long_term && s.revocation_embedded, "{s:?}");
         assert_eq!(s.revocation, RevocationStatus::Good);
         assert_eq!(s.changes, crate::chuc_nang::ky_so::loi::pdf::doi_ban::ChangeLevel::Signatures);
