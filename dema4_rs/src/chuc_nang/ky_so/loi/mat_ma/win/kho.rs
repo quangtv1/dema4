@@ -49,10 +49,14 @@ impl NguonKhoa for KhoWindows {
         is_present(thumbprint)
     }
 
-    /// Hộp PIN do middleware của token hiện. Khi có PIN đã lưu, `mo` đưa PIN cho middleware trước; provider không
-    /// nhận thì middleware vẫn tự hỏi.
-    fn cach_nhap_pin(&self, _: &str) -> CachNhapPin {
-        CachNhapPin::Middleware
+    /// Mặc định hộp PIN do middleware của token hiện. Khi chứng thư có PIN đã lưu thì app nhập: `mo` đưa PIN cho
+    /// middleware; provider không nhận thì middleware vẫn tự hỏi.
+    fn cach_nhap_pin(&self, thumbprint: &str) -> CachNhapPin {
+        if crate::chuc_nang::ky_so::loi::pin::kho_pin().co(thumbprint) {
+            CachNhapPin::App
+        } else {
+            CachNhapPin::Middleware
+        }
     }
 
     fn mo(&self, thumbprint: &str, pin: Option<&Zeroizing<String>>) -> Result<Box<dyn SigningKey>> {
