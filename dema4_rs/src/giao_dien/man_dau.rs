@@ -13,7 +13,7 @@ use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU
 use crate::giao_dien::gan_day::ChucNang;
 use crate::giao_dien::{icon_svg, lich_su_mo};
 
-const CAO_DAI: f32 = 100.0;
+const CAO_DAI: f32 = 78.0;
 const RONG_TOI_DA: f32 = 1040.0;
 const RONG_COT_PHAI: f32 = 230.0;
 const KHE_COT: f32 = 36.0;
@@ -395,17 +395,17 @@ fn ve_dai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, x0: f32, rong: f32) {
         y += 14.0;
     }
     p.hline(dai.x_range(), dai.bottom() - 0.5, Stroke::new(1.0, VIEN_DAI));
-    // Ô icon 60×60
-    let o = Rect::from_min_size(egui::pos2(x0, dai.top() + 20.0), egui::vec2(60.0, 60.0));
+    // Ô icon 40×40 (cùng tỉ lệ ô Trang chủ)
+    let o = Rect::from_min_size(egui::pos2(x0, dai.top() + 14.0), egui::vec2(40.0, 40.0));
     let (nen, vien, net) = if md.dang_phat_trien { (Color32::WHITE, MD_VIEN, MD_CHU_PHU) } else { (md.mau.nen_16(), md.mau.vien_28(), md.mau.dam) };
-    p.rect(o, 12.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
-    icon_svg::ve(ui, Rect::from_center_size(o.center(), egui::vec2(34.0, 34.0)), md.icon, Some(net));
+    p.rect(o, 8.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
+    icon_svg::ve_net(ui, Rect::from_center_size(o.center(), egui::vec2(22.0, 22.0)), md.icon, Some(net), 1.4);
     // Tên (painter: không thêm nhãn trùng với menu) + nhãn đang phát triển
-    let x_chu = o.right() + 16.0;
-    let ten = p.layout_no_wrap(md.ten.into(), font(23.0, true), MD_CHU);
+    let x_chu = o.right() + 12.0;
+    let ten = p.layout_no_wrap(md.ten.into(), font(17.0, true), MD_CHU);
     let cao_ten = ten.size().y;
     let rong_ten = ten.size().x;
-    let y_ten = o.top() - 1.0;
+    let y_ten = o.top() - 2.0;
     p.galley(egui::pos2(x_chu, y_ten), ten, MD_CHU);
     if md.dang_phat_trien {
         let nhan = RichText::new("ĐANG PHÁT TRIỂN").size(10.0).color(NHAN_DEV_CHU).dam();
@@ -415,10 +415,10 @@ fn ve_dai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, x0: f32, rong: f32) {
         nhan_trai(ui, r.shrink2(egui::vec2(8.0, 0.0)), nhan);
     }
     // Mô tả ≤ 2 dòng, chừa chỗ cho link Hướng dẫn
-    let rong_mo_ta = (rong - 60.0 - 16.0 - 130.0).max(120.0);
-    let mut job = egui::text::LayoutJob::single_section(md.mo_ta.into(), egui::TextFormat { font_id: font(13.0, false), color: Color32::from_rgb(0x5b, 0x62, 0x6b), ..Default::default() });
+    let rong_mo_ta = (rong - 40.0 - 12.0 - 130.0).max(120.0);
+    let mut job = egui::text::LayoutJob::single_section(md.mo_ta.into(), egui::TextFormat { font_id: font(12.0, false), color: Color32::from_rgb(0x5b, 0x62, 0x6b), ..Default::default() });
     job.wrap = egui::text::TextWrapping { max_width: rong_mo_ta, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
-    let r_mo_ta = Rect::from_min_size(egui::pos2(x_chu, y_ten + cao_ten + 3.0), egui::vec2(rong_mo_ta, 38.0));
+    let r_mo_ta = Rect::from_min_size(egui::pos2(x_chu, y_ten + cao_ten + 1.0), egui::vec2(rong_mo_ta, 32.0));
     ui.scope_builder(egui::UiBuilder::new().max_rect(r_mo_ta), |ui| ui.add(egui::Label::new(job)));
     ve_link_huong_dan(ui, egui::pos2(x0 + rong, o.center().y));
 }
