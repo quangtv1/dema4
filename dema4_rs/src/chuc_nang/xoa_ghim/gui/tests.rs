@@ -2206,10 +2206,9 @@ fn dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong() {
     h.run_steps(3);
     assert!(man.borrow().thu_muc.is_none(), "× đóng đầu vào → màn đầu");
     assert!(man.borrow().kho_trang.is_empty());
-    // Màn đầu: 2 nút mở + dòng gợi ý kéo thả / phím tắt dưới nút; tiêu đề Đích còn "Đích:"
-    h.get_by_label("Mở file pdf");
-    h.get_by_label_contains("Kéo thả thư mục / file PDF vào đây");
-    h.get_by_label("Đích: ");
+    // Màn đầu: giới thiệu như các chức năng khác, bước 1 có link mở thư mục / file PDF
+    h.get_by_label("Mở thư mục");
+    h.get_by_label("Mở file PDF");
     assert!(h.query_by_label("Đóng thư mục đang mở").is_none(), "chưa mở gì thì không có ×");
     let _ = std::fs::remove_dir_all(&d);
 }
