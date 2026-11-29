@@ -21,6 +21,11 @@ chuc_nang/
                      phóng to, hộp Thực hiện)
   boc_tach/          loi/ (mô hình AI, Excel, Sheet) + gui/
   muc_luc/           loi/ (đọc bảng, sinh DOCX) + gui/
+  ky_so/             loi/ (pdf/: ghi nối bản + khối chữ ký + so revision, không đi qua chung/pdf/cat.rs; mat_ma/: CMS, TSA,
+                     xác minh, CA Ban Cơ yếu ghim; trait `SigningKey` + `NguonKhoa` (nguon_khoa.rs): Windows `mat_ma/win` CNG/CAPI,
+                     macOS `mat_ma/mac` PKCS#11 + chuỗi CA thuần Rust; trait `KhoPin` (pin.rs): DPAPI / Keychain; lo/: lô ký nền,
+                     kiem_tra / bao_cao: kiểm tra chữ ký + báo cáo PDF) + gui/ (màn Ký số, vị trí chữ ký, Kiểm tra chữ ký).
+                     Mã theo HĐH nằm sau `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
 giao_dien/           UI dùng chung: chu_de (màu, phông), widget, bang, cot_trai, khung_hop,
                      bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license,

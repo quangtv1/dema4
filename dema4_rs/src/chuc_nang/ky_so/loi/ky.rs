@@ -418,4 +418,30 @@ mod tests {
         // CA thử không thuộc Ban Cơ yếu.
         assert_eq!(s.verdict, Verdict::UntrustedSigner);
     }
+    /// Xuất file đã ký (có dấu thời gian TSA thật) và CA thử để pyHanko kiểm độc lập:
+    /// `SMKS_XUAT_MAU=<thư mục> cargo test --release -- --ignored xuat_mau_cho_pyhanko` (cần mạng).
+    #[test]
+    #[ignore]
+    fn xuat_mau_cho_pyhanko() {
+        let dir = std::path::PathBuf::from(
+            std::env::var("SMKS_XUAT_MAU").expect("đặt SMKS_XUAT_MAU tới thư mục ghi mẫu"),
+        );
+        std::fs::create_dir_all(&dir).unwrap();
+        let pki = TestPki::new();
+        let key = pki.software_key();
+        std::fs::write(dir.join("ca-thu.der"), pki.ca.der()).unwrap();
+        let tsa = crate::chuc_nang::ky_so::loi::mat_ma::tsa::TsaClient::default();
+        for name in [
+            "table-xref.pdf",
+            "xref-stream.pdf",
+            "word-hybrid-xref.pdf",
+            "anh-va-chu.pdf",
+        ] {
+            let signed = sign_pdf(&fixture(name), &request(), &key, &[], Some(&tsa)).unwrap();
+            std::fs::write(dir.join(format!("ky-{name}")), &signed.bytes).unwrap();
+            // Ký lần hai: chữ ký đầu vẫn hợp lệ.
+            let twice = sign_pdf(&signed.bytes, &request(), &key, &[], Some(&tsa)).unwrap();
+            std::fs::write(dir.join(format!("ky2-{name}")), &twice.bytes).unwrap();
+        }
+    }
 }

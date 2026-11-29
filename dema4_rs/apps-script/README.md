@@ -22,6 +22,9 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 8. Gửi `license_pub.pem` + URL cho người build app (khoá công khai không phải bí mật).
 9. Chạy `caiSaoLuu` 1 lần, cấp quyền Drive khi Google hỏi (tạo thư mục `Bóc tách dữ liệu` cùng cấp Sheet). **Đổi quyền (scope) trong `appsscript.json` thì phải chạy lại 1 hàm và cấp quyền TRƯỚC khi update-deployment**, nếu không web app báo lỗi quyền với mọi máy (license dừng).
 
+## Mã chức năng Ký số (`ky_so`)
+Từ app 2.10.0 có thêm chức năng **Ký số**: `TEN_CN.ky_so`, hành động `thong_ke_ky_so` (tin báo `tinKySo`) và lượt `ky_so` dùng chung hạn mức như các chức năng khác (Kiểm tra chữ ký không gọi trạm). **Deploy bản `loi.js` / `license.gs` mới (New version) TRƯỚC khi phát hành app 2.10.0**: trạm cũ trả `hanh_dong` cho mã lạ nên lần chạy Ký số không được xác nhận. Bản app cũ không ảnh hưởng. Sau khi deploy, chạy thử 1 lô Ký số và kiểm tab `1_license` (cột Đã dùng tăng 1) + tin Telegram "Ký số".
+
 ## Bản đang chạy
 - Dự án Apps Script gắn Monitor_dema4 (tạo bằng `clasp create --parentId <id Sheet>`); deployment web app `AKfycbyR90…` — URL nằm ở `URL_TRAM` (`src/tram.rs`).
 - Sửa script: chép `loi.js`, `license.gs` (đổi tên `license.js`), `appsscript.json` vào thư mục có `.clasp.json` → `clasp push --force` → `clasp update-deployment <deploymentId>` (giữ URL). clasp 3 có thể báo "already up to date" khi chỉ xoá file: sửa 1 file rồi push lại, kiểm bằng `clasp pull` vào thư mục trống.

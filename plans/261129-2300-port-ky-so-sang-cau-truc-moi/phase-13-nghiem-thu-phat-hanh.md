@@ -55,3 +55,14 @@ Nghiệm thu toàn bộ theo tiêu chí ở `plan.md`, cập nhật tài liệu,
 - Adobe không hợp lệ ở bước cuối → đã giảm bằng kiểm sớm ở 05/06; nếu vẫn lỗi: chặn phát hành.
 - Chỉ có bit4id → SafeNet là giới hạn đã biết. Thiếu Mac arm64 / Windows sạch → phát hành Windows trước, macOS verify-only, ghi rõ trong ghi chú phát hành.
 - Rollback phát hành: bản v2.9.x vẫn dùng được; trạm có `ky_so` không ảnh hưởng bản cũ.
+
+## Kết quả thực hiện (2026-11-30)
+- [x] Merge `main` (2.9.1 / 2.9.2) vào nhánh: không xung đột; D1 của Ký số dùng chung `man_dau::ve_voi` nên theo kích thước mới (ô 40, tên 17, dải 78).
+- [x] Phiên bản 2.10.0 (`Cargo.toml`, `Cargo.lock`; nơi khác lấy từ `CARGO_PKG_VERSION`).
+- [x] macOS: `cargo test --release` 953 passed, tập con Tách 119 passed, clippy sạch. CI Windows: xem id lần chạy cuối trong báo cáo bàn giao.
+- [x] pyHanko cài được bằng pip trong venv; 8 file do app ký (ký 1 và 2 lần, TSA thật) đạt; thêm test `#[ignore]` `xuat_mau_cho_pyhanko`.
+- [x] Tài liệu: README (Nâng cấp lên v2.10.0 + giới hạn), `dema4_rs/apps-script/README.md` (mã chức năng, deploy trạm trước), `docs/system-architecture.md`, `docs/code-standards.md`, hướng dẫn (`tao-huong-dan.js` chương 8 Ký số, mục 8.5 tin Root G2 trong Adobe; docx tạo lại bằng script; chưa có ảnh từng bước Adobe).
+- [ ] Ma trận thiết bị thật (bit4id Windows / macOS, Adobe, trạm): "chờ kiểm trên thiết bị thật", danh sách kiểm ở `reports/nghiem-thu-ky-so-report.md`. SafeNet hoãn.
+- [ ] Tag / merge `main` / deploy trạm: controller và người dùng.
+
+Lệch: docx hướng dẫn tạo lại từ script (đã cũ ở vài chương trước 2.10; chương Xử lý sự cố đổi số thành 9). Ảnh Ký số trong hướng dẫn chưa có.

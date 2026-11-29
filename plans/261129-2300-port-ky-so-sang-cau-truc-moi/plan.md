@@ -61,7 +61,7 @@ Planner chốt (kỹ thuật):
 | 10 | [Màn Ký số: D1, chọn chứng thư, hộp PIN, chạy lô](phase-10-man-ky-so.md) | 16 | 09 | xong trên macOS, chờ CI Windows + kiểm thiết bị thật |
 | 11 | [Vị trí chữ ký: xem trước, kéo thả](phase-11-vi-tri-chu-ky.md) | 14 | 08, 10 | xong trên macOS (không có mã riêng Windows) |
 | 12 | [Kiểm tra chữ ký (giao diện) + báo cáo PDF](phase-12-kiem-tra-chu-ky.md) | 10 | 04, 05, 06, 11 | xong trên macOS, chờ CI Windows + đối chiếu pyHanko |
-| 13 | [Nghiệm thu: Adobe, pyHanko, token thật, CI, tài liệu, phát hành](phase-13-nghiem-thu-phat-hanh.md) | 10 | 01–12 | pending |
+| 13 | [Nghiệm thu: Adobe, pyHanko, token thật, CI, tài liệu, phát hành](phase-13-nghiem-thu-phat-hanh.md) | 10 | 01–12 | tự động + tài liệu xong; chờ kiểm thiết bị thật, phát hành do controller |
 
 **Tổng:** 139 h (no-go macOS: ~132 h). Chưa gồm thời gian chờ token, Adobe, duyệt.
 
