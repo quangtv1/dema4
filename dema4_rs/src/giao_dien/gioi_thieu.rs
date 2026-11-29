@@ -1,4 +1,4 @@
-//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (Đếm, Tách, Sinh mục lục; Bóc tách, Chuẩn hoá tên, Ký, Đóng gói AIP đang phát triển): tên chức năng, mô tả ngắn,
+//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (Đếm, Tách, Sinh mục lục; Bóc tách, Đổi tên (Bàn giao), Ký số, Đóng gói AIP đang phát triển): tên chức năng, mô tả ngắn,
 //! 3 bước trong 3 thẻ vuông (vạch xanh mảnh mép trên, số thứ tự ô xám); logo nhỏ góc dưới phải về Trang chủ.
 //! Link trong lời giới thiệu ("Chọn", "Phân tích") trả về `Bam` để màn gọi đúng việc như bấm nút.
 
@@ -84,7 +84,7 @@ pub const MUC_LUC: GioiThieu = GioiThieu {
 };
 
 pub const KY: GioiThieu = GioiThieu {
-    tieu_de: "Ký văn bản",
+    tieu_de: "Ký số",
     mo_ta: "Ký số hàng loạt các văn bản PDF đã tách bằng chứng thư số của đơn vị; chèn hình chữ ký, kiểm tra file đã ký.",
     buoc: [
         Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Thư mục văn bản đã tách (kết quả của Tách văn bản).")] },
@@ -110,7 +110,7 @@ pub const BOC_TACH: GioiThieu = GioiThieu {
 };
 
 pub const CHUAN_TEN: GioiThieu = GioiThieu {
-    tieu_de: "Chuẩn hoá tên",
+    tieu_de: "Đổi tên (Bàn giao)",
     mo_ta: "Đổi tên hàng loạt file văn bản theo một quy tắc thống nhất, lấy thông tin từ kết quả Bóc tách (số ký hiệu, ngày, loại văn bản…); bỏ ký tự không hợp lệ, xem trước rồi mới đổi.",
     buoc: [
         Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Thư mục văn bản cần đổi tên và file kết quả Bóc tách tương ứng.")] },

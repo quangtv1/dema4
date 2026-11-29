@@ -1,5 +1,7 @@
 # Phase 5 — Đổi tên + màn đang phát triển D1
 
+**Trạng thái: một phần (2026-11-29).** Đã xong phần đổi tên chữ (xem cuối file). **Còn lại:** ba màn đang phát triển dùng D1 (`man_dau::ve` + `DOI_TEN / KY_SO / AIP`), xoá `KY`, `CHUAN_TEN`, `AIP`, `dang_phat_trien`, `nhan_dang_phat_trien` khỏi `gioi_thieu.rs`, các test D1 của mục Tests — cần widget `man_dau` của phase 2.
+
 ## Overview
 Tên ô Trang chủ và menu đã đổi ở phase 3 (dựng từ `CAC_O`). Phase này đổi tên ở các chỗ còn lại (tiêu đề cửa sổ, nút "Quay lại" Cấu hình, màn đang phát triển) và cho ba màn đang phát triển (Đổi tên, Ký số, Đóng gói AIP) dùng D1. Dọn phần "đang phát triển" cũ. Ưu tiên P2, effort 2h.
 
@@ -40,3 +42,9 @@ Tài liệu (phase 6): `README.md:10`, `docs/huong-dan/tao-huong-dan.js` (grep t
 - Sót chỗ có chữ cũ trong tài liệu: phase 6 grep cả `README.md`, `docs/`. Thấp.
 - Xoá biến thể `Logo` gây lỗi biên dịch ở nơi chưa thấy: compiler báo. Thấp.
 - Rollback: revert commit (chỉ đổi chữ + gọi widget).
+
+## Ghi chú thực hiện (phần đổi tên đã làm)
+- Chữ mới: Đổi tên (Bàn giao), Ký số, Scan Canon, Nhaplieu.com ở `app/mod.rs` (`ten_ngan`, `tieu_de`: "Đổi tên (Bàn giao) — Giải pháp số Sao Mai", "Ký số (Giải pháp số Sao Mai)"), `gioi_thieu.rs` (tiêu đề `KY`, `CHUAN_TEN`, comment đầu file), `bieu_tuong.rs`, `logo_chuc_nang.rs`; menu lấy tên từ `CAC_O` (phase 3).
+- Xoá `Logo::Scan`, `Logo::NghiemThu` (ô Trang chủ dùng icon SVG `quet`, `web`).
+- Test dùng tên cũ đã sửa: `app/tests.rs` (`menu_chuc_nang_doi_man_va_f1_mo_huong_dan`, `trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu`), test Trang chủ.
+- Còn chữ cũ trong tài liệu (phase 6): `README.md:10`, `docs/huong-dan/tao-huong-dan.js:152, 208`.

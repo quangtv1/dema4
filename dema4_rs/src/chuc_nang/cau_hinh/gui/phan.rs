@@ -96,6 +96,8 @@ mod tests {
             an_dong_thu_muc: _,
             ch_cua_so_nho: _,
             ch_thu_ds: _,
+            // Thứ tự ô Trang chủ: sửa ngay ở Trang chủ, không nằm trong hộp Cấu hình
+            tc_thu_tu: _,
         } = CauHinh::default();
     }
 }

@@ -27,18 +27,15 @@ pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 
 /// Màu nhấn của một chức năng ở Trang chủ và màn đầu: `net` cho nét / viền, `dam` cho nét icon bản đậm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(dead_code)] // chưa có chỗ dùng ở màn hiện tại
 pub(crate) struct MauNhan {
     pub net: Color32,
     pub dam: Color32,
 }
 
-#[allow(dead_code)]
 const fn rgb(c: u32) -> Color32 {
     Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
 }
 
-#[allow(dead_code)]
 impl MauNhan {
     const fn moi(net: u32, dam: u32) -> Self {
         MauNhan { net: rgb(net), dam: rgb(dam) }
@@ -55,33 +52,21 @@ impl MauNhan {
     }
 }
 
-#[allow(dead_code)]
 pub(crate) const NHAN_DEM: MauNhan = MauNhan::moi(0x0e7490, 0x0b5c71);
-#[allow(dead_code)]
 pub(crate) const NHAN_TACH: MauNhan = MauNhan::moi(0x5b4bc4, 0x45379f);
-#[allow(dead_code)]
 pub(crate) const NHAN_MUC_LUC: MauNhan = MauNhan::moi(0x15803d, 0x11652f);
-#[allow(dead_code)]
 pub(crate) const NHAN_BOC_TACH: MauNhan = MauNhan::moi(0xb45309, 0x8a4006);
-#[allow(dead_code)]
 pub(crate) const NHAN_XOA_GHIM: MauNhan = MauNhan::moi(0x1f5fbf, 0x174a96);
-#[allow(dead_code)]
 pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280);
 
 // Token chữ / viền / nền của Trang chủ và màn đầu (prototype đã duyệt)
-#[allow(dead_code)]
 pub(crate) const MD_CHU: Color32 = Color32::from_rgb(0x1f, 0x23, 0x28);
-#[allow(dead_code)]
 pub(crate) const MD_CHU_PHU: Color32 = Color32::from_rgb(0x6b, 0x72, 0x80);
-#[allow(dead_code)]
 pub(crate) const MD_VIEN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
-#[allow(dead_code)]
 pub(crate) const MD_VIEN_NHAT: Color32 = Color32::from_rgb(0xe3, 0xe6, 0xea);
-#[allow(dead_code)]
 pub(crate) const MD_XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
 #[allow(dead_code)]
 pub(crate) const MD_LINK: Color32 = Color32::from_rgb(0x1f, 0x5f, 0xbf);
-#[allow(dead_code)]
 pub(crate) const MD_NEN_RE: Color32 = Color32::from_rgb(0xee, 0xf4, 0xfc);
 #[allow(dead_code)]
 pub(crate) const MD_NEN_DAI: Color32 = Color32::from_rgb(0xf3, 0xf7, 0xfe);
