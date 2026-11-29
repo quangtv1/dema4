@@ -214,6 +214,38 @@ pub fn ve_khung(p0: (f64, f64), p1: (f64, f64), ty: Option<f64>) -> (f64, f64, f
 /// Kéo khung `g = (x, y, rộng, cao)` (tỉ lệ trang đã xoay): `canh` rỗng = di chuyển cả khung; có cạnh = đổi cỡ.
 /// `(fx, fy)` = độ dời con trỏ so với lúc bắt đầu kéo (tỉ lệ trang). `ty` = khoá rộng / cao (`None` = tự do).
 /// Khung luôn nằm trong trang và mỗi cạnh ≥ `KHUNG_TOI_THIEU`.
+/// Khoảng hút sát mép trang (tỉ lệ cạnh trang, ≈ 3–4 mm trên A4): cạnh khung giữ cách mép trang ít hơn thế thì dính
+/// vào mép — trang scan hiếm khi đúng tỉ lệ khổ giấy nên khung khoá tỉ lệ hụt mép vài mm.
+pub const HUT_MEP: f64 = 0.015;
+
+/// Hút cạnh khung `(x, y, rộng, cao)` (tỉ lệ trang) sát mép trang. Kéo cả khung (`canh` không cạnh nào) thì dời cả
+/// khung tới mép; kéo / vẽ cạnh thì chỉ cạnh đang kéo dính mép.
+pub fn hut_mep((x, y, w, h): (f64, f64, f64, f64), canh: Canh) -> (f64, f64, f64, f64) {
+    let ca_khung = !(canh.trai || canh.tren || canh.phai || canh.duoi);
+    let hut = |a: f64, dai: f64, dau: bool, cuoi: bool| -> (f64, f64) {
+        let (mut a, mut dai) = (a, dai);
+        if ca_khung {
+            if a < HUT_MEP {
+                a = 0.0;
+            } else if 1.0 - (a + dai) < HUT_MEP {
+                a = 1.0 - dai;
+            }
+            return (a, dai);
+        }
+        if dau && a < HUT_MEP {
+            dai += a;
+            a = 0.0;
+        }
+        if cuoi && 1.0 - (a + dai) < HUT_MEP {
+            dai = 1.0 - a;
+        }
+        (a, dai)
+    };
+    let (x, w) = hut(x, w, canh.trai, canh.phai);
+    let (y, h) = hut(y, h, canh.tren, canh.duoi);
+    (x, y, w, h)
+}
+
 pub fn keo_khung(g: (f64, f64, f64, f64), canh: Canh, (fx, fy): (f64, f64), ty: Option<f64>) -> (f64, f64, f64, f64) {
     let (x, y, w, h) = g;
     if canh.than() {

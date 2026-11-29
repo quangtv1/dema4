@@ -711,7 +711,7 @@ impl ManXoaGhim {
         let kho = self.bo.kho_goc_mm(*t0);
         let Some(cu) = KhungGiu::tu_vung(g0).map(|k| k.giai(kho).khung) else { return };
         let ty = if khoa { self.ty_khoa(*t0) } else { None };
-        let hien = keo_khung(self.khung_hien(*t0, g0), canh, delta, ty);
+        let hien = bien_hinh::hut_mep(keo_khung(self.khung_hien(*t0, g0), canh, delta, ty), canh);
         let (x, y, rong, cao) = khung_ve_goc(hien, self.xoay_trang_hien(*t0));
         let d = do_doi_canh(cu, KhungCat { x, y, rong, cao }, kho);
         self.bo.dich_giu(goc, d);
@@ -806,7 +806,7 @@ impl ManXoaGhim {
                     let (a, b) = (khung_frac(dau), khung_frac(q));
                     let (a, b) = ((a.0.clamp(0.0, 1.0), a.1.clamp(0.0, 1.0)), (b.0.clamp(0.0, 1.0), b.1.clamp(0.0, 1.0)));
                     let ty = if shift { None } else { self.ty_khoa(t) };
-                    let (x, y, w, h) = ve_khung(a, b, ty);
+                    let (x, y, w, h) = bien_hinh::hut_mep(ve_khung(a, b, ty), Canh { trai: true, tren: true, phai: true, duoi: true });
                     let r = ra_man(x, y, w, h);
                     p.rect_filled(r, 0.0, Color32::from_rgba_unmultiplied(26, 115, 232, 24));
                     vien_dut(&p, r, Stroke::new(1.5, XANH_KHUNG));

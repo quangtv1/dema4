@@ -18,6 +18,8 @@ pub const MM_MOI_DIEM: f64 = 25.4 / 72.0;
 /// Số đo mm lớn nhất chấp nhận khi đọc từ kho (chặn dữ liệu hỏng).
 const MM_TOI_DA: f64 = 20_000.0;
 const SAI_SO: f64 = 1e-6;
+/// Khung khổ giấy hụt trang ít hơn tỉ lệ này (≈ 9 mm trên cạnh 297 mm) thì phủ kín cạnh đó.
+const HUT_KHO: f64 = 0.03;
 
 const KIEU_TI_LE: u8 = 0;
 const KIEU_KHO: u8 = 1;
@@ -106,7 +108,9 @@ impl KhungGiu {
             KhungGiu::Kho { rong, cao, lech_x, lech_y } => {
                 let (w0, h0) = if can_doi_chieu(rong, cao, kho) { (cao, rong) } else { (rong, cao) };
                 let bi_kep = w0 > pw + SAI_SO || h0 > ph + SAI_SO;
-                let (w, h) = (w0.min(pw), h0.min(ph));
+                // Khổ gần bằng trang (trang scan lệch khổ vài mm) thì phủ kín cạnh đó, không để hụt mép
+                let gan = |k: f64, p: f64| if k >= p * (1.0 - HUT_KHO) { p } else { k };
+                let (w, h) = (gan(w0, pw), gan(h0, ph));
                 let x = (pw / 2.0 + lech_x - w / 2.0).clamp(0.0, pw - w);
                 let y = (ph / 2.0 + lech_y - h / 2.0).clamp(0.0, ph - h);
                 KhungGiai { khung: kep_khung(x / pw, y / ph, w / pw, h / ph), bi_kep }
