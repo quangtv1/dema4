@@ -636,6 +636,8 @@ impl ManXoaGhim {
             return self.loc_trang;
         }
         match (self.bo.chon.len(), self.bo.vung_chon()) {
+            // Khung giữ: nút phạm vi là chế độ sửa (nhóm Mọi / Lẻ / Chẵn hay riêng Trang chọn), không theo khung đang chọn
+            (1, Some(z)) if z.loai == LoaiVung::Giu => self.loc_trang,
             (1, Some(z)) => LocTrang::cua_vung(z),
             _ => self.loc_trang,
         }
@@ -658,6 +660,11 @@ impl ManXoaGhim {
         }
         let Some(c) = (self.bo.chon.len() == 1).then(|| self.bo.chinh()).flatten() else { return };
         let Some(z) = self.bo.lay(c) else { return };
+        // Khung giữ không đổi phạm vi khi bấm nút: chỉ đổi chế độ sửa (Trang chọn = tách riêng trang đang sửa khi kéo,
+        // Mọi / Lẻ / Chẵn = gom các khung của nhóm cho kéo cùng nhau)
+        if z.loai == LoaiVung::Giu {
+            return;
+        }
         let ap = match l {
             LocTrang::TatCa => ApTrang::TatCa,
             LocTrang::Le => ApTrang::Le,
