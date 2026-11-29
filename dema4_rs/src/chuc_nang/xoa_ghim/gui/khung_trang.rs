@@ -33,6 +33,7 @@ const VONG_ANH_NHO: Color32 = Color32::from_rgb(0xBF, 0xDB, 0xFE);
 const HH_XOAY: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 const HH_NGHIENG: Color32 = Color32::from_rgb(0x7C, 0x3A, 0xED);
 const HH_CAT: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
+const HH_RIENG: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
 const CHU_SO_ANH_NHO: Color32 = Color32::from_rgb(0x66, 0x66, 0x66);
 /// Hàng "Trang thu nhỏ" (gồm vạch dưới): prototype khai 28 nhưng cột co lại còn 17 khi danh sách trang dài.
 const CAO_TD_ANH_NHO: f32 = 17.0;
@@ -260,6 +261,7 @@ impl ManXoaGhim {
         }
         // Biến đổi từng trang 1 lần mỗi khung hình: bố cục, cột thu nhỏ, Gốc, Đích và vùng cùng dùng
         self.xin_nghieng_tu_dong();
+        self.bo.dat_kho_trang(&self.kho_trang);
         self.bd_hien = (0..self.kho_trang.len() as u32).map(|t| self.bo.bien_doi_voi(t, self.nghieng_tu_cua(t))).collect();
         self.ap_kho_cat();
         if nho > 0.0 {
@@ -637,6 +639,12 @@ impl ManXoaGhim {
         if bd.khung.is_some() {
             ds.push((None, HH_CAT));
         }
+        // Crop: trang có khung giữ riêng; ⚠ khi khung khổ giấy lớn hơn trang nên đã bị kẹp
+        let crop = self.cong_cu == CongCu::Crop;
+        if crop && self.bo.co_giu_rieng(t) {
+            ds.push((Some("riêng".into()), HH_RIENG));
+        }
+        let canh_bao = crop && bd.khung_kep;
         let p = ui.painter();
         let mut y = anh_o.top() - 5.0;
         for (chu, mau) in ds {
@@ -650,6 +658,12 @@ impl ManXoaGhim {
                 None => icon_svg::ve(ui, Rect::from_min_size(egui::pos2(r.left() + 3.0, r.top() + 2.0), egui::vec2(11.0, 11.0)), "hh_cat", Some(Color32::WHITE)),
             }
             y += 13.0 + 2.0;
+        }
+        if canh_bao {
+            let r = Rect::from_min_size(egui::pos2(anh_o.right() + 12.0 - 15.0, y), egui::vec2(15.0, 13.0));
+            p.rect_filled(r, 2.0, Color32::WHITE);
+            p.rect_stroke(r, 2.0, Stroke::new(1.0, HH_RIENG), StrokeKind::Inside);
+            icon_svg::ve(ui, r.shrink(1.0), "canh_bao", None);
         }
     }
 

@@ -15,7 +15,7 @@
 
 use super::bien_doi;
 use super::kho::{self as kho_xg, CauHinhGhi, CauHinhXuat, KieuGhi, NhatKy};
-use super::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
+use super::thao_tac::{giai_trang, giai_trang_kho, BienDoiTrang, ThaoTac};
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
 use crate::chung::pdf::anh::Anh;
@@ -248,8 +248,9 @@ impl<'a> VungChay<'a> {
     }
 
     /// Biến đổi của trang `so` (từ 0): thao tác chỉnh tay, không có nghiêng tay thì lấy góc đo tự động của trang.
-    pub fn bien_doi(&self, so: usize) -> BienDoiTrang {
-        giai_trang(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, self.nghieng_tu.get(so).copied())
+    /// `kho_pt` = khổ trang gốc (điểm PDF) để đổi khung giữ theo mm; `None` = khổ A4.
+    pub fn bien_doi(&self, so: usize, kho_pt: Option<(f32, f32)>) -> BienDoiTrang {
+        giai_trang_kho(self.chung, self.rieng, self.tt_chung, self.tt_rieng, so as u32, self.nghieng_tu.get(so).copied(), kho_pt)
     }
 
     /// Trang `so` có nghiêng chỉnh tay áp dụng (kể cả 0°) — khi đó góc đo tự động bị bỏ qua nên không cần đo.
@@ -318,7 +319,16 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
     let mut kq = KetQuaFile { so_trang: so_trang as u32, trang_xu_ly: Vec::new(), dpi: 0, so_trang_ra: 0, so_xoay: 0, so_nghieng: 0, so_cat: 0 };
     // Biến đổi từng trang 1 lần; trang bỏ không tham gia (kể cả khi chọn cỡ lô)
     let bo = |so: usize| vc.trang_trang.contains(&(so as u32));
-    let bds: Vec<BienDoiTrang> = (0..so_trang).map(|so| vc.bien_doi(so)).collect();
+    // Khổ trang chỉ cần khi có khung giữ theo mm (khổ giấy / lề); khung theo tỉ lệ không phụ thuộc khổ
+    let can_kho = vung.iter().any(|v| v.loai == super::vung::LoaiVung::Giu && v.muc != 0);
+    let kho_goc = |so: usize| -> Option<(f32, f32)> {
+        if !can_kho {
+            return None;
+        }
+        let b = src.load_page(so as i32).and_then(|p| p.bounds()).ok()?;
+        Some((b.x1 - b.x0, b.y1 - b.y0))
+    };
+    let bds: Vec<BienDoiTrang> = (0..so_trang).map(|so| vc.bien_doi(so, kho_goc(so))).collect();
     let ve: Vec<bool> = (0..so_trang).map(|so| co_vung_ve(&vung, so) || bds[so].nghieng != 0).collect();
     let co_nghieng = (0..so_trang).any(|so| !bo(so) && bds[so].nghieng != 0);
     let buoc = co_lo(chay.lo_10, co_nghieng);
@@ -560,7 +570,7 @@ fn nghieng_tu_dong(kho: &std::sync::Mutex<crate::chung::kho::Kho>, id: Id, nguon
     // (trang, xoay, lưu được)
     let mut can_do: Vec<(usize, u16)> = Vec::new();
     for so in (0..so_trang).filter(|&so| !vc.trang_trang.contains(&(so as u32)) && !vc.co_nghieng_tay(so)) {
-        let xoay = vc.bien_doi(so).xoay;
+        let xoay = vc.bien_doi(so, None).xoay;
         match da_do.trang.get(&(so as u32)) {
             Some(&g) if xoay == 0 => ra[so] = g,
             _ => can_do.push((so, xoay)),

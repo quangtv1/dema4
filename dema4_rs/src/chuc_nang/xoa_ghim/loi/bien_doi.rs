@@ -311,7 +311,7 @@ mod tests {
         assert_eq!((c.rong, c.cao), (50, 40));
         assert_eq!(diem(&c, 0, 0), diem(&g, 10, 20));
         assert_eq!(cat(g.clone(), &KhungCat { x: 0.0, y: 0.0, rong: 1.0, cao: 1.0 }).du_lieu, g.du_lieu);
-        let bd = BienDoiTrang { xoay: 90, nghieng: 0, khung: Some(k) };
+        let bd = BienDoiTrang { xoay: 90, nghieng: 0, khung: Some(k), khung_kep: false };
         assert_eq!(kho_ra((200.0, 100.0), &bd), (50.0, 100.0), "xoay: 100×200, nhân khung 0,5 × 0,5");
         assert_eq!(kho_ra((200.0, 100.0), &BienDoiTrang::default()), (200.0, 100.0));
     }
@@ -322,7 +322,7 @@ mod tests {
         let nen = [230u8, 228, 220];
         let g = Anh { rong: w, cao: h, kenh: 3, du_lieu: nen.repeat(w * h) };
         let khung = KhungCat { x: 0.0, y: 0.0, rong: 0.5, cao: 0.5 };
-        let bd = BienDoiTrang { xoay: 90, nghieng: 100, khung: Some(khung) };
+        let bd = BienDoiTrang { xoay: 90, nghieng: 100, khung: Some(khung), khung_kep: false };
         // Xoay 90° → 160 × 240; nghiêng 10° giữ khổ; cắt nửa × nửa → 80 × 120 = khung × khổ đã xoay
         let ra = xu_ly_anh(g.clone(), 100, &[], 0, &bd, &TuyChon::default(), &[]);
         assert_eq!((ra.rong, ra.cao), (80, 120));

@@ -15,7 +15,8 @@
 //! Đọc nội dung lạ / hỏng / ngoài giới hạn → coi như không có (không làm hỏng phần khác).
 //! Thứ tự khoá khi cần cả 2 kho: kho Tách rồi kho Xóa ghim, không giữ 2 khoá qua đọc / ghi file.
 
-use super::thao_tac::{LoaiThaoTac, ThaoTac, KHUNG_TOI_THIEU, NGHIENG_TOI_DA};
+use super::khung_giu::KhungGiu;
+use super::thao_tac::{LoaiThaoTac, ThaoTac, NGHIENG_TOI_DA};
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use super::xu_ly::TuyChon;
 use crate::chung::kho::{Id, Kho, KHAC_TU};
@@ -359,9 +360,12 @@ fn vi_tri_tu_ma(m: u8) -> Option<ViTri> {
 /// Vùng hợp lệ: toạ độ tỉ lệ trong trang, kích thước dương; kích thước điểm ảnh ≤ 10.000 (ở 120 dpi).
 /// Dải cắt phải ở mép (`Canh*`); khung giữ phải là vùng vẽ (`Tay`) có cạnh không nhỏ hơn mức tối thiểu.
 pub fn hop_le(v: &Vung) -> bool {
+    // Khung giữ có 3 kiểu số liệu (tỉ lệ trang / khổ giấy mm / lề mm) nên tự kiểm; không dùng kích thước điểm ảnh
+    if v.loai == LoaiVung::Giu {
+        return v.rong_px == 0 && v.cao_px == 0 && KhungGiu::tu_vung(v).is_some_and(|k| k.hop_le());
+    }
     let dung_vi_tri = match v.loai {
         LoaiVung::Cat => matches!(v.vi_tri, ViTri::CanhTrai | ViTri::CanhPhai | ViTri::CanhTren | ViTri::CanhDuoi),
-        LoaiVung::Giu => v.vi_tri == ViTri::Tay && v.rong >= KHUNG_TOI_THIEU && v.cao >= KHUNG_TOI_THIEU,
         _ => true,
     };
     let ti_le = |x: f64| x.is_finite() && (0.0..=1.0).contains(&x);

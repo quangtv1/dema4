@@ -1700,6 +1700,11 @@ fn giu_cua(m: &ManXoaGhim) -> Vec<Vung> {
     m.bo.vf.vung.iter().filter(|z| z.loai == LoaiVung::Giu).cloned().collect()
 }
 
+/// Khung giữ `z` (lưu theo mm hoặc tỉ lệ) ra tỉ lệ trang gốc `trang`, đúng như lõi dùng.
+fn giu_ti_le(m: &ManXoaGhim, z: &Vung, trang: u32) -> KhungCat {
+    crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu::tu_vung(z).expect("khung giữ").giai(m.bo.kho_goc_mm(trang)).khung
+}
+
 #[test]
 fn chuot_theo_trang_xoay_va_nghieng_ve_vung_xoa_dung_toa_do_trang_goc() {
     let (man, mut h, d) = man_goc_dich("goc_xoay_nghieng", 1);
@@ -1748,9 +1753,11 @@ fn crop_ve_khung_giu_roi_di_chuyen_doi_co_va_esc_tra_ve() {
     let bh = BienHinh::moi(r, 0, 0, true);
     let f = |x: f32, y: f32| bh.ra_man_khung(egui::pos2(x, y));
     let khung = |man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>| {
-        let g = giu_cua(&man.borrow());
+        let m = man.borrow();
+        let g = giu_cua(&m);
         assert_eq!(g.len(), 1, "mỗi trang một khung giữ");
-        (g[0].x, g[0].y, g[0].rong, g[0].cao)
+        let k = giu_ti_le(&m, &g[0], 0);
+        (k.x, k.y, k.rong, k.cao)
     };
     let gan = |a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)| (a.0 - b.0).abs() < 0.01 && (a.1 - b.1).abs() < 0.01 && (a.2 - b.2).abs() < 0.01 && (a.3 - b.3).abs() < 0.01;
     // Vẽ xong tự về chế độ sửa; khung mới được chọn
@@ -1840,8 +1847,8 @@ fn frame_khoa_ty_le_kho_giay_shift_bo_khoa_va_hien_ten_kho() {
     let f = |x: f32, y: f32| bh.ra_man_khung(egui::pos2(x, y));
     let ty_vat_ly = |man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>| {
         let m = man.borrow();
-        let g = giu_cua(&m);
-        let ((w, h), ten) = m.kho_ra_khung(0, g[0].rong, g[0].cao);
+        let g = giu_ti_le(&m, &giu_cua(&m)[0], 0);
+        let ((w, h), ten) = m.kho_ra_khung(0, g.rong, g.cao);
         (w as f64 / h as f64, ten)
     };
     // Kéo hộp rộng thấp: khoá A4 dọc → khung theo đúng 210:297 (±0,5 %)
@@ -1858,8 +1865,9 @@ fn frame_khoa_ty_le_kho_giay_shift_bo_khoa_va_hien_ten_kho() {
     man.borrow_mut().bat_ve(LoaiVung::Giu);
     h.run_steps(1);
     voi_phim_phu(&mut h, egui::Modifiers::SHIFT, |h| keo_chuot(h, f(0.1, 0.1), f(0.9, 0.4)));
-    let g = giu_cua(&man.borrow());
-    assert!((g[0].rong - 0.8).abs() < 0.01 && (g[0].cao - 0.3).abs() < 0.01, "{:?}", (g[0].rong, g[0].cao));
+    let m = man.borrow();
+    let g = giu_ti_le(&m, &giu_cua(&m)[0], 0);
+    assert!((g.rong - 0.8).abs() < 0.01 && (g.cao - 0.3).abs() < 0.01, "{:?}", (g.rong, g.cao));
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -1880,10 +1888,10 @@ fn frame_a4_doc_theo_chieu_hien_thi_khi_trang_xoay_90() {
     let bh = BienHinh::moi(r, 0, 0, true);
     keo_chuot(&mut h, bh.ra_man_khung(egui::pos2(0.1, 0.05)), bh.ra_man_khung(egui::pos2(0.9, 0.95)));
     let m = man.borrow();
-    let g = giu_cua(&m);
+    let g = giu_ti_le(&m, &giu_cua(&m)[0], 0);
     // Trang đang nằm ngang: khổ A4 dọc đổi chiều theo trang (297 × 210) nên khung rộng / cao ≈ 1 trên trang A4 xoay
-    assert!((g[0].rong / g[0].cao - 1.0).abs() < 0.01, "{}", g[0].rong / g[0].cao);
-    let ((w, h2), _) = m.kho_ra_khung(0, g[0].rong, g[0].cao);
+    assert!((g.rong / g.cao - 1.0).abs() < 0.01, "{}", g.rong / g.cao);
+    let ((w, h2), _) = m.kho_ra_khung(0, g.rong, g.cao);
     assert!((w as f64 / h2 as f64 - 297.0 / 210.0).abs() / (297.0 / 210.0) < 0.01, "{w}×{h2}");
     // Khung phủ cả trang A4 xoay ngang = khổ A4 ngang theo chiều đang hiển thị
     assert_eq!(m.kho_ra_khung(0, 1.0, 1.0).1, Some("A4 ngang"));
@@ -2890,12 +2898,12 @@ mod sua_theo_review {
         let k = man.bo.bien_doi(0).khung.unwrap();
         let tl = |a: f64, b: f64| (a - b).abs() < 1e-9;
         assert!(tl(k.x, 0.1) && tl(k.y, 0.2) && tl(k.rong, 0.3) && tl(k.cao, 0.4), "khung hiện đúng chỗ đã vẽ: {k:?}");
-        let g = &man.bo.tm.vung[0];
+        let g = giu_ti_le(&man, &man.bo.tm.vung[0], 0);
         assert!(!tl(g.x, 0.1) || !tl(g.rong, 0.3), "lưu theo trang gốc (chưa xoay): {g:?}");
         // Bỏ xoay: khung theo nội dung nên dịch chỗ trên trang không xoay
         man.bo.tm.thao_tac.clear();
         let k0 = man.bo.bien_doi(0).khung.unwrap();
-        assert_eq!(k0, KhungCat { x: g.x, y: g.y, rong: g.rong, cao: g.cao });
+        assert_eq!(k0, g);
         let _ = std::fs::remove_dir_all(&d);
     }
 

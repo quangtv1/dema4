@@ -8,6 +8,7 @@
 //! Vùng cắt (dải mép, khung giữ) lưu theo toạ độ **trang gốc chưa xoay** như vùng xoá, nên đổi góc xoay sau này
 //! vẫn giữ đúng phần nội dung đã chọn. `giai_trang` đổi sang trang đã xoay 90° khi cần ra khung cắt cuối cùng.
 
+use super::khung_giu::{kho_mm, KhoMm, KhungGiu};
 use super::vung::{ApTrang, LoaiVung, ViTri, Vung};
 
 /// Góc nghiêng tối đa (đơn vị 0,1°): ±45°.
@@ -59,6 +60,8 @@ pub struct BienDoiTrang {
     pub nghieng: i16,
     /// Khung cắt theo trang đã xoay 90°.
     pub khung: Option<KhungCat>,
+    /// Khung giữ (khổ giấy) lớn hơn trang nên đã bị kẹp theo trang.
+    pub khung_kep: bool,
 }
 
 /// Khung `(x, y, rộng, cao)` (tỉ lệ trang gốc chưa xoay) → tỉ lệ trang đã xoay `xoay` độ theo kim đồng hồ.
@@ -128,24 +131,24 @@ pub fn gia_tri_muc(loai: LoaiThaoTac, ds: &[ThaoTac], chung: &[ThaoTac], ap: ApT
 }
 
 /// Kẹp khung vào trang với cạnh tối thiểu.
-fn kep_khung(x: f64, y: f64, rong: f64, cao: f64) -> KhungCat {
+pub(super) fn kep_khung(x: f64, y: f64, rong: f64, cao: f64) -> KhungCat {
     let rong = rong.clamp(KHUNG_TOI_THIEU, 1.0);
     let cao = cao.clamp(KHUNG_TOI_THIEU, 1.0);
     KhungCat { x: x.clamp(0.0, 1.0 - rong), y: y.clamp(0.0, 1.0 - cao), rong, cao }
 }
 
-/// Khung cắt của `trang` theo toạ độ trang gốc: trang trừ dải mép sâu nhất mỗi phía; có khung giữ (mức thắng) thì lấy khung giữ.
-/// `None` khi trang không có vùng cắt nào.
-fn khung_cat(vung: [&[Vung]; 2], trang: u32) -> Option<KhungCat> {
+/// Khung cắt của `trang` theo toạ độ trang gốc (khổ `kho` mm): trang trừ dải mép sâu nhất mỗi phía; có khung giữ
+/// (mức thắng) thì lấy khung giữ. Phần tử thứ hai: khung giữ bị kẹp vì lớn hơn trang. `None` khi trang không có vùng cắt.
+fn khung_cat(vung: [&[Vung]; 2], trang: u32, kho: KhoMm) -> Option<(KhungCat, bool)> {
     let (mut trai, mut phai, mut tren, mut duoi) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let mut co_cat = false;
-    let mut giu: Option<(u8, &Vung)> = None;
+    let mut giu: Option<(u8, KhungGiu)> = None;
     for v in vung.into_iter().flatten().filter(|v| v.loai.la_cat() && v.ap_trang.ap_dung(trang)) {
         match (v.loai, v.vi_tri) {
             (LoaiVung::Giu, ViTri::Tay) => {
                 let muc = muc_pham_vi(v.ap_trang);
-                if giu.is_none_or(|(m, _)| muc >= m) {
-                    giu = Some((muc, v));
+                if let (Some(k), true) = (KhungGiu::tu_vung(v), giu.is_none_or(|(m, _)| muc >= m)) {
+                    giu = Some((muc, k));
                 }
             }
             (LoaiVung::Cat, ViTri::CanhTrai) => (trai, co_cat) = (trai.max(v.rong), true),
@@ -155,24 +158,34 @@ fn khung_cat(vung: [&[Vung]; 2], trang: u32) -> Option<KhungCat> {
             _ => {}
         }
     }
-    if let Some((_, v)) = giu {
-        return Some(kep_khung(v.x, v.y, v.rong, v.cao));
+    if let Some((_, k)) = giu {
+        let g = k.giai(kho);
+        return Some((g.khung, g.bi_kep));
     }
-    co_cat.then(|| kep_khung(trai, tren, 1.0 - trai - phai, 1.0 - tren - duoi))
+    co_cat.then(|| (kep_khung(trai, tren, 1.0 - trai - phai, 1.0 - tren - duoi), false))
 }
 
 /// Biến đổi của `trang` (từ 0) từ phần chung của thư mục và phần riêng của file. `nghieng_tu_dong` là góc
 /// (0,1°) đo được khi bật Tự chỉnh nghiêng; chỉ dùng khi không có thao tác nghiêng nào áp dụng cho trang.
+/// Khung giữ tính theo khổ A4 (không biết khổ trang) — dùng `giai_trang_kho` khi cần khung theo mm.
 pub fn giai_trang(vung_chung: &[Vung], vung_rieng: &[Vung], tt_chung: &[ThaoTac], tt_rieng: &[ThaoTac], trang: u32, nghieng_tu_dong: Option<i16>) -> BienDoiTrang {
+    giai_trang_kho(vung_chung, vung_rieng, tt_chung, tt_rieng, trang, nghieng_tu_dong, None)
+}
+
+/// Như `giai_trang`, với khổ trang gốc `kho_pt` (điểm PDF, chưa xoay) của `trang` để đổi khung giữ theo mm ra tỉ lệ trang.
+/// Một hàm dùng chung cho hình vẽ trên màn và lúc xuất file.
+pub fn giai_trang_kho(vung_chung: &[Vung], vung_rieng: &[Vung], tt_chung: &[ThaoTac], tt_rieng: &[ThaoTac], trang: u32, nghieng_tu_dong: Option<i16>, kho_pt: Option<(f32, f32)>) -> BienDoiTrang {
     let ds = [tt_chung, tt_rieng];
     let xoay = thao_tac_thang(LoaiThaoTac::Xoay, ds, trang).map_or(0, |g| g as u16);
+    let cat = khung_cat([vung_chung, vung_rieng], trang, kho_mm(kho_pt));
     BienDoiTrang {
         xoay,
         nghieng: thao_tac_thang(LoaiThaoTac::Nghieng, ds, trang).or(nghieng_tu_dong).unwrap_or(0),
-        khung: khung_cat([vung_chung, vung_rieng], trang).map(|k| {
+        khung: cat.map(|(k, _)| {
             let (x, y, rong, cao) = xoay_khung((k.x, k.y, k.rong, k.cao), xoay);
             KhungCat { x, y, rong, cao }
         }),
+        khung_kep: cat.is_some_and(|(_, kep)| kep),
     }
 }
 

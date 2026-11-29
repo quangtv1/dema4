@@ -7,7 +7,8 @@
 
 use crate::chung::kho::Id;
 use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetTrang, ThuMuc, VungFile};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang, BienDoiTrang, LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::loi::khung_giu::{kho_mm, KhoMm, KhungGiu};
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Số bước hoàn tác giữ lại (XoaGhim: 79).
@@ -88,6 +89,8 @@ pub struct BoVung {
     /// Phần chung / riêng đã đổi, chưa ghi kho.
     pub doi_chung: bool,
     pub doi_rieng: bool,
+    /// Khổ từng trang gốc (điểm PDF, chưa xoay) của PDF đang xem — để đổi khung giữ theo mm ra tỉ lệ từng trang.
+    kho_trang_pt: Vec<(f32, f32)>,
 }
 
 /// Vùng góc / mép `v` của nhóm xoá (`cat = false`) hoặc nhóm cắt (`cat = true`).
@@ -136,7 +139,112 @@ impl BoVung {
         if self.da_ghi_de {
             return BienDoiTrang::default();
         }
-        giai_trang(&self.tm.vung, &self.vf.vung, &self.tm.thao_tac, &self.vf.thao_tac, trang, nghieng_tu_dong)
+        giai_trang_kho(&self.tm.vung, &self.vf.vung, &self.tm.thao_tac, &self.vf.thao_tac, trang, nghieng_tu_dong, self.kho_trang_pt.get(trang as usize).copied())
+    }
+
+    /// Nhớ khổ các trang gốc (điểm PDF) của PDF đang xem; rỗng khi chưa mở.
+    pub fn dat_kho_trang(&mut self, kho: &[(f32, f32)]) {
+        if self.kho_trang_pt != kho {
+            self.kho_trang_pt = kho.to_vec();
+        }
+    }
+
+    /// Khổ trang gốc `trang` (mm, chưa xoay); chưa biết thì A4 dọc.
+    pub fn kho_goc_mm(&self, trang: u32) -> KhoMm {
+        kho_mm(self.kho_trang_pt.get(trang as usize).copied())
+    }
+
+    /// Khung giữ có hiệu lực ở `trang` (đúng khung lõi dùng): mức Trang chọn > Lẻ / Chẵn > Mọi trang, cùng mức thì
+    /// khung đứng sau.
+    pub fn giu_hieu_luc(&self, trang: u32) -> Option<ChonVung> {
+        let mut thang: Option<(u8, ChonVung)> = None;
+        for c in self.tat_ca() {
+            let Some(z) = self.lay(c) else { continue };
+            if z.loai == LoaiVung::Giu && z.vi_tri == ViTri::Tay && z.ap_trang.ap_dung(trang) {
+                let m = match z.ap_trang {
+                    ApTrang::TatCa => 0,
+                    ApTrang::Le | ApTrang::Chan => 1,
+                    ApTrang::MotTrang(_) => 2,
+                };
+                if thang.is_none_or(|(mm, _)| m >= mm) {
+                    thang = Some((m, c));
+                }
+            }
+        }
+        thang.map(|x| x.1)
+    }
+
+    /// Trang có khung giữ riêng (mức Trang chọn).
+    pub fn co_giu_rieng(&self, trang: u32) -> bool {
+        self.vf.vung.iter().any(|z| z.loai == LoaiVung::Giu && z.ap_trang == ApTrang::MotTrang(trang))
+    }
+
+    /// "Về khung chung": bỏ khung giữ riêng của các trang `ds` để trang dùng lại khung của Mọi / Lẻ / Chẵn. `true` khi có bỏ.
+    pub fn ve_khung_chung(&mut self, ds: &[u32]) -> bool {
+        let la_cua = |z: &Vung| z.loai == LoaiVung::Giu && matches!(z.ap_trang, ApTrang::MotTrang(t) if ds.contains(&t));
+        if !self.vf.vung.iter().any(la_cua) {
+            return false;
+        }
+        self.ghi_buoc();
+        self.vf.vung.retain(|z| !la_cua(z));
+        self.chon.clear();
+        self.da_doi(true);
+        true
+    }
+
+    /// Kéo khung giữ ở trang có khung đang hiệu lực là khung chung (Mọi / Lẻ / Chẵn) trong chế độ Trang chọn: tạo bản
+    /// riêng cho mỗi trang trong `ds` mà khung chung đó đang hiệu lực, khung chung giữ nguyên. Trả (trang, khung riêng
+    /// mới). Rỗng khi `c` đã là khung riêng, không phải khung giữ, hoặc chưa có PDF để lưu phần riêng. Không ghi bước
+    /// hoàn tác — người gọi ghi 1 bước chung cho cả lượt kéo.
+    pub fn tach_giu_rieng(&mut self, c: ChonVung, ds: &[u32]) -> Vec<(u32, ChonVung)> {
+        let Some(chung) = self.lay(c).cloned() else { return Vec::new() };
+        if c.0 || chung.loai != LoaiVung::Giu || chung.vi_tri != ViTri::Tay || self.id_file.is_none() || self.da_ghi_de {
+            return Vec::new();
+        }
+        let can: Vec<u32> = ds.iter().copied().filter(|&t| self.giu_hieu_luc(t) == Some(c)).collect();
+        let mut ra = Vec::with_capacity(can.len());
+        for t in can {
+            self.vf.vung.push(Vung { ap_trang: ApTrang::MotTrang(t), ..chung.clone() });
+            ra.push((t, (true, self.vf.vung.len() - 1)));
+        }
+        if !ra.is_empty() {
+            self.da_doi(true);
+        }
+        ra
+    }
+
+    /// Bỏ các khung riêng `cs` vừa tách ở đầu lượt kéo (Esc): chúng được thêm cuối danh sách riêng nên bỏ không làm lệch
+    /// chỉ số các vùng khác.
+    pub fn bo_giu_rieng_vua_tach(&mut self, cs: &[ChonVung]) {
+        let mut idx: Vec<usize> = cs.iter().filter(|c| c.0).map(|c| c.1).collect();
+        idx.sort_unstable_by(|a, b| b.cmp(a));
+        for i in idx {
+            if i < self.vf.vung.len() {
+                self.vf.vung.remove(i);
+            }
+        }
+        if !cs.is_empty() {
+            self.chon.clear();
+        }
+    }
+
+    /// Dời 4 cạnh (mm, toạ độ trang gốc: trái, trên, phải, dưới; + = sang phải / xuống) của các khung giữ `goc`
+    /// (chọn, bản lúc bắt đầu kéo, trang tham chiếu để lấy khổ). Mỗi khung kẹp theo trang của nó; nếu có khung ra
+    /// nhỏ hơn mức tối thiểu của trang mình thì không khung nào đổi (cả nhóm dừng) và trả `false`.
+    pub fn dich_giu(&mut self, goc: &[(ChonVung, Vung, u32)], d: (f64, f64, f64, f64)) -> bool {
+        let mut moi = Vec::with_capacity(goc.len());
+        for (c, g, t) in goc {
+            let Some(k) = KhungGiu::tu_vung(g) else { continue };
+            let Some(n) = k.dich_canh(d, self.kho_goc_mm(*t)) else { return false };
+            moi.push((*c, n.vao_vung(g.ap_trang)));
+        }
+        for (c, v) in moi {
+            if let Some(z) = self.lay_mut(c) {
+                *z = v;
+            }
+            self.da_doi(c.0);
+        }
+        true
     }
 
     /// Thay thao tác xoay / nghiêng riêng của file đang xem (duyệt Nghi xoay: xoay thử, về như cũ). Không ghi bước hoàn
@@ -330,7 +438,29 @@ impl BoVung {
                 return false;
             }
         }
-        let tao = |ap_trang: ApTrang| Vung { vi_tri: ViTri::Tay, loai, ap_trang, x, y, rong, cao, rong_px: 0, cao_px: 0, muc: if loai.la_cat() { 0 } else { MUC_VE } };
+        let mau = Vung { vi_tri: ViTri::Tay, loai, ap_trang: ApTrang::TatCa, x, y, rong, cao, rong_px: 0, cao_px: 0, muc: if loai.la_cat() { 0 } else { MUC_VE } };
+        self.them_mau(mau, muc);
+        true
+    }
+
+    /// Thêm khung giữ `khung` (tỉ lệ trang gốc / khổ giấy mm / lề mm) theo mức `muc`; cùng quy tắc với `them_ve`.
+    pub fn them_giu(&mut self, khung: KhungGiu, muc: &Muc) -> bool {
+        if self.da_ghi_de || !khung.hop_le() {
+            return false;
+        }
+        if let Muc::Rieng(ds) = muc {
+            if ds.is_empty() || self.id_file.is_none() {
+                return false;
+            }
+        }
+        self.them_mau(khung.vao_vung(ApTrang::TatCa), muc);
+        true
+    }
+
+    /// Ghi `mau` (phạm vi trang do `muc` quyết định) vào bộ vùng; khung giữ thay khung cùng mức đã có. Đã kiểm hợp lệ.
+    fn them_mau(&mut self, mau: Vung, muc: &Muc) {
+        let loai = mau.loai;
+        let tao = |ap_trang: ApTrang| Vung { ap_trang, ..mau.clone() };
         self.ghi_buoc();
         match muc {
             Muc::Chung(ap) => {
@@ -351,7 +481,6 @@ impl BoVung {
                 self.da_doi(true);
             }
         }
-        true
     }
 
     /// Đặt xoay / nghiêng (`gia_tri`) theo mức `muc`. Mức chung: 1 mục theo kiểu trang (Mọi trang về 0 = bỏ mục);
@@ -1013,5 +1142,148 @@ mod tests {
         assert!(b.hoan_tac(), "bước bật cạnh dưới");
         assert!(!b.tm.vung.iter().any(|z| z.vi_tri == ViTri::CanhDuoi));
         assert!(b.vf.vung.is_empty(), "không đem vùng riêng của PDF trước sang PDF này");
+    }
+
+    /// Trang 0, 2 khổ A4 dọc; trang 1 A3 dọc; trang 3 A4 ngang (điểm PDF).
+    fn bo_khac_kho() -> BoVung {
+        let mut b = bo();
+        b.dat_kho_trang(&[(595.0, 842.0), (842.0, 1191.0), (595.0, 842.0), (842.0, 595.0)]);
+        b
+    }
+
+    fn mm_cua(b: &BoVung, trang: u32) -> (f64, f64, f64, f64) {
+        let k = b.bien_doi(trang).khung.expect("có khung");
+        let (w, h) = b.kho_goc_mm(trang);
+        (k.x * w, k.y * h, k.rong * w, k.cao * h)
+    }
+
+    fn gan(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn khung_kho_giay_ra_dung_mm_tren_trang_khac_kho_va_tu_xoay_theo_trang_ngang() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Kho { rong: 150.0, cao: 200.0, lech_x: 0.0, lech_y: 0.0 }, &TAT_CA));
+        for t in [0, 1, 2] {
+            let (_, _, w, h) = mm_cua(&b, t);
+            assert!(gan(w, 150.0) && gan(h, 200.0), "trang {t}: {w}×{h}");
+        }
+        let (_, _, w, h) = mm_cua(&b, 3);
+        assert!(gan(w, 200.0) && gan(h, 150.0), "trang ngang đổi rộng ↔ cao: {w}×{h}");
+        assert!(!b.bien_doi(0).khung_kep);
+        // Khung lớn hơn trang A4 (A3 dọc) → kẹp và báo
+        assert!(b.them_giu(KhungGiu::Kho { rong: 297.0, cao: 420.0, lech_x: 0.0, lech_y: 0.0 }, &TAT_CA));
+        assert!(b.bien_doi(0).khung_kep && !b.bien_doi(1).khung_kep);
+        let (_, _, w, h) = mm_cua(&b, 0);
+        let kho = b.kho_goc_mm(0);
+        assert!(gan(w, kho.0) && gan(h, kho.1));
+    }
+
+    #[test]
+    fn khung_cu_theo_ti_le_van_doc_va_dung_khong_phu_thuoc_kho() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_ve((0.1, 0.2, 0.5, 0.4), LoaiVung::Giu, &TAT_CA));
+        for t in 0..4 {
+            let k = b.bien_doi(t).khung.unwrap();
+            assert!(gan(k.x, 0.1) && gan(k.y, 0.2) && gan(k.rong, 0.5) && gan(k.cao, 0.4), "trang {t}");
+        }
+    }
+
+    #[test]
+    fn keo_nhom_cung_mm_cho_khung_chung_va_khung_rieng_trong_pham_vi() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }, &TAT_CA));
+        assert!(b.them_giu(KhungGiu::Le { trai: 50.0, tren: 10.0, phai: 10.0, duoi: 10.0 }, &rieng(&[1])));
+        let goc: Vec<(ChonVung, Vung, u32)> = vec![((false, b.tm.vung.iter().position(|z| z.loai == LoaiVung::Giu).unwrap()), b.tm.vung.iter().find(|z| z.loai == LoaiVung::Giu).unwrap().clone(), 0), ((true, 0), b.vf.vung[0].clone(), 1)];
+        // Kéo cạnh trái vào 12 mm: lề trái mọi trang +12 mm, phần lệch giữ nguyên
+        assert!(b.dich_giu(&goc, (12.0, 0.0, 0.0, 0.0)));
+        let (x0, ..) = mm_cua(&b, 0);
+        let (x2, ..) = mm_cua(&b, 2);
+        let (x1, _, w1, _) = mm_cua(&b, 1);
+        assert!(gan(x0, 32.0) && gan(x2, 32.0), "khung chung: {x0} {x2}");
+        assert!(gan(x1, 62.0) && gan(w1, b.kho_goc_mm(1).0 - 62.0 - 10.0), "khung riêng giữ phần lệch: {x1} {w1}");
+    }
+
+    #[test]
+    fn keo_nhom_dung_ca_nhom_khi_mot_trang_qua_nho() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }, &TAT_CA));
+        // Khung riêng ở trang 2 đã hẹp: lề trái 20, phải 175 → rộng 15 mm (≥ 2 % của 210 = 4,2)
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 175.0, duoi: 20.0 }, &rieng(&[2])));
+        let chung = b.tm.vung.iter().position(|z| z.loai == LoaiVung::Giu).unwrap();
+        let goc = vec![((false, chung), b.tm.vung[chung].clone(), 0), ((true, 0), b.vf.vung[0].clone(), 2)];
+        let truoc = (b.tm.vung.clone(), b.vf.vung.clone());
+        // Kéo cạnh trái vào 15 mm: trang 2 chỉ còn 0 mm → cả nhóm đứng yên
+        assert!(!b.dich_giu(&goc, (15.0, 0.0, 0.0, 0.0)));
+        assert_eq!((b.tm.vung.clone(), b.vf.vung.clone()), truoc);
+        // Kéo vừa đủ thì chạy
+        assert!(b.dich_giu(&goc, (5.0, 0.0, 0.0, 0.0)));
+    }
+
+    #[test]
+    fn keo_nhom_kep_theo_tung_trang_khi_ra_ngoai_mep() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }, &TAT_CA));
+        let chung = b.tm.vung.iter().position(|z| z.loai == LoaiVung::Giu).unwrap();
+        let goc = vec![((false, chung), b.tm.vung[chung].clone(), 0)];
+        assert!(b.dich_giu(&goc, (-100.0, 0.0, 0.0, 0.0)));
+        let (x, ..) = mm_cua(&b, 0);
+        assert!(gan(x, 0.0));
+    }
+
+    #[test]
+    fn keo_trang_chon_tach_khung_rieng_giu_nguyen_khung_chung() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }, &TAT_CA));
+        let chung = (false, b.tm.vung.iter().position(|z| z.loai == LoaiVung::Giu).unwrap());
+        // Trang chọn 0 và 2 đang dùng khung chung; trang 1 đã có khung riêng
+        assert!(b.them_giu(KhungGiu::Le { trai: 5.0, tren: 5.0, phai: 5.0, duoi: 5.0 }, &rieng(&[1])));
+        b.ghi_buoc();
+        let moi = b.tach_giu_rieng(chung, &[0, 1, 2]);
+        assert_eq!(moi.iter().map(|m| m.0).collect::<Vec<_>>(), vec![0, 2], "chỉ trang đang dùng khung chung được tách");
+        assert_eq!(b.giu_hieu_luc(0), Some(moi[0].1));
+        assert_eq!(b.giu_hieu_luc(1), Some((true, 0)), "khung riêng cũ giữ nguyên");
+        let goc: Vec<(ChonVung, Vung, u32)> = moi.iter().map(|&(t, c)| (c, b.lay(c).unwrap().clone(), t)).collect();
+        assert!(b.dich_giu(&goc, (10.0, 0.0, 0.0, 0.0)));
+        let (x0, ..) = mm_cua(&b, 0);
+        assert!(gan(x0, 30.0), "bản riêng đã sửa");
+        // Khung chung không đổi
+        assert_eq!(b.tm.vung[chung.1], KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }.vao_vung(ApTrang::TatCa));
+        assert!(gan(mm_cua(&b, 3).0, 20.0), "trang không chọn vẫn theo khung chung");
+        // Tách khung đã là khung riêng: không làm gì
+        assert!(b.tach_giu_rieng((true, 0), &[1]).is_empty());
+        // Hoàn tác 1 bước gom cả tách + sửa
+        assert!(b.hoan_tac());
+        assert_eq!(b.vf.vung.iter().filter(|z| z.loai == LoaiVung::Giu).count(), 1);
+    }
+
+    #[test]
+    fn ve_khung_chung_bo_khung_rieng_va_hoan_tac_duoc() {
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Le { trai: 20.0, tren: 20.0, phai: 20.0, duoi: 20.0 }, &TAT_CA));
+        assert!(b.them_giu(KhungGiu::Le { trai: 5.0, tren: 5.0, phai: 5.0, duoi: 5.0 }, &rieng(&[0, 2])));
+        assert!(b.co_giu_rieng(0) && b.co_giu_rieng(2) && !b.co_giu_rieng(1));
+        assert!(!b.ve_khung_chung(&[1]), "trang không có khung riêng");
+        assert!(b.ve_khung_chung(&[0]));
+        assert!(!b.co_giu_rieng(0) && b.co_giu_rieng(2));
+        assert!(gan(mm_cua(&b, 0).0, 20.0), "về khung chung");
+        assert!(b.hoan_tac());
+        assert!(b.co_giu_rieng(0));
+    }
+
+    #[test]
+    fn khung_giu_mm_ghi_doc_kho_va_ban_ghi_cu_van_doc_duoc() {
+        use crate::chuc_nang::xoa_ghim::loi::kho::{hop_le, DuLieuThaoTac};
+        let mut b = bo_khac_kho();
+        assert!(b.them_giu(KhungGiu::Kho { rong: 210.0, cao: 297.0, lech_x: 3.0, lech_y: -4.0 }, &rieng(&[0])));
+        assert!(b.them_ve((0.1, 0.1, 0.5, 0.5), LoaiVung::Giu, &rieng(&[1])));
+        assert!(b.vf.vung.iter().all(hop_le));
+        let ghi = DuLieuThaoTac::tu(1, &b.vf.vung, &[]);
+        let doc = DuLieuThaoTac::giai_ma(&ghi.ma_hoa(), true).expect("đọc lại được");
+        assert_eq!(doc.vung, ghi.vung);
+        // Bản ghi cũ: tỉ lệ, muc = 0
+        let cu = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Giu, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.5, cao: 0.5, rong_px: 0, cao_px: 0, muc: 0 };
+        assert!(hop_le(&cu));
     }
 }

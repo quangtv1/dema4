@@ -44,6 +44,7 @@ use eframe::egui::{self, Pos2, TextureHandle};
 
 use crate::chung::cau_hinh::CauHinhXoaGhim;
 use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
+use crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu;
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{khung_ve_goc, BienDoiTrang, KhungCat};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use crate::chuc_nang::xoa_ghim::loi::xuat;
@@ -186,7 +187,8 @@ enum Keo {
     Quet { trang: u32, dau: Pos2, them: bool },
     /// Kéo khung giữ của Crop: cạnh đang kéo (rỗng = di chuyển) + các khung kéo cùng độ dời (chọn, bản lúc bắt đầu
     /// kéo, trang) — khung chính đứng cuối; nhiều trang chọn có khung riêng thì kéo theo nhau.
-    Khung { trang: u32, canh: Canh, goc: Vec<(ChonVung, Vung, u32)>, dau: Pos2 },
+    /// `tach` = khung riêng vừa tạo ở đầu lượt kéo (từ khung chung ở Trang chọn) — Esc bỏ chúng đi.
+    Khung { trang: u32, canh: Canh, goc: Vec<(ChonVung, Vung, u32)>, dau: Pos2, tach: Vec<ChonVung> },
 }
 
 /// Ảnh 1 trang đang hiện: gốc + đích (đích theo cấu hình mã `ma`).
@@ -1103,15 +1105,45 @@ impl ManXoaGhim {
         if loai.la_cat() && self.chan_hinh_hoc_da_ghi_de() {
             return;
         }
-        let muc = match self.loc_trang {
+        let muc = self.muc_ve(trang);
+        // Khung giữ vẽ trên trang đã xoay → lưu theo trang gốc; Frame khổ giấy lưu mm theo khổ giấy, còn lại lưu lề mm
+        if loai == LoaiVung::Giu {
+            let (x, y, rong, cao) = khung_ve_goc(khung, self.bd_hien.get(trang as usize).map_or(0, |b| b.xoay));
+            let goc = KhungCat { x, y, rong, cao };
+            let kho = self.bo.kho_goc_mm(trang);
+            // Khung vẽ đúng tỉ lệ khổ giấy của Frame ▾ → khung khổ giấy (tự đổi chiều theo trang); vẽ tự do (Shift) hoặc
+            // Frame Tự do / Theo nội dung → lề mm
+            let theo_kho = self.kho_cat.mm().is_some_and(|(w, h)| {
+                let ra = KhungGiu::kho_tu_ti_le(goc, kho);
+                matches!(ra, KhungGiu::Kho { rong, cao, .. } if ((rong / cao) / (w as f64 / h as f64) - 1.0).abs() < 0.02)
+            });
+            let k = if theo_kho { KhungGiu::kho_tu_ti_le(goc, kho) } else { KhungGiu::le_tu_ti_le(goc, kho) };
+            self.them_khung_giu(k, trang);
+            return;
+        }
+        if !self.bo.them_ve(khung, loai, &muc) && matches!(muc, Muc::Rieng(_)) && self.bo.id_file.is_none() {
+            self.loi = Some("Không đọc được PDF này — không vẽ được vùng riêng".into());
+        }
+    }
+
+    /// Mức của vùng vừa vẽ ở `trang`: Mọi / Lẻ / Chẵn → chung; Trang chọn / Vô đối → mỗi trang chọn 1 vùng riêng (trang
+    /// vừa vẽ nằm ngoài lựa chọn nhiều trang thì chỉ trang đó).
+    fn muc_ve(&self, trang: u32) -> Muc {
+        match self.loc_trang {
             LocTrang::TatCa => Muc::Chung(ApTrang::TatCa),
             LocTrang::Le => Muc::Chung(ApTrang::Le),
             LocTrang::Chan => Muc::Chung(ApTrang::Chan),
             LocTrang::TrangChon | LocTrang::VoDoi => Muc::Rieng(self.chon_trang.ds_ve(trang, self.so_trang_xem())),
-        };
-        // Khung giữ vẽ trên trang đã xoay → lưu theo trang gốc
-        let khung = if loai == LoaiVung::Giu { khung_ve_goc(khung, self.bd_hien.get(trang as usize).map_or(0, |b| b.xoay)) } else { khung };
-        if !self.bo.them_ve(khung, loai, &muc) && matches!(muc, Muc::Rieng(_)) && self.bo.id_file.is_none() {
+        }
+    }
+
+    /// Thêm khung giữ `khung` theo phạm vi đang chọn (như `them_ve`).
+    pub(super) fn them_khung_giu(&mut self, khung: KhungGiu, trang: u32) {
+        if self.chan_hinh_hoc_da_ghi_de() {
+            return;
+        }
+        let muc = self.muc_ve(trang);
+        if !self.bo.them_giu(khung, &muc) && matches!(muc, Muc::Rieng(_)) && self.bo.id_file.is_none() {
             self.loi = Some("Không đọc được PDF này — không vẽ được vùng riêng".into());
         }
     }

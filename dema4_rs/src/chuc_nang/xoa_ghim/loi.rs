@@ -5,6 +5,7 @@ pub mod ai;
 pub mod bang_nhan;
 pub mod bien_doi;
 pub mod gioi_han;
+pub mod khung_giu;
 mod hinh_thai;
 pub mod kho;
 pub mod lo;
