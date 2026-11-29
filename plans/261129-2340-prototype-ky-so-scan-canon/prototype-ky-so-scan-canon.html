@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DEMA4 — prototype Ký số + Scan Canon</title>
+<!--
+  Prototype tĩnh hai chức năng mới của DEMA4: Ký số và Scan Canon. Một file, không cần mạng.
+  Bảng màu, chữ, nút, thanh menu, hộp thoại, lưới Nghi trắng chép từ prototype Xóa ghim đã chốt (plans/261126-0727-prototype-man-xoa-ghim);
+  màn đầu D1 + Trang chủ + thanh đáy chép từ plans/261129-2030-prototype-man-dau-chuc-nang.
+  Icon lớn: viewBox 24, nét 1,25, đầu tròn, currentColor (như dema4_rs/assets/icon_xg; hình Lucide, ISC).
+  Chuyển màn bằng hash: xem thanh "Prototype" ở đầu cửa sổ (thanh này app không có).
+-->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#fff}
+body{font-family:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;font-size:12.5px;color:#1f2328}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select{font:inherit;color:inherit}
+input[type=checkbox],input[type=radio]{accent-color:#2563eb;margin:0}
+:focus-visible{outline:2px solid #2563eb;outline-offset:2px;border-radius:3px}
+.win{width:100vw;height:100vh;min-width:1280px;display:flex;flex-direction:column;overflow:hidden;background:#fff}
+.titlebar{height:30px;flex-shrink:0;display:flex;align-items:center;padding:0 10px;gap:8px;background:#fff;border-bottom:1px solid #e5e7ea;font-size:12px;white-space:nowrap}
+.appic{width:13px;height:13px;border-radius:3px;background:#2563eb;display:inline-flex;align-items:center;justify-content:center}
+.appic i{width:7px;height:2px;background:#fff;border-radius:1px}
+.grow{flex-grow:1;min-width:0}
+.muted{color:#6b7280}
+.row{display:flex;align-items:center;gap:8px}
+.col{display:flex;flex-direction:column}
+/* thanh chuyển màn — chỉ của prototype */
+.proto{display:flex;align-items:center;gap:1px;font-size:11px;overflow:hidden}
+.proto .lb{color:#9aa0a6;margin:0 3px 0 6px}
+.proto a{color:#4b5563;text-decoration:none;padding:3px 5px;border-radius:3px}
+.proto a:hover{background:#f1f3f5;color:#1f2328}
+.proto a.on{background:#e8f0fd;color:#1f5fbf;font-weight:600}
+.proto .sep{width:1px;height:14px;background:#e2e4e8;margin:0 4px}
+/* nút */
+.btn{height:28px;padding:0 12px;border:1px solid #c9ccd1;border-radius:3px;background:#f6f7f8;display:inline-flex;align-items:center;gap:7px;white-space:nowrap;flex-shrink:0}
+.btn:hover{background:#eceef1}
+.btn.sm{height:26px;padding:0 10px;gap:6px}
+.btn.xs{height:22px;padding:0 8px;gap:5px;font-size:12px}
+.btn.gh{background:#fff}
+.btn.do{color:#b91c1c}
+.btn.do:hover{background:#fef2f2;border-color:#fca5a5}
+.run{height:28px;padding:0 14px;border:0;border-radius:3px;display:inline-flex;align-items:center;gap:7px;font-weight:600;color:#fff;background:#2563eb;white-space:nowrap;flex-shrink:0}
+.run:hover{background:#1d4fd7}
+.run:active,.btn:active{transform:translateY(1px)}
+.run:disabled{background:#9db7e6;cursor:default;transform:none}
+.btn:disabled{opacity:.5;cursor:default;transform:none}
+.lnk{border:0;background:none;padding:0;color:#1f5fbf;font-size:12px;cursor:pointer;white-space:nowrap}
+.lnk:hover{text-decoration:underline}
+.lnk.do{color:#b91c1c}
+.fld{height:26px;border:1px solid #c9ccd1;border-radius:3px;background:#fff;padding:0 8px;min-width:0}
+select.fld{padding:0 4px}
+.ibtn{width:26px;height:26px;padding:0;border:1px solid #c9ccd1;border-radius:3px;background:#f6f7f8;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.ibtn:hover{background:#e9ecef}
+.ibtn.sm{width:22px;height:22px}
+.ibtn.tr{border-color:transparent;background:transparent}
+.ibtn.tr:hover{background:#eceef1}
+.ibtn:disabled{opacity:.45;cursor:default}
+/* thanh menu */
+.menubar{height:30px;flex-shrink:0;display:flex;align-items:stretch;padding:0 6px 0 8px;background:#f7f7f7;border-bottom:1px solid #dcdfe3;font-size:13px;position:relative;z-index:20}
+.mi{position:relative;display:flex}
+.mbtn{border:0;background:transparent;padding:0 12px;display:flex;align-items:center;gap:6px}
+.mbtn:hover,.mbtn.open{background:#e8eaed}
+.drop{position:absolute;left:0;top:100%;min-width:250px;background:#fff;border:1px solid #d5d8dc;border-radius:4px;box-shadow:0 6px 18px rgba(0,0,0,.16);padding:4px 0;z-index:30}
+.dit{width:100%;border:0;background:transparent;padding:6px 14px;display:flex;align-items:center;gap:10px;text-align:left;white-space:nowrap}
+.dit:hover{background:#eef3fb}
+.dit:disabled{color:#a3a8ae;background:transparent;cursor:default}
+.dit .k{margin-left:auto;padding-left:18px;color:#8a8f96;font-size:12px}
+.dit.cur{font-weight:600;color:#1f5fbf}
+.dit .dic{display:inline-flex;color:#4b5563}
+.dsep{height:1px;background:#eceef1;margin:4px 0}
+/* vùng nội dung */
+.body{flex:1;position:relative;overflow:auto;min-height:0}
+.body.lam{display:flex;flex-direction:column;overflow:hidden}
+.wrap{width:1040px;margin:0 auto;padding:22px 0 20px}
+.help{margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;color:#1f5fbf;text-decoration:none;font-size:12px;padding:4px 6px;border-radius:3px;margin-top:2px}
+.help:hover{background:#eef3fb}
+.pill{font-size:10.5px;font-weight:600;letter-spacing:.3px;color:#92400e;background:#fef3c7;border:1px solid #f5d77e;border-radius:10px;padding:1px 8px}
+.pill.tn{color:#3730a3;background:#e0e7ff;border-color:#c7d2fe}
+/* D1: dải đầu */
+.hd1{background:#f3f7fe radial-gradient(#d6e2f6 1px,transparent 1px) 0 0/14px 14px;border-bottom:1px solid #dce5f5}
+.hd1 .in{width:1040px;margin:0 auto;padding:20px 0;display:flex;align-items:center;gap:18px}
+.hd1 .ic{width:60px;height:60px;flex-shrink:0;border-radius:12px;background:var(--t16);border:1px solid var(--t28);color:var(--dk);display:flex;align-items:center;justify-content:center;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+.hd1 h1{margin:0 0 4px;font-size:23px;font-weight:600;letter-spacing:-.15px;display:flex;align-items:center;gap:10px}
+.hd1 p{margin:0;max-width:720px;font-size:13px;line-height:1.55;color:#5b626b}
+.colsD{display:grid;grid-template-columns:minmax(0,1fr) 230px;gap:32px;align-items:start}
+.inrow{display:flex;align-items:center;gap:8px}
+.inrow>label{color:#333;flex-shrink:0;width:58px}
+.fakeFld{flex:1;min-width:0;height:30px;border:1px solid #c9ccd1;border-radius:3px;background:#fff;padding:0 10px;display:flex;align-items:center;gap:8px;color:#8a8f96;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.fakeFld:hover{border-color:#9aa0a6}
+.howD{border-left:1px solid #eceef1;padding-left:20px}
+.howD h2{margin:2px 0 10px;font-size:12px;font-weight:600;color:#6b7280}
+.howD ol{list-style:none;margin:0;padding:0}
+.howD li{position:relative;padding:0 0 16px 28px}
+.howD li::before{content:"";position:absolute;left:9.5px;top:22px;bottom:2px;width:1px;background:#e3e6ea}
+.howD li:last-child::before{display:none}
+.howD .no{position:absolute;left:0;top:0;width:20px;height:20px;border-radius:50%;border:1px solid #c9ccd1;color:#6b7280;font-size:11px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;background:#fff}
+.howD b{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;height:20px}
+.howD b svg{color:#6b7280}
+.howD li>span:not(.no){display:block;margin-top:2px;font-size:11.5px;line-height:1.45;color:#6b7280}
+/* Gần đây */
+.recent{margin-top:22px}
+.rh{display:flex;align-items:center;gap:10px;padding-bottom:6px;border-bottom:1px solid #eceef1;margin-bottom:2px}
+.rh b{font-size:14px}
+.rh span{font-size:11.5px;color:#6b7280}
+.rrow{display:grid;grid-template-columns:22px minmax(0,1fr) 220px 84px 24px;align-items:center;gap:10px;height:42px;padding:0 6px 0 8px;border-radius:5px;position:relative;cursor:pointer;transition:background .12s}
+.rrow:hover,.rrow:focus-within{background:#eef4fc}
+.rrow:hover .nm{color:#1f5fbf}
+.rrow .main{border:0;background:transparent;padding:0;text-align:left;min-width:0;display:flex;flex-direction:column;gap:1px;align-self:stretch;justify-content:center}
+.rrow .main::after{content:"";position:absolute;inset:0}
+.nm{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pt{font-size:11px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ti{font-size:11.5px;color:#444;min-width:0}
+.ti span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{margin-top:4px;height:3px;border-radius:2px;background:#e5e7ea;overflow:hidden}
+.bar i{display:block;height:100%;background:#3b82f6;border-radius:2px}
+.bar.loi i{background:#d97706}
+.tm{font-size:11.5px;color:#6b7280;text-align:right;white-space:nowrap}
+.x{position:relative;z-index:1;width:22px;height:22px;border:0;border-radius:3px;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;color:#888;opacity:0}
+.rrow:hover .x,.rrow:focus-within .x{opacity:1}
+.x:hover{background:#dde3ea;color:#1f2328}
+.rrow.mat{cursor:default}
+.rrow.mat>*:not(.x){opacity:.45}
+.rrow.mat:hover{background:#f6f7f8}
+.rrow.mat:hover .nm{color:inherit}
+.rrow.mat .ti{font-style:italic}
+.cuon{max-height:calc(100vh - 360px);min-height:150px;overflow:auto;margin-right:-6px;padding-right:6px;scrollbar-width:thin}
+/* ô ghi chú / cảnh báo trên màn đầu */
+.note{margin-top:16px;border:1px solid #e3e6ea;border-radius:8px;padding:12px 16px;display:flex;gap:12px;align-items:flex-start;background:#fbfbfc}
+.note p{margin:0;line-height:1.55}
+.note p+p{margin-top:4px}
+.note .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.note.vang{background:#fffbeb;border-color:#fde68a}
+.note.vang>svg{color:#b45309}
+.note.xanh{background:#f5f8ff;border-color:#dce5f5}
+.note.xanh>svg{color:#1f5fbf}
+.note>svg{flex-shrink:0;margin-top:1px}
+.note code{font:11.5px ui-monospace,Menlo,Consolas,monospace;background:#f1f3f5;border-radius:3px;padding:0 4px;color:#374151}
+.ok{color:#15803d}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin-top:6px;font-size:12px}
+.kv span:nth-child(odd){color:#6b7280}
+/* thanh đáy */
+.foot{height:28px;flex-shrink:0;border-top:1px solid #dcdfe3;background:#f7f7f7;display:flex;align-items:center;gap:14px;padding:0 16px;font-size:11.5px;color:#6b7280;white-space:nowrap}
+.foot b{font-weight:500;color:#1f2328}
+.foot i{width:1px;height:12px;background:#d5d8dc}
+.fnha{height:22px;border:0;background:transparent;border-radius:3px;padding:0 6px 0 4px;margin-left:-6px;display:inline-flex;align-items:center;gap:6px}
+.fnha span{font-size:12px;color:#6b7280}
+.fnha:hover{background:#e8eaed}
+.fnha:hover span{color:#1f2328}
+.fnha.cur{background:#e8eaed;cursor:default}
+.fnha img{display:block;width:20px;height:auto}
+/* Trang chủ */
+.homeBand{padding:26px 0;background:#eef4ff radial-gradient(#c7d7f5 1px,transparent 1px) 0 0/14px 14px;border-bottom:1px solid #dce5f5}
+.homeBand .in{width:1100px;margin:0 auto;display:flex;align-items:center;gap:22px}
+.homeBand h1{margin:0 0 4px;font-size:22px;font-weight:600;color:#1e3a8a}
+.homeBand p{margin:0;color:#5b626b;font-size:13px}
+.hwrap{width:1100px;margin:0 auto;padding:18px 0 40px}
+.tilesHd{display:flex;align-items:center;gap:10px;height:30px;margin-bottom:10px}
+.tilesHd b{font-size:13px;font-weight:600;color:#374151}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:22px 12px;margin:0;padding:0;list-style:none}
+.tile{position:relative;width:100%;height:100%;min-height:92px;border:1px solid #e3e6ea;border-radius:8px;background:#fff;display:flex;align-items:flex-start;gap:12px;padding:14px;text-align:left;transition:border-color .12s,box-shadow .12s}
+.tile:hover{border-color:#2563eb;box-shadow:0 2px 8px rgba(37,99,235,.15)}
+.tile .tic{width:40px;height:40px;flex-shrink:0;border-radius:8px;display:flex;align-items:center;justify-content:center;background:var(--t16);border:1px solid var(--t28);color:var(--dk)}
+.tile b{display:block;font-size:13.5px;font-weight:600;margin:1px 0 3px}
+.tile span{display:block;font-size:11.5px;line-height:1.45;color:#6b7280}
+.tile.dev{cursor:default;background:#fbfbfc}
+.tile.dev:hover{border-color:#e3e6ea;box-shadow:none}
+.tile.dev .tic{background:#f3f4f6;border-color:#e5e7ea;color:#9aa0a6}
+.tile.dev b{color:#6b7280}
+.tile.dev .pill{position:absolute;right:8px;top:-9px;font-size:9.5px;padding:0 6px;line-height:16px}
+.tile .moi{position:absolute;right:8px;top:-9px;font-size:9.5px;font-weight:600;letter-spacing:.3px;padding:0 6px;line-height:16px;border-radius:10px;color:#166534;background:#dcfce7;border:1px solid #a7f3d0}
+.secT{display:flex;align-items:baseline;gap:10px;margin:0 0 8px;font-size:12px;color:#6b7280}
+.secT b{font-size:14px;color:#1f2328}
+.secT a{margin-left:auto;color:#1f5fbf;font-size:12px;text-decoration:none}
+.hrow{grid-template-columns:30px minmax(0,1fr) 260px 84px 24px;height:46px}
+.fic{width:30px;height:30px;border-radius:6px;display:flex;align-items:center;justify-content:center;background:var(--t16);border:1px solid var(--t28);color:var(--dk)}
+.nm small{font-weight:400;color:#6b7280;font-size:11.5px;margin-left:8px}
+.tag{font-weight:400;font-size:11px;color:#4b5563;background:#f1f3f5;border-radius:3px;padding:0 5px;margin-right:6px}
+/* màn làm việc: thanh đầu (tab chế độ + Đầu vào) */
+.tbar{height:40px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 10px 0 0;border-bottom:1px solid #dcdfe3;background:#fff}
+.mtab{height:40px;display:flex;align-items:stretch}
+.mtab button{border:0;background:transparent;padding:0 16px;display:flex;align-items:center;gap:7px;color:#4b5563;box-shadow:inset 0 -2px transparent;font-weight:500}
+.mtab button:hover{background:#f6f7f8;color:#1f2328}
+.mtab button.on{color:#1f5fbf;font-weight:600;box-shadow:inset 0 -2px #2563eb;background:#f5f8ff}
+.vline{width:1px;align-self:stretch;background:#e2e4e8;margin:8px 4px}
+.duong{position:relative;flex:1;min-width:0;max-width:620px}
+.duong .fld{width:100%;padding-right:86px;color:#1f2328}
+.duong .tag{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0}
+/* danh sách file bên trái */
+.list{width:292px;flex-shrink:0;display:flex;flex-direction:column;border-right:1px solid #dcdfe3;min-height:0}
+.lh{height:34px;flex-shrink:0;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #e6e8eb;background:#f7f8f9}
+.lh b{font-weight:600}
+.lf{display:flex;gap:6px;padding:6px 8px;border-bottom:1px solid #e6e8eb;flex-shrink:0}
+.lf .fld{flex:1}
+.lb{flex:1;min-height:0;overflow:auto}
+.lgrp{height:22px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:11px;font-weight:600;color:#6b7280;background:#fafafb;border-bottom:1px solid #eef0f2}
+.file{display:flex;align-items:center;gap:8px;height:26px;padding:0 10px;cursor:pointer;border-bottom:1px dashed #e6e8eb;white-space:nowrap}
+.file:hover{background:#f1f5fb}
+.file.sel{background:#dcebfa}
+.file.sel .fn{color:#1f5fbf}
+.file .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.file .pg{width:22px;text-align:right;color:#6b7280;font-size:11.5px}
+.file .st{width:16px;display:flex;justify-content:center}
+.file.loi .fn{color:#b91c1c}
+.lfoot{flex-shrink:0;border-top:1px solid #e6e8eb;padding:6px 10px;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11.5px;color:#4b5563;background:#fafafb}
+.lfoot span{display:inline-flex;align-items:center;gap:4px}
+/* khung giữa: xem trang */
+.giua{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.paneHead{height:34px;flex-shrink:0;padding:0 8px;background:#f2f3f5;border-bottom:1px solid #dcdfe3;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.paneHead label{display:inline-flex;align-items:center;gap:5px}
+.paneHead .sep{width:1px;height:18px;background:#d5d8dc;margin:0 2px}
+.xem{flex:1;min-height:0;display:flex;background:#e4e6ea}
+.thumbs{width:112px;flex-shrink:0;overflow:auto;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;background:#f7f8f9;border-right:1px solid #dcdfe3}
+.thb{border:0;background:transparent;padding:0;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:#666}
+.thb .pg{width:68px;height:96px;background:#fff;box-shadow:0 0 0 1px #cfd3d8;position:relative;overflow:hidden}
+.thb.on .pg{box-shadow:0 0 0 2px #2563eb}
+.thb.on span{background:#2563eb;color:#fff;padding:0 6px;border-radius:2px}
+.thb .mk{position:absolute;border:1px solid #be123c;background:rgba(190,18,60,.12)}
+.view{flex:1;min-width:0;overflow:auto;display:flex;justify-content:center;align-items:flex-start;padding:14px 0 30px;position:relative}
+.pgw{position:relative;flex-shrink:0}
+.doc{width:595px;height:842px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);position:absolute;left:0;top:0;transform-origin:0 0;font-family:'Times New Roman',Tinos,serif;color:#1a1a1a;user-select:none;overflow:hidden}
+.doc .tx{position:absolute;font-size:13px;line-height:1.35}
+.doc .c{text-align:center}
+.doc .ln{position:absolute;height:6px;background:#d8d8d8;border-radius:1px}
+/* khung chữ ký trên trang */
+.sig{position:absolute;z-index:4;cursor:move;outline:1.5px dashed #2563eb;outline-offset:2px;background:rgba(37,99,235,.04);display:flex;gap:6px;padding:4px 5px;font-family:'Times New Roman',Tinos,serif;color:#1a1a1a;overflow:hidden}
+.sig .anh{flex-shrink:0;display:flex;align-items:center}
+.sig .chu{font-size:9.4px;line-height:1.3;min-width:0;white-space:nowrap}
+.sig .chu b{color:#b91c1c;font-weight:700}
+.sig .h{position:absolute;width:9px;height:9px;background:#fff;border:1.5px solid #2563eb;z-index:2}
+.h.nw{left:-6px;top:-6px;cursor:nwse-resize}.h.ne{right:-6px;top:-6px;cursor:nesw-resize}.h.sw{left:-6px;bottom:-6px;cursor:nesw-resize}.h.se{right:-6px;bottom:-6px;cursor:nwse-resize}
+.sigBar{position:absolute;z-index:6;display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 9px;background:#fff;border:1px solid #cfd4da;border-radius:5px;box-shadow:0 3px 10px rgba(0,0,0,.16);font-size:12px;white-space:nowrap}
+.sigBar b{font-weight:600}
+.hintPg{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font-size:11.5px;color:#4b5563;background:rgba(255,255,255,.92);border:1px solid #dcdfe3;border-radius:12px;padding:2px 10px;white-space:nowrap;z-index:3}
+/* khung phải */
+.phai{width:372px;flex-shrink:0;border-left:1px solid #dcdfe3;overflow:auto;background:#f8f9fa;padding:10px 10px 14px;display:flex;flex-direction:column;gap:10px;min-height:0}
+.the{border:1px solid #e5e7eb;border-radius:6px;background:#fff;padding:9px 12px 10px}
+.the>header{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.the>header b{font-size:13px}
+.the>header svg{color:#4b5563}
+.the>header .grow+*{margin-left:auto}
+.chip2{font-size:11px;padding:0 7px;border-radius:9px;background:#f1f5f9;color:#475569;line-height:18px;white-space:nowrap}
+.cert{display:grid;grid-template-columns:16px 1fr;gap:2px 8px;padding:6px 8px;border:1px solid #e5e7eb;border-radius:5px;margin-top:5px;cursor:pointer;position:relative}
+.cert:hover{border-color:#c7d2fe}
+.cert.on{border-color:#93c5fd;background:#eff6ff}
+.cert input{margin-top:2px}
+.cert .t{font-weight:600;display:flex;align-items:center;gap:6px;min-width:0}
+.cert .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cert .s{grid-column:2;font-size:11.5px;color:#4b5563;line-height:1.4}
+.cert .s em{font-style:normal;color:#6b7280}
+.cert.off{cursor:default;opacity:.6;background:#fafafa}
+.cert.off:hover{border-color:#e5e7eb}
+.cert .ly{color:#b91c1c}
+.src{font-size:10.5px;font-weight:600;padding:0 5px;border-radius:3px;line-height:16px;background:#fdf0f3;color:#9f1239;border:1px solid #f6d3dc;flex-shrink:0}
+.fr{display:grid;grid-template-columns:76px 1fr;align-items:center;gap:6px 8px}
+.fr>label{color:#4b5563}
+.fr .fld{width:100%}
+.fr>*{min-width:0}
+.ckl{display:inline-flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+.goiY{font-size:11.5px;color:#6b7280;line-height:1.45}
+.fileChip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 8px;border:1px solid #c9ccd1;border-radius:3px;background:#fff;min-width:0;flex:1}
+.fileChip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* thanh dưới màn làm việc (như Xóa ghim) */
+.bbar{height:44px;flex-shrink:0;padding:0 12px;border-top:1px solid #dcdfe3;background:#f7f8f9;display:flex;align-items:center;gap:10px;white-space:nowrap}
+.bbar .tt{font-size:12px;color:#4b5563;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bbar .tt b{color:#1f2937;font-weight:600}
+.bbar .sp{color:#c7cbd1;margin:0 7px}
+.run.lon{height:32px;padding:0 18px;font-size:13px}
+/* hộp thoại */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;z-index:50}
+.dlg{width:480px;background:#fff;border-radius:6px;box-shadow:0 12px 40px rgba(0,0,0,.3);display:flex;flex-direction:column;max-height:94vh}
+.dlg>.dh{height:42px;flex-shrink:0;padding:0 10px 0 16px;border-bottom:1px solid #e3e5e8;display:flex;align-items:center;gap:8px;font-weight:600}
+.dlg>.dh svg{color:#4b5563}
+.dlg>.db{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.dlg>.df{flex-shrink:0;display:flex;align-items:center;gap:8px;padding:10px 16px;border-top:1px solid #e3e5e8}
+.dlg>.df .btn,.dlg>.df .run{height:28px}
+.certMini{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e5e7eb;border-radius:6px;background:#fafbfc}
+.certMini .ic2{width:34px;height:34px;border-radius:8px;background:#fdf0f3;border:1px solid #f6d3dc;color:#9f1239;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.pin{height:34px;font-size:18px;letter-spacing:4px;padding:0 10px;width:100%;border:1px solid #3b82f6;border-radius:4px;box-shadow:0 0 0 3px rgba(59,130,246,.15);outline:none}
+.pin.sai{border-color:#dc2626;box-shadow:0 0 0 3px rgba(220,38,38,.12)}
+.loiBox{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:5px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;line-height:1.45}
+.loiBox svg{flex-shrink:0;margin-top:1px}
+.vangBox{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-radius:5px;background:#fffbeb;border:1px solid #fde68a;color:#78350f;font-size:12px;line-height:1.45}
+.vangBox svg{flex-shrink:0;margin-top:1px;color:#b45309}
+.pbar{height:8px;border-radius:4px;background:#e5e7eb;overflow:hidden;position:relative}
+.pbar i{position:absolute;left:0;top:0;bottom:0;background:#2563eb;border-radius:4px}
+.pbar.dung i{background:#d97706}
+.dem3{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #e5e7eb;border-radius:6px;overflow:hidden}
+.dem3 div{padding:6px 10px;border-left:1px solid #eef0f2}
+.dem3 div:first-child{border-left:0}
+.dem3 b{display:block;font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.dem3 span{font-size:11px;color:#6b7280}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl td{padding:4px 6px;border-top:1px solid #f0f1f3;vertical-align:top}
+.tbl td:first-child{white-space:nowrap}
+/* Kiểm tra chữ ký */
+.kt{flex:1;min-width:0;overflow:auto;background:#f8f9fa;padding:16px 22px 24px}
+.ktIn{max-width:980px;margin:0 auto}
+.ktHd{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+.ktHd h2{margin:0;font-size:16px;font-weight:600}
+.verd{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 10px;border-radius:12px;font-weight:600;font-size:12px;white-space:nowrap}
+.verd.hl{background:#dcfce7;color:#166534}
+.verd.khl{background:#fee2e2;color:#991b1b}
+.verd.cxd{background:#fef3c7;color:#92400e}
+.verd.ko{background:#f1f3f5;color:#4b5563}
+.sigCard{border:1px solid #e5e7eb;border-radius:8px;background:#fff;margin-bottom:12px;overflow:hidden}
+.sigCard.bad{border-color:#fca5a5}
+.sigCard>header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #f0f1f3}
+.sigCard>header b{font-size:13.5px}
+.sigCard .bd{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0}
+.sigCard .meta{padding:10px 14px;display:grid;grid-template-columns:112px 1fr;gap:5px 10px;font-size:12px;align-content:start}
+.sigCard .meta span:nth-child(odd){color:#6b7280}
+.checks{list-style:none;margin:0;padding:8px 14px 10px;border-left:1px solid #f0f1f3;display:flex;flex-direction:column;gap:5px;font-size:12px}
+.checks li{display:flex;gap:7px;align-items:flex-start;line-height:1.4}
+.checks li svg{flex-shrink:0;margin-top:2px}
+.checks li em{font-style:normal;color:#6b7280;display:block;font-size:11.5px}
+.ktSum{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #e6e8eb;flex-shrink:0;background:#fff}
+/* Scan Canon: màn đầu */
+.chipMay{display:inline-flex;align-items:center;gap:7px;height:30px;padding:0 12px;border:1px solid #c9ccd1;border-radius:15px;background:#fff;white-space:nowrap}
+.chipMay .dot{width:8px;height:8px;border-radius:50%;background:#16a34a;box-shadow:0 0 0 3px #dcfce7}
+.chipMay.khong .dot{background:#dc2626;box-shadow:0 0 0 3px #fee2e2}
+.chipMay.tn .dot{background:#6366f1;box-shadow:0 0 0 3px #e0e7ff}
+.chipMay em{font-style:normal;color:#6b7280}
+.hoSo{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 116px;gap:8px}
+.hs{border:1px solid #dcdfe3;border-radius:6px;background:#fff;padding:8px 10px 8px 30px;text-align:left;position:relative;min-height:58px}
+.hs:hover{border-color:#9aa0a6}
+.hs .o{position:absolute;left:10px;top:10px;width:14px;height:14px;border-radius:50%;border:1.5px solid #9aa0a6;background:#fff}
+.hs.on{border-color:#93c5fd;background:#eff6ff}
+.hs.on .o{border-color:#2563eb}
+.hs.on .o::after{content:"";position:absolute;inset:2.5px;border-radius:50%;background:#2563eb}
+.hs b{display:block;font-weight:600;font-size:12.5px;white-space:nowrap}
+.hs span{display:block;font-size:11px;color:#6b7280;margin-top:2px;line-height:1.35}
+.hs.tc{border-style:dashed;background:#fafbfc}
+.hs.tc .o{display:none}
+.hs.tc{padding-left:10px}
+.nutQuet{height:auto;min-height:58px;flex-direction:column;justify-content:center;gap:3px;font-size:14px;border-radius:6px}
+.nutQuet small{font-weight:400;font-size:11px;opacity:.85}
+.loTam{margin-top:16px;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 14px;border:1px solid #fde68a;background:#fffbeb;border-radius:8px}
+.loTam>svg{color:#b45309;flex-shrink:0}
+.loTam b{font-weight:600}
+/* Scan Canon: màn quét */
+.qbar{height:58px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid #dcdfe3;background:#fff;white-space:nowrap}
+.bigBtn{height:40px;padding:0 16px;border-radius:5px;font-size:13.5px;font-weight:600;display:inline-flex;align-items:center;gap:8px;border:1px solid #c9ccd1;background:#f6f7f8}
+.bigBtn:hover{background:#eceef1}
+.bigBtn.dung{color:#b91c1c;border-color:#fca5a5;background:#fff5f5}
+.bigBtn.dung:hover{background:#fee2e2}
+.bigBtn.chinh{background:#2563eb;border-color:#2563eb;color:#fff}
+.bigBtn.chinh:hover{background:#1d4fd7}
+.bigBtn:disabled{opacity:.45;cursor:default}
+.ttQuet{display:flex;flex-direction:column;gap:2px;min-width:150px}
+.ttQuet b{display:flex;align-items:center;gap:7px;font-weight:600}
+.ttQuet span{font-size:11.5px;color:#6b7280}
+.nhay{width:9px;height:9px;border-radius:50%;background:#16a34a;animation:nhay 1.2s ease-in-out infinite}
+.nhay.dung{background:#d97706;animation:none}
+.nhay.loi{background:#dc2626;animation:none}
+@keyframes nhay{0%,100%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}50%{box-shadow:0 0 0 5px rgba(22,163,74,0)}}
+.stats{display:flex;border:1px solid #e5e7eb;border-radius:6px;overflow:hidden;height:42px}
+.stats div{padding:3px 14px;border-left:1px solid #eef0f2;display:flex;flex-direction:column;justify-content:center}
+.stats div:first-child{border-left:0}
+.stats b{font-size:17px;font-weight:600;line-height:20px;font-variant-numeric:tabular-nums}
+.stats span{font-size:11px;color:#6b7280;line-height:13px}
+.tabLoc2{display:flex;align-self:stretch;margin-left:-8px}
+.tabLoc2 button{height:100%;border:0;background:transparent;padding:0 14px;font-weight:500;color:#4b5563;display:flex;align-items:center;gap:6px}
+.tabLoc2 button:hover{background:#e8eaed}
+.tabLoc2 button.on{background:#dcebfa;box-shadow:inset 0 -2px #2f7bd9;font-weight:600;color:#1f2328}
+.tabLoc2 em{font-style:normal;font-size:11px;font-weight:600;padding:0 6px;border-radius:8px;background:#fef3c7;color:#92400e;line-height:16px}
+.chip{display:inline-flex;align-items:center;height:22px;padding:0 8px;border:1px solid #d5d8dc;border-radius:11px;background:#fff;font-size:11.5px;color:#374151}
+.sgm{display:inline-flex;border:1px solid #c9ccd1;border-radius:4px;overflow:hidden;background:#fff}
+.sgm button{height:24px;padding:0 10px;border:0;background:#fff;font-size:12px;color:#374151}
+.sgm button+button{border-left:1px solid #c9ccd1}
+.sgm button.on{background:#e8eaed;color:#1f2328;font-weight:600}
+.sgm button:disabled{color:#9aa0a6;cursor:default}
+.luoi{flex:1;min-height:0;overflow-y:auto;background:#e4e6ea;padding:6px 16px 20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--o),1fr));gap:12px 14px;align-content:start}
+.napSep{grid-column:1/-1;display:flex;align-items:center;gap:10px;font-size:11.5px;color:#4b5563;height:28px;margin-top:6px}
+.napSep b{color:#1f2328;font-weight:600}
+.napSep::after{content:"";flex:1;height:1px;background:#c9cdd3}
+.napSep .pdf{color:#1f5fbf}
+.tl{position:relative;border:0;background:transparent;padding:6px;border-radius:6px;display:flex;flex-direction:column;align-items:center;gap:5px}
+.tl:hover{background:rgba(255,255,255,.55)}
+.tl.chon{background:#cfe3fb}
+.tl.fx{box-shadow:0 0 0 2px #2f7bd9}
+.tlHop{position:relative;width:var(--o);height:calc(var(--o) * 1.3)}
+.tlHop .pg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:calc(var(--o) * .9);height:calc(var(--o) * 1.27);background:#fbfaf6;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden}
+.tlHop .pg i{position:absolute;height:2px;background:#4b4b4b;opacity:.55;border-radius:1px}
+.tlHop .pg i.dam{height:3px;opacity:.75}
+.tlHop .pg .dau{position:absolute;border:2px solid rgba(200,30,30,.65);border-radius:50%}
+.tlHop .pg .so{position:absolute;font:9px 'Times New Roman',serif;color:#666}
+.bdgT{position:absolute;right:2px;top:2px;z-index:2;color:#fff;font:600 11px/15px Inter,system-ui,sans-serif;padding:0 4px;border-radius:2px}
+.bdgT.ng{background:#d4a000}
+.bdgT.ch{background:#6b7280}
+.bdgT.c{background:#15803d}
+.tl.daB .pg{opacity:.35;filter:grayscale(1)}
+.nhanB{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-14deg);z-index:2;padding:2px 10px;border:2px solid #6b7280;border-radius:5px;color:#4b5563;font:700 16px/1.2 Inter,system-ui,sans-serif;background:rgba(255,255,255,.8)}
+.tlTen{font-size:11px;color:#374151;white-space:nowrap}
+.tl.cho .pg{background:#eef0f3;box-shadow:none;border:1.5px dashed #b6bcc4;overflow:hidden}
+.tl.cho .pg::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,rgba(255,255,255,.75) 50%,transparent 80%);animation:quetSang 1.4s linear infinite}
+@keyframes quetSang{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+.tl.hong .pg{background:#fff5f5;border:1.5px dashed #f87171;box-shadow:none;display:flex;align-items:center;justify-content:center;color:#b91c1c;font-size:11px;text-align:center;padding:6px}
+.thanhHoi{display:flex;align-items:center;justify-content:center;gap:8px;padding:5px 8px;background:#fff4cc;flex-shrink:0;font-size:13px;white-space:nowrap}
+.thanhHoi .phu{color:#606060}
+.hoiNut{height:24px;padding:0 10px;border:1px solid #c9ccd1;border-radius:3px;background:#fff;font-size:12.5px}
+.hoiNut:hover{background:#f6f7f8}
+.hoiNut.mau{background:#008000;border-color:#008000;color:#fff;font-weight:600}
+.dai{display:flex;align-items:flex-start;gap:12px;padding:10px 16px;flex-shrink:0;border-bottom:1px solid}
+.dai.vang{background:#fffbeb;border-color:#fde68a}
+.dai.do{background:#fef2f2;border-color:#fecaca}
+.dai>svg{flex-shrink:0;margin-top:1px}
+.dai.vang>svg{color:#b45309}
+.dai.do>svg{color:#dc2626}
+.dai b{font-size:13.5px}
+.dai p{margin:2px 0 0;color:#4b5563;line-height:1.5}
+.dai .acts{display:flex;gap:8px;align-items:center;margin-left:auto;flex-shrink:0;align-self:center}
+/* Hộp Lưu */
+.rgL{display:flex;flex-direction:column;gap:6px}
+.hcR{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid #e5e7eb;border-radius:6px;cursor:pointer}
+.hcR input{margin-top:2px}
+.hcR.on{border-color:#93c5fd;background:#eff6ff}
+.hcR .mo{font-size:11.5px;color:#6b7280}
+.tomTat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:8px 10px;border-radius:5px;background:#f6f7f8;font-size:12px}
+.tomTat b{font-weight:600}
+.mau{font:11.5px ui-monospace,Menlo,Consolas,monospace;color:#374151}
+.bien{display:inline-flex;align-items:center;height:20px;padding:0 6px;border:1px solid #c7d2fe;background:#eef2ff;color:#3730a3;border-radius:3px;font:11px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+/* Cấu hình */
+.cfgTabs{display:flex;gap:2px;padding:0 10px;border-bottom:1px solid #e3e5e8;flex-shrink:0}
+.cfgTabs>span{display:flex;align-items:center;gap:6px;padding:9px 11px;color:#555;white-space:nowrap}
+.cfgTabs>span svg{color:#6b7280}
+.cfgTabs>span.on{border-bottom:2px solid #2563eb;color:#1f5fbf;font-weight:600}
+.cfgTabs>span.on svg{color:#1f5fbf}
+.cfgBody{padding:12px 14px;display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,1fr);gap:12px;overflow:auto;background:#f8f9fa}
+.cbox{border:1px solid #e5e7eb;border-radius:6px;padding:9px 12px 6px;background:#fff}
+.cbox>header{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.cbox>header b{font-size:13px}
+.cbox>header svg{color:#4b5563}
+.cl{display:flex;gap:10px;padding:7px 0;border-top:1px solid #f0f1f3;align-items:flex-start}
+.cl>svg{flex-shrink:0;margin-top:1px;color:#4b5563}
+.cl .grow span{display:block}
+.cl .grow span+span{font-size:11.5px;color:#6b7280}
+.cl .ctl{flex-shrink:0;display:flex;align-items:center;gap:6px}
+.hsList{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+.hsIt{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:4px;cursor:pointer;white-space:nowrap}
+.hsIt:hover{background:#f1f5fb}
+.hsIt.on{background:#dcebfa;color:#1f5fbf;font-weight:600}
+.hsIt .sao{margin-left:auto;font-size:10.5px;font-weight:600;color:#166534;background:#dcfce7;border-radius:8px;padding:0 6px;line-height:16px}
+.hsNut{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid #f0f1f3}
+.nguong{display:flex;align-items:center;gap:8px;width:100%}
+.nguong input[type=range]{flex:1;accent-color:#3b82f6}
+.nguong .num{width:62px;height:22px;border:1px solid #d0d4d9;border-radius:4px;background:#f8f9fa;text-align:right;padding:0 6px;font-variant-numeric:tabular-nums}
+.chamCam{width:7px;height:7px;border-radius:50%;background:#f59e0b;display:inline-block}
+.cl .grow span.khongHT{display:inline-block;font-size:10.5px;color:#9a3412;background:#fff7ed;border:1px solid #fed7aa;border-radius:3px;padding:0 5px;margin-left:6px}
+.cl.mo{opacity:.55}
+.toast{position:fixed;left:50%;bottom:56px;transform:translateX(-50%) translateY(8px);background:#1f2937;color:#fff;font-size:12px;padding:7px 14px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;z-index:80}
+.toast.on{opacity:1;transform:translateX(-50%)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div class="win" id="app"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+// ---- Icon -------------------------------------------------------------------
+// Bộ lớn: viewBox 24, nét 1,25, đầu tròn. Dùng lại từ prototype màn đầu / icon_xg, thêm icon mới cùng quy ước (Lucide, ISC).
+const FILE = '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/>';
+const KHIEN = '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>';
+const L = {
+  // đã có (prototype màn đầu / icon_xg)
+  thu_muc:'<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
+  trang:FILE,
+  ky:'<path d="m21 17-2.156-1.868A.5.5 0 0 0 18 15.5v.5a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-2.545-3.991-3.97-8.5-4a1 1 0 0 0 0 5c4.153 0 4.745-11.295 5.708-13.5a2.5 2.5 0 1 1 3.31 3.284"/><path d="M3 21h18"/>',
+  quet:'<rect x="3" y="12" width="18" height="8" rx="1.5"/><path d="M5 12l3-7h11"/><path d="M7 16h5"/><path d="M17 16h.01"/>',
+  bao_ve:'<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  chay:'<path d="M7 4.5v15a.8.8 0 0 0 1.2.7l12-7.5a.8.8 0 0 0 0-1.4l-12-7.5A.8.8 0 0 0 7 4.5z"/>',
+  dong_ho:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2.3"/>',
+  duyet:'<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
+  boc:'<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/>',
+  dem:FILE+'<rect x="8" y="12" width="3" height="6" rx="1.5"/><path d="M14 13l1.5-1v6"/>',
+  keo:'<circle cx="6" cy="6" r="3"/><path d="M8.12 8.12 12 12"/><path d="M20 4 8.12 15.88"/><circle cx="6" cy="18" r="3"/><path d="M14.8 14.8 20 20"/>',
+  muc_luc:'<path d="M3 6h11"/><path d="M7 12h10"/><path d="M7 18h10"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M18 6h3"/>',
+  tab_xoa:'<path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/>',
+  ten:'<path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>',
+  goi:'<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7"/><path d="m7.5 4.27 9 5.19"/>',
+  web:'<circle cx="12" cy="12" r="9.5"/><path d="M12 2.5a14 14 0 0 0 0 19 14 14 0 0 0 0-19"/><path d="M2.5 12h19"/>',
+  // mới (Ký số)
+  token:'<path d="M9 2h6v5H9z"/><path d="M7 7h10v9a5 5 0 0 1-10 0z"/><path d="M12 11v4"/><path d="M10.5 3.8h.01M13.5 3.8h.01"/>',
+  chung_thu:FILE+'<circle cx="12" cy="12.5" r="2.6"/><path d="m10.4 14.6-.9 4.6 2.5-1.3 2.5 1.3-.9-4.6"/>',
+  chia_khoa:'<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/>',
+  khien_dung:KHIEN+'<path d="m9 12 2 2 4-4"/>',
+  khien_x:KHIEN+'<path d="m14.5 9.5-5 5"/><path d="m9.5 9.5 5 5"/>',
+  khien_hoi:KHIEN+'<path d="M12 8v4"/><path d="M12 16h.01"/>',
+  khung_ky:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M6.5 15c1.6-3.2 3.1-3.2 3.7-1.6.5 1.4 1.3 2.3 2.4.4s2.1-2 4-.3"/>',
+  lam_moi:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
+  bao_cao:FILE+'<path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>',
+  anh:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+  // mới (Scan Canon)
+  dung:'<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  luu:'<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
+  thung_rac:'<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+  nap_chong:'<rect width="13" height="15" x="8" y="7" rx="2"/><path d="M4 17a2 2 0 0 1-1-1.73V4a2 2 0 0 1 2-2h9a2 2 0 0 1 1.73 1"/>',
+  ket_giay:FILE+'<path d="M8 14l2-2 2 2 2-2 2 2"/><path d="M8 18l2-2 2 2 2-2 2 2"/>',
+  mat_ket_noi:'<path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/>',
+  ho_so:'<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
+  trang_trang:FILE+'<path d="M10 13.2a2 2 0 1 1 2.8 1.8c-.5.2-.8.6-.8 1.2"/><path d="M12 18.6h.01"/>',
+  // chung
+  canh_bao:'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  thong_tin:'<circle cx="12" cy="12" r="9.5"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'
+};
+const ic = (k, s=22, sw=1.25) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${L[k]}</svg>`;
+const M = {
+  tep:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 3h4.5l1.2 1.4H13v7.6H1z" fill="none" stroke="#555" stroke-width="1.2"/></svg>',
+  cn:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1.5 1.5h4v4h-4zM8.5 1.5h4v4h-4zM1.5 8.5h4v4h-4zM8.5 8.5h4v4h-4z" fill="none" stroke="#555" stroke-width="1.2"/></svg>',
+  ch:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2.2" fill="none" stroke="#555" stroke-width="1.2"/><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.8 2.8l1.4 1.4M9.8 9.8l1.4 1.4M2.8 11.2l1.4-1.4M9.8 4.2l1.4-1.4" stroke="#555" stroke-width="1.2"/></svg>',
+  tg:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.8" fill="none" stroke="#555" stroke-width="1.2"/><path d="M5.3 5.3a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1V9" fill="none" stroke="#555" stroke-width="1.2"/><circle cx="7" cy="10.6" r=".7" fill="#555"/></svg>',
+  tgXanh:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.8" fill="none" stroke="#1f5fbf" stroke-width="1.2"/><path d="M5.3 5.3a1.8 1.8 0 1 1 2.4 1.7c-.5.2-.7.6-.7 1.1V9" fill="none" stroke="#1f5fbf" stroke-width="1.2"/><circle cx="7" cy="10.6" r=".7" fill="#1f5fbf"/></svg>',
+  caret:'<svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><path d="M1 2.5l3 3 3-3" fill="none" stroke="#444" stroke-width="1.3"/></svg>',
+  x:'<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>'
+};
+// Trạng thái nhỏ 12px (tt_xong / tt_chua / tt_loi / cảnh báo)
+const TT = {
+  xong:'<svg width="12" height="12" viewBox="0 0 12 12" aria-label="đã ký"><path d="M2 6.5l2.6 2.5L10 3" fill="none" stroke="#16a34a" stroke-width="1.8"/></svg>',
+  chua:'<svg width="12" height="12" viewBox="0 0 12 12" aria-label="chưa ký"><circle cx="6" cy="6" r="4.2" fill="none" stroke="#b6bcc4" stroke-width="1.3"/></svg>',
+  loi:'<svg width="13" height="13" viewBox="0 0 12 12" aria-label="lỗi"><circle cx="6" cy="6" r="5.2" fill="#dc2626"/><path d="M6 3.2v3.3M6 8.4v.2" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  canh:'<svg width="13" height="13" viewBox="0 0 12 12" aria-label="chưa xác định"><path d="M6 1.2l5 9.3H1z" fill="#f59e0b"/><path d="M6 4.6v2.6M6 8.6v.2" stroke="#fff" stroke-width="1.3" stroke-linecap="round"/></svg>',
+  da_co:'<svg width="13" height="13" viewBox="0 0 24 24" aria-label="đã có chữ ký"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.8"/></svg>',
+  ko:'<svg width="12" height="12" viewBox="0 0 12 12" aria-label="không có chữ ký"><path d="M3 6h6" stroke="#9aa0a6" stroke-width="1.5" stroke-linecap="round"/></svg>'
+};
+const VERD = { hl:['khien_dung','#16a34a','Hợp lệ'], khl:['khien_x','#dc2626','Không hợp lệ'], cxd:['khien_hoi','#d97706','Chưa xác định'], ko:['trang','#9aa0a6','Không có chữ ký'] };
+const icThuMuc = () => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="1" y="3" width="9" height="4" rx="1.5" fill="#E5A82B"/><rect x="1" y="6" width="20" height="13" rx="2" fill="#E5A82B"/></svg>`;
+const icFile = d => `<svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true"><rect x="3.6" y="1.6" width="14.8" height="18.8" rx="2" fill="#fff" stroke="#8A93A0" stroke-width="1.2"/><text x="11" y="14" text-anchor="middle" font-size="6.5" font-weight="700" fill="#C0392B" font-family="Inter,system-ui,sans-serif">${d}</text></svg>`;
+const ICN = {
+  tm:'<svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true"><path d="M1 2.2a1 1 0 0 1 1-1h3.6l1.3 1.5H13a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z" fill="#E5A82B"/></svg>',
+  pdf:'<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true"><path d="M1.5 1h6l3 3v9h-9z" fill="#fff" stroke="#8A93A0"/><rect x="2.8" y="7" width="6.4" height="3.2" rx=".6" fill="#C0392B"/></svg>'
+};
+const TT_XONG = '<svg width="11" height="11" viewBox="0 0 11 11" style="margin-right:5px;vertical-align:-1px" aria-hidden="true"><path d="M1.5 6l2.6 2.5L9.5 2.5" fill="none" stroke="#16a34a" stroke-width="1.8"/></svg>';
+const LOGO_S = 'data:image/png;base64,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';
+const LOGO_L = 'data:image/png;base64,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';
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+// Màu nhấn từng chức năng [nét, đậm]. Ký số: đỏ son (plan Ký số, quyết định 11). Scan Canon: tím cà (mới, khác 6 màu đã có).
+const ACC = { dem:['#0e7490','#0b5c71'], tach:['#5b4bc4','#45379f'], 'muc-luc':['#15803d','#11652f'], 'boc-tach':['#b45309','#8a4006'],
+  'xoa-ghim':['#1f5fbf','#174a96'], 'ky-so':['#be123c','#9f1239'], scan:['#a21caf','#86198f'] };
+const toIc = k => `--t16:${ACC[k][0]}29;--t28:${ACC[k][0]}47;--dk:${ACC[k][1]}`;
+
+// ---- Dữ liệu ------------------------------------------------------------------
+const r = (loai, ten, duong, tinh, luc, tien, mat) => ({loai, ten, duong, tinh, luc, tien, mat});
+const GD_KY = [
+  r('tm','VanBan_DaTach_T11','D:\\SoHoa\\Lo_03\\VanBan_DaTach_T11','Đã ký 46/48 file · 1 lỗi','12 phút trước',{x:47,t:48,loi:1}),
+  r('pdf','QD_45_QD-UBND.pdf','D:\\SoHoa\\Lo_03\\VanBan_DaTach_T11\\HS_012\\QD_45_QD-UBND.pdf','Đã ký 1/1 file','1 giờ trước',{x:1,t:1}),
+  r('tm','HS_UBND_Xa_TanLap_tach','D:\\SoHoa\\Lo_03\\HS_UBND_Xa_TanLap_tach','Đã ký 120/120 file','3 giờ trước',{x:120,t:120}),
+  r('tm','Ban_giao_T11_DaKySo','E:\\Ban_giao\\2026-11\\Ban_giao_T11_DaKySo','Kiểm tra: 64 hợp lệ · 1 không hợp lệ','hôm qua'),
+  r('tm','Ky_thu_USB','F:\\Ky_thu_USB','Không còn trên máy','2 ngày trước',null,1),
+  r('tm','Lo_02_So_XayDung_tach','D:\\SoHoa\\Lo_02_So_XayDung_tach','Đã ký 18/40 file','3 ngày trước',{x:18,t:40}),
+  r('pdf','To_trinh_12-TTr.pdf','E:\\Ban_giao\\2026-11\\To_trinh_12-TTr.pdf','Đã ký 1/1 file','25/11/2026',{x:1,t:1}),
+  r('tm','Phong_NoiVu_tach','D:\\SoHoa\\Lo_01\\Phong_NoiVu_tach','Đã ký 310/310 file','20/11/2026',{x:310,t:310}),
+  r('pdf','BC_tong_ket_2026.pdf','C:\\Users\\SoHoa\\Documents\\BC_tong_ket_2026.pdf','Kiểm tra: 1 hợp lệ','18/11/2026'),
+  r('tm','HS_TuPhap_tach','D:\\SoHoa\\Lo_01\\HS_TuPhap_tach','Đã ký 151/151 file','15/11/2026',{x:151,t:151})];
+const GD_SC = [
+  r('tm','Lo_03_PhongTN','D:\\SoHoa\\Scan\\Lo_03_PhongTN','3 PDF · 214 trang','40 phút trước'),
+  r('tm','HS_DatDai_Q2','D:\\SoHoa\\Scan\\HS_DatDai_Q2','12 PDF · 1.020 trang','3 giờ trước'),
+  r('tm','Scan_2026-11-28','D:\\SoHoa\\Scan\\Scan_2026-11-28','5 PDF · 388 trang','hôm qua'),
+  r('tm','Scan_USB','F:\\Scan_USB','Không còn trên máy','2 ngày trước',null,1),
+  r('tm','HS_UBND_Xa_TanLap','D:\\SoHoa\\Scan\\HS_UBND_Xa_TanLap','8 PDF · 642 trang','26/11/2026'),
+  r('tm','Phong_NoiVu','D:\\SoHoa\\Scan\\Phong_NoiVu','20 PDF · 1.866 trang','24/11/2026'),
+  r('tm','HS_TuPhap','D:\\SoHoa\\Scan\\HS_TuPhap','6 PDF · 151 trang','20/11/2026'),
+  r('tm','Thu_may_moi','C:\\Users\\SoHoa\\Desktop\\Thu_may_moi','1 PDF · 12 trang','18/11/2026')];
+// File của thư mục đang ký: [thư mục con, tên, số trang, trạng thái]  chua / xong / loi / da_co (đã có chữ ký trước — vẫn ký thêm được)
+const FILES = [
+  ['HS_011','CV_101_UBND.pdf',2,'xong'],['HS_011','CV_102_UBND.pdf',1,'xong'],['HS_011','QD_31_QD-UBND.pdf',3,'xong'],['HS_011','TB_07_TB-UBND.pdf',1,'xong'],['HS_011','BC_15_BC-UBND.pdf',4,'xong'],
+  ['HS_012','QD_45_QD-UBND.pdf',3,'chua'],['HS_012','CV_123_UBND.pdf',2,'loi'],['HS_012','To_trinh_45-TTr.pdf',5,'chua'],['HS_012','KH_09_KH-UBND.pdf',6,'da_co'],['HS_012','BB_hop_12-2026.pdf',2,'chua'],
+  ['HS_012','QD_46_QD-UBND.pdf',2,'chua'],['HS_012','CV_124_UBND.pdf',1,'chua'],
+  ['HS_013','QD_47_QD-UBND.pdf',3,'chua'],['HS_013','CV_130_UBND.pdf',1,'chua'],['HS_013','CV_131_UBND.pdf',2,'chua'],['HS_013','TB_08_TB-UBND.pdf',1,'chua'],['HS_013','BC_16_BC-UBND.pdf',7,'chua'],
+  ['HS_013','KH_10_KH-UBND.pdf',4,'chua'],['HS_013','QD_48_QD-UBND.pdf',2,'chua'],['HS_013','To_trinh_46-TTr.pdf',3,'chua'],['HS_013','CV_132_UBND.pdf',1,'chua']];
+const S = { menu:null, sig:{x:322,y:580,w:216,h:86}, pinNho:false, chiaFile:'nap' };
+
+// ---- Khung chung --------------------------------------------------------------
+const NAV = [['trang-chu','Trang chủ'],['|','Ký số:'],['ky-so','Đầu'],['ky-so-lam','Làm việc'],['ky-so-pin','PIN'],['ky-so-tien-do','Tiến độ'],['ky-so-kiem-tra','Kiểm tra'],['ky-so-mac-chua-ho-tro','macOS'],
+  ['|','Scan:'],['scan','Đầu'],['scan-lam','Quét'],['scan-nghi-trang','Nghi trắng'],['scan-luu','Lưu'],['scan-loi','Lỗi'],['scan-mac-thu-nghiem','macOS'],['cau-hinh-scan','Cấu hình']];
+function protoBar(hash, tieuDe){
+  const goc = hash.replace(/-(sai|chay|hoi|ket-giay|mat-ket-noi|khong-thay-may)$/,'').replace('scan-khong-thay-may','scan');
+  return `<div class="titlebar"><span class="appic"><i></i></span><span>${tieuDe}</span><span class="grow"></span>
+    <nav class="proto" aria-label="Chuyển màn prototype">${NAV.map(([h,t]) => h==='|' ? `<span class="sep"></span><span class="lb">${t}</span>` : `<a href="#${h}" class="${h===goc||h===hash?'on':''}">${t}</a>`).join('')}</nav></div>`;
+}
+const dit = (t, k='', dis=false, act='toast', v='') => `<button class="dit" ${dis?'disabled':''} data-act="${act}" data-v="${esc(v||t)}">${t}${k?`<span class="k">${k}</span>`:''}</button>`;
+const MENU_CN = [['trang-chu','Trang chủ'],['','Đếm trang A4'],['','Tách văn bản'],['','Sinh mục lục'],['','Bóc tách dữ liệu'],['','Xóa ghim'],['','Đổi tên (Bàn giao)',1],['ky-so','Ký số'],['','Đóng gói AIP',1],['scan','Scan Canon'],['','Nhaplieu.com',1]];
+function menubar(key){
+  const drop = (id, html) => S.menu===id ? `<div class="drop" role="menu">${html}</div>` : '';
+  const tep = key==='scan'
+    ? dit('Quét','F5')+dit('Lưu PDF…','Ctrl+S')+'<div class="dsep"></div>'+dit('Mở thư mục kết quả')+dit('Gần đây','▸')+'<div class="dsep"></div>'+dit('Bỏ lô…')
+    : dit('Mở thư mục…','Ctrl+Shift+O')+dit('Mở file PDF…','Ctrl+O')+dit('Gần đây','▸')+'<div class="dsep"></div>'+dit('Mở thư mục kết quả')+'<div class="dsep"></div>'+dit('Đóng thư mục');
+  const cn = MENU_CN.map(([h,t,dev],i) => `${i===1||i===6?'<div class="dsep"></div>':''}<button class="dit ${h===key?'cur':''}" data-act="${h?'go':'toast'}" data-v="${h || t+(dev?' đang phát triển':'')}">${t}${dev?'<span class="k">đang phát triển</span>':''}</button>`).join('');
+  return `<div class="menubar" role="menubar">
+    <div class="mi" ${key==='trang-chu'?'style="display:none"':''}><button class="mbtn ${S.menu==='tep'?'open':''}" data-act="menu" data-v="tep">${M.tep}<span>Tệp tin</span>${M.caret}</button>${drop('tep', tep)}</div>
+    <div class="mi"><button class="mbtn ${S.menu==='cn'?'open':''}" data-act="menu" data-v="cn">${M.cn}<span>Chức năng</span>${M.caret}</button>${drop('cn', cn)}</div>
+    <div class="mi"><button class="mbtn" data-act="go" data-v="${key==='scan'?'cau-hinh-scan':'trang-chu'}">${M.ch}<span>Cấu hình</span></button></div>
+    <div class="mi"><button class="mbtn ${S.menu==='tg'?'open':''}" data-act="menu" data-v="tg">${M.tg}<span>Trợ giúp</span>${M.caret}</button>${drop('tg', dit('Kiểm tra cập nhật…')+dit('Hướng dẫn sử dụng','F1')+dit('Thông tin'))}</div>
+  </div>`;
+}
+const nutNha = dangO => `<button class="fnha ${dangO?'cur':''}" ${dangO?'aria-current="page" tabindex="-1"':'data-act="go" data-v="trang-chu"'} title="Trang chủ"><img src="${LOGO_S}" alt="" width="24" height="20"><span>Trang chủ</span></button>`;
+const foot = (dangO, ver='2.11.0') => `<footer class="foot">${nutNha(dangO)}<i></i><span>Website: <b>saomaiso.com</b></span><i></i><span>Email: <b>hotro@saomaiso.com</b></span><span class="grow"></span>
+    <span>Tên PC: <b>PC-SOHOA-01</b></span><i></i><span>MAC: <b>a4:5e:60:12:9c:0f</b></span><i></i><span>IP: <b>192.168.1.25</b></span><i></i><span>Phiên bản: <b>${ver}</b></span></footer>`;
+function ve(hash, tieuDe, key, main, sau=''){
+  document.getElementById('app').innerHTML = protoBar(hash, tieuDe) + menubar(key) + main + sau;
+}
+
+// ---- Màn đầu D1 ---------------------------------------------------------------
+function dongGD(d, i, key){
+  const icon = d.loai==='tm' ? icThuMuc() : icFile('PDF');
+  const xong = d.tien && d.tien.x >= d.tien.t && !d.tien.loi;
+  let tinh = `<span>${xong ? TT_XONG : ''}${esc(d.tinh)}</span>`;
+  if (d.tien && !xong){ const p = Math.round(100*d.tien.x/d.tien.t); tinh += `<div class="bar ${d.tien.loi?'loi':''}" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100" aria-label="Tiến độ"><i style="width:${p}%"></i></div>`; }
+  return `<div class="rrow ${d.mat?'mat':''}" title="${d.mat?'Không còn trên máy':esc(d.duong)}">${icon}
+    <button class="main" ${d.mat?'aria-disabled="true" tabindex="-1"':''} data-act="${d.mat?'noop':'go'}" data-v="${key==='ky-so'?'ky-so-lam':'scan'}" aria-label="Mở lại ${esc(d.ten)}"><span class="nm">${esc(d.ten)}</span><span class="pt">${esc(d.duong)}</span></button>
+    <div class="ti">${tinh}</div><div class="tm">${d.luc}</div>
+    <button class="x" data-act="toast" data-v="Đã bỏ ${esc(d.ten)} khỏi lịch sử" aria-label="Bỏ ${esc(d.ten)} khỏi lịch sử" title="Bỏ khỏi lịch sử">${M.x}</button></div>`;
+}
+function d1(o){
+  const help = `<a class="help" href="#${o.hash}" data-act="toast" data-v="Mở Hướng dẫn sử dụng — mục ${o.ten}">${M.tgXanh}Hướng dẫn</a>`;
+  const how = o.how.map(([ick,t,g],i) => `<li><span class="no" aria-hidden="true">${i+1}</span><b>${ic(ick,15,1.4)}${t}</b><span>${g}</span></li>`).join('');
+  const gd = `<section class="recent" aria-label="Gần đây"><div class="rh"><b>${o.tieuDeGD||'Gần đây'}</b><span>${o.gd.length} mục · ${o.goiYGD||'bấm một dòng để làm tiếp'}</span></div>
+    <div class="cuon" style="${o.cuon||''}">${o.gd.map((d,i)=>dongGD(d,i,o.key)).join('')}</div></section>`;
+  return `<main class="body" style="${toIc(o.key)}">
+    <header class="hd1"><div class="in"><div class="ic">${ic(o.ic,34,1.25)}</div><div class="grow"><h1>${o.ten}${o.pill||''}</h1><p>${o.moTa}</p></div>${help}</div></header>
+    <div class="wrap"><div class="colsD"><div>${o.dauVao}${o.truoc||''}${gd}</div>
+      <aside class="howD" aria-label="Cách làm"><h2>Cách làm</h2><ol>${how}</ol></aside></div></div>
+  </main>${foot(false)}`;
+}
+
+// ---- Ký số: màn đầu ------------------------------------------------------------
+const MO_TA_KY = 'Ký số văn bản PDF bằng USB token của đơn vị (chuẩn PAdES, có dấu thời gian của Ban Cơ yếu); khung chữ ký hiện trên trang, ký cả thư mục con một lần nhập PIN. Ghi ra &lt;nguồn&gt;_DaKySo — file gốc giữ nguyên.';
+function kyD1(hash, mac){
+  const dauVao = `<div class="inrow"><label>Đầu vào:</label><div class="fakeFld" role="button" tabindex="0" data-act="go" data-v="${mac?'ky-so-kiem-tra':'ky-so-lam'}">${ICN.tm}Chọn hoặc kéo thả thư mục, file PDF vào đây…</div>
+      <button class="btn sm" data-act="go" data-v="${mac?'ky-so-kiem-tra':'ky-so-lam'}">${ICN.tm}Mở thư mục</button><button class="btn sm" data-act="go" data-v="${mac?'ky-so-kiem-tra':'ky-so-lam'}">${ICN.pdf}Mở file PDF</button></div>`;
+  const truoc = mac ? `<div class="note vang" role="alert">${ic('canh_bao',20,1.4)}<div class="grow">
+      <p><b>Ký số trên macOS chưa hỗ trợ token này; vẫn kiểm tra chữ ký được.</b></p>
+      <p class="muted">Không nạp được thư viện token (PKCS#11) <code>/Library/bit4id/pkcs11/libbit4xpki.dylib</code>: bản driver này chỉ có cho máy Intel, máy này là Apple Silicon. Mở thư mục / file PDF ở trên sẽ vào thẳng tab <b>Kiểm tra chữ ký</b> (không tính lượt).</p>
+      <div class="acts"><button class="btn sm gh" data-act="toast" data-v="Đang tìm lại token…">${ic('lam_moi',14,1.6)}Tìm lại token</button><button class="btn sm gh" data-act="toast" data-v="Mở Hướng dẫn — Cài driver token trên macOS">${M.tg}Cách cài driver token</button><span class="muted" style="align-self:center;font-size:11.5px">Ký được trên Windows với cùng token.</span></div></div></div>` : '';
+  const main = d1({hash, key:'ky-so', ten:'Ký số', ic:'ky', moTa:MO_TA_KY, dauVao, truoc, gd: mac ? GD_KY.slice(0,7) : GD_KY,
+    how:[['thu_muc','Mở thư mục / file','Bấm nút hoặc kéo thả thư mục, file PDF.'],['token','Chọn chứng thư','Cắm USB token; chọn chứng thư, đặt khung chữ ký trên trang.'],['ky','Ký số','Nhập PIN một lần, ký cả lô; kiểm lại ở tab Kiểm tra.']]});
+  ve(hash, 'DEMA4 Sao Mai — Ký số', 'ky-so', main);
+}
+
+// ---- Ký số: trang PDF mẫu (trang cuối của Quyết định) -----------------------------
+function trangQD(){
+  const p = (x,y,w,t,cls='',st='') => `<div class="tx ${cls}" style="left:${x}px;top:${y}px;width:${w}px;${st}">${t}</div>`;
+  const doan = (y, n) => Array.from({length:n},(_,i)=>`<div class="ln" style="left:${i===0?92:70}px;top:${y+i*17}px;width:${i===n-1?260+((y+i)%7)*20:455}px"></div>`).join('');
+  return p(70,50,470,'<b>Điều 1.</b> Phê duyệt kế hoạch số hoá tài liệu lưu trữ năm 2027 của Ủy ban nhân dân xã Tân Lập (có kế hoạch kèm theo).','','text-align:justify')
+    + doan(92,6)
+    + p(70,200,470,'<b>Điều 2.</b> Giao Văn phòng HĐND và UBND xã chủ trì, phối hợp các đơn vị liên quan tổ chức thực hiện; định kỳ báo cáo kết quả về UBND xã.','','text-align:justify')
+    + doan(242,5)
+    + p(70,334,470,'<b>Điều 3.</b> Chánh Văn phòng HĐND và UBND xã, Trưởng các ban, ngành, đoàn thể xã và các cá nhân có liên quan chịu trách nhiệm thi hành Quyết định này./.','','text-align:justify')
+    + p(40,490,220,'<b><i>Nơi nhận:</i></b>','','font-size:12px')
+    + p(40,508,220,'- Như Điều 3;<br>- UBND huyện (b/c);<br>- TT Đảng uỷ, HĐND xã;<br>- Lưu: VT.','','font-size:11px;line-height:1.45')
+    + p(300,490,250,'<b>TM. ỦY BAN NHÂN DÂN<br>CHỦ TỊCH</b>','c','font-size:12.5px')
+    + p(300,684,250,'<b>Nguyễn Văn An</b>','c','font-size:13.5px')
+    + `<div class="ln" style="left:0;right:0;top:820px;height:0"></div>`
+    + p(0,812,595,'3','c','font-size:11px;color:#555');
+}
+const ANH_KY = `<svg width="54" height="40" viewBox="0 0 54 40" aria-hidden="true"><path d="M4 28c6-14 10-20 12-16s-4 18 2 14 8-16 12-14-2 12 3 11 6-8 9-7 2 6 8 4" fill="none" stroke="#1d4ed8" stroke-width="1.6" stroke-linecap="round"/><path d="M8 33c12-2 26-2 40-3" stroke="#1d4ed8" stroke-width=".8" fill="none"/></svg>`;
+function sigHtml(){
+  const g = S.sig;
+  return `<div class="sig" id="sig" style="left:${g.x}px;top:${g.y - 440}px;width:${g.w}px;height:${g.h}px" tabindex="0" aria-label="Khung chữ ký: kéo để dời, kéo góc để đổi cỡ">
+    <span class="anh">${ANH_KY}</span><span class="chu"><b>Ký bởi: Nguyễn Văn An</b><br>Chức vụ: Chủ tịch UBND xã<br>Cơ quan: UBND xã Tân Lập<br>Lý do: Ban hành văn bản<br>Thời gian: 29/11/2026 14:32 +07:00</span>
+    <i class="h nw" data-h="nw"></i><i class="h ne" data-h="ne"></i><i class="h sw" data-h="sw"></i><i class="h se" data-h="se"></i></div>`;
+}
+
+// ---- Ký số: màn làm việc ---------------------------------------------------------
+function tbarKy(tab){
+  return `<div class="tbar"><div class="mtab" role="tablist">
+      <button role="tab" class="${tab==='ky'?'on':''}" aria-selected="${tab==='ky'}" data-act="go" data-v="ky-so-lam">${ic('ky',16,1.5)}Ký số</button>
+      <button role="tab" class="${tab==='kt'?'on':''}" aria-selected="${tab==='kt'}" data-act="go" data-v="ky-so-kiem-tra">${ic('khien_dung',16,1.5)}Kiểm tra chữ ký</button></div>
+    <span class="vline"></span><span>Đầu vào:</span>
+    <span class="duong"><input class="fld" value="D:\\SoHoa\\Lo_03\\VanBan_DaTach_T11${tab==='kt'?'_DaKySo':''}" readonly aria-label="Đầu vào"><span class="tag">48 PDF · 4 thư mục</span></span>
+    <button class="btn sm" data-act="toast" data-v="Mở thư mục…">${ICN.tm}Mở thư mục</button><button class="btn sm" data-act="toast" data-v="Mở file PDF…">${ICN.pdf}Mở file PDF</button>
+    <span class="grow"></span><a class="help" href="#ky-so-lam" data-act="toast" data-v="Mở Hướng dẫn — Ký số">${M.tgXanh}Hướng dẫn</a></div>`;
+}
+function dsFile(selTen, kt){
+  const st = s => kt ? TT[{xong:'xong',chua:'ko',loi:'loi',da_co:'xong'}[s]] : TT[s];
+  let nhom = '', html = '';
+  FILES.forEach(([tm, ten, n, s]) => {
+    if (tm !== nhom){ nhom = tm; html += `<div class="lgrp">${ICN.tm}${tm}</div>`; }
+    let ktS = ten==='BB_hop_12-2026.pdf' ? 'ko' : 'hl';
+    if (kt && ten==='CV_123_UBND.pdf') ktS='khl';
+    if (kt && ten==='KH_09_KH-UBND.pdf') ktS='cxd';
+    if (kt && ten==='QD_45_QD-UBND.pdf') ktS='khl';
+    const icS = kt ? `<span style="display:flex;color:${VERD[ktS][1]}" title="${VERD[ktS][2]}">${ic(VERD[ktS][0],14,1.8)}</span>` : st(s);
+    html += `<div class="file ${ten===selTen?'sel':''} ${!kt&&s==='loi'?'loi':''}" title="${tm}\\${ten}${!kt&&s==='loi'?' — Lỗi: file PDF có mật khẩu chủ (không cho sửa)':''}${!kt&&s==='da_co'?' — đã có 1 chữ ký; ký thêm sẽ nối bản, không phá chữ ký cũ':''}">
+      ${kt?'':`<input type="checkbox" ${s==='xong'?'':'checked'} aria-label="Chọn ${ten}">`}<span class="fn">${ten}</span><span class="pg">${n}</span><span class="st">${icS}</span></div>`;
+  });
+  return html;
+}
+function kyLam(hash, hop){
+  const thumbs = [1,2,3].map(i => `<button class="thb ${i===3?'on':''}"><div class="pg">${Array.from({length:i===3?4:9},(_,k)=>`<i style="position:absolute;left:8px;top:${12+k*8}px;width:${k%3===2?32:52}px;height:2px;background:#9aa0a6"></i>`).join('')}${i===3?'<i class="mk" style="left:37px;top:66px;width:25px;height:10px"></i>':''}</div><span>${i}</span></button>`).join('');
+  const k = 0.78;
+  const giua = `<section class="giua" aria-label="Xem trang và vị trí chữ ký">
+      <div class="paneHead">
+        <b style="font-weight:600">QD_45_QD-UBND.pdf</b><span class="muted">trang 3/3</span><span class="sep"></span>
+        <label>Vị trí: <select class="fld" style="width:120px"><option>Góc dưới phải</option><option>Góc dưới trái</option><option>Dưới chữ "CHỦ TỊCH"</option><option>Tùy chỉnh (đã kéo)</option></select></label>
+        <label>Trang: <select class="fld" style="width:104px"><option>Trang cuối</option><option>Mọi trang</option><option>Trang đầu</option><option>Trang số…</option></select></label>
+        <label>Áp cho: <select class="fld" style="width:104px"><option>Mọi file</option><option>Riêng file này</option></select></label>
+        <span class="grow"></span><button class="btn xs" data-act="toast" data-v="Khung chữ ký về vị trí mẫu">Về vị trí mẫu</button>
+        <select class="fld" style="width:72px" aria-label="Thu phóng"><option>78%</option></select></div>
+      <div class="xem"><div class="thumbs" aria-label="Trang thu nhỏ">${thumbs}</div>
+        <div class="view" id="view"><div class="pgw" style="width:${595*k}px;height:${842*k}px">
+          <div class="doc" id="doc" style="transform:scale(${k})">${trangQD()}<div id="sigWrap" style="position:absolute;left:0;top:440px;width:595px;height:402px">${sigHtml()}</div></div>
+          <div class="sigBar" id="sigBar" style="left:${(S.sig.x)*k - 4}px;top:${S.sig.y*k - 37}px"><b>Chữ ký chính</b><span class="muted" id="sigCo">${Math.round(S.sig.w*0.3528)} × ${Math.round(S.sig.h*0.3528)} mm</span><button class="btn xs" data-act="toast" data-v="Xoá khung chữ ký (Delete)" title="Xoá khung (Delete)">${M.x}</button></div>
+        </div><span class="hintPg">Kéo khung để dời · kéo góc để đổi cỡ (Shift giữ tỉ lệ) · chuột phải trang: Thêm chữ ký ở đây · ← → đổi trang</span></div></div>
+    </section>`;
+  const cert = (on, ten, dv, cap, han, nguon, off, ly) => `<label class="cert ${on?'on':''} ${off?'off':''}" ${off?`title="${ly}"`:''}><input type="radio" name="cert" ${on?'checked':''} ${off?'disabled':''}>
+      <span class="t"><span>${ten}</span><span class="src">${nguon}</span></span>
+      <span class="s">${dv}<br>${off?`<span class="ly">${ly}</span>`:`<em>${cap} · hạn</em> ${han}`}</span></label>`;
+  const phai = `<aside class="phai" aria-label="Tuỳ chọn ký">
+      <section class="the"><header>${ic('chung_thu',16,1.5)}<b>Chứng thư số</b><span class="grow"></span><span class="chip2" title="Đọc từ kho chứng thư Windows (CurrentUser\\My) — token bit4id">Kho Windows · token</span><button class="ibtn sm tr" data-act="toast" data-v="Đang tìm lại chứng thư…" title="Làm mới (tìm lại token)" aria-label="Làm mới">${ic('lam_moi',14,1.6)}</button></header>
+        ${cert(1,'NGUYỄN VĂN AN','Chủ tịch · UBND xã Tân Lập, Quảng Trị','CA Nhà nước G2','14/03/2028','bit4id')}
+        ${cert(0,'UBND XÃ TÂN LẬP','Chứng thư tổ chức · Quảng Trị','CA Nhà nước G2','02/08/2027','bit4id')}
+        ${cert(0,'TRẦN THỊ BÌNH','Phó Chủ tịch · UBND xã Tân Lập','CA phục vụ các cơ quan Nhà nước G2','',"bit4id",1,'Hết hạn 02/01/2026 — không dùng để ký được')}
+      </section>
+      <section class="the"><header>${ic('khung_ky',16,1.5)}<b>Hiển thị chữ ký</b><span class="grow"></span><span class="muted" style="font-size:11.5px">Mẫu</span><select class="fld" style="width:112px;height:24px" aria-label="Mẫu"><option>Chữ ký chính</option><option>Ký nháy</option></select></header>
+        <div class="fr">
+          <label>Họ tên</label><input class="fld" value="Nguyễn Văn An">
+          <label>Chức vụ</label><input class="fld" value="Chủ tịch UBND xã">
+          <label>Lý do</label><input class="fld" value="Ban hành văn bản">
+          <label>Nơi ký</label><input class="fld" value="Tân Lập, Quảng Trị">
+          <label>Thời gian</label><label class="ckl"><input type="checkbox" checked>Hiện ngày giờ ký (theo dấu thời gian)</label>
+          <label>Ảnh / logo</label><span class="row" style="gap:6px"><span class="fileChip">${ic('anh',14,1.5)}<span>chu_ky_NVAn.png</span><button class="ibtn sm tr" aria-label="Bỏ ảnh">${M.x}</button></span><button class="btn xs">Chọn ảnh…</button></span>
+          <label>Font</label><span class="goiY"><span class="ok">✓</span> Times New Roman (font của máy)</span>
+        </div>
+        <div class="row" style="margin-top:8px"><span class="goiY">Chữ trong khung là xem trước gần đúng.</span><span class="grow"></span><button class="lnk" data-act="toast" data-v="Lưu làm mẫu…">Lưu làm mẫu…</button></div>
+      </section>
+      <section class="the"><header>${ic('chia_khoa',16,1.5)}<b>PIN và dấu thời gian</b></header>
+        <div class="row" style="gap:10px"><label class="ckl"><input type="checkbox" ${S.pinNho?'checked':''} data-act="pinNho">Nhớ mã PIN</label><span class="grow"></span><button class="lnk do" data-act="toast" data-v="Đã xoá PIN đã lưu của NGUYỄN VĂN AN">Xoá PIN đã lưu</button></div>
+        <div class="goiY" style="margin-top:2px">Chỉ bật trên máy riêng. PIN cất trong kho bảo mật của Windows, gắn với chứng thư này.</div>
+        <div class="fr" style="margin-top:8px"><label>Dấu t.gian</label><span class="row" style="gap:6px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Ban Cơ yếu <span class="muted">tsa.ca.gov.vn</span></span><span class="grow"></span><button class="lnk" data-act="toast" data-v="Mở Cấu hình › Ký số">Đổi…</button></span></div>
+      </section>
+    </aside>`;
+  const lb = `<section class="list" aria-label="Danh sách file"><div class="lh"><input type="checkbox" checked aria-label="Chọn tất cả"><b>Danh sách</b><span class="muted">(46/48 file)</span></div>
+      <div class="lf"><input class="fld" placeholder="Lọc tên file…" aria-label="Lọc tên file"><select class="fld" style="width:96px" aria-label="Lọc trạng thái"><option>Tất cả</option><option>Chưa ký</option><option>Đã ký</option><option>Lỗi</option><option>Đã có chữ ký</option></select></div>
+      <div class="lb">${dsFile('QD_45_QD-UBND.pdf')}</div>
+      <div class="lfoot"><span>${TT.chua}Chưa ký 41</span><span>${TT.xong}Đã ký 5</span><span>${TT.loi}Lỗi 1</span><span>${TT.da_co}Đã có chữ ký 1</span></div></section>`;
+  const bbar = `<div class="bbar"><span class="tt"><b>41</b> file chờ ký · <b>5</b> đã ký · <b>1</b> lỗi<span class="sp">|</span>Ghi ra:</span><span class="duong" style="max-width:420px;flex:0 1 420px"><input class="fld" value="D:\\SoHoa\\Lo_03\\VanBan_DaTach_T11_DaKySo" readonly aria-label="Thư mục ghi ra" title="Giữ cấu trúc thư mục con; không ghi đè file gốc"><span class="tag">mặc định</span></span><button class="btn sm" data-act="toast" data-v="Chọn thư mục ghi ra…">Chọn…</button><span class="tt muted">giữ thư mục con · không ghi đè file gốc</span><span class="grow"></span>
+      <button class="btn" data-act="toast" data-v="Mở thư mục kết quả">${ICN.tm}Mở thư mục kết quả</button><button class="run lon" data-act="go" data-v="ky-so-pin">${ic('ky',16,1.6)}Ký số (41)</button></div>`;
+  const main = `<main class="body lam">${tbarKy('ky')}<div class="row" style="flex:1;min-height:0;align-items:stretch;gap:0">${lb}${giua}${phai}</div>${bbar}</main>`;
+  ve(hash, 'DEMA4 Sao Mai — Ký số — D:/SoHoa/Lo_03/VanBan_DaTach_T11 (48 file)', 'ky-so', main, hop ? hop() : '');
+  ganKeoKhung(k);
+}
+// Kéo / đổi cỡ khung chữ ký: toạ độ pt PDF (chia tỉ lệ xem); kẹp trong trang
+function ganKeoKhung(k){
+  const el = document.getElementById('sig'); if (!el) return;
+  el.addEventListener('pointerdown', e => {
+    const h = e.target.dataset.h, g0 = {...S.sig}, x0 = e.clientX, y0 = e.clientY, tl = g0.w/g0.h;
+    el.setPointerCapture(e.pointerId);
+    const mv = ev => {
+      const dx = (ev.clientX - x0)/k, dy = (ev.clientY - y0)/k, g = S.sig;
+      if (!h){ g.x = Math.max(0, Math.min(595-g.w, g0.x+dx)); g.y = Math.max(440, Math.min(842-g.h, g0.y+dy)); }
+      else {
+        let x=g0.x, y=g0.y, w=g0.w, hh=g0.h;
+        if (h.includes('e')) w = g0.w+dx; if (h.includes('s')) hh = g0.h+dy;
+        if (h.includes('w')){ w = g0.w-dx; x = g0.x+dx; } if (h.includes('n')){ hh = g0.h-dy; y = g0.y+dy; }
+        if (ev.shiftKey) hh = w/tl;
+        if (w < 90 || hh < 40 || x < 0 || y < 440 || x+w > 595 || y+hh > 842) return;
+        Object.assign(g, {x, y, w, h:hh});
+      }
+      el.style.left = g.x+'px'; el.style.top = (g.y-440)+'px'; el.style.width = g.w+'px'; el.style.height = g.h+'px';
+      const b = document.getElementById('sigBar'); b.style.left = (g.x*k-4)+'px'; b.style.top = (g.y*k-37)+'px';
+      document.getElementById('sigCo').textContent = `${Math.round(g.w*0.3528)} × ${Math.round(g.h*0.3528)} mm`;
+    };
+    const up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
+  });
+}
+
+// ---- Ký số: hộp PIN --------------------------------------------------------------
+const hopPin = sai => () => `<div class="modal"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="pinT" style="width:420px">
+    <div class="dh">${ic('chia_khoa',16,1.6)}<span id="pinT">Nhập mã PIN của token</span></div>
+    <div class="db">
+      <div class="certMini"><span class="ic2">${ic('token',20,1.5)}</span><div class="grow"><b>NGUYỄN VĂN AN</b><div class="muted" style="font-size:11.5px">bit4id TokenME · CA phục vụ các cơ quan Nhà nước G2 · hạn 14/03/2028</div></div></div>
+      <label class="col" style="gap:5px">Mã PIN<input class="pin ${sai?'sai':''}" type="password" value="${sai?'1234':'123456'}" autofocus aria-describedby="pinG"></label>
+      ${sai ? `<div class="loiBox" role="alert">${ic('canh_bao',15,1.6)}<span><b>PIN không đúng — còn 2 lần thử.</b> Hết số lần thử thì token bị khoá, phải nhờ nơi cấp mở khoá. PIN đã lưu (nếu có) đã được xoá.</span></div>`
+            : `<span class="goiY" id="pinG">Token cho thử sai tối đa 3 lần. PIN không ghi vào log hay file nào của DEMA4.</span>`}
+      <label class="ckl" style="white-space:normal;align-items:flex-start"><input type="checkbox" style="margin-top:2px" ${S.pinNho?'checked':''} data-act="pinNho"><span>Nhớ mã PIN trên máy này<br><span class="goiY">Chỉ bật trên máy riêng. Xoá ở Cấu hình › Ký số hoặc nút <b>Xoá PIN đã lưu</b>.</span></span></label>
+    </div>
+    <div class="df"><span class="muted" style="font-size:11.5px">Enter = Ký · Esc = Huỷ</span><span class="grow"></span><button class="btn" data-act="go" data-v="ky-so-lam">Huỷ</button><button class="run" data-act="go" data-v="ky-so-tien-do-chay">${ic('ky',15,1.6)}Ký 41 file</button></div>
+  </div></div>`;
+
+// ---- Ký số: tiến độ lô -----------------------------------------------------------
+const hopTienDo = loi => () => {
+  const xong = loi ? 22 : 23, tong = 41, p = Math.round(100*xong/tong);
+  return `<div class="modal"><div class="dlg" role="dialog" aria-modal="true" style="width:540px">
+    <div class="dh" style="${loi?'color:#991b1b;background:#fef2f2':''}">${loi ? ic('mat_ket_noi',16,1.6).replace('<svg','<svg style="color:#dc2626"') : ic('ky',16,1.6)}<span>${loi ? 'Lô đã dừng: mất kết nối token' : `Đang ký số — ${xong}/${tong} file`}</span></div>
+    <div class="db">
+      <div class="pbar ${loi?'dung':''}" role="progressbar" aria-valuenow="${p}" aria-valuemin="0" aria-valuemax="100"><i style="width:${p}%"></i></div>
+      <div class="row"><span>${loi ? `Dừng ở file ${xong+1}/${tong}` : 'HS_013\\BC_16_BC-UBND.pdf · trang 7/7'}</span><span class="grow"></span><span class="muted">${p}%${loi?'':' · còn khoảng 40 giây'}</span></div>
+      <div class="dem3"><div><b>${xong}</b><span>Đã ký</span></div><div><b style="color:#b91c1c">1</b><span>Lỗi</span></div><div><b>${tong-xong-1}</b><span>Còn lại</span></div><div><b style="font-size:13px;line-height:23px">${loi?'—':'✓ Ban Cơ yếu'}</b><span>Dấu thời gian</span></div></div>
+      ${loi ? `<div class="loiBox" role="alert">${ic('token',15,1.6)}<span><b>Token bit4id đã bị rút ra</b> (hoặc không phản hồi sau 10 giây) khi đang ký <b>HS_013\\BC_16_BC-UBND.pdf</b>. ${xong} file đã ký giữ nguyên; file đang ký không bị ghi dở.</span></div>
+        <div class="goiY">Cắm lại token rồi bấm <b>Ký tiếp</b>: chỉ ký ${tong-xong-1} file còn lại, có thể phải nhập PIN lại. Lô này đã tính 1 lượt.</div>
+        <table class="tbl"><tr><td>${TT.loi}</td><td><b>HS_012\\CV_123_UBND.pdf</b></td><td class="muted">File có mật khẩu chủ, không cho sửa — bỏ qua</td></tr>
+          <tr><td>${TT.canh}</td><td><b>HS_013\\BC_16_BC-UBND.pdf</b></td><td class="muted">Chưa ký (token rút ra) — sẽ ký lại</td></tr></table>`
+      : `<div class="goiY">Token chỉ ký một file một lúc; mỗi file lấy dấu thời gian của Ban Cơ yếu rồi tự kiểm lại chữ ký. Đừng rút token khi đang ký.</div>`}
+    </div>
+    <div class="df">${loi ? `<button class="btn" data-act="toast" data-v="Mở log kết quả">Xem log</button><span class="grow"></span><button class="btn" data-act="go" data-v="ky-so-lam">Đóng</button><button class="run" data-act="go" data-v="ky-so-tien-do-chay">${ic('chay',13,1.8)}Ký tiếp ${tong-xong-1} file</button>`
+      : `<span class="grow"></span><button class="btn" data-act="toast" data-v="Tạm dừng sau file đang ký">Tạm dừng</button><button class="btn do" data-act="go" data-v="ky-so-tien-do">Dừng</button>`}</div>
+  </div></div>`;
+};
+
+// ---- Ký số: Kiểm tra chữ ký --------------------------------------------------------
+function kyKiemTra(hash){
+  const v = (k, t) => `<span class="verd ${k}">${ic(VERD[k][0],14,1.8)}${t||VERD[k][2]}</span>`;
+  const ck = (k, t, g) => `<li>${k==='ok'?TT.xong:k==='loi'?TT.loi:TT.canh}<span>${t}${g?`<em>${g}</em>`:''}</span></li>`;
+  const the = (n, kq, ten, meta, checks) => `<article class="sigCard ${kq==='khl'?'bad':''}"><header>${v(kq)}<b>Chữ ký ${n}/2 — ${ten}</b><span class="grow"></span><button class="lnk" data-act="go" data-v="ky-so-lam">Xem trên trang 3</button></header>
+      <div class="bd"><div class="meta">${meta.map(([a,b])=>`<span>${a}</span><span>${b}</span>`).join('')}</div><ul class="checks">${checks}</ul></div></article>`;
+  const chiTiet = `<div class="kt"><div class="ktIn">
+      <div class="ktHd">${icFile('PDF')}<div><h2>QD_45_QD-UBND.pdf</h2><span class="muted">HS_012 · 3 trang · 2 chữ ký · kiểm lúc 29/11/2026 15:02</span></div><span class="grow"></span>${v('khl','Không hợp lệ: chữ ký 2')}</div>
+      ${the(1,'hl','NGUYỄN VĂN AN',[['Người ký','NGUYỄN VĂN AN — Chủ tịch, UBND xã Tân Lập'],['Đơn vị cấp','CA phục vụ các cơ quan Nhà nước G2'],['Thời điểm ký','29/11/2026 14:32:05 +07:00'],['Nguồn thời gian','Dấu thời gian TSA Ban Cơ yếu'],['Phạm vi','Bản 1 — trang 1–3 (cả văn bản lúc ký)'],['Kiểu','PAdES B-T · SHA-256 · RSA 2048']],
+        ck('ok','Toàn vẹn nội dung','Băm khớp vùng đã ký')+ck('ok','Chứng thư còn hiệu lực lúc ký')+ck('ok','Chuỗi tới Root G2 Ban Cơ yếu')+ck('canh','Chưa kiểm tra được thu hồi','Không kết nối được OCSP / CRL — không phải lỗi')+ck('ok','Dấu thời gian hợp lệ','TSA Ban Cơ yếu, lệch giờ máy 2 giây')+ck('ok','Thay đổi sau khi ký: chỉ thêm chữ ký 2','Kiểu thay đổi được phép'))}
+      ${the(2,'khl','TRẦN THỊ BÌNH',[['Người ký','TRẦN THỊ BÌNH — Phó Chủ tịch'],['Đơn vị cấp','CA phục vụ các cơ quan Nhà nước G2'],['Thời điểm ký','29/11/2026 14:40:12 +07:00 (khai báo)'],['Nguồn thời gian','Giờ máy người ký — không có dấu thời gian'],['Phạm vi','Bản 2 — trang 1–3'],['Kiểu','PAdES B-B · SHA-256']],
+        ck('loi','Nội dung đã bị sửa sau khi ký','Vùng ByteRange không khớp băm trong chữ ký')+ck('loi','Chứng thư đã hết hạn lúc ký','Hết hạn 02/01/2026')+ck('ok','Chuỗi tới Root G2 Ban Cơ yếu')+ck('canh','Không có dấu thời gian','Thời điểm ký chỉ là giờ máy khai báo'))}
+    </div></div>`;
+  const lb = `<section class="list" aria-label="Kết quả từng file"><div class="lh"><b>Kết quả</b><span class="muted">48 file · 50 chữ ký</span></div>
+      <div class="ktSum">${v('hl','44')}${v('khl','2')}${v('cxd','1')}${v('ko','1')}</div>
+      <div class="lf"><input class="fld" placeholder="Lọc tên file…" aria-label="Lọc tên file"><select class="fld" style="width:110px" aria-label="Lọc kết luận"><option>Tất cả</option><option>Hợp lệ</option><option>Không hợp lệ</option><option>Chưa xác định</option><option>Không có chữ ký</option></select></div>
+      <div class="lb">${dsFile('QD_45_QD-UBND.pdf', true)}</div></section>`;
+  const bbar = `<div class="bbar"><span class="tt">Kiểm 48/48 file xong trong 6 giây<span class="sp">|</span>Kiểm tra chữ ký <b>không tính lượt</b>, dùng được cả khi hết lượt</span><span class="grow"></span>
+      <button class="btn" data-act="toast" data-v="Kiểm tra lại">${ic('lam_moi',14,1.6)}Kiểm tra lại</button><button class="run lon" data-act="toast" data-v="Lưu báo cáo PDF… (A4, Times New Roman)">${ic('bao_cao',16,1.5)}Xuất báo cáo PDF…</button></div>`;
+  ve(hash, 'DEMA4 Sao Mai — Ký số — Kiểm tra chữ ký', 'ky-so', `<main class="body lam">${tbarKy('kt')}<div class="row" style="flex:1;min-height:0;align-items:stretch;gap:0">${lb}${chiTiet}</div>${bbar}</main>`);
+}
+
+// ---- Scan Canon: màn đầu -----------------------------------------------------------
+const MO_TA_SC = 'Quét tài liệu từ máy Canon DR-G1130 / DR-G1100 thẳng ra PDF: 300 dpi, hai mặt, trang trắng không bị bỏ ngầm mà chờ bạn duyệt. Lưu xong có thể chuyển sang Bóc tách dữ liệu.';
+function scD1(hash, kieu, sau=''){
+  const khong = kieu==='khong', mac = kieu==='mac';
+  const may = khong ? `<span class="chipMay khong"><span class="dot"></span>Chưa thấy máy scan <em>· kiểm tra cáp USB, nguồn</em></span>`
+    : mac ? `<span class="chipMay tn"><span class="dot"></span>Canon DR-G1130 <em>· SANE · thử nghiệm</em></span>`
+    : `<span class="chipMay"><span class="dot"></span>Canon DR-G1130 <em>· USB · sẵn sàng</em></span>`;
+  const hs = (on, t, g) => `<button class="hs ${on?'on':''}" role="radio" aria-checked="${on}" data-act="toast" data-v="Hồ sơ: ${t}"><span class="o"></span><b>${t}</b><span>${g}</span></button>`;
+  const dauVao = `<div class="inrow"><label>Máy:</label>${may}<button class="btn sm gh" data-act="toast" data-v="Đang tìm máy scan…">${ic('lam_moi',14,1.6)}Tìm lại</button><span class="grow"></span>${khong?'':'<span class="muted" style="font-size:11.5px">Đặt giấy úp mặt in xuống, đầu trang vào trước</span>'}</div>
+    <div class="inrow" style="margin-top:12px;align-items:flex-start"><label style="margin-top:9px">Hồ sơ:</label><div class="hoSo" role="radiogroup" aria-label="Hồ sơ quét">
+      ${hs(1,'Màu 300 dpi · 2 mặt','JPEG 80 · duyệt trang trắng<br><span class="chip2" style="display:inline-block;margin-top:2px;background:#dcfce7;color:#166534">mặc định</span>')}${hs(0,'Xám 300 dpi · 2 mặt','JPEG 80 · file nhỏ hơn<br>hợp văn bản không dấu màu')}
+      <button class="hs tc" data-act="go" data-v="cau-hinh-scan"><b>${ic('ho_so',13,1.6)} Tùy chỉnh…</b><span>Thêm, sửa hồ sơ ở<br>Cấu hình › Scan Canon</span></button>
+      <button class="run nutQuet" ${khong?'disabled title="Chưa thấy máy scan"':''} data-act="go" data-v="scan-lam">${ic('quet',20,1.6)}Quét<small>F5</small></button></div></div>`;
+  const loTam = khong || mac ? '' : `<div class="loTam" role="status">${ic('canh_bao',20,1.4)}<div class="grow"><b>Lô chưa lưu: 86 trang (43 tờ)</b><div class="muted" style="font-size:11.5px">Quét lúc 10:42 hôm nay · Màu 300 dpi · 2 mặt · app đóng khi chưa lưu, các trang vẫn còn trên đĩa</div></div>
+      <button class="btn sm" data-act="go" data-v="scan-lam">Mở lại</button><button class="btn sm gh do" data-act="toast" data-v="Hỏi lại: Bỏ 86 trang chưa lưu?">Bỏ…</button></div>`;
+  const macNote = mac ? `<div class="note xanh">${ic('thong_tin',20,1.4)}<div class="grow"><p><b>Scan Canon trên macOS đang thử nghiệm.</b> App dùng SANE (<code>scanimage</code>) có sẵn trên máy; tốc độ có thể thấp hơn bản Windows.</p>
+      <div class="kv"><span>scanimage</span><span><span class="ok">✓</span> /opt/homebrew/bin/scanimage · sane-backends 1.3.1</span><span>Máy</span><span><span class="ok">✓</span> canon_dr:libusb:001:004 (DR-G1130)</span></div>
+      <p class="muted" style="margin-top:6px">Gặp lỗi: gửi log ở Trợ giúp › Thông tin. Thiếu scanimage thì cài bằng <code>brew install sane-backends</code>.</p></div></div>` : '';
+  const khongNote = khong ? `<div class="note vang">${ic('canh_bao',20,1.4)}<div class="grow"><p><b>Chưa thấy máy scan Canon.</b> Kiểm tra máy đã bật, cáp USB cắm thẳng vào máy tính (không qua hub), rồi bấm <b>Tìm lại</b>.</p>
+      <p class="muted">Lần đầu dùng: cài driver Canon DR-G1130 / G1100 (kèm TWAIN) từ trang Canon, sau đó mở lại DEMA4.</p></div></div>` : '';
+  const main = d1({hash, key:'scan', ten:'Scan Canon', ic:'quet', moTa:MO_TA_SC, pill: mac ? '<span class="pill tn">THỬ NGHIỆM</span>' : '', dauVao, truoc: loTam + macNote + khongNote,
+    gd: GD_SC, tieuDeGD:'Đã lưu gần đây', goiYGD:'bấm một dòng để mở thư mục', cuon: mac||khong ? 'max-height:calc(100vh - 470px)' : 'max-height:calc(100vh - 440px)',
+    how:[['ho_so','Chọn hồ sơ, đặt giấy','Màu 300 dpi 2 mặt hợp với văn bản có dấu đỏ, chữ ký xanh.'],['trang_trang','Quét, duyệt trang trắng','Trang xem ngay khi quét; trang nghi trắng chờ bạn gán B / C.'],['luu','Lưu PDF','Mỗi lần nạp giấy 1 PDF; mỗi PDF tính 1 lượt. Có thể chuyển sang Bóc tách.']]});
+  ve(hash, 'DEMA4 Sao Mai — Scan Canon', 'scan', main, sau);
+}
+
+// ---- Scan Canon: lưới trang ---------------------------------------------------------
+function rnd(n){ const x = Math.sin(n*12.9898)*43758.5453; return x - Math.floor(x); }
+// Loại trang theo số trang (2 mặt: lẻ = mặt trước, chẵn = mặt sau). nd = nội dung, trang = Trắng (chắc), nghi = Nghi trắng
+function loai(no){
+  if (no % 2) return 'nd';
+  if ([12,30,52,70].includes(no)) return 'nghi';
+  if ([6,18,40,58,64,80].includes(no)) return 'nd';
+  return 'trang';
+}
+function trangNho(no, lo){
+  if (lo==='trang') return '';
+  if (lo==='nghi') return no%4 ? `<span class="so" style="left:46%;bottom:5%">- ${no/2} -</span>` : `<span class="dau" style="left:30%;top:36%;width:34%;height:24%;opacity:.25"></span>`;
+  let h = '', y = 9;
+  if (rnd(no) > .35){ h += `<i class="dam" style="left:10%;top:6%;width:28%"></i><i class="dam" style="left:52%;top:6%;width:38%"></i>`; y = 16; }
+  const n = 11 + Math.floor(rnd(no+7)*6);
+  for (let i=0;i<n;i++){ const t = y + i*5.4; if (t > 88) break; h += `<i style="left:${i%5===0?16:10}%;top:${t}%;width:${i%5===4?30+rnd(no*i)*40:78}%"></i>`; }
+  if (rnd(no+3) > .7) h += `<span class="dau" style="left:56%;top:74%;width:26%;height:18%"></span>`;
+  return h;
+}
+function tile(no, opt={}){
+  const lo = loai(no), to = Math.ceil(no/2), mat = no%2 ? 'trước' : 'sau';
+  const nhan = opt.nhan && opt.nhan[no];
+  const bdg = nhan==='C' ? '<span class="bdgT c">C</span>' : nhan==='B' ? '' : lo==='trang' ? '<span class="bdgT ch" title="Máy chắc là trang trắng — chờ xác nhận">Trắng</span>' : lo==='nghi' ? '<span class="bdgT ng" title="Nghi trắng — chờ duyệt">Trắng?</span>' : '';
+  return `<button class="tl ${opt.fx===no?'fx':''} ${opt.chon&&opt.chon.includes(no)?'chon':''} ${nhan==='B'?'daB':''}" title="Trang ${no} · tờ ${to} mặt ${mat}${lo!=='nd'?' — '+(lo==='trang'?'máy chắc là trắng':'nghi trắng'):''} · Space: xem lớn">
+    <div class="tlHop"><div class="pg">${trangNho(no, lo)}</div>${bdg}${nhan==='B'?'<span class="nhanB">B</span>':''}</div><span class="tlTen">${no} · tờ ${to} ${mat}</span></button>`;
+}
+const tileCho = (no) => `<div class="tl cho" aria-label="Đang xử lý trang ${no}"><div class="tlHop"><div class="pg"></div></div><span class="tlTen muted">${no} · đang xử lý…</span></div>`;
+const tileHong = (to) => `<div class="tl hong"><div class="tlHop"><div class="pg">Tờ ${to}<br>chưa nhận</div></div><span class="tlTen" style="color:#b91c1c">tờ ${to} · nạp lại</span></div>`;
+const napSep = (n, gio, tu, den, pdf) => `<div class="napSep"><b>Lần nạp ${n}</b><span>${gio} · trang ${tu}–${den} (${(den-tu+1)/2|0} tờ)</span><span>→ <span class="pdf">${pdf}</span></span></div>`;
+
+function scLam(hash, o={}){
+  const tab = o.tab || 'tat', loi = o.loi, dangQuet = !loi && !o.dung && tab==='tat' && !o.hop;
+  const nghiDs = Array.from({length:86},(_,i)=>i+1).filter(n => loai(n)!=='nd');
+  const nNghi = nghiDs.length;
+  const ttQ = loi==='mat' ? ['loi','Mất kết nối máy','Đã dừng lúc 14:07'] : loi ? ['loi', loi==='nap' ? 'Dừng: nạp chồng' : 'Dừng: kẹt giấy','tờ 44 · lần nạp 2'] : dangQuet ? ['','Đang quét…','Lần nạp 2 · khay còn giấy'] : ['dung','Đã dừng','Lần nạp 2 xong · 14:06'];
+  const qbar = `<div class="qbar">
+      <button class="bigBtn dung" ${dangQuet?'':'disabled'} data-act="go" data-v="scan-nghi-trang">${ic('dung',18,1.8)}Dừng</button>
+      <button class="bigBtn ${dangQuet||loi==='mat'?'':'chinh'}" ${dangQuet||loi==='mat'?'disabled':''} data-act="go" data-v="scan-lam">${ic('chay',16,1.8)}Quét tiếp</button>
+      <div class="ttQuet"><b><span class="nhay ${ttQ[0]}"></span>${ttQ[1]}</b><span>${ttQ[2]}</span></div>
+      <div class="stats" aria-label="Thống kê"><div><b>86</b><span>trang</span></div><div><b>43</b><span>tờ</span></div><div><b>${dangQuet?'38':'—'}</b><span>tờ / phút</span></div><div><b>${dangQuet?'2':'0'}</b><span>đang xử lý</span></div></div>
+      <span class="grow"></span>
+      <button class="btn" data-act="toast" data-v="Hỏi lại: Bỏ cả lô 86 trang?" ${dangQuet?'disabled':''}>${ic('thung_rac',14,1.6)}Bỏ lô…</button>
+      <button class="run lon" data-act="go" data-v="${nNghi && tab==='tat' ? 'scan-luu-hoi' : 'scan-luu'}" ${dangQuet||loi==='mat'?'disabled':''}>${ic('luu',16,1.6)}Lưu… (2 PDF)</button></div>`;
+  const head = `<div class="paneHead" style="height:34px"><div class="tabLoc2" role="tablist">
+        <button role="tab" class="${tab==='tat'?'on':''}" data-act="go" data-v="scan-lam">Tất cả (86)</button>
+        <button role="tab" class="${tab==='nghi'?'on':''}" data-act="go" data-v="scan-nghi-trang">Nghi trắng <em>${o.conNghi ?? nNghi}</em></button></div>
+      <span class="sep"></span><span class="chip">300 dpi</span><span class="chip">Màu</span><span class="chip">2 mặt</span><span class="chip">JPEG 80</span><span class="chip">Bỏ trắng: duyệt</span>
+      <button class="lnk" style="margin-left:4px" ${dangQuet?'disabled style="color:#9aa0a6"':''} data-act="go" data-v="cau-hinh-scan">Sửa hồ sơ…</button>
+      <span class="sep"></span><span>Chia file:</span><span class="sgm" role="radiogroup"><button class="${S.chiaFile==='nap'?'on':''}" data-act="chia" data-v="nap" ${dangQuet?'disabled':''}>Mỗi lần nạp = 1 PDF</button><button class="${S.chiaFile==='gop'?'on':''}" data-act="chia" data-v="gop" ${dangQuet?'disabled':''}>Gộp đến khi Lưu</button></span>
+      <span class="grow"></span><span class="muted" style="font-size:11.5px">cỡ ảnh</span><button class="ibtn sm">−</button><button class="ibtn sm">+</button></div>`;
+  const pdf = n => S.chiaFile==='nap' ? `Lo03_PhongTN_00${n}.pdf` : 'gộp vào Lo03_PhongTN_001.pdf';
+  let luoi, hoi = '';
+  if (tab==='tat'){
+    const p1 = Array.from({length:60},(_,i)=>tile(i+1)).join('');
+    const p2 = Array.from({length:26},(_,i)=>tile(61+i)).join('');
+    luoi = napSep(1,'13:58',1,60,pdf(1)) + p1 + napSep(2,'14:04',61,dangQuet?88:86,pdf(2)) + p2 + (dangQuet ? tileCho(87)+tileCho(88) : loi && loi!=='mat' ? tileHong(44) : '');
+  } else {
+    const nhan = o.nhan || {};
+    luoi = nghiDs.map(n => tile(n, {nhan, fx:o.fx, chon:o.chon})).join('');
+    const con = o.conNghi ?? nNghi, chac = nghiDs.filter(n=>loai(n)==='trang' && !nhan[n]).length;
+    hoi = `<div class="thanhHoi"><span>${o.chon.length} trang đang chọn gán nhãn:</span><button class="hoiNut mau" data-act="toast" data-v="Gán Trắng (B)">Trắng (B)</button><button class="hoiNut" data-act="toast" data-v="Gán Nội dung (C)">Nội dung (C)</button><button class="hoiNut" data-act="toast" data-v="Áp nhãn, sang trang kế">Xong (Enter)</button>
+      <span class="phu">·</span><button class="hoiNut" data-act="toast" data-v="Đã xác nhận ${chac} trang máy chắc là trắng">Xác nhận ${chac} trang máy chắc là Trắng</button><span class="phu">còn ${con} trang · Ctrl+Z hoàn tác · Space xem lớn</span></div>`;
+  }
+  const dai = loi==='nap' ? `<div class="dai vang" role="alert">${ic('nap_chong',20,1.4)}<div><b>Nạp chồng ở tờ 44 — máy đã dừng</b><p>Hai tờ dính nhau đi qua cùng lúc. 86 trang trước đó vẫn giữ. Lấy tờ 44 và các tờ còn trên khay ra, tách rời, đặt lại vào khay rồi bấm <b>Quét tiếp</b> — trang mới nối vào cùng lô.</p></div>
+        <div class="acts"><button class="run" data-act="go" data-v="scan-lam">${ic('chay',13,1.8)}Quét tiếp</button><button class="btn" data-act="go" data-v="scan-luu">Lưu phần đã quét…</button></div></div>`
+    : loi==='ket' ? `<div class="dai vang" role="alert">${ic('ket_giay',20,1.4)}<div><b>Kẹt giấy ở tờ 44 — máy đã dừng</b><p>Mở nắp trước của máy, gỡ tờ bị kẹt ra (không giật mạnh). Tờ 44 chưa được nhận; đặt lại tờ 44 lên đầu xấp giấy rồi bấm <b>Quét tiếp</b>.</p></div>
+        <div class="acts"><button class="run" data-act="go" data-v="scan-lam">${ic('chay',13,1.8)}Quét tiếp</button><button class="btn" data-act="go" data-v="scan-luu">Lưu phần đã quét…</button></div></div>`
+    : loi==='mat' ? `<div class="dai do" role="alert">${ic('mat_ket_noi',20,1.4)}<div><b>Mất kết nối máy scan</b><p>Không nhận được tín hiệu từ Canon DR-G1130 trong 60 giây; đã dừng quét. 86 trang đã nhận vẫn an toàn trong lô tạm. Kiểm tra cáp USB và nguồn, rồi bấm <b>Tìm lại máy</b>.</p></div>
+        <div class="acts"><button class="run" data-act="toast" data-v="Đang tìm máy scan…">${ic('lam_moi',13,1.8)}Tìm lại máy</button><button class="btn" data-act="go" data-v="scan-luu">Lưu phần đã quét…</button></div></div>` : '';
+  const bbar = `<div class="bbar" style="height:30px"><span class="tt">Máy: <b>Canon DR-G1130</b> (TWAIN)<span class="sp">|</span>Lô tạm: D:\\DEMA4_du_lieu\\scan_canon\\L20261129-1358<span class="sp">|</span>Ổ D: còn 112 GB</span><span class="grow"></span><span class="tt muted">${tab==='nghi'?'B / Delete: Trắng · C: Nội dung · Enter: xong · Ctrl+Z: hoàn tác':'Space / bấm đúp: xem lớn · trang mới tự cuộn tới'}</span></div>`;
+  const main = `<main class="body lam" style="${toIc('scan')}">${qbar}${head}${dai}${hoi}<div class="luoi" id="luoi" style="--o:${tab==='nghi'?150:112}px">${luoi}</div>${bbar}</main>`;
+  ve(hash, 'DEMA4 Sao Mai — Scan Canon — Lô 14:04 (86 trang)', 'scan', main, o.hop ? o.hop() : '');
+  if (tab==='tat'){ const g = document.getElementById('luoi'); g.scrollTop = g.scrollHeight; }
+}
+
+// ---- Scan Canon: hộp Lưu -------------------------------------------------------------
+const hopLuu = () => `<div class="modal"><div class="dlg" role="dialog" aria-modal="true" style="width:560px">
+    <div class="dh">${ic('luu',16,1.6)}<span>Lưu PDF</span><span class="grow"></span><button class="ibtn sm tr" data-act="go" data-v="scan-lam" aria-label="Đóng">${M.x}</button></div>
+    <div class="db">
+      <div class="fr" style="grid-template-columns:96px 1fr">
+        <label>Thư mục</label><span class="row" style="gap:6px"><input class="fld grow" value="D:\\SoHoa\\Scan\\Lo_03_PhongTN" aria-label="Thư mục lưu"><button class="btn sm">${ICN.tm}Chọn…</button></span>
+        <label>Tiền tố</label><input class="fld" value="Lo03_PhongTN" aria-label="Tiền tố">
+        <label>Mẫu tên file</label><span class="row" style="gap:6px"><input class="fld grow mau" value="{tien_to}_{so:03}" aria-label="Mẫu tên file"><span class="bien" title="Thêm biến">{ngay}</span><span class="bien" title="Thêm biến">{so:03}</span></span>
+        <span></span><span class="goiY">Ra: <b>Lo03_PhongTN_001.pdf</b>, <b>Lo03_PhongTN_002.pdf</b> · trùng tên thì tăng số, không ghi đè</span>
+        <label>Chia file</label><div class="rgL">
+          <label class="hcR ${S.chiaFile==='nap'?'on':''}"><input type="radio" name="chia" ${S.chiaFile==='nap'?'checked':''} data-act="chia" data-v="nap"><span>Mỗi lần nạp giấy = 1 PDF<div class="mo">2 file: lần nạp 1 (30 tờ) · lần nạp 2 (13 tờ)</div></span></label>
+          <label class="hcR ${S.chiaFile==='gop'?'on':''}"><input type="radio" name="chia" ${S.chiaFile==='gop'?'checked':''} data-act="chia" data-v="gop"><span>Gộp tất cả thành 1 PDF<div class="mo">Tách theo tờ index thì dùng chức năng Tách văn bản sau khi lưu</div></span></label></div>
+        <label>Định dạng</label><span class="goiY" style="color:#374151">PDF — ảnh JPEG giữ nguyên chất lượng quét, không nén lại</span>
+      </div>
+      <div class="tomTat">${ic('trang',15,1.5)}<span><b>86</b> trang quét · bỏ <b>33</b> trang Trắng (B), giữ <b>4</b> (C) → <b>53</b> trang trong <b>${S.chiaFile==='nap'?2:1}</b> PDF</span></div>
+      <label class="ckl" style="white-space:normal;align-items:flex-start"><input type="checkbox" style="margin-top:2px"><span>Chuyển sang Bóc tách sau khi lưu<br><span class="goiY">Bóc tách chạy với ${S.chiaFile==='nap'?2:1} file vừa lưu (nếu đã chọn loại tài liệu và mô hình) và tự tính lượt của Bóc tách.</span></span></label>
+      <div class="vangBox">${ic('thong_tin',15,1.5)}<span><b>Mỗi PDF tính 1 lượt.</b> Lần lưu này dùng ${S.chiaFile==='nap'?2:1} lượt (còn 148). Quét mà chưa lưu, hay bỏ lô, thì không tính.</span></div>
+    </div>
+    <div class="df"><span class="muted" style="font-size:11.5px">Enter = Lưu · Esc = Huỷ</span><span class="grow"></span><button class="btn" data-act="go" data-v="scan-lam">Huỷ</button><button class="run" data-act="go" data-v="scan">${ic('luu',15,1.6)}Lưu ${S.chiaFile==='nap'?2:1} PDF</button></div>
+  </div></div>`;
+const hopHoiNghi = () => `<div class="modal"><div class="dlg" role="alertdialog" aria-modal="true" style="width:440px">
+    <div class="dh">${ic('trang_trang',16,1.6)}<span>Còn 37 trang nghi trắng chưa duyệt</span></div>
+    <div class="db"><div style="line-height:1.55">Trang nghi trắng <b>không bị bỏ</b> khi chưa có nhãn. Chọn cách xử lý trước khi lưu:</div>
+      <div class="goiY">33 trang máy chắc là trắng · 4 trang chỉ có số trang hoặc dấu mờ.</div></div>
+    <div class="df"><button class="btn" data-act="go" data-v="scan-lam">Huỷ</button><span class="grow"></span><button class="btn" data-act="go" data-v="scan-luu">Giữ hết (C)</button><button class="btn" data-act="go" data-v="scan-luu">Bỏ hết (B)</button><button class="run" data-act="go" data-v="scan-nghi-trang">Xem từng trang</button></div>
+  </div></div>`;
+
+// ---- Cấu hình › Scan Canon -------------------------------------------------------------
+const hopCauHinh = () => {
+  const tabs = [['dem','Đếm trang'],['keo','Tách văn bản'],['muc_luc','Mục lục'],['boc','Bóc tách'],['tab_xoa','Xóa ghim'],['ky','Ký số'],['quet','Scan Canon']];
+  const cl = (ick, t, g, ctl, mo) => `<label class="cl ${mo?'mo':''}">${ic(ick,16,1.4)}<span class="grow"><span>${t}${mo?'<span class="khongHT">Máy không hỗ trợ</span>':''}</span>${g?`<span>${g}</span>`:''}</span><span class="ctl">${ctl}</span></label>`;
+  const cb = (on, dis) => `<input type="checkbox" ${on?'checked':''} ${dis?'disabled':''}>`;
+  const sel = (w, ds, v) => `<select class="fld" style="width:${w}px">${ds.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;
+  const sg = (ds, v) => `<span class="sgm">${ds.map(x=>`<button class="${x===v?'on':''}" type="button">${x}</button>`).join('')}</span>`;
+  return `<div class="modal"><div class="dlg" role="dialog" aria-modal="true" style="width:1060px">
+    <div class="dh">${M.ch}<span>Cấu hình</span><span class="grow"></span><button class="ibtn sm tr" data-act="go" data-v="scan" aria-label="Đóng">${M.x}</button></div>
+    <div class="cfgTabs">${tabs.map(([i,t])=>`<span class="${t==='Scan Canon'?'on':''}">${ic(i,15,1.5)}${t}${t==='Scan Canon'?' <span class="chamCam" title="Còn thay đổi chưa lưu"></span>':''}</span>`).join('')}</div>
+    <div class="cfgBody">
+      <section class="cbox"><header>${ic('ho_so',16,1.5)}<b>Hồ sơ quét</b></header>
+        <div class="hsList" role="listbox" aria-label="Hồ sơ quét">
+          <div class="hsIt on" role="option" aria-selected="true">Màu 300 dpi · 2 mặt<span class="sao">mặc định</span></div>
+          <div class="hsIt" role="option">Xám 300 dpi · 2 mặt</div>
+          <div class="hsIt" role="option">Hồ sơ đất đai 400 dpi</div></div>
+        <div class="hsNut"><button class="btn xs">Thêm</button><button class="btn xs">Nhân bản</button><button class="btn xs">Đổi tên</button><button class="btn xs" disabled title="Đang là mặc định">Đặt mặc định</button><button class="btn xs do">Xoá</button></div>
+        <p class="goiY" style="margin:10px 0 4px">Hồ sơ đang chọn hiện ở màn đầu Scan Canon. Không xoá được hồ sơ cuối cùng.</p></section>
+      <div class="col" style="gap:12px">
+        <section class="cbox"><header>${ic('quet',16,1.5)}<b>Máy và ảnh</b></header>
+          ${cl('quet','Máy','', sel(170,['Máy đầu tiên tìm thấy','Canon DR-G1130'],'Canon DR-G1130'))}
+          ${cl('cfg','Độ phân giải','300 dpi đủ cho lưu trữ, OCR', sel(92,['150 dpi','200 dpi','300 dpi','400 dpi','600 dpi'],'300 dpi'))}
+          ${cl('anh','Màu','Màu giữ dấu đỏ, chữ ký xanh', sg(['Màu','Xám'],'Màu'))}
+          ${cl('trang','Mặt','', sg(['Một mặt','Hai mặt'],'Hai mặt'))}
+          ${cl('luu','Chất lượng JPEG','Thấp hơn = file nhỏ hơn', `<input type="range" min="50" max="95" value="80" style="width:90px" aria-label="Chất lượng JPEG"><input class="fld" value="80" style="width:44px;text-align:right" aria-label="Giá trị">`)}
+          ${cl('lam_moi','Chỉnh nghiêng','Máy tự xoay thẳng tờ lệch', cb(1))}
+          ${cl('khung_ky','Tự cắt khổ giấy','Bỏ viền đen quanh tờ', cb(1))}
+          ${cl('nap_chong','Phát hiện nạp chồng','Siêu âm; dừng khi 2 tờ dính nhau', cb(1))}
+          ${cl('ho_so','Ép trang mỏng','', cb(0,1), 1)}
+        </section></div>
+      <div class="col" style="gap:12px">
+        <section class="cbox"><header>${ic('trang_trang',16,1.5)}<b>Trang trắng</b></header>
+          ${cl('trang_trang','Dò trang trắng','Trang trắng không bị bỏ ngay, mà vào tab Nghi trắng để bạn xác nhận', cb(1))}
+          <div class="cl" style="flex-direction:column;gap:6px"><span>Ngưỡng Trắng <span class="muted">(dưới mức này: máy chắc là trắng)</span></span><span class="nguong"><input type="range" min="0" max="100" value="20" aria-label="Ngưỡng Trắng"><input class="num" value="0,010"></span>
+            <span>Ngưỡng Nghi trắng <span class="muted">(dưới mức này: hỏi bạn)</span></span><span class="nguong"><input type="range" min="0" max="100" value="64" aria-label="Ngưỡng Nghi trắng"><input class="num" value="0,032"></span>
+            <span class="goiY">Cùng ngưỡng mặc định với Tách văn bản.</span></div></section>
+        <section class="cbox"><header>${ic('thu_muc',16,1.5)}<b>Lưu</b></header>
+          ${cl('thu_muc','Thư mục đích','D:\\SoHoa\\Scan', '<button class="btn xs">Chọn…</button>')}
+          ${cl('ten','Tiền tố tên file','', '<input class="fld" value="Scan" style="width:120px">')}
+          ${cl('moi','Chia file','', sel(170,['Mỗi lần nạp = 1 PDF','Gộp đến khi Lưu'],'Mỗi lần nạp = 1 PDF'))}
+          ${cl('boc','Mở Bóc tách sau khi lưu','Nhớ theo hồ sơ này', cb(0))}
+        </section></div>
+    </div>
+    <div class="df"><button class="btn" data-act="toast" data-v="Khôi phục hồ sơ mặc định">Khôi phục mặc định</button><span class="muted" style="font-size:11.5px"><span class="chamCam"></span> còn thay đổi chưa lưu</span><span class="grow"></span><button class="btn" data-act="go" data-v="scan">Huỷ thay đổi</button><button class="run" data-act="go" data-v="scan">Lưu</button></div>
+  </div></div>`;
+};
+L.cfg = '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/>';
+L.moi = L.trang + '<path d="M9 15h6"/>';
+
+// ---- Trang chủ -----------------------------------------------------------------
+const O_TC = [['dem','dem','Đếm trang A4','Đếm trang PDF, quy khổ giấy ra trang A4'],['tach','keo','Tách văn bản','Tách hồ sơ thành văn bản theo tờ index'],
+  ['muc-luc','muc_luc','Sinh mục lục','Mục lục DOCX từ file biên mục Excel'],['boc-tach','boc','Bóc tách dữ liệu','AI đọc số ký hiệu, ngày, trích yếu…'],['xoa-ghim','tab_xoa','Xóa ghim','Xoá vết ghim, Crop, xoay, bỏ trang trắng'],
+  ['','ten','Đổi tên (Bàn giao)','Đổi tên file, thư mục theo quy tắc bàn giao',1],['ky-so','ky','Ký số','Ký PDF bằng USB token, kiểm tra chữ ký'],
+  ['','goi','Đóng gói AIP','Gói hồ sơ nộp lưu, kèm mã toàn vẹn',1],['scan','quet','Scan Canon','Quét từ Canon DR-G1130 / G1100 ra PDF'],['','web','Nhaplieu.com','Kết nối nền tảng nhập liệu Nhaplieu.com',1]];
+function trangChu(hash){
+  const tiles = O_TC.map(([h,i,t,g,dev]) => `<li><button class="tile ${dev?'dev':''}" ${dev?'aria-disabled="true"':''} style="${dev?'':toIc(h)}" data-act="${dev?'toast':(h==='ky-so'||h==='scan'?'go':'toast')}" data-v="${dev?t+' đang phát triển':(h==='ky-so'||h==='scan'?h:'Mở '+t)}">
+      ${dev?'<span class="pill">Đang phát triển</span>':(h==='ky-so'||h==='scan'?'<span class="moi">Mới</span>':'')}<span class="tic">${ic(i,22,1.3)}</span><span><b>${t}</b><span>${g}</span></span></button></li>`).join('');
+  const dong = (k, i, cn, ten, phu, duong, tinh, luc, tien) => {
+    let t = `<span>${tien && tien.x>=tien.t ? TT_XONG : ''}${tinh}</span>`;
+    if (tien && tien.x < tien.t) t += `<div class="bar"><i style="width:${Math.round(100*tien.x/tien.t)}%"></i></div>`;
+    return `<div class="rrow hrow" style="${toIc(k)}"><span class="fic">${ic(i,18,1.4)}</span><button class="main" data-act="${k==='ky-so'||k==='scan'?'go':'toast'}" data-v="${k==='ky-so'?'ky-so-lam':k==='scan'?'scan':'Làm tiếp '+ten}"><span class="nm">${ten}${phu?`<small>${phu}</small>`:''}</span><span class="pt"><span class="tag">${cn}</span>${duong}</span></button><div class="ti">${t}</div><div class="tm">${luc}</div><button class="x" aria-label="Bỏ khỏi danh sách">${M.x}</button></div>`;
+  };
+  const gd = dong('ky-so','ky','Ký số','VanBan_DaTach_T11','','D:\\SoHoa\\Lo_03\\VanBan_DaTach_T11','Đã ký 46/48 file · 1 lỗi','12 phút trước',{x:46,t:48})
+    + dong('scan','quet','Scan Canon','Lo_03_PhongTN','Màu 300 dpi · 2 mặt','D:\\SoHoa\\Scan\\Lo_03_PhongTN','3 PDF · 214 trang','40 phút trước')
+    + dong('tach','keo','Tách văn bản','Lo_03_PhongTN','','D:\\SoHoa\\Lo_03\\Phong_TaiNguyen_2019\\Lo_03_PhongTN','3/5 hồ sơ đã duyệt','1 giờ trước',{x:3,t:5})
+    + dong('boc-tach','boc','Bóc tách','Lo_03_VanBan_DaTach','Văn bản hành chính','D:\\SoHoa\\Lo_03\\Lo_03_PhongTN_tach','60/100 file','2 giờ trước',{x:60,t:100})
+    + dong('dem','dem','Đếm trang A4','Phong_TaiNguyen_2019','','D:\\SoHoa\\Lo_03\\Phong_TaiNguyen_2019','12.976 trang A4 · 64 file','3 giờ trước');
+  ve(hash, 'DEMA4 Sao Mai', 'trang-chu', `<main class="body">
+    <div class="homeBand"><div class="in"><img src="${LOGO_L}" alt="Sao Mai" width="96" height="79"><div><h1>Hỗ trợ nghiệp vụ số hóa tài liệu</h1><p>Chọn chức năng để bắt đầu</p></div></div></div>
+    <div class="hwrap"><div class="tilesHd"><b>Chức năng</b></div><ul class="tiles" aria-label="Chức năng">${tiles}</ul>
+      <section class="recent" aria-label="Làm tiếp gần đây"><div class="secT"><b>Làm tiếp gần đây</b>5 mục<a href="#trang-chu">Xoá lịch sử</a></div>${gd}</section></div>
+  </main>${foot(true)}`);
+}
+
+// ---- Định tuyến ------------------------------------------------------------------
+const NHAN_B = {}; [6,8,10,14,16,20,22,24,26,28].forEach(n => { if (loai(n)!=='nd') NHAN_B[n] = 'B'; }); NHAN_B[12] = 'C';
+const MAN = {
+  'trang-chu': h => trangChu(h),
+  'ky-so': h => kyD1(h),
+  'ky-so-mac-chua-ho-tro': h => kyD1(h, true),
+  'ky-so-lam': h => kyLam(h),
+  'ky-so-pin': h => kyLam(h, hopPin(false)),
+  'ky-so-pin-sai': h => kyLam(h, hopPin(true)),
+  'ky-so-tien-do': h => kyLam(h, hopTienDo(true)),
+  'ky-so-tien-do-chay': h => kyLam(h, hopTienDo(false)),
+  'ky-so-kiem-tra': h => kyKiemTra(h),
+  'scan': h => scD1(h),
+  'scan-khong-thay-may': h => scD1(h, 'khong'),
+  'scan-mac-thu-nghiem': h => scD1(h, 'mac'),
+  'cau-hinh-scan': h => scD1(h, null, hopCauHinh()),
+  'scan-lam': h => scLam(h),
+  'scan-nghi-trang': h => scLam(h, {tab:'nghi', dung:1, nhan:NHAN_B, fx:30, chon:[30,32,34], conNghi:27}),
+  'scan-luu': h => scLam(h, {dung:1, hop:hopLuu}),
+  'scan-luu-hoi': h => scLam(h, {dung:1, hop:hopHoiNghi}),
+  'scan-loi': h => scLam(h, {loi:'nap'}),
+  'scan-loi-ket-giay': h => scLam(h, {loi:'ket'}),
+  'scan-loi-mat-ket-noi': h => scLam(h, {loi:'mat'})
+};
+function render(){
+  const h = location.hash.slice(1) || 'trang-chu';
+  (MAN[h] || MAN['trang-chu'])(MAN[h] ? h : 'trang-chu');
+}
+let tT;
+function toast(t){ const e=document.getElementById('toast'); e.textContent=t; e.classList.add('on'); clearTimeout(tT); tT=setTimeout(()=>e.classList.remove('on'),1600); }
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (!b){ if (S.menu){ S.menu=null; render(); } return; }
+  const act=b.dataset.act, v=b.dataset.v;
+  if (act==='menu'){ S.menu = S.menu===v ? null : v; render(); return; }
+  if (act==='toast'){ e.preventDefault(); toast(v); }
+  if (act==='go'){ e.preventDefault(); S.menu=null; if (location.hash.slice(1)===v) render(); else location.hash = v; return; }
+  if (act==='pinNho'){ S.pinNho = b.checked; return; }
+  if (act==='chia'){ S.chiaFile = v; render(); return; }
+  if (S.menu){ S.menu=null; render(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key==='Escape'){ if (S.menu){ S.menu=null; render(); return; }
+    const h = location.hash.slice(1); if (/^ky-so-(pin|tien-do)/.test(h)) location.hash='ky-so-lam'; else if (/^scan-luu/.test(h)) location.hash='scan-lam'; else if (h==='cau-hinh-scan') location.hash='scan'; }
+});
+addEventListener('hashchange', () => { S.menu=null; render(); });
+S.menu = new URLSearchParams(location.search).get('menu');
+render();
+</script>
+</body>
+</html>
