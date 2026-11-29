@@ -728,7 +728,8 @@ impl ManXoaGhim {
             }
             le_phai -= 22.0 + 6.0;
         }
-        if self.thu_muc.is_some() && nut_dong(ui, egui::pos2(le_phai - 12.0, o.center().y)) {
+        // Nút ⓧ như ô đường dẫn ở các màn khác
+        if self.thu_muc.is_some() && crate::giao_dien::widget::nut_xoa_tai(ui, egui::pos2(le_phai - 10.0, o.center().y), "Đóng thư mục đang mở") {
             self.dong();
         }
     }
@@ -1111,18 +1112,6 @@ fn nut_khung(ui: &mut egui::Ui, phai: egui::Pos2, mo: bool, ten: &str) -> egui::
     icon_svg::ve(ui, Rect::from_center_size(o.center(), egui::vec2(8.0, 10.0)), if mo { "mo_dich" } else { "an_dich" }, None);
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
     ph.on_hover_text(ten)
-}
-
-/// Nút × tròn (đường kính 20) tâm `tam`: xám, rê chuột đỏ. `true` khi bấm.
-fn nut_dong(ui: &mut egui::Ui, tam: egui::Pos2) -> bool {
-    let o = Rect::from_center_size(tam, egui::vec2(20.0, 20.0));
-    let ph = ui.interact(o, ui.scope_id().with("xg_dong_dau_vao"), Sense::click());
-    let p = ui.painter();
-    p.circle_filled(tam, 10.0, if ph.hovered() { Color32::from_rgb(0xEF, 0x44, 0x44) } else { Color32::from_rgb(0xC4, 0xC8, 0xCE) });
-    // `.dongX`: chữ "×" trắng 14 px
-    p.text(tam, egui::Align2::CENTER_CENTER, "×", font(14.0), Color32::WHITE);
-    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Đóng thư mục đang mở"));
-    ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Đóng thư mục đang mở (về màn đầu)").clicked()
 }
 
 /// Chữ tiêu đề khung cân giữa `o`, chừa ít nhất 70 px (hoặc `chua` px — chỗ nút) mỗi bên, cắt "…" khi dài; rê chuột
