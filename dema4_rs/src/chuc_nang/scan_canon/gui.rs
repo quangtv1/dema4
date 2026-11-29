@@ -14,13 +14,13 @@ use eframe::egui::{self, Color32};
 
 use super::loi::gia;
 use super::loi::ho_so::{ChiaFile, HoSoQuet};
-use super::loi::lo::{self, Lo, LoaiMay, TomTatLo, TrangLo};
+use super::loi::lo::{self, Lo, LoaiMay, MucHoanTac, TomTatLo, TrangLo};
 use super::loi::may_quet::{so_tu_ten_tep, LoiQuet, Mat, MatTrang, MayQuet, Mau, ThietBi};
 use super::loi::sane::{self, MayQuetSane};
 use super::loi::tien_trinh::{HanCho, PhienQuet, SuKien};
 use super::loi::trang::{xu_ly_trang, NguongTrang};
 use super::loi::twain::MayQuetTwain;
-use super::loi::xuat;
+use super::loi::xuat::{self, DA_DUNG, KetQuaXuat, SuKienXuat, TienDoXuat, XuatNen};
 use crate::chung::cau_hinh::CauHinhScanCanon;
 use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 use crate::chung::pdf::anh::Anh;
@@ -31,6 +31,8 @@ use crate::giao_dien::hop_license::{HopLicense, KetQuaHop};
 use crate::giao_dien::man_dau::{self, BamManDau};
 
 mod d1;
+mod duyet;
+mod hop_luu;
 pub(crate) mod luoi;
 pub(crate) mod man_quet;
 mod nut;
@@ -93,6 +95,13 @@ pub(crate) struct HoiBo {
     pub dang_mo: bool,
 }
 
+/// Việc xuất PDF đang chạy nền.
+pub(crate) struct DangXuat {
+    nen: XuatNen,
+    tien_do: TienDoXuat,
+    thu_muc: String,
+}
+
 pub struct ManScanCanon {
     may: Option<Arc<dyn MayQuet>>,
     ten_backend: &'static str,
@@ -136,6 +145,19 @@ pub struct ManScanCanon {
     pub mo_cau_hinh: bool,
     /// Dòng "Gần đây" (thư mục đích vừa lưu).
     pub(crate) gan_nhat: Option<MucGanDay>,
+    /// Nhãn B / C đã gán, để Ctrl+Z (tối đa 50 bước).
+    hoan_tac: Vec<MucHoanTac>,
+    hop_luu: Option<hop_luu::HopLuu>,
+    /// Hộp hỏi: còn trang nghi trắng chưa duyệt.
+    hoi_nghi: bool,
+    xuat: Option<DangXuat>,
+    hop_loi: Option<String>,
+    /// Hết lượt lúc lưu: sau khi hộp license cho chạy thì lưu tiếp.
+    cho_luu: bool,
+    /// Lưu xong và hồ sơ bật "Chuyển sang Bóc tách": app lấy (`take`) thư mục và các PDF vừa ghi.
+    pub mo_boc_tach: Option<(PathBuf, Vec<PathBuf>)>,
+    /// Hồ sơ đổi thư mục / tiền tố / cách chia khi lưu: cần ghi lại vào cấu hình.
+    ghi_ho_so: bool,
 }
 
 impl Default for ManScanCanon {
@@ -276,6 +298,14 @@ impl ManScanCanon {
             yeu_cau_luu: false,
             mo_cau_hinh: false,
             gan_nhat: None,
+            hoan_tac: Vec::new(),
+            hop_luu: None,
+            hoi_nghi: false,
+            xuat: None,
+            hop_loi: None,
+            cho_luu: false,
+            mo_boc_tach: None,
+            ghi_ho_so: false,
         }
     }
 
@@ -286,7 +316,7 @@ impl ManScanCanon {
 
     /// Đang quét (khoá chuyển màn, hỏi khi đóng app). Lô chưa lưu mà không quét thì an toàn: trang nằm trên đĩa.
     pub fn dang_ban(&self) -> bool {
-        self.phien.is_some()
+        self.phien.is_some() || self.xuat.is_some()
     }
 
     /// Dòng "Gần đây" của màn (thư mục đích vừa lưu).
@@ -298,12 +328,13 @@ impl ManScanCanon {
         self.chon
     }
 
-    fn bao(&mut self, chu: impl Into<String>) {
+    pub(crate) fn bao(&mut self, chu: impl Into<String>) {
         self.thong_bao = Some((chu.into(), Instant::now()));
     }
 
-    /// Vẽ cả màn. Trả về `true` khi người dùng đổi hồ sơ đang chọn (nơi gọi ghi vào cấu hình).
-    pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &CauHinhScanCanon) -> bool {
+    /// Vẽ cả màn. Trả về `true` khi cấu hình đổi (chọn hồ sơ khác, hoặc lưu đổi thư mục / tiền tố của hồ sơ) để nơi
+    /// gọi ghi lại.
+    pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhScanCanon) -> bool {
         let ctx = ui.ctx().clone();
         self.dong_bo_cau_hinh(cfg);
         if self.may.is_some() && self.ds_may == DsMay::ChuaDo {
@@ -313,14 +344,44 @@ impl ManScanCanon {
             self.tai_lo_chua_luu(&ctx);
         }
         self.nhan_nen(&ctx);
+        self.nhan_xuat(&ctx);
+        if std::mem::take(&mut self.yeu_cau_luu) {
+            self.mo_luu();
+        }
         if self.man_dau() {
             self.ve_man_dau(ui);
         } else {
             self.ve_man_quet(ui);
         }
         self.ve_hop(&ctx);
+        self.ve_hop_luu(&ctx);
         self.ve_thong_bao(&ctx);
+        if let Some(lo) = &mut self.lo {
+            // Nhãn đổi liên tục (ghi tối đa 1 lần / giây): còn thay đổi chưa ghi thì hẹn khung hình sau để ghi nốt
+            if lo.con_cho_ghi() {
+                if let Err(e) = lo.ghi_neu_can(Instant::now(), false) {
+                    self.canh_bao = Some(format!("Không ghi được thông tin lô tạm: {e}"));
+                }
+                ctx.request_repaint_after(Duration::from_millis(1100));
+            }
+        }
+        if std::mem::take(&mut self.ghi_ho_so) {
+            self.chep_ho_so_vao_cau_hinh(cfg);
+            self.chon_doi = true;
+        }
         std::mem::take(&mut self.chon_doi)
+    }
+
+    /// Hồ sơ của lô vừa lưu nhớ thư mục, tiền tố, cách chia và ô Bóc tách vào danh sách hồ sơ trong cấu hình.
+    fn chep_ho_so_vao_cau_hinh(&mut self, cfg: &mut CauHinhScanCanon) {
+        let Some(lo) = &self.lo else { return };
+        let ten = lo.ho_so.ten.clone();
+        let Some(h) = self.ho_so.iter_mut().find(|h| h.ten == ten) else { return };
+        (h.thu_muc_dich, h.tien_to, h.chia, h.mo_boc_tach) = (lo.ho_so.thu_muc_dich.clone(), lo.ho_so.tien_to.clone(), lo.ho_so.chia, lo.ho_so.mo_boc_tach);
+        if let Ok(j) = serde_json::to_string(&self.ho_so) {
+            cfg.ho_so_json = j.clone();
+            self.ho_so_nguon = Some(j);
+        }
     }
 
     fn dong_bo_cau_hinh(&mut self, cfg: &CauHinhScanCanon) {
@@ -543,6 +604,7 @@ impl ManScanCanon {
         self.luot = ThongKeLuot::default();
         self.gio_lan.clear();
         self.phong_to = None;
+        self.hoan_tac.clear();
     }
 
     /// Bắt đầu một lần nạp giấy vào lô đang mở (lần đầu hoặc "Quét tiếp").
@@ -639,16 +701,209 @@ impl ManScanCanon {
         }
     }
 
+    // ---- Lưu PDF ----
+
+    /// Bấm Lưu: còn trang nghi trắng chưa duyệt thì hỏi trước, không tự bỏ trang nào.
+    pub(crate) fn mo_luu(&mut self) {
+        let Some(lo) = &self.lo else { return };
+        if self.phien.is_some() || self.xuat.is_some() || self.hop_luu.is_some() || self.hoi_nghi {
+            return;
+        }
+        if lo.chua_xac_nhan() > 0 {
+            self.hoi_nghi = true;
+        } else {
+            self.hop_luu = Some(hop_luu::HopLuu::tu_ho_so(&lo.ho_so));
+        }
+    }
+
+    /// Xác nhận ở hộp Lưu: nhớ lựa chọn vào lô và hồ sơ, kiểm lượt license rồi xuất ở luồng nền.
+    fn xac_nhan_luu(&mut self, ctx: &egui::Context) {
+        let Some(h) = self.hop_luu.take() else { return };
+        let Some(lo) = &mut self.lo else { return };
+        let dich = h.thu_muc.trim().to_string();
+        if let Err(e) = std::fs::create_dir_all(&dich) {
+            self.hop_loi = Some(format!("Không tạo được thư mục {dich}: {e}"));
+            self.hop_luu = Some(h);
+            return;
+        }
+        lo.ho_so.thu_muc_dich = dich;
+        lo.ho_so.tien_to = h.tien_to.trim().to_string();
+        lo.ho_so.chia = h.chia;
+        lo.ho_so.mo_boc_tach = h.mo_boc_tach;
+        lo.danh_dau_da_doi();
+        self.ghi_ho_so = true;
+        self.bat_dau_xuat(ctx);
+    }
+
+    /// Hết lượt thì hiện hộp license ngay, không đợi tới lúc ghi.
+    fn bat_dau_xuat(&mut self, ctx: &egui::Context) {
+        match self.license.quyet_dinh(ChucNang::ScanCanon) {
+            QuyetDinh::Cho => self.chay_xuat(ctx),
+            qd => {
+                self.cho_luu = true;
+                self.hop_license = Some(HopLicense::moi(qd));
+            }
+        }
+    }
+
+    /// Mỗi PDF xin một lượt (`bat_dau`) trước khi ghi và báo xong sau khi ghi; việc chờ trạm nằm ở luồng xuất.
+    fn chay_xuat(&mut self, ctx: &egui::Context) {
+        let Some(lo) = &self.lo else { return };
+        let ho_so = lo.ho_so.clone();
+        let (kt1, kt2, ctx2) = (self.license.clone(), self.license.clone(), ctx.clone());
+        let cap: xuat::CapLuot = Arc::new(move || kt1.bat_dau(ChucNang::ScanCanon));
+        let xong: xuat::XongLuot = Arc::new(move |lan, ok| kt2.ket_thuc(lan, ok));
+        let nen = xuat::xuat_nen(lo, &ho_so, cap, xong, Arc::new(move || ctx2.request_repaint()));
+        self.xuat = Some(DangXuat { nen, tien_do: TienDoXuat { xong: 0, tong: 0 }, thu_muc: ho_so.thu_muc_dich });
+    }
+
+    fn nhan_xuat(&mut self, ctx: &egui::Context) {
+        let Some(x) = &mut self.xuat else { return };
+        let mut ket = None;
+        for sk in x.nen.nhan.try_iter() {
+            match sk {
+                SuKienXuat::TienDo(t) => x.tien_do = t,
+                SuKienXuat::Xong(kq) => ket = Some(kq),
+            }
+        }
+        if ket.is_none() {
+            ctx.request_repaint_after(Duration::from_millis(200));
+        }
+        if let Some(kq) = ket {
+            self.ket_thuc_xuat(kq);
+        }
+    }
+
+    fn ket_thuc_xuat(&mut self, kq: KetQuaXuat) {
+        let Some(dang) = self.xuat.take() else { return };
+        if !kq.da_ghi.is_empty() {
+            self.gan_nhat = Some(MucGanDay::moi(crate::giao_dien::gan_day::ChucNang::ScanCanon, dang.thu_muc.clone(), kq.tinh_trang()));
+        }
+        let mo_bt = self.lo.as_ref().is_some_and(|l| l.ho_so.mo_boc_tach);
+        let xoa = match &mut self.lo {
+            Some(lo) => xuat::ap_ket_qua_vao_lo(lo, &kq),
+            None => Ok(false),
+        };
+        let con_lai = self.lo.as_ref().map_or(0, |l| l.trang.len());
+        match xoa {
+            Err(e) => {
+                self.hop_loi = Some(format!("Đã ghi {} PDF nhưng không cập nhật được lô tạm: {e}", kq.da_ghi.len()));
+                return;
+            }
+            Ok(true) => {
+                // Lô đã lưu hết và đã xoá: về màn đầu, danh sách lô chưa lưu đọc lại
+                self.lo = None;
+                self.dat_lai_man_quet();
+                self.lo_chua_luu = None;
+                self.nhan_lo_chua_luu = None;
+                self.bao(format!("Đã lưu {} PDF ({} trang) vào {}", kq.da_ghi.len(), kq.so_trang, dang.thu_muc));
+                if mo_bt && !kq.da_ghi.is_empty() {
+                    self.mo_boc_tach = Some((PathBuf::from(&dang.thu_muc), kq.da_ghi.clone()));
+                }
+                return;
+            }
+            Ok(false) => {}
+        }
+        // Dừng giữa chừng: các PDF đã ghi giữ nguyên, lô tạm còn phần chưa lưu
+        let da = if kq.da_ghi.is_empty() { String::new() } else { format!("Đã lưu {} PDF; ", kq.da_ghi.len()) };
+        if let Some(qd) = kq.dung_vi {
+            self.cho_luu = true;
+            self.hop_license = Some(HopLicense::moi(qd));
+            self.bao(format!("{da}còn {con_lai} trang chưa lưu."));
+        } else if kq.loi.as_deref() == Some(DA_DUNG) {
+            self.bao(format!("{da}đã dừng lưu, còn {con_lai} trang trong lô."));
+        } else if let Some(e) = kq.loi {
+            self.hop_loi = Some(format!("{da}không lưu tiếp được: {e}. Còn {con_lai} trang trong lô."));
+        }
+    }
+
+    fn ve_hop_luu(&mut self, ctx: &egui::Context) {
+        use crate::giao_dien::khung_hop as kh;
+        if self.hoi_nghi {
+            let (chua, chac) = self.lo.as_ref().map_or((0, 0), |l| (l.chua_xac_nhan(), l.chac_trang_chua_xac_nhan()));
+            match hop_luu::hop_hoi_nghi(ctx, chac, chua.saturating_sub(chac)) {
+                hop_luu::LuaChonNghi::Mo => {}
+                hop_luu::LuaChonNghi::Huy => self.hoi_nghi = false,
+                hop_luu::LuaChonNghi::Xem => {
+                    self.hoi_nghi = false;
+                    self.tab = Tab::NghiTrang;
+                }
+                hop_luu::LuaChonNghi::GiuHet => {
+                    self.hoi_nghi = false;
+                    self.lam_duyet(duyet::ViecDuyet::GiuHet);
+                    self.mo_luu();
+                }
+                hop_luu::LuaChonNghi::BoHet => {
+                    self.hoi_nghi = false;
+                    self.lam_duyet(duyet::ViecDuyet::BoHet);
+                    self.mo_luu();
+                }
+            }
+        }
+        if let Some(h) = &mut self.hop_luu {
+            let (tt, luot) = (self.lo.as_ref().map(hop_luu::tom_tat).unwrap_or_default(), self.license.luot());
+            match h.ve(ctx, &tt, luot) {
+                hop_luu::KetQuaLuu::Mo => {}
+                hop_luu::KetQuaLuu::Huy => self.hop_luu = None,
+                hop_luu::KetQuaLuu::Luu => self.xac_nhan_luu(ctx),
+            }
+        }
+        if let Some(x) = &self.xuat {
+            let (xong, tong) = (x.tien_do.xong, x.tien_do.tong);
+            let mut huy = false;
+            kh::hop(ctx, "sc_dang_luu", 380.0, "Đang lưu PDF", |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.label(egui::RichText::new(format!("Đã ghi {xong} / {tong} PDF")).size(13.0).color(MD_CHU));
+                    ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
+                });
+                kh::chan(ui, |ui| {
+                    if ui.add(kh::nut_chan("Dừng lưu")).clicked() {
+                        huy = true;
+                    }
+                });
+            });
+            if huy {
+                x.nen.huy();
+            }
+        }
+        if let Some(e) = self.hop_loi.clone() {
+            let mut dong = false;
+            let ph = kh::hop(ctx, "sc_hop_loi", 440.0, "Không lưu được", |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(egui::RichText::new(&e).size(13.0).color(MD_CHU)).wrap());
+                });
+                kh::chan(ui, |ui| {
+                    if ui.add(kh::nut_chan("Đóng")).clicked() {
+                        dong = true;
+                    }
+                });
+            });
+            if dong || ph.should_close() {
+                self.hop_loi = None;
+            }
+        }
+    }
+
     // ---- Hộp thoại ----
 
     fn ve_hop(&mut self, ctx: &egui::Context) {
         if let Some(h) = &mut self.hop_license {
             match h.ve(ctx, &self.license) {
                 KetQuaHop::Mo => {}
-                KetQuaHop::Dong => self.hop_license = None,
+                KetQuaHop::Dong => {
+                    self.hop_license = None;
+                    self.cho_luu = false;
+                }
                 KetQuaHop::DuocChay => {
                     self.hop_license = None;
-                    self.chay_sau_license(ctx);
+                    if std::mem::take(&mut self.cho_luu) {
+                        self.chay_xuat(ctx);
+                    } else {
+                        self.chay_sau_license(ctx);
+                    }
                 }
             }
         }
@@ -762,5 +1017,19 @@ impl ManScanCanon {
 
     pub(crate) fn thu_san_sang(&self) -> bool {
         matches!(self.ds_may, DsMay::Co(_) | DsMay::Loi(_)) && self.lo_chua_luu.is_some()
+    }
+
+    pub(crate) fn thu_chon_trang(&mut self, so: &[u32]) {
+        self.chon_trang.bo_het();
+        for (i, s) in so.iter().enumerate() {
+            let phu = crate::giao_dien::bo_chon::PhimPhu { ctrl: i > 0, shift: false };
+            self.chon_trang.nhan(Some(*s), phu, so);
+        }
+    }
+
+    pub(crate) fn thu_bo_het_va_mo_luu(&mut self) {
+        self.hoi_nghi = false;
+        self.lam_duyet(duyet::ViecDuyet::BoHet);
+        self.mo_luu();
     }
 }

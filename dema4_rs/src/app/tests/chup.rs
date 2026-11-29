@@ -879,8 +879,23 @@ fn chup_scan_canon() {
     h.state_mut().scan_canon.bam_quet(&ctx);
     cho_den(&mut h, &|a| a.scan_canon.thu_so_trang() == 43 && !a.scan_canon.thu_phien_dang_chay());
     luu(&mut h, "scan-loi");
+    // Duyệt Nghi trắng và hộp Lưu trên lô 30 trang (8 trắng, 3 nghi)
+    let goc_duyet = th::goc_tam("chup_duyet");
+    th::dung_lo_duyet(&goc_duyet, &goc_duyet.join("Scan").join("Lo_03_PhongTN"), false);
+    let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", goc_duyet.clone(), ds.clone());
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    let ctx = h.ctx.clone();
+    let thu_muc_lo = crate::chuc_nang::scan_canon::loi::lo::Lo::tim_lo_chua_luu(&goc_duyet)[0].thu_muc.clone();
+    h.state_mut().scan_canon.mo_lai_lo(&thu_muc_lo, &ctx);
+    cho(&mut h, 6);
     h.state_mut().scan_canon.thu_chon_tab_nghi();
+    h.state_mut().scan_canon.thu_chon_trang(&[20, 22]);
     luu(&mut h, "scan-nghi-trang");
+    h.state_mut().scan_canon.thu_chon_trang(&[]);
+    h.state_mut().scan_canon.mo_luu();
+    luu(&mut h, "scan-luu-hoi");
+    h.state_mut().scan_canon.thu_bo_het_va_mo_luu();
+    luu(&mut h, "scan-luu");
     // Kẹt giấy, mất kết nối: đặt lỗi sau khi quét xong một lượt ngắn
     for (loi, ten) in [(LoiQuet::KetGiay, "scan-loi-ket-giay"), (LoiQuet::MatKetNoi, "scan-loi-mat-ket-noi")] {
         let mut h = tao(Some(th::MayTheoLuot::moi(vec![(30, None, 0)])), "TWAIN", th::goc_tam(ten), ds.clone());

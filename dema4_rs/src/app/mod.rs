@@ -515,9 +515,17 @@ impl eframe::App for UngDungChinh {
             }
             Man::Dem => self.dem.ve(ui),
             Man::ScanCanon => {
-                if self.scan_canon.ve(ui, &self.cfg.scan_canon) {
+                if self.scan_canon.ve(ui, &mut self.cfg.scan_canon) {
                     self.cfg.scan_canon.ho_so_chon = self.scan_canon.chon_ho_so();
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+                }
+                if let Some((thu_muc, files)) = self.scan_canon.mo_boc_tach.take() {
+                    if self.boc_tach.dang_chay() {
+                        self.scan_canon.bao("Bóc tách đang chạy, mở sau.");
+                    } else {
+                        self.chuyen_man(Man::BocTach);
+                        self.boc_tach.nhan_tu_scan(&thu_muc, files, &ctx);
+                    }
                 }
                 if std::mem::take(&mut self.scan_canon.mo_cau_hinh) {
                     self.mo_cau_hinh(&ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&self.cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::ScanCanon));

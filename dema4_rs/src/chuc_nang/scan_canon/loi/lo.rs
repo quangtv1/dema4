@@ -67,6 +67,9 @@ impl TrangLo {
     }
 }
 
+/// Nhãn cũ của các trang vừa đổi: `(tên file, nhãn trước đó)`.
+pub type MucHoanTac = Vec<(String, Option<Nhan>)>;
+
 #[derive(Serialize, Deserialize)]
 struct LoJson {
     ma: String,
@@ -209,7 +212,6 @@ impl Lo {
 
     /// Các trang đưa vào PDF, theo thứ tự lô: bỏ đúng trang người dùng đã xác nhận là trắng.
     /// Trang nghi chưa gán nhãn vẫn nằm trong danh sách (chỉ B mới bị bỏ).
-    #[allow(dead_code)] // bước duyệt trang và Lưu dùng để đếm trang vào PDF
     pub fn chon_trang_xuat(&self) -> Vec<&TrangLo> {
         self.trang.iter().filter(|t| t.nhan != Some(Nhan::Trang)).collect()
     }
@@ -217,6 +219,41 @@ impl Lo {
     /// Số trang máy nghi hoặc cho là trắng mà người dùng chưa gán nhãn.
     pub fn chua_xac_nhan(&self) -> usize {
         self.trang.iter().filter(|t| t.chua_xac_nhan()).count()
+    }
+
+    /// Số trang máy chắc là trắng mà người dùng chưa gán nhãn (nút "Xác nhận … là Trắng").
+    pub fn chac_trang_chua_xac_nhan(&self) -> usize {
+        self.trang.iter().filter(|t| t.chua_xac_nhan() && t.loai_may == LoaiMay::Trang).count()
+    }
+
+    /// Gán `nhan` cho mọi trang thoả `chon`. Trả về nhãn cũ của các trang đã đổi (để hoàn tác); rỗng = không đổi gì.
+    pub fn gan_nhan(&mut self, nhan: Option<Nhan>, chon: impl Fn(&TrangLo) -> bool) -> MucHoanTac {
+        let mut truoc = Vec::new();
+        for t in self.trang.iter_mut().filter(|t| chon(t)) {
+            if t.nhan != nhan {
+                truoc.push((t.tep.clone(), t.nhan));
+                t.nhan = nhan;
+            }
+        }
+        if !truoc.is_empty() {
+            self.ban = true;
+        }
+        truoc
+    }
+
+    /// Trả nhãn về như trước một lần `gan_nhan`.
+    pub fn khoi_phuc_nhan(&mut self, truoc: &MucHoanTac) {
+        for (tep, nhan) in truoc {
+            if let Some(t) = self.trang.iter_mut().find(|t| &t.tep == tep) {
+                t.nhan = *nhan;
+            }
+        }
+        self.ban = true;
+    }
+
+    /// Có thay đổi chưa ghi vào `lo.json`.
+    pub fn con_cho_ghi(&self) -> bool {
+        self.ban
     }
 }
 
@@ -280,6 +317,27 @@ mod tests {
         let tep = ten_tep_trang(so);
         std::fs::write(lo.thu_muc.join(&tep), b"jpeg").unwrap();
         lo.them_trang(TrangLo::moi(tep, if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, loai, 1));
+    }
+
+    #[test]
+    fn gan_nhan_tra_ve_nhan_cu_va_khoi_phuc_duoc() {
+        let g = goc_tam("nhan");
+        let mut lo = Lo::moi_trong(&g, HoSoQuet::mac_dinh()).unwrap();
+        for (so, loai) in [(1, LoaiMay::NoiDung), (2, LoaiMay::Trang), (3, LoaiMay::Nghi), (4, LoaiMay::Trang)] {
+            them(&mut lo, so, loai);
+        }
+        assert_eq!((lo.chua_xac_nhan(), lo.chac_trang_chua_xac_nhan()), (3, 2));
+        let truoc = lo.gan_nhan(Some(Nhan::Trang), |t| t.loai_may == LoaiMay::Trang);
+        assert_eq!(truoc.len(), 2);
+        assert_eq!((lo.chua_xac_nhan(), lo.chac_trang_chua_xac_nhan()), (1, 0));
+        assert!(lo.gan_nhan(Some(Nhan::Trang), |t| t.loai_may == LoaiMay::Trang).is_empty(), "đã đúng nhãn thì không đổi");
+        let thu_hai = lo.gan_nhan(Some(Nhan::NoiDung), |t| t.tep == "p000002.jpg");
+        assert_eq!(thu_hai, [("p000002.jpg".to_string(), Some(Nhan::Trang))]);
+        lo.khoi_phuc_nhan(&thu_hai);
+        lo.khoi_phuc_nhan(&truoc);
+        assert_eq!((lo.chua_xac_nhan(), lo.chac_trang_chua_xac_nhan()), (3, 2), "về như chưa duyệt");
+        assert!(lo.con_cho_ghi());
+        let _ = std::fs::remove_dir_all(&g);
     }
 
     #[test]

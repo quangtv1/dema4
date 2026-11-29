@@ -66,3 +66,18 @@
 ## Risks
 - Duplex một mặt làm ~50 % trang là trắng, duyệt từng trang mệt: có "Xác nhận tất cả là trắng" cho trang máy chắc (`Trang`). Trang "Nghi" vẫn phải xem.
 - Sửa Bóc tách gây hồi quy: chỉ thêm field + một nhánh khi `cho_tu_scan` có giá trị; test Bóc tách hiện có là lưới an toàn. Rollback: bỏ nhánh, ô Bóc tách trong hộp Lưu ẩn đi.
+
+## Trạng thái: completed phần code (30/11/2026); chờ kiểm thiết bị
+- [x] Test mới: 9 kittest màn Scan Canon (duyệt B / C / Delete / Ctrl+Z, hoàn tác 50 bước, xác nhận hàng loạt, hỏi khi còn nghi, Lưu ra đúng số trang, Bóc tách giao đúng các PDF mới, hết lượt giữa chừng, hết lượt trước khi ghi), 3 test lô (`gan_nhan`), 2 test hộp Lưu, 3 test Bóc tách (`chi_so_theo_duong_dan` NFC / NFD, chạy đúng chỉ số, nhắc khi chưa chọn), 1 test app (chuyển màn). `cargo test --release` đủ: 899 xanh (74 ignored). Ảnh chụp: `ss/scan/` (scan-nghi-trang, scan-luu-hoi, scan-luu) so với prototype.
+- [ ] Chờ kiểm thiết bị: 50 tờ hai mặt, ngưỡng cho trang chỉ có số trang, Bóc tách với mô hình thật.
+
+Quyết định / sai khác:
+- **Bàn giao sang Bóc tách** qua trường `ManScanCanon.mo_boc_tach` (app lấy bằng `take`, như Xóa ghim → Tách) thay vì thêm biến thể vào `ViecChung` (kênh đó dành cho thao tác chân trang). Bóc tách đang chạy thì không chuyển, báo "Bóc tách đang chạy, mở sau." ở Scan Canon. Bóc tách có thêm dòng báo ngắn ở đáy màn (chưa có cơ chế nào sẵn).
+- `nhan_tu_scan` chạy qua `yeu_cau_chay` nên đi qua `bat_dau` (license của Bóc tách) như bấm Bắt đầu; Scan không trừ thêm.
+- **B / C gán ngay cho trang đang chọn** (kiểu lưới Xóa ghim); **Enter = Xong**: chọn trang chưa duyệt kế tiếp. Delete = B. Thanh duyệt chỉ hiện ở tab Nghi trắng. Số trên tab Nghi trắng là số trang **chưa duyệt**; trang đã gán nhãn vẫn nằm trong tab.
+- Nút "Xác nhận N trang máy chắc là Trắng" chỉ đụng `LoaiMay::Trang`; "Giữ hết N trang còn lại" gán C cho phần chưa duyệt. Hộp hỏi khi Lưu: Huỷ / Giữ hết (C) / Bỏ hết (B) / Xem từng trang.
+- **Mẫu tên file:** không làm ô mẫu `{tien_to}_{so:03}` của prototype (YAGNI); tên cố định `<tiền tố>_NNNN.pdf`, hộp Lưu hiện tên dự kiến, không ghi đè.
+- Hộp Lưu nhớ thư mục, tiền tố, cách chia, ô Bóc tách vào lô và vào hồ sơ trong cấu hình (`ve` nhận `&mut CauHinhScanCanon`, trả `true` để app ghi). Hết lượt kiểm trước khi ghi (`quyet_dinh`) để hiện hộp license ngay; hết giữa chừng thì giữ PDF đã ghi, lô còn trang chưa lưu, bấm cho phép ở hộp license thì lưu tiếp.
+- Lỗi ghi PDF hiện hộp "Không lưu được" (không dùng toast 5 giây).
+- Test kittest cho ba luồng mở hộp Lưu từ nút thanh trên dùng phím Enter để xác nhận (nhấp chuột vào nút "Lưu N PDF" trong khung kittest không tới được khi hộp mở từ nút thanh; luồng mở từ hộp hỏi nhấp được và có test). Chưa rõ nguyên nhân; kiểm tay trên app thật.
+- `twain/con.rs` đã đổi thành `tien_trinh_con.rs` (CON là tên dành riêng trên Windows), commit riêng.

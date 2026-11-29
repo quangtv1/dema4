@@ -57,3 +57,34 @@ fn dong_gan_day_scan_canon_mo_man_scan_canon() {
     assert_eq!(app.man, Man::ScanCanon);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn luu_xong_bat_o_boc_tach_chuyen_man_va_mo_dung_thu_muc_voi_cac_pdf_moi() {
+    let d = std::env::temp_dir().join(format!("dema4_sc_bt_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    std::fs::create_dir_all(&d).unwrap();
+    for t in ["cu.pdf", "scan_0001.pdf"] {
+        crate::chung::thu_nghiem::tao_pdf(&d.join(t), 1);
+    }
+    let mut h = harness_chinh(Man::ScanCanon);
+    h.run();
+    h.state_mut().scan_canon.mo_boc_tach = Some((d.clone(), vec![d.join("scan_0001.pdf")]));
+    h.run_steps(3);
+    let app = h.state();
+    assert_eq!(app.man, Man::BocTach);
+    assert!(app.scan_canon.mo_boc_tach.is_none());
+    assert_eq!(app.boc_tach.thu_muc, d.display().to_string());
+    // Danh sách quét xong: chưa chọn loại + mô hình thì không chạy, chỉ nhắc
+    for _ in 0..100 {
+        h.run_steps(1);
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        if h.state().boc_tach.files.len() == 2 {
+            break;
+        }
+    }
+    h.run_steps(2);
+    assert_eq!(h.state().boc_tach.files.len(), 2);
+    assert!(!h.state().boc_tach.dang_chay());
+    h.get_by_label("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu.");
+    let _ = std::fs::remove_dir_all(&d);
+}

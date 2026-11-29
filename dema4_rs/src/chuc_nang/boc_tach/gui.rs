@@ -119,6 +119,10 @@ pub struct ManBocTach {
     cho_chay: Option<Vec<usize>>,
     /// Ô đường dẫn của màn làm việc đang có focus: xoá hết chữ để gõ đường dẫn khác không đưa về màn đầu.
     dang_go: bool,
+    /// PDF vừa lưu từ Scan Canon: chạy riêng các file này khi danh sách thư mục đã quét xong.
+    cho_tu_scan: Vec<PathBuf>,
+    /// Dòng thông báo ngắn ở cuối màn (hiện vài giây).
+    ghi_chu: Option<(String, std::time::Instant)>,
 }
 
 impl Default for ManBocTach {
@@ -158,8 +162,18 @@ impl Default for ManBocTach {
             license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             cho_chay: None,
+            cho_tu_scan: Vec::new(),
+            ghi_chu: None,
         }
     }
+}
+
+/// Chỉ số trong `files` của các đường dẫn `cho` (so theo NFC, không phân biệt hoa thường: ổ Windows và macOS
+/// mặc định không phân biệt), theo thứ tự danh sách.
+fn chi_so_theo_duong_dan(files: &[FilePdf], cho: &[PathBuf]) -> Vec<usize> {
+    let chuan = |p: &Path| crate::chung::duong_dan::nfc(&p.to_string_lossy().replace('\\', "/")).to_lowercase();
+    let cho: std::collections::HashSet<String> = cho.iter().map(|p| chuan(p)).collect();
+    files.iter().enumerate().filter(|(_, f)| cho.contains(&chuan(&f.duong_dan))).map(|(i, _)| i).collect()
 }
 
 impl ManBocTach {
@@ -171,6 +185,43 @@ impl ManBocTach {
 
     pub fn dang_chay(&self) -> bool {
         self.chay.is_some() || self.kq.doc_lai.is_some()
+    }
+
+    /// Mở thư mục `thu_muc` và chạy riêng các PDF `files` vừa lưu từ Scan Canon. Chưa chọn đủ loại tài liệu và mô hình
+    /// thì chỉ mở thư mục và nhắc chọn.
+    pub fn nhan_tu_scan(&mut self, thu_muc: &Path, files: Vec<PathBuf>, ctx: &egui::Context) {
+        self.chon_thu_muc(thu_muc.display().to_string(), ctx);
+        self.cho_tu_scan = files;
+    }
+
+    /// Danh sách file của thư mục vừa quét xong: có việc chờ từ Scan Canon thì chạy đúng các file đó.
+    pub(crate) fn ap_cho_tu_scan(&mut self) {
+        if self.cho_tu_scan.is_empty() {
+            return;
+        }
+        let cho = std::mem::take(&mut self.cho_tu_scan);
+        let ds = chi_so_theo_duong_dan(&self.files, &cho);
+        if ds.is_empty() {
+            self.ghi_chu = Some(("Không thấy các PDF vừa quét trong thư mục.".into(), std::time::Instant::now()));
+        } else if self.loai_chon().is_some() && self.ncc.is_some() {
+            self.yeu_cau_chay = Some(ds);
+        } else {
+            self.ghi_chu = Some(("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu.".into(), std::time::Instant::now()));
+        }
+    }
+
+    fn ve_ghi_chu(&mut self, ctx: &egui::Context) {
+        let Some((chu, luc)) = &self.ghi_chu else { return };
+        if luc.elapsed() > Duration::from_secs(6) {
+            self.ghi_chu = None;
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(500));
+        egui::Area::new(egui::Id::NULL.with("bt_ghi_chu")).anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -64.0)).order(egui::Order::Foreground).show(ctx, |ui| {
+            egui::Frame::new().fill(Color32::from_rgb(0x1f, 0x29, 0x37)).corner_radius(4).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
+                ui.label(RichText::new(chu.as_str()).size(12.0).color(Color32::WHITE));
+            });
+        });
     }
 
     pub fn loai_chon(&self) -> Option<&LoaiTaiLieu> {
@@ -256,6 +307,7 @@ impl ManBocTach {
                     self.truong.dat_lai_file();
                     self.kq.i_xem = 0;
                     self.nap_ket_qua();
+                    self.ap_cho_tu_scan();
                 }
                 Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
                 Err(TryRecvError::Disconnected) => self.quet = None,
@@ -315,6 +367,7 @@ impl ManBocTach {
             self.bat_dau(ds, cfg, khoa, &ctx);
         }
         self.cac_hop(&ctx, cfg);
+        self.ve_ghi_chu(&ctx);
         if let Some(h) = &mut self.hop_license {
             use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(&ctx, &self.license) {
@@ -882,6 +935,50 @@ mod tests {
             assert!(matches!(man.tt[i], ket_qua::TrangThai::Xong(_)), "{ten}: {:?}", man.tt[i]);
         }
         let _ = std::fs::remove_dir_all(&p);
+    }
+
+    fn file_pdf(p: &str) -> FilePdf {
+        FilePdf { duong_dan: PathBuf::from(p), ten: p.into(), so_trang: 1, id: None }
+    }
+
+    #[test]
+    fn chi_so_theo_duong_dan_khop_ca_nfc_nfd_va_hoa_thuong() {
+        let files: Vec<FilePdf> = ["/d/Hồ sơ/cu_1.pdf", "/d/Hồ sơ/scan_0001.pdf", "/d/Hồ sơ/cu_2.pdf", "/d/Hồ sơ/scan_0002.pdf"].map(file_pdf).to_vec();
+        // NFD (macOS Drive) và chữ hoa khác nhau vẫn khớp
+        let nfc = "/d/Hồ sơ/SCAN_0001.pdf";
+        let tach_dau: String = {
+            use unicode_normalization::UnicodeNormalization;
+            nfc.nfd().collect()
+        };
+        assert_ne!(tach_dau, nfc);
+        let ds = chi_so_theo_duong_dan(&files, &[PathBuf::from(tach_dau), PathBuf::from("/d/Hồ sơ/scan_0002.pdf")]);
+        assert_eq!(ds, [1, 3], "chỉ hai file mới, không đụng file cũ");
+        assert!(chi_so_theo_duong_dan(&files, &[PathBuf::from("/d/khac.pdf")]).is_empty());
+    }
+
+    fn man_da_quet(files: &[&str], loai: Option<usize>, ncc: Option<NhaCungCap>) -> ManBocTach {
+        ManBocTach { files: files.iter().map(|p| file_pdf(p)).collect(), loai, ncc, ..Default::default() }
+    }
+
+    #[test]
+    fn tu_scan_da_chon_loai_va_mo_hinh_thi_chay_dung_cac_file_moi() {
+        let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf", "/d/c.pdf", "/d/d.pdf"], Some(0), Some(NhaCungCap::Gemini));
+        m.cho_tu_scan = vec![PathBuf::from("/d/c.pdf"), PathBuf::from("/d/d.pdf")];
+        m.ap_cho_tu_scan();
+        assert_eq!(m.yeu_cau_chay, Some(vec![2, 3]));
+        assert!(m.cho_tu_scan.is_empty() && m.ghi_chu.is_none());
+    }
+
+    #[test]
+    fn tu_scan_chua_chon_loai_hoac_mo_hinh_thi_nhac_va_khong_chay() {
+        for (loai, ncc) in [(None, Some(NhaCungCap::Gemini)), (Some(0), None), (None, None)] {
+            let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf"], loai, ncc);
+            m.cho_tu_scan = vec![PathBuf::from("/d/b.pdf")];
+            m.ap_cho_tu_scan();
+            assert!(m.yeu_cau_chay.is_none(), "không tự chạy khi chưa chọn đủ");
+            assert_eq!(m.ghi_chu.as_ref().map(|g| g.0.as_str()), Some("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu."));
+            assert!(m.cho_tu_scan.is_empty(), "bỏ việc chờ");
+        }
     }
 
     #[test]

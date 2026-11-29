@@ -8,7 +8,6 @@ use super::nut::{self, KieuNut, Nut};
 use super::phong_to::PhongTo;
 use super::{chi_so_to, font, la_loi_ket_noi, to_ke_tiep, DsMay, ManScanCanon, Tab, VIEN};
 use crate::chuc_nang::scan_canon::loi::ho_so::ChiaFile;
-use crate::chuc_nang::scan_canon::loi::lo::LoaiMay;
 use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat};
 use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK, MD_XANH, NEN_TAB, NEN_TAB_CHON, VIEN_TAB_CHON};
 use crate::giao_dien::icon_svg;
@@ -104,6 +103,8 @@ impl ManScanCanon {
         self.ve_chan(ui);
         self.ve_thanh_tren(ui, bat_tiep, loi_ket_noi);
         self.ve_dau_luoi(ui);
+        let mut viec_duyet = if self.tab == Tab::NghiTrang { self.ve_thanh_duyet(ui) } else { Vec::new() };
+        viec_duyet.extend(self.phim_duyet(&ctx));
         if let Some(loi) = self.loi.clone().filter(|_| !dang_quet) {
             let to_thieu = self.lo.as_ref().map_or(1, |l| to_ke_tiep(&l.trang));
             self.ve_bang_loi(ui, &bang_loi(&loi, to_thieu, so_trang), bat_tiep);
@@ -117,6 +118,9 @@ impl ManScanCanon {
         };
         if let Some(so) = mo_to {
             self.phong_to = Some(PhongTo::moi(so));
+        }
+        for v in viec_duyet {
+            self.lam_duyet(v);
         }
     }
 
@@ -263,7 +267,7 @@ impl ManScanCanon {
 
     fn ve_dau_luoi(&mut self, ui: &mut egui::Ui) {
         let dang_quet = self.phien.is_some();
-        let (tong, nghi) = self.lo.as_ref().map_or((0, 0), |l| (l.trang.len(), l.trang.iter().filter(|t| t.loai_may != LoaiMay::NoiDung).count()));
+        let (tong, nghi) = self.lo.as_ref().map_or((0, 0), |l| (l.trang.len(), l.chua_xac_nhan()));
         let ho_so = self.lo.as_ref().map(|l| l.ho_so.clone());
         egui::Panel::top("sc_dau_luoi").exact_size(CAO_DAU_LUOI).show_separator_line(false).frame(egui::Frame::new().fill(NEN_TAB)).show(ui, |ui| {
             let r = ui.max_rect();

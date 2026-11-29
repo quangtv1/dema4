@@ -10,6 +10,7 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use super::*;
 use crate::chuc_nang::scan_canon::loi::gia::{self, MayQuetGia};
 use crate::chuc_nang::scan_canon::loi::giao_thuc;
+use crate::chuc_nang::scan_canon::loi::lo::Nhan;
 use crate::chuc_nang::scan_canon::loi::may_quet::{CauHinhQuet, LenhCon, SuKienQuet};
 
 struct Th {
@@ -97,7 +98,7 @@ fn dung_voi(may: Option<Arc<dyn MayQuet>>, goc: &Path, license: Arc<KiemTra>) ->
             }
             crate::giao_dien::chan_trang::dat_thong_tin(ui.ctx(), crate::giao_dien::chan_trang::ThongTinMay { ten_pc: "PC".into(), mac: "AA".into(), ip: "1.2.3.4".into() });
             crate::giao_dien::lich_su_mo::dat_du_lieu(ui.ctx(), &[], &[]);
-            th.man.ve(ui, &th.cfg);
+            th.man.ve(ui, &mut th.cfg);
         },
         th,
     )
@@ -315,6 +316,267 @@ fn lo_chua_luu_hien_o_man_dau_mo_lai_du_trang_va_bo_thi_hoi_roi_xoa() {
     h.get_by_role_and_label(Role::Button, "Bỏ lô").click();
     cho(&mut h, |t| t.man.man_dau() && !thu_muc_lo.exists());
     assert!(h.query_by_label_contains("Lô chưa lưu:").is_none(), "đã bỏ thì băng vàng mất");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Lô 30 trang để duyệt: trang 2, 4, …, 16 máy chắc là trắng (8), 20 / 22 / 24 nghi (3), còn lại nội dung;
+/// trang 1–15 lần nạp 1, 16–30 lần nạp 2. Hồ sơ lưu vào `dich`.
+pub(crate) fn dung_lo_duyet(goc: &Path, dich: &Path, mo_boc_tach: bool) -> PathBuf {
+    use crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang;
+    let mut ho_so = HoSoQuet::mac_dinh();
+    (ho_so.dpi, ho_so.thu_muc_dich, ho_so.mo_boc_tach) = (150, dich.display().to_string(), mo_boc_tach);
+    let mut lo = Lo::moi_trong(goc, ho_so).unwrap();
+    for so in 1..=30u32 {
+        let (loai, kieu) = match so {
+            2 | 4 | 6 | 8 | 10 | 12 | 14 | 16 => (LoaiMay::Trang, gia::KieuTrang::Trang),
+            20 | 22 | 24 => (LoaiMay::Nghi, gia::KieuTrang::DauNho),
+            _ => (LoaiMay::NoiDung, gia::KieuTrang::ChuDam),
+        };
+        let tep = ten_tep_trang(so);
+        std::fs::write(lo.thu_muc.join(&tep), gia::sinh_jpeg(kieu, 150, Mau::Mau, 80).unwrap()).unwrap();
+        lo.them_trang(TrangLo::moi(tep, if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, loai, if so <= 15 { 1 } else { 2 }));
+    }
+    lo.ghi().unwrap();
+    lo.thu_muc.clone()
+}
+
+/// Mở lại lô chưa lưu duy nhất của `goc` ở màn đầu.
+fn mo_lo_duyet(h: &mut egui_kittest::Harness<'static, Th>) {
+    cho(h, |t| t.man.lo_chua_luu.as_ref().is_some_and(|v| !v.is_empty()) && matches!(t.man.ds_may, DsMay::Co(_)));
+    h.get_by_role_and_label(Role::Button, "Mở lại").click();
+    h.step();
+    h.step();
+    h.step();
+    assert_eq!(h.state().man.thu_so_trang(), 30);
+}
+
+fn so_trang_pdf(p: &Path) -> usize {
+    mupdf::Document::open(p.to_str().unwrap()).unwrap().page_count().unwrap() as usize
+}
+
+fn pdf_trong(dich: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(dich).map(|rd| rd.filter_map(Result::ok).map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "pdf")).collect()).unwrap_or_default();
+    v.sort();
+    v
+}
+
+#[test]
+fn tab_nghi_trang_dem_chua_duyet_b_giam_dem_ctrl_z_hoan_lai_va_khong_trang_nao_mat() {
+    let goc = goc_tam("duyet");
+    dung_lo_duyet(&goc, &goc.join("ra"), false);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    mo_lo_duyet(&mut h);
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (11)").click();
+    h.step();
+    h.step();
+    h.step();
+    assert_eq!(so_o(&h), 11);
+    // Chọn trang 2 rồi bấm B; chọn trang 4 rồi Delete
+    h.get_by_role_and_label(Role::ListItem, "2 · tờ 1 sau").click();
+    h.key_press(egui::Key::B);
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (10)");
+    h.get_by_role_and_label(Role::ListItem, "4 · tờ 2 sau").click();
+    h.key_press(egui::Key::Delete);
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (9)");
+    assert_eq!(so_o(&h), 11, "trang đã gán nhãn vẫn nằm trong tab");
+    // Ctrl+Z hoàn tác từng bước
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::Z);
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (10)");
+    // C trên trang 4 (nhãn Nội dung cũng tính là đã duyệt)
+    h.key_press(egui::Key::C);
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (9)");
+    // Không trang nào biến mất khỏi "Tất cả"
+    h.get_by_role_and_label(Role::Tab, "Tất cả (30)").click();
+    h.step();
+    h.step();
+    h.step();
+    assert_eq!(so_o(&h), 30);
+    // Nhãn nằm trong lo.json để khôi phục
+    let lo = h.state().man.lo.as_ref().unwrap();
+    lo.ghi().unwrap();
+    let doc = Lo::doc(&lo.thu_muc).unwrap();
+    assert_eq!(doc.trang.iter().filter(|t| t.nhan.is_some()).count(), 2);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn hoan_tac_gioi_han_50_buoc() {
+    let goc = goc_tam("hoan_tac_50");
+    dung_lo_duyet(&goc, &goc.join("ra"), false);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    mo_lo_duyet(&mut h);
+    let man = &mut h.state_mut().man;
+    for i in 0..60u32 {
+        man.chon_trang.chon_rieng(1 + (i % 2) * 2);
+        man.lam_duyet(duyet::ViecDuyet::Gan(if i % 2 == 0 { Nhan::Trang } else { Nhan::NoiDung }));
+        // đổi nhãn qua lại để mỗi lần đều có thay đổi
+        man.chon_trang.chon_rieng(1 + (i % 2) * 2);
+        man.lam_duyet(duyet::ViecDuyet::Gan(if i % 2 == 0 { Nhan::NoiDung } else { Nhan::Trang }));
+    }
+    assert_eq!(man.hoan_tac.len(), duyet::HOAN_TAC_TOI_DA);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn xac_nhan_tat_ca_trang_may_chac_la_trang_chi_dung_vao_trang_chac() {
+    let goc = goc_tam("xn_chac");
+    dung_lo_duyet(&goc, &goc.join("ra"), false);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    mo_lo_duyet(&mut h);
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (11)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_label("11 trang nghi trắng chưa duyệt");
+    h.get_by_role_and_label(Role::Button, "Xác nhận 8 trang máy chắc là Trắng").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (3)");
+    let lo = h.state().man.lo.as_ref().unwrap();
+    assert_eq!(lo.trang.iter().filter(|t| t.nhan == Some(Nhan::Trang)).count(), 8);
+    assert!(lo.trang.iter().filter(|t| t.loai_may == LoaiMay::Nghi).all(|t| t.nhan.is_none()), "trang nghi vẫn phải xem");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn luu_khi_con_nghi_hoi_huy_khong_ghi_bo_het_ra_dung_so_trang_va_ve_man_dau() {
+    let goc = goc_tam("luu_nghi");
+    let dich = goc.join("ra");
+    let thu_muc_lo = dung_lo_duyet(&goc, &dich, false);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    mo_lo_duyet(&mut h);
+    // Duyệt 8 trang chắc là trắng, còn 3 nghi: bấm Lưu thì hỏi
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (11)").click();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Xác nhận 8 trang máy chắc là Trắng").click();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_label("Còn 3 trang nghi trắng chưa duyệt");
+    h.get_by_role_and_label(Role::Button, "Huỷ").click();
+    h.step();
+    h.step();
+    h.step();
+    assert!(h.query_by_label("Còn 3 trang nghi trắng chưa duyệt").is_none());
+    assert!(!dich.exists() || pdf_trong(&dich).is_empty(), "Huỷ thì không ghi gì");
+    // Bỏ hết (B): gán B cho 3 trang nghi rồi mở hộp Lưu
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Bỏ hết (B)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_label("Lưu PDF");
+    h.get_by_label_contains("30 trang quét · bỏ 11 trang Trắng (B) → 19 trang trong 2 PDF");
+    h.get_by_label_contains("Mỗi PDF tính 1 lượt. Lần lưu này dùng 2 lượt");
+    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF").click();
+    cho(&mut h, |t| t.man.man_dau() && t.man.xuat.is_none());
+    let pdf = pdf_trong(&dich);
+    assert_eq!(pdf.len(), 2);
+    assert_eq!(pdf.iter().map(|p| so_trang_pdf(p)).sum::<usize>(), 30 - 11, "30 − 11 trang bỏ = 19");
+    assert!(!thu_muc_lo.exists(), "lưu xong thì xoá lô tạm");
+    let gn = h.state().man.gan_nhat.clone().expect("dòng Gần đây");
+    assert_eq!((gn.duong_dan.as_str(), gn.tinh.chu.as_str()), (dich.to_str().unwrap(), "2 file · 19 trang"));
+    assert!(h.state().man.mo_boc_tach.is_none(), "ô Bóc tách tắt thì ở lại Scan Canon");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn luu_voi_o_boc_tach_bat_giao_ong_dung_cac_pdf_vua_ghi() {
+    let goc = goc_tam("luu_bt");
+    let dich = goc.join("ra");
+    std::fs::create_dir_all(&dich).unwrap();
+    for i in 1..=5 {
+        std::fs::write(dich.join(format!("cu_{i}.pdf")), b"%PDF-1.4").unwrap();
+    }
+    dung_lo_duyet(&goc, &dich, true);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    mo_lo_duyet(&mut h);
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_label("Chuyển sang Bóc tách sau khi lưu");
+    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
+    h.key_press(egui::Key::Enter);
+    cho(&mut h, |t| t.man.mo_boc_tach.is_some());
+    let (thu_muc, files) = h.state().man.mo_boc_tach.clone().unwrap();
+    assert_eq!(thu_muc, dich);
+    assert_eq!(files.len(), 2, "chỉ các PDF mới, không có 5 file cũ");
+    assert!(files.iter().all(|f| f.file_name().unwrap().to_string_lossy().starts_with("scan_")));
+    assert_eq!(pdf_trong(&dich).len(), 7);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn het_luot_giua_luc_luu_giu_pdf_da_ghi_lo_con_va_hien_hop_license() {
+    let goc = goc_tam("luu_het_luot");
+    let dich = goc.join("ra");
+    let thu_muc_lo = dung_lo_duyet(&goc, &dich, false);
+    // Còn đúng 1 lượt: PDF đầu ghi được, PDF thứ hai bị chặn
+    let kt = KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(1)));
+    kt.mo_app();
+    kt.moc().recv().unwrap();
+    let mut h = dung_voi(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, kt);
+    mo_lo_duyet(&mut h);
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
+    h.key_press(egui::Key::Enter);
+    cho(&mut h, |t| t.man.hop_license.is_some() && t.man.xuat.is_none());
+    assert_eq!(pdf_trong(&dich).len(), 1, "PDF đã ghi giữ nguyên");
+    assert!(thu_muc_lo.exists());
+    assert_eq!(h.state().man.thu_so_trang(), 15, "lô còn các trang chưa lưu (lần nạp 2)");
+    assert!(!h.state().man.man_dau());
+    assert_eq!(h.state().man.gan_nhat.as_ref().map(|g| g.tinh.chu.as_str()), Some("1 file · 15 trang"));
+    assert!(Lo::doc(&thu_muc_lo).unwrap().trang.len() == 15, "lô tạm trên đĩa cũng chỉ còn phần chưa lưu");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn het_luot_truoc_khi_ghi_hien_hop_license_ngay_va_khong_ghi_gi() {
+    let goc = goc_tam("luu_het_ngay");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, false);
+    let kt = KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(0)));
+    kt.mo_app();
+    kt.moc().recv().unwrap();
+    let mut h = dung_voi(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, kt);
+    mo_lo_duyet(&mut h);
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
+    h.key_press(egui::Key::Enter);
+    h.step();
+    h.step();
+    h.step();
+    assert!(h.state().man.hop_license.is_some() && h.state().man.xuat.is_none());
+    assert!(pdf_trong(&dich).is_empty());
+    assert_eq!(h.state().man.thu_so_trang(), 30);
     let _ = std::fs::remove_dir_all(&goc);
 }
 
