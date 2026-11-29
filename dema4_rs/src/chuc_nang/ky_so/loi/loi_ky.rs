@@ -72,6 +72,8 @@ error_codes! {
     SignatureUnsupported = 1063 => "Chữ ký dùng thuật toán chưa được hỗ trợ nên không kết luận được",
     /// Không có file font hệ thống cần cho khối chữ ký hiển thị.
     FontMissing = 1064 => "Không tìm thấy font chữ cần cho khối chữ ký trên máy",
+    /// Token hoặc middleware không trả lời lệnh ký trong thời hạn.
+    SignTimeout = 1065 => "Token không trả lời lệnh ký",
 }
 
 impl std::fmt::Display for ErrorCode {

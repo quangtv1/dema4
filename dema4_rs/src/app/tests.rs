@@ -44,6 +44,7 @@ fn dong_app_hoi_khi_bat_ky_chuc_nang_nao_dang_chay() {
     assert_eq!(boc.mo_ta().as_deref(), Some("bóc tách 12/40 file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
     assert_eq!(ViecDangChay { dem: true, ..Default::default() }.mo_ta().as_deref(), Some("đếm trang"));
     assert_eq!(ViecDangChay { muc_luc: true, ..Default::default() }.mo_ta().as_deref(), Some("sinh mục lục"));
+    assert_eq!(ViecDangChay { ky_so: true, ..Default::default() }.mo_ta().as_deref(), Some("ký số — file đang ký dở không ghi"));
     assert_eq!(ViecDangChay { tach: true, ..Default::default() }.mo_ta().as_deref(), Some("tách văn bản"));
     assert_eq!(ViecDangChay { phan_tich: true, ..Default::default() }.mo_ta().as_deref(), Some("phân tích"));
 }

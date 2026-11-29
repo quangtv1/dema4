@@ -16,6 +16,7 @@ pub(super) struct ViecDangChay {
     pub(super) muc_luc: bool,
     pub(super) boc_tach: Option<(usize, usize)>,
     pub(super) xoa_ghim: bool,
+    pub(super) ky_so: bool,
 }
 
 impl ViecDangChay {
@@ -27,7 +28,7 @@ impl ViecDangChay {
         if let Some((xong, tong)) = self.boc_tach {
             return Some(format!("bóc tách {xong}/{tong} file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
         }
-        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
+        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
             .into_iter()
             .find(|(co, _)| *co)
             .map(|(_, chu)| chu.to_string())
@@ -45,6 +46,8 @@ impl UngDungChinh {
             muc_luc: self.muc_luc.dang_chay(),
             boc_tach: self.boc_tach.tien_do_chay(),
             xoa_ghim: self.xoa_ghim.dang_chay(),
+            // Màn Ký số chưa giữ lô đang chạy; nối khi màn được ghép vào app.
+            ky_so: false,
         }
     }
 

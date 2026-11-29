@@ -212,6 +212,19 @@ pub fn so_lieu_xoa_ghim(so_file: usize, ok: usize, loi: usize, so_trang: u64, tr
     }})
 }
 
+/// Số liệu 1 lô Ký số: **chỉ số đếm** — không tên chủ chứng thư, thumbprint, đường dẫn, PIN.
+pub fn so_lieu_ky_so(so_file: usize, ok: usize, loi: usize, bo_qua: usize, co_tsa: bool, nen_tang: &str, thoi_gian: Duration) -> Value {
+    json!({ "so_lieu": {
+        "so_file": so_file,
+        "ok": ok,
+        "loi": loi,
+        "bo_qua": bo_qua,
+        "co_tsa": co_tsa,
+        "nen_tang": nen_tang,
+        "thoi_gian_ms": thoi_gian.as_millis() as u64,
+    }})
+}
+
 /// Số liệu 1 lần Bóc tách: chỉ số đếm + tên mô hình đọc (không nội dung văn bản, không khoá API).
 #[allow(clippy::too_many_arguments)]
 pub fn so_lieu_boc_tach(thu_muc: &str, loai: &str, mo_hinh: &str, van_ban: usize, ok: usize, loi: usize, trang: usize, truong: (usize, usize), thoi_gian: Duration) -> Value {
@@ -307,6 +320,10 @@ pub struct KhoGia {
     /// IP nội bộ của từng lời gọi, theo thứ tự.
     pub ip: std::sync::Mutex<Vec<String>>,
     pub thong_ke_da_gui: std::sync::Mutex<Vec<String>>,
+    /// Trạm cũ: từ chối cả lô có chức năng mã mới.
+    pub tu_choi_ma_moi: std::sync::atomic::AtomicBool,
+    /// Chức năng của từng lô `ghi_lan`, theo thứ tự gọi (kể cả lô bị từ chối).
+    pub cac_lo: std::sync::Mutex<Vec<Vec<crate::chung::license::ChucNang>>>,
 }
 
 #[cfg(test)]
@@ -326,6 +343,8 @@ impl KhoGia {
             dong_thoi_toi_da: Default::default(),
             ip: Default::default(),
             thong_ke_da_gui: Default::default(),
+            tu_choi_ma_moi: Default::default(),
+            cac_lo: Default::default(),
         }
     }
 
@@ -359,7 +378,11 @@ impl KhoLicense for KhoGia {
     }
 
     fn ghi_lan(&self, may: &ThongTinMay, lan: &[LanChay], _online: &std::collections::HashSet<String>) -> Result<KetQuaTram, String> {
+        self.cac_lo.lock().unwrap().push(lan.iter().map(|l| l.cn).collect());
         self.goi(may, || {
+            if self.tu_choi_ma_moi.load(std::sync::atomic::Ordering::SeqCst) && lan.iter().any(|l| l.cn.la_ma_moi()) {
+                return Err("chức năng không hợp lệ".into());
+            }
             let mut ghi = Vec::new();
             for l in lan {
                 if self.da_ghi.lock().unwrap().insert(l.ma.clone()) {
@@ -482,6 +505,15 @@ mod tests {
         assert_eq!((v["ho_so"].as_u64(), v["van_ban"].as_u64(), v["docx"].as_u64(), v["pdf"].as_u64(), v["loi"].as_u64(), v["thoi_gian_ms"].as_u64()), (Some(22), Some(326), Some(21), Some(0), Some(1), Some(16_400)));
         assert_eq!(v["mau"], "Mẫu 01 – Quảng Trị");
         assert!(v["du_lieu"].as_str().unwrap().ends_with("Bien muc.xlsx"));
+    }
+
+    #[test]
+    fn so_lieu_ky_so_chi_co_so_dem() {
+        let v = so_lieu_ky_so(50, 48, 1, 1, true, "windows", Duration::from_millis(95_000));
+        assert_eq!(
+            v["so_lieu"],
+            json!({ "so_file": 50, "ok": 48, "loi": 1, "bo_qua": 1, "co_tsa": true, "nen_tang": "windows", "thoi_gian_ms": 95_000 })
+        );
     }
 
     #[test]

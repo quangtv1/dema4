@@ -46,12 +46,16 @@ pub mod signing {
     /// Hậu tố file kết quả của bản 1.4.0: `<tên>_daky_<yyyyMMdd_HHmmss>.pdf`.
     /// Bản 1.5.0 không dùng để đặt tên nữa, chỉ giữ để nhận ra file do bản cũ tạo.
     pub const LEGACY_SIGNED_FILE_SUFFIX: &str = "_daky_";
+    /// Thời hạn một lệnh ký trên token; quá hạn coi là middleware không trả lời.
+    pub const SIGN_TIMEOUT_SECONDS: u64 = 30;
 }
 
 /// Thư mục và tên file kết quả.
 pub mod output {
     /// Hậu tố của thư mục kết quả: `<thư mục nguồn>_DaKySo`.
     pub const SIGNED_FOLDER_SUFFIX: &str = "_DaKySo";
+    /// Hậu tố tên file khi lưu cạnh file gốc.
+    pub const SIGNED_FILE_SUFFIX: &str = "_signed";
     pub const TEMP_EXTENSION: &str = ".tmp";
 }
 
