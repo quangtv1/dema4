@@ -17,6 +17,8 @@ Lần đầu mở (file chưa ký số với Apple / Microsoft):
 - **Windows** (SmartScreen): **More info › Run anyway**.
 - **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\dema4_saomai.exe`.
 
+**Nâng cấp lên v2.9.2**: đầu màn chính các chức năng gọn theo tỉ lệ Trang chủ (ô icon 40, tên chữ nhỏ hơn, dải đầu thấp hơn).
+
 **Nâng cấp lên v2.9.1**: Trang chủ gọn hơn — ô chức năng nhỏ còn khoảng 2/3, dải đầu thấp hơn, không phải cuộn ở cửa sổ thường.
 
 **Nâng cấp lên v2.9.0**: màn đầu mọi chức năng làm lại (hàng **Đầu vào** có nút mở, kéo thả và dán đường dẫn; **Gần đây** 10 mục có bộ lọc; cột **Cách làm**; thanh đáy chung có nút về Trang chủ, Hướng dẫn, thông tin máy), bỏ logo Sao Mai nổi ở góc; **Trang chủ** mới có tiêu đề bộ công cụ, cuộn dọc, ô chức năng icon màu, **sắp xếp ô bằng kéo thả hoặc ← →** (nút bút chì) — **menu Chức năng đi theo thứ tự ô** đã sắp; Xóa ghim chưa mở gì thì ẩn thanh công cụ. Đổi tên: Chuẩn hoá tên → **Đổi tên (Bàn giao)**, Ký văn bản → **Ký số**, Scan tài liệu → **Scan Canon**, Nghiệm thu DA → **Nhaplieu.com**. Gần đây giữ **10 mục** mỗi chức năng. **Quay về bản cũ (2.8.x):** thứ tự ô lưu thêm khoá `tc_thu_tu` trong cấu hình — bản cũ bỏ qua khoá này (thứ tự ô và menu trở về mặc định, không mất dữ liệu); bản cũ chỉ giữ 5 mục Gần đây mỗi loại nên có thể bỏ bớt mục thứ 6–10.
