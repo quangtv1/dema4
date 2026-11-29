@@ -1088,6 +1088,8 @@ dependencies = [
  "windows-sys 0.61.2",
  "winresource",
  "zip",
+ "zune-core",
+ "zune-jpeg",
  "zxing-cpp",
 ]
 

@@ -47,3 +47,21 @@ Theo mẫu luồng nền có sẵn (`Sender<SuKien>` + `AtomicBool` + `ctx.reque
 - Test dùng chính binary test làm tiến trình con không ổn định trên Windows CI: dự phòng tách giao thức ra (đọc từ `impl BufRead`) rồi test bằng dữ liệu trong bộ nhớ, giữ một test tiến trình thật `#[ignore]` chạy tay.
 - Ngưỡng dò trắng của Tách (PDF render 100 dpi) khác ảnh JPEG trực tiếp từ máy scan, vì nhiễu nền giấy: chỉnh ngưỡng mặc định ở phase 13 bằng ảnh thật. Ngưỡng cho sửa trong Cấu hình (phase 11).
 - Rollback: file riêng của `SC/`.
+
+## Trạng thái: completed (29/11/2026; phần Windows chờ CI)
+- [x] 29 test mới (`trang` 8, `lo` 11, `tien_trinh` 10, gồm tiến trình con thật); `cargo test --release` đủ 791 xanh trên macOS; tập con CI Tách 119 xanh; clippy sạch.
+- [x] Xử lý trang: 52 ms / trang Màu, 46 ms Xám (A4 300 dpi, một luồng, M-series, ảnh sinh trong `do_toc_do_xu_ly_trang`, chạy `--ignored`). Đạt ngưỡng ≤ 60 ms.
+- [x] Test kill: sau `Drop` và sau hết hạn, `try_wait` báo con đã thoát.
+- [ ] CI Windows: `CREATE_NO_WINDOW` của con, `cho_trong` bằng `GetDiskFreeSpaceExW`, test tiến trình con bằng binary test. Chờ controller.
+
+Quyết định / sai khác:
+- **Giải JPEG dùng `zune-jpeg` (+ `zune-core`), không dùng MuPDF.** Đo cùng ảnh 300 dpi Màu: MuPDF 80 ms, zune-jpeg 13 ms; với MuPDF cả pipeline 126 ms, vượt ngưỡng. Thêm 2 dòng vào `Cargo.toml` (cùng phiên bản 0.5 đã có sẵn trong `Cargo.lock` qua `tiff`, chỉ `Cargo.lock` thêm 2 dòng phụ thuộc). Ký số cũng sửa `Cargo.toml` nên rebase có thể phải gộp dòng.
+- `ChayTienTrinh::bat_dau(may: Arc<dyn MayQuet>, tb, ch, thu_muc, so_dau, han: HanCho) -> (Self, Receiver<SuKienQuet>)`. Kênh sự kiện tách khỏi struct (Receiver không `Sync`); `HanCho {im_lang 60 s, dung 10 s}` rút ngắn được trong test.
+- Kết thúc: con thoát không in `xong`/`loi` thì báo `Xong` nếu mã thoát 0 hoặc người dùng đã bấm dừng; ngược lại `Loi(Khac(stderr cuối))`, stderr trống thì `MatKetNoi`; im lặng quá hạn → `Loi(Treo)`. Backend SANE (`scanimage` không đọc stdin) nhờ vậy dừng được bằng kill sau 10 s; phase 05 có thể thêm cách dừng mềm.
+- Con chạy Windows với `CREATE_NO_WINDOW`.
+- Thêm `PhienQuet` (con + hàng đợi rayon riêng, min(4, nhân − 1) luồng) trong `tien_trinh.rs`; `SuKien {Trang{so,tep,mat,ket_qua}, CanhBao, HangDoi(n), Loi, Xong}` đặt ở `tien_trinh.rs` (không ở `may_quet.rs`). `Xong`/`Loi` chỉ gửi sau khi mọi trang đã nhận xử lý xong. Giao diện xếp theo `so`. `danh_thuc` là closure (vd `ctx.request_repaint()`), phần `loi` không phụ thuộc egui.
+- `xu_ly_trang(jpeg, dpi, NguongTrang)` (thêm `dpi`, vì ảnh quét không đáng tin trường mật độ JFIF). Chỉ nhận JPEG xám / RGB.
+- `Lo`: `loai_may` của trang dựng lại từ đĩa (lo.json mất / thiếu) là `NoiDung`, tức không bao giờ tự bỏ trang; phase duyệt có thể dò lại. `ghi_neu_can(bay_gio, ep)` gộp ghi 1 lần / giây. `Lo::xoa` chỉ xoá thư mục nằm trực tiếp trong `scan_canon/`.
+- `cho_trong` Windows có một khối `unsafe` nhỏ (`#[allow(unsafe_code)]` cục bộ, có `// SAFETY:`) ngoài `ffi.rs`, theo yêu cầu của chính phase này.
+- Ảnh giả: vùng "chữ" là vạch ngang mảnh (khối đặc làm nền cục bộ tối nên dò trắng không thấy mực).
+- Việc cho phase 07: "Xoá cache phân tích" ở tab Dữ liệu chưa kiểm xem có xoá thư mục con `scan_canon/` trong gốc dữ liệu không; `Dọn dữ liệu cũ` chỉ bỏ bản ghi kho nên an toàn.

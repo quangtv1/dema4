@@ -21,7 +21,7 @@ pub enum KieuTrang {
     Trang,
     /// Nhiều dòng chữ đậm.
     ChuDam,
-    /// Chỉ một vệt nhỏ (số trang, dấu mờ): chỉ số trắng nằm giữa hai ngưỡng mặc định.
+    /// Chỉ một khối nhỏ (số trang, dấu mờ): chỉ số trắng nằm giữa hai ngưỡng mặc định.
     DauNho,
 }
 
@@ -53,7 +53,7 @@ pub struct ThamSoGia {
 
 /// Cạnh ảnh A4 ở `dpi`.
 pub fn kich_thuoc_a4(dpi: u32) -> (u32, u32) {
-    ((8.27 * dpi as f32) as u32, (11.69 * dpi as f32) as u32)
+    ((8.27 * dpi as f32).round() as u32, (11.69 * dpi as f32).round() as u32)
 }
 
 /// Sinh một ảnh JPEG A4 ở `dpi` theo `kieu`.
@@ -61,12 +61,16 @@ pub fn sinh_jpeg(kieu: KieuTrang, dpi: u32, mau: Mau, chat_luong: u8) -> Result<
     let (rong, cao) = kich_thuoc_a4(dpi);
     let (r, c) = (rong as usize, cao as usize);
     let mut xam = vec![250u8; r * c];
+    let don_vi = dpi as usize / 100;
+    // Vùng "chữ" là các vạch ngang mảnh (1/3 diện tích): nền cục bộ vẫn sáng nên dò trắng thấy nét mực,
+    // khác khối đặc (khối đặc làm nền cục bộ tối theo)
     let mut to = |x0: usize, y0: usize, w: usize, h: usize| {
         for y in y0..(y0 + h).min(c) {
-            xam[y * r + x0..(x0 + w).min(r) + y * r].fill(30);
+            if (y - y0) % (6 * don_vi) < 2 * don_vi {
+                xam[y * r + x0..(x0 + w).min(r) + y * r].fill(30);
+            }
         }
     };
-    let don_vi = dpi as usize / 100;
     match kieu {
         KieuTrang::Trang => {}
         KieuTrang::ChuDam => {
@@ -77,7 +81,8 @@ pub fn sinh_jpeg(kieu: KieuTrang, dpi: u32, mau: Mau, chat_luong: u8) -> Result<
                 y += 24 * don_vi;
             }
         }
-        KieuTrang::DauNho => to(r / 2 - 75 * don_vi, c * 9 / 10 - 35 * don_vi, 150 * don_vi, 70 * don_vi),
+        // Một khối nhỏ gần chân trang (số trang, dấu mờ): chiếm ~2 % diện tích dò
+        KieuTrang::DauNho => to(r / 2 - 90 * don_vi, c * 85 / 100 - 40 * don_vi, 180 * don_vi, 80 * don_vi),
     }
     let mut ra = Vec::new();
     let bm = jpeg_encoder::Encoder::new(&mut ra, chat_luong.clamp(1, 100));
