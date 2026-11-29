@@ -19,6 +19,7 @@ use super::thao_tac::{giai_trang, giai_trang_kho, BienDoiTrang, ThaoTac};
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
 use crate::chung::pdf::anh::Anh;
+use crate::chung::pdf::ghi_anh::them_trang_anh;
 use crate::chung::kho::Id;
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 use std::path::{Path, PathBuf};
@@ -134,28 +135,6 @@ fn thanh_anh_pdf(a: &AnhMaHoa) -> Result<mupdf::Image, String> {
 #[cfg(test)]
 fn anh_pdf(anh: &Anh, xuat: &CauHinhXuat) -> Result<mupdf::Image, String> {
     thanh_anh_pdf(&ma_hoa_anh(anh, xuat)?)
-}
-
-/// Thêm trang mới khổ `rong` × `cao` điểm, phủ kín bằng `anh`, ở vị trí `thu_tu`.
-fn them_trang_anh(dst: &mut PdfDocument, thu_tu: usize, rong: f32, cao: f32, anh: &mupdf::Image) -> Result<(), String> {
-    let anh_obj = dst.add_image(anh).map_err(loi)?;
-    let mut xobject = dst.new_dict().map_err(loi)?;
-    xobject.dict_put("Im0", anh_obj).map_err(loi)?;
-    let mut tai_nguyen = dst.new_dict().map_err(loi)?;
-    tai_nguyen.dict_put("XObject", xobject).map_err(loi)?;
-    let lenh = format!("q {rong} 0 0 {cao} 0 0 cm /Im0 Do Q");
-    let noi_dung = dst.add_stream(&mupdf::Buffer::from_bytes(lenh.as_bytes()).map_err(loi)?, None, false).map_err(loi)?;
-    let mut khung = dst.new_array().map_err(loi)?;
-    for v in [0.0, 0.0, rong, cao] {
-        khung.array_push(dst.new_real(v).map_err(loi)?).map_err(loi)?;
-    }
-    let mut trang = dst.new_dict().map_err(loi)?;
-    trang.dict_put("Type", dst.new_name("Page").map_err(loi)?).map_err(loi)?;
-    trang.dict_put("MediaBox", khung).map_err(loi)?;
-    trang.dict_put("Resources", tai_nguyen).map_err(loi)?;
-    trang.dict_put("Contents", noi_dung).map_err(loi)?;
-    let obj = dst.add_object(&trang).map_err(loi)?;
-    dst.insert_page(thu_tu as i32, &obj).map_err(loi)
 }
 
 /// Vẽ trang `so` (từ 0) như lúc xuất: ở DPI chọn (`dpi_chon`, 0 = theo ảnh scan, chặn 600). Trả (ảnh RGB, DPI đã vẽ,

@@ -51,3 +51,20 @@ Phase này đi từ `Lo` (trang + nhãn) tới một hoặc nhiều PDF trong th
 - Chuyển hàm làm hỏng Xóa ghim: thân giữ nguyên + bộ test Xóa ghim. Rollback: trả hàm về chỗ cũ.
 - JPEG CMYK hoặc progressive từ DS: mupdf vẫn nhúng được (DCTDecode). Test với một ảnh progressive.
 - Hai app cùng ghi một thư mục đích: `ten_tiep` + đổi tên kiểu nguyên tử. Nếu file đích đã xuất hiện lúc đổi tên thì thử số kế tiếp (không ghi đè).
+
+## Trạng thái: completed (30/11/2026)
+- [x] 16 test mới (`xuat` 15 + 1 đo tốc độ `#[ignore]`, `ghi_anh` 1); `cargo test --release` đủ: 865 xanh (71 ignored) trên macOS; tập con CI Tách 120 xanh (gồm `chung::pdf::ghi_anh` và bộ Xóa ghim); `chuc_nang::scan_canon` 111 xanh; clippy sạch.
+- [x] 500 trang JPEG ~247 KB (PDF 123 MB) ghép trong 0,12 s trên máy dev (ngưỡng ≤ 5 s).
+- [x] `grep -rn "fn them_trang_anh" dema4_rs/src` ra đúng 1 kết quả (`chung/pdf/ghi_anh.rs`); thân hàm giữ nguyên, Xóa ghim gọi lại bằng `use`, bộ test Xóa ghim xanh.
+- [x] Cỡ PDF ≈ tổng JPEG (≤ +2 % + 3 KB khung PDF) và đọc lại đúng số trang, đúng khổ.
+
+Quyết định / sai khác:
+- **Chữ ký:** `chia(lo, ho_so) -> Vec<NhomFile { giu: Vec<PathBuf>, thuoc: Vec<String> }>` (`thuoc` gồm cả trang B của nhóm để xoá khỏi lô); `ghi_pdf(nhom, thu_muc, tien_to, dpi_ho_so, dung) -> Result<(PathBuf, ThongKe), String>` (thêm thư mục, tiền tố, dpi vì không có `ho_so` trong tham số của brief); `xuat_lo(lo, ho_so, cap_luot, xong_luot, dung, gui) -> KetQuaXuat` đúng theo phase, thêm `so_trang`, `tep_da_xuat`, `xong_het`, `tinh_trang()` ("N file · M trang") để màn Gần đây dùng.
+- **Hàm bọc cho UI:** `xuat_nen(lo, ho_so, cap_luot: Arc<..>, xong_luot: Arc<..>, danh_thuc) -> XuatNen { nhan: Receiver<SuKienXuat>, huy() }` chạy ghi PDF và xin lượt ở luồng nền; kiểm nghi trắng và chia nhóm ở luồng gọi. `ap_ket_qua_vao_lo(&mut Lo, &KetQuaXuat)`: xuất hết thì xoá lô tạm, xuất dở thì bỏ trang đã xuất (cả file ảnh) rồi ghi lại `lo.json`.
+- **dpi trang:** lô không lưu dpi do máy báo (sự kiện trang chỉ dùng lúc quét), nên lấy mật độ JFIF khi hợp lý (đơn vị dpi, hai trục bằng nhau, 100..=1200; 72 bị loại vì là mặc định của nhiều thư viện), không thì dpi hồ sơ.
+- **Không ghi đè:** `ghi_an_toan` đổi tên đè nên không dùng; viết `ghi_khong_de` (file tạm `.scan.tmp` → `hard_link` chỉ thành công khi đích chưa có; ổ không hỗ trợ liên kết cứng thì kiểm tồn tại rồi đổi tên). Đích đã có thì thử số kế tiếp (tối đa 50 lần). So tên không phân biệt hoa thường (`SCAN_0008.pdf` cũng chiếm số 8) vì ổ Windows / macOS mặc định không phân biệt.
+- Tiền tố trống → `scan_<yyyyMMdd>`; hồ sơ mặc định vẫn là `scan` nên tên thường là `scan_0001.pdf`.
+- Nhóm toàn trang B bỏ qua (không PDF, không lượt); trang của nhóm đó ở lại trong lô cho tới khi lô bị xoá (không ảnh hưởng PDF).
+- Hủy: kiểm giữa các trang của PDF đang dựng và trước mỗi nhóm; PDF đang dựng dở bỏ (chưa xin lượt thì không có gì để hoàn; đã xin thì `xong_luot(false)`).
+- Thử với trạm thật (quota 3 PDF ra +3 trong `license_so_luot.json`) chưa làm: test đơn vị dùng closure; việc của nghiệm thu.
+- Việc cho phase sau: màn quét gọi `xuat_nen` với `cap_luot = || license.bat_dau(ChucNang::ScanCanon)` và `xong_luot = |l, ok| license.ket_thuc(l, ok)`, sau đó `ap_ket_qua_vao_lo`, thêm dòng Gần đây từ `tinh_trang()`, hiện `HopLicense` khi `dung_vi` có; bỏ `#[allow(dead_code)]` trên `mod loi`.
