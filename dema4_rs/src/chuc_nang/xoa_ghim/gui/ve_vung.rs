@@ -666,6 +666,40 @@ impl ManXoaGhim {
         }
     }
 
+    /// Bấm Khung giữ: Frame ▾ là khổ giấy → đặt ngay khung đúng khổ (mm thật, to hơn trang thì thu) vào tâm trang đang
+    /// xem; "Theo nội dung trang" → khung vùng nội dung dò được. Áp theo phạm vi đang chọn (Mọi / Lẻ / Chẵn / Trang chọn).
+    /// Chỉ Frame "Tự do" mới vào chế độ tự kéo vẽ.
+    pub(super) fn bam_khung_giu(&mut self) {
+        if self.kho_cat == KhoCat::TuDo || self.kho_trang.is_empty() || !self.dang_mo() {
+            self.bat_ve(LoaiVung::Giu);
+            return;
+        }
+        let t = self.trang.min(self.kho_trang.len() as u32 - 1);
+        let khung = if self.kho_cat == KhoCat::TheoNoiDung {
+            match self.anh.get(&t).and_then(|a| a.noi_dung) {
+                Some(k) => (k.x, k.y, k.rong, k.cao),
+                None => {
+                    self.bao("Chưa dò được nội dung trang này");
+                    return;
+                }
+            }
+        } else {
+            let Some(mm) = self.kho_cat_mm(t) else {
+                self.bat_ve(LoaiVung::Giu);
+                return;
+            };
+            let trang_mm = khung_ra_mm(1.0, 1.0, self.kho_hien(t));
+            let (w, h) = (mm.0 as f64 / trang_mm.0 as f64, mm.1 as f64 / trang_mm.1 as f64);
+            let thu = (1.0 / w).min(1.0 / h).min(1.0);
+            let (w, h) = (w * thu, h * thu);
+            ((1.0 - w) / 2.0, (1.0 - h) / 2.0, w, h)
+        };
+        self.ve = Some(LoaiVung::Giu);
+        self.them_ve(khung, t);
+        self.ve = None;
+        self.kho_cat_da_ap = self.kho_cat;
+    }
+
     /// Góc xoay (độ) của trang `t` đang hiển thị.
     fn xoay_trang_hien(&self, t: u32) -> u16 {
         self.bd_hien.get(t as usize).map_or(0, |b| b.xoay)
