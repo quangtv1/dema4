@@ -764,9 +764,9 @@ impl ManXoaGhim {
         let hl_man = hl.and_then(|c| self.bo.lay(c)).and(giu_man);
         if let (Some(r), Some(c)) = (hl_man, hl) {
             let dang = self.bo.dang_chon(c);
-            // Viền đứt thụt vào 3 px trong mép phần giữ (vạch trắng + vòng đỏ nằm ngay ngoài)
+            // Viền đứt nằm đúng mép phần giữ, chồng lên vòng đỏ (cùng làm tròn điểm ảnh) — khung bằng trang thì khớp mép trang
             let s = Stroke::new(if dang { 2.0 } else { 1.5 }, XANH_KHUNG);
-            vien_dut(&p, r.shrink(3.0), s);
+            vien_dut(&p, Rect::from_min_max(r.min.round(), r.max.round()), s);
             for q in [r.left_top(), r.center_top(), r.right_top(), r.left_center(), r.right_center(), r.left_bottom(), r.center_bottom(), r.right_bottom()] {
                 p.rect(Rect::from_center_size(q, egui::vec2(NUT_KHUNG, NUT_KHUNG)), 0.0, XANH_KHUNG, Stroke::new(1.0, Color32::WHITE), StrokeKind::Inside);
             }
@@ -1005,10 +1005,9 @@ impl ManXoaGhim {
             let s = Stroke::new(1.0, NET_HONG);
             p.extend(net.into_iter().map(|[a, b]| Shape::line_segment([a, b], s)));
         }
-        // Mép phần giữ: vạch trắng 1 px ngay ngoài mép, vòng đỏ 1 px ngoài vạch trắng (bám điểm ảnh cho nét rõ)
+        // Mép phần giữ: vòng đỏ 1 px đúng mép (bám điểm ảnh), viền đứt xanh của khung giữ vẽ chồng lên cùng chỗ
         let giu = Rect::from_min_max(giu.min.round(), giu.max.round());
-        p.rect_stroke(giu.expand(1.5), 0.0, Stroke::new(1.0, DO_MEP_GIU), StrokeKind::Middle);
-        p.rect_stroke(giu.expand(0.5), 0.0, Stroke::new(1.0, Color32::WHITE), StrokeKind::Middle);
+        p.rect_stroke(giu, 0.0, Stroke::new(1.0, DO_MEP_GIU), StrokeKind::Middle);
     }
 
     // ---------------- Thanh nổi, gợi ý, menu ----------------
