@@ -44,17 +44,17 @@ pub enum ChonTrangChu {
 const TIEU_DE: &str = "Bộ công cụ SaoMai-SoHoa hỗ trợ nghiệp vụ số hóa";
 const LOI_MOI: &str = "Chọn chức năng để bắt đầu";
 /// Cao dải đầu: logo 82 + đệm 2 × 23.
-const CAO_DAU: f32 = 128.0;
+const CAO_DAU: f32 = 84.0;
 /// Bề rộng khối nội dung (dải đầu, lưới ô, Làm tiếp gần đây), căn giữa.
 const RONG_KHOI: f32 = 1100.0;
-const RONG_LOGO: f32 = 100.0;
+const RONG_LOGO: f32 = 64.0;
 const KHE_NGANG: f32 = 12.0;
-const KHE_DOC: f32 = 22.0;
-const CAO_O: f32 = 96.0;
+const KHE_DOC: f32 = 14.0;
+const CAO_O: f32 = 64.0;
 /// Ô hẹp hơn mức này thì bớt cột.
 const RONG_O_MIN: f32 = 170.0;
-const CAO_TIEU_DE_LUOI: f32 = 30.0;
-const CAO_DONG: f32 = 42.0;
+const CAO_TIEU_DE_LUOI: f32 = 26.0;
+const CAO_DONG: f32 = 38.0;
 const MAU_NET: Color32 = Color32::from_rgb(0x3C, 0x48, 0x58);
 const CAM: Color32 = Color32::from_rgb(0xD9, 0x82, 0x2B);
 const NEN_DAI: Color32 = Color32::from_rgb(0xEE, 0xF4, 0xFF);
@@ -443,9 +443,9 @@ fn dai_dau(ui: &egui::Ui, r: Rect) {
     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(crate::giao_dien::logo_sao_mai::WEBSITE));
     }
-    let ten = p.layout_no_wrap(TIEU_DE.into(), font(22.0, true), CHU_DAI);
-    let moi = p.layout_no_wrap(LOI_MOI.into(), font(13.0, false), Color32::from_rgb(0x5B, 0x62, 0x6B));
-    let x_chu = o_logo.right() + 22.0;
+    let ten = p.layout_no_wrap(TIEU_DE.into(), font(18.0, true), CHU_DAI);
+    let moi = p.layout_no_wrap(LOI_MOI.into(), font(12.0, false), Color32::from_rgb(0x5B, 0x62, 0x6B));
+    let x_chu = o_logo.right() + 16.0;
     let y_chu = r.center().y - (ten.size().y + 4.0 + moi.size().y) / 2.0;
     let o_ten = Rect::from_min_size(egui::pos2(x_chu, y_chu), ten.size());
     let o_moi = Rect::from_min_size(egui::pos2(x_chu, y_chu + ten.size().y + 4.0), moi.size());
@@ -455,7 +455,7 @@ fn dai_dau(ui: &egui::Ui, r: Rect) {
     p.galley(o_moi.min, moi, Color32::from_rgb(0x5B, 0x62, 0x6B));
 }
 
-/// 1 ô chức năng: viền bo 8, ô icon 40 (nền / viền màu nhấn, nét bản đậm) bên trái, tên + tóm tắt bên phải. Rê chuột (ô dùng
+/// 1 ô chức năng: viền bo 8, ô icon 28 (nền / viền màu nhấn, nét bản đậm) bên trái, tên + tóm tắt bên phải. Rê chuột (ô dùng
 /// được) → viền xanh + bóng nhẹ. Đang phát triển: nền xám, nhãn vàng trên mép ô. Chế độ sửa: viền đứt + tay nắm 6 chấm.
 fn ve_o(ui: &egui::Ui, r: Rect, o: &O, tt: TrangThaiO) {
     let p = ui.painter();
@@ -483,21 +483,21 @@ fn ve_o(ui: &egui::Ui, r: Rect, o: &O, tt: TrangThaiO) {
     if tt.focus {
         p.rect_stroke(r.expand(2.0), 9.0, Stroke::new(2.0, MD_XANH), StrokeKind::Outside);
     }
-    let o_icon = Rect::from_min_size(r.min + egui::vec2(14.0, 14.0), egui::vec2(40.0, 40.0));
+    let o_icon = Rect::from_min_size(r.min + egui::vec2(10.0, 10.0), egui::vec2(28.0, 28.0));
     let (nen_i, vien_i, net_i) = if o.dang_phat_trien { (Color32::from_rgb(0xF3, 0xF4, 0xF6), Color32::from_rgb(0xE5, 0xE7, 0xEA), XAM_NET) } else { (o.mau.nen_16(), o.mau.vien_28(), o.mau.dam) };
-    p.rect(o_icon, 8.0, nen_i, Stroke::new(1.0, vien_i), StrokeKind::Inside);
-    icon_svg::ve_net(ui, Rect::from_center_size(o_icon.center(), egui::vec2(22.0, 22.0)), o.icon, Some(net_i), 1.3);
-    let x = o_icon.right() + 12.0;
-    let rong_chu = (r.right() - 14.0 - x).max(20.0);
+    p.rect(o_icon, 6.0, nen_i, Stroke::new(1.0, vien_i), StrokeKind::Inside);
+    icon_svg::ve_net(ui, Rect::from_center_size(o_icon.center(), egui::vec2(16.0, 16.0)), o.icon, Some(net_i), 1.4);
+    let x = o_icon.right() + 10.0;
+    let rong_chu = (r.right() - 10.0 - x).max(20.0);
     let mau_ten = if o.dang_phat_trien { MD_CHU_PHU } else { MD_CHU };
-    let ten = cat(p, o.ten, font(13.5, true), mau_ten, rong_chu, false);
+    let ten = cat(p, o.ten, font(12.5, true), mau_ten, rong_chu, false);
     let cao_ten = ten.size().y;
-    p.galley(egui::pos2(x, r.top() + 14.0 + 1.0), ten, mau_ten);
-    let mut job = egui::text::LayoutJob::single_section(o.tom.into(), egui::TextFormat { font_id: font(11.5, false), color: MD_CHU_PHU, line_height: Some(16.7), ..Default::default() });
+    p.galley(egui::pos2(x, r.top() + 10.0), ten, mau_ten);
+    let mut job = egui::text::LayoutJob::single_section(o.tom.into(), egui::TextFormat { font_id: font(11.0, false), color: MD_CHU_PHU, line_height: Some(14.5), ..Default::default() });
     job.wrap.max_width = rong_chu;
-    job.wrap.max_rows = 3;
+    job.wrap.max_rows = 2;
     let tom = ui.fonts_mut(|f| f.layout_job(job));
-    p.galley(egui::pos2(x, r.top() + 14.0 + 1.0 + cao_ten + 3.0), tom, MD_CHU_PHU);
+    p.galley(egui::pos2(x, r.top() + 10.0 + cao_ten + 2.0), tom, MD_CHU_PHU);
     if o.dang_phat_trien {
         let g = p.layout_no_wrap("Đang phát triển".into(), font(9.5, true), Color32::from_rgb(0x92, 0x40, 0x0E));
         let n = Rect::from_min_size(egui::pos2(r.right() - 8.0 - g.size().x - 12.0, r.top() - 8.0), egui::vec2(g.size().x + 12.0, 16.0));
