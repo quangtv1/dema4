@@ -592,7 +592,7 @@ fn ky_so_dang_chay_khi_mo_khoa_hoac_dang_ky() {
 }
 
 #[test]
-fn tab_kiem_tra_chua_lam_hien_cho_giu_va_doi_tab() {
+fn doi_sang_tab_kiem_tra_hien_man_kiem_tra_khong_tinh_luot() {
     let d = thu_muc("tab");
     let goc = tao_goc(&d, 1);
     let mut t = dung(NguonGia::moi(), 10);
@@ -601,7 +601,8 @@ fn tab_kiem_tra_chua_lam_hien_cho_giu_va_doi_tab() {
     t.h.get_by_role_and_label(Role::Tab, "Kiểm tra chữ ký").click();
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().tab, Tab::KiemTra);
-    t.h.get_by_label_contains("Kiểm tra file PDF đã ký");
+    t.man.borrow_mut().kt.thu_hoi = false;
+    t.h.get_by_label_contains("Kiểm tra không tính lượt");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -807,5 +808,143 @@ fn phim_mui_ten_doi_trang_va_khung_di_vao_lo_ky_theo_tung_file() {
     let m = t.man.borrow().vt.yeu_cau_cho(std::slice::from_ref(&f));
     assert_eq!(m[&f].len(), 2);
     assert!(m[&f].iter().any(|p| p.page == 2));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+// ---- kiểm tra chữ ký ----
+
+use crate::chuc_nang::ky_so::loi::bao_cao::NhomKq;
+
+/// Thư mục `Goc`: một file đã ký (khoá thử, không thuộc CA Ban Cơ yếu), một file ký rồi bị sửa 1 byte trong thư mục
+/// `*_DaKySo`, một file không có chữ ký.
+pub(crate) fn tao_goc_kiem_tra(d: &Path) -> PathBuf {
+    let goc = d.join("Goc");
+    std::fs::create_dir_all(goc.join("Phong_DaKySo")).unwrap();
+    std::fs::write(goc.join("a_da_ky.pdf"), fixture("verify/ky-tsa.pdf")).unwrap();
+    let mut hong = fixture("verify/ky-tsa.pdf");
+    hong[200] ^= 0x01;
+    std::fs::write(goc.join("Phong_DaKySo").join("b_bi_sua.pdf"), hong).unwrap();
+    std::fs::write(goc.join("c_khong_ky.pdf"), fixture("table-xref.pdf")).unwrap();
+    std::path::absolute(goc).unwrap()
+}
+
+fn kiem_tra_xong(han_luot: u32, ten: &str) -> (Th, PathBuf) {
+    let d = thu_muc(ten);
+    let goc = tao_goc_kiem_tra(&d);
+    let mut t = dung(NguonGia::moi(), han_luot);
+    t.man.borrow_mut().kt.thu_hoi = false;
+    // Danh sách Ký bỏ thư mục *_DaKySo (2 file); tab Kiểm tra vẫn kiểm cả thư mục đó (3 file)
+    t.mo(&goc, 2);
+    t.man.borrow_mut().tab = Tab::KiemTra;
+    t.cho(|m| m.kt.da_kiem);
+    t.h.run_steps(3);
+    (t, d)
+}
+
+#[test]
+fn kiem_tra_thu_muc_di_vao_ca_thu_muc_ket_qua_va_khong_tinh_luot() {
+    let (t, d) = kiem_tra_xong(10, "kt_luot");
+    let m = t.man.borrow();
+    assert_eq!(m.kt.ds.len(), 3, "kiểm cả file trong thư mục *_DaKySo");
+    assert_eq!(m.kt.dem(NhomKq::KhongHopLe), 2, "chữ ký của khoá thử và file bị sửa");
+    assert_eq!(m.kt.dem(NhomKq::KhongCoChuKy), 1);
+    drop(m);
+    assert_eq!(t.kho_gia.da_dung(), 0, "kiểm tra không tính lượt");
+    t.h.get_by_label_contains("Không hợp lệ 2");
+    t.h.get_by_label_contains("Không có chữ ký 1");
+    t.h.get_by_label_contains("Kiểm tra không tính lượt");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn het_luot_van_kiem_tra_duoc() {
+    let (t, d) = kiem_tra_xong(0, "kt_het_luot");
+    assert_eq!(t.man.borrow().kt.ds.len(), 3);
+    assert_eq!(t.kho_gia.da_dung(), 0);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn file_sua_mot_byte_bao_khong_hop_le_file_khong_chu_ky_bao_khong_co_chu_ky() {
+    let (mut t, d) = kiem_tra_xong(10, "kt_chi_tiet");
+    // Danh sách theo tên tương đối: a_da_ky, c_khong_ky, Phong_DaKySo/b_bi_sua
+    t.h.get_by_role_and_label(Role::Button, "Phong_DaKySo/b_bi_sua.pdf").click();
+    t.h.run_steps(3);
+    t.h.get_by_label_contains("Chữ ký 1/1");
+    let g = {
+        let m = t.man.borrow();
+        let i = m.kt.ds.iter().position(|x| x.ten.ends_with("b_bi_sua.pdf")).unwrap();
+        crate::chuc_nang::ky_so::loi::bao_cao::nhom_file(m.kt.ds[i].kq.as_ref().unwrap())
+    };
+    assert_eq!(g, NhomKq::KhongHopLe);
+    t.h.get_by_role_and_label(Role::Button, "c_khong_ky.pdf").click();
+    t.h.run_steps(3);
+    t.h.get_by_label_contains("Văn bản này chưa có chữ ký số nào.");
+    // Lọc theo nhóm: chỉ còn file không có chữ ký trong danh sách
+    t.h.get_by_role_and_label(Role::Button, "Không có chữ ký 1").click();
+    t.h.run_steps(3);
+    assert!(t.h.query_by_role_and_label(Role::Button, "a_da_ky.pdf").is_none());
+    t.h.get_by_role_and_label(Role::Button, "c_khong_ky.pdf");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn gan_day_ghi_ket_qua_kiem_tra_khi_chua_ky_file_nao() {
+    let (t, d) = kiem_tra_xong(10, "kt_gan_day");
+    let m = t.man.borrow().muc_gan_day().unwrap();
+    assert_eq!(m.tinh.chu, "Kiểm tra: 0 hợp lệ · 2 không hợp lệ");
+    assert_eq!(m.tinh.tong, 0, "kiểm tra không có thanh tiến độ");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn xuat_bao_cao_ra_pdf_mo_duoc_chi_co_duong_dan_tuong_doi() {
+    let (mut t, d) = kiem_tra_xong(10, "kt_bao_cao");
+    t.man.borrow_mut().kt.mo_sau_khi_luu = false;
+    let dich = d.join("bao_cao.pdf");
+    let ctx = t.h.ctx.clone();
+    t.man.borrow_mut().xuat_bao_cao_vao(dich.clone(), &ctx);
+    let han = Instant::now() + Duration::from_secs(20);
+    while !dich.exists() {
+        t.h.run_steps(2);
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(Instant::now() < han, "báo cáo không được ghi");
+    }
+    t.h.run_steps(3);
+    let bytes = std::fs::read(&dich).unwrap();
+    let tl = mupdf::Document::from_bytes(&bytes, "application/pdf").unwrap();
+    let mut chu = String::new();
+    for i in 0..tl.page_count().unwrap() {
+        chu.push_str(&tl.load_page(i).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap().to_text().unwrap());
+    }
+    for can in ["Phong_DaKySo/b_bi_sua.pdf", "c_khong_ky.pdf", "Goc"] {
+        assert!(chu.contains(can), "thiếu {can}");
+    }
+    assert!(!chu.contains(d.to_string_lossy().as_ref()), "báo cáo không được chứa đường dẫn tuyệt đối");
+    assert!(!dich.with_extension("pdf.tmp").exists());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn kiem_tra_lai_va_nut_xuat_bao_cao_theo_trang_thai() {
+    let (mut t, d) = kiem_tra_xong(10, "kt_nut");
+    assert!(!t.h.get_by_role_and_label(Role::Button, "Xuất báo cáo PDF…").accesskit_node().is_disabled(), "kiểm xong thì xuất được");
+    t.h.get_by_role_and_label(Role::Button, "Kiểm tra lại").click();
+    t.cho(|m| m.kt.da_kiem && !m.kt.dang_chay());
+    assert_eq!(t.man.borrow().kt.ds.len(), 3);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn liet_ke_kiem_tra_de_quy_nhan_file_pdf_le_va_bao_loi_thu_muc_khong_co() {
+    let d = thu_muc("kt_liet_ke");
+    let goc = tao_goc_kiem_tra(&d);
+    let ds = super::kiem_tra::liet_ke(&goc).unwrap();
+    assert_eq!(ds.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["a_da_ky.pdf", "c_khong_ky.pdf", "Phong_DaKySo/b_bi_sua.pdf"]);
+    let le = super::kiem_tra::liet_ke(&goc.join("a_da_ky.pdf")).unwrap();
+    assert_eq!(le.len(), 1);
+    assert!(super::kiem_tra::liet_ke(&goc.join("khong_co")).is_err());
+    std::fs::write(goc.join("x.txt"), b"x").unwrap();
+    assert!(super::kiem_tra::liet_ke(&goc.join("x.txt")).is_err());
     let _ = std::fs::remove_dir_all(&d);
 }

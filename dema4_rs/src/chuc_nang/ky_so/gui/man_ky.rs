@@ -7,7 +7,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
 use super::chon_chung_thu::may_chu_tsa;
 use super::kieu::{self, font, KieuNut};
-use super::{kiem_tra, vi_tri, Loai, LocTrangThai, ManKySo, Tab, TrangThaiFile};
+use super::{vi_tri, Loai, LocTrangThai, ManKySo, Tab, TrangThaiFile};
 use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, OutputMode, SignKind, SignatureMode};
 use crate::chuc_nang::ky_so::loi::lo::duong_ra::{thu_muc_ra_tren_cung, XuLyTrung};
 use crate::chuc_nang::ky_so::loi::nguon_khoa::NguonKhoa;
@@ -42,7 +42,7 @@ impl ManKySo {
         }
         self.thanh_tab(ui);
         if self.tab == Tab::KiemTra {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, kiem_tra::ve);
+            self.ve_kiem_tra(ui);
             return;
         }
         egui::Panel::bottom("ks_duoi").exact_size(kieu::CAO_DUOI).show_separator_line(false).frame(egui::Frame::new().fill(kieu::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {

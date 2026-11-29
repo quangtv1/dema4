@@ -124,7 +124,7 @@ pub struct NewObject {
     pub bytes: Vec<u8>,
 }
 
-fn single(number: u32, write: impl FnOnce(&mut Chunk, Ref)) -> NewObject {
+pub(crate) fn single(number: u32, write: impl FnOnce(&mut Chunk, Ref)) -> NewObject {
     let mut chunk = Chunk::new();
     write(&mut chunk, Ref::new(number as i32));
     let mut bytes = chunk.as_bytes().to_vec();
@@ -269,17 +269,17 @@ impl FontData {
 }
 
 /// Nhúng subset font cho `lines` và trả nội dung đã mã hoá theo glyph mới.
-struct EmbeddedFont {
-    type0: u32,
-    objects: Vec<NewObject>,
+pub(crate) struct EmbeddedFont {
+    pub(crate) type0: u32,
+    pub(crate) objects: Vec<NewObject>,
     /// Mỗi dòng: chuỗi 2 byte / glyph.
-    encoded: Vec<Vec<u8>>,
+    pub(crate) encoded: Vec<Vec<u8>>,
     ascent: f64,
     line_height: f64,
     widths: Vec<f64>,
 }
 
-fn embed_font(
+pub(crate) fn embed_font(
     font: &FontData,
     lines: &[String],
     size: f64,

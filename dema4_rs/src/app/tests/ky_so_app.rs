@@ -175,6 +175,19 @@ fn chup_ky_so() {
     luu(&mut h, &anh, "ky-so-tien-do");
     let _ = std::fs::remove_dir_all(goc2.parent().unwrap());
 
+    // Tab Kiểm tra chữ ký
+    let d = thu_muc("chup_kt");
+    let goc = crate::chuc_nang::ky_so::gui::tests::tao_goc_kiem_tra(&d);
+    let mut h = dung_app(nguon_mau(true), |_| {});
+    chay(&mut h, 6);
+    h.state_mut().ky_so.kt.thu_hoi = false;
+    h.state_mut().ky_so.mo_duong_dan(goc);
+    chay(&mut h, 20);
+    h.state_mut().ky_so.tab = crate::chuc_nang::ky_so::gui::Tab::KiemTra;
+    chay(&mut h, 40);
+    luu(&mut h, &anh, "ky-so-kiem-tra");
+    let _ = std::fs::remove_dir_all(&d);
+
     // Máy chỉ kiểm tra chữ ký
     let mut h = dung_app(nguon_mau(false), |_| {});
     chay(&mut h, 15);

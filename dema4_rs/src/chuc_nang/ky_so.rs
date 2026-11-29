@@ -7,7 +7,8 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub(crate) mod gui;
-// Lõi còn các hàm cho phần kiểm tra chữ ký và đặt vị trí chữ ký, chưa nối vào giao diện; phần giao diện (`gui`) không
-// được có mã chết.
+// Lõi còn một số mục chưa có đường gọi từ giao diện (lập kế hoạch dấu đỏ / chữ ký tươi, nhúng dữ liệu kiểm tra dài hạn
+// vào `/DSS`, một vài trường chỉ đọc của kết quả kiểm tra, mục chỉ dùng trên một hệ điều hành); phần giao diện (`gui`)
+// không được có mã chết.
 #[allow(dead_code)]
 pub(crate) mod loi;

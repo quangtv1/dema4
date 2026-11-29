@@ -127,6 +127,8 @@ pub struct ManKySo {
     pub(crate) chay: chay_lo::ChayLo,
     /// Vùng xem trang và khung chữ ký.
     pub(crate) vt: vi_tri::ViTri,
+    /// Tab Kiểm tra chữ ký.
+    pub(crate) kt: kiem_tra::TrangThaiKt,
     /// Font của cấu hình hiện đã kiểm: (tên font, lỗi nếu thiếu).
     font_da_kiem: Option<(String, Option<String>)>,
     /// Chế độ ra của cấu hình (để biết thư mục kết quả cho menu).
@@ -157,6 +159,7 @@ impl Default for ManKySo {
             chung_thu: Default::default(),
             chay: Default::default(),
             vt: Default::default(),
+            kt: Default::default(),
             font_da_kiem: None,
             che_do_ra: OutputMode::Folder,
             mo_cau_hinh: false,
@@ -266,6 +269,7 @@ impl ManKySo {
         self.loc_tt = LocTrangThai::TatCa;
         self.chay.dat_lai();
         self.vt.dat_lai();
+        self.kt.dat_lai();
         // Chỉ kiểm tra chữ ký được thì vào thẳng tab Kiểm tra
         self.tab = if self.chi_kiem_tra() { Tab::KiemTra } else { Tab::Ky };
         true
@@ -291,6 +295,7 @@ impl ManKySo {
         self.loi_mo = None;
         self.chay.dat_lai();
         self.vt.dat_lai();
+        self.kt.dat_lai();
     }
 
     fn nhan_danh_sach(&mut self) {
@@ -371,7 +376,9 @@ impl ManKySo {
         let duong_dan = self.mot_file.as_ref().or(self.goc.as_ref())?;
         let tong = self.ds.len() as u32;
         let (xong, loi) = (self.dem(Loai::Xong) as u32, self.dem(Loai::Loi) as u32);
-        let tinh = if xong + loi > 0 {
+        let tinh = if let Some(t) = self.tinh_trang_kiem_tra().filter(|_| self.tab == Tab::KiemTra || xong + loi == 0) {
+            t
+        } else if xong + loi > 0 {
             let chu = if loi > 0 { format!("Đã ký {xong}/{tong} file · {loi} lỗi") } else { format!("Đã ký {xong}/{tong} file") };
             TinhTrang { chu, xong, tong, loi: loi > 0 }
         } else {
