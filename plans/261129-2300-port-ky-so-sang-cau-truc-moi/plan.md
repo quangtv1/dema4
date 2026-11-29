@@ -52,7 +52,7 @@ Planner chốt (kỹ thuật):
 | 01 | [Nền: khung module, dependency, cfg-gating, CI, thu hồi token](phase-01-nen-va-khung-module.md) | 4 | D1 đã merge | code xong, chờ CI Windows + xác nhận thu hồi token |
 | 02 | [Spike macOS PKCS#11 (go/no-go, bit4id)](phase-02-spike-macos-pkcs11.md) | 6 | 01 (+ token bit4id, Mac của người dùng) | pending |
 | 03 | [Lõi PDF: ghi nối bản, khối chữ ký, quét / so revision](phase-03-loi-pdf.md) | 14 | 01 | xong trên macOS, chờ CI Windows |
-| 04 | [Lõi mật mã chung: CMS, TSA, xác minh, CA ghim, trait khoá, ký một file](phase-04-loi-mat-ma-chung.md) | 16 | 03 | pending |
+| 04 | [Lõi mật mã chung: CMS, TSA, xác minh, CA ghim, trait khoá, ký một file](phase-04-loi-mat-ma-chung.md) | 16 | 03 | xong trên macOS, chờ CI Windows |
 | 05 | [Ký trên Windows: kho chứng thư, CNG/CAPI, chuỗi CA](phase-05-ky-windows-cng-capi.md) | 10 | 04 | pending |
 | 06 | [Ký trên macOS: PKCS#11 + chuỗi CA thuần Rust](phase-06-ky-macos-pkcs11.md) | 12 (no-go: 5) | 02, 04 | pending |
 | 07 | [Lưu PIN: DPAPI / Keychain](phase-07-luu-pin.md) | 5 | 05, 06 | pending |

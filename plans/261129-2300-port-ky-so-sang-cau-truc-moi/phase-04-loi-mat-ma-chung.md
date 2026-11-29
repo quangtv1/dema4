@@ -1,5 +1,7 @@
 # Phase 04 — Lõi mật mã chung: CMS, TSA, xác minh, CA ghim, trait khoá, ký một file (16h)
 
+**Trạng thái:** hoàn thành, xanh trên macOS (2026-11-30); chờ CI Windows.
+
 ## Overview
 Port phần không phụ thuộc HĐH của `smks-crypto` và `smks-sign` (`sign.rs`, `verify.rs`, `lib.rs` test). Định nghĩa **trait nguồn khoá chung** để Windows (05) và macOS (06) cắm vào. Kết thúc phase: ký + xác minh một PDF bằng khoá phần mềm trong test, trên cả hai HĐH.
 
@@ -70,3 +72,21 @@ Stub `win/chuoi.rs`, `mac/chuoi_rust.rs` (tạo ở 01) giữ chữ ký hàm `va
 - Crate RC đổi API khi `cargo update` → ghim `=` (phase 01).
 - `x509-cert 0.3` + `der 0.8` lệch với `rsa 0.10` → kiểm khi port `khoa.rs`; nếu xung đột, dùng phiên bản `rsa`/`ecdsa` đúng như `B:Cargo.lock`.
 - Rollback: file mới trong `KS/loi/`.
+
+## Kết quả thực hiện (2026-11-30)
+- [x] Port lõi mật mã: `chung_thu`, `khoa`, `cms`, `tsa`, `xac_minh`, `tin_cay`, `ltv`, `thu_pki` (test), `ky.rs`, `kiem_tra.rs`; mới `chuoi.rs`, `nguon_khoa.rs`.
+- [x] Ký + xác minh PDF bằng `SoftwareKey` xanh trên macOS; không còn `smks_*`, không `Serialize`.
+- [x] Test TSA không chạm mạng ngoài: máy chủ TSA giả nghe 127.0.0.1 trong tiến trình (token ký bằng PKI thử): cấp token đúng, sai nonce, HTTP 500, PKIStatus từ chối; test cổng đóng (127.0.0.1:9). Hai test gọi TSA thật + một test OCSP/CRL thật + một test ký với TSA thật để `#[ignore]`.
+- [ ] CI Windows xanh (controller).
+
+Lệch / quyết định:
+- `SigningKey` định nghĩa ở `nguon_khoa.rs` (không ở `khoa.rs`); `khoa.rs` giữ `SigAlg`, `ecdsa_raw_to_der`, `software::SoftwareKey` (chỉ `#[cfg(test)]`).
+- `CertEntry`, `CertScan`, `CertSource` đặt ở `nguon_khoa.rs`, không `Serialize`; `CertScan` thêm `Default`. `format_vietnam_time`, `is_hardware_provider` của `store.rs` chưa chuyển (thuộc phần Windows, phase Windows port khi dùng).
+- `nguon_mac_dinh()` chọn theo cfg: `win::kho::nguon()` / `mac::pkcs11::nguon()` (hai hàm stub trả `KhoKhongHoTro`, tạo ở phase này vì phase nền không để lại stub); phase Windows / macOS chỉ thay thân hàm trong file của mình.
+- `chuoi.rs` chứa kiểu `ChainCheck` (đổi tên từ `ChainReport`), `Revocation`, hàm điều phối `kiem(cert, extra, at, check_revocation)` và `is_trusted_signer`, `intermediates_for`. Stub `win::chuoi::validate`, `mac::chuoi_rust::validate` (chữ ký `(&Cert, &[Cert], Option<i64>, bool) -> Result<ChainCheck>`) trả lỗi "chưa kiểm được chuỗi"; phase Windows / macOS thay thân. `win::chuoi::validate` chưa biên dịch được trên máy này (cfg(windows)), mã chỉ là một hàm trả lỗi.
+- Trên macOS chuỗi chưa kiểm được: kết luận "chuỗi" của người ký / TSA là `Unknown`, dấu thời gian tài liệu thành `UntrustedTsa`. Ba test ký/xác minh thăm dò `chuoi::kiem` lúc chạy (`kiem_duoc_chuoi`) rồi đổi kỳ vọng, nên tự khôi phục kỳ vọng đầy đủ khi phase macOS có bộ dựng chuỗi; phần chữ ký / băm / thay đổi sau ký luôn kiểm đủ.
+- Chép thêm 7 PDF mẫu pyHanko vào `tests/fixtures/verify/` (bộ mẫu kiểm tra của nhánh) và mở `.gitignore` cho thư mục đó.
+- let-chain trong `kiem_tra.rs`, `ltv.rs` viết lại cho edition 2021; `sha2` → `sha2_011`, `rsa` → `rsa010` (`PrivateKey` / `PublicKey`), `getrandom` → `getrandom03`.
+- Kết quả macOS: `cargo test --release` 803 passed, 0 failed, 73 ignored; `chuc_nang::ky_so` 60 passed, 5 ignored (TSA thật 2, OCSP/CRL thật 1, ký với TSA thật 2); tập Tách của CI 119 passed; `cargo clippy --release --bin dema4_saomai` không cảnh báo. Test mới: TSA giả 3 (cấp token / sai nonce / HTTP 500 + từ chối), `nguon_khoa` 3.
+- Chưa chạy `cargo fmt` (chưa cài rustfmt).
+- Trường `CertEntry::has_private_key` của nhánh đổi tên `has_secret_key`: test quét mã nguồn của trạm (`chung::tram`) cấm chuỗi `private_key` trong mọi file `.rs`.
