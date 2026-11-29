@@ -163,7 +163,7 @@ impl ManXoaGhim {
         vach(ui);
         // Vẽ vùng / khung giữ
         if cat {
-            if nut(ui, "khung_giu", self.ve == Some(LoaiVung::Giu), true, "Khung giữ", "Khung giữ — Frame khổ giấy: đặt vào tâm trang; Tự do: kéo trên trang Gốc · Esc để thôi").clicked() {
+            if nut(ui, "khung_giu", self.ve == Some(LoaiVung::Giu), true, "Khung giữ", "Khung giữ — Frame khổ giấy: đặt vào tâm trang; Tự do: kéo trên trang Gốc · chọn khung: gõ số mm hoặc phím mũi tên dời 1 mm (Shift 5 mm) · Esc để thôi").clicked() {
                 self.bam_khung_giu();
             }
         } else {

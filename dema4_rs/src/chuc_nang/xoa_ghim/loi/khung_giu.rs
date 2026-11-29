@@ -153,6 +153,116 @@ pub fn do_doi_canh(cu: KhungCat, moi: KhungCat, kho: KhoMm) -> (f64, f64, f64, f
     ((moi.x - cu.x) * kho.0, (moi.y - cu.y) * kho.1, ((moi.x + moi.rong) - (cu.x + cu.rong)) * kho.0, ((moi.y + moi.cao) - (cu.y + cu.cao)) * kho.1)
 }
 
+/// Nội dung nhô ra ngoài khung giữ quá mức này (mm) mới coi là bị cắt mất.
+pub const DUNG_SAI_CAT_MM: f64 = 1.0;
+
+/// Các dải của khung nội dung `nd` nằm ngoài khung giữ `giu` (cả hai theo tỉ lệ trang đã xoay, trang khổ `kho` mm), tối
+/// đa 4 dải không chồng nhau. Rỗng khi nội dung nằm trong khung (nhô ra không quá `DUNG_SAI_CAT_MM` mỗi cạnh).
+pub fn phan_noi_dung_bi_cat(nd: KhungCat, giu: KhungCat, kho: KhoMm) -> Vec<KhungCat> {
+    let (nx2, ny2, gx2, gy2) = (nd.x + nd.rong, nd.y + nd.cao, giu.x + giu.rong, giu.y + giu.cao);
+    let nho_ra = [(giu.x - nd.x) * kho.0, (giu.y - nd.y) * kho.1, (nx2 - gx2) * kho.0, (ny2 - gy2) * kho.1];
+    if nho_ra.iter().all(|m| *m <= DUNG_SAI_CAT_MM) || nd.rong <= 0.0 || nd.cao <= 0.0 {
+        return Vec::new();
+    }
+    let mut ra = Vec::with_capacity(4);
+    let mut them = |x1: f64, y1: f64, x2: f64, y2: f64| {
+        if x2 - x1 > 1e-9 && y2 - y1 > 1e-9 {
+            ra.push(KhungCat { x: x1, y: y1, rong: x2 - x1, cao: y2 - y1 });
+        }
+    };
+    // Dải trên / dưới rộng bằng nội dung, hai dải trái / phải nằm giữa chúng
+    them(nd.x, nd.y, nx2, giu.y.clamp(nd.y, ny2));
+    them(nd.x, gy2.clamp(nd.y, ny2), nx2, ny2);
+    let (g1, g2) = (giu.y.clamp(nd.y, ny2), gy2.clamp(nd.y, ny2));
+    them(nd.x, g1, giu.x.clamp(nd.x, nx2), g2);
+    them(gx2.clamp(nd.x, nx2), g1, nx2, g2);
+    ra
+}
+
+/// Khung giữ `giu` có cắt mất phần nội dung `nd` không.
+pub fn noi_dung_bi_cat(nd: KhungCat, giu: KhungCat, kho: KhoMm) -> bool {
+    !phan_noi_dung_bi_cat(nd, giu, kho).is_empty()
+}
+
+/// Ô số mm của khung giữ: khổ giấy có Rộng / Cao, khung tự do có 4 lề.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TruongMm {
+    Rong,
+    Cao,
+    Trai,
+    Tren,
+    Phai,
+    Duoi,
+}
+
+/// Số đo (mm) của `truong` ở khung `k` (tỉ lệ trang đang thấy) trên trang khổ `kho`.
+pub fn so_do_truong(k: KhungCat, kho: KhoMm, truong: TruongMm) -> f64 {
+    match truong {
+        TruongMm::Rong => k.rong * kho.0,
+        TruongMm::Cao => k.cao * kho.1,
+        TruongMm::Trai => k.x * kho.0,
+        TruongMm::Tren => k.y * kho.1,
+        TruongMm::Phai => (1.0 - k.x - k.rong) * kho.0,
+        TruongMm::Duoi => (1.0 - k.y - k.cao) * kho.1,
+    }
+}
+
+/// Khung `k` sau khi gõ `mm` vào `truong`. Rộng / Cao đổi quanh tâm khung (dồn vào trong trang); lề chỉ dời cạnh của nó.
+/// Số gõ được kẹp trong trang và để khung không nhỏ hơn mức tối thiểu; `None` khi không đổi gì (hoặc số không hợp lệ).
+pub fn khung_sau_dat(k: KhungCat, kho: KhoMm, truong: TruongMm, mm: f64) -> Option<KhungCat> {
+    if !mm.is_finite() {
+        return None;
+    }
+    let (pw, ph) = (kho.0.max(1e-6), kho.1.max(1e-6));
+    let (mut l, mut t, mut r, mut b) = (k.x * pw, k.y * ph, (k.x + k.rong) * pw, (k.y + k.cao) * ph);
+    let (min_w, min_h) = (KHUNG_TOI_THIEU * pw, KHUNG_TOI_THIEU * ph);
+    match truong {
+        TruongMm::Rong => {
+            let w = mm.clamp(min_w, pw);
+            l = ((l + r) / 2.0 - w / 2.0).clamp(0.0, pw - w);
+            r = l + w;
+        }
+        TruongMm::Cao => {
+            let h = mm.clamp(min_h, ph);
+            t = ((t + b) / 2.0 - h / 2.0).clamp(0.0, ph - h);
+            b = t + h;
+        }
+        TruongMm::Trai => l = mm.clamp(0.0, r - min_w),
+        TruongMm::Tren => t = mm.clamp(0.0, b - min_h),
+        TruongMm::Phai => r = (pw - mm).clamp(l + min_w, pw),
+        TruongMm::Duoi => b = (ph - mm).clamp(t + min_h, ph),
+    }
+    let moi = KhungCat { x: l / pw, y: t / ph, rong: (r - l) / pw, cao: (b - t) / ph };
+    khac_khung(k, moi, kho).then_some(moi)
+}
+
+/// Khung `k` sau khi dời `(dx, dy)` mm (+ = sang phải / xuống). `canh = false`: dời cả khung, dồn trong trang;
+/// `canh = true`: chỉ cạnh phải (dx) và cạnh dưới (dy) dời, cạnh trái / trên đứng yên. `None` khi không đổi được
+/// (chạm mép trang hoặc khung ra nhỏ hơn mức tối thiểu).
+pub fn khung_sau_dich(k: KhungCat, kho: KhoMm, (dx, dy): (f64, f64), canh: bool) -> Option<KhungCat> {
+    let (pw, ph) = (kho.0.max(1e-6), kho.1.max(1e-6));
+    let (l, t, r, b) = (k.x * pw, k.y * ph, (k.x + k.rong) * pw, (k.y + k.cao) * ph);
+    let (l2, t2, r2, b2) = if canh {
+        let (r2, b2) = ((r + dx).min(pw), (b + dy).min(ph));
+        if r2 - l < KHUNG_TOI_THIEU * pw - SAI_SO || b2 - t < KHUNG_TOI_THIEU * ph - SAI_SO {
+            return None;
+        }
+        (l, t, r2, b2)
+    } else {
+        let (w, h) = (r - l, b - t);
+        let (l2, t2) = ((l + dx).clamp(0.0, (pw - w).max(0.0)), (t + dy).clamp(0.0, (ph - h).max(0.0)));
+        (l2, t2, l2 + w, t2 + h)
+    };
+    let moi = KhungCat { x: l2 / pw, y: t2 / ph, rong: (r2 - l2) / pw, cao: (b2 - t2) / ph };
+    khac_khung(k, moi, kho).then_some(moi)
+}
+
+/// Hai khung lệch nhau quá 1/1000 mm ở cạnh nào đó.
+fn khac_khung(a: KhungCat, b: KhungCat, kho: KhoMm) -> bool {
+    let d = |u: f64, v: f64, c: f64| (u - v).abs() * c > 1e-3;
+    d(a.x, b.x, kho.0) || d(a.y, b.y, kho.1) || d(a.rong, b.rong, kho.0) || d(a.cao, b.cao, kho.1)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,5 +425,102 @@ mod tests {
         let moi = KhungCat { x: 0.2, y: 0.1, rong: 0.4, cao: 0.6 };
         let d = do_doi_canh(cu, moi, (200.0, 300.0));
         assert!(gan(d.0, 20.0) && gan(d.1, 0.0) && gan(d.2, 0.0) && gan(d.3, 30.0));
+    }
+
+    fn kc(x: f64, y: f64, w: f64, h: f64) -> KhungCat {
+        KhungCat { x, y, rong: w, cao: h }
+    }
+
+    #[test]
+    fn noi_dung_nam_trong_khung_hoac_nho_qua_1mm_khong_bi_cat() {
+        let giu = kc(0.1, 0.1, 0.8, 0.8);
+        assert!(phan_noi_dung_bi_cat(kc(0.2, 0.2, 0.5, 0.5), giu, a4()).is_empty());
+        // Nhô 0,5 mm ở cạnh trái (0,5 / 210) vẫn coi là không cắt
+        assert!(!noi_dung_bi_cat(kc(0.1 - 0.5 / 210.0, 0.2, 0.5, 0.5), giu, a4()));
+        // Nhô 3 mm ở cạnh trái → cắt
+        assert!(noi_dung_bi_cat(kc(0.1 - 3.0 / 210.0, 0.2, 0.5, 0.5), giu, a4()));
+    }
+
+    #[test]
+    fn dai_noi_dung_bi_cat_khop_phan_ngoai_khung_va_khong_chong_nhau() {
+        let giu = kc(0.2, 0.2, 0.6, 0.6);
+        let nd = kc(0.1, 0.1, 0.8, 0.8);
+        let dai = phan_noi_dung_bi_cat(nd, giu, a4());
+        assert_eq!(dai.len(), 4);
+        let dien_tich: f64 = dai.iter().map(|d| d.rong * d.cao).sum();
+        assert!(gan(dien_tich, 0.8 * 0.8 - 0.6 * 0.6));
+        // Chỉ nhô bên phải → 1 dải đúng phần nhô
+        let dai = phan_noi_dung_bi_cat(kc(0.3, 0.3, 0.6, 0.2), giu, a4());
+        assert_eq!(dai.len(), 1);
+        assert!(gan(dai[0].x, 0.8) && gan(dai[0].rong, 0.1) && gan(dai[0].y, 0.3) && gan(dai[0].cao, 0.2));
+        // Nội dung nằm hẳn ngoài khung → cả nội dung là phần cắt
+        let dai = phan_noi_dung_bi_cat(kc(0.0, 0.0, 0.1, 0.1), giu, a4());
+        let dien_tich: f64 = dai.iter().map(|d| d.rong * d.cao).sum();
+        assert!(gan(dien_tich, 0.01));
+    }
+
+    #[test]
+    fn so_do_truong_la_mm_theo_khung_trang() {
+        let k = kc(0.1, 0.2, 0.5, 0.4);
+        assert!(gan(so_do_truong(k, a4(), TruongMm::Rong), 105.0) && gan(so_do_truong(k, a4(), TruongMm::Cao), 118.8));
+        assert!(gan(so_do_truong(k, a4(), TruongMm::Trai), 21.0) && gan(so_do_truong(k, a4(), TruongMm::Tren), 59.4));
+        assert!(gan(so_do_truong(k, a4(), TruongMm::Phai), 84.0) && gan(so_do_truong(k, a4(), TruongMm::Duoi), 118.8));
+    }
+
+    #[test]
+    fn go_so_rong_cao_doi_quanh_tam_va_ke_trong_trang() {
+        let k = kc(0.25, 0.25, 0.5, 0.5);
+        let m = khung_sau_dat(k, a4(), TruongMm::Rong, 100.0).unwrap();
+        assert!(gan(m.rong * 210.0, 100.0) && gan(m.x + m.rong / 2.0, 0.5) && gan(m.cao, 0.5));
+        // Lớn hơn trang: kẹp bằng trang
+        let m = khung_sau_dat(k, a4(), TruongMm::Cao, 5000.0).unwrap();
+        assert!(gan(m.y, 0.0) && gan(m.cao, 1.0));
+        // Quá nhỏ: kẹp mức tối thiểu
+        let m = khung_sau_dat(k, a4(), TruongMm::Rong, 0.0).unwrap();
+        assert!(gan(m.rong, KHUNG_TOI_THIEU));
+        // Khung sát mép: đổi quanh tâm rồi dồn vào trong
+        let mep = kc(0.8, 0.0, 0.2, 0.2);
+        let m = khung_sau_dat(mep, a4(), TruongMm::Rong, 100.0).unwrap();
+        assert!(m.x >= 0.0 && m.x + m.rong <= 1.0 + 1e-9 && gan(m.rong * 210.0, 100.0));
+        // Không đổi / không phải số → None
+        assert!(khung_sau_dat(k, a4(), TruongMm::Rong, 105.0).is_none());
+        assert!(khung_sau_dat(k, a4(), TruongMm::Rong, f64::NAN).is_none());
+    }
+
+    #[test]
+    fn go_so_le_chi_doi_canh_cua_no_va_giu_toi_thieu() {
+        let k = kc(0.1, 0.1, 0.8, 0.8);
+        let m = khung_sau_dat(k, a4(), TruongMm::Trai, 42.0).unwrap();
+        assert!(gan(m.x * 210.0, 42.0) && gan(m.x + m.rong, 0.9) && gan(m.y, 0.1) && gan(m.cao, 0.8));
+        let m = khung_sau_dat(k, a4(), TruongMm::Phai, 10.0).unwrap();
+        assert!(gan((1.0 - m.x - m.rong) * 210.0, 10.0) && gan(m.x, 0.1));
+        let m = khung_sau_dat(k, a4(), TruongMm::Duoi, 0.0).unwrap();
+        assert!(gan(m.y + m.cao, 1.0));
+        // Lề âm → 0; lề lớn hơn khung → khung còn tối thiểu
+        assert!(gan(khung_sau_dat(k, a4(), TruongMm::Tren, -5.0).unwrap().y, 0.0));
+        let m = khung_sau_dat(k, a4(), TruongMm::Trai, 9999.0).unwrap();
+        assert!(gan(m.rong, KHUNG_TOI_THIEU) && gan(m.x + m.rong, 0.9));
+    }
+
+    #[test]
+    fn dich_khung_bang_phim_ca_khung_va_chi_canh() {
+        let k = kc(0.25, 0.25, 0.5, 0.5);
+        let m = khung_sau_dich(k, a4(), (1.0, 0.0), false).unwrap();
+        assert!(gan(m.x * 210.0, 0.25 * 210.0 + 1.0) && gan(m.rong, 0.5) && gan(m.y, 0.25));
+        let m = khung_sau_dich(k, a4(), (0.0, -5.0), false).unwrap();
+        assert!(gan(m.y * 297.0, 0.25 * 297.0 - 5.0) && gan(m.cao, 0.5));
+        // Chạm mép trang: dồn vào mép, hết chỗ thì None
+        let mep = kc(0.5, 0.0, 0.5, 0.5);
+        assert!(khung_sau_dich(mep, a4(), (1.0, 0.0), false).is_none());
+        assert!(khung_sau_dich(mep, a4(), (0.0, -1.0), false).is_none());
+        assert!(khung_sau_dich(kc(0.5, 0.0, 0.5, 0.5), a4(), (-300.0, 0.0), false).unwrap().x.abs() < 1e-12);
+        // Alt: cạnh phải / dưới dời, trái / trên đứng yên
+        let m = khung_sau_dich(k, a4(), (5.0, 0.0), true).unwrap();
+        assert!(gan(m.x, 0.25) && gan(m.rong * 210.0, 0.5 * 210.0 + 5.0));
+        let m = khung_sau_dich(k, a4(), (0.0, -1.0), true).unwrap();
+        assert!(gan(m.y, 0.25) && gan(m.cao * 297.0, 0.5 * 297.0 - 1.0));
+        // Cạnh phải đã ở mép → không nở thêm; thu quá nhỏ → từ chối
+        assert!(khung_sau_dich(kc(0.5, 0.0, 0.5, 0.5), a4(), (1.0, 0.0), true).is_none());
+        assert!(khung_sau_dich(kc(0.5, 0.5, 0.02, 0.5), a4(), (-1.0, 0.0), true).is_none());
     }
 }

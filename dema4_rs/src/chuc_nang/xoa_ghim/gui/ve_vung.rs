@@ -22,7 +22,7 @@ use super::thiet_ke as tk;
 use super::widget::font;
 use super::{ten_pham_vi, Keo, LocTrang, ManXoaGhim};
 use crate::chung::cau_hinh::KieuBo;
-use crate::chuc_nang::xoa_ghim::loi::khung_giu::{do_doi_canh, KhungGiu};
+use crate::chuc_nang::xoa_ghim::loi::khung_giu::{do_doi_canh, khung_sau_dat, khung_sau_dich, phan_noi_dung_bi_cat, so_do_truong, KhoMm, KhungGiu, TruongMm, MM_MOI_DIEM};
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{khung_ve_goc, xoay_khung, KhungCat, KHUNG_TOI_THIEU};
 use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
@@ -38,6 +38,8 @@ const GAN_MEP: f32 = 0.12;
 const BUOC_LUOI_O: f32 = 5.0;
 const BUOC_CARO: f32 = 6.0;
 /// Phần bị cắt: nền `rgba(252,165,165,.4)`, nét lưới / caro 1 px `rgba(220,38,38,.34)`.
+/// Phủ đỏ lên phần nội dung bị khung giữ cắt mất.
+const PHU_NOI_DUNG_CAT: Color32 = Color32::from_rgba_unmultiplied_const(220, 38, 38, 96);
 pub(super) const PHU_HONG: Color32 = Color32::from_rgba_unmultiplied_const(252, 165, 165, 102);
 const NET_HONG: Color32 = Color32::from_rgba_unmultiplied_const(220, 38, 38, 87);
 /// Vòng đỏ ngoài vạch trắng ở mép phần giữ (`#dc2626`).
@@ -192,6 +194,18 @@ fn truot(ui: &mut egui::Ui, v: &mut u8, rong: f32) -> egui::Response {
 
 /// Ô số cạnh thanh trượt: rộng `rong` cao 22, viền `#d0d4d9` bo 4 nền `#f8f9fa`, số canh phải.
 fn o_so(ui: &mut egui::Ui, v: &mut u8, rong: f32) -> egui::Response {
+    o_gia_tri(ui, rong, |con| con.add(egui::DragValue::new(v).range(0..=100).speed(0.5)).on_hover_text("Mức xoá (số)"))
+}
+
+/// Ô số mm (1 số lẻ) của thanh nổi: gõ trực tiếp hoặc kéo; `ten` là nhãn truy cập.
+fn o_mm(ui: &mut egui::Ui, v: &mut f64, rong: f32, ten: &str) -> egui::Response {
+    let r = o_gia_tri(ui, rong, |con| con.add(egui::DragValue::new(v).range(0.0..=5000.0).speed(0.5).max_decimals(1)).on_hover_text(format!("{ten} (mm) · gõ số rồi Enter")));
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, format!("{ten} (mm)")));
+    r
+}
+
+/// Ô số kiểu prototype (nền trắng, viền, cao 22) chứa một `DragValue` do `them` thêm vào.
+fn o_gia_tri(ui: &mut egui::Ui, rong: f32, them: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
     let (o, _) = ui.allocate_exact_size(egui::vec2(rong, 22.0), Sense::hover());
     ui.painter().rect(o, 4.0, SO_NEN, Stroke::new(1.0, SO_VIEN), StrokeKind::Inside);
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(6.0, 1.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
@@ -205,7 +219,15 @@ fn o_so(ui: &mut egui::Ui, v: &mut u8, rong: f32) -> egui::Response {
     con.style_mut().override_font_id = Some(font(TV_CO_CHU));
     con.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
     con.spacing_mut().interact_size = egui::vec2(0.0, 20.0);
-    con.add(egui::DragValue::new(v).range(0..=100).speed(0.5)).on_hover_text("Mức xoá (số)")
+    them(&mut con)
+}
+
+/// Nhóm khung giữ cùng nhận một độ dời mm: `(khung, bản lúc bắt đầu, trang tham chiếu)`, các khung riêng vừa tách, và
+/// vùng chọn sau khi lập nhóm (khung chính ở cuối).
+struct NhomKhung {
+    nhom: Vec<(ChonVung, Vung, u32)>,
+    tach: Vec<ChonVung>,
+    chon: Vec<ChonVung>,
 }
 
 /// Nhãn tên vùng (chữ đậm 10 trắng, cao 14, đệm 0 4, bo 2) góc trên trái ở `goc`.
@@ -727,6 +749,16 @@ impl ManXoaGhim {
         let giu_man = bd.khung.map(|k| ra_man(k.x, k.y, k.rong, k.cao));
         if let Some(g) = giu_man {
             self.ve_phu_cat(ui, o, g);
+            // Phần nội dung (đã dò) nằm ngoài khung giữ: phủ đỏ đậm hơn phần cắt thường
+            if let Some(nd) = self.anh.get(&t).and_then(|a| a.noi_dung) {
+                let (fw, fh) = self.kho_hien(t);
+                let kho_xem = (fw as f64 * MM_MOI_DIEM, fh as f64 * MM_MOI_DIEM);
+                if let Some(kh) = bd.khung {
+                    for d in phan_noi_dung_bi_cat(nd, kh, kho_xem) {
+                        p.rect_filled(ra_man(d.x, d.y, d.rong, d.cao), 0.0, PHU_NOI_DUNG_CAT);
+                    }
+                }
+            }
         }
         let hl = self.giu_hieu_luc(t);
         let hl_man = hl.and_then(|c| self.bo.lay(c)).and(giu_man);
@@ -811,6 +843,8 @@ impl ManXoaGhim {
                     let (rong, cao) = (bh.k * o.width(), bh.k * o.height());
                     let delta = (((q.x - dau.x) / rong.max(1.0)) as f64, ((q.y - dau.y) / cao.max(1.0)) as f64);
                     self.dat_khung_keo(canh, &goc, delta, !shift);
+                    // Cột trang thu nhỏ vẽ trước trang Gốc: xin khung hình kế để nó theo khung mới ngay
+                    ctx.request_repaint();
                     if let Some(v) = self.bo.lay(c) {
                         let (_, _, rong, cao) = self.khung_hien(t, v);
                         let chu = self.chu_kho_ra(t, rong, cao);
@@ -842,43 +876,102 @@ impl ManXoaGhim {
     }
 
     /// Bắt đầu kéo khung giữ `c` của trang `t` ở điểm màn `q`. Nhóm kéo cùng độ dời mm:
-    /// - Mọi / Lẻ / Chẵn: khung đang kéo + mọi khung giữ khác nằm trong phạm vi đó (khung chung của phạm vi con và các
-    ///   khung riêng của trang trong phạm vi).
-    /// - Trang chọn: khung đang kéo là khung chung → tách bản riêng cho các trang chọn rồi sửa bản riêng, khung chung
-    ///   giữ nguyên; khung riêng sửa thẳng cùng các khung riêng của những trang chọn khác.
+    /// - Mọi / Lẻ / Chẵn: một nhóm liên kết — khung chung của nhóm, các khung chung nhỏ hơn và mọi khung riêng của trang
+    ///   trong nhóm cùng nhận độ dời mm (Mọi: tất cả; Chẵn / Lẻ: chỉ trang chẵn / lẻ); trang ngoài nhóm đứng yên.
+    /// - Trang chọn: chỉ trang đang sửa; lần đầu tách bản riêng cho trang đó (khung chung giữ nguyên).
     fn bat_dau_keo_khung(&mut self, t: u32, c: ChonVung, canh: Canh, q: Pos2) {
         if self.bo.lay(c).is_none() {
             return;
         }
         self.bo.ghi_buoc();
-        let (mut c, mut tach) = (c, Vec::new());
+        let Some(n) = self.lap_nhom_khung(t, c) else { return };
+        self.bo.chon = n.chon;
+        self.keo = Some(Keo::Khung { trang: t, canh, goc: n.nhom, dau: q, tach: n.tach });
+    }
+
+    /// Sửa khung giữ `c` đang hiện ở trang `t` bằng số đo mm: `tinh` nhận khung đang thấy (tỉ lệ trang đã xoay) cùng khổ
+    /// trang đang thấy (mm) và trả khung mới (`None` = không đổi được). Độ dời 4 cạnh đổi ra mm rồi áp cho cả nhóm như
+    /// lúc kéo (Mọi / Lẻ / Chẵn: khung chung và khung riêng trong phạm vi; Trang chọn: tách bản riêng). `ghi_buoc` = ghi
+    /// 1 bước hoàn tác trước khi sửa. `true` khi khung đã đổi.
+    pub(super) fn doi_khung_giu(&mut self, t: u32, c: ChonVung, ghi_buoc: bool, tinh: impl FnOnce(KhungCat, KhoMm) -> Option<KhungCat>) -> bool {
+        if self.chan_hinh_hoc_da_ghi_de() {
+            return false;
+        }
+        let Some(z) = self.bo.lay(c).cloned() else { return false };
+        let kho_goc = self.bo.kho_goc_mm(t);
+        let Some(cu) = KhungGiu::tu_vung(&z).map(|k| k.giai(kho_goc).khung) else { return false };
+        let (x, y, rong, cao) = self.khung_hien(t, &z);
+        let (fw, fh) = self.kho_hien(t);
+        let Some(moi) = tinh(KhungCat { x, y, rong, cao }, (fw as f64 * MM_MOI_DIEM, fh as f64 * MM_MOI_DIEM)) else { return false };
+        let (x, y, rong, cao) = khung_ve_goc((moi.x, moi.y, moi.rong, moi.cao), self.xoay_trang_hien(t));
+        let d = do_doi_canh(cu, KhungCat { x, y, rong, cao }, kho_goc);
+        if ghi_buoc {
+            self.bo.ghi_buoc();
+        }
+        let Some(n) = self.lap_nhom_khung(t, c) else { return false };
+        if !self.bo.dich_giu(&n.nhom, d) {
+            // Có khung của trang khác ra nhỏ hơn mức tối thiểu: cả nhóm đứng yên, bỏ bản riêng vừa tách
+            self.bo.bo_giu_rieng_vua_tach(&n.tach);
+            return false;
+        }
+        self.bo.chon = n.chon;
+        true
+    }
+
+    /// Phím mũi tên khi đang chọn khung giữ (Crop): dời cả khung `(dx, dy)` mm, hoặc (`canh`) chỉ cạnh phải / dưới. Mỗi
+    /// lần bấm là 1 bước hoàn tác. `true` khi khung đã đổi.
+    pub(super) fn dich_khung_phim(&mut self, dx: f64, dy: f64, canh: bool) -> bool {
+        let Some(c) = self.bo.chinh() else { return false };
+        let Some(z) = self.bo.lay(c).cloned() else { return false };
+        if z.loai != LoaiVung::Giu || z.vi_tri != ViTri::Tay {
+            return false;
+        }
+        let t = match z.ap_trang {
+            ApTrang::MotTrang(u) => u,
+            _ => self.trang,
+        };
+        if t as usize >= self.kho_trang.len() {
+            return false;
+        }
+        self.doi_khung_giu(t, c, true, |k, kho| khung_sau_dich(k, kho, (dx, dy), canh))
+    }
+
+    /// Lập nhóm khung giữ cùng nhận một độ dời mm khi sửa khung `c` ở trang `t` (xem `bat_dau_keo_khung`). Người gọi ghi
+    /// bước hoàn tác trước. Chỉ phần tách bản riêng / tạo khung nhóm ở đây làm đổi dữ liệu.
+    fn lap_nhom_khung(&mut self, t: u32, c: ChonVung) -> Option<NhomKhung> {
+        let mut c = c;
+        let mut tach = Vec::new();
         let mut nhom: Vec<(ChonVung, Vung, u32)> = Vec::new();
-        let chon;
         match self.muc() {
-            Muc::Rieng(ds) => {
-                let ds = if ds.contains(&t) { ds } else { vec![t] };
+            // Trang chọn: chỉ trang đang sửa. Lần đầu tách bản riêng cho trang đó (khung chung giữ nguyên), sau đó sửa
+            // thẳng bản riêng
+            Muc::Rieng(_) => {
                 if !c.0 {
-                    let moi = self.bo.tach_giu_rieng(c, &ds);
-                    if let Some(&(_, nc)) = moi.iter().find(|(u, _)| *u == t) {
+                    let moi = self.bo.tach_giu_rieng(c, &[t]);
+                    tach = moi.iter().map(|(_, nc)| *nc).collect();
+                    if let Some(&(_, nc)) = moi.first() {
                         c = nc;
                     }
-                    tach = moi.into_iter().map(|(_, nc)| nc).collect();
                 }
-                let Some(chinh) = self.bo.lay(c).cloned() else { return };
+                // Chưa tách được bản riêng (chưa đọc được PDF): không đụng khung chung của trang khác
+                if !c.0 {
+                    return None;
+                }
+                let chinh = self.bo.lay(c).cloned()?;
                 nhom.push((c, chinh, t));
-                if c.0 && matches!(self.bo.lay(c).map(|z| z.ap_trang), Some(ApTrang::MotTrang(_))) && ds.len() > 1 {
-                    for u in ds.into_iter().filter(|u| *u != t) {
-                        let tim = self.bo.vf.vung.iter().position(|z| z.loai == LoaiVung::Giu && z.vi_tri == ViTri::Tay && z.ap_trang == ApTrang::MotTrang(u));
-                        if let Some(i) = tim {
-                            nhom.push(((true, i), self.bo.vf.vung[i].clone(), u));
-                        }
-                    }
-                }
-                // Khung chính chọn sau cùng (vùng chính của thanh nổi)
-                chon = nhom.iter().skip(1).map(|x| x.0).chain([c]).collect();
             }
+            // Mọi / Lẻ / Chẵn: một nhóm liên kết — khung chung của nhóm và mọi khung (chung nhỏ hơn, riêng từng trang)
+            // thuộc các trang của nhóm cùng nhận độ dời; trang ngoài nhóm đứng yên
             Muc::Chung(pv) => {
-                let Some(chinh) = self.bo.lay(c).cloned() else { return };
+                let mut chinh = self.bo.lay(c).cloned()?;
+                // Khung đang hiệu lực rộng hơn nhóm (vd sửa ở Chẵn nhưng trang dùng khung Mọi): lập khung của nhóm
+                if !matches!(chinh.ap_trang, ApTrang::MotTrang(_)) && !trong_pham_vi(chinh.ap_trang, pv) {
+                    chinh.ap_trang = pv;
+                    self.bo.tm.vung.retain(|z| !(z.loai == LoaiVung::Giu && z.vi_tri == ViTri::Tay && z.ap_trang == pv));
+                    self.bo.tm.vung.push(chinh.clone());
+                    self.bo.doi_chung();
+                    c = (false, self.bo.tm.vung.len() - 1);
+                }
                 nhom.push((c, chinh, t));
                 for x in self.bo.tat_ca().into_iter().filter(|x| *x != c) {
                     let Some(z) = self.bo.lay(x).filter(|z| z.loai == LoaiVung::Giu && z.vi_tri == ViTri::Tay) else { continue };
@@ -888,11 +981,10 @@ impl ManXoaGhim {
                         _ => {}
                     }
                 }
-                chon = vec![c];
             }
         }
-        self.bo.chon = chon;
-        self.keo = Some(Keo::Khung { trang: t, canh, goc: nhom, dau: q, tach });
+        let chon = vec![c];
+        Some(NhomKhung { nhom, tach, chon })
     }
 
     /// Phần bị cắt (ô trang `o` trừ phần giữ `giu`): phủ hồng + lưới ô / caro chéo theo Cấu hình, viền trắng mép phần giữ.
@@ -965,6 +1057,19 @@ impl ManXoaGhim {
             let ((w, h), _) = self.kho_ra_khung(t, rong, cao);
             format!("{w}×{h} mm")
         });
+        // Khung giữ đang chọn: ô số mm — khổ giấy có Rộng / Cao, khung tự do có 4 lề (theo trang đang thấy)
+        let (kh_hien, kho_xem) = {
+            let (x, y, rong, cao) = self.khung_hien(t, &z);
+            let (fw, fh) = self.kho_hien(t);
+            (KhungCat { x, y, rong, cao }, (fw as f64 * MM_MOI_DIEM, fh as f64 * MM_MOI_DIEM))
+        };
+        let o_mm_ds: &[(TruongMm, &str, &str)] = match KhungGiu::tu_vung(&z) {
+            _ if nhieu || z.loai != LoaiVung::Giu => &[],
+            Some(KhungGiu::Kho { .. }) => &[(TruongMm::Rong, "Rộng", "Rộng khung"), (TruongMm::Cao, "Cao", "Cao khung")],
+            Some(_) => &[(TruongMm::Trai, "Trái", "Lề trái"), (TruongMm::Tren, "Trên", "Lề trên"), (TruongMm::Phai, "Phải", "Lề phải"), (TruongMm::Duoi, "Dưới", "Lề dưới")],
+            None => &[],
+        };
+        let mut sua_mm: Option<(TruongMm, f64, bool)> = None;
         let co_muc = !nhieu && matches!(z.loai, LoaiVung::Xoa | LoaiVung::VoDoi);
         let mut muc = z.muc;
         let mut buoc_moi = false;
@@ -990,6 +1095,25 @@ impl ManXoaGhim {
                         job.append(k, 0.0, dinh(super::widget::font_dam(TV_CO_CHU)));
                         ui.label(job);
                     }
+                    for (truong, ngan, ten) in o_mm_ds {
+                        ui.label(egui::RichText::new(*ngan).font(font(TV_CO_CHU)).color(TV_MO));
+                        let goc = so_do_truong(kh_hien, kho_xem, *truong);
+                        let mut v = goc;
+                        let r = o_mm(ui, &mut v, 52.0, ten);
+                        // Kéo số là 1 bước hoàn tác cho cả lượt; gõ số mỗi lần Enter là 1 bước
+                        let id_da_ghi = ui.make_persistent_id(("xg_o_mm_da_ghi", *truong as u8));
+                        if r.drag_started() {
+                            ui.data_mut(|d| d.insert_temp(id_da_ghi, false));
+                        }
+                        if r.changed() && (v - goc).abs() > 1e-9 {
+                            let da_ghi = ui.data(|d| d.get_temp::<bool>(id_da_ghi)).unwrap_or(false);
+                            ui.data_mut(|d| d.insert_temp(id_da_ghi, r.dragged()));
+                            sua_mm = Some((*truong, v, !(da_ghi && r.dragged())));
+                        }
+                    }
+                    if !o_mm_ds.is_empty() {
+                        ui.label(egui::RichText::new("mm").font(font(TV_CO_CHU)).color(TV_MO));
+                    }
                     if co_muc {
                         ui.add_space(2.0);
                         ui.label(egui::RichText::new("Mức").font(font(TV_CO_CHU)).color(TV_MO));
@@ -1006,6 +1130,9 @@ impl ManXoaGhim {
                 });
             });
         });
+        if let Some((truong, mm, ghi)) = sua_mm {
+            self.doi_khung_giu(t, c, ghi, |k, kho| khung_sau_dat(k, kho, truong, mm));
+        }
         if let Some(m) = muc_moi {
             if buoc_moi {
                 self.bo.ghi_buoc();

@@ -411,7 +411,10 @@ impl ManXoaGhim {
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if bieu_tuong::nut(ui, BieuTuong::Dong, "Đóng (Esc)", true).clicked() {
+                    let nut_dong = bieu_tuong::nut(ui, BieuTuong::Dong, "Đóng (Esc)", true);
+                    // Nút chỉ có icon: đặt nhãn truy cập để trình đọc màn hình / kiểm thử tìm được
+                    nut_dong.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Đóng"));
+                    if nut_dong.clicked() {
                         dong = true;
                     }
                     ui.add_space(12.0);

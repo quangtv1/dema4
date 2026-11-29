@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Rect, Sense, Shape, Stroke, StrokeKind};
 
-use super::bien_hinh::{diem_ra_mm, kho_xoay, BienHinh};
+use super::bien_hinh::{diem_ra_mm, kho_xoay, phan_bi_cat, BienHinh};
 use super::luoi_trang::MucBam;
 use super::luoi_trang::{khoa, ve_nut_to};
 use super::sua_vung::CongCu;
@@ -22,6 +22,7 @@ use super::widget::{self, font};
 use super::xem_truoc::YeuCau;
 use super::{icon_svg, Keo, ManXoaGhim, TyLe};
 use crate::chuc_nang::xoa_ghim::loi::bien_doi::kho_ra;
+use crate::chuc_nang::xoa_ghim::loi::khung_giu::{noi_dung_bi_cat, MM_MOI_DIEM};
 use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
 use crate::chuc_nang::xoa_ghim::loi::vung::Vung;
 
@@ -34,6 +35,8 @@ const HH_XOAY: Color32 = Color32::from_rgb(0xF5, 0x9E, 0x0B);
 const HH_NGHIENG: Color32 = Color32::from_rgb(0x7C, 0x3A, 0xED);
 const HH_CAT: Color32 = Color32::from_rgb(0x16, 0xA3, 0x4A);
 const HH_RIENG: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+/// Viền / biểu tượng cảnh báo khung cắt mất nội dung.
+pub(super) const HH_CAT_MAT: Color32 = Color32::from_rgb(0xDC, 0x26, 0x26);
 const CHU_SO_ANH_NHO: Color32 = Color32::from_rgb(0x66, 0x66, 0x66);
 /// Hàng "Trang thu nhỏ" (gồm vạch dưới): prototype khai 28 nhưng cột co lại còn 17 khi danh sách trang dài.
 const CAO_TD_ANH_NHO: f32 = 17.0;
@@ -645,6 +648,7 @@ impl ManXoaGhim {
             ds.push((Some("riêng".into()), HH_RIENG));
         }
         let canh_bao = crop && bd.khung_kep;
+        let cat_mat = self.cat_mat_noi_dung(t, bd);
         let p = ui.painter();
         let mut y = anh_o.top() - 5.0;
         for (chu, mau) in ds {
@@ -664,7 +668,26 @@ impl ManXoaGhim {
             p.rect_filled(r, 2.0, Color32::WHITE);
             p.rect_stroke(r, 2.0, Stroke::new(1.0, HH_RIENG), StrokeKind::Inside);
             icon_svg::ve(ui, r.shrink(1.0), "canh_bao", None);
+            y += 13.0 + 2.0;
         }
+        // Khung cắt mất nội dung đã dò được: cùng dạng ⚠ nhưng đỏ
+        if cat_mat {
+            let r = Rect::from_min_size(egui::pos2(anh_o.right() + 12.0 - 15.0, y), egui::vec2(15.0, 13.0));
+            p.rect_filled(r, 2.0, Color32::from_rgb(0xFE, 0xE2, 0xE2));
+            p.rect_stroke(r, 2.0, Stroke::new(1.0, HH_CAT_MAT), StrokeKind::Inside);
+            icon_svg::ve(ui, r.shrink(1.0), "canh_bao", Some(HH_CAT_MAT));
+        }
+    }
+
+    /// Ở Crop: khung cắt của trang `t` có cắt mất phần nội dung đã dò (chỉ trang đã dò được nội dung; trang chưa có ảnh
+    /// thì chưa biết nên không báo).
+    pub(super) fn cat_mat_noi_dung(&self, t: u32, bd: &BienDoiTrang) -> bool {
+        if self.cong_cu != CongCu::Crop {
+            return false;
+        }
+        let (Some(khung), Some(nd)) = (bd.khung, self.anh.get(&t).and_then(|a| a.noi_dung)) else { return false };
+        let (fw, fh) = self.kho_hien(t);
+        noi_dung_bi_cat(nd, khung, (fw as f64 * MM_MOI_DIEM, fh as f64 * MM_MOI_DIEM))
     }
 
     /// Tiêu đề khung Gốc: bên trái chừa bề rộng cột trang thu nhỏ (chỗ tab lọc), rồi ◂ ▸; "Gốc: <đường dẫn đầy
@@ -742,7 +765,10 @@ impl ManXoaGhim {
                 let bd = self.bd_hien.get(t as usize).copied().unwrap_or_default();
                 // Khổ ra của trang (xoay rồi cắt) quyết định tỉ lệ ô; ô cao quá thì thu bề ngang theo
                 let (fw, fh) = self.kho_hien(t);
-                let (rw, rh) = bd.khung.map_or((fw, fh), |k| (fw * k.rong as f32, fh * k.cao as f32));
+                // Crop: ô là cả trang gốc, khung giữ vẽ đè lên (đổi theo khung từng khung hình); Xóa ghim: ô là trang sau cắt
+                let crop = self.cong_cu == CongCu::Crop;
+                let khung_nho = if crop { None } else { bd.khung };
+                let (rw, rh) = khung_nho.map_or((fw, fh), |k| (fw * k.rong as f32, fh * k.cao as f32));
                 let ty_cao = rh / rw.max(1.0);
                 // Như prototype: đệm trên 12, các ô cách 14; ô = ảnh + 5 + số trang 14
                 ui.add_space(if t == 0 { 12.0 } else { 14.0 });
@@ -756,7 +782,7 @@ impl ManXoaGhim {
                     match self.anh_nho.get(&t) {
                         Some(tex) => {
                             // Trang đầy đủ (xoay 90° + nghiêng) vẽ sao cho phần giữ của khung cắt vừa khít ô
-                            let (kx, ky, kr, kc) = bd.khung.map_or((0.0, 0.0, 1.0, 1.0), |k| (k.x as f32, k.y as f32, k.rong as f32, k.cao as f32));
+                            let (kx, ky, kr, kc) = khung_nho.map_or((0.0, 0.0, 1.0, 1.0), |k| (k.x as f32, k.y as f32, k.rong as f32, k.cao as f32));
                             let (ow, oh) = (anh_o.width() / kr, anh_o.height() / kc);
                             let trang_day = Rect::from_min_size(anh_o.min - egui::vec2(kx * ow, ky * oh), egui::vec2(ow, oh));
                             BienHinh::moi(trang_day, bd.xoay, bd.nghieng, false).ve_goc(&p.with_clip_rect(anh_o.intersect(p.clip_rect())), tex.id());
@@ -770,6 +796,14 @@ impl ManXoaGhim {
                     let chon = self.chon_trang.co(t) && self.chon_trang.nhieu();
                     if dang && chon {
                         p.rect_stroke(anh_o.expand(2.0), 0.0, Stroke::new(3.0, VONG_ANH_NHO), StrokeKind::Outside);
+                    }
+                    if let (true, Some(k)) = (crop, bd.khung) {
+                        // Khung giữ hiện tại của trang trên cả trang gốc: ngoài khung làm tối, viền khung đỏ như trang Gốc
+                        let giu = Rect::from_min_size(anh_o.min + egui::vec2(k.x as f32 * anh_o.width(), k.y as f32 * anh_o.height()), egui::vec2(k.rong as f32 * anh_o.width(), k.cao as f32 * anh_o.height()));
+                        for r in phan_bi_cat(anh_o, giu) {
+                            p.rect_filled(r, 0.0, Color32::from_black_alpha(90));
+                        }
+                        p.rect_stroke(giu, 0.0, Stroke::new(1.0, HH_CAT_MAT), StrokeKind::Inside);
                     }
                     let vien = if dang || chon { Stroke::new(2.0, tk::XANH) } else { Stroke::new(1.0, VIEN_ANH_NHO) };
                     p.rect_stroke(anh_o, 0.0, vien, StrokeKind::Outside);
@@ -788,6 +822,7 @@ impl ManXoaGhim {
                     p.galley(o_so.center() - g.size() / 2.0, g, CHU_SO_ANH_NHO);
                 }
                 ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Trang thu nhỏ {}", t + 1)));
+                let ph = if self.cat_mat_noi_dung(t, &bd) { ph.on_hover_text("Khung cắt mất nội dung") } else { ph };
                 if ph.hovered() && ui.input(|i| i.pointer.primary_pressed()) && self.loc_nghi.bam_dup.bam(ui.ctx(), MucBam::Nho(khoa(self.chon, t))) {
                     mo_to = Some(t);
                 }

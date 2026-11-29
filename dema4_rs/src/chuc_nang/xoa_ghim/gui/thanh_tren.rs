@@ -367,7 +367,7 @@ impl ManXoaGhim {
         let ve = self.ve;
         let dang_ve = |l| (ve == Some(l)).then_some(MauBat::Xanh);
         if cat {
-            let tip = "Khung giữ — Frame khổ giấy: đặt khung đúng khổ vào tâm trang; Frame Tự do: kéo trên trang Gốc để vẽ · áp theo phạm vi trang đang chọn (thay khung cùng phạm vi) · Esc để thôi";
+            let tip = "Khung giữ — Frame khổ giấy: đặt khung đúng khổ vào tâm trang; Frame Tự do: kéo trên trang Gốc để vẽ · áp theo phạm vi trang đang chọn (thay khung cùng phạm vi) · chọn khung: gõ số mm ở thanh nổi hoặc phím mũi tên dời 1 mm (Shift 5 mm, Alt dời cạnh phải / dưới) · Esc để thôi";
             if ib(ui, che, "khung_giu", "Khung giữ", dang_ve(LoaiVung::Giu), true, "Khung giữ", tip).clicked() {
                 self.bam_khung_giu();
             }

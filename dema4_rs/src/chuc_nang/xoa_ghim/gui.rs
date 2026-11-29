@@ -940,7 +940,7 @@ impl ManXoaGhim {
     /// Phím tắt của màn (khi không gõ chữ và không có hộp / menu mở):
     /// Tab đổi công cụ · R xoay phải 90° (Shift+R 180°) · `[` `]` nghiêng −/+0,1° (Shift 1°, Alt 5°) · `0` nghiêng về 0 ·
     /// Alt+← / Alt+→ file trước / sau · ← ↑ PageUp trang trước, → ↓ PageDown trang sau, Home / End trang đầu / cuối file · Ctrl+A chọn mọi trang (khi đang ở cột trang thu nhỏ)
-    /// hoặc mọi vùng · Delete xoá vùng · Esc thôi vẽ / bỏ chọn vùng / về trang đang xem · Ctrl+Z hoàn tác.
+    /// hoặc mọi vùng · Crop đang chọn vùng: ← → ↑ ↓ dời khung giữ 1 mm (Shift 5 mm), Alt + mũi tên dời cạnh phải / dưới (thay cho đổi trang / file) · Delete xoá vùng · Esc thôi vẽ / bỏ chọn vùng / về trang đang xem · Ctrl+Z hoàn tác.
     fn phim(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() || egui::Popup::is_any_open(ctx) {
             return;
@@ -951,6 +951,8 @@ impl ManXoaGhim {
         }
         self.phim_nhan_tat_ca(ctx);
         use egui::Key;
+        // Crop có vùng đang chọn: mũi tên dời khung (Alt + mũi tên: cạnh phải / dưới) thay vì đổi trang / file
+        let dang_dich_khung = self.cong_cu == CongCu::Crop && !self.bo.chon.is_empty();
         let (tab, (len, xuong, dau, cuoi), xoa, hoan_tac, thoat, phong_to, thu_nho, vua, chon_het, f1, mo_file, mo_tm) = ctx.input_mut(|i| {
             (
                 i.consume_key(egui::Modifiers::NONE, Key::Tab),
@@ -958,8 +960,8 @@ impl ManXoaGhim {
                     // Phím trang chỉ khi không giữ Alt / Ctrl (Alt+← → là đổi file)
                     let tron = !i.modifiers.alt && !i.modifiers.command;
                     (
-                        tron && (i.key_pressed(Key::PageUp) || i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowUp)),
-                        tron && (i.key_pressed(Key::PageDown) || i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowDown)),
+                        tron && (i.key_pressed(Key::PageUp) || (!dang_dich_khung && (i.key_pressed(Key::ArrowLeft) || i.key_pressed(Key::ArrowUp)))),
+                        tron && (i.key_pressed(Key::PageDown) || (!dang_dich_khung && (i.key_pressed(Key::ArrowRight) || i.key_pressed(Key::ArrowDown)))),
                         tron && i.key_pressed(Key::Home),
                         tron && i.key_pressed(Key::End),
                     )
@@ -987,10 +989,15 @@ impl ManXoaGhim {
                 (i.key_pressed(Key::R) && chi_phim).then_some(if m.shift { 180 } else { 90 }),
                 (i.key_pressed(Key::OpenBracket) && !m.command).then_some(-buoc).or_else(|| (i.key_pressed(Key::CloseBracket) && !m.command).then_some(buoc)),
                 i.key_pressed(Key::Num0) && chi_phim,
-                m.alt && i.key_pressed(Key::ArrowLeft),
-                m.alt && i.key_pressed(Key::ArrowRight),
+                m.alt && !dang_dich_khung && i.key_pressed(Key::ArrowLeft),
+                m.alt && !dang_dich_khung && i.key_pressed(Key::ArrowRight),
             )
         });
+        if dang_dich_khung {
+            if let Some((dx, dy, canh)) = phim_dich_khung(ctx) {
+                self.dich_khung_phim(dx, dy, canh);
+            }
+        }
         if tab && self.dang_mo() {
             self.chon_cong_cu(self.cong_cu.doi());
         }
@@ -1176,6 +1183,31 @@ impl ManXoaGhim {
         };
         Some(MucGanDay::moi(ChucNang::XoaGhim, tm.display().to_string(), tinh))
     }
+}
+
+/// Mũi tên đang bấm để dời khung giữ: `(dx, dy, chỉ cạnh)` — mm (Shift 5 mm, còn lại 1 mm), `Alt` = chỉ dời cạnh phải /
+/// dưới; `None` khi không bấm mũi tên (hoặc giữ Ctrl / Cmd).
+fn phim_dich_khung(ctx: &egui::Context) -> Option<(f64, f64, bool)> {
+    use egui::Key;
+    ctx.input(|i| {
+        let m = i.modifiers;
+        if m.command {
+            return None;
+        }
+        let buoc = if m.shift { 5.0 } else { 1.0 };
+        let (dx, dy) = if i.key_pressed(Key::ArrowLeft) {
+            (-buoc, 0.0)
+        } else if i.key_pressed(Key::ArrowRight) {
+            (buoc, 0.0)
+        } else if i.key_pressed(Key::ArrowUp) {
+            (0.0, -buoc)
+        } else if i.key_pressed(Key::ArrowDown) {
+            (0.0, buoc)
+        } else {
+            return None;
+        };
+        Some((dx, dy, m.alt))
+    })
 }
 
 /// Tên phạm vi trang của vùng (combo Vùng, menu chuột phải, hộp xác nhận).
