@@ -146,6 +146,8 @@ pub struct ManMucLuc {
     loi_doc: Option<String>,
     doc_nen: Option<Receiver<KetQuaDoc>>,
     chon_file: Option<Receiver<Option<PathBuf>>>,
+    /// Ô file biên mục của màn làm việc đang có focus: đang gõ / xoá đường dẫn thì không về màn đầu.
+    dang_go: bool,
     chon_mau: Option<Receiver<Option<PathBuf>>>,
     /// Hộp lưu mẫu đang mở (link "Lưu mẫu" ở đuôi ô chọn mẫu) và kết quả lần lưu gần nhất (hiện ở dòng đáy).
     luu_mau: Option<Receiver<Option<PathBuf>>>,
@@ -205,6 +207,7 @@ impl ManMucLuc {
             loi_doc: None,
             doc_nen: None,
             chon_file: None,
+            dang_go: false,
             chon_mau: None,
             luu_mau: None,
             da_luu_mau: None,
@@ -468,6 +471,21 @@ impl ManMucLuc {
         self.ap_rang_buoc();
     }
 
+    /// Màn đầu: chưa có file biên mục đã chốt (file, dữ liệu, đang đọc) và ô file không đang được gõ.
+    /// Không dựa vào chữ trong ô, để xoá hết đường dẫn ở màn làm việc không đẩy người dùng về màn đầu.
+    pub(crate) fn man_dau(&self) -> bool {
+        self.file.trim().is_empty() && !self.dang_go && self.du_lieu.is_none() && self.doc_nen.is_none()
+    }
+
+    /// Mở một đường dẫn kéo thả / dán / chọn từ màn đầu: chỉ nhận file biên mục (Excel / CSV). `false` = sai loại.
+    pub(crate) fn mo_duong_dan(&mut self, p: PathBuf, ctx: &egui::Context) -> bool {
+        let dung = p.is_file() && p.extension().is_some_and(|e| DUOI_BIEN_MUC.iter().any(|d| e.eq_ignore_ascii_case(d)));
+        if dung {
+            self.chon_file_du_lieu(p.display().to_string(), ctx);
+        }
+        dung
+    }
+
     fn co_du_lieu(&self) -> bool {
         self.du_lieu.is_some() && self.mau.is_some()
     }
@@ -567,39 +585,52 @@ impl ManMucLuc {
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &CauHinhMucLuc) {
         let ctx = ui.ctx().clone();
         self.nhan_nen(&ctx);
-        self.hai_dong_dau_vao(ui);
-        ui.add_space(8.0);
-        egui::Panel::bottom("ml_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
-            self.thanh_tab(ui);
-            ui.add_space(-ui.spacing().item_spacing.y);
-            let du = self.du_lieu.is_some() && self.mau.is_some();
-            if self.du_truoc != Some(du) {
-                self.trai_gon = !du;
-                self.du_truoc = Some(du);
+        if self.man_dau() {
+            use crate::giao_dien::man_dau::{self, BamManDau};
+            match man_dau::ve(ui, &man_dau::MUC_LUC) {
+                Some(BamManDau::MoFile) if self.chon_file.is_none() => self.chon_file = Some(chon_file_nen(&self.file, &ctx, "Chọn file biên mục", DUOI_BIEN_MUC)),
+                Some(BamManDau::Dan(p)) => {
+                    self.mo_duong_dan(p, &ctx);
+                }
+                _ => {}
             }
-            let trai = if self.trai_gon {
-                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::giao_dien::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                    crate::giao_dien::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
-                })
-            } else {
-                egui::Panel::left("ml_trai")
-                    .resizable(true)
-                    .default_size(self.rong_trai)
-                    .size_range(RONG_TRAI_ML.0..=RONG_TRAI_ML.1)
-                    .frame(egui::Frame::new().fill(Color32::WHITE))
-                    .show(ui, |ui| self.sidebar(ui))
-            };
-            // Kẻ mờ ngăn sidebar với khung xem bên phải
-            let rt = trai.response.rect;
-            ui.painter().vline(rt.right().round() - 0.5, rt.y_range(), Stroke::new(1.0, VIEN_NHAT));
-            let rong = trai.response.rect.width().round();
-            if !self.trai_gon && (rong - self.rong_trai).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
-                self.rong_trai = rong;
-                self.cfg_doi = true;
-            }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.khung_phai(ui));
-        });
+        } else {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| {
+                self.hai_dong_dau_vao(ui);
+                ui.add_space(8.0);
+                egui::Panel::bottom("ml_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
+                    self.thanh_tab(ui);
+                    ui.add_space(-ui.spacing().item_spacing.y);
+                    let du = self.du_lieu.is_some() && self.mau.is_some();
+                    if self.du_truoc != Some(du) {
+                        self.trai_gon = !du;
+                        self.du_truoc = Some(du);
+                    }
+                    let trai = if self.trai_gon {
+                        egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::giao_dien::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+                            crate::giao_dien::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
+                        })
+                    } else {
+                        egui::Panel::left("ml_trai")
+                            .resizable(true)
+                            .default_size(self.rong_trai)
+                            .size_range(RONG_TRAI_ML.0..=RONG_TRAI_ML.1)
+                            .frame(egui::Frame::new().fill(Color32::WHITE))
+                            .show(ui, |ui| self.sidebar(ui))
+                    };
+                    // Kẻ mờ ngăn sidebar với khung xem bên phải
+                    let rt = trai.response.rect;
+                    ui.painter().vline(rt.right().round() - 0.5, rt.y_range(), Stroke::new(1.0, VIEN_NHAT));
+                    let rong = trai.response.rect.width().round();
+                    if !self.trai_gon && (rong - self.rong_trai).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
+                        self.rong_trai = rong;
+                        self.cfg_doi = true;
+                    }
+                    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.khung_phai(ui));
+                });
+            });
+        }
         if std::mem::take(&mut self.yeu_cau_sinh) {
             self.bam_sinh(cfg);
         }

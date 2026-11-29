@@ -53,8 +53,34 @@ impl ManTach {
         let mut viec = self.phim_tat(&ctx);
         viec.extend(self.phim_tat_vb(&ctx));
 
+        if self.man_dau() {
+            use crate::giao_dien::man_dau::{self, BamManDau};
+            match man_dau::ve(ui, &man_dau::TACH) {
+                Some(BamManDau::MoThuMuc) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, &ctx)),
+                Some(BamManDau::Dan(p)) => {
+                    self.mo_duong_dan(p);
+                }
+                _ => {}
+            }
+        } else {
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.ve_lam_viec(ui, cfg, &ch, &ctx, &mut viec));
+        }
+        if let Some(a) = &mut self.anh {
+            a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
+        }
+        for v in viec {
+            self.lam(v, cfg);
+        }
+        self.hop_phan_tich_lai(&ctx, &ch);
+        self.hop_phong_to(&ctx, cfg);
+        self.ve_bao_noi(&ctx);
+        self.hop_tach(&ctx, cfg);
+    }
+
+    /// Khung làm việc: hàng thư mục, hàng tab, cột trái + vùng duyệt, dòng Thông tin + nút Tách.
+    fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, ch: &CauHinhPhanTich, ctx: &egui::Context, viec: &mut Vec<Viec>) {
         if !cfg.an_dong_thu_muc {
-            self.hang_thu_muc(ui, &ch);
+            self.hang_thu_muc(ui, ch);
             ui.add_space(8.0);
         }
         // Dòng Thông tin + nút Tách: ngoài khung, sát đáy cửa sổ
@@ -64,7 +90,7 @@ impl ManTach {
             self.hang_tab(ui, cfg);
             ui.add_space(-ui.spacing().item_spacing.y);
             if self.tab == Tab::VanBan {
-                self.tab_van_ban(ui, cfg, &mut viec);
+                self.tab_van_ban(ui, cfg, viec);
                 return;
             }
             let du = !self.thu_muc.trim().is_empty();
@@ -81,26 +107,16 @@ impl ManTach {
                 self.cfg_doi = true;
             }
             egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                self.thanh_cong_cu(ui, cfg, &mut viec);
+                self.thanh_cong_cu(ui, cfg, viec);
                 if self.bang.is_some() {
                     egui::Panel::bottom("tach_trang_thai").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
                         ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
-                        self.dong_trang_thai(ui, cfg, &mut viec);
+                        self.dong_trang_thai(ui, cfg, viec);
                     });
                 }
-                self.luoi(ui, cfg, &mut viec);
+                self.luoi(ui, cfg, viec);
             });
         });
-        if let Some(a) = &mut self.anh {
-            a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
-        }
-        for v in viec {
-            self.lam(v, cfg);
-        }
-        self.hop_phan_tich_lai(&ctx, &ch);
-        self.hop_phong_to(&ctx, cfg);
-        self.ve_bao_noi(&ctx);
-        self.hop_tach(&ctx, cfg);
     }
 
     /// ⓧ ở ô thư mục: lưu nhãn + cache của thư mục đang mở (như khi đổi thư mục) rồi trở về trạng thái lúc mới mở chức năng.
@@ -234,6 +250,9 @@ impl ManTach {
         let x = &self.xem_truoc;
         let (chu, co_nut) = if x.nhan.is_some() && !x.da_duyet {
             (format!("Đang đọc danh sách PDF… {} hồ sơ", so_nguyen(x.pdf.len())), false)
+        } else if x.pdf.is_empty() && !x.da_duyet {
+            // Không có luồng đọc (đường dẫn không phải thư mục) hoặc luồng đã dừng mà chưa duyệt xong
+            ("Chưa đọc được thư mục — kiểm tra đường dẫn hoặc bấm Chọn".to_string(), false)
         } else if x.pdf.is_empty() {
             ("Thư mục không có file PDF nào".to_string(), false)
         } else {

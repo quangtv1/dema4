@@ -1,6 +1,6 @@
-//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (Đếm, Tách, Sinh mục lục; Bóc tách, Chuẩn hoá tên, Ký, Đóng gói AIP đang phát triển): tên chức năng, mô tả ngắn,
-//! 3 bước trong 3 thẻ vuông (vạch xanh mảnh mép trên, số thứ tự ô xám); logo nhỏ góc dưới phải về Trang chủ.
-//! Link trong lời giới thiệu ("Chọn", "Phân tích") trả về `Bam` để màn gọi đúng việc như bấm nút.
+//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (trạng thái trung gian của Sinh mục lục, Bóc tách; Chuẩn hoá tên, Ký, Đóng gói AIP đang phát triển): tên chức năng, mô tả ngắn,
+//! 3 bước trong 3 thẻ vuông (vạch xanh mảnh mép trên, số thứ tự ô xám).
+//! Link trong lời giới thiệu ("Chọn", "Mở file PDF"…) trả về `Bam` để màn gọi đúng việc như bấm nút.
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
@@ -13,7 +13,6 @@ pub enum Bam {
     Chon,
     /// Xóa ghim: mở 1 file PDF (link "Mở file PDF" ở bước 1).
     MoFile,
-    PhanTich,
     /// Bóc tách: tới ô Mô hình đọc / Loại tài liệu / tab Trường dữ liệu.
     MoHinh,
     LoaiTaiLieu,
@@ -43,32 +42,6 @@ pub struct GioiThieu {
     /// Chức năng chưa dùng được: cả màn mờ đi, nhãn "ĐANG PHÁT TRIỂN" nổi dưới tiêu đề.
     pub dang_phat_trien: bool,
 }
-
-pub const TACH: GioiThieu = GioiThieu {
-    tieu_de: "Tách văn bản",
-    mo_ta: "Tách hồ sơ PDF scan thành từng văn bản theo tờ index (mã vạch), tự bỏ trang trắng và gợi ý trang bị xoay. Nhãn do máy đoán, người duyệt lại trước khi tách — file PDF gốc không bị sửa.",
-    buoc: [
-        Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Bấm "), Doan::Link("Chọn", Bam::Chon), Doan::Chu(" rồi "), Doan::Link("Phân tích", Bam::PhanTich), Doan::Chu("; tên hồ sơ hiện ngay ở cột trái.")] },
-        Buoc { ten: "Duyệt nhãn", than: &[Doan::Chu("Kiểm tra Index · Trắng · Split; duyệt hết Nghi trắng, Nghi xoay.")] },
-        Buoc { ten: "Tách", than: &[Doan::Chu("Mỗi hồ sơ một thư mục, văn bản đặt tên theo mẫu, có log kết quả.")] },
-    ],
-    kho: false,
-    logo: Logo::Tach,
-    dang_phat_trien: false,
-};
-
-pub const DEM: GioiThieu = GioiThieu {
-    tieu_de: "Đếm trang A4",
-    mo_ta: "Đếm số trang của mọi PDF trong thư mục (cả thư mục con), phân loại khổ giấy và quy đổi ra số trang A4 theo hệ số; cảnh báo trang sát ngưỡng khổ, DPI bất thường, file đã ký số.",
-    buoc: [
-        Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Bấm "), Doan::Link("Chọn", Bam::Chon), Doan::Chu("; tuỳ chọn Check ký số, Check DPI.")] },
-        Buoc { ten: "Đếm", than: &[Doan::Chu("Bảng chi tiết từng trang, lọc theo khổ, bấm tên file để mở.")] },
-        Buoc { ten: "Lấy kết quả", than: &[Doan::Chu("Tự lưu _dem.txt · Mở kết quả · Copy dán vào Excel.")] },
-    ],
-    kho: true,
-    logo: Logo::Dem,
-    dang_phat_trien: false,
-};
 
 pub const MUC_LUC: GioiThieu = GioiThieu {
     tieu_de: "Sinh mục lục hồ sơ",
@@ -153,7 +126,6 @@ const KICH_LOGO: f32 = 68.0;
 const RONG_THE: f32 = 160.0;
 const KHE_THE: f32 = 14.0;
 const CAO_THE: f32 = 96.0;
-const RONG_LOGO: f32 = 64.0;
 
 /// Vẽ vào vùng còn trống của `ui`; trả link vừa bấm (nếu có).
 pub fn ve(ui: &mut egui::Ui, gt: &GioiThieu) -> Option<Bam> {
@@ -167,33 +139,11 @@ pub fn ve_noi_bat(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>) -> 
 
 /// Như `ve_noi_bat`, bước đã xong (`xong[i]`) hiện dấu ✓ nền xanh ở ô số.
 pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: [bool; 3]) -> Option<Bam> {
-    let bam = ve_than(ui, gt, noi_bat, xong);
-    // Chưa mở đầu vào: gợi ý mở lại thư mục / file đã làm gần đây của chính chức năng này
-    if !xong[0] {
-        if let Some(cn) = chuc_nang_cua(gt.logo).filter(|cn| crate::giao_dien::lich_su_mo::co_dong(ui.ctx(), *cn)) {
-            ui.add_space(8.0);
-            let cao = ui.available_height().max(120.0);
-            egui::ScrollArea::vertical().id_salt(("gt_gan_day", gt.tieu_de)).max_height(cao).auto_shrink([false, true]).show(ui, |ui| crate::giao_dien::lich_su_mo::ve(ui, cn, gt.tieu_de));
-        }
-    }
-    bam
-}
-
-pub fn chuc_nang_cua(logo: Logo) -> Option<crate::giao_dien::gan_day::ChucNang> {
-    use crate::giao_dien::gan_day::ChucNang;
-    match logo {
-        Logo::Dem => Some(ChucNang::Dem),
-        Logo::Tach => Some(ChucNang::Tach),
-        Logo::MucLuc => Some(ChucNang::MucLuc),
-        Logo::BocTach => Some(ChucNang::BocTach),
-        Logo::XoaGhim => Some(ChucNang::XoaGhim),
-        _ => None,
-    }
+    ve_than(ui, gt, noi_bat, xong)
 }
 
 /// Khối giới thiệu thuần (không kèm "Gần đây").
 pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: [bool; 3]) -> Option<Bam> {
-    let vung = ui.available_rect_before_wrap();
     let mut bam = None;
     let mut cho_nhan = None;
     ui.scope(|ui| {
@@ -260,7 +210,6 @@ pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: 
     if let Some(o) = cho_nhan {
         nhan_dang_phat_trien(&ui.ctx().layer_painter(ui.layer_id()), o.center());
     }
-    logo_goc(ui, vung);
     bam
 }
 
@@ -324,25 +273,4 @@ fn the_buoc(ui: &mut egui::Ui, so: usize, b: &Buoc, noi: bool, xong: bool, cao_m
     let rect = r.response.rect;
     ui.painter().rect_filled(Rect::from_min_size(rect.min, egui::vec2(rect.width(), if noi { 3.0 } else { 2.0 })), 0.0, XANH_COBALT);
     (bam, cao_noi_dung)
-}
-
-/// Cờ "về Trang chủ" (bấm logo góc dưới phải) — cửa sổ chính đọc và xoá sau mỗi khung hình.
-pub fn id_ve_trang_chu() -> egui::Id {
-    egui::Id::unique("gioi_thieu_ve_trang_chu")
-}
-
-/// Logo Sao Mai góc dưới phải vùng trống; bấm về Trang chủ.
-fn logo_goc(ui: &mut egui::Ui, vung: Rect) {
-    let kich = crate::giao_dien::logo_sao_mai::kich(RONG_LOGO);
-    let r = Rect::from_min_size(egui::pos2(vung.right() - 20.0 - kich.x, vung.bottom() - 16.0 - kich.y), kich);
-    if r.min.y < vung.top() + 300.0 {
-        return; // vùng quá thấp (cửa sổ nhỏ): không đè logo lên nội dung
-    }
-    let ph = ui.interact(r, ui.scope_id().with("logo_goc"), Sense::click());
-    crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), r);
-    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Trang chủ"));
-    let ph = ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Trang chủ");
-    if ph.clicked() {
-        ui.ctx().data_mut(|d| d.insert_temp(id_ve_trang_chu(), true));
-    }
 }

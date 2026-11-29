@@ -1,5 +1,7 @@
 # Phase 4 — Gắn D1 vào 5 chức năng, ẩn thanh công cụ + nút ^ Xóa ghim, bỏ logo nổi
 
+**Trạng thái: một phần (nhánh Đếm, Tách, Mục lục + bỏ logo nổi: xong; Bóc tách, Xóa ghim, nút ^ và `phim_man_dau` làm ở nhánh song song).**
+
 ## Overview
 Mỗi chức năng có `man_dau()` dựa trên **trạng thái đã chốt**, không dựa vào chữ đang gõ. Mỗi chức năng tự bọc khung làm việc của mình. App luôn gọi `ve(ui)` trên `ui` gốc, như Đếm và Xóa ghim đang làm. Trong `ve`: chạy phần nhận việc nền → rẽ nhánh **chỉ phần vẽ** (D1 hoặc khung làm việc) → phần đuôi (hộp, toast) luôn chạy. Logo nổi và cờ `id_ve_trang_chu` bỏ cùng lúc ở phase này. Ưu tiên P1 trong plan, effort 6h.
 
@@ -118,3 +120,13 @@ Test mới:
 - **Màn đầu không có ô gõ đường dẫn** (theo prototype). Bù lại có dán bằng Ctrl+V (⌘V trên macOS). Màn làm việc vẫn gõ được (C1).
 - **Phím tắt Xóa ghim ở D1** chỉ còn Ctrl+O / Ctrl+Shift+O / F1. Các phím khác vốn không có tác dụng khi chưa mở gì. Thấp.
 - Rollback: revert commit phase này (gồm cả việc bỏ logo nổi). Phase 2 / 3 giữ được.
+
+## Ghi chú thực hiện / lệch so với kế hoạch (Đếm, Tách, Mục lục, logo nổi)
+- Xong: D1 cho Đếm / Tách / Mục lục (`man_dau()` theo trạng thái đã chốt + cờ `dang_go`, `mo_duong_dan` cho nút, kéo thả, dán; hộp / toast chạy luôn); app luôn gọi `ve(ui)` trên `ui` gốc, `CentralPanel` lề chuyển vào Tách và Mục lục; Đếm nút D1 chọn thư mục qua `chon_thu_muc_nen` (trường `chon_tm`, nhận ở đầu `ve`). Nút "Chọn" ở màn làm việc của Đếm vẫn dùng `rfd` đồng bộ như cũ (ngoài phạm vi).
+- Bỏ logo nổi: xoá `logo_goc`, `id_ve_trang_chu`, khối đọc cờ ở `app/mod.rs`, hằng `RONG_LOGO`. Xoá thêm: `gioi_thieu::{DEM, TACH}`, `Bam::PhanTich`, khối Gần đây trong `ve_trang_thai`, `chuc_nang_cua`, `lich_su_mo::co_dong` (không còn ai dùng).
+- Chưa xoá (để nhánh song song gộp dễ): trường `kho` + dãy A0–A7 trong `gioi_thieu` (không còn hằng nào đặt `kho: true`), hằng `XOA_GHIM`, `BOC_TACH`; `#[allow(dead_code)]` trên `mod man_dau` giữ lại vì `BOC_TACH`, `XOA_GHIM`, `DOI_TEN`, `KY_SO`, `AIP` chưa ai dùng.
+- Dòng nhắc thay giới thiệu: Đếm ("Không đọc được thư mục…", cả khi ô trống đang focus); Tách: gộp vào `goi_y_phan_tich` (đường dẫn không phải thư mục thì luồng đọc không chạy, `xem_truoc.thu_muc` vẫn được đặt, nên nhánh `thu_muc` rỗng ở `luoi.rs` chỉ gặp khi đang gõ). Điều kiện: `pdf` rỗng và chưa `da_duyet`. Không đổi logic xử lý, `git diff main -- tach_van_ban/loi` rỗng.
+- Mục lục: màn làm việc vẫn dùng `gioi_thieu::MUC_LUC` ở trạng thái trung gian (đã chọn file nhưng chưa đủ mẫu).
+- `tha_vao` của app gọi `mo_duong_dan` (Đếm giữ điều kiện `chua_mo()`; Tách / Mục lục giữ điều kiện ô rỗng).
+- Test mới (`app/tests.rs`): `man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao`, `xoa_het_o_duong_dan_o_man_lam_viec_khong_ve_man_dau`, `dan_duong_dan_o_man_dau_mo_dung_loai`, `gan_day_o_man_dau_mo_dung_thu_muc`, `duong_dan_sai_o_dem_va_tach_hien_dong_nhac` (cả 3 chức năng của nhánh này; nhánh song song thêm Bóc tách / Xóa ghim vào cùng test). Sửa: `chon_thu_muc_tach_bo_gioi_thieu`, `menu_chuc_nang_doi_man_va_f1_mo_huong_dan` (bấm mục menu bằng role MenuItem: nhãn "Đếm trang A4" trùng một Label), `trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu` → `thanh_day_trang_chu_ve_trang_chu_tu_man_dau` (đi qua màn đầu Đếm vì màn đang phát triển Ký chưa có thanh đáy cho tới phase 5).
+- Hằng `O_DUONG_DAN` và các hàm `dau_vao_tam`, `mo_dau_vao` trong `app/tests.rs` chỉ có Đếm / Tách / Mục lục; khi gộp với nhánh song song thêm Bóc tách / Xóa ghim vào đó.

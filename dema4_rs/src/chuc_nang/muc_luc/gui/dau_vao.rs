@@ -112,6 +112,7 @@ impl ManMucLuc {
             let nhan = Self::nhan_co_dinh(ui, "File biên mục:");
             let w = rong_o(ui);
             let r = ui.add_enabled(!khoa, egui::TextEdit::singleline(&mut self.file).hint_text("Chọn file Excel (.xlsx .xlsb .xls) hoặc CSV").desired_width(w).margin(Margin { left: 14, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA })).labelled_by(nhan.id);
+            self.dang_go = r.has_focus();
             // Nút ⓧ cuối ô đường dẫn: xoá file đã chọn, về trạng thái chưa chọn
             if !khoa && !self.file.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
                 self.xoa_file();
