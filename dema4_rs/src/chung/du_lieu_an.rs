@@ -57,7 +57,10 @@ pub fn goc_cua(an: &Path) -> Option<PathBuf> {
 
 /// Đường dẫn tuyệt đối thống nhất (cùng thư mục gõ khác kiểu → cùng chuỗi), giữ nguyên hoa thường.
 fn chuan_hoa(goc: &Path) -> String {
-    let p = std::fs::canonicalize(goc).or_else(|_| std::path::absolute(goc)).unwrap_or_else(|_| goc.to_path_buf());
+    // Đường dẫn NFD (vd từ phiên macOS) không tồn tại trên NTFS: thử bản NFC trước khi lùi về `absolute`, để cùng thư mục
+    // luôn ra cùng khoá (`canonicalize` còn mở tên ngắn 8.3 kiểu `RUNNER~1` mà `absolute` thì không)
+    let nfc_goc = std::path::PathBuf::from(crate::chung::duong_dan::nfc(&goc.to_string_lossy()));
+    let p = std::fs::canonicalize(goc).or_else(|_| std::fs::canonicalize(&nfc_goc)).or_else(|_| std::path::absolute(goc)).unwrap_or_else(|_| goc.to_path_buf());
     let s = crate::chung::duong_dan::nfc(&p.to_string_lossy());
     s.strip_prefix(r"\\?\").unwrap_or(&s).trim_end_matches(['/', '\\']).to_string()
 }
