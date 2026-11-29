@@ -56,3 +56,31 @@ Code mới (nhánh không có macOS). Hai phần:
 - SafeNet macOS chưa kiểm bằng token thật → giới hạn đã biết.
 - Tự viết chuỗi CA là code mật mã mới: review riêng (code-reviewer) trước khi đóng phase; so kết quả với Windows CryptoAPI trên cùng bộ file (≥ 5 file thật).
 - Rollback: `mac::nguon()` trả `KhoKhongHoTro`.
+
+## Kết quả thực hiện (2026-11-30)
+Trạng thái: **code xong; phần B chờ kiểm trên thiết bị thật (token bit4id, Apple Silicon)**. Phần A (chuỗi CA) xong và xanh.
+
+- [x] A. `mac/chuoi_rust.rs`: `validate` / `validate_with` (nhận bộ gốc ghim và hàm lấy thu hồi làm tham số, test không cần mạng). Dựng chuỗi lá → CA (ưu tiên CA ghim, rồi chứng thư kèm trong chữ ký), mỗi cạnh kiểm chữ ký thật (`ltv::issued_and_signed_by`: RSA PKCS#1 / PSS, ECDSA), cấp trên phải có `basicConstraints cA` và (nếu có `keyUsage`) `keyCertSign`, chặn vòng lặp (không lặp chứng thư, tối đa 8 cấp), hiệu lực mọi chứng thư tại `at`. Tin cậy khi dừng ở gốc tự ký trùng DER với Root G1 / G2 ghim; gốc lạ vẫn dựng chuỗi nhưng `trusted = false` (kiem_tra cần chuỗi để đọc dữ liệu thu hồi nhúng `/DSS`). Thu hồi (khi `check_revocation` và chuỗi tin cậy): `ltv::fetch` (OCSP rồi CRL) cho từng chứng thư trừ gốc; bị thu hồi → `Revoked`; không lấy được → `Unknown`.
+- [x] Khôi phục đủ chặt ba test mà phase mật mã nới (bỏ `kiem_duoc_chuoi`): ký + xác minh, mẫu pyHanko, dữ liệu thu hồi nhúng.
+- [x] B. `mac/pkcs11.rs`: `KhoPkcs11: NguonKhoa`, `KhoaPkcs11: SigningKey`, `nguon()` / `nguon_voi_them(&[PathBuf])`. Danh sách module: đường dẫn người dùng thêm, bit4id (2 đường dẫn), SafeNet (2 đường dẫn, ghi chú "chưa kiểm bằng token thật" trong chẩn đoán khi nạp lỗi). Kiểm kiến trúc Mach-O (thin / fat / fat64) trước `dlopen`: driver chỉ Intel → "Driver token chỉ có bản Intel, cần bản cho Apple Silicon". `liet_ke` không đăng nhập, chỉ duyệt slot đã khởi tạo token, bỏ chứng thư CA lưu trên token; `mo` đăng nhập (PIN pad nếu `CKF_PROTECTED_AUTHENTICATION_PATH`), tìm khoá riêng theo `CKA_ID`, kiểm token có `CKM_RSA_PKCS` / `CKM_ECDSA`. Ký RSA = `CKM_RSA_PKCS` trên `DigestInfo(SHA-256)`; ECDSA = `CKM_ECDSA` + `ecdsa_raw_to_der`. Một `Mutex` quanh phiên. Mã lỗi: `PIN_INCORRECT`→`PinIncorrect`, `PIN_LOCKED`→`PinBlocked`, `DEVICE_REMOVED` / `TOKEN_NOT_PRESENT` / `SESSION_*` / `DEVICE_ERROR`→`TokenRemoved`. `C_Finalize` khi bỏ nguồn (`Drop`), phiên tự logout khi `Drop`.
+- [x] Dự phòng chạy: không nạp được module nào, hoặc không có token / chứng thư → `liet_ke` rỗng, chẩn đoán có `mac::pkcs11::CHI_KIEM_TRA_CHU_KY` ("... vẫn kiểm tra chữ ký được"). Màn Ký số (phase giao diện) hiểu danh sách rỗng này là trạng thái "chỉ kiểm tra chữ ký". Kiểm tra chữ ký không phụ thuộc PKCS#11.
+- [x] `cryptoki 0.12` thêm vào `[target.'cfg(target_os = "macos")'.dependencies]` (một dòng; Windows không link).
+- Test: chuỗi 12 (gồm chứng thư TSA thật về Root G2, dấu thời gian tài liệu thật qua `verify_pdf`), PKCS#11 thuần 7 (module list, Mach-O, ánh xạ lỗi, DigestInfo, không driver, thư viện hỏng, mục chứng thư) + 5 test SoftHSM2 `#[ignore]` (liệt kê, ký ECDSA + xác minh bằng chứng thư + `kiem_tra_truoc`, PIN sai, thiếu PIN, thumbprint lạ). Chạy SoftHSM: `brew install softhsm`, `SOFTHSM2_LIB=/opt/homebrew/lib/softhsm/libsofthsm2.so SOFTHSM2_UTIL=/opt/homebrew/bin/softhsm2-util cargo test --release pkcs11 -- --include-ignored --test-threads=1`.
+
+Quyết định / lệch:
+- Giả định spike **go** (không chạy được: thiếu thiết bị). Nếu kiểm thật thấy no-go thì `mac::nguon()` trả `KhoKhongHoTro` (một dòng) và gỡ `cryptoki`; chuỗi CA vẫn giữ.
+- Không kiểm `keyUsage` của chứng thư lá trong `validate` (kiem_tra đã chặn bằng `allows_signing` với thông báo riêng; chứng thư TSA có KU khác).
+- `nguon()` chưa đọc `ky_so.pkcs11_them` (cấu hình thuộc phase cấu hình): phase đó gọi `nguon_voi_them`. `nguon_khoa.rs` không sửa.
+- Không dùng `CKA_ALWAYS_AUTHENTICATE` (đăng nhập theo ngữ cảnh mỗi lần ký): chưa hỗ trợ, nếu token yêu cầu thì lỗi ký hiện thông báo của driver; ghi vào danh mục kiểm.
+- Fixture `word.signed2.pdf` ký bằng CA thử của nhánh, không phải chứng thư thật về Root G2; kiểm "tin cậy" thật dùng chứng thư TSA Ban Cơ yếu và `verify/dau-thoi-gian-tai-lieu.pdf`. Chưa có file ký bằng chứng thư người dùng thật về Root G2 trong repo: **so sánh với CryptoAPI trên ≥ 5 file thật** và review mật mã riêng vẫn là việc còn lại.
+- Test SoftHSM chỉ dùng một nguồn dùng chung cả tiến trình: nạp lại SoftHSM sau `C_Finalize` trong cùng tiến trình làm sập tiến trình (đặc thù SoftHSM; app chỉ nạp một lần).
+
+### Danh mục kiểm trên thiết bị thật (người dùng: token bit4id TokenME EVO v2, Mac Apple Silicon) — chờ kiểm trên thiết bị thật
+1. Cài PKI Manager / driver bit4id bản Apple Silicon. Kiểm: `file /Applications/PKIManager-bit4id.app/Contents/Resources/etc/libbit4xpki.dylib` có `arm64`. Nếu chỉ `x86_64`: app báo "chỉ có bản Intel" (đúng thiết kế) và macOS ở chế độ chỉ kiểm tra chữ ký; ghi lại để quyết định no-go.
+2. Cắm token, mở Ký số: danh sách có chứng thư của token (không hỏi PIN lúc liệt kê); `key_provider` ghi "bit4id · <nhãn token>". Rút token: `con_cam` = sai trong ≤ 10 s.
+3. Chọn chứng thư, nhập PIN đúng: ký thử (`kiem_tra_truoc`) qua. PIN sai: báo "PIN không đúng", không khoá; (cẩn thận số lần thử còn lại của token). Token trả `CKR_PIN_LOCKED`: báo khoá.
+4. Ký một PDF mẫu: `bit4id` có nhận `CKM_RSA_PKCS` trên `DigestInfo` không (nếu báo "Token không hỗ trợ ký trực tiếp trên giá trị băm" thì no-go cho token này). Token có đòi nhập PIN lại cho mỗi lần ký (always-authenticate) không.
+5. Ký lô nhiều file một phiên; rút token giữa lô: lô dừng, báo `TokenRemoved` ≤ 10 s, app không treo.
+6. File ký: Adobe Reader (macOS và Windows) và `tools/pyhanko_validate.py`: chữ ký hợp lệ, có dấu thời gian TSA (cần thêm tay Root G2 vào Adobe Trusted Certificates).
+7. Kiểm tra chữ ký trên macOS cho file thật (Root G2): "chuỗi về Root G2 đã ghim"; so kết quả với Windows trên ≥ 5 file.
+8. Nếu có token SafeNet: lặp 2–6 (chưa kiểm; đường dẫn `libeTPkcs11.dylib` giữ từ danh sách mặc định).
