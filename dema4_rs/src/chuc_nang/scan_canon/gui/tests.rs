@@ -118,6 +118,14 @@ fn cho(h: &mut egui_kittest::Harness<'static, Th>, dk: impl Fn(&Th) -> bool) {
     }
 }
 
+/// Bấm nút như người dùng: đưa chuột tới nút trước (một khung hình), rồi mới nhấn. egui xác định đích nhấn theo vùng
+/// widget của khung hình trước, nên chuột "nhảy" tới nút và nhấn trong cùng một khung hình thì không trúng nút vừa hiện.
+fn bam_nut(h: &mut egui_kittest::Harness<'static, Th>, nhan: &str) {
+    h.get_by_role_and_label(Role::Button, nhan).hover();
+    h.step();
+    h.get_by_role_and_label(Role::Button, nhan).click();
+}
+
 fn cho_thay_may(h: &mut egui_kittest::Harness<'static, Th>) {
     cho(h, |t| matches!(t.man.ds_may, DsMay::Co(_) | DsMay::Loi(_)));
 }
@@ -515,8 +523,7 @@ fn luu_voi_o_boc_tach_bat_giao_ong_dung_cac_pdf_vua_ghi() {
     h.step();
     h.step();
     h.get_by_label("Chuyển sang Bóc tách sau khi lưu");
-    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
-    h.key_press(egui::Key::Enter);
+    bam_nut(&mut h, "Lưu 2 PDF");
     cho(&mut h, |t| t.man.mo_boc_tach.is_some());
     let (thu_muc, files) = h.state().man.mo_boc_tach.clone().unwrap();
     assert_eq!(thu_muc, dich);
@@ -542,8 +549,7 @@ fn het_luot_giua_luc_luu_giu_pdf_da_ghi_lo_con_va_hien_hop_license() {
     h.step();
     h.step();
     h.step();
-    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
-    h.key_press(egui::Key::Enter);
+    bam_nut(&mut h, "Lưu 2 PDF");
     cho(&mut h, |t| t.man.hop_license.is_some() && t.man.xuat.is_none());
     assert_eq!(pdf_trong(&dich).len(), 1, "PDF đã ghi giữ nguyên");
     assert!(thu_muc_lo.exists());
@@ -569,8 +575,7 @@ fn het_luot_truoc_khi_ghi_hien_hop_license_ngay_va_khong_ghi_gi() {
     h.step();
     h.step();
     h.step();
-    h.get_by_role_and_label(Role::Button, "Lưu 2 PDF");
-    h.key_press(egui::Key::Enter);
+    bam_nut(&mut h, "Lưu 2 PDF");
     h.step();
     h.step();
     h.step();

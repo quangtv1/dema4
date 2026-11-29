@@ -79,5 +79,5 @@ Quyết định / sai khác:
 - **Mẫu tên file:** không làm ô mẫu `{tien_to}_{so:03}` của prototype (YAGNI); tên cố định `<tiền tố>_NNNN.pdf`, hộp Lưu hiện tên dự kiến, không ghi đè.
 - Hộp Lưu nhớ thư mục, tiền tố, cách chia, ô Bóc tách vào lô và vào hồ sơ trong cấu hình (`ve` nhận `&mut CauHinhScanCanon`, trả `true` để app ghi). Hết lượt kiểm trước khi ghi (`quyet_dinh`) để hiện hộp license ngay; hết giữa chừng thì giữ PDF đã ghi, lô còn trang chưa lưu, bấm cho phép ở hộp license thì lưu tiếp.
 - Lỗi ghi PDF hiện hộp "Không lưu được" (không dùng toast 5 giây).
-- Test kittest cho ba luồng mở hộp Lưu từ nút thanh trên dùng phím Enter để xác nhận (nhấp chuột vào nút "Lưu N PDF" trong khung kittest không tới được khi hộp mở từ nút thanh; luồng mở từ hộp hỏi nhấp được và có test). Chưa rõ nguyên nhân; kiểm tay trên app thật.
+- Test kittest bấm nút "Lưu N PDF" bằng chuột. Nguyên nhân từng không trúng: kittest dồn "chuột tới nút + nhấn + nhả" vào một khung hình, mà egui chọn đích nhấn theo vùng widget của khung hình trước, nên nút vừa hiện ở chỗ chuột chưa từng ở đó không trúng. Không phải lỗi app (người dùng luôn di chuột trước). Test dùng `bam_nut`: hover, một khung hình, rồi nhấn. Hộp hỏi nghi trắng / Bỏ lô / license không gặp vì chuột đã đứng sẵn trên vùng nút.
 - `twain/con.rs` đã đổi thành `tien_trinh_con.rs` (CON là tên dành riêng trên Windows), commit riêng.
