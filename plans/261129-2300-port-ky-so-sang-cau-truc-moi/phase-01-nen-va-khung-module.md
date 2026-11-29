@@ -1,5 +1,7 @@
 # Phase 01 — Nền: khung module, dependency, cfg-gating, CI, thu hồi token (4h)
 
+**Trạng thái:** hoàn thành phần code (2026-11-30); chờ CI Windows + người dùng xác nhận thu hồi token.
+
 ## Overview
 Tạo khung `KS/` rỗng nhưng biên dịch được trên cả hai HĐH, thêm mọi dependency một lần (để phase sau không chạm `Cargo.toml`), thêm bước CI "Test ký số". Kèm việc của người dùng: thu hồi Bot Token đã lộ.
 
@@ -62,3 +64,21 @@ Sửa:
 - Trùng `rsa`/`sha2`/`der`/`spki` hai phiên bản → tăng thời gian build, nhầm import. Giảm: alias tên rõ, chỉ dùng trong `KS/`. Nâng trạm license lên `rsa 0.10` để gộp là việc riêng sau.
 - Crate RC bị yank → ghim `=` và commit `Cargo.lock`.
 - Rollback: revert một commit (chỉ thêm file + dependency).
+
+## Kết quả thực hiện (2026-11-30)
+- [x] Khung `KS/` biên dịch được; test khói `chuc_nang::ky_so::loi::tests::khung_bien_dich` xanh (kiểm 5 file CA nhúng là PEM).
+- [x] Dependency thêm một lần ở `Cargo.toml`; `Cargo.lock` chỉ thêm, không đổi phiên bản crate sẵn có.
+- [x] cfg-gating: `cargo tree -e normal --target aarch64-apple-darwin | grep -c "windows v0.62"` = 0; `--target x86_64-pc-windows-msvc | grep -c cryptoki` = 0 (xem lệch bên dưới).
+- [x] Bước CI "Test ký số" thêm vào `.github/workflows/build.yml`.
+- [x] `reports/cargo-tree-trung-lap.txt` (crate trùng phiên bản), `reports/thu-hoi-bot-token-telegram.md` (việc của người dùng, chưa xác nhận).
+- [ ] CI macOS + Windows xanh trên `feat/ky-so` (controller chạy `workflow_dispatch`).
+- [ ] Người dùng xác nhận đã thu hồi token.
+
+Lệch so với kế hoạch / quyết định:
+- `cryptoki` chưa thêm vào `Cargo.toml` (phiên bản chốt sau spike macOS); phase 06 thêm đúng một dòng ở khối `cfg(target_os = "macos")`. `security-framework = "3"` đã thêm.
+- Thêm `getrandom03` (bí danh của `getrandom 0.3`; main dùng 0.2 cho license) vì lõi mật mã của nhánh gọi `getrandom::fill`.
+- Không tạo hàm stub `nguon()` / `validate()` trong `win/kho.rs`, `mac/pkcs11.rs`, `win/chuoi.rs`, `mac/chuoi_rust.rs`: chưa có kiểu `NguonKhoa` / `ChainCheck`, nên file chỉ có doc comment, phase 04/05/06 điền. Mọi khai báo `mod` đã đủ nên các phase sau không sửa file `mod` hay `Cargo.toml` (trừ dòng `cryptoki`).
+- Thêm dòng bỏ qua trong `.gitignore` cho `*.pdf` trong `KS/tests/fixtures/` (gốc đang chặn mọi `*.pdf`). Chép thêm `word-hybrid-xref.pdf`, `table-xref.pdf`, `xref-stream.pdf` (mẫu 3 kiểu xref cho test ghi nối bản).
+- `ky_so.rs` mở `#![allow(dead_code)]` tới khi màn Ký số được nối vào app (code lõi chưa có nơi gọi nên clippy sẽ báo); gỡ khi ghép nối.
+- `assets/ky_so/ca/NOTICE.md` ghi SHA-256 của bản DER (đúng giá trị ghim trong code, đã kiểm bằng openssl).
+- Thời gian build: lần đầu thêm dependency ~4 phút 54 giây (biên dịch crate mới + test); chưa so với main sạch.

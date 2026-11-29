@@ -1,0 +1,1 @@
+//! Ký trên Windows: kho.

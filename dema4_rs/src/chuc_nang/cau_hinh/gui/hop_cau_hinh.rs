@@ -316,6 +316,7 @@ impl HopCauHinh {
 }
 
 mod than_dem;
+mod than_ky_so;
 mod than_muc_luc;
 mod than_tach;
 
