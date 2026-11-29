@@ -216,34 +216,29 @@ fn ve_mui_vong(p: &egui::Painter, x: f32, cy: f32, mau: Color32) {
 /// Thanh nghiêng ngắn nhất khi hàng công cụ hẹp.
 const THANH_TOI_THIEU: f32 = 24.0;
 
-/// Khổ giấy của Frame ▾ ở Crop (mm, rộng × cao như prototype); khung giữ vẽ theo đúng tỉ lệ khổ đã chọn.
+/// Khổ giấy của Frame ▾ ở Crop (mm, rộng × cao theo chiều dọc); khung giữ tự xoay dọc / ngang theo hướng trang nên không
+/// cần mục ngang riêng.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum KhoCat {
     #[default]
     TuDo,
     A4Doc,
-    A4Ngang,
     A3Doc,
-    A3Ngang,
     A5Doc,
-    A5Ngang,
     Letter,
     Legal,
     TheoNoiDung,
 }
 
 impl KhoCat {
-    pub const DS: [KhoCat; 10] = [KhoCat::TuDo, KhoCat::A4Doc, KhoCat::A4Ngang, KhoCat::A3Doc, KhoCat::A3Ngang, KhoCat::A5Doc, KhoCat::A5Ngang, KhoCat::Letter, KhoCat::Legal, KhoCat::TheoNoiDung];
+    pub const DS: [KhoCat; 7] = [KhoCat::TuDo, KhoCat::A4Doc, KhoCat::A3Doc, KhoCat::A5Doc, KhoCat::Letter, KhoCat::Legal, KhoCat::TheoNoiDung];
 
     pub fn ten(self) -> &'static str {
         match self {
             KhoCat::TuDo => "Tự do",
-            KhoCat::A4Doc => "A4 dọc",
-            KhoCat::A4Ngang => "A4 ngang",
-            KhoCat::A3Doc => "A3 dọc",
-            KhoCat::A3Ngang => "A3 ngang",
-            KhoCat::A5Doc => "A5 dọc",
-            KhoCat::A5Ngang => "A5 ngang",
+            KhoCat::A4Doc => "A4",
+            KhoCat::A3Doc => "A3",
+            KhoCat::A5Doc => "A5",
             KhoCat::Letter => "Letter",
             KhoCat::Legal => "Legal",
             KhoCat::TheoNoiDung => "Theo nội dung trang",
@@ -254,11 +249,8 @@ impl KhoCat {
     pub fn mm(self) -> Option<(f32, f32)> {
         Some(match self {
             KhoCat::A4Doc => (210.0, 297.0),
-            KhoCat::A4Ngang => (297.0, 210.0),
             KhoCat::A3Doc => (297.0, 420.0),
-            KhoCat::A3Ngang => (420.0, 297.0),
             KhoCat::A5Doc => (148.0, 210.0),
-            KhoCat::A5Ngang => (210.0, 148.0),
             KhoCat::Letter => (215.9, 279.4),
             KhoCat::Legal => (215.9, 355.6),
             KhoCat::TuDo | KhoCat::TheoNoiDung => return None,
@@ -707,9 +699,9 @@ mod tests {
     #[test]
     fn kho_cat_ten_va_mm() {
         assert_eq!(KhoCat::A4Doc.mm(), Some((210.0, 297.0)));
-        assert_eq!(KhoCat::A3Ngang.mm(), Some((420.0, 297.0)));
+        assert_eq!(KhoCat::A3Doc.mm(), Some((297.0, 420.0)));
         assert!(KhoCat::TuDo.mm().is_none() && KhoCat::TheoNoiDung.mm().is_none());
-        assert_eq!(KhoCat::DS.len(), 10);
+        assert_eq!(KhoCat::DS.len(), 7);
         assert!(KhoCat::DS.iter().all(|k| !k.ten().is_empty()));
     }
 }

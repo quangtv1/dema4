@@ -2089,7 +2089,7 @@ fn frame_khoa_ty_le_kho_giay_shift_bo_khoa_va_hien_ten_kho() {
         let mut m = man.borrow_mut();
         m.bo.them_ve((0.0, 0.0, 1.0, 1.0), LoaiVung::Giu, &Muc::Rieng(vec![0]));
     }
-    assert_eq!(ty_vat_ly(&man).1, Some("A4 dọc"));
+    assert_eq!(ty_vat_ly(&man).1, Some("A4"));
     // Shift: bỏ khoá, khung theo đúng hộp kéo
     man.borrow_mut().bat_ve(LoaiVung::Giu);
     h.run_steps(1);
@@ -2123,7 +2123,7 @@ fn frame_a4_doc_theo_chieu_hien_thi_khi_trang_xoay_90() {
     let ((w, h2), _) = m.kho_ra_khung(0, g.rong, g.cao);
     assert!((w as f64 / h2 as f64 - 297.0 / 210.0).abs() / (297.0 / 210.0) < 0.01, "{w}×{h2}");
     // Khung phủ cả trang A4 xoay ngang = khổ A4 ngang theo chiều đang hiển thị
-    assert_eq!(m.kho_ra_khung(0, 1.0, 1.0).1, Some("A4 ngang"));
+    assert_eq!(m.kho_ra_khung(0, 1.0, 1.0).1, Some("A4"));
     drop(m);
     let _ = std::fs::remove_dir_all(&d);
 }

@@ -181,7 +181,9 @@ pub fn khung_ra_mm(rong: f64, cao: f64, kho_pt: (f32, f32)) -> (f32, f32) {
 
 /// Tên khổ giấy khi cỡ `(w, h)` mm khớp 1 khổ của Frame trong ±1 mm.
 pub fn ten_kho_giay(w: f32, h: f32) -> Option<&'static str> {
-    KhoCat::DS.into_iter().find(|k| k.mm().is_some_and(|(kw, kh)| (kw - w).abs() <= SAI_SO_KHO_MM && (kh - h).abs() <= SAI_SO_KHO_MM)).map(KhoCat::ten)
+    // Khổ giấy không phân dọc / ngang (khung tự xoay theo trang): so cả hai chiều
+    let khop = |kw: f32, kh: f32| (kw - w).abs() <= SAI_SO_KHO_MM && (kh - h).abs() <= SAI_SO_KHO_MM;
+    KhoCat::DS.into_iter().find(|k| k.mm().is_some_and(|(kw, kh)| khop(kw, kh) || khop(kh, kw))).map(KhoCat::ten)
 }
 
 /// Khung `(x, y, rộng, cao)` (tỉ lệ trang đã xoay) vẽ từ điểm đầu `p0` tới con trỏ `p1`. `ty` khoá rộng / cao;
@@ -452,8 +454,8 @@ mod tests {
 
     #[test]
     fn ten_kho_giay_trong_1mm() {
-        assert_eq!(ten_kho_giay(210.4, 296.5), Some("A4 dọc"));
-        assert_eq!(ten_kho_giay(297.0, 210.9), Some("A4 ngang"));
+        assert_eq!(ten_kho_giay(210.4, 296.5), Some("A4"));
+        assert_eq!(ten_kho_giay(297.0, 210.9), Some("A4"));
         assert_eq!(ten_kho_giay(212.5, 297.0), None);
         assert_eq!(ten_kho_giay(215.9, 279.4), Some("Letter"));
     }

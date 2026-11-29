@@ -606,8 +606,9 @@ impl ManXoaGhim {
     /// Khổ giấy (mm) của Frame ▾ theo chiều đang hiển thị của trang `t`: trang xoay 90° / 270° thì đổi rộng ↔ cao
     /// (A4 dọc trên trang đang nằm ngang ra khung A4 ngang phủ vừa trang); `None` = tự do.
     fn kho_cat_mm(&self, t: u32) -> Option<(f32, f32)> {
-        let doi_chieu = self.bd_hien.get(t as usize).is_some_and(|b| b.xoay % 180 != 0);
-        self.kho_cat.mm().map(|(w, h)| if doi_chieu { (h, w) } else { (w, h) })
+        // Khung tự xoay theo hướng trang đang thấy: trang ngang → khổ ngang, trang dọc → khổ dọc
+        let (fw, fh) = self.kho_hien(t);
+        self.kho_cat.mm().map(|(w, h)| if (fw > fh) != (w > h) { (h, w) } else { (w, h) })
     }
 
     /// Tỉ lệ rộng / cao (theo tỉ lệ trang đã xoay) mà Frame ▾ khoá cho khung giữ ở trang `t`; `None` = tự do.
