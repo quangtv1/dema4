@@ -39,3 +39,17 @@ Dựng `SC/` với kiểu dữ liệu chung, trait `MayQuet`, giao thức sự k
 ## Risks
 - Stub làm lộ API sớm, phase sau phải đổi chữ ký. Giảm thiểu: chữ ký theo luồng dữ liệu ở `plan.md`; phase sau được đổi chữ ký trong file mình sở hữu.
 - Rollback: xoá `SC/` và dòng `mod` trong `chuc_nang.rs`.
+
+## Trạng thái: completed (29/11/2026)
+- [x] `cargo test --release -- chuc_nang::scan_canon`: 19 test xanh trên macOS (giao_thuc 5, ho_so 8, gia 5, may_quet 1). `cargo clippy --release --bin dema4_saomai` không cảnh báo.
+- [x] Không có `todo!()` / `unwrap()` ngoài test.
+- [ ] CI Windows: chờ controller chạy (file `ffi.rs`, `dsm_windows.rs` chỉ có comment, `#[cfg(windows)]`).
+
+Quyết định / sai khác:
+- `lenh_con` thêm tham số `so_dau: u32` (đánh số `p%06d.jpg` nối tiếp lô khi "Quét tiếp"); thêm `LenhCon { chuong_trinh, doi_so, moi_truong }`.
+- Sự kiện `trang` mang `mat: MatTrang {Truoc, Sau}` (khác `Mat {MotMat, HaiMat}` của hồ sơ); `canh_bao` chỉ có `chu`.
+- `SC.rs` có `#![allow(dead_code)]` vì chưa gắn vào app; bỏ khi ghép nối. `main.rs` chưa nhận `--quet-twain` / con giả (việc của phase backend).
+- Con giả: `gia::chay_con()` đọc `ThamSoGia` JSON từ biến môi trường `SC_CON_GIA`; `MayQuetGia.lenh` do bên dùng cấp (test dùng chính binary test).
+- Ảnh giả là A4 ở dpi đã chọn (test dùng 100 dpi): 4 mẫu lặp theo số trang (chữ, trắng, chữ, dấu nhỏ ≈ 1,5 % → Nghi trắng).
+- `doc_json` của hồ sơ: sai kiểu từng khoá thì lấy mặc định khoá đó; không phải JSON đối tượng → `None`.
+- Stub `sane.rs` / `twain/con.rs` có sẵn `MayQuetSane` / `MayQuetTwain` trả `Err(Khac("chưa có"))`.

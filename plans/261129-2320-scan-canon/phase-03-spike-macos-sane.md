@@ -43,3 +43,6 @@ Báo cáo có kết luận và danh sách tuỳ chọn chính xác cho `sane.rs`
 - libusb trên macOS cần quyền hoặc tháo driver kernel: ghi lại; không đòi người dùng tắt SIP.
 - Homebrew không có sẵn trên máy khách: phase 05 hướng dẫn cài; không nhúng SANE vào app (quyết định 14).
 - Rollback: không có thay đổi repo.
+
+## Trạng thái: chờ kiểm thiết bị (29/11/2026)
+Spike cần máy thật (DR-G1130 / G1100), chưa chạy. Phase phụ thuộc dùng mặc định của plan: TWAIN tiến trình con `--quet-twain` (Windows), SANE `scanimage` (macOS). Mọi mục go / no-go và số đo chưa có.

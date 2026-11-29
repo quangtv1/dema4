@@ -73,3 +73,6 @@ Trên PC Windows 11 thật nối DR-G1130 (và G1100 nếu có), chứng minh ap
 - Driver hiện UI dù `ShowUI = FALSE`: ghi lại. Phase 04 xử lý bằng cách cho tiến trình con có cửa sổ thật nếu cần.
 - Spec không tải được: dùng bản 2.4 PDF lưu sẵn trong `docs/` ngoài repo (không commit tài liệu bản quyền).
 - Rollback: nhánh tạm, không merge.
+
+## Trạng thái: chờ kiểm thiết bị (29/11/2026)
+Spike cần máy thật (DR-G1130 / G1100), chưa chạy. Phase phụ thuộc dùng mặc định của plan: TWAIN tiến trình con `--quet-twain` (Windows), SANE `scanimage` (macOS). Mọi mục go / no-go và số đo chưa có.
