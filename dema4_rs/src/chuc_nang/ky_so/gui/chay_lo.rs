@@ -236,6 +236,7 @@ impl ManKySo {
         let (map, files): (Vec<usize>, Vec<PathBuf>) = self.ds.iter().enumerate().filter(|(_, m)| m.chon && m.tt != TrangThaiFile::Xong && !m.f.khong_doc_duoc).map(|(i, m)| (i, m.f.duong_dan.clone())).unzip();
         #[allow(unused_mut)]
         let mut yc = YeuCauLo::moi(files, cfg.clone(), self.tuy_chon_ra(cfg.ra, XuLyTrung::GiuCaHai));
+        yc.vi_tri = self.vt.yeu_cau_cho(&yc.files);
         #[cfg(test)]
         {
             yc.yeu_cau_tin_cay = !self.chay.thu_khong_tin_cay;

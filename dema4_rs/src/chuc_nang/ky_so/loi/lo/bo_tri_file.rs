@@ -56,7 +56,7 @@ fn nap_anh(cfg: &CauHinhKySo) -> Result<Option<AnhChuKy>> {
 }
 
 /// Cỡ khối có ảnh theo pt trên trang A4: ảnh trên / dưới chữ thì khối hẹp và cao hơn.
-fn khoi_anh_pt(cfg: &CauHinhKySo, che_do: SignatureMode) -> (f64, f64) {
+pub fn khoi_anh_pt(cfg: &CauHinhKySo, che_do: SignatureMode) -> (f64, f64) {
     if che_do == SignatureMode::ImageAndText && cfg.bo_cuc.is_stacked() {
         (ap::STACKED_WIDTH_PT, ap::STACKED_HEIGHT_PT)
     } else {
@@ -178,6 +178,36 @@ fn tinh_cho(pages: &[PageInfo], cfg: &CauHinhKySo, che_do: SignatureMode, tay: &
         cho.push(ViTri { trang: n, khung, kieu_chu });
     }
     Ok(cho)
+}
+
+/// Khung (toạ độ hiển thị) mà mẫu của cấu hình đặt ở trang `trang` (1..=`so_trang`) khi file không có khung tự đặt;
+/// `None` nếu mẫu không ký trang đó. Cỡ khối chữ lấy cỡ chuẩn (xem trước, không đo font).
+pub fn khung_theo_mau(cfg: &CauHinhKySo, trang_dau: &Rect, display: &Rect, trang: u32, so_trang: u32) -> Option<Rect> {
+    let che_do = cfg.hien_thi_hieu_luc();
+    if che_do == SignatureMode::Hidden {
+        return None;
+    }
+    let mau = mau_cua_luot(cfg, trang_dau);
+    let (w, h) = khoi_anh_pt(cfg, che_do);
+    let Some(mau) = mau else {
+        // Không có mẫu: góc trên phải trang 1 (chữ ký chính)
+        if trang != 1 {
+            return None;
+        }
+        let s = page_scale(display);
+        return hinh_hoc::resolve(display, None, w * s, h * s).ok();
+    };
+    let co = match mau.page {
+        PagePick::First => trang == 1,
+        PagePick::Last => trang == so_trang,
+        PagePick::All => true,
+    };
+    if !co {
+        return None;
+    }
+    let s = page_scale(display) * f64::from(mau.scale) / 100.0;
+    let le = (mau.margin_mm.x * PT_PER_MM, mau.margin_mm.y * PT_PER_MM);
+    hinh_hoc::anchor_rect(display, mau.anchor, le, w * s, h * s).ok()
 }
 
 /// Dựng yêu cầu ký cho một file. `gio_chu`: giờ ký đã định dạng (dòng "Ngày ký").

@@ -36,3 +36,21 @@ Hộp / màn "Vị trí chữ ký" để xem trang và đặt khung chữ ký. V
 - Kéo thả egui phức tạp, hiệu năng render trang lớn → dùng cache trang, render DPI vừa màn.
 - Lệch giữa xem trước egui và appearance PDF (font metric) → ghi chú "xem trước gần đúng"; vị trí khung (không phải chữ bên trong) phải chính xác.
 - Rollback: ẩn nút "Vị trí chữ ký…" → dùng mẫu mặc định.
+
+## Kết quả thực hiện (2026-11-30)
+- [x] `KS/gui/vi_tri.rs` thay chỗ giữ: dải ảnh nhỏ trang bên trái (112 px, ô đỏ son nhỏ = trang có khung), trang lớn ở giữa (MuPDF render ở luồng nền `vi_tri/trang.rs`, cạnh dài 1400 px, ảnh nhỏ 160 px cho tối đa 120 trang đầu), khung chữ ký viền đứt xanh + 4 nút góc, thanh tên · cỡ mm · nút ×, xem trước chữ "Ký bởi / Ngày ký" gần đúng.
+- [x] Thanh đầu của vùng xem (theo prototype): **Vị trí** (Góc dưới phải / Góc dưới trái / Dưới chữ "CHỦ TỊCH" / Tùy chỉnh / Theo mẫu), **Trang** (Trang cuối / Mọi trang / Trang đầu / Trang số…), **Áp cho** (Mọi file / Riêng file này), **Về vị trí mẫu**.
+- [x] Khung riêng từng file → `ManKySo.vt.rieng` (bộ nhớ, mất khi đóng thư mục); khung chung cho file không có khung riêng → `vt.chung`; `bam_ky` đưa vào `YeuCauLo.vi_tri` (`ViTri::yeu_cau_cho`). File không có khung nào theo mẫu cấu hình (`ky_so.mau`).
+- [x] `vi_tri/khung.rs`: hình học thuần (không egui): đổi toạ độ màn ↔ tỉ lệ trang, kéo, đổi cỡ (góc đối diện đứng yên, không dưới 4 % trang, kẹp trong trang, Shift giữ tỉ lệ theo điểm ảnh), góc dưới, dưới dòng chữ.
+- [x] Phím ← → đổi trang, Delete xoá khung đang chọn, Esc bỏ chọn; chuột phải trang "Thêm chữ ký ở đây", chuột phải khung "Xoá".
+- Lõi: thêm `bo_tri_file::khung_theo_mau` (khung mà mẫu của cấu hình đặt ở một trang, dùng cho xem trước) và đưa `khoi_anh_pt` ra `pub`; không đổi hành vi ký.
+
+Quyết định / lệch so với kế hoạch:
+- Vị trí có sẵn và phạm vi: **Mọi file + (trang cuối | đầu | mọi trang)** + Góc dưới phải / trái = sửa **mẫu** trong cấu hình (lưu luôn, nên không có nút "Lưu làm mẫu…" riêng); mọi trường hợp còn lại (Riêng file này, Trang số k, kéo thả, chuột phải thêm khung, Dưới chữ) = khung theo tỉ lệ trang. Khung tuỳ ý không có dạng hồ sơ mẫu (mẫu chỉ có 6 điểm neo) nên không lưu thành `SignatureProfile`.
+- "Dưới chữ "CHỦ TỊCH"": MuPDF tìm chữ (không phân biệt hoa thường) từ trang cuối lên, lấy dòng thấp nhất của trang đầu tiên có chữ, đặt khung cách 4 pt dưới và căn giữa theo dòng chữ. Chạy ở luồng nền; "Mọi file" tìm lần lượt từng file và ghi khung riêng cho file thấy chữ; file không thấy → toast số file, giữ vị trí cũ.
+- Khung chung có "Trang cuối" thì ghi `page = 0` (trang cuối của từng file); khung chung ở chế độ "Mọi trang" chỉ phủ số trang của file đang xem (giới hạn: file dài hơn không có khung ở các trang thừa; dùng Góc dưới + Mọi trang để phủ mọi trang).
+- Khung cuối cùng của file không xoá được (toast "Cần ít nhất một khung chữ ký"): danh sách khung rỗng nghĩa là "theo mẫu" nên không biểu diễn được "không khung"; muốn không hiện chữ ký thì chọn kiểu Ẩn.
+- Mở file thì nhảy tới trang có khung đầu tiên.
+- Không có thu phóng (vừa khung nhìn); không có nút "Lưu làm mẫu…" (xem trên).
+
+Kiểm thử: 10 test hình học (`khung.rs`), 7 test `vi_tri/tests.rs` (tìm chữ, khung dưới chữ, vị trí có sẵn theo phạm vi, khung gửi cho lô, về mẫu, khung theo mẫu / ký nháy, **khung đặt ở trang 2 → ký thật → đọc khung trong file đã ký, sai số ≤ 1 mm trên trang dọc / ngang / xoay 90 / xoay 270**), 5 kittest (mở file 3 trang → 1 khung ở trang cuối, kéo khung, kéo góc không ra ngoài trang, chuột phải thêm / Delete xoá / khung cuối không xoá, phím mũi tên + khung vào lô). Ảnh chụp `$S/ss/kyso/ky-so-lam.png`.

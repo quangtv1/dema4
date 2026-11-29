@@ -60,9 +60,15 @@ impl ManKySo {
                 self.the_pin(ui, cfg);
             });
         });
+        let ho_ten = self.chung_thu.chung_thu_chon().map(|c| c.common_name.clone()).unwrap_or_default();
+        let khoa = self.dang_chay() || self.co_hop();
         egui::CentralPanel::default().frame(egui::Frame::new().fill(kieu::NEN_XEM)).show(ui, |ui| {
-            let ten = self.chay.xem.and_then(|i| self.ds.get(i)).map(|m| m.f.ten.clone());
-            vi_tri::ve(ui, ten.as_deref());
+            let mut vao = vi_tri::DauVao { cfg, ds: &self.ds, xem: self.chay.xem, ho_ten: &ho_ten, khoa };
+            let kq = self.vt.ve(ui, &mut vao);
+            self.cfg_doi |= kq.cfg_doi;
+            if let Some(t) = kq.toast {
+                self.toast = Some((t, std::time::Instant::now()));
+            }
         });
     }
 

@@ -12,6 +12,7 @@ use egui_kittest::kittest::Queryable;
 
 use super::*;
 use crate::chuc_nang::ky_so::gui::tests::{muc, thu_muc, NguonGia, PIN_DUNG};
+use crate::chuc_nang::ky_so::gui::vi_tri::tests::{pdf_thu, TrangThu};
 use crate::chuc_nang::ky_so::gui::{ManKySo, TrangThaiFile};
 use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, SignatureMode};
 use crate::chuc_nang::ky_so::loi::pdf::fixture;
@@ -98,7 +99,7 @@ fn chup_ky_so() {
     let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
     let anh = PathBuf::from(anh);
     // D1
-    let mut h = dung_app(nguon_mau(true), |_| {});
+    let mut h = dung_app(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text);
     chay(&mut h, 8);
     luu(&mut h, &anh, "ky-so");
     // Màn làm việc
@@ -106,7 +107,26 @@ fn chup_ky_so() {
     h.state_mut().ky_so.mo_duong_dan(goc.clone());
     chay(&mut h, 30);
     {
+        // File đang xem: 3 trang có nội dung để xem trước trang và khung chữ ký
         let m = &mut h.state_mut().ky_so;
+        let van_ban = vec![TrangThu {
+            rong: 595.0,
+            cao: 842.0,
+            xoay: 0,
+            chu: vec![
+                ("UBND XA TAN LAP", 70.0, 780.0),
+                ("CONG HOA XA HOI CHU NGHIA VIET NAM", 250.0, 780.0),
+                ("QUYET DINH SO 45/QD-UBND", 200.0, 700.0),
+                ("Ve viec ban hanh quy che lam viec", 190.0, 680.0),
+                ("Dieu 1. Ban hanh kem theo Quyet dinh nay Quy che lam viec.", 70.0, 620.0),
+                ("Dieu 2. Quyet dinh nay co hieu luc ke tu ngay ky.", 70.0, 600.0),
+                ("CHU TICH", 430.0, 200.0),
+            ],
+        }];
+        let mut trang = van_ban;
+        trang.push(TrangThu::a4());
+        trang.push(TrangThu::a4());
+        std::fs::write(&m.ds[3].f.duong_dan, pdf_thu(&trang)).unwrap();
         m.chay.xem = Some(3);
         m.ds[0].tt = TrangThaiFile::Xong;
         m.ds[0].chon = false;
@@ -115,7 +135,7 @@ fn chup_ky_so() {
         m.ds[4].tt = TrangThaiFile::Loi("File có mật khẩu chủ, không cho sửa — bỏ qua".into());
         m.ds[5].f.so_chu_ky = 1;
     }
-    chay(&mut h, 6);
+    chay(&mut h, 25);
     luu(&mut h, &anh, "ky-so-lam");
     // Hộp PIN rồi PIN sai
     h.get_by_role_and_label(Role::Button, "Ký số (7)").click();

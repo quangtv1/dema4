@@ -125,6 +125,8 @@ pub struct ManKySo {
     loc_tt: LocTrangThai,
     chung_thu: chon_chung_thu::TrangThai,
     pub(crate) chay: chay_lo::ChayLo,
+    /// Vùng xem trang và khung chữ ký.
+    pub(crate) vt: vi_tri::ViTri,
     /// Font của cấu hình hiện đã kiểm: (tên font, lỗi nếu thiếu).
     font_da_kiem: Option<(String, Option<String>)>,
     /// Chế độ ra của cấu hình (để biết thư mục kết quả cho menu).
@@ -154,6 +156,7 @@ impl Default for ManKySo {
             loc_tt: LocTrangThai::TatCa,
             chung_thu: Default::default(),
             chay: Default::default(),
+            vt: Default::default(),
             font_da_kiem: None,
             che_do_ra: OutputMode::Folder,
             mo_cau_hinh: false,
@@ -262,6 +265,7 @@ impl ManKySo {
         self.loc_ten.clear();
         self.loc_tt = LocTrangThai::TatCa;
         self.chay.dat_lai();
+        self.vt.dat_lai();
         // Chỉ kiểm tra chữ ký được thì vào thẳng tab Kiểm tra
         self.tab = if self.chi_kiem_tra() { Tab::KiemTra } else { Tab::Ky };
         true
@@ -286,6 +290,7 @@ impl ManKySo {
         self.nhan_ds = None;
         self.loi_mo = None;
         self.chay.dat_lai();
+        self.vt.dat_lai();
     }
 
     fn nhan_danh_sach(&mut self) {
@@ -300,6 +305,7 @@ impl ManKySo {
                     })
                     .collect();
                 self.nhan_ds = None;
+                self.chay.xem = self.ds.iter().position(|m| !m.f.khong_doc_duoc);
             }
             Ok(Err(e)) => {
                 self.loi_mo = Some(e);

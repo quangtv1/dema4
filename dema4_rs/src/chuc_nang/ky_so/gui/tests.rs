@@ -655,3 +655,157 @@ fn doi_ly_do_va_nho_pin_ghi_cau_hinh_ra_ngoai() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+
+// ---- vị trí chữ ký ----
+
+use super::vi_tri::tests::{pdf_thu, TrangThu};
+
+/// Thư mục `Goc` có một PDF 3 trang.
+fn tao_goc_3_trang(d: &Path) -> PathBuf {
+    let goc = d.join("Goc");
+    std::fs::create_dir_all(&goc).unwrap();
+    std::fs::write(goc.join("ba_trang.pdf"), pdf_thu(&[TrangThu::a4(), TrangThu::a4(), TrangThu::a4()])).unwrap();
+    std::path::absolute(goc).unwrap()
+}
+
+fn dung_vi_tri(ten: &str) -> (Th, PathBuf) {
+    let d = thu_muc(ten);
+    let goc = tao_goc_3_trang(&d);
+    let mut t = dung(NguonGia::moi(), 10);
+    t.cfg.borrow_mut().hien_thi = SignatureMode::Text;
+    t.mo(&goc, 1);
+    t.cho(|m| m.vt.so_trang() == 3);
+    t.h.run_steps(3);
+    (t, d)
+}
+
+fn khung_cua(t: &Th) -> Vec<crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Placement> {
+    let m = t.man.borrow();
+    let f = m.ds[0].f.duong_dan.clone();
+    m.vt.khung_hien(&t.cfg.borrow(), &f)
+}
+
+fn keo(t: &mut Th, tu: egui::Pos2, den: egui::Pos2) {
+    t.h.event(egui::Event::PointerMoved(tu));
+    t.h.run_steps(1);
+    t.h.event(egui::Event::PointerButton { pos: tu, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() });
+    t.h.run_steps(1);
+    let nua = tu + (den - tu) * 0.5;
+    t.h.event(egui::Event::PointerMoved(nua));
+    t.h.run_steps(1);
+    t.h.event(egui::Event::PointerMoved(den));
+    t.h.run_steps(1);
+    t.h.event(egui::Event::PointerButton { pos: den, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() });
+    t.h.run_steps(2);
+}
+
+#[test]
+fn xem_trang_3_trang_co_mot_khung_theo_mau_o_trang_cuoi() {
+    let (mut t, d) = dung_vi_tri("vt_mau");
+    t.h.get_by_role_and_label(Role::Image, "Trang xem");
+    for so in 1..=3 {
+        t.h.get_by_role_and_label(Role::Button, &format!("Trang {so}"));
+    }
+    let k = khung_cua(&t);
+    assert_eq!(k.len(), 1);
+    assert_eq!(k[0].page, 3);
+    // Mở file thì nhảy tới trang có khung; sang trang 1 thì không còn thấy khung
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3);
+    t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1");
+    t.h.get_by_role_and_label(Role::Button, "Trang 1").click();
+    t.h.run_steps(3);
+    assert!(t.h.query_by_label_contains("Khung chữ ký").is_none());
+    t.h.get_by_role_and_label(Role::Button, "Trang 3").click();
+    t.h.run_steps(3);
+    t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1");
+    // Ảnh trang được render ở luồng nền
+    t.cho(|m| m.vt.lon_da_co(3));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn keo_khung_doi_vi_tri_va_chi_ghi_khung_chung_khong_sua_mau() {
+    let (mut t, d) = dung_vi_tri("vt_keo");
+    t.h.get_by_role_and_label(Role::Button, "Trang 3").click();
+    t.h.run_steps(3);
+    let truoc = khung_cua(&t)[0];
+    let mau_truoc = t.cfg.borrow().mau.clone();
+    let r = t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1").rect();
+    keo(&mut t, r.center(), r.center() + egui::vec2(-60.0, -40.0));
+    let sau = khung_cua(&t)[0];
+    assert!(sau.x_ratio < truoc.x_ratio - 0.01 && sau.y_ratio < truoc.y_ratio - 0.01, "{truoc:?} → {sau:?}");
+    assert!((sau.width_ratio - truoc.width_ratio).abs() < 1e-9, "dời khung không đổi cỡ");
+    assert!(t.man.borrow().vt.chung.is_some(), "mặc định áp cho mọi file");
+    assert_eq!(t.cfg.borrow().mau, mau_truoc);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn keo_goc_doi_co_va_khong_ra_ngoai_trang() {
+    let (mut t, d) = dung_vi_tri("vt_goc");
+    t.h.get_by_role_and_label(Role::Button, "Trang 3").click();
+    t.h.run_steps(3);
+    t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1").click();
+    t.h.run_steps(3);
+    let truoc = khung_cua(&t)[0];
+    let r = t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1").rect();
+    // Góc dưới phải của khung kéo ra xa quá mép trang
+    keo(&mut t, r.right_bottom(), r.right_bottom() + egui::vec2(400.0, 400.0));
+    let sau = khung_cua(&t)[0];
+    assert!(sau.width_ratio >= truoc.width_ratio && sau.height_ratio >= truoc.height_ratio, "{truoc:?} → {sau:?}");
+    assert!(sau.x_ratio + sau.width_ratio <= 1.0 + 1e-9 && sau.y_ratio + sau.height_ratio <= 1.0 + 1e-9);
+    assert!((sau.x_ratio - truoc.x_ratio).abs() < 1e-9, "góc đối diện đứng yên");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn chuot_phai_them_khung_delete_xoa_khung_va_khung_cuoi_khong_xoa_duoc() {
+    let (mut t, d) = dung_vi_tri("vt_them");
+    t.h.get_by_role_and_label(Role::Button, "Trang 3").click();
+    t.h.run_steps(3);
+    t.h.get_by_role_and_label(Role::Image, "Trang xem").click_secondary();
+    t.h.run_steps(3);
+    t.h.get_by_label("Thêm chữ ký ở đây").click();
+    t.h.run_steps(3);
+    assert_eq!(khung_cua(&t).len(), 2);
+    t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 2");
+    // Khung mới đang được chọn: Delete xoá nó
+    t.h.key_press(egui::Key::Delete);
+    t.h.run_steps(3);
+    assert_eq!(khung_cua(&t).len(), 1);
+    // Khung cuối: không xoá
+    t.h.get_by_role_and_label(Role::Button, "Khung chữ ký 1").click();
+    t.h.run_steps(2);
+    t.h.key_press(egui::Key::Delete);
+    t.h.run_steps(3);
+    assert_eq!(khung_cua(&t).len(), 1);
+    t.h.get_by_label_contains("Cần ít nhất một khung chữ ký");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn phim_mui_ten_doi_trang_va_khung_di_vao_lo_ky_theo_tung_file() {
+    let (mut t, d) = dung_vi_tri("vt_phim");
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3, "mở file thì tới trang có khung");
+    t.h.key_press(egui::Key::ArrowRight);
+    t.h.run_steps(2);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3, "không quá trang cuối");
+    t.h.key_press(egui::Key::ArrowLeft);
+    t.h.run_steps(2);
+    t.h.key_press(egui::Key::ArrowLeft);
+    t.h.run_steps(2);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 1);
+    t.h.key_press(egui::Key::ArrowRight);
+    t.h.run_steps(2);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 2);
+    // Đặt khung ở trang 2 rồi bấm Ký: yêu cầu của lô mang đúng khung cho file đó
+    t.h.get_by_role_and_label(Role::Image, "Trang xem").click_secondary();
+    t.h.run_steps(3);
+    t.h.get_by_label("Thêm chữ ký ở đây").click();
+    t.h.run_steps(3);
+    let f = t.man.borrow().ds[0].f.duong_dan.clone();
+    let m = t.man.borrow().vt.yeu_cau_cho(std::slice::from_ref(&f));
+    assert_eq!(m[&f].len(), 2);
+    assert!(m[&f].iter().any(|p| p.page == 2));
+    let _ = std::fs::remove_dir_all(&d);
+}
