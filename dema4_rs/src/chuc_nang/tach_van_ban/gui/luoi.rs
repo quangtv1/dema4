@@ -7,7 +7,6 @@ use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKi
 use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
@@ -21,18 +20,15 @@ use super::thanh_cong_cu::ve_net_dut;
 impl ManTach {
     pub(super) fn luoi(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
         let Some(b) = &self.bang else {
-            // Chưa phân tích: giới thiệu chức năng; link Chọn / Phân tích làm đúng việc của nút
+            // Chưa phân tích
             if self.chay.is_none() {
                 // Đã chọn thư mục: bỏ màn giới thiệu, nhắc bước tiếp (danh sách PDF hiện ở cột trái)
                 if !self.xem_truoc.thu_muc.is_empty() {
                     self.goi_y_phan_tich(ui, cfg);
                     return;
                 }
-                match crate::giao_dien::gioi_thieu::ve(ui, &crate::giao_dien::gioi_thieu::TACH) {
-                    Some(crate::giao_dien::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                    Some(crate::giao_dien::gioi_thieu::Bam::PhanTich) => self.bam_phan_tich(&cfg.cau_hinh_phan_tich()),
-                    _ => {}
-                }
+                ui.add_space((ui.available_height() * 0.4).max(24.0));
+                ui.vertical_centered(|ui| ui.label(RichText::new("Chưa đọc được thư mục — kiểm tra đường dẫn hoặc bấm Chọn").color(CHU_PHU)));
             }
             return;
         };

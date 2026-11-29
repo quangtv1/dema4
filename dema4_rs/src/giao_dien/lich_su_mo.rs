@@ -98,11 +98,6 @@ pub fn lay_viec(ctx: &egui::Context) -> Option<Viec> {
     ctx.data_mut(|d| d.remove_temp::<Option<Viec>>(id_viec())).flatten()
 }
 
-/// Chức năng `cn` có ít nhất một dòng để hiện không.
-pub fn co_dong(ctx: &egui::Context, cn: ChucNang) -> bool {
-    ctx.data(|d| d.get_temp::<Arc<DuLieu>>(id_du_lieu())).is_some_and(|dl| !dong_cua(&dl.ds, &dl.mat, cn).is_empty())
-}
-
 fn font(co: f32, dam: bool) -> egui::FontId {
     if dam { egui::FontId::new(co, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(co) }
 }

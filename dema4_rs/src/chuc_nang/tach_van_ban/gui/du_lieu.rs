@@ -247,6 +247,22 @@ impl ManTach {
         }
     }
 
+    /// Màn đầu: chưa có đầu vào đã chốt (thư mục, bảng phân tích, đang chạy) và ô thư mục không đang được gõ.
+    /// Không dựa vào chữ trong ô, để xoá hết đường dẫn ở màn làm việc không đẩy người dùng về màn đầu.
+    pub(crate) fn man_dau(&self) -> bool {
+        self.thu_muc.trim().is_empty() && !self.dang_go_tm && self.bang.is_none() && self.chay.is_none() && self.xem_truoc.thu_muc.is_empty()
+    }
+
+    /// Mở một đường dẫn kéo thả / dán / chọn từ màn đầu: chỉ nhận thư mục (như nút Chọn: điền thư mục, cột trái quét
+    /// tên PDF; Phân tích do người bấm). `false` = sai loại.
+    pub(crate) fn mo_duong_dan(&mut self, p: std::path::PathBuf) -> bool {
+        if !p.is_dir() {
+            return false;
+        }
+        self.thu_muc = p.display().to_string();
+        true
+    }
+
     /// Chọn / gõ thư mục khi chưa Phân tích: quét nền tên các PDF (+ số trang nếu đã có cache) để hiện ngay ở cột trái.
     pub(super) fn cap_nhat_xem_truoc(&mut self) {
         if let Some(nhan) = &self.chon_tm {

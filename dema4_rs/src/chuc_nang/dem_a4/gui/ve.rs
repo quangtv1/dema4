@@ -43,6 +43,7 @@ impl UngDung {
             let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(rong_o).margin(LE_O_CO_NUT_XOA);
             let phan_hoi = ui.add_enabled(ranh, o).labelled_by(nhan.id);
             // ⓧ: bỏ thư mục, xoá kết quả — như lúc mới mở chức năng
+            self.dang_go = phan_hoi.has_focus();
             if ranh && !self.thu_muc.is_empty() && nut_xoa_trong_o(ui, phan_hoi.rect, "Xoá thư mục") {
                 self.thu_muc.clear();
                 self.xoa_ket_qua();
@@ -282,6 +283,21 @@ impl eframe::App for UngDung {
 }
 
 impl UngDung {
+    /// Nhận thư mục từ hộp chọn chạy nền (nút ở màn đầu).
+    fn nhan_chon_thu_muc(&mut self, ctx: &egui::Context) {
+        let Some(n) = &self.chon_tm else { return };
+        match n.try_recv() {
+            Ok(p) => {
+                self.chon_tm = None;
+                if let Some(p) = p {
+                    self.mo_duong_dan(p, ctx);
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.chon_tm = None,
+            Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(50)),
+        }
+    }
+
     /// Màn Đếm trang A4.
     pub(crate) fn ve(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
@@ -302,15 +318,27 @@ impl UngDung {
         if self.dang_dem.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
+        self.nhan_chon_thu_muc(&ctx);
 
-        egui::Panel::bottom("trang_thai").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.thanh_trang_thai(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 10, bottom: 4 })).show(ui, |ui| {
-            self.hang_thu_muc(ui);
-            ui.add_space(2.0);
-            self.dong_tom_tat(ui);
-            ui.add_space(4.0);
-            self.bang_ket_qua(ui);
-        });
+        if self.man_dau() {
+            use crate::giao_dien::man_dau::{self, BamManDau};
+            match man_dau::ve(ui, &man_dau::DEM) {
+                Some(BamManDau::MoThuMuc) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, &ctx)),
+                Some(BamManDau::Dan(p)) => {
+                    self.mo_duong_dan(p, &ctx);
+                }
+                _ => {}
+            }
+        } else {
+            egui::Panel::bottom("trang_thai").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.thanh_trang_thai(ui));
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 10, bottom: 4 })).show(ui, |ui| {
+                self.hang_thu_muc(ui);
+                ui.add_space(2.0);
+                self.dong_tom_tat(ui);
+                ui.add_space(4.0);
+                self.bang_ket_qua(ui);
+            });
+        }
 
         self.popup_xong(&ctx);
     }

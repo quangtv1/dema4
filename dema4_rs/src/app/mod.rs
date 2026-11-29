@@ -380,14 +380,19 @@ impl UngDungChinh {
     /// Đếm, Tách, Bóc tách nhận thư mục; Mục lục nhận file biên mục (Excel / CSV). Xóa ghim tự xử lý (nhận cả thư mục và PDF).
     fn tha_vao(&mut self, ctx: &egui::Context) {
         let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) else { return };
-        let la_bang = p.is_file() && p.extension().is_some_and(|e| crate::chuc_nang::muc_luc::gui::DUOI_BIEN_MUC.iter().any(|d| e.eq_ignore_ascii_case(d)));
         let chu = p.display().to_string();
         match self.man {
-            Man::Dem if p.is_dir() && self.dem.chua_mo() => self.dem.chon_thu_muc(chu, ctx),
+            Man::Dem if self.dem.chua_mo() => {
+                self.dem.mo_duong_dan(p, ctx);
+            }
             // Như nút Chọn: điền thư mục, cột trái quét tên PDF; Phân tích do người bấm
-            Man::Tach if p.is_dir() && self.tach.thu_muc.trim().is_empty() => self.tach.thu_muc = chu,
+            Man::Tach if self.tach.thu_muc.trim().is_empty() => {
+                self.tach.mo_duong_dan(p);
+            }
             Man::BocTach if p.is_dir() && self.boc_tach.thu_muc.trim().is_empty() => self.boc_tach.chon_thu_muc(chu, ctx),
-            Man::MucLuc if la_bang && self.muc_luc.file.trim().is_empty() => self.muc_luc.chon_file_du_lieu(chu, ctx),
+            Man::MucLuc if self.muc_luc.file.trim().is_empty() => {
+                self.muc_luc.mo_duong_dan(p, ctx);
+            }
             _ => {}
         }
     }
@@ -508,14 +513,14 @@ impl eframe::App for UngDungChinh {
                 }
             }
             Man::Tach => {
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.tach.ve(ui, &mut self.cfg));
+                self.tach.ve(ui, &mut self.cfg);
                 if std::mem::take(&mut self.tach.cfg_doi) {
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
             }
             Man::MucLuc => {
                 let cfg_ml = self.cfg.muc_luc.clone();
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.muc_luc.ve(ui, &cfg_ml));
+                self.muc_luc.ve(ui, &cfg_ml);
                 if std::mem::take(&mut self.muc_luc.cfg_doi) {
                     self.muc_luc.ghi_vao(&mut self.cfg.muc_luc);
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
@@ -560,10 +565,6 @@ impl eframe::App for UngDungChinh {
             Some(crate::giao_dien::chan_trang::ViecChung::HuongDan) => self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(self.tab_huong_dan())),
             Some(crate::giao_dien::chan_trang::ViecChung::MoChucNang(cn)) => self.chon_trang_chu(crate::app::trang_chu::ChonTrangChu::ChucNang(cn), &ctx),
             None => {}
-        }
-        // Bấm logo Sao Mai góc dưới phải màn giới thiệu → về Trang chủ (không đổi màn khi đang chạy)
-        if ctx.data_mut(|d| d.remove_temp::<bool>(crate::giao_dien::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
-            self.chuyen_man(Man::TrangChu);
         }
         if self.tro_giup.as_mut().is_some_and(|h| h.ve(&ctx)) {
             self.tro_giup = None;
