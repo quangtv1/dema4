@@ -7,7 +7,7 @@
 - **Sinh mục lục hồ sơ** — từ file biên mục Excel/CSV và mẫu DOCX, sinh mục lục cho từng hồ sơ.
 - **Bóc tách dữ liệu** — đọc văn bản PDF bằng mô hình AI (máy chủ nội bộ hoặc Gemini / Claude / GPT / OpenRouter) lấy số ký hiệu, ngày, trích yếu, tác giả, người ký…; ghi Excel và Google Sheet.
 - **Xóa ghim** — xoá vết ghim / kẹp / lỗ bấm / bóng mép trên PDF scan theo vùng góc, cạnh hoặc vẽ tay; giữ nét chữ, xem trước đúng như file xuất.
-- **Chuẩn hoá tên**, **Ký văn bản**, **Đóng gói AIP** — đang phát triển.
+- **Đổi tên (Bàn giao)**, **Ký số**, **Đóng gói AIP**, **Scan Canon**, **Nhaplieu.com** — đang phát triển.
 
 Một file chạy duy nhất, không cần cài đặt. Tải ở [Releases](https://github.com/quangtv1/dema4/releases): `dema4_saomai.exe` (Windows x64) · `dema4_saomai` (macOS Apple Silicon). Trong app: **Trợ giúp › Kiểm tra cập nhật**.
 
@@ -16,6 +16,8 @@ Lần đầu mở (file chưa ký số với Apple / Microsoft):
 - **macOS**: **System Settings › Privacy & Security › Open Anyway**, hoặc `xattr -d com.apple.quarantine ~/Downloads/dema4_saomai && chmod +x ~/Downloads/dema4_saomai`.
 - **Windows** (SmartScreen): **More info › Run anyway**.
 - **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\dema4_saomai.exe`.
+
+**Nâng cấp lên v2.9.0**: màn đầu mọi chức năng làm lại (hàng **Đầu vào** có nút mở, kéo thả và dán đường dẫn; **Gần đây** 10 mục có bộ lọc; cột **Cách làm**; thanh đáy chung có nút về Trang chủ, Hướng dẫn, thông tin máy), bỏ logo Sao Mai nổi ở góc; **Trang chủ** mới có tiêu đề bộ công cụ, cuộn dọc, ô chức năng icon màu, **sắp xếp ô bằng kéo thả hoặc ← →** (nút bút chì) — **menu Chức năng đi theo thứ tự ô** đã sắp; Xóa ghim chưa mở gì thì ẩn thanh công cụ. Đổi tên: Chuẩn hoá tên → **Đổi tên (Bàn giao)**, Ký văn bản → **Ký số**, Scan tài liệu → **Scan Canon**, Nghiệm thu DA → **Nhaplieu.com**. Gần đây giữ **10 mục** mỗi chức năng. **Quay về bản cũ (2.8.x):** thứ tự ô lưu thêm khoá `tc_thu_tu` trong cấu hình — bản cũ bỏ qua khoá này (thứ tự ô và menu trở về mặc định, không mất dữ liệu); bản cũ chỉ giữ 5 mục Gần đây mỗi loại nên có thể bỏ bớt mục thứ 6–10.
 
 **Nâng cấp lên v2.8.1** (v2.8.0 chỉ có bản macOS; 2.8.1 thêm bản Windows và sửa khoá thư mục dữ liệu khi đường dẫn dạng NFD trên Windows): Xóa ghim thêm **Crop** (Khung giữ theo khổ A4 / A3 / A5 / Letter / Legal tự xoay theo trang, Tự do, Theo nội dung; lưu theo mm nên trang to nhỏ khác nhau vẫn đúng khổ; nhóm Mọi / Lẻ / Chẵn kéo cùng nhau, Trang chọn sửa riêng từng trang, Về khung chung; cảnh báo cắt mất chữ, nhập số mm, dời khung bằng phím mũi tên), **xoay / nghiêng** hàng loạt, nhãn **B (Trắng) / C (Nội dung)** với bộ lọc **Tất cả · Trắng · Nghi trắng · Nghi xoay** và lưới trang như Tách (hết nháy ảnh), **Scan hướng** phân tích lại từ đầu mỗi lần bấm, hộp **phóng to 1 trang** như Tách, phím ← ↑ → ↓ / PageUp / PageDown / Home / End chuyển trang; mọi chức năng có **Gần đây** (5 thư mục + 5 file) ở màn đầu, menu Chức năng có icon. **Khung giữ lưu bằng 2.8.x thì 2.7.0 đọc sai kích thước** — các máy dùng chung kho / phiên nên cùng lên 2.8.1.
 

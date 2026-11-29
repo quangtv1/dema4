@@ -14,13 +14,13 @@ mod wgpu;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use eframe::egui::{self, Align, Layout, Margin};
+use eframe::egui::{self, Align, Layout};
 
 use crate::chuc_nang::dem_a4::gui::{UngDung, TIEU_DE};
 use dai_tieu_de::TIEU_DE_RIENG;
 use wgpu::cau_hinh_wgpu;
 
-use crate::giao_dien::chu_de::{cai_giao_dien, NEN};
+use crate::giao_dien::chu_de::cai_giao_dien;
 
 pub fn chay() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(TIEU_DE);
@@ -380,7 +380,6 @@ impl UngDungChinh {
     /// Đếm, Tách, Bóc tách nhận thư mục; Mục lục nhận file biên mục (Excel / CSV). Xóa ghim tự xử lý (nhận cả thư mục và PDF).
     fn tha_vao(&mut self, ctx: &egui::Context) {
         let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) else { return };
-        let chu = p.display().to_string();
         match self.man {
             Man::Dem if self.dem.chua_mo() => {
                 self.dem.mo_duong_dan(p, ctx);
@@ -389,7 +388,9 @@ impl UngDungChinh {
             Man::Tach if self.tach.thu_muc.trim().is_empty() => {
                 self.tach.mo_duong_dan(p);
             }
-            Man::BocTach if p.is_dir() && self.boc_tach.thu_muc.trim().is_empty() => self.boc_tach.chon_thu_muc(chu, ctx),
+            Man::BocTach if self.boc_tach.thu_muc.trim().is_empty() => {
+                self.boc_tach.mo_duong_dan(p, ctx);
+            }
             Man::MucLuc if self.muc_luc.file.trim().is_empty() => {
                 self.muc_luc.mo_duong_dan(p, ctx);
             }
@@ -528,25 +529,21 @@ impl eframe::App for UngDungChinh {
             }
             Man::BocTach => {
                 let khoa = self.khoa_bt.clone();
-                let mut cfg_doi = false;
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| cfg_doi = self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa));
-                if cfg_doi {
+                if self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa) {
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
                 if std::mem::take(&mut self.boc_tach.mo_cau_hinh) {
                     self.mo_cau_hinh(&ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&self.cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::BocTach));
                 }
             }
-            // Chức năng đang phát triển: chỉ màn giới thiệu (mờ, nhãn ĐANG PHÁT TRIỂN)
+            // Chức năng đang phát triển: màn đầu ở trạng thái đang phát triển (Đầu vào tắt, ô ghi chú)
             Man::ChuanTen | Man::Ky | Man::Aip => {
-                let gt = match self.man {
-                    Man::ChuanTen => &crate::giao_dien::gioi_thieu::CHUAN_TEN,
-                    Man::Aip => &crate::giao_dien::gioi_thieu::AIP,
-                    _ => &crate::giao_dien::gioi_thieu::KY,
+                let md = match self.man {
+                    Man::ChuanTen => &crate::giao_dien::man_dau::DOI_TEN,
+                    Man::Aip => &crate::giao_dien::man_dau::AIP,
+                    _ => &crate::giao_dien::man_dau::KY_SO,
                 };
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN)).show(ui, |ui| {
-                    crate::giao_dien::gioi_thieu::ve(ui, gt);
-                });
+                crate::giao_dien::man_dau::ve(ui, md);
             }
         }
         }

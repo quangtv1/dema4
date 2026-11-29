@@ -10,6 +10,7 @@ use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
+mod man_dau_boc_tach_xoa_ghim;
 
 #[test]
 fn xuat_nhap_phien_chi_o_tach_boc_tach_xoa_ghim_khi_da_mo_thu_muc() {
@@ -515,8 +516,15 @@ fn dau_vao_tam(ten: &str) -> (PathBuf, PathBuf) {
     (goc, csv)
 }
 
-/// Nhãn ô đường dẫn của màn làm việc ứng với từng chức năng có màn đầu ở phạm vi này.
-const O_DUONG_DAN: [(Man, &str); 3] = [(Man::Dem, "Chọn thư mục pdf:"), (Man::Tach, "Thư mục hồ sơ PDF:"), (Man::MucLuc, "File biên mục:")];
+/// Nhãn chỉ có ở màn làm việc của từng chức năng có màn đầu: ô đường dẫn (Đếm, Tách, Mục lục), nút Bắt đầu (Bóc tách, ô nhập không có nhãn),
+/// nút thu gọn thanh công cụ (Xóa ghim, không có ô đường dẫn).
+const O_DUONG_DAN: [(Man, &str); 5] = [
+    (Man::Dem, "Chọn thư mục pdf:"),
+    (Man::Tach, "Thư mục hồ sơ PDF:"),
+    (Man::MucLuc, "File biên mục:"),
+    (Man::BocTach, "Bắt đầu"),
+    (Man::XoaGhim, "Thu gọn / mở thanh công cụ"),
+];
 
 fn mo_dau_vao(h: &mut egui_kittest::Harness<'_, UngDungChinh>, man: Man, goc: &Path, csv: &Path) {
     let ctx = h.ctx.clone();
@@ -524,12 +532,14 @@ fn mo_dau_vao(h: &mut egui_kittest::Harness<'_, UngDungChinh>, man: Man, goc: &P
     let ok = match man {
         Man::Dem => s.dem.mo_duong_dan(goc.to_path_buf(), &ctx),
         Man::Tach => s.tach.mo_duong_dan(goc.to_path_buf()),
+        Man::BocTach => s.boc_tach.mo_duong_dan(goc.to_path_buf(), &ctx),
+        Man::XoaGhim => s.xoa_ghim.mo_duong_dan(goc.to_path_buf()),
         _ => s.muc_luc.mo_duong_dan(csv.to_path_buf(), &ctx),
     };
     assert!(ok, "{man:?} phải nhận đường dẫn đúng loại");
 }
 
-/// Đếm, Tách, Mục lục: chưa có đầu vào → màn đầu (Đầu vào, Cách làm, thanh đáy), không có ô của màn làm việc; có đầu vào
+/// Đếm, Tách, Mục lục, Bóc tách, Xóa ghim: chưa có đầu vào → màn đầu (Đầu vào, Cách làm, thanh đáy), không có ô của màn làm việc; có đầu vào
 /// → màn làm việc; mở sai loại thì không mở.
 #[test]
 fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
@@ -547,15 +557,18 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
         let sai = match man {
             Man::MucLuc => h.state_mut().muc_luc.mo_duong_dan(goc.clone(), &ctx),
             Man::Dem => h.state_mut().dem.mo_duong_dan(csv.clone(), &ctx),
+            Man::BocTach => h.state_mut().boc_tach.mo_duong_dan(csv.clone(), &ctx),
+            Man::XoaGhim => h.state_mut().xoa_ghim.mo_duong_dan(csv.clone()),
             _ => h.state_mut().tach.mo_duong_dan(csv.clone()),
         };
         assert!(!sai, "{man:?}: sai loại không mở");
         h.run();
         h.get_by_label("Đầu vào:");
         mo_dau_vao(&mut h, man, &goc, &csv);
+        man_dau_boc_tach_xoa_ghim::cho_quet(&mut h);
         h.run_steps(3);
         assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
-        h.get_by_label(o);
+        assert!(h.query_all_by_label(o).next().is_some(), "{man:?}: màn làm việc có {o}");
     }
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -565,7 +578,8 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
 fn xoa_het_o_duong_dan_o_man_lam_viec_khong_ve_man_dau() {
     use egui_kittest::kittest::Queryable;
     let (goc, csv) = dau_vao_tam("xoa_o");
-    for (man, o) in O_DUONG_DAN {
+    // Xóa ghim không có ô đường dẫn, ô của Bóc tách không có nhãn (đã có test riêng ở màn đầu Bóc tách / Xóa ghim)
+    for (man, o) in O_DUONG_DAN.into_iter().filter(|(m, _)| !matches!(m, Man::XoaGhim | Man::BocTach)) {
         let mut h = harness_chinh(man);
         h.run();
         mo_dau_vao(&mut h, man, &goc, &csv);

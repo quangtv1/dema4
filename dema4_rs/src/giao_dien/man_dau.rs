@@ -307,9 +307,9 @@ pub fn ve(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
 }
 
 /// Ctrl+V (Cmd+V trên macOS) ở màn đầu: đường dẫn trong clipboard hợp lệ → mở; sai → ghi lại để báo ở dòng nhắc. Không nhận khi
-/// đang gõ vào ô khác (hộp Cấu hình…). egui-winit phát `Event::Paste` cả khi không ô nào có focus.
+/// đang gõ vào ô chữ khác (hộp Cấu hình…). egui-winit phát `Event::Paste` cả khi không ô nào có focus.
 fn xu_ly_dan(ctx: &egui::Context, md: &ManDau) -> Option<BamManDau> {
-    if md.dang_phat_trien || ctx.egui_wants_keyboard_input() {
+    if md.dang_phat_trien || ctx.text_edit_focused() {
         return None;
     }
     let chu = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Paste(s) = e { Some(s.clone()) } else { None }))?;

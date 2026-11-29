@@ -1,6 +1,6 @@
-//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (trạng thái trung gian của Sinh mục lục, Bóc tách; Đổi tên (Bàn giao), Ký số, Đóng gói AIP đang phát triển): tên chức năng, mô tả ngắn,
+//! Màn mở mặc định (chưa có dữ liệu) của từng chức năng (trạng thái trung gian của Sinh mục lục, Bóc tách): tên chức năng, mô tả ngắn,
 //! 3 bước trong 3 thẻ vuông (vạch xanh mảnh mép trên, số thứ tự ô xám).
-//! Link trong lời giới thiệu ("Chọn", "Mở file PDF"…) trả về `Bam` để màn gọi đúng việc như bấm nút.
+//! Link trong lời giới thiệu ("Chọn", "Mô hình đọc"…) trả về `Bam` để màn gọi đúng việc như bấm nút.
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
@@ -11,8 +11,6 @@ use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bam {
     Chon,
-    /// Xóa ghim: mở 1 file PDF (link "Mở file PDF" ở bước 1).
-    MoFile,
     /// Bóc tách: tới ô Mô hình đọc / Loại tài liệu / tab Trường dữ liệu.
     MoHinh,
     LoaiTaiLieu,
@@ -35,12 +33,8 @@ pub struct GioiThieu {
     pub tieu_de: &'static str,
     pub mo_ta: &'static str,
     pub buoc: [Buoc; 3],
-    /// Dãy nhãn khổ A0–A7 dưới các bước (màn Đếm).
-    pub kho: bool,
     /// Logo lớn trên tiêu đề — nhìn là biết đang ở chức năng nào.
     pub logo: Logo,
-    /// Chức năng chưa dùng được: cả màn mờ đi, nhãn "ĐANG PHÁT TRIỂN" nổi dưới tiêu đề.
-    pub dang_phat_trien: bool,
 }
 
 pub const MUC_LUC: GioiThieu = GioiThieu {
@@ -51,22 +45,7 @@ pub const MUC_LUC: GioiThieu = GioiThieu {
         Buoc { ten: "Chọn mẫu, ghép biến", than: &[Doan::Chu("Tab Mẫu xem biến của mẫu; biến tự khớp tên cột, bấm ô Lấy từ để sửa.")] },
         Buoc { ten: "Sinh mục lục", than: &[Doan::Chu("Tab Kết quả xem từng hồ sơ; mỗi hồ sơ một file DOCX.")] },
     ],
-    kho: false,
     logo: Logo::MucLuc,
-    dang_phat_trien: false,
-};
-
-pub const KY: GioiThieu = GioiThieu {
-    tieu_de: "Ký số",
-    mo_ta: "Ký số hàng loạt các văn bản PDF đã tách bằng chứng thư số của đơn vị; chèn hình chữ ký, kiểm tra file đã ký.",
-    buoc: [
-        Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Thư mục văn bản đã tách (kết quả của Tách văn bản).")] },
-        Buoc { ten: "Chọn chứng thư", than: &[Doan::Chu("USB token hoặc chứng thư trong máy; vị trí, kích thước chữ ký.")] },
-        Buoc { ten: "Ký", than: &[Doan::Chu("Ký lần lượt từng file, báo file lỗi, ghi log kết quả.")] },
-    ],
-    kho: false,
-    logo: Logo::Ky,
-    dang_phat_trien: true,
 };
 
 pub const BOC_TACH: GioiThieu = GioiThieu {
@@ -77,48 +56,7 @@ pub const BOC_TACH: GioiThieu = GioiThieu {
         Buoc { ten: "Chọn mô hình đọc", than: &[Doan::Chu("Máy chủ nội bộ, Gemini, Claude, GPT… ở ô "), Doan::Link("Mô hình đọc", Bam::MoHinh), Doan::Chu("; khai khoá ở Cấu hình.")] },
         Buoc { ten: "Chọn loại tài liệu", than: &[Doan::Chu("Chọn ở ô "), Doan::Link("Loại tài liệu", Bam::LoaiTaiLieu), Doan::Chu("; tab "), Doan::Link("Trường dữ liệu", Bam::TruongDuLieu), Doan::Chu(" xem, thử đọc, rồi bấm "), Doan::Dam("Bắt đầu"), Doan::Chu(".")] },
     ],
-    kho: false,
     logo: Logo::BocTach,
-    dang_phat_trien: false,
-};
-
-pub const CHUAN_TEN: GioiThieu = GioiThieu {
-    tieu_de: "Đổi tên (Bàn giao)",
-    mo_ta: "Đổi tên hàng loạt file văn bản theo một quy tắc thống nhất, lấy thông tin từ kết quả Bóc tách (số ký hiệu, ngày, loại văn bản…); bỏ ký tự không hợp lệ, xem trước rồi mới đổi.",
-    buoc: [
-        Buoc { ten: "Chọn thư mục", than: &[Doan::Chu("Thư mục văn bản cần đổi tên và file kết quả Bóc tách tương ứng.")] },
-        Buoc { ten: "Đặt quy tắc tên", than: &[Doan::Chu("Ghép biến, vd {so_ky_hieu}_{ngay_thang}; bỏ dấu, thay ký tự cấm, xử lý trùng tên.")] },
-        Buoc { ten: "Xem trước, đổi tên", than: &[Doan::Chu("Bảng tên cũ → tên mới; đổi hàng loạt, ghi log đối chiếu để hoàn tác.")] },
-    ],
-    kho: false,
-    logo: Logo::ChuanTen,
-    dang_phat_trien: true,
-};
-
-pub const AIP: GioiThieu = GioiThieu {
-    tieu_de: "Đóng gói AIP",
-    mo_ta: "Đóng gói hồ sơ lưu trữ thông tin số (AIP) để nộp lưu: gom văn bản PDF, siêu dữ liệu (kết quả Bóc tách) và mục lục thành gói chuẩn, kèm mã kiểm tra toàn vẹn.",
-    buoc: [
-        Buoc { ten: "Chọn hồ sơ", than: &[Doan::Chu("Thư mục văn bản đã tách, file biên mục / kết quả bóc tách.")] },
-        Buoc { ten: "Kiểm tra", than: &[Doan::Chu("Đủ văn bản, đủ siêu dữ liệu bắt buộc, định dạng PDF/A, chữ ký số.")] },
-        Buoc { ten: "Đóng gói", than: &[Doan::Chu("Tạo gói AIP cho từng hồ sơ, ghi mã kiểm tra, báo hồ sơ lỗi.")] },
-    ],
-    kho: false,
-    logo: Logo::Aip,
-    dang_phat_trien: true,
-};
-
-pub const XOA_GHIM: GioiThieu = GioiThieu {
-    tieu_de: "Xóa ghim",
-    mo_ta: "Xoá vết ghim, lỗ bấm, vết bẩn ở mép trang PDF scan; cắt khung giữ (Crop), xoay, chỉnh nghiêng và bỏ trang trắng — ghi ra thư mục <nguồn>_xoaghim, file gốc không bị sửa (trừ khi chọn Ghi đè).",
-    buoc: [
-        Buoc { ten: "Mở thư mục / file", than: &[Doan::Chu("Bấm "), Doan::Link("Mở thư mục", Bam::Chon), Doan::Chu(" hoặc "), Doan::Link("Mở file PDF", Bam::MoFile), Doan::Chu(", hay kéo thả vào cửa sổ.")] },
-        Buoc { ten: "Chọn vùng · Crop", than: &[Doan::Chu("Bật góc, mép hoặc vẽ vùng xoá; Crop đặt Khung giữ theo khổ; Scan hướng rồi duyệt Nghi trắng, Nghi xoay.")] },
-        Buoc { ten: "Thực hiện", than: &[Doan::Chu("Bấm Thực hiện; trang B bị bỏ, kết quả kiểm ngay ở khung Đích.")] },
-    ],
-    kho: false,
-    logo: Logo::XoaGhim,
-    dang_phat_trien: false,
 };
 
 const RONG_MO_TA: f32 = 560.0;
@@ -127,12 +65,7 @@ const RONG_THE: f32 = 160.0;
 const KHE_THE: f32 = 14.0;
 const CAO_THE: f32 = 96.0;
 
-/// Vẽ vào vùng còn trống của `ui`; trả link vừa bấm (nếu có).
-pub fn ve(ui: &mut egui::Ui, gt: &GioiThieu) -> Option<Bam> {
-    ve_noi_bat(ui, gt, None)
-}
-
-/// Như `ve`, làm nổi thẻ bước `noi_bat` (1-based) — bước người dùng cần làm tiếp.
+/// Vẽ vào vùng còn trống của `ui`, làm nổi thẻ bước `noi_bat` (1-based) — bước người dùng cần làm tiếp.
 pub fn ve_noi_bat(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>) -> Option<Bam> {
     ve_trang_thai(ui, gt, noi_bat, [false; 3])
 }
@@ -145,12 +78,8 @@ pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, 
 /// Khối giới thiệu thuần (không kèm "Gần đây").
 pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: [bool; 3]) -> Option<Bam> {
     let mut bam = None;
-    let mut cho_nhan = None;
     ui.scope(|ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if gt.dang_phat_trien {
-            ui.multiply_opacity(0.4);
-        }
         ui.add_space(36.0);
         ui.vertical_centered(|ui| {
             let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), KICH_LOGO + 4.0), Sense::hover());
@@ -160,13 +89,6 @@ pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: 
             let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), Sense::hover());
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, gt.tieu_de, egui::FontId::new(17.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
             ui.add_space(4.0);
-            if gt.dang_phat_trien {
-                // Chừa chỗ cho nhãn; vẽ sau, ngoài phần bị làm mờ
-                let (o, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::hover());
-                ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Chức năng đang phát triển"));
-                cho_nhan = Some(o);
-                ui.add_space(4.0);
-            }
             ui.allocate_ui_with_layout(egui::vec2(RONG_MO_TA.min(ui.available_width()), 0.0), egui::Layout::top_down(Align::Center), |ui| {
                 ui.add(egui::Label::new(RichText::new(gt.mo_ta).size(12.0).color(CHU_PHU)).halign(Align::Center).wrap());
             });
@@ -193,33 +115,8 @@ pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: 
             ui.ctx().data_mut(|d| d.insert_temp(id_cao, cao_moi));
             ui.ctx().request_repaint();
         }
-        if gt.kho {
-            ui.add_space(14.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                let rong = 8.0 * 30.0 + 7.0 * 4.0;
-                ui.add_space(((ui.available_width() - rong) / 2.0).max(0.0));
-                for k in 0..8 {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(30.0, 18.0), Sense::hover());
-                    ui.painter().rect(r, 0.0, Color32::WHITE, Stroke::new(1.0, VIEN), StrokeKind::Inside);
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, format!("A{k}"), egui::FontId::proportional(11.0), CHU_PHU);
-                }
-            });
-        }
     });
-    if let Some(o) = cho_nhan {
-        nhan_dang_phat_trien(&ui.ctx().layer_painter(ui.layer_id()), o.center());
-    }
     bam
-}
-
-/// Nhãn "ĐANG PHÁT TRIỂN": viên thuốc nền cam, chữ trắng đậm — giữ nguyên độ đậm khi cả màn bị làm mờ.
-fn nhan_dang_phat_trien(p: &egui::Painter, tam: egui::Pos2) {
-    let f = egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into()));
-    let g = p.layout_no_wrap("ĐANG PHÁT TRIỂN".into(), f, Color32::WHITE);
-    let r = Rect::from_center_size(tam, g.size() + egui::vec2(28.0, 10.0));
-    p.rect_filled(r, r.height() / 2.0, Color32::from_rgb(0xD9, 0x82, 0x2B));
-    p.galley(r.center() - g.size() / 2.0, g, Color32::WHITE);
 }
 
 /// 1 thẻ bước: ô số xám, tên đậm, thân chữ (có thể chứa link). `noi` = bước cần làm tiếp: viền xanh, ô số xanh.
