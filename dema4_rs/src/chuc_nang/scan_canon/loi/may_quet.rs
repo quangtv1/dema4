@@ -121,6 +121,50 @@ pub fn so_tu_ten_tep(ten: &str) -> Option<u32> {
     so.parse().ok()
 }
 
+/// Rộng × cao (điểm ảnh) đọc từ phần đầu file JPEG (đoạn SOFn), không giải mã ảnh. Không phải JPEG hợp lệ → `None`.
+pub fn doc_kich_thuoc_jpeg(tep: &Path) -> Option<(u32, u32)> {
+    use std::io::Read;
+    // Phần đầu đủ chứa các đoạn APPn/EXIF thường gặp trước SOF
+    let mut dau = Vec::new();
+    std::fs::File::open(tep).ok()?.take(256 * 1024).read_to_end(&mut dau).ok()?;
+    kich_thuoc_tu_byte(&dau)
+}
+
+fn kich_thuoc_tu_byte(b: &[u8]) -> Option<(u32, u32)> {
+    if !b.starts_with(&[0xff, 0xd8]) {
+        return None;
+    }
+    let mut i = 2;
+    while i + 4 <= b.len() {
+        if b[i] != 0xff {
+            return None;
+        }
+        let ma = b[i + 1];
+        // Byte đệm 0xff liên tiếp
+        if ma == 0xff {
+            i += 1;
+            continue;
+        }
+        // Đoạn không có độ dài: TEM, RSTn, SOI
+        if ma == 0x01 || (0xd0..=0xd8).contains(&ma) {
+            i += 2;
+            continue;
+        }
+        let dai = u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+        // SOF0..SOF15 trừ DHT (c4), JPG (c8), DAC (cc)
+        if (0xc0..=0xcf).contains(&ma) && !matches!(ma, 0xc4 | 0xc8 | 0xcc) {
+            let d = b.get(i + 4..i + 9)?;
+            let (cao, rong) = (u16::from_be_bytes([d[1], d[2]]) as u32, u16::from_be_bytes([d[3], d[4]]) as u32);
+            return (rong > 0 && cao > 0).then_some((rong, cao));
+        }
+        if ma == 0xda || dai < 2 {
+            return None;
+        }
+        i += 2 + dai;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +177,15 @@ mod tests {
         assert_eq!(so_tu_ten_tep("x000012.jpg"), None);
         assert_eq!(so_tu_ten_tep("p000012.jpg.tmp"), None);
         assert_eq!(so_tu_ten_tep("p00a012.jpg"), None);
+    }
+
+    #[test]
+    fn kich_thuoc_jpeg_tu_dau_file_va_tu_choi_file_khac() {
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 80).encode(&vec![200u8; 30 * 20], 30, 20, jpeg_encoder::ColorType::Luma).unwrap();
+        assert_eq!(kich_thuoc_tu_byte(&jpeg), Some((30, 20)));
+        assert_eq!(kich_thuoc_tu_byte(b"GIF89a....."), None);
+        assert_eq!(kich_thuoc_tu_byte(&jpeg[..6]), None);
+        assert_eq!(doc_kich_thuoc_jpeg(Path::new("/khong/co/file.jpg")), None);
     }
 }

@@ -148,6 +148,20 @@ pub fn chay_con() -> Result<(), String> {
     chay(&ts, &mut std::io::stdout(), &dung).map_err(|e| e.to_string())
 }
 
+/// Đối số chọn con giả khi chạy chính binary của app (thử không có máy).
+pub const CO_QUET_GIA: &str = "--quet-gia";
+
+/// Điểm vào từ `main` cho con giả; trả mã thoát.
+pub fn chay_dong_lenh() -> i32 {
+    match chay_con() {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
 /// Backend giả. `lenh` là lệnh chạy tiến trình con (gọi lại `chay_con`); không có thì chỉ liệt kê máy được.
 pub struct MayQuetGia {
     pub so_trang: u32,

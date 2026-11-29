@@ -50,7 +50,7 @@ zune-jpeg = "0.5"
 zune-core = "0.5"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Console", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Ánh xạ phông ký hiệu hệ thống (Apple SD Gothic Neo ~28 MB) cho màn Xóa ghim mà không chép vào bộ nhớ (đã có sẵn trong cây phụ thuộc)

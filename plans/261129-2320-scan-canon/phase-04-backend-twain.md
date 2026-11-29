@@ -68,3 +68,31 @@ Máy trạng thái viết generic trên `trait Dsm`. Nhờ đó nó compile và 
 - DS gửi `XFERREADY` qua callback thay vì vòng thông điệp: hỗ trợ cả `MSG_REGISTER_CALLBACK` khi DSM2. Spike quyết định.
 - Đếm `PENDINGXFERS` sai ở DS cũ: dừng khi `Count == 0` hoặc nhận `TWRC_XFERDONE` + `CAP_FEEDERLOADED == false`.
 - Rollback: gỡ nhánh `--quet-twain` trong `main.rs` + file `twain/`. Không ảnh hưởng chức năng khác.
+
+## Trạng thái: completed phần code (30/11/2026); chờ kiểm thiết bị
+- [x] Máy trạng thái trên `trait Dsm` + `DsmGia` (mô phỏng trạng thái 1/3/4/5/6/7, báo SEQERROR khi gọi sai thứ tự): 17 test `may_trang_thai` + 5 `con` + 3 `twain` + 3 `ffi` + 1 `may_quet`, xanh trên macOS. Chạy trên mọi HĐH.
+- [x] `ffi.rs` (hằng số + cấu trúc pack(2), test kích thước), `dsm_windows.rs` (`#[cfg(windows)]`), `con.rs`, `MayQuetTwain`, `main.rs` rẽ `--quet-twain` và `--quet-gia`.
+- [x] Kiểm kiểu Windows từ macOS: `cargo clippy --target x86_64-pc-windows-msvc` và `i686-pc-windows-msvc` trên một crate tạm gom `ffi` / `may_trang_thai` / `dsm_windows` / `con` / `giao_thuc` / `may_quet`: sạch cảnh báo. Controller vẫn nên chạy CI Windows (`cargo test`) để thấy test `ffi` kích thước chạy trên Windows.
+- [ ] Chờ kiểm thiết bị (Win 11 + DR-G1130): toàn bộ checklist "Máy thật" ở trên (liệt kê máy, 100 tờ hai mặt, `dung` ở tờ 50, nạp chồng, khay rỗng, rút USB, nghiêng / tự khổ). Kèm các điểm mà hành vi thật có thể khác đặc tả, xem mục "Giả định chờ kiểm".
+
+Quyết định / sai khác:
+- Spike 02 bỏ qua (không có máy): dùng mặc định kế hoạch, giả định DS 64-bit. Nếu DS chỉ 32-bit: thêm bin i686 chỉ gọi `con::chay`, đổi `chuong_trinh_con()` trong `twain.rs` (một chỗ). Code đã kiểm kiểu được cho `i686-pc-windows-msvc`.
+- `ffi.rs` không cfg windows (chỉ kiểu và hằng, không `unsafe`) để test kích thước và `DsmGia` chạy mọi HĐH. `unsafe` chỉ ở `dsm_windows.rs`, mỗi khối có `// SAFETY:`. Hằng số lấy từ `twain.h` chính thức của TWAIN Working Group (twain.org, BSD), không từ mã GPL.
+- `trait Dsm` ở mức bộ ba (DG, DAT, MSG) nhưng dữ liệu đã gõ kiểu (`DuLieu`: `DinhDanh`, `Cap`, `GiaoDien`, `TepXfer`, `Cho`, `ThongTinAnh`); lớp thật đổi sang cấu trúc `ffi`. Sự kiện `XFERREADY` / `CLOSEDSREQ` qua `cho_su_kien` (vòng thông điệp + `MSG_PROCESSEVENT`); không dùng callback DSM2.
+- Chỉ truyền FILE + JFIF. Dự phòng NATIVE (DIB → JPEG) và MEMORY **chưa làm** (YAGNI, chưa có số liệu spike): thiếu FILE hoặc JFIF thì báo lỗi "Driver không hỗ trợ truyền ảnh…". Thêm NATIVE nếu kiểm thiết bị cho thấy cần.
+- CAP không hỏi `MSG_QUERYSUPPORT`: đặt thử `MSG_SET`, DS từ chối thì bỏ qua và ghi `BaoCaoCap.bo_qua` (in ra stderr của con). Bắt buộc: `CAP_FEEDERENABLED`, `ICAP_XFERMECH`, `ICAP_IMAGEFILEFORMAT`. Phát hiện nạp chồng: `CAP_DOUBLEFEEDDETECTION` = siêu âm + `RESPONSE` = dừng (khi hồ sơ bật `trung_nap`); mã `PAPERDOUBLEFEED` ánh xạ `NapChong`.
+- Tên file driver ghi chỉ ANSI (`TW_STR255`): đường dẫn lô có ký tự ngoài ASCII (tên Việt) thì driver ghi vào `%PUBLIC%\dema4_scan_tmp` rồi con đổi chỗ (rename, khác ổ thì copy + xoá) vào lô. Sự kiện `trang` chỉ in sau khi file ở đúng chỗ.
+- Trước khi bật DS hỏi `CAP_FEEDERLOADED`: khay rỗng → `HetGiay` ngay, không bật DS.
+- Dừng: sau trang đang nhận, `MSG_STOPFEEDER` (ảnh đã quét sẵn trong máy vẫn nhận); DS không hỗ trợ thì `MSG_RESET` của PENDINGXFERS. `dong()` luôn đưa về trạng thái 1 (ENDXFER → RESET → DISABLEDS → CLOSEDS → CLOSEDSM).
+- Chờ `XFERREADY` tối đa 30 s (`HAN_CHO_XFERREADY`), quá thì `Treo`; app mẹ vẫn có hạn 60 s im lặng ở `tien_trinh`.
+- Mặt trước / sau: xen kẽ theo thứ tự nhận trong lần nạp (hai mặt: lẻ = trước, chẵn = sau), IMAGEINFO không cho biết mặt.
+- Thêm `may_quet::doc_kich_thuoc_jpeg` (đọc SOFn từ header JPEG) làm dự phòng khi IMAGEINFO lỗi; dùng chung với backend SANE.
+- Con giả chạy được từ chính binary: `dema4_saomai --quet-gia` (tham số qua `SC_CON_GIA`); `main.rs` rẽ trước khi giữ khoá ứng dụng.
+- `Cargo.toml`: `windows-sys` thêm `Win32_Foundation`, `Win32_System_LibraryLoader`.
+
+Giả định chờ kiểm (đánh dấu cho phase nghiệm thu):
+- Hành vi `STOPFEEDER` sau `ENDXFER` (số trang còn chờ và trạng thái 6 / 5) khác nhau giữa DS; kiểm trên G1130.
+- `ShowUI = FALSE` có thật sự không hiện hộp thoại; hộp "nạp chồng" của driver có xuất hiện không (cửa sổ ẩn là cửa sổ cha).
+- `ICAP_AUTOSIZE` / `AUTOMATICBORDERDETECTION` / `AUTOMATICDESKEW` / `ICAP_JPEGQUALITY` có được driver Canon nhận; giá trị `TWBP_DISABLE` cho bỏ trang trắng.
+- DSM chọn DS theo `ProductName`; hai máy trùng tên thì chỉ mở được máy đầu.
+- Mã TWCC thật khi nạp chồng / kẹt giấy / hết giấy / rút cáp (bảng ánh xạ `loi_tu_ma`).

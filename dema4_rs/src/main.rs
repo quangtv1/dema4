@@ -19,6 +19,12 @@ mod kiem_thu_tai;
 
 fn main() {
     match std::env::args().nth(1) {
+        // Tiến trình con của Scan Canon: không giữ khoá ứng dụng, không mở kho / license / giao diện
+        Some(co) if co == chuc_nang::scan_canon::loi::twain::CO_QUET_TWAIN => {
+            let doi_so: Vec<String> = std::env::args().skip(2).collect();
+            std::process::exit(chuc_nang::scan_canon::loi::twain::con::chay(&doi_so))
+        }
+        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA => std::process::exit(chuc_nang::scan_canon::loi::gia::chay_dong_lenh()),
         Some(thu_muc) => std::process::exit(dong_lenh::chay(&thu_muc)),
         None => {
             // Chỉ 1 cửa sổ app (1 tiến trình ghi kho dữ liệu)
