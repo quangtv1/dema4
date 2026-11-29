@@ -4,14 +4,12 @@
 //! cùng bit với app. Nếu DS của máy thật chỉ có bản 32-bit thì thêm một bin i686 nhỏ chỉ gọi `con::chay`
 //! và đổi `chuong_trinh_con` sang bin đó; máy trạng thái, giao thức, `MayQuetTwain` không đổi.
 
-use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::mpsc::{channel, RecvTimeoutError};
-use std::time::{Duration, Instant};
+use std::process::Command;
+use std::time::Duration;
 
 use super::giao_thuc;
-use super::may_quet::{CauHinhQuet, LenhCon, LoiQuet, MayQuet, SuKienQuet, ThietBi};
+use super::may_quet::{chay_gom_dong, CauHinhQuet, LenhCon, LoiQuet, MayQuet, SuKienQuet, ThietBi};
 
 pub(crate) mod con;
 #[cfg(windows)]
@@ -51,45 +49,9 @@ fn thiet_bi_tu_dong<'a>(dong: impl Iterator<Item = &'a str>) -> Result<Vec<Thiet
 }
 
 /// Chạy `lenh` (con in sự kiện `thiet_bi` rồi `xong`) và gom máy; quá `han` thì kill và báo `Treo`.
-fn chay_liet_ke(mut lenh: Command, han: Duration) -> Result<Vec<ThietBi>, LoiQuet> {
-    lenh.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        // CREATE_NO_WINDOW: không bật cửa sổ console đen
-        lenh.creation_flags(0x0800_0000);
-    }
-    let mut con = lenh.spawn().map_err(|e| LoiQuet::Khac(format!("không chạy được tiến trình quét: {e}")))?;
-    let Some(stdout) = con.stdout.take() else {
-        let _ = con.kill();
-        return Err(LoiQuet::Khac("không đọc được đầu ra của tiến trình quét".into()));
-    };
-    let (gui, nhan) = channel::<String>();
-    std::thread::spawn(move || {
-        for d in BufReader::new(stdout).lines().map_while(Result::ok) {
-            if gui.send(d).is_err() {
-                break;
-            }
-        }
-    });
-    let het_gio = Instant::now() + han;
-    let mut dong = Vec::new();
-    let ket_qua = loop {
-        match nhan.recv_timeout(het_gio.saturating_duration_since(Instant::now())) {
-            Ok(d) => {
-                let xong = matches!(giao_thuc::giai_ma(&d), Some(SuKienQuet::Xong | SuKienQuet::Loi { .. }));
-                dong.push(d);
-                if xong {
-                    break thiet_bi_tu_dong(dong.iter().map(String::as_str));
-                }
-            }
-            Err(RecvTimeoutError::Timeout) => break Err(LoiQuet::Treo),
-            Err(RecvTimeoutError::Disconnected) => break thiet_bi_tu_dong(dong.iter().map(String::as_str)),
-        }
-    };
-    let _ = con.kill();
-    let _ = con.wait();
-    ket_qua
+fn chay_liet_ke(lenh: Command, han: Duration) -> Result<Vec<ThietBi>, LoiQuet> {
+    let dong = chay_gom_dong(lenh, han, |d| matches!(giao_thuc::giai_ma(d), Some(SuKienQuet::Xong | SuKienQuet::Loi { .. })))?;
+    thiet_bi_tu_dong(dong.iter().map(String::as_str))
 }
 
 impl MayQuet for MayQuetTwain {
@@ -153,7 +115,7 @@ mod tests {
         assert_eq!(ds, vec![ThietBi { ma: "m".into(), ten: "Máy".into() }]);
         let mut c = Command::new("sh");
         c.args(["-c", "sleep 30"]);
-        let t = Instant::now();
+        let t = std::time::Instant::now();
         assert_eq!(chay_liet_ke(c, Duration::from_millis(300)), Err(LoiQuet::Treo));
         assert!(t.elapsed() < Duration::from_secs(5));
     }

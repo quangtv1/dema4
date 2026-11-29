@@ -178,7 +178,8 @@ fn doc_stdout(o: impl Read, may: &dyn MayQuet, con: &Mutex<Child>, chung: &Trang
         SuKienQuet::Xong
     } else {
         let e = khoa(loi_cuoi).trim().to_string();
-        SuKienQuet::Loi { loi: if e.is_empty() { LoiQuet::MatKetNoi } else { LoiQuet::Khac(e) } }
+        let mac_dinh = SuKienQuet::Loi { loi: if e.is_empty() { LoiQuet::MatKetNoi } else { LoiQuet::Khac(e.clone()) } };
+        may.ket_thuc_tu_thoat(thoat.and_then(|t| t.code()), &e).unwrap_or(mac_dinh)
     };
     let _ = gui.send(sk);
 }

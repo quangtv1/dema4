@@ -58,7 +58,8 @@ impl LoiQuet {
     /// Câu báo cho người dùng.
     pub fn chu(&self) -> String {
         match self {
-            LoiQuet::KhongCoDsm => "Chưa cài trình điều khiển TWAIN (TWAINDSM.dll).".into(),
+            LoiQuet::KhongCoDsm if cfg!(windows) => "Chưa cài trình điều khiển TWAIN (TWAINDSM.dll).".into(),
+            LoiQuet::KhongCoDsm => "Chưa có SANE. Cài bằng: brew install sane-backends".into(),
             LoiQuet::KhongThayMay => "Không thấy máy quét. Kiểm tra cáp USB và nguồn.".into(),
             LoiQuet::NapChong => "Nạp chồng: hai tờ giấy dính nhau.".into(),
             LoiQuet::KetGiay => "Kẹt giấy.".into(),
@@ -105,6 +106,59 @@ pub trait MayQuet: Send + Sync {
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet>;
     /// Dòng stdout của con → sự kiện; dòng không nhận ra → `None`.
     fn doc_dong(&self, dong: &str) -> Option<SuKienQuet>;
+    /// Con thoát với mã lỗi mà không tự in `xong` / `loi`: backend dịch mã thoát và stderr thành sự kiện kết thúc.
+    /// `None` → bộ chạy dùng nguyên văn stderr.
+    fn ket_thuc_tu_thoat(&self, _ma: Option<i32>, _stderr: &str) -> Option<SuKienQuet> {
+        None
+    }
+}
+
+/// Chạy `lenh` và gom các dòng stdout tới khi `het(dong)` đúng hoặc ống đóng. Quá `han` thì kill và báo `Treo`.
+/// Dùng cho lệnh ngắn (liệt kê máy, hỏi khả năng), không dùng để quét.
+pub fn chay_gom_dong(mut lenh: Command, han: std::time::Duration, het: impl Fn(&str) -> bool) -> Result<Vec<String>, LoiQuet> {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    use std::time::Instant;
+
+    lenh.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: không bật cửa sổ console đen
+        lenh.creation_flags(0x0800_0000);
+    }
+    let mut con = lenh.spawn().map_err(|e| LoiQuet::Khac(format!("không chạy được tiến trình quét: {e}")))?;
+    let Some(stdout) = con.stdout.take() else {
+        let _ = con.kill();
+        return Err(LoiQuet::Khac("không đọc được đầu ra của tiến trình quét".into()));
+    };
+    let (gui, nhan) = channel::<String>();
+    std::thread::spawn(move || {
+        for d in BufReader::new(stdout).split(b'\n').map_while(Result::ok) {
+            if gui.send(String::from_utf8_lossy(&d).into_owned()).is_err() {
+                break;
+            }
+        }
+    });
+    let het_gio = Instant::now() + han;
+    let mut dong = Vec::new();
+    let ket_qua = loop {
+        match nhan.recv_timeout(het_gio.saturating_duration_since(Instant::now())) {
+            Ok(d) => {
+                let xong = het(&d);
+                dong.push(d);
+                if xong {
+                    break Ok(dong);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => break Err(LoiQuet::Treo),
+            Err(RecvTimeoutError::Disconnected) => break Ok(dong),
+        }
+    };
+    let _ = con.kill();
+    let _ = con.wait();
+    ket_qua
 }
 
 /// Tên file ảnh trang theo số thứ tự trong lô.
