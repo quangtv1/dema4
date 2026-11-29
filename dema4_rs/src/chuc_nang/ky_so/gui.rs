@@ -197,7 +197,7 @@ impl ManKySo {
         #[cfg(target_os = "macos")]
         let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::loi::mat_ma::mac::pkcs11::nguon_voi_them(&cfg.pkcs11_them_duong_dan()));
         #[cfg(not(target_os = "macos"))]
-        let moi: Arc<dyn NguonKhoa> = Arc::from(nguon_mac_dinh());
+        let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::loi::nguon_khoa::nguon_mac_dinh());
         let da_co = self.nguon.is_some();
         self.nguon = Some((cfg.pkcs11_them.clone(), moi.clone()));
         if da_co {
