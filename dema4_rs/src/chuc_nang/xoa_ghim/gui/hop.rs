@@ -89,7 +89,8 @@ impl ManXoaGhim {
             })
             .collect();
         let (mut huy, mut xoa) = (false, false);
-        let ph = hop_xg(ctx, "xg_xac_nhan_xoa", 420.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, &format!("Xóa {n} vùng vẽ?"), tk::CHU), |ui| {
+        let tieu_de = format!("Xóa hết {n} vùng {}?", if self.cong_cu == super::sua_vung::CongCu::Crop { "Crop" } else { "Xóa ghim" });
+        let ph = hop_xg(ctx, "xg_xac_nhan_xoa", 420.0, CAO_TIEU_DE_HOP, Color32::WHITE, |ui| chu_tieu_de(ui, &tieu_de, tk::CHU), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 18, right: 18, top: 14, bottom: 10 }).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 let mut job = egui::text::LayoutJob::default();
@@ -99,7 +100,7 @@ impl ManXoaGhim {
                 job.append("Sẽ xoá ", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), tk::CHU));
                 job.append("tất cả ", 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), tk::CHU));
                 job.append(&n.to_string(), 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), tk::CHU));
-                job.append(" vùng vẽ Tùy biến:", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), tk::CHU));
+                job.append(" vùng (vẽ tay, cạnh, góc) — như chưa vẽ gì:", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), tk::CHU));
                 ui.label(job);
                 egui::ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
                     for (mau, ten, pham_vi) in &dong {
@@ -114,7 +115,7 @@ impl ManXoaGhim {
                         ui.label(egui::RichText::new(format!("… và {} vùng khác", n - 8)).font(font(tk::CHU_CO)).color(tk::CHU_PHU));
                     }
                 });
-                ui.label(egui::RichText::new("Vùng cạnh, góc giữ nguyên. Có thể hoàn tác bằng Ctrl+Z.").font(font(12.0)).color(tk::CHU_PHU));
+                ui.label(egui::RichText::new("Có thể hoàn tác bằng Ctrl+Z.").font(font(12.0)).color(tk::CHU_PHU));
             });
             chan_xg(ui, |ui| {
                 xoa = nut_hop(ui, &format!("Xóa {n} vùng"), Some(tk::DO_NUT)).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -123,7 +124,7 @@ impl ManXoaGhim {
         });
         if xoa {
             let da = self.bo.xoa(&ds);
-            self.bao(format!("Đã xoá {da} vùng vẽ · Ctrl+Z để hoàn tác"));
+            self.bao(format!("Đã xoá {da} vùng · Ctrl+Z để hoàn tác"));
         }
         if xoa || huy || ph.should_close() {
             self.xac_nhan_xoa = None;

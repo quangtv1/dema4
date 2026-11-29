@@ -416,10 +416,10 @@ impl ManXoaGhim {
         self.nhom_nghieng(ui, che, giam_thanh);
         vach(ui);
         // Xoá vẽ
-        let co_ve = !self.bo.moi_vung_ve_cua(self.cong_cu).is_empty();
-        let tip = if cat { "Xóa khung giữ — xoá hết khung giữ đã vẽ (có hỏi lại)" } else { "Xóa vùng vẽ — xoá hết các vùng vẽ (có hỏi lại). Cạnh, góc giữ nguyên. Xoá riêng vùng đang chọn: phím Delete" };
+        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty();
+        let tip = if cat { "Xóa hết Crop — bỏ mọi khung giữ và dải mép cắt, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác)" } else { "Xóa hết Xóa ghim — bỏ mọi vùng vẽ, cạnh và góc, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác). Xoá riêng vùng đang chọn: phím Delete" };
         if ib(ui, che, "xoa_ve", "Xoá vẽ", None, co_ve, "Xóa vùng vẽ", tip).clicked() {
-            self.xac_nhan_xoa = Some(self.bo.moi_vung_ve_cua(self.cong_cu));
+            self.xac_nhan_xoa = Some(self.bo.moi_vung_cua(self.cong_cu));
         }
         // Scan hướng: quét hướng trang + trang trắng các file đã tick (luôn chạy), duyệt ở bộ lọc Nghi; đang quét thì mờ
         let dang_quet = self.loc_nghi.dang_quet();

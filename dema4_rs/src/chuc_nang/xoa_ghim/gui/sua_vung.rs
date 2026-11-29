@@ -540,6 +540,11 @@ impl BoVung {
         self.chi_vung_ve_cua(&self.tat_ca(), cong_cu)
     }
 
+    /// Mọi vùng thuộc công cụ `cong_cu` (vẽ tay, cạnh, góc; chung + riêng): xoá hết = như chưa vẽ gì ở công cụ đó.
+    pub fn moi_vung_cua(&self, cong_cu: CongCu) -> Vec<ChonVung> {
+        self.tat_ca().into_iter().filter(|c| self.lay(*c).is_some_and(|z| hien_trong(cong_cu, z))).collect()
+    }
+
     /// Đổi Xoá ↔ Bảo vệ (Vô đối → Bảo vệ).
     pub fn doi_loai(&mut self, c: ChonVung) {
         self.ghi_buoc();

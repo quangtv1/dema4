@@ -196,9 +196,9 @@ impl ManXoaGhim {
             self.xoay_chon(90);
         }
         vach(ui);
-        let co_ve = !self.bo.moi_vung_ve_cua(self.cong_cu).is_empty();
-        if nut(ui, "xoa_ve", false, co_ve, "Xóa vùng vẽ", "Xoá hết các vùng vẽ của công cụ đang dùng (có hỏi lại). Cạnh, góc giữ nguyên.").clicked() {
-            self.xac_nhan_xoa = Some(self.bo.moi_vung_ve_cua(self.cong_cu));
+        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty();
+        if nut(ui, "xoa_ve", false, co_ve, "Xóa vùng vẽ", "Xoá hết mọi vùng của công cụ đang dùng (vẽ tay, cạnh, góc), như chưa vẽ gì (có hỏi lại).").clicked() {
+            self.xac_nhan_xoa = Some(self.bo.moi_vung_cua(self.cong_cu));
         }
         if nut(ui, "scan_huong", self.loc_nghi.dang_quet(), !self.loc_nghi.dang_quet(), "Scan hướng", "Scan hướng — phân tích lại từ đầu hướng trang và trang trắng của các file đã tick (có hỏi nếu sẽ bỏ nhãn đã gán), rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay").clicked() {
             let ctx = ui.ctx().clone();
