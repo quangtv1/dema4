@@ -5,6 +5,7 @@
 //! không phụ thuộc chỗ đặt file chạy. Khoá thiếu / sai → giá trị mặc định, không báo lỗi.
 
 use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chuc_nang::ky_so::loi::cau_hinh::CauHinhKySo;
 use crate::chung::pdf::dem::HE_SO_MAC_DINH;
 use crate::chuc_nang::tach_van_ban::loi::tach::MAU_TEN_MAC_DINH;
 use std::path::{Path, PathBuf};
@@ -91,6 +92,8 @@ pub struct CauHinh {
     pub muc_luc: CauHinhMucLuc,
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
+    /// Khoá `ky_so.*`: phân tích / ghi ở `ky_so::loi::cau_hinh`.
+    pub ky_so: CauHinhKySo,
 }
 
 /// Tuỳ chọn **chung** của màn Xóa ghim (mọi thư mục): hiệu năng, tự lưu, hiển thị. Tuỳ chọn theo thư mục (vùng,
@@ -323,6 +326,7 @@ impl Default for CauHinh {
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
             xoa_ghim: CauHinhXoaGhim::default(),
+            ky_so: CauHinhKySo::default(),
         }
     }
 }
@@ -530,9 +534,11 @@ impl CauHinh {
                 "ml_mau" => c.muc_luc.mau = v.to_string(),
                 "ml_bien" => c.muc_luc.bien = v.to_string(),
                 _ if k.starts_with("bt_") => doc_boc_tach(&mut c.boc_tach, &k[3..], v),
+                _ if k.starts_with(crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO) => c.ky_so.doc_khoa(&k[crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO.len()..], v),
                 _ => {}
             }
         }
+        c.ky_so.lam_sach();
         for loi in c.kiem_tra() {
             match loi {
                 LoiCauHinh::HeSo(i) => c.he_so[i] = md.he_so[i],
@@ -615,6 +621,7 @@ impl CauHinh {
         s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), m.rong_trai);
         s += &format!("ml_file={}\nml_sheet={}\nml_dong_tieu_de={}\nml_mau={}\nml_bien={}\n", m.file, m.sheet, m.dong_tieu_de, m.mau, m.bien);
         s += &ghi_boc_tach(&self.boc_tach);
+        s += &self.ky_so.ghi_khoa();
         s
     }
 
@@ -816,6 +823,7 @@ mod tests {
                 b
             },
             xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
+            ky_so: CauHinhKySo { ly_do: "Phê duyệt".into(), tsa: "https://tsa.example.vn/x".into(), nho_pin: true, ..Default::default() },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()), c);
@@ -823,6 +831,31 @@ mod tests {
             let c = CauHinh { loai_ma: loai, ..Default::default() };
             assert_eq!(CauHinh::phan_tich(&c.noi_dung()).loai_ma, loai);
         }
+    }
+
+    #[test]
+    fn ky_so_mac_dinh_khong_ghi_khoa_va_file_cu_van_doc_duoc() {
+        assert!(!CauHinh::default().noi_dung().contains("ky_so."));
+        // File của bản 2.9.0 (không có khoá ky_so.*) → cấu hình Ký số mặc định
+        assert_eq!(CauHinh::phan_tich("he_so_a0=20\nxg_lo_10=0\n").ky_so, CauHinhKySo::default());
+        // Khoá lạ của nhóm bị bỏ qua, không ảnh hưởng khoá khác
+        let c = CauHinh::phan_tich("ky_so.xyz=1\nky_so.nho_pin=1\nxg_lo_10=0\n");
+        assert!(c.ky_so.nho_pin && !c.xoa_ghim.lo_10);
+    }
+
+    #[test]
+    fn ky_so_ghi_doc_lai_va_json_mau_co_dau_bang() {
+        use crate::chuc_nang::ky_so::loi::cau_hinh::SignatureProfile;
+        let mau = SignatureProfile { name: "Mẫu a=b".into(), scale: 90, ..Default::default() };
+        let c = CauHinh { ky_so: CauHinhKySo { tsa: "https://tsa.example.vn/x".into(), mau: vec![mau], nho_pin: true, pkcs11_them: "/a.dylib;/b.dylib".into(), ..Default::default() }, ..Default::default() };
+        let nd = c.noi_dung();
+        assert!(nd.lines().any(|d| d.starts_with("ky_so.mau=[")), "{nd}");
+        assert_eq!(CauHinh::phan_tich(&nd), c);
+        // Giá trị sai bị làm sạch khi đọc
+        let sai = CauHinh::phan_tich("ky_so.tsa=ftp://x\nky_so.mau=hong\nky_so.song_song=99\n").ky_so;
+        assert_eq!(sai.tsa, "http://tsa.ca.gov.vn/");
+        assert_eq!(sai.mau, crate::chuc_nang::ky_so::loi::cau_hinh::default_profiles());
+        assert_eq!(sai.song_song, 8);
     }
 
     #[test]

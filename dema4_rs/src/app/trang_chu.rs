@@ -85,7 +85,7 @@ const CAC_O: [O; 10] = [
     O { khoa: "boc_tach", cn: Some(ChonChucNang::BocTach), icon: "boc", mau: chu_de::NHAN_BOC_TACH, ten: "Bóc tách dữ liệu", tom: "AI đọc số ký hiệu, ngày, trích yếu…", dang_phat_trien: false },
     O { khoa: "xoa_ghim", cn: Some(ChonChucNang::XoaGhim), icon: "tab_xoa", mau: chu_de::NHAN_XOA_GHIM, ten: "Xóa ghim", tom: "Xoá vết ghim, Crop, xoay, bỏ trang trắng", dang_phat_trien: false },
     O { khoa: "doi_ten", cn: Some(ChonChucNang::ChuanTen), icon: "ten", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đổi tên (Bàn giao)", tom: "Đổi tên file, thư mục theo quy tắc bàn giao", dang_phat_trien: true },
-    O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), icon: "ky", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Ký số", tom: "Ký số văn bản PDF bằng chứng thư đơn vị", dang_phat_trien: true },
+    O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), icon: "ky", mau: chu_de::NHAN_KY_SO, ten: "Ký số", tom: "Ký PDF bằng USB token, kiểm tra chữ ký", dang_phat_trien: false },
     O { khoa: "aip", cn: Some(ChonChucNang::Aip), icon: "goi", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đóng gói AIP", tom: "Gói hồ sơ nộp lưu, kèm mã toàn vẹn", dang_phat_trien: true },
     O { khoa: "scan_canon", cn: None, icon: "quet", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: true },
     O { khoa: "nhaplieu", cn: None, icon: "web", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Nhaplieu.com", tom: "Kết nối nền tảng nhập liệu Nhaplieu.com", dang_phat_trien: true },
@@ -536,6 +536,7 @@ fn o_cua(cn: gan_day::ChucNang) -> &'static O {
         gan_day::ChucNang::MucLuc => "muc_luc",
         gan_day::ChucNang::BocTach => "boc_tach",
         gan_day::ChucNang::XoaGhim => "xoa_ghim",
+        gan_day::ChucNang::KySo => "ky_so",
     };
     CAC_O.iter().find(|o| o.khoa == khoa).unwrap_or(&CAC_O[0])
 }

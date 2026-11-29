@@ -71,6 +71,13 @@ jobs:
           cargo test --release -- tach_van_ban chung::kho chung::pdf chung::du_lieu_an chung::moc_sua chung::duyet_thu_muc 2>&1 | tee test.log
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' test.log
 
+      # Test lõi Ký số (PDF, mật mã, ghi nối bản); không test nào khớp thì báo lỗi thay vì xanh rỗng
+      - name: Test ký số
+        shell: bash
+        run: |
+          cargo test --release -- chuc_nang::ky_so 2>&1 | tee test-ky-so.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' test-ky-so.log
+
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)
         if: runner.os == 'macOS'

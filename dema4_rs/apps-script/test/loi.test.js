@@ -242,6 +242,23 @@ test('boc_tach_dem_luot_va_tin_thong_ke', () => {
   assert.equal(goi(k, { hanh_dong: 'thong_ke_bat_ky', so_lieu: {} }).loi, 'hanh_dong');
 });
 
+test('ky_so_dem_luot_chung_va_ma_la_van_bi_tu_choi', () => {
+  const k = khoGia();
+  goi(k, { hanh_dong: 'kiem_tra' });
+  const r = goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(981), cn: 'ky_so', nguon: 'online' }] });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.du_lieu.han, r.du_lieu.da_dung], [10, 1], 'lượt Ký số tính chung hạn mức');
+  assert.deepEqual([r.du_lieu.han_ky_so, r.du_lieu.da_dung_ky_so], [10, 1]);
+  assert.equal(k.may[0].length, 14, 'không thêm cột');
+  // Lô cũ (không có mã mới) vẫn được nhận như trước
+  assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(982), cn: 'dem', nguon: 'online' }, { ma_lan: ML(983), cn: 'xoa_ghim', nguon: 'online' }] }).ok, true);
+  // Mã lạ (kể cả tên thuộc tính của Object) vẫn bị từ chối cả lô
+  for (const cn of ['chuc_nang_la', 'constructor', '__proto__', 'toString']) {
+    assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(984), cn, nguon: 'online' }] }).loi, 'lan', cn);
+  }
+  assert.equal(goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(985), cn: 'dem', nguon: 'online' }, { ma_lan: ML(986), cn: 'chuc_nang_la', nguon: 'online' }] }).loi, 'lan');
+});
+
 test('xoa_ghim_dem_luot_chung_va_tin_thong_ke', () => {
   const k = khoGia();
   goi(k, { hanh_dong: 'kiem_tra' });
@@ -254,6 +271,19 @@ test('xoa_ghim_dem_luot_chung_va_tin_thong_ke', () => {
   const tin = k.hangDoi.slice(-1)[0].noi_dung;
   assert.equal(tin.split('\n')[0], '🧷 XÓA GHIM (1/10)');
   for (const d of ['- File: 107/108 · lỗi 1', '- Trang đã xoá ghim: 266/266', '- Vùng: 5 · DPI Gốc', '- AI bảo vệ chữ: tắt', '- Thời gian chạy: 1 phút, 35,0 giây']) assert.ok(tin.includes(d), d);
+});
+
+test('ky_so_dem_luot_chung_va_tin_thong_ke', () => {
+  const k = khoGia();
+  goi(k, { hanh_dong: 'kiem_tra' });
+  const r = goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(961), cn: 'ky_so', nguon: 'online' }] });
+  assert.equal(r.ok, true);
+  assert.deepEqual([r.du_lieu.han, r.du_lieu.da_dung], [10, 1], 'lượt Ký số tính chung hạn mức');
+  const tk = goi(k, { hanh_dong: 'thong_ke_ky_so', so_lieu: { so_file: 50, ok: 48, loi: 1, bo_qua: 1, co_tsa: true, nen_tang: 'windows', thoi_gian_ms: 95000 } });
+  assert.equal(tk.ok, true);
+  const tin = k.hangDoi.slice(-1)[0].noi_dung;
+  assert.equal(tin.split('\n')[0], '✍️ KÝ SỐ (1/10)');
+  for (const d of ['- File: 48/50 · lỗi 1 · bỏ qua 1', '- Dấu thời gian: có', '- Nền tảng: Windows', '- Thời gian chạy: 1 phút, 35,0 giây']) assert.ok(tin.includes(d), d);
 });
 
 test('sao_luu_boc_tach', () => {

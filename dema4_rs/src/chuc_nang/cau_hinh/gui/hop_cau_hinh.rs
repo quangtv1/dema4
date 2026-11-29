@@ -17,13 +17,14 @@ pub enum TabCauHinh {
     MucLuc,
     BocTach,
     XoaGhim,
+    KySo,
     /// Dữ liệu ứng dụng: thư mục dữ liệu, xoá cache, dọn dữ liệu cũ (không có tuỳ chọn để lưu).
     DuLieu,
 }
 
 impl TabCauHinh {
     /// Thứ tự sidebar.
-    pub const CHUC_NANG: [TabCauHinh; 5] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim];
+    pub const CHUC_NANG: [TabCauHinh; 6] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo];
 
     pub fn ten(self) -> &'static str {
         match self {
@@ -32,6 +33,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "Sinh mục lục",
             TabCauHinh::BocTach => "Bóc tách dữ liệu",
             TabCauHinh::XoaGhim => "Xóa ghim",
+            TabCauHinh::KySo => "Ký số",
             TabCauHinh::DuLieu => "Dữ liệu ứng dụng",
         }
     }
@@ -43,6 +45,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "Nơi ghi và tên file mục lục.",
             TabCauHinh::BocTach => "Nguồn văn bản → mô hình đọc → nơi ghi kết quả.",
             TabCauHinh::XoaGhim => "",
+            TabCauHinh::KySo => "Dấu thời gian, font và nội dung chữ ký, số file ký song song, mã PIN đã lưu.",
             TabCauHinh::DuLieu => "Thư mục dữ liệu, cache phân tích và dọn dữ liệu cũ — dùng chung mọi chức năng.",
         }
     }
@@ -55,6 +58,7 @@ impl TabCauHinh {
             TabCauHinh::MucLuc => "muc_luc",
             TabCauHinh::BocTach => "boc_tach",
             TabCauHinh::XoaGhim => "xoa_ghim",
+            TabCauHinh::KySo => "ky_so",
             TabCauHinh::DuLieu => "du_lieu",
         }
     }
@@ -91,6 +95,8 @@ pub struct HopCauHinh {
     pub khoa: std::collections::BTreeMap<String, String>,
     /// Tab Xóa ghim: tuỳ chọn thư mục đang mở + việc tải mô hình AI (app nạp vào khi mở, lấy ra khi đóng).
     pub xg: crate::chuc_nang::xoa_ghim::gui::TabXoaGhim,
+    /// Kho mã PIN đã lưu (nút "Xoá PIN đã lưu" của tab Ký số); test thay bằng kho trong bộ nhớ.
+    pub kho_pin: Box<dyn crate::chuc_nang::ky_so::loi::pin::KhoPin>,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
     pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
@@ -194,6 +200,7 @@ impl HopCauHinh {
             bt: crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach::moi(&cfg.boc_tach),
             khoa: Default::default(),
             xg: Default::default(),
+            kho_pin: crate::chuc_nang::ky_so::loi::pin::kho_pin(),
             du_lieu: None,
             goc: cfg.clone(),
             khoa_goc: Default::default(),
@@ -254,6 +261,11 @@ impl HopCauHinh {
                 self.xg.mac_dinh(&mut n.xoa_ghim);
                 n
             }
+            TabCauHinh::KySo => {
+                let mut n = self.nhap.clone();
+                n.ky_so.mac_dinh_phan_cau_hinh();
+                n
+            }
             TabCauHinh::DuLieu => return,
         };
         self.dong_bo_o();
@@ -302,6 +314,7 @@ impl HopCauHinh {
             TabCauHinh::MucLuc => self.tab_muc_luc(ui),
             TabCauHinh::BocTach => self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa),
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
+            TabCauHinh::KySo => self.tab_ky_so(ui),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
                 let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
@@ -316,6 +329,7 @@ impl HopCauHinh {
 }
 
 mod than_dem;
+mod than_ky_so;
 mod than_muc_luc;
 mod than_tach;
 
@@ -392,6 +406,7 @@ mod tests {
                     match h.tab {
                         TabCauHinh::Dem => h.tab_dem(ui),
                         TabCauHinh::Tach => h.tab_tach(ui),
+                        TabCauHinh::KySo => h.tab_ky_so(ui),
                         _ => h.tab_muc_luc(ui),
                     }
                 });
@@ -433,6 +448,48 @@ mod tests {
             h.get_by_label(nhan);
         }
         h.get_by_label_contains("Vd: MLHS_HS-01.docx");
+    }
+
+    #[test]
+    fn than_ky_so_co_o_tsa_nut_mac_dinh_va_xoa_pin() {
+        use crate::chuc_nang::ky_so::loi::cau_hinh::TSA_MAC_DINH;
+        use crate::chuc_nang::ky_so::loi::pin::{KhoPin, KhoPinBoNho};
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_than(TabCauHinh::KySo, 900.0);
+        let kho = KhoPinBoNho::default();
+        kho.luu("AB12", "123456").unwrap();
+        kho.luu("CD34", "654321").unwrap();
+        h.state_mut().kho_pin = Box::new(kho);
+        h.state_mut().nhap.ky_so.tsa = "http://khac.example.vn/".into();
+        h.run();
+        for nhan in ["Máy chủ TSA", "Font", "Lý do ký", "Nơi ký", "Số file song song", "Xoá PIN đã lưu"] {
+            assert!(h.get_all_by_label(nhan).next().is_some(), "thiếu {nhan}");
+        }
+        h.get_by_label("Mặc định").click();
+        h.run();
+        assert_eq!(h.state().nhap.ky_so.tsa, TSA_MAC_DINH, "Mặc định đưa TSA về Ban Cơ yếu");
+        h.get_by_label("Xoá PIN đã lưu").click();
+        h.run();
+        assert!(!h.state().kho_pin.co("AB12") && !h.state().kho_pin.co("CD34"));
+        assert!(h.state().toast.as_ref().is_some_and(|(t, _)| t.contains("Đã xoá 2")), "{:?}", h.state().toast);
+        // Không còn gì để xoá: báo rõ, không lỗi.
+        h.get_by_label("Xoá PIN đã lưu").click();
+        h.run();
+        assert!(h.state().toast.as_ref().is_some_and(|(t, _)| t.contains("Không có mã PIN")));
+    }
+
+    #[test]
+    fn tab_ky_so_chi_bao_doi_khi_sua_truong_cua_trang() {
+        let mut h = HopCauHinh::moi(&CauHinh::default(), TabCauHinh::KySo);
+        assert!(h.ds_doi().is_empty());
+        // Trường do màn Ký số ghi (nhớ PIN) không làm tab báo thay đổi.
+        h.nhap.ky_so.nho_pin = true;
+        assert!(h.ds_doi().is_empty());
+        h.nhap.ky_so.ly_do = "Phê duyệt".into();
+        assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
+        h.mac_dinh_tab();
+        assert!(h.ds_doi().is_empty());
+        assert!(h.nhap.ky_so.nho_pin, "Mặc định không đụng phần màn Ký số tự ghi");
     }
 
     /// Chụp 3 thân tab ra PNG để so với prototype: `DEMA4_ANH=<thư mục> cargo test --release chup_than_cau_hinh -- --ignored`.

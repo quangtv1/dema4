@@ -17,6 +17,16 @@ Lần đầu mở (file chưa ký số với Apple / Microsoft):
 - **Windows** (SmartScreen): **More info › Run anyway**.
 - **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\dema4_saomai.exe`.
 
+**Nâng cấp lên v2.10.0**: chức năng **Ký số** (trước đây "đang phát triển"). Ký hàng loạt PDF bằng chứng thư trên USB token, chuẩn **PAdES B-T** (chữ ký CAdES + dấu thời gian của Ban Cơ yếu, TSA mặc định `http://tsa.ca.gov.vn/`, sửa ở Cấu hình › Ký số): chọn thư mục, chọn chứng thư, nhập PIN (tuỳ chọn **Nhớ mã PIN** bằng DPAPI trên Windows / Keychain trên macOS, nút **Xoá PIN đã lưu**), đặt vị trí chữ ký trên trang xem trước (kéo thả, góc dưới phải / trái, dưới chữ CHỦ TỊCH, áp cho mọi file hoặc riêng file), kết quả ghi vào `<nguồn>_DaKySo` (giữ thư mục con, file gốc không đổi). Có thêm **Kiểm tra chữ ký** (từng chữ ký: toàn vẹn, chứng thư, chuỗi tới Root G1/G2 Ban Cơ yếu, dấu thời gian, thu hồi, sửa sau khi ký) và xuất báo cáo PDF. Ký số tính lượt như chức năng khác (lô có ≥ 1 file ra = 1 lượt); **Kiểm tra chữ ký không tính lượt**. Hướng dẫn tin chứng thư gốc trong Adobe Reader: mục "Tin chứng thư gốc Ban Cơ yếu trong Adobe Reader" của `docs/huong-dan/`.
+
+Giới hạn đã biết của v2.10.0:
+- **Chưa kiểm bằng token thật / Adobe Reader**: các hàng ký bằng token bit4id (Windows, macOS) và hiển thị "valid" trong Adobe chờ kiểm trên thiết bị; phần còn lại đã kiểm tự động (kể cả đối chiếu pyHanko).
+- **SafeNet chưa kiểm** (chưa có token); đường CNG/CAPI (Windows) và module PKCS#11 (macOS) có sẵn nhưng chưa chạy thật.
+- **macOS** ký qua PKCS#11 nên cần driver token bản **arm64** (Apple Silicon); không có thì màn Ký số chỉ **kiểm tra chữ ký**.
+- **Phải deploy trạm Apps Script có mã chức năng `ky_so` trước** khi phát hành, nếu không các lần chạy Ký số không được xác nhận / tính lượt (xem `dema4_rs/apps-script/README.md`).
+- Chỉ **B-T** (có dấu thời gian); chưa nhúng OCSP/CRL (B-LT). Chữ ký hiển thị dùng font Times New Roman của hệ điều hành (không kèm theo app); thiếu font thì báo trước khi chạy.
+- Quay về bản cũ (2.9.x): không mất dữ liệu; cấu hình thêm các khoá `ky_so.*` mà bản cũ bỏ qua.
+
 **Nâng cấp lên v2.9.2**: đầu màn chính các chức năng gọn theo tỉ lệ Trang chủ (ô icon 40, tên chữ nhỏ hơn, dải đầu thấp hơn).
 
 **Nâng cấp lên v2.9.1**: Trang chủ gọn hơn — ô chức năng nhỏ còn khoảng 2/3, dải đầu thấp hơn, không phải cuộn ở cửa sổ thường.
