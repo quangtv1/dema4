@@ -24,30 +24,38 @@ fn main() {
             let doi_so: Vec<String> = std::env::args().skip(2).collect();
             std::process::exit(chuc_nang::scan_canon::loi::twain::con::chay(&doi_so))
         }
-        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA => std::process::exit(chuc_nang::scan_canon::loi::gia::chay_dong_lenh()),
+        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA && chuc_nang::scan_canon::loi::gia::la_tien_trinh_con() => std::process::exit(chuc_nang::scan_canon::loi::gia::chay_dong_lenh()),
+        // Mở app với máy quét giả để thử giao diện Scan Canon không cần phần cứng
+        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA => {
+            let doi_so: Vec<String> = std::env::args().skip(2).collect();
+            chuc_nang::scan_canon::loi::gia::bat_demo(&doi_so);
+            chay_giao_dien();
+        }
         Some(thu_muc) => std::process::exit(dong_lenh::chay(&thu_muc)),
-        None => {
-            // Chỉ 1 cửa sổ app (1 tiến trình ghi kho dữ liệu)
-            if !chung::kho::giu_khoa_ung_dung() {
-                rfd::MessageDialog::new().set_title("Sao Mai").set_description("Ứng dụng đang mở ở cửa sổ khác.").set_level(rfd::MessageLevel::Info).show();
-                return;
-            }
-            // Dọn kho (bỏ bản ghi cũ đã bị thay) khi cần — ở luồng nền, không chậm lúc mở
-            std::thread::spawn(|| {
-                for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::loi::kho::chung()] {
-                    let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
-                    if k.nen_don() {
-                        let _ = k.nen();
-                    }
-                }
-            });
-            if let Err(e) = app::chay() {
-                let chu = format!("Không mở được giao diện: {e}\n\nThử cập nhật driver card đồ hoạ, hoặc chạy với biến môi trường WGPU_BACKEND=gl.");
-                eprintln!("{chu}");
-                hop_loi_windows(&chu);
-                std::process::exit(1);
+        None => chay_giao_dien(),
+    }
+}
+
+fn chay_giao_dien() {
+    // Chỉ 1 cửa sổ app (1 tiến trình ghi kho dữ liệu)
+    if !chung::kho::giu_khoa_ung_dung() {
+        rfd::MessageDialog::new().set_title("Sao Mai").set_description("Ứng dụng đang mở ở cửa sổ khác.").set_level(rfd::MessageLevel::Info).show();
+        return;
+    }
+    // Dọn kho (bỏ bản ghi cũ đã bị thay) khi cần — ở luồng nền, không chậm lúc mở
+    std::thread::spawn(|| {
+        for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::loi::kho::chung()] {
+            let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
+            if k.nen_don() {
+                let _ = k.nen();
             }
         }
+    });
+    if let Err(e) = app::chay() {
+        let chu = format!("Không mở được giao diện: {e}\n\nThử cập nhật driver card đồ hoạ, hoặc chạy với biến môi trường WGPU_BACKEND=gl.");
+        eprintln!("{chu}");
+        hop_loi_windows(&chu);
+        std::process::exit(1);
     }
 }
 

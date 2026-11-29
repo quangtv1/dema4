@@ -109,8 +109,9 @@ pub(crate) fn khung_net_dut(p: &egui::Painter, r: Rect, net: Stroke) {
 }
 
 /// Vẽ khối trong vùng còn trống của `ui`: tiêu đề + bộ lọc, rồi danh sách (cuộn khi thiếu chỗ) hoặc khung trống.
-/// `ten_cn` chỉ để ghi vào câu hướng dẫn khi chưa có dòng nào.
-pub fn ve(ui: &mut egui::Ui, cn: ChucNang, ten_cn: &str) {
+/// `ten_cn` chỉ để ghi vào câu hướng dẫn khi chưa có dòng nào. `tieu` đổi tiêu đề và gợi ý sau số mục
+/// (`None` = "Gần đây" / "bấm một dòng để làm tiếp").
+pub fn ve(ui: &mut egui::Ui, cn: ChucNang, ten_cn: &str, tieu: Option<(&'static str, &'static str)>) {
     let dl = ui.ctx().data(|d| d.get_temp::<Arc<DuLieu>>(id_du_lieu())).unwrap_or_else(|| Arc::new(DuLieu { ds: vec![], mat: vec![] }));
     let dong = dong_cua(&dl.ds, &dl.mat, cn);
     let (n_tm, n_file) = dem_loai(&dong, &dl.ds);
@@ -121,7 +122,7 @@ pub fn ve(ui: &mut egui::Ui, cn: ChucNang, ten_cn: &str) {
         Loc::ThuMuc => loc_loai(&dong, &dl.ds, Some(Loai::ThuMuc)),
         Loc::File => loc_loai(&dong, &dl.ds, Some(Loai::File)),
     };
-    let moi = ve_tieu_de(ui, dong.len(), can_bo_loc(n_tm, n_file).then_some((n_tm, n_file)), loc);
+    let moi = ve_tieu_de(ui, dong.len(), can_bo_loc(n_tm, n_file).then_some((n_tm, n_file)), loc, tieu.unwrap_or(("Gần đây", "bấm một dòng để làm tiếp")));
     if let Some(l) = moi {
         ui.ctx().data_mut(|d| d.insert_temp(id_loc(cn), l));
     }
@@ -142,13 +143,13 @@ pub fn ve(ui: &mut egui::Ui, cn: ChucNang, ten_cn: &str) {
 }
 
 /// Tiêu đề "Gần đây" + số mục + bộ lọc (khi `bo_loc = Some((số thư mục, số file))`). Trả về bộ lọc vừa được bấm.
-fn ve_tieu_de(ui: &mut egui::Ui, n: usize, bo_loc: Option<(usize, usize)>, loc: Loc) -> Option<Loc> {
+fn ve_tieu_de(ui: &mut egui::Ui, n: usize, bo_loc: Option<(usize, usize)>, loc: Loc, (tieu, goi_y): (&str, &str)) -> Option<Loc> {
     let mut chon = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
-        ui.label(RichText::new("Gần đây").size(14.5).color(MD_CHU).dam());
+        ui.label(RichText::new(tieu).size(14.5).color(MD_CHU).dam());
         if n > 0 {
-            ui.label(RichText::new(format!("{n} mục · bấm một dòng để làm tiếp")).size(12.0).color(MD_CHU_PHU));
+            ui.label(RichText::new(format!("{n} mục · {goi_y}")).size(12.0).color(MD_CHU_PHU));
         }
         if let Some((n_tm, n_file)) = bo_loc {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

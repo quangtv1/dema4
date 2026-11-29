@@ -10,7 +10,8 @@ fn bam_o_scan_canon_o_trang_chu_mo_man_dau_khong_con_dang_phat_trien() {
     h.get_by_label("Scan Canon").click();
     h.run_steps(3);
     assert_eq!(h.state().man, Man::ScanCanon);
-    h.get_by_role_and_label(egui::accesskit::Role::Label, "Đầu vào:");
+    h.get_by_label("Hồ sơ:");
+    assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon thay hàng Đầu vào bằng hàng Máy và Hồ sơ");
     h.get_by_label("Cách làm");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Quét");
     assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
@@ -18,7 +19,7 @@ fn bam_o_scan_canon_o_trang_chu_mo_man_dau_khong_con_dang_phat_trien() {
 }
 
 #[test]
-fn nut_quet_o_man_dau_chua_noi_may_khong_lam_gi_va_khong_khoa_menu() {
+fn nut_quet_khi_chua_thay_may_khong_lam_gi_va_khong_khoa_menu() {
     let mut h = harness_chinh(Man::ScanCanon);
     h.run();
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Quét").click();

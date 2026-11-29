@@ -151,6 +151,29 @@ pub fn chay_con() -> Result<(), String> {
 /// Đối số chọn con giả khi chạy chính binary của app (thử không có máy).
 pub const CO_QUET_GIA: &str = "--quet-gia";
 
+/// Chế độ chạy thử không cần máy: `dema4_saomai --quet-gia [số trang] [trang nạp chồng]` mở app với máy quét giả.
+/// Tiến trình con giả cũng là `--quet-gia` nhưng có biến môi trường `BIEN_MOI_TRUONG`.
+static DEMO: std::sync::OnceLock<(u32, Option<u32>)> = std::sync::OnceLock::new();
+
+/// Bật chế độ thử từ các đối số sau `--quet-gia`.
+pub fn bat_demo(doi_so: &[String]) {
+    let so_trang = doi_so.first().and_then(|s| s.parse().ok()).filter(|n| (1..=5000).contains(n)).unwrap_or(40);
+    let nap_chong_o = doi_so.get(1).and_then(|s| s.parse().ok());
+    let _ = DEMO.set((so_trang, nap_chong_o));
+}
+
+/// Máy giả của chế độ thử; `None` khi không chạy với `--quet-gia`.
+pub fn may_demo() -> Option<MayQuetGia> {
+    let (so_trang, nap_chong_o) = *DEMO.get()?;
+    let chuong_trinh = std::env::current_exe().ok()?;
+    Some(MayQuetGia { nap_chong_o, tre_ms: 150, lenh: Some(LenhCon { chuong_trinh, doi_so: vec![CO_QUET_GIA.into()], moi_truong: vec![] }), ..MayQuetGia::moi(so_trang) })
+}
+
+/// Tiến trình con giả (có biến môi trường tham số) hay chế độ thử của app (không có).
+pub fn la_tien_trinh_con() -> bool {
+    std::env::var_os(BIEN_MOI_TRUONG).is_some()
+}
+
 /// Điểm vào từ `main` cho con giả; trả mã thoát.
 pub fn chay_dong_lenh() -> i32 {
     match chay_con() {

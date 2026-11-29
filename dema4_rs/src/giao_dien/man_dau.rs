@@ -326,12 +326,32 @@ fn mo_mau(c: Color32, mo: bool) -> Color32 {
     if mo { c.gamma_multiply(0.5) } else { c }
 }
 
+/// Phần riêng của một chức năng: thay hàng "Đầu vào:" bằng widget của nó, chèn một khối trước "Gần đây" và đổi
+/// tiêu đề "Gần đây". Chức năng tự vẽ trong vùng được giao, bằng painter hoặc `ui.interact`.
+pub trait PhanRieng {
+    /// Chiều cao vùng thay hàng "Đầu vào:" (lấy theo bề ngang của cột trái khi vẽ).
+    fn cao_dau_vao(&self) -> f32;
+    fn ve_dau_vao(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau>;
+    /// Chiều cao khối chèn trước "Gần đây" (0 = không có).
+    fn cao_khoi(&self) -> f32;
+    fn ve_khoi(&mut self, ui: &mut egui::Ui, vung: Rect);
+    /// (tiêu đề, gợi ý sau số mục) của khối lịch sử.
+    fn tieu_de_gan_day(&self) -> (&'static str, &'static str);
+    /// Nhãn nhỏ cạnh tên chức năng (vd "THỬ NGHIỆM").
+    fn nhan_phu(&self) -> Option<&'static str>;
+}
+
 /// Vẽ cả vùng dưới thanh menu: thanh đáy + nội dung. Trả về việc bấm nút mở hoặc đường dẫn vừa dán.
 pub fn ve(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
+    ve_voi(ui, md, None)
+}
+
+/// Như `ve`, kèm phần riêng của chức năng (xem `PhanRieng`).
+pub fn ve_voi(ui: &mut egui::Ui, md: &ManDau, rieng: Option<&mut (dyn PhanRieng + '_)>) -> Option<BamManDau> {
     let dan = xu_ly_dan(ui.ctx(), md);
     chan_trang::ve(ui, false);
     let mut kq = None;
-    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| kq = ve_noi_dung(ui, md));
+    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| kq = ve_noi_dung(ui, md, rieng));
     dan.or(kq)
 }
 
@@ -362,24 +382,37 @@ fn nhan_trai(ui: &mut egui::Ui, r: Rect, chu: impl Into<egui::WidgetText>) -> eg
     ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| ui.add(egui::Label::new(chu))).inner
 }
 
-fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
+fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau, mut rieng: Option<&mut (dyn PhanRieng + '_)>) -> Option<BamManDau> {
     let vung = ui.max_rect();
     let (rong, co_cot) = bo_cuc(vung.width());
     let x0 = vung.center().x - rong / 2.0;
     let dai_duoi = vung.top() + CAO_DAI;
-    ve_dai(ui, md, vung, x0, rong);
+    ve_dai(ui, md, vung, x0, rong, rieng.as_deref().and_then(|r| r.nhan_phu()));
     let rong_trai = if co_cot { rong - RONG_COT_PHAI - KHE_COT } else { rong };
     let y_vao = dai_duoi + 18.0;
-    let kq = ve_hang_vao(ui, md, x0, rong_trai, y_vao);
-    // Dòng nhắc dán (chỉ chức năng mở được)
-    let y_nhac = y_vao + CAO_O + 6.0;
-    if !md.dang_phat_trien && md.nhan.co_nhan() {
-        ve_nhac_dan(ui, md, egui::pos2(x0, y_nhac), rong_trai);
-    }
-    let y_gd = y_nhac + 16.0 + 14.0;
+    let (kq, y_gd) = if let Some(r) = rieng.as_deref_mut() {
+        let vung_vao = Rect::from_min_size(egui::pos2(x0, y_vao), egui::vec2(rong_trai, r.cao_dau_vao()));
+        let kq = ui.scope_builder(egui::UiBuilder::new().max_rect(vung_vao), |ui| r.ve_dau_vao(ui, vung_vao)).inner;
+        let mut y = vung_vao.bottom();
+        if r.cao_khoi() > 0.0 {
+            let vung_khoi = Rect::from_min_size(egui::pos2(x0, y + 16.0), egui::vec2(rong_trai, r.cao_khoi()));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(vung_khoi), |ui| r.ve_khoi(ui, vung_khoi));
+            y = vung_khoi.bottom();
+        }
+        (kq, y + 22.0)
+    } else {
+        let kq = ve_hang_vao(ui, md, x0, rong_trai, y_vao);
+        // Dòng nhắc dán (chỉ chức năng mở được)
+        let y_nhac = y_vao + CAO_O + 6.0;
+        if !md.dang_phat_trien && md.nhan.co_nhan() {
+            ve_nhac_dan(ui, md, egui::pos2(x0, y_nhac), rong_trai);
+        }
+        (kq, y_nhac + 16.0 + 14.0)
+    };
     let vung_gd = Rect::from_min_max(egui::pos2(x0, y_gd), egui::pos2(x0 + rong_trai, (vung.bottom() - 10.0).max(y_gd + 60.0)));
     if let Some(cn) = md.cn {
-        ui.scope_builder(egui::UiBuilder::new().max_rect(vung_gd), |ui| lich_su_mo::ve(ui, cn, md.ten));
+        let tieu = rieng.as_deref().map(|r| r.tieu_de_gan_day());
+        ui.scope_builder(egui::UiBuilder::new().max_rect(vung_gd), |ui| lich_su_mo::ve(ui, cn, md.ten, tieu));
     } else {
         ve_ghi_chu_dang_phat_trien(ui, md, vung_gd);
     }
@@ -391,7 +424,7 @@ fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau) -> Option<BamManDau> {
 }
 
 /// Dải đầu: nền xanh nhạt + lưới chấm, ô icon màu nhấn, tên, mô tả (≤ 2 dòng), link "Hướng dẫn".
-fn ve_dai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, x0: f32, rong: f32) {
+fn ve_dai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, x0: f32, rong: f32, nhan_phu: Option<&str>) {
     let dai = Rect::from_min_size(vung.min, egui::vec2(vung.width(), CAO_DAI));
     let p = ui.painter_at(dai);
     p.rect_filled(dai, 0.0, MD_NEN_DAI);
@@ -423,6 +456,13 @@ fn ve_dai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, x0: f32, rong: f32) {
         let r = Rect::from_min_size(egui::pos2(x_chu + rong_ten + 12.0, y_ten + cao_ten / 2.0 - 9.0), egui::vec2(rong_nhan, 18.0));
         p.rect_filled(r, 9.0, NHAN_DEV_NEN);
         nhan_trai(ui, r.shrink2(egui::vec2(8.0, 0.0)), nhan);
+    }
+    if let Some(chu) = nhan_phu {
+        let chu_nhan = RichText::new(chu).size(10.0).color(Color32::from_rgb(0x43, 0x38, 0xca)).dam();
+        let rong_nhan = ui.painter().layout_no_wrap(chu.into(), font(10.0, true), MD_CHU).size().x + 16.0;
+        let r = Rect::from_min_size(egui::pos2(x_chu + rong_ten + 12.0, y_ten + cao_ten / 2.0 - 9.0), egui::vec2(rong_nhan, 18.0));
+        p.rect(r, 9.0, Color32::from_rgb(0xe0, 0xe7, 0xff), Stroke::new(1.0, Color32::from_rgb(0xc7, 0xd2, 0xfe)), StrokeKind::Inside);
+        nhan_trai(ui, r.shrink2(egui::vec2(8.0, 0.0)), chu_nhan);
     }
     // Mô tả ≤ 2 dòng, chừa chỗ cho link Hướng dẫn
     let rong_mo_ta = (rong - 60.0 - 16.0 - 130.0).max(120.0);

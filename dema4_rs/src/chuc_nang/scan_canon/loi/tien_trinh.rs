@@ -101,6 +101,7 @@ impl ChayTienTrinh {
     }
 
     /// Con đã thoát (và được dọn) chưa.
+    #[cfg(test)]
     pub fn da_thoat(&self) -> bool {
         khoa(&self.con).try_wait().is_ok_and(|t| t.is_some())
     }

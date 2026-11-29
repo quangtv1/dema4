@@ -794,3 +794,102 @@ fn chup_man_muc_luc() {
     let _ = std::fs::remove_file(&rieng);
     let _ = std::fs::remove_file(&sai);
 }
+
+/// Chụp các màn Scan Canon bằng máy quét giả, cùng tên với `#hash` của prototype.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_scan_canon
+#[test]
+#[ignore = "cần GPU"]
+fn chup_scan_canon() {
+    use crate::chuc_nang::scan_canon::gui::tests as th;
+    use crate::chuc_nang::scan_canon::gui::ManScanCanon;
+    use crate::chuc_nang::scan_canon::loi::may_quet::LoiQuet;
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    let goc = th::goc_tam("chup");
+    let thu_muc_mau = goc.join("mau");
+    let hang = [("Lo_03_PhongTN", "3 PDF · 214 trang"), ("HS_DatDai_Q2", "12 PDF · 1.020 trang"), ("Scan_2026-11-28", "5 PDF · 388 trang"), ("HS_UBND_Xa_TanLap", "8 PDF · 642 trang"), ("Phong_NoiVu", "20 PDF · 1.866 trang"), ("HS_TuPhap", "6 PDF · 151 trang"), ("Thu_may_moi", "1 PDF · 12 trang")];
+    let ds: Vec<MucGanDay> = hang
+        .iter()
+        .map(|(ten, tt)| {
+            let d = thu_muc_mau.join(ten);
+            std::fs::create_dir_all(&d).unwrap();
+            MucGanDay::moi(ChucNang::ScanCanon, d.display().to_string(), TinhTrang { chu: (*tt).into(), ..Default::default() })
+        })
+        .collect();
+    let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, n: usize| {
+        for _ in 0..n {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    };
+    let cho_den = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, dk: &dyn Fn(&UngDungChinh) -> bool| {
+        let het = Instant::now() + Duration::from_secs(60);
+        while !dk(h.state()) && Instant::now() < het {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    };
+    let tao = |may: Option<Arc<dyn crate::chuc_nang::scan_canon::loi::may_quet::MayQuet>>, ten: &'static str, goc_lo: PathBuf, ds: Vec<MucGanDay>| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let mut app = UngDungChinh { man: Man::ScanCanon, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            app.scan_canon = ManScanCanon::moi(may.clone(), ten, goc_lo.clone(), th::license_con_luot());
+            app.gan_day.mat = vec![false; ds.len()];
+            if let Some(m) = app.gan_day.mat.get_mut(3) {
+                *m = true;
+            }
+            app.gan_day.ds = ds.clone();
+            app
+        });
+        cho(&mut h, 3);
+        h
+    };
+    let luu = |h: &mut egui_kittest::Harness<'_, UngDungChinh>, ten: &str| {
+        cho(h, 4);
+        h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    };
+    // D1 có lô chưa lưu
+    let goc_lo = th::goc_tam("chup_lo");
+    th::dung_lo_san(&goc_lo, 86);
+    let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", goc_lo.clone(), ds.clone());
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    luu(&mut h, "scan");
+    // Không thấy máy
+    let mut h = tao(Some(Arc::new(th::MayTrong)), "TWAIN", th::goc_tam("chup_khong_may"), ds.clone());
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    luu(&mut h, "scan-khong-thay-may");
+    // macOS thử nghiệm (SANE)
+    let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "SANE", th::goc_tam("chup_sane"), ds.clone());
+    h.state_mut().scan_canon.thu_dat_scanimage("/opt/homebrew/bin/scanimage");
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    luu(&mut h, "scan-mac-thu-nghiem");
+    // Đang quét: 44 trang đầu rồi chụp khi còn quét
+    let goc_quet = th::goc_tam("chup_quet");
+    let mut h = tao(Some(th::MayTheoLuot::moi(vec![(400, None, 25)])), "TWAIN", goc_quet.clone(), ds.clone());
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    let ctx = h.ctx.clone();
+    h.state_mut().scan_canon.bam_quet(&ctx);
+    cho_den(&mut h, &|a| a.scan_canon.thu_so_trang() >= 44);
+    luu(&mut h, "scan-lam");
+    // Nạp chồng ở tờ 22 (trang 44)
+    let mut h = tao(Some(th::MayTheoLuot::moi(vec![(100, Some(44), 0)])), "TWAIN", th::goc_tam("chup_chong"), ds.clone());
+    cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+    let ctx = h.ctx.clone();
+    h.state_mut().scan_canon.bam_quet(&ctx);
+    cho_den(&mut h, &|a| a.scan_canon.thu_so_trang() == 43 && !a.scan_canon.thu_phien_dang_chay());
+    luu(&mut h, "scan-loi");
+    h.state_mut().scan_canon.thu_chon_tab_nghi();
+    luu(&mut h, "scan-nghi-trang");
+    // Kẹt giấy, mất kết nối: đặt lỗi sau khi quét xong một lượt ngắn
+    for (loi, ten) in [(LoiQuet::KetGiay, "scan-loi-ket-giay"), (LoiQuet::MatKetNoi, "scan-loi-mat-ket-noi")] {
+        let mut h = tao(Some(th::MayTheoLuot::moi(vec![(30, None, 0)])), "TWAIN", th::goc_tam(ten), ds.clone());
+        cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
+        let ctx = h.ctx.clone();
+        h.state_mut().scan_canon.bam_quet(&ctx);
+        cho_den(&mut h, &|a| a.scan_canon.thu_so_trang() == 30 && !a.scan_canon.thu_phien_dang_chay());
+        h.state_mut().scan_canon.thu_dat_loi(loi);
+        luu(&mut h, ten);
+    }
+    let _ = std::fs::remove_dir_all(&goc);
+}

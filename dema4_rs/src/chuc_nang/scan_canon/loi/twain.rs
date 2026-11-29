@@ -11,13 +11,17 @@ use std::time::Duration;
 use super::giao_thuc;
 use super::may_quet::{chay_gom_dong, CauHinhQuet, LenhCon, LoiQuet, MayQuet, SuKienQuet, ThietBi};
 
+// TWAIN chỉ chạy trên Windows: các phần dưới là mã chỉ Windows dùng nên ngoài Windows không có chỗ gọi.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod con;
 #[cfg(windows)]
 #[allow(unsafe_code)]
 pub(crate) mod dsm_windows;
 #[cfg(test)]
 pub(crate) mod dsm_gia;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod ffi;
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) mod may_trang_thai;
 
 /// Đối số đầu tiên chọn chế độ TWAIN của binary.

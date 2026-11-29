@@ -23,6 +23,8 @@ impl Default for NguongTrang {
     }
 }
 
+// Chỉ số trắng, kích thước và dpi để bước duyệt trang dùng; lưới hiện chỉ đọc ảnh nhỏ và loại.
+#[allow(dead_code)]
 #[derive(Clone)]
 pub struct KetQuaTrang {
     /// Ảnh xám cạnh dài `CANH_ANH_NHO` cho lưới.
@@ -35,7 +37,7 @@ pub struct KetQuaTrang {
 }
 
 /// Giải mã JPEG thành ảnh RGB đủ kích thước (ảnh xám nhân ra 3 kênh).
-fn giai_jpeg(du_lieu: &[u8]) -> Result<Anh, String> {
+pub(crate) fn giai_jpeg(du_lieu: &[u8]) -> Result<Anh, String> {
     use zune_core::bytestream::ZCursor;
     use zune_core::colorspace::ColorSpace;
     let mut gm = zune_jpeg::JpegDecoder::new(ZCursor::new(du_lieu));

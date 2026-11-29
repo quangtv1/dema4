@@ -159,8 +159,9 @@ impl Default for UngDungChinh {
         boc_tach.license = dem.license.clone();
         let mut xoa_ghim = crate::chuc_nang::xoa_ghim::gui::ManXoaGhim::default();
         xoa_ghim.license = dem.license.clone();
+        let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, scan_canon: Default::default(), trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license.clone()), trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
     }
 }
 
@@ -379,8 +380,12 @@ impl UngDungChinh {
             ChucNang::XoaGhim => {
                 self.xoa_ghim.mo_tu_gan_day(&m.duong_dan);
             }
-            // Dòng gần đây của Scan Canon là thư mục đích: mở màn quét, không có đầu vào để nạp lại
-            ChucNang::ScanCanon => {}
+            // Dòng gần đây của Scan Canon là thư mục đích các PDF đã lưu: mở thư mục đó trong trình quản lý file
+            ChucNang::ScanCanon => {
+                if !cfg!(test) {
+                    crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(std::path::Path::new(&m.duong_dan));
+                }
+            }
         }
         m.luc = crate::giao_dien::gan_day::bay_gio_ms();
         self.gan_day.them(m);
@@ -510,7 +515,13 @@ impl eframe::App for UngDungChinh {
             }
             Man::Dem => self.dem.ve(ui),
             Man::ScanCanon => {
-                self.scan_canon.ve(ui);
+                if self.scan_canon.ve(ui, &self.cfg.scan_canon) {
+                    self.cfg.scan_canon.ho_so_chon = self.scan_canon.chon_ho_so();
+                    let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+                }
+                if std::mem::take(&mut self.scan_canon.mo_cau_hinh) {
+                    self.mo_cau_hinh(&ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&self.cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::ScanCanon));
+                }
             }
             Man::XoaGhim => {
                 if self.xoa_ghim.ve(ui, &mut self.cfg.xoa_ghim) {

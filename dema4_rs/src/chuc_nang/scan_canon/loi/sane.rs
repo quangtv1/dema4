@@ -22,7 +22,6 @@ pub fn ho_tro() -> bool {
 
 const HAN_LIET_KE: Duration = Duration::from_secs(30);
 const HAN_HOI_KHA_NANG: Duration = Duration::from_secs(20);
-const LOI_THIEU_SANE: &str = "Chưa có SANE. Cài bằng: brew install sane-backends";
 
 /// Nơi tìm `scanimage` trước `PATH` (app mở từ Finder không có `PATH` của shell).
 const THU_MUC_UNG_VIEN: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
@@ -476,7 +475,6 @@ mod tests {
         assert_eq!(may.liet_ke(), Err(LoiQuet::KhongCoDsm));
         #[cfg(not(windows))]
         assert!(LoiQuet::KhongCoDsm.chu().contains("brew install sane-backends"));
-        let _ = LOI_THIEU_SANE;
     }
 
     #[cfg(unix)]

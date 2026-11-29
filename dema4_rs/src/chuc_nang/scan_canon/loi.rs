@@ -9,4 +9,6 @@ pub(crate) mod sane;
 pub(crate) mod tien_trinh;
 pub(crate) mod trang;
 pub(crate) mod twain;
+// Lưu PDF từ lô do bước Lưu của màn quét gọi; chưa có chỗ gọi nên đánh dấu tạm.
+#[allow(dead_code)]
 pub(crate) mod xuat;

@@ -106,11 +106,6 @@ fn ma_lo_moi() -> String {
 }
 
 impl Lo {
-    /// Lô mới trong gốc dữ liệu của app.
-    pub fn moi(ho_so: HoSoQuet) -> std::io::Result<Self> {
-        Self::moi_trong(crate::chung::du_lieu_an::goc_du_lieu(), ho_so)
-    }
-
     pub fn moi_trong(goc: &Path, ho_so: HoSoQuet) -> std::io::Result<Self> {
         let ma = ma_lo_moi();
         let thu_muc = thu_muc_cac_lo(goc).join(&ma);
@@ -214,6 +209,7 @@ impl Lo {
 
     /// Các trang đưa vào PDF, theo thứ tự lô: bỏ đúng trang người dùng đã xác nhận là trắng.
     /// Trang nghi chưa gán nhãn vẫn nằm trong danh sách (chỉ B mới bị bỏ).
+    #[allow(dead_code)] // bước duyệt trang và Lưu dùng để đếm trang vào PDF
     pub fn chon_trang_xuat(&self) -> Vec<&TrangLo> {
         self.trang.iter().filter(|t| t.nhan != Some(Nhan::Trang)).collect()
     }
