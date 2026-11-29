@@ -16,9 +16,12 @@ fn dsm_mau_san_sang() -> bool {
     std::env::var("SC_TWAIN_MAU").is_ok_and(|v| v == "1")
 }
 
-/// `target/release/dema4_saomai.exe`: file test nằm ở `target/release/deps/`.
+/// Binary chính nằm ở thư mục profile (`release` hoặc `debug`), tổ tiên của file test; cách bố trí thư mục con của
+/// cargo đổi theo phiên bản nên tìm theo tên thay vì đếm cấp.
 fn binary_chinh() -> PathBuf {
-    let bin = std::env::current_exe().unwrap().parent().and_then(|p| p.parent()).unwrap().join("dema4_saomai.exe");
+    let exe = std::env::current_exe().unwrap();
+    let thu_muc = exe.ancestors().find(|d| d.file_name().is_some_and(|n| n == "release" || n == "debug")).unwrap_or_else(|| panic!("không thấy thư mục profile từ {}", exe.display()));
+    let bin = thu_muc.join("dema4_saomai.exe");
     assert!(bin.is_file(), "chưa build binary chính: {}", bin.display());
     bin
 }

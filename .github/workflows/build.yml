@@ -103,6 +103,7 @@ jobs:
           if ($msi.ExitCode -ne 0) { throw "Cài DS mẫu lỗi, mã $($msi.ExitCode)" }
           Get-ChildItem "C:\Windows\twain_64" -Recurse | Select-Object FullName
           cargo test --release -- --ignored --nocapture chuc_nang::scan_canon::loi::twain::tests_ds_mau
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)
