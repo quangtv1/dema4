@@ -464,6 +464,19 @@ impl ManXoaGhim {
         self.mo(p, None);
     }
 
+    /// Mở lại một dòng "Gần đây": file PDF → mở đúng file đó, ngược lại mở thư mục; đang mở đúng đường dẫn đó thì giữ nguyên.
+    pub fn mo_tu_gan_day(&mut self, duong_dan: &str) {
+        let p = PathBuf::from(duong_dan.trim());
+        if self.mot_file.as_ref().or(self.thu_muc.as_ref()) == Some(&p) {
+            return;
+        }
+        if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+            self.mo_pdf(p);
+        } else {
+            self.mo_thu_muc(p);
+        }
+    }
+
     /// Mở `goc` (thư mục), hoặc đúng 1 file `file` trong thư mục `goc`.
     fn mo(&mut self, goc: PathBuf, file: Option<PathBuf>) {
         self.ghi_ngay();
@@ -1177,11 +1190,13 @@ impl ManXoaGhim {
     pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
         use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
         let tm = self.thu_muc.as_ref()?;
+        // Mở đúng 1 file PDF → dòng của file đó (loại File); mở thư mục → dòng của thư mục
+        let duong_dan = self.mot_file.as_ref().unwrap_or(tm);
         let tinh = match self.so_da_xoa {
             Some((ok, tong)) => TinhTrang { chu: format!("Đã xoá ghim {ok}/{tong} file"), xong: ok as u32, tong: tong as u32, loi: ok < tong },
             None => TinhTrang { chu: format!("{} file", self.ds.len()), ..Default::default() },
         };
-        Some(MucGanDay::moi(ChucNang::XoaGhim, tm.display().to_string(), tinh))
+        Some(MucGanDay::moi(ChucNang::XoaGhim, duong_dan.display().to_string(), tinh))
     }
 }
 

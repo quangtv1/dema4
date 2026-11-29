@@ -267,7 +267,7 @@ fn o_chuc_nang(ui: &egui::Ui, r: Rect, o: &O, re: bool) {
 }
 
 /// Chữ một dòng cắt cho vừa `rong`: `dau` = cắt đầu (giữ đuôi đường dẫn), không thì cắt cuối; thêm "…".
-fn cat(p: &egui::Painter, chu: &str, f: egui::FontId, mau: Color32, rong: f32, dau: bool) -> std::sync::Arc<egui::Galley> {
+pub(crate) fn cat(p: &egui::Painter, chu: &str, f: egui::FontId, mau: Color32, rong: f32, dau: bool) -> std::sync::Arc<egui::Galley> {
     let g = p.layout_no_wrap(chu.into(), f.clone(), mau);
     if g.size().x <= rong {
         return g;
@@ -358,7 +358,7 @@ fn khoi_gan_day(ui: &egui::Ui, x0: f32, rong: f32, y: f32, gan: &[MucGanDay], ma
         x += rong_ten + KHE;
         // Tình trạng: thư mục không còn → chữ đỏ + "Chọn lại…"; không thì chữ + thanh tiến độ
         if mat_tm {
-            let a = p.layout_no_wrap(format!("Không tìm thấy {} · ", if m.cn == gan_day::ChucNang::MucLuc { "file" } else { "thư mục" }), font(12.0, false), DO);
+            let a = p.layout_no_wrap(format!("Không tìm thấy {} · ", if m.loai() == gan_day::Loai::File { "file" } else { "thư mục" }), font(12.0, false), DO);
             let b = p.layout_no_wrap("Chọn lại…".into(), font(12.0, false), XANH_COBALT);
             let y_c = r.center().y - a.size().y / 2.0;
             let o_lai = Rect::from_min_size(egui::pos2(x + a.size().x, y_c), b.size());

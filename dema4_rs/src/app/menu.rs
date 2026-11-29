@@ -299,7 +299,7 @@ impl UngDungChinh {
             let mui = egui::RichText::new("▸").font(egui::FontId::new(12.0, TextStyle::Body.resolve(ui.style()).family)).color(CHU_PHIM);
             let nut = egui::Button::new("Gần đây").right_text(mui).min_size(egui::vec2(RONG_THA, CAO_MUC));
             egui::containers::menu::SubMenuButton::from_button(nut).ui(ui, |ui| {
-                for (i, m) in self.gan_day.ds.iter().enumerate() {
+                for (i, m) in self.gan_day.ds.iter().enumerate().take(crate::giao_dien::gan_day::TOI_DA) {
                     let cn = match m.cn {
                         crate::giao_dien::gan_day::ChucNang::Dem => "Đếm",
                         crate::giao_dien::gan_day::ChucNang::Tach => "Tách",

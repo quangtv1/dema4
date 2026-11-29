@@ -852,42 +852,53 @@ impl ManXoaGhim {
         let cao_nut = 14.0 + 50.0 + 10.0 + cao_chu + 14.0;
         let rong_nut: Vec<f32> = nut.iter().map(|n| 36.0 + ui.painter().layout_no_wrap(n.2.to_owned(), font(tk::CHU_CO), mau_chu).size().x.max(n.1.x)).collect();
         let tong = rong_nut.iter().sum::<f32>() + 56.0;
-        let cao_nhom = cao_nut + 10.0 + cao_chu;
-        let tren = o_goc.center().y - cao_nhom / 2.0;
-        let mut x = o_goc.center().x - tong / 2.0;
-        for (i, (bt, kich, ten, tip)) in nut.into_iter().enumerate() {
-            let vung = Rect::from_min_size(egui::pos2(x, tren), egui::vec2(rong_nut[i], cao_nut));
-            x += rong_nut[i] + 56.0;
-            let ph = ui.interact(vung, ui.scope_id().with(("xg_mo", i)), Sense::click());
-            let p = ui.painter();
-            if ph.hovered() {
-                p.rect_filled(vung, 6.0, Color32::from_black_alpha(13));
-            }
-            // Ô biểu tượng cao 50 (`.big svg{height:50px}`); SVG giữ bề rộng gốc nên hình thư mục 48 × 40 nằm giữa ô
-            let o_bt = Rect::from_min_size(egui::pos2(vung.center().x - kich.x / 2.0, vung.top() + 14.0 + (50.0 - kich.y) / 2.0), kich);
-            icon_svg::ve(ui, o_bt, bt, None);
-            if i == 0 {
-                // Chữ "PDF" của biểu tượng (SVG không vẽ chữ): giữa ngang, đáy chữ ở y 34 / 50
-                p.text(o_bt.min + egui::vec2(20.0, 30.5), egui::Align2::CENTER_CENTER, "PDF", font(10.0), mau_chu);
-            }
-            let mau = if ph.hovered() { Color32::from_gray(0x55) } else { mau_chu };
-            p.text(egui::pos2(vung.center().x, vung.top() + 14.0 + 50.0 + 10.0 + cao_chu / 2.0), egui::Align2::CENTER_CENTER, ten, font(tk::CHU_CO), mau);
-            ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
-            if ph.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+        // Giới thiệu + 2 nút mở + gợi ý + "Gần đây" xếp dọc, cuộn khi cửa sổ thấp
+        let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_goc));
+        let ra = egui::ScrollArea::vertical().id_salt("xg_man_trong").auto_shrink([false, false]).show(&mut con, |ui| {
+            let rong = ui.available_width();
+            let (o_gt, _) = ui.allocate_exact_size(egui::vec2(rong, CAO_GIOI_THIEU), Sense::hover());
+            let mut con_gt = ui.new_child(egui::UiBuilder::new().max_rect(o_gt));
+            crate::giao_dien::gioi_thieu::ve_than(&mut con_gt, &crate::giao_dien::gioi_thieu::XOA_GHIM, None, [false; 3]);
+            let (o_nut, _) = ui.allocate_exact_size(egui::vec2(rong, cao_nut), Sense::hover());
+            let mut x = o_nut.center().x - tong / 2.0;
+            for (i, (bt, kich, ten, tip)) in nut.into_iter().enumerate() {
+                let vung = Rect::from_min_size(egui::pos2(x, o_nut.top()), egui::vec2(rong_nut[i], cao_nut));
+                x += rong_nut[i] + 56.0;
+                let ph = ui.interact(vung, ui.scope_id().with(("xg_mo", i)), Sense::click());
+                let p = ui.painter();
+                if ph.hovered() {
+                    p.rect_filled(vung, 6.0, Color32::from_black_alpha(13));
+                }
+                // Ô biểu tượng cao 50 (`.big svg{height:50px}`); SVG giữ bề rộng gốc nên hình thư mục 48 × 40 nằm giữa ô
+                let o_bt = Rect::from_min_size(egui::pos2(vung.center().x - kich.x / 2.0, vung.top() + 14.0 + (50.0 - kich.y) / 2.0), kich);
+                icon_svg::ve(ui, o_bt, bt, None);
                 if i == 0 {
-                    self.chon_file_pdf();
-                } else {
-                    self.chon_thu_muc();
+                    // Chữ "PDF" của biểu tượng (SVG không vẽ chữ): giữa ngang, đáy chữ ở y 34 / 50
+                    p.text(o_bt.min + egui::vec2(20.0, 30.5), egui::Align2::CENTER_CENTER, "PDF", font(10.0), mau_chu);
+                }
+                let mau = if ph.hovered() { Color32::from_gray(0x55) } else { mau_chu };
+                p.text(egui::pos2(vung.center().x, vung.top() + 14.0 + 50.0 + 10.0 + cao_chu / 2.0), egui::Align2::CENTER_CENTER, ten, font(tk::CHU_CO), mau);
+                ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten));
+                if ph.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    if i == 0 {
+                        self.chon_file_pdf();
+                    } else {
+                        self.chon_thu_muc();
+                    }
                 }
             }
-        }
-        // Gợi ý dưới 2 nút mở: kéo thả, phím tắt
-        let o_goi_y = Rect::from_min_size(egui::pos2(o_goc.left() + 12.0, tren + cao_nut + 10.0), egui::vec2((o_goc.width() - 24.0).max(40.0), cao_chu));
-        ui.put(o_goi_y, egui::Label::new(egui::RichText::new("Kéo thả thư mục / file PDF vào đây · Ctrl+O: mở file · Ctrl+Shift+O: mở thư mục").font(font(tk::CHU_CO)).color(mau_chu)).truncate());
-        // Logo góc dưới phải (cách phải 18, đáy 14; đệm 6, ảnh 74 px, "Trang chủ" 11 px cách 2), mờ .85, rê chuột rõ + nền trắng
+            // Gợi ý dưới 2 nút mở: kéo thả, phím tắt
+            let (o_goi_y, _) = ui.allocate_exact_size(egui::vec2(rong, cao_chu), Sense::hover());
+            ui.put(o_goi_y.shrink2(egui::vec2(12.0, 0.0)), egui::Label::new(egui::RichText::new("Kéo thả thư mục / file PDF vào đây · Ctrl+O: mở file · Ctrl+Shift+O: mở thư mục").font(font(tk::CHU_CO)).color(mau_chu)).truncate());
+            ui.add_space(18.0);
+            crate::giao_dien::lich_su_mo::ve(ui, crate::giao_dien::gan_day::ChucNang::XoaGhim);
+            ui.add_space(12.0);
+        });
+        // Logo góc dưới phải (cách phải 18, đáy 14; đệm 6, ảnh 74 px, "Trang chủ" 11 px cách 2), mờ .85, rê chuột rõ + nền trắng;
+        // chỉ khi nội dung ngắn hơn khung (không phải cuộn) để không đè lên nội dung
         let kich = crate::giao_dien::logo_sao_mai::kich(74.0);
         let o_nut = Rect::from_min_size(egui::pos2(than.right() - 18.0 - kich.x - 12.0, than.bottom() - 14.0 - kich.y - 12.0 - 2.0 - 13.0), kich + egui::vec2(12.0, 12.0 + 2.0 + 13.0));
-        if o_nut.top() > tren + cao_nhom + 20.0 {
+        if o_nut.top() > ra.inner_rect.top() + ra.content_size.y + 8.0 {
             let ph = ui.interact(o_nut, ui.scope_id().with("xg_logo"), Sense::click());
             let mut p = ui.painter().clone();
             if ph.hovered() {
@@ -904,6 +915,9 @@ impl ManXoaGhim {
         }
     }
 }
+
+/// Chiều cao chừa cho khối giới thiệu (logo, tiêu đề, mô tả, 3 thẻ bước) trên màn đầu.
+const CAO_GIOI_THIEU: f32 = 370.0;
 
 /// Ảnh Đích vừa khít `o`: nền trắng + bóng + viền; chưa có ảnh → báo đang vẽ; ảnh cũ (mã khác) → "đang cập nhật…".
 fn ve_anh_dich(p: &egui::Painter, o: Rect, anh: Option<&super::AnhTrang>, ma: u64) {
