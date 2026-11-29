@@ -25,6 +25,8 @@ pub(super) enum ViecLuoi {
     XoayThu,
     XacNhanXoay,
     XoayTay(i16),
+    /// Hộp phóng to ở Tất cả: xoay riêng trang đang xem.
+    XoayHop(i16),
     VeNhuCu,
     HoanTac,
     LamLai,
@@ -101,7 +103,7 @@ impl ManXoaGhim {
                 let doi = self.loc_nhan.bang.duyet_nghi_trang(&ds, &ks, n);
                 if let Some(m) = duoc.first().filter(|_| !doi.is_empty()) {
                     let chu = if duoc.len() == 1 { self.ten_trang_nghi(m.vao, m.trang) } else { format!("{} trang", duoc.len()) };
-                    self.bao(format!("{chu}: {}", if n == NhanDuyet::Trang { "Trắng — bỏ khi xuất" } else { "Nội dung — giữ" }));
+                    self.bao_da_gan(&chu, n);
                 }
                 self.ghi_sua(&doi, true);
                 self.sau_duyet(&truoc, &da_ap, true);
@@ -119,6 +121,7 @@ impl ManXoaGhim {
                 let doi = self.loc_nhan.bang.xoay(nhom, &ks, &ks, d.rem_euclid(360) as u16);
                 self.ghi_sua(&doi, true);
             }
+            ViecLuoi::XoayHop(d) => self.xoay_trang_hop(d),
             ViecLuoi::VeNhuCu => {
                 let doi = self.loc_nhan.bang.ve_chieu_goc(nhom, &ks, &ks);
                 self.ghi_sua(&doi, true);
@@ -153,6 +156,14 @@ impl ManXoaGhim {
 
     /// Gán nhãn ngay cho các trang đang duyệt ở lưới Trắng (khác nhãn B / C của Nghi: không có bước chọn rồi Xong).
     fn gan_o_luoi(&mut self, muc: Vec<MucNghi>, n: NhanDuyet) {
+        // Trang của file kết quả ghi đè không gán Trắng được
+        let (muc, chan): (Vec<MucNghi>, Vec<MucNghi>) = muc.into_iter().partition(|m| n != NhanDuyet::Trang || !self.da_ghi_de_file(m.vao));
+        if !chan.is_empty() {
+            self.bao(DA_GHI_DE_THONG_BAO);
+        }
+        if muc.is_empty() {
+            return;
+        }
         let truoc = self.loc_nhan.thu_tu().to_vec();
         let ks: Vec<KhoaTrang> = muc.iter().map(MucNghi::khoa_trang).collect();
         let da_ap: Vec<u32> = muc.iter().map(MucNghi::khoa).collect();
@@ -161,7 +172,7 @@ impl ManXoaGhim {
             return;
         }
         let chu = if ks.len() == 1 { self.ten_trang_nghi(muc[0].vao, muc[0].trang) } else { format!("{} trang", ks.len()) };
-        self.bao(format!("{chu}: {}", if n == NhanDuyet::Trang { "Trắng — bỏ khi xuất" } else { "Nội dung — giữ" }));
+        self.bao_da_gan(&chu, n);
         self.ghi_sua(&doi, true);
         self.sau_duyet(&truoc, &da_ap, true);
     }
@@ -186,7 +197,8 @@ impl ManXoaGhim {
             } else {
                 let kt = [KhoaTrang { vao: vao as u32, trang }];
                 let doi = self.loc_nhan.bang.gan(self.loc_nhan.loc.nhom(), &kt, &kt, n);
-                self.bao(format!("{} được gán nhãn: {}", self.ten_trang_nghi(vao, trang), if n == NhanDuyet::Trang { "Trắng — bỏ khi xuất" } else { "Nội dung — giữ" }));
+                let ten = self.ten_trang_nghi(vao, trang);
+                self.bao_da_gan(&ten, n);
                 self.ghi_sua(&doi, true);
             }
         }
@@ -291,6 +303,10 @@ impl ManXoaGhim {
                 }
             }
             BoLoc::NghiXoay => {
+                // Trong hộp phóng to B gán Trắng ngay (trang rời Nghi xoay), như Tách
+                if b && trong_hop {
+                    viec.push(ViecLuoi::Gan(NhanDuyet::Trang));
+                }
                 if c {
                     viec.push(ViecLuoi::VeNhuCu);
                 }

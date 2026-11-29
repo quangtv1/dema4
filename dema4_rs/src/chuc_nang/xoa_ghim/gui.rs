@@ -269,6 +269,10 @@ pub struct ManXoaGhim {
     chu_ky_xoay: Vec<bool>,
     /// Ô trang Gốc trên màn hình (các trang đang thấy) ở khung hình vừa vẽ.
     o_goc_man: Vec<(u32, egui::Rect)>,
+    /// Ô trang Đích đang thấy trên màn ở khung hình vừa vẽ (khoá trang, ô).
+    o_dich_man: Vec<(u32, egui::Rect)>,
+    /// Thông báo nổi của hộp phóng to "tên.trang được gán nhãn: …".
+    bao_noi: Option<(String, Instant)>,
     /// Mã cấu hình xem lần cuối + lúc nó đổi (chờ yên rồi mới xin ảnh Đích khi đang kéo thanh nghiêng).
     ma_cuoi: Option<(u64, Instant)>,
     tom_tat: Option<TomTat>,
@@ -392,6 +396,8 @@ impl Default for ManXoaGhim {
             bd_hien: Vec::new(),
             chu_ky_xoay: Vec::new(),
             o_goc_man: Vec::new(),
+            o_dich_man: Vec::new(),
+            bao_noi: None,
             ma_cuoi: None,
             tom_tat: None,
             menu_vi_tri: (None, None),
@@ -831,6 +837,7 @@ impl ManXoaGhim {
         self.hop_scan_huong(&ctx);
         self.hop_ai_layout(&ctx);
         self.hop_phong_to(&ctx);
+        self.ve_bao_noi(&ctx);
         if (self.bo.doi_chung || self.bo.doi_rieng) && self.can_ghi.is_none() {
             self.can_ghi = Some(Instant::now());
         }

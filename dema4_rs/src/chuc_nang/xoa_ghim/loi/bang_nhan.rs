@@ -361,7 +361,6 @@ impl BangNhanXg {
         doi
     }
 
-    #[cfg(test)]
     /// Mô tả bước sẽ hoàn tác / làm lại của nhóm (cho tooltip); `None` = hết bước.
     pub fn buoc_ke(&self, nhom: LocXg, lam_lai: bool) -> Option<&str> {
         let ls = &self.lich_su[nhom.chi_so()];

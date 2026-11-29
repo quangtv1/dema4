@@ -25,8 +25,8 @@ use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XO
 
 /// Mỗi file chiếm 100 000 số hiệu đầu của khoá trang (khoá = file × 100 000 + trang) — khoá ổn định khi danh sách đổi.
 const BUOC_FILE: u32 = 100_000;
-const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
-const CAM_NGHI: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
+pub(super) const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
+pub(super) const CAM_NGHI: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 /// Ô lưới (`.nxTile` của prototype): chọn / rê chuột / vòng đang duyệt, chữ tên ô.
 const NEN_O_CHON: Color32 = Color32::from_rgb(0xCF, 0xE3, 0xFB);
 const NEN_O_HOVER: Color32 = Color32::from_rgba_premultiplied(0x8C, 0x8C, 0x8C, 0x8C);
@@ -374,7 +374,7 @@ pub(super) fn ve_nut_to(p: &egui::Painter, r: Rect, sang: bool) {
 }
 
 /// Viền nét đứt quanh hình chữ nhật.
-fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32) {
+pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32) {
     let diem = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     painter.extend(egui::Shape::dashed_line(&diem, net, dai, dai * 0.75));
 }
@@ -448,6 +448,8 @@ pub(super) enum MucBam {
     Nho(u32),
     /// Trang ở khung Gốc (khoá trang).
     Goc(u32),
+    /// Trang ở khung Đích (khoá trang).
+    Dich(u32),
 }
 
 /// Nhận bấm đúp **tự tính**: egui chỉ báo `double_clicked` khi 2 lần nhấn rơi vào cùng 1 widget, mà lần nhấn đầu đã làm

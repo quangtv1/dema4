@@ -413,6 +413,8 @@ impl ManXoaGhim {
         let xin_anh = self.cho_dich_on_dinh(&ctx, ma);
         if la_goc {
             self.o_goc_man.clear();
+        } else {
+            self.o_dich_man.clear();
         }
         let mut trang_tren = None;
         // Trang mở hộp phóng to (bấm đúp tự nhận / nút ⤢) trong khung hình này
@@ -461,6 +463,8 @@ impl ManXoaGhim {
                 let bh = BienHinh::moi(o_trang, bd.xoay, bd.nghieng, true);
                 if la_goc {
                     self.o_goc_man.push((t, o_trang));
+                } else {
+                    self.o_dich_man.push((t, o_trang));
                 }
                 // Mã riêng từng trang: đổi thao tác ở 1 trang chỉ vẽ lại ảnh Đích của trang đó
                 let ma_t = ma_trang(&ch, t, &bd);
@@ -477,10 +481,13 @@ impl ManXoaGhim {
                 }
                 ui.painter().text(egui::pos2(o_trang.center().x, o_trang.bottom() + 10.0), egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), tk::CHU_PHU);
                 if la_goc && self.ve.is_none() {
-                    // Bấm đúp trang Gốc (không đang vẽ vùng): xem lớn
-                    if ctx.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(o_trang.intersect(nhin)) && self.loc_nghi.bam_dup.bam(&ctx, MucBam::Goc(khoa(self.chon, t))) {
+                    // Bấm đúp trang Gốc (không đang vẽ vùng, không trên 1 vùng đã có): xem lớn
+                    if ctx.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(o_trang.intersect(nhin)) && !self.con_tro_tren_vung(&ctx, t, &bh) && self.loc_nghi.bam_dup.bam(&ctx, MucBam::Goc(khoa(self.chon, t))) {
                         mo_to = Some(t);
                     }
+                } else if !la_goc && ctx.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(o_trang.intersect(nhin)) && self.loc_nghi.bam_dup.bam(&ctx, MucBam::Dich(khoa(self.chon, t))) {
+                    // Bấm đúp trang Đích: xem lớn ảnh Đích
+                    mo_to = Some(t);
                 }
                 if la_goc {
                     self.vung_tren_trang(ui, t, &bh, &ctx);
@@ -498,9 +505,25 @@ impl ManXoaGhim {
             }
         });
         if let Some(t) = mo_to {
-            self.mo_phong_to_trang(t);
+            if la_goc {
+                self.mo_phong_to_trang(t);
+            } else {
+                self.mo_phong_to_dich(t);
+            }
         }
         (ra.state.clamped_offset(), trang_tren)
+    }
+
+    /// Con trỏ đang trên 1 vùng (xoá / bảo vệ) đã vẽ của công cụ Xóa ghim ở trang `t`: bấm ở đó là chọn / sửa vùng, không mở
+    /// xem lớn.
+    fn con_tro_tren_vung(&self, ctx: &egui::Context, t: u32, bh: &BienHinh) -> bool {
+        if self.cong_cu != CongCu::XoaGhim {
+            return false;
+        }
+        let (Some(a), Some(q)) = (self.anh.get(&t), ctx.input(|i| i.pointer.interact_pos())) else { return false };
+        let f = bh.tu_man(q);
+        let (w, h) = (a.co_anh.0 as f32, a.co_anh.1 as f32);
+        self.tim_hien(t, ((f.x * w) as i64, (f.y * h) as i64), (a.co_anh.0 as i64, a.co_anh.1 as i64), a.dpi as f64).is_some()
     }
 
     /// Tự chỉnh nghiêng bật: xin đo góc nghiêng (luồng xem trước, cùng cách đo với lúc xuất) cho các trang quanh trang
