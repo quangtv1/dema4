@@ -11,8 +11,6 @@ use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bam {
     Chon,
-    /// Xóa ghim: mở 1 file PDF (link "Mở file PDF" ở bước 1).
-    MoFile,
     PhanTich,
     /// Bóc tách: tới ô Mô hình đọc / Loại tài liệu / tab Trường dữ liệu.
     MoHinh,
@@ -133,19 +131,6 @@ pub const AIP: GioiThieu = GioiThieu {
     kho: false,
     logo: Logo::Aip,
     dang_phat_trien: true,
-};
-
-pub const XOA_GHIM: GioiThieu = GioiThieu {
-    tieu_de: "Xóa ghim",
-    mo_ta: "Xoá vết ghim, lỗ bấm, vết bẩn ở mép trang PDF scan; cắt khung giữ (Crop), xoay, chỉnh nghiêng và bỏ trang trắng — ghi ra thư mục <nguồn>_xoaghim, file gốc không bị sửa (trừ khi chọn Ghi đè).",
-    buoc: [
-        Buoc { ten: "Mở thư mục / file", than: &[Doan::Chu("Bấm "), Doan::Link("Mở thư mục", Bam::Chon), Doan::Chu(" hoặc "), Doan::Link("Mở file PDF", Bam::MoFile), Doan::Chu(", hay kéo thả vào cửa sổ.")] },
-        Buoc { ten: "Chọn vùng · Crop", than: &[Doan::Chu("Bật góc, mép hoặc vẽ vùng xoá; Crop đặt Khung giữ theo khổ; Scan hướng rồi duyệt Nghi trắng, Nghi xoay.")] },
-        Buoc { ten: "Thực hiện", than: &[Doan::Chu("Bấm Thực hiện; trang B bị bỏ, kết quả kiểm ngay ở khung Đích.")] },
-    ],
-    kho: false,
-    logo: Logo::XoaGhim,
-    dang_phat_trien: false,
 };
 
 const RONG_MO_TA: f32 = 560.0;

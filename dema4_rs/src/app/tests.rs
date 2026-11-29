@@ -10,6 +10,7 @@ use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
+mod man_dau_boc_tach_xoa_ghim;
 
 #[test]
 fn xuat_nhap_phien_chi_o_tach_boc_tach_xoa_ghim_khi_da_mo_thu_muc() {

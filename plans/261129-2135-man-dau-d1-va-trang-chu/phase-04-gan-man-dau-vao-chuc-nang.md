@@ -1,5 +1,7 @@
 # Phase 4 — Gắn D1 vào 5 chức năng, ẩn thanh công cụ + nút ^ Xóa ghim, bỏ logo nổi
 
+**Trạng thái:** làm một phần (nhánh `md4b`): Bóc tách + Xóa ghim xong. Đếm, Tách, Mục lục, bỏ logo nổi + cờ `id_ve_trang_chu`, dọn `gioi_thieu.rs`, gỡ `allow(dead_code)` của `man_dau` do nhánh khác làm.
+
 ## Overview
 Mỗi chức năng có `man_dau()` dựa trên **trạng thái đã chốt**, không dựa vào chữ đang gõ. Mỗi chức năng tự bọc khung làm việc của mình. App luôn gọi `ve(ui)` trên `ui` gốc, như Đếm và Xóa ghim đang làm. Trong `ve`: chạy phần nhận việc nền → rẽ nhánh **chỉ phần vẽ** (D1 hoặc khung làm việc) → phần đuôi (hộp, toast) luôn chạy. Logo nổi và cờ `id_ve_trang_chu` bỏ cùng lúc ở phase này. Ưu tiên P1 trong plan, effort 6h.
 
@@ -118,3 +120,12 @@ Test mới:
 - **Màn đầu không có ô gõ đường dẫn** (theo prototype). Bù lại có dán bằng Ctrl+V (⌘V trên macOS). Màn làm việc vẫn gõ được (C1).
 - **Phím tắt Xóa ghim ở D1** chỉ còn Ctrl+O / Ctrl+Shift+O / F1. Các phím khác vốn không có tác dụng khi chưa mở gì. Thấp.
 - Rollback: revert commit phase này (gồm cả việc bỏ logo nổi). Phase 2 / 3 giữ được.
+
+## Ghi chú thực hiện / lệch so với kế hoạch (Bóc tách + Xóa ghim)
+- Bóc tách: `man_dau()`, cờ `dang_go` (gán ngay sau `TextEdit`, nút × gán lại `false` và nhả focus), `mo_duong_dan`, `xu_ly_man_dau`, `ve_lam_viec`; `CentralPanel` lề chuyển từ app vào `ve`. Dòng `yeu_cau_chay` nằm ở đuôi `ve` (sau nhánh), cùng hộp / license. Thêm `dang_quet()` chỉ cho test (`#[cfg(test)]`).
+- Xóa ghim: `ve` tách `ve_lam_viec` / `ve_man_dau`; phím ở màn đầu là `phim_man_dau` (Ctrl+O, Ctrl+Shift+O, F1). `man_trong` và nhánh chưa mở trong `khung_trang` bỏ; `khung_trang` giữ một đường thoát sớm khi chưa mở. `gioi_thieu::XOA_GHIM` và `Bam::MoFile` hết chỗ dùng nên xoá. `mo_duong_dan` nhận thư mục hoặc file `.pdf`; `tha_vao` gọi nó.
+- Nút ^ ẩn khi `!dang_mo()` (`app/menu.rs`). Nút trên thanh menu và toàn bộ thanh công cụ vẫn nhớ trạng thái `an_cong_cu`.
+- Sửa `man_dau::xu_ly_dan` (và `phim_man_dau`): dùng `text_edit_focused()` thay `egui_wants_keyboard_input()`. Cái sau đúng khi **bất kỳ** widget có focus, nên sau khi Tab tới một nút thì Ctrl+V / Ctrl+O bị chặn.
+- `app/mod.rs`: nhánh `Man::BocTach` bỏ `CentralPanel`; `tha_vao` của Bóc tách gọi `mo_duong_dan` (vẫn chỉ khi `thu_muc` rỗng). `mod man_dau` vẫn mang `#[allow(dead_code)]` (nhánh kia gỡ khi nối xong Đếm / Tách / Mục lục).
+- Test mới: `app/tests/man_dau_boc_tach_xoa_ghim.rs` (`man_dau_boc_tach_va_xoa_ghim_roi_vao_man_lam_viec_khi_co_dau_vao`, `xoa_het_o_duong_dan_o_man_lam_viec_boc_tach_khong_ve_man_dau`, `dan_duong_dan_o_man_dau_boc_tach_va_xoa_ghim_mo_dung_loai`, `nut_thu_gon_cong_cu_xoa_ghim_an_khi_chua_mo`); `xoa_ghim/gui/tests.rs` (`man_dau_khong_thanh_cong_cu_danh_sach_va_thanh_day_rieng`, `man_dau_tab_di_qua_cac_nut_va_f1_mo_huong_dan`, `man_dau_mo_duong_dan_nhan_thu_muc_va_pdf_tu_choi_loai_khac`). Sửa `nut_thuc_hien_hien_so_file_can_chay` và `dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong`.
+- Test `boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi` đỏ một lần trong lượt chạy cả bộ (đợi sao lưu `so_dong == 3`, phụ thuộc thời gian), chạy riêng thì xanh.

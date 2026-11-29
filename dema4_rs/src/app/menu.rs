@@ -228,8 +228,8 @@ impl UngDungChinh {
                     }
                 });
                 nen_mo(ui, idx, &r, mo.is_some());
-                // Màn Xóa ghim: ^ thu gọn / mở thanh công cụ ở góc phải
-                if self.man == Man::XoaGhim {
+                // Màn Xóa ghim: ^ thu gọn / mở thanh công cụ ở góc phải (ẩn khi chưa mở gì, vì màn đầu không có thanh công cụ)
+                if self.man == Man::XoaGhim && self.xoa_ghim.dang_mo() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.xoa_ghim.nut_thu_gon_cong_cu(ui);
                     });

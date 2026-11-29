@@ -370,7 +370,9 @@ impl UngDungChinh {
             Man::Dem if p.is_dir() && self.dem.chua_mo() => self.dem.chon_thu_muc(chu, ctx),
             // Như nút Chọn: điền thư mục, cột trái quét tên PDF; Phân tích do người bấm
             Man::Tach if p.is_dir() && self.tach.thu_muc.trim().is_empty() => self.tach.thu_muc = chu,
-            Man::BocTach if p.is_dir() && self.boc_tach.thu_muc.trim().is_empty() => self.boc_tach.chon_thu_muc(chu, ctx),
+            Man::BocTach if self.boc_tach.thu_muc.trim().is_empty() => {
+                self.boc_tach.mo_duong_dan(p, ctx);
+            }
             Man::MucLuc if la_bang && self.muc_luc.file.trim().is_empty() => self.muc_luc.chon_file_du_lieu(chu, ctx),
             _ => {}
         }
@@ -512,9 +514,7 @@ impl eframe::App for UngDungChinh {
             }
             Man::BocTach => {
                 let khoa = self.khoa_bt.clone();
-                let mut cfg_doi = false;
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| cfg_doi = self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa));
-                if cfg_doi {
+                if self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa) {
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
                 if std::mem::take(&mut self.boc_tach.mo_cau_hinh) {
