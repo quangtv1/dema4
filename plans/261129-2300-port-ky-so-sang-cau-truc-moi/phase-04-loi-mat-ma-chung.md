@@ -1,0 +1,72 @@
+# Phase 04 — Lõi mật mã chung: CMS, TSA, xác minh, CA ghim, trait khoá, ký một file (16h)
+
+## Overview
+Port phần không phụ thuộc HĐH của `smks-crypto` và `smks-sign` (`sign.rs`, `verify.rs`, `lib.rs` test). Định nghĩa **trait nguồn khoá chung** để Windows (05) và macOS (06) cắm vào. Kết thúc phase: ký + xác minh một PDF bằng khoá phần mềm trong test, trên cả hai HĐH.
+
+## Requirements
+- CMS SignedData theo PAdES B-T: `signingCertificateV2`, không `signing-time`, timestamp RFC 3161 làm unsigned attribute.
+- Chỉ tin Root G1 / G2 Ban Cơ yếu ghim SHA-256 (5 chứng thư ở `assets/ky_so/ca/`, nhúng bằng `include_bytes!`).
+- TSA: HTTP thường (`ureq` đã có ở main), URL từ cấu hình, hết thời gian chờ 15 s; token TSA được kiểm chữ ký nên không cần TLS.
+- Khoá phần mềm (`software::SoftwareKey`) chỉ trong `#[cfg(test)]` (bỏ feature `dev-keys`).
+- Kiểm chuỗi CA qua một hàm điều phối theo HĐH; phase này chỉ có stub.
+
+### Trait chung (`KS/loi/nguon_khoa.rs`)
+```rust
+pub trait SigningKey: Send + Sync {            // giữ nguyên từ B:smks-crypto/src/key.rs
+    fn certificate(&self) -> &Cert;
+    fn algorithm(&self) -> SigAlg;
+    fn sign_digest(&self, digest: &[u8; 32]) -> Result<Vec<u8>, LoiKy>;  // RSA PKCS#1 v1.5 | ECDSA DER
+    fn provider(&self) -> String;
+}
+pub enum CachNhapPin { Middleware, App }         // Windows không lưu PIN: Middleware; macOS: luôn App
+pub trait NguonKhoa: Send + Sync {
+    fn liet_ke(&self) -> CertScan;                // không làm token hỏi PIN
+    fn con_cam(&self, thumbprint: &str) -> bool;  // theo dõi rút token giữa lô
+    fn cach_nhap_pin(&self, thumbprint: &str) -> CachNhapPin;
+    fn mo(&self, thumbprint: &str, pin: Option<&Zeroizing<String>>) -> Result<Box<dyn SigningKey>, LoiKy>;
+    fn kiem_tra_truoc(&self, khoa: &dyn SigningKey) -> Result<(), LoiKy>; // ký thử 32 byte ngẫu nhiên + xác minh
+}
+pub fn nguon_mac_dinh() -> Box<dyn NguonKhoa>;   // cfg: windows → win::nguon(); macos → mac::nguon(); khác → KhoKhongHoTro
+```
+`CertScan`/`CertEntry` chuyển từ `B:store.rs` sang đây (thuần dữ liệu) để hai nền tảng dùng chung. `win::nguon()` (trong `win/kho.rs`) và `mac::nguon()` (trong `mac/pkcs11.rs`) là stub từ phase 01 trả `KhoKhongHoTro` (liệt kê rỗng + chẩn đoán rõ); 05 / 06 thay bằng nguồn thật, không sửa `nguon_khoa.rs`.
+
+## File (nhánh → main)
+| Nhánh `B:crates/` | Main | Cách | Test |
+|---|---|---|---|
+| `smks-crypto/src/cert.rs` (251) | `KS/loi/mat_ma/chung_thu.rs` | COPY | 1 |
+| `smks-crypto/src/key.rs` (232) | `KS/loi/mat_ma/khoa.rs` (`SigAlg`, `ecdsa_raw_to_der`, `software` trong `#[cfg(test)]`) + trait sang `nguon_khoa.rs` | ADAPT | 1 |
+| `smks-crypto/src/cms.rs` (210) | `KS/loi/mat_ma/cms.rs` | COPY | 2 |
+| `smks-crypto/src/tsa.rs` (335) | `KS/loi/mat_ma/tsa.rs` | COPY; URL từ tham số | 5 |
+| `smks-crypto/src/verify.rs` (613) | `KS/loi/mat_ma/xac_minh.rs` | COPY | 3 |
+| `smks-crypto/src/trust.rs` (317) | `KS/loi/mat_ma/tin_cay.rs` | COPY; đường `include_bytes!` sang `assets/ky_so/ca/` | 7 |
+| `smks-crypto/src/ltv.rs` (564) | `KS/loi/mat_ma/ltv.rs` | COPY (bộ xác minh đọc `/DSS`; không nối vào luồng ký — B-LT ngoài phạm vi) | 3 |
+| `smks-crypto/src/testpki.rs` (165) | `KS/loi/mat_ma/thu_pki.rs` `#[cfg(test)]` | COPY | — |
+| `smks-sign/src/sign.rs` (118) | `KS/loi/ky.rs` | ADAPT (lỗi `LoiKy`) | — |
+| `smks-sign/src/lib.rs` (315, 5 test) | test trong `KS/loi/ky.rs` | ADAPT | 5 |
+| `smks-sign/src/verify.rs` (1314) | `KS/loi/kiem_tra.rs` | ADAPT: bỏ `Serialize`; `chain_check`/`ordered_chain` gọi `mat_ma::chuoi::kiem(...)` | 2 |
+| — | `KS/loi/mat_ma/chuoi.rs` (mới) | điều phối cfg → `win::chuoi` / `mac::chuoi_rust`; HĐH khác: lỗi "chưa kiểm được chuỗi" | mới |
+| — | `KS/loi/nguon_khoa.rs` (mới) | trait + `KhoKhongHoTro` | mới |
+
+Stub `win/chuoi.rs`, `mac/chuoi_rust.rs` (tạo ở 01) giữ chữ ký hàm `validate(cert, extra, at, check_revocation) -> Result<ChainCheck, LoiKy>` để 05/06 chỉ sửa file của mình.
+
+## Steps
+1. Port test trước (29 test, bảng trên), sửa import → đỏ.
+2. `chung_thu`, `tin_cay` (kiểm SHA-256 ghim của 5 file `.crt` trong test), `khoa`, `cms`.
+3. `tsa`: test phân tích / kiểm token TSA từ fixture `tsa-ban-co-yeu-02.cer`; test gọi mạng thật → `#[ignore]`.
+4. `xac_minh`, `ltv`, `kiem_tra`, `chuoi` (stub), `nguon_khoa`.
+5. `ky.rs`: `sign_pdf(input, request, key, chain, tsa)`; test ký bằng `SoftwareKey` của `thu_pki` (không TSA, và với TSA giả trong tiến trình nếu test nhánh có).
+6. Test fixture pyHanko của nhánh (`verify_fixtures_signed_by_pyhanko`): trên macOS chuỗi chưa kiểm được → test chỉ assert phần chữ ký / băm (sửa kỳ vọng theo `#[cfg]`, ghi rõ trong tên test hành vi).
+
+## Tests
+- Port **29 test** (cert 1, key 1, cms 2, tsa 5, verify 3, trust 7, ltv 3, ký-xác minh 5, kiem_tra 2); test gọi mạng thật để `#[ignore]`.
+- Mới: `KhoKhongHoTro::liet_ke` rỗng + chẩn đoán; ký `SoftwareKey` → `kiem_tra` báo "chữ ký đúng, file không đổi"; sửa 1 byte → "file đã bị sửa"; thêm nối bản sau chữ ký → báo có thay đổi sau ký; `ecdsa_raw_to_der` các ca biên (0x80 đầu, số 0 đầu).
+- Đối chiếu pyHanko (thủ công, ghi `reports/`): file ký bằng `SoftwareKey` của test PKI → pyHanko báo chữ ký toàn vẹn (không tin cậy là đúng vì PKI thử).
+
+## Success criteria
+- Ký + xác minh PDF bằng khoá phần mềm xanh trên macOS và Windows CI.
+- Không còn `smks_*` import, không `serde::Serialize` thừa.
+
+## Risks
+- Crate RC đổi API khi `cargo update` → ghim `=` (phase 01).
+- `x509-cert 0.3` + `der 0.8` lệch với `rsa 0.10` → kiểm khi port `khoa.rs`; nếu xung đột, dùng phiên bản `rsa`/`ecdsa` đúng như `B:Cargo.lock`.
+- Rollback: file mới trong `KS/loi/`.
