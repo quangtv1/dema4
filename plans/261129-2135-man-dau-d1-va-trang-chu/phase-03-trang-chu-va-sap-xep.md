@@ -1,6 +1,6 @@
 # Phase 3 — Trang chủ mới + chế độ sắp xếp + lưu cấu hình + menu theo thứ tự ô
 
-**Trạng thái: completed (2026-11-29), trừ thanh đáy dùng chung (làm sau khi gộp với phase 2).**
+**Trạng thái: completed (2026-11-29).** Thanh đáy chung đã gắn vào Trang chủ khi gộp nhánh (`chan_trang::ve(ui, true)`); thanh đáy riêng và `CAO_DAY` đã xoá, `TrangChu::ip()` giữ lại để cửa sổ chính đặt IP vào thanh đáy chung.
 
 ## Overview
 Vẽ lại `app/trang_chu.rs` theo `anh/trang-chu.png` và `anh/trang-chu-sap-xep.png`. Thêm sắp xếp ô, lưu thứ tự vào `CauHinh`, cho menu Chức năng đi theo thứ tự ô, đổi tiêu đề dải đầu. Trang chủ cuộn dọc khi cửa sổ nhỏ. Tên ô mới có từ phase này, nên menu (dựng từ `CAC_O`) cũng đổi tên từ phase này; các test dựa vào tên cũ sửa luôn ở đây. Ưu tiên P2, effort 7h.

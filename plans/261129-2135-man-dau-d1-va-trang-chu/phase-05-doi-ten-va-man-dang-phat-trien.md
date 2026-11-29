@@ -1,6 +1,6 @@
 # Phase 5 — Đổi tên + màn đang phát triển D1
 
-**Trạng thái: một phần (2026-11-29).** Đã xong phần đổi tên chữ (xem cuối file). **Còn lại:** ba màn đang phát triển dùng D1 (`man_dau::ve` + `DOI_TEN / KY_SO / AIP`), xoá `KY`, `CHUAN_TEN`, `AIP`, `dang_phat_trien`, `nhan_dang_phat_trien` khỏi `gioi_thieu.rs`, các test D1 của mục Tests — cần widget `man_dau` của phase 2.
+**Trạng thái: completed (2026-11-29).** Ba màn đang phát triển dùng `man_dau::ve` (`DOI_TEN` / `KY_SO` / `AIP`); đã xoá `KY`, `CHUAN_TEN`, `AIP`, `dang_phat_trien`, `nhan_dang_phat_trien`, trường `kho` và dãy A0–A7 khỏi `gioi_thieu.rs` (còn `MUC_LUC`, `BOC_TACH` cho trạng thái trung gian), bỏ `allow(dead_code)` của `mod man_dau`.
 
 ## Overview
 Tên ô Trang chủ và menu đã đổi ở phase 3 (dựng từ `CAC_O`). Phase này đổi tên ở các chỗ còn lại (tiêu đề cửa sổ, nút "Quay lại" Cấu hình, màn đang phát triển) và cho ba màn đang phát triển (Đổi tên, Ký số, Đóng gói AIP) dùng D1. Dọn phần "đang phát triển" cũ. Ưu tiên P2, effort 2h.

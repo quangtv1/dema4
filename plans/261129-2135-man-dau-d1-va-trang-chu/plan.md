@@ -1,7 +1,7 @@
 ---
 title: "Màn đầu D1 cho mọi chức năng + Trang chủ mới (sắp xếp ô)"
 description: "Code prototype đã chốt: màn đầu D1 (dải đầu, Đầu vào + dán đường dẫn, Gần đây 10 mục, Cách làm, thanh đáy có Trang chủ), Trang chủ mới cuộn được, có sắp xếp ô lưu vào cấu hình và áp vào menu Chức năng, đổi tên 4 chức năng đang phát triển, v2.9.0."
-status: ready
+status: in-progress
 priority: P2
 effort: 30h
 branch: main
@@ -18,12 +18,12 @@ Nhánh làm việc: tạo `feat/man-dau-d1` từ `main` trước commit đầu (
 
 | # | Phase | Effort | Phụ thuộc | Trạng thái |
 |---|---|---|---|---|
-| 1 | [Nền dùng chung: icon SVG, màu nhấn, dấu Sao Mai, Gần đây 10 mục](phase-01-nen-dung-chung.md) | 4h | — | pending |
-| 2 | [Widget màn đầu D1 + thanh đáy + dán đường dẫn](phase-02-widget-man-dau-va-thanh-day.md) | 7h | 1 | pending |
-| 3 | [Trang chủ mới + sắp xếp + lưu cấu hình + menu theo thứ tự ô](phase-03-trang-chu-va-sap-xep.md) | 7h | 1, 2 | pending |
-| 4 | [Gắn D1 vào 5 chức năng, ẩn thanh công cụ + nút ^ Xóa ghim, bỏ logo nổi](phase-04-gan-man-dau-vao-chuc-nang.md) | 6h | 2, 3 | pending |
-| 5 | [Đổi tên + màn đang phát triển D1](phase-05-doi-ten-va-man-dang-phat-trien.md) | 2h | 4 | pending |
-| 6 | [Kiểm thử tích hợp, ảnh đối chiếu, tài liệu, phát hành](phase-06-kiem-thu-anh-tai-lieu-phat-hanh.md) | 4h | 1–5 | pending |
+| 1 | [Nền dùng chung: icon SVG, màu nhấn, dấu Sao Mai, Gần đây 10 mục](phase-01-nen-dung-chung.md) | 4h | — | completed |
+| 2 | [Widget màn đầu D1 + thanh đáy + dán đường dẫn](phase-02-widget-man-dau-va-thanh-day.md) | 7h | 1 | completed |
+| 3 | [Trang chủ mới + sắp xếp + lưu cấu hình + menu theo thứ tự ô](phase-03-trang-chu-va-sap-xep.md) | 7h | 1, 2 | completed |
+| 4 | [Gắn D1 vào 5 chức năng, ẩn thanh công cụ + nút ^ Xóa ghim, bỏ logo nổi](phase-04-gan-man-dau-vao-chuc-nang.md) | 6h | 2, 3 | completed |
+| 5 | [Đổi tên + màn đang phát triển D1](phase-05-doi-ten-va-man-dang-phat-trien.md) | 2h | 4 | completed |
+| 6 | [Kiểm thử tích hợp, ảnh đối chiếu, tài liệu, phát hành](phase-06-kiem-thu-anh-tai-lieu-phat-hanh.md) | 4h | 1–5 | chờ phát hành |
 
 Chạy tuần tự. Phase 3, 4, 5 cùng sửa `app/mod.rs` và `app/menu.rs` nên không chạy song song.
 **Cổng mỗi phase:** cuối phase, toàn bộ `cargo test --release` xanh. Test sẵn có bị đỏ vì thay đổi của phase nào thì sửa trong chính phase đó (danh sách ở mục Tests của từng phase).

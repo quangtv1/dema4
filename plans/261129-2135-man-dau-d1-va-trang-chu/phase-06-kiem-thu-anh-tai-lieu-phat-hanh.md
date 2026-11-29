@@ -1,5 +1,7 @@
 # Phase 6 — Kiểm thử tích hợp, ảnh đối chiếu, tài liệu, phát hành
 
+**Trạng thái: chờ phát hành.** Đã xong (2026-11-29): `cargo test --release` 743 xanh, tập con CI Tách 119 xanh, clippy sạch, ảnh màn đầu / Trang chủ chụp lại, README "Nâng cấp lên v2.9.0", nâng phiên bản 2.9.0 (Cargo.toml / Cargo.lock). Chưa làm: gắn thẻ, đẩy, gộp vào main, bản phát hành.
+
 ## Overview
 Chạy toàn bộ test, chụp ảnh so với prototype, cập nhật tài liệu, chuẩn bị phát hành. Ưu tiên P2, effort 4h.
 
