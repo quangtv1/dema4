@@ -1,6 +1,6 @@
 //! Thanh menu đầu cửa sổ: Tệp tin, Chức năng, Cấu hình, Trợ giúp.
 
-use eframe::egui::{self, Color32, CornerRadius, Margin, Sense, Shadow, Stroke, TextStyle};
+use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, Sense, Shadow, Stroke, TextStyle};
 
 use super::{Man, UngDungChinh};
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
@@ -73,6 +73,22 @@ fn kieu_tha(s: &mut egui::Style, xg: bool) {
 /// 1 mục menu thả (không icon): chữ 13 px đệm trái 14, phím tắt 12 px #8A8F96 canh phải (giữ màu cả khi mục tắt);
 /// `dang` = mục đang dùng (đậm, xanh); chữ mờ khi `ui` đang tắt.
 fn muc(ui: &mut egui::Ui, chu: &str, phim: Option<&str>, dang: bool) -> egui::Response {
+    muc_icon(ui, None, chu, phim, dang)
+}
+
+/// Icon mini đầu mục menu Chức năng: logo nét mảnh của chức năng; Trang chủ = ngôi nhà.
+#[derive(Clone, Copy)]
+enum IconMuc {
+    TrangChu,
+    Logo(crate::giao_dien::logo_chuc_nang::Logo),
+}
+
+/// Cỡ icon mini và khoảng từ icon tới chữ.
+const CO_ICON_MUC: f32 = 16.0;
+const CACH_ICON_MUC: f32 = 8.0;
+
+/// Như `muc`, thêm icon mini 16 px ở đầu (đệm trái 14), chữ lùi sau icon.
+fn muc_icon(ui: &mut egui::Ui, icon: Option<IconMuc>, chu: &str, phim: Option<&str>, dang: bool) -> egui::Response {
     let (o, r) = ui.allocate_exact_size(egui::vec2(RONG_THA, CAO_MUC), Sense::click());
     let bat = ui.is_enabled();
     let p = ui.painter();
@@ -87,7 +103,23 @@ fn muc(ui: &mut egui::Ui, chu: &str, phim: Option<&str>, dang: bool) -> egui::Re
     } else {
         (thuong.clone(), CHU)
     };
-    p.text(egui::pos2(o.left() + 14.0, o.center().y), egui::Align2::LEFT_CENTER, chu, font, mau);
+    let mut trai = o.left() + 14.0;
+    if let Some(ic) = icon {
+        let oi = Rect::from_center_size(egui::pos2(trai + CO_ICON_MUC / 2.0, o.center().y), egui::vec2(CO_ICON_MUC, CO_ICON_MUC));
+        match ic {
+            IconMuc::Logo(l) => crate::giao_dien::logo_chuc_nang::ve_mau(p, oi, l, mau),
+            IconMuc::TrangChu => {
+                // Ngôi nhà: mái tam giác + thân + cửa
+                let net = Stroke::new(1.3, mau);
+                let q = |x: f32, y: f32| egui::pos2(oi.left() + x * CO_ICON_MUC, oi.top() + y * CO_ICON_MUC);
+                p.add(egui::Shape::line(vec![q(0.08, 0.5), q(0.5, 0.12), q(0.92, 0.5)], net));
+                p.add(egui::Shape::line(vec![q(0.22, 0.4), q(0.22, 0.9), q(0.78, 0.9), q(0.78, 0.4)], net));
+                p.add(egui::Shape::line(vec![q(0.42, 0.9), q(0.42, 0.64), q(0.58, 0.64), q(0.58, 0.9)], net));
+            }
+        }
+        trai += CO_ICON_MUC + CACH_ICON_MUC;
+    }
+    p.text(egui::pos2(trai, o.center().y), egui::Align2::LEFT_CENTER, chu, font, mau);
     if let Some(k) = phim {
         p.text(egui::pos2(o.right() - 14.0, o.center().y), egui::Align2::RIGHT_CENTER, k, egui::FontId::new(12.0, thuong.family), CHU_PHIM);
     }
@@ -143,8 +175,20 @@ impl UngDungChinh {
                 ui.add_enabled_ui(!khoa, |ui| {
                     let idx = ui.painter().add(egui::Shape::Noop);
                     let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Chức năng", "menu_chuc_nang")).ui(ui, |ui| {
-                        for (man, ten) in [(Man::TrangChu, "Trang chủ"), (Man::Dem, "Đếm trang A4"), (Man::Tach, "Tách văn bản"), (Man::MucLuc, "Sinh mục lục"), (Man::BocTach, "Bóc tách dữ liệu"), (Man::XoaGhim, "Xóa ghim"), (Man::ChuanTen, "Chuẩn hoá tên"), (Man::Ky, "Ký văn bản"), (Man::Aip, "Đóng gói AIP")] {
-                            if muc(ui, ten, None, self.man == man).clicked() {
+                        use crate::giao_dien::logo_chuc_nang::Logo;
+                        let ds = [
+                            (Man::TrangChu, IconMuc::TrangChu, "Trang chủ"),
+                            (Man::Dem, IconMuc::Logo(Logo::Dem), "Đếm trang A4"),
+                            (Man::Tach, IconMuc::Logo(Logo::Tach), "Tách văn bản"),
+                            (Man::MucLuc, IconMuc::Logo(Logo::MucLuc), "Sinh mục lục"),
+                            (Man::BocTach, IconMuc::Logo(Logo::BocTach), "Bóc tách dữ liệu"),
+                            (Man::XoaGhim, IconMuc::Logo(Logo::XoaGhim), "Xóa ghim"),
+                            (Man::ChuanTen, IconMuc::Logo(Logo::ChuanTen), "Chuẩn hoá tên"),
+                            (Man::Ky, IconMuc::Logo(Logo::Ky), "Ký văn bản"),
+                            (Man::Aip, IconMuc::Logo(Logo::Aip), "Đóng gói AIP"),
+                        ];
+                        for (man, ic, ten) in ds {
+                            if muc_icon(ui, Some(ic), ten, None, self.man == man).clicked() {
                                 self.chuyen_man(man);
                                 ui.close();
                             }
