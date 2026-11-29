@@ -51,6 +51,8 @@ fn chay_lenh<D: Dsm>(phien: &mut PhienTwain<D>, lenh: &Lenh, dung: &AtomicBool, 
             }
         }
         Lenh::Quet(ts) => {
+            // DSM chỉ mở được DS đã có trong danh sách của chính phiên này: liệt kê lại trước khi mở
+            phien.liet_ke()?;
             phien.mo_ds(&ts.thiet_bi)?;
             let bao_cao = phien.dat_cap(&ts.cau_hinh)?;
             if !bao_cao.bo_qua.is_empty() {
@@ -180,6 +182,18 @@ mod tests {
         assert_eq!(sk.last(), Some(&SuKienQuet::Xong));
         assert!(d.join("p000004.jpg").exists());
         assert_eq!((dsm.trang_thai, dsm.sai_thu_tu), (1, false));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn quet_liet_ke_lai_truoc_khi_mo_ds_vi_dsm_that_chi_mo_ds_trong_danh_sach_phien_nay() {
+        let d = thu_muc_thu("thu_tu_mo");
+        let mut dsm = DsmGia::moi(1);
+        let (ma, _) = chay(&mut dsm, &Lenh::Quet(ts(&d)), &AtomicBool::new(false), &d);
+        assert_eq!(ma, 0);
+        let vi_tri = |msg| dsm.nhat_ky.iter().position(|&(dat, m, _)| dat == super::super::ffi::DAT_IDENTITY && m == msg);
+        let (lien_ke, mo) = (vi_tri(super::super::ffi::MSG_GETFIRST), vi_tri(super::super::ffi::MSG_OPENDS));
+        assert!(lien_ke.is_some() && lien_ke < mo, "phải GETFIRST trước OPENDS: {:?}", dsm.nhat_ky);
         let _ = std::fs::remove_dir_all(&d);
     }
 
