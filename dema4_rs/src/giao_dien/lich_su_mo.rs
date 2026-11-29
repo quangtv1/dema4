@@ -1,4 +1,4 @@
-//! Khối "Gần đây" ở màn đầu của từng chức năng (chưa mở đầu vào): tối đa 5 thư mục + 5 file mở gần nhất của đúng
+//! Khối "Gần đây" ở màn đầu của từng chức năng (chưa mở đầu vào): tối đa 10 thư mục / file mở gần nhất của đúng
 //! chức năng đó. Dữ liệu là danh sách `gan_day` của cửa sổ chính, đặt vào `ctx` mỗi khung hình (`dat_du_lieu`);
 //! việc bấm (mở / bỏ khỏi lịch sử) để lại ở `ctx` cho cửa sổ chính lấy bằng `lay_viec` — màn chức năng chỉ gọi `ve`.
 
@@ -6,12 +6,11 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN_NHAT, XANH_COBALT};
-use crate::giao_dien::gan_day::{self, nhom_theo_chuc_nang, ChucNang, DongGan, Loai, MucGanDay};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, XANH_COBALT};
+use crate::giao_dien::gan_day::{self, dong_cua, ChucNang, DongGan, Loai, MucGanDay};
 
 const RONG_TOI_DA: f32 = 640.0;
 const CAO_DONG: f32 = 38.0;
-const CAO_NHOM: f32 = 26.0;
 const CAO_TIEU_DE: f32 = 30.0;
 const RONG_TINH: f32 = 140.0;
 const RONG_LUC: f32 = 78.0;
@@ -51,17 +50,16 @@ fn font(co: f32, dam: bool) -> egui::FontId {
     if dam { egui::FontId::new(co, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(co) }
 }
 
-/// Vẽ khối ở giữa vùng trống của `ui`, rộng ≤ 640. Không có dòng nào của chức năng `cn` → không vẽ gì.
+/// Vẽ khối ở giữa vùng trống của `ui`, rộng ≤ 640 (thư mục và file chung một danh sách). Không có dòng nào của chức năng `cn` → không vẽ gì.
 pub fn ve(ui: &mut egui::Ui, cn: ChucNang) {
     let Some(dl) = ui.ctx().data(|d| d.get_temp::<Arc<DuLieu>>(id_du_lieu())) else { return };
-    let nhom = nhom_theo_chuc_nang(&dl.ds, &dl.mat, cn);
-    let nhoms: Vec<(&str, &[DongGan])> = [("Thư mục", &nhom.thu_muc[..]), ("File", &nhom.file[..])].into_iter().filter(|(_, v)| !v.is_empty()).collect();
-    if nhoms.is_empty() {
+    let dong = dong_cua(&dl.ds, &dl.mat, cn);
+    if dong.is_empty() {
         return;
     }
     let vung = ui.available_rect_before_wrap();
     let rong = (vung.width() - 24.0).clamp(240.0, RONG_TOI_DA);
-    let cao = CAO_TIEU_DE + nhoms.iter().map(|(_, v)| CAO_NHOM + v.len() as f32 * CAO_DONG).sum::<f32>();
+    let cao = CAO_TIEU_DE + dong.len() as f32 * CAO_DONG;
     let goc = egui::pos2(vung.center().x - rong / 2.0, vung.top());
     let khung = Rect::from_min_size(goc, egui::vec2(rong, cao));
     ui.allocate_rect(khung, Sense::hover());
@@ -69,16 +67,11 @@ pub fn ve(ui: &mut egui::Ui, cn: ChucNang) {
     p.text(egui::pos2(khung.left() + 2.0, khung.top() + 4.0), egui::Align2::LEFT_TOP, "Gần đây", font(13.5, true), CHU);
     let bay_gio = gan_day::bay_gio_ms();
     let mut y = khung.top() + CAO_TIEU_DE;
-    for (ten, dong) in nhoms {
-        p.text(egui::pos2(khung.left() + 2.0, y + 6.0), egui::Align2::LEFT_TOP, ten, font(11.5, true), CHU_PHU);
-        p.hline(egui::Rangef::new(khung.left(), khung.right()), y + CAO_NHOM - 1.0, Stroke::new(1.0, VIEN_NHAT));
-        y += CAO_NHOM;
-        for d in dong {
-            let r = Rect::from_min_size(egui::pos2(khung.left(), y), egui::vec2(rong, CAO_DONG));
-            y += CAO_DONG;
-            if let Some(v) = ve_dong(ui, &p, r, &dl.ds[d.i], *d, bay_gio) {
-                ui.ctx().data_mut(|dt| dt.insert_temp(id_viec(), Some(v)));
-            }
+    for d in &dong {
+        let r = Rect::from_min_size(egui::pos2(khung.left(), y), egui::vec2(rong, CAO_DONG));
+        y += CAO_DONG;
+        if let Some(v) = ve_dong(ui, &p, r, &dl.ds[d.i], *d, bay_gio) {
+            ui.ctx().data_mut(|dt| dt.insert_temp(id_viec(), Some(v)));
         }
     }
 }

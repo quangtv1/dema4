@@ -1,5 +1,7 @@
 # Phase 1 — Nền dùng chung: icon SVG, màu nhấn, dấu Sao Mai, Gần đây 10 mục
 
+**Trạng thái: completed (2026-11-29).**
+
 ## Overview
 Chuẩn bị mọi thứ phase sau cần, chưa đổi giao diện người dùng thấy (trừ việc Gần đây giữ 10 mục / chức năng). Ưu tiên P2, effort 4h.
 
@@ -44,11 +46,20 @@ Tạo:
 - `icon_svg.rs`: test sẵn có. Thêm assert khoá `chay_net` khác `chay`.
 
 ## Success criteria
-- `cargo test --release -- giao_dien::gan_day giao_dien::icon_svg giao_dien::chu_de` xanh. Toàn bộ `cargo test --release` xanh ở cuối phase. Toàn bộ test Xóa ghim vẫn biên dịch (không đổi import).
-- Trang chủ và menu Tệp tin › Gần đây vẫn 5 dòng (test `khoi_gan_day_bam_dong_xoa_chon_lai`, trang_chu.rs:534, xanh).
+- [x] `cargo test --release -- giao_dien::gan_day giao_dien::icon_svg giao_dien::chu_de` xanh. Toàn bộ `cargo test --release` xanh ở cuối phase. Toàn bộ test Xóa ghim vẫn biên dịch (không đổi import).
+- [x] Trang chủ và menu Tệp tin › Gần đây vẫn 5 dòng (test `khoi_gan_day_bam_dong_xoa_chon_lai`, trang_chu.rs:534, xanh).
 
 ## Risks
 - **Nét icon nhỏ:** SVG cố định `stroke-width="1.25"`, prototype vẽ icon 14–16 px với nét 1,4–1,6, nên icon nhỏ sẽ mảnh hơn ảnh. Thêm tham số `net: Option<f32>` cho `svg_mau` / `anh` (thay chuỗi `stroke-width="1.25"` khi có) và dùng 1,5 cho icon ≤ 16 px. Thêm assert vào `to_mau_thay_currentcolor_hoac_mau_co_dinh`.
 - **Hạ phiên bản** về 2.8.1: bản cũ đọc ≤ 50 mục, lần ghi đầu cắt về 5 + 5 / chức năng. Chỉ mất mục cũ, không hỏng file. Ghi vào README phần nâng cấp (phase 6). Khả năng thấp × ảnh hưởng thấp.
 - **Trùng khoá icon** làm sai hình nút Chạy của Xóa ghim. Đã tránh bằng `chay_net`; test khoá không trùng bắt được.
 - Chuyển module làm đổi đường dẫn private. `pub(crate) use` giữ tương thích. Rollback: `git revert` commit phase này (không có dữ liệu người dùng bị đổi).
+
+## Ghi chú thực hiện / lệch so với kế hoạch
+- Thêm `svg_mau_net` / `anh_net` / `ve_net` (nét tuỳ chọn) thay vì đổi chữ ký `svg_mau` / `anh` / `ve`: 11 file Xóa ghim không phải sửa. URI ảnh đã đệm có thêm phần nét.
+- `lich_su_mo.rs` vẽ một danh sách gộp (không còn tiêu đề nhóm "Thư mục" / "File"); phase 2 viết lại.
+- `loc_loai`, `dem_loai` (gan_day), `ve_net`, `kich_dau`, `ve_dau`, `MauNhan` + token `MD_*` / `NHAN_*` chưa có chỗ dùng nên gắn `#[allow(dead_code)]`. **Phase 2/3 phải gỡ `allow` khi dùng** (grep `allow(dead_code)` trong `giao_dien/{chu_de,gan_day,icon_svg,logo_sao_mai}.rs`).
+- Token đặt tên `MD_*` (chữ, viền, nền) và `NHAN_*` (6 màu nhấn) trong `chu_de.rs`.
+- Icon thêm: 19 icon của prototype (`chay_net` thay `chay`) + `may` (cho "Nguồn khác" của Bóc tách); bỏ `sach`. `LICENSE.md` đã bổ sung. `quet` vẽ theo quy ước Lucide (không phải icon Lucide gốc).
+- Dấu Sao Mai: vùng cắt (60,0)-(245,155) của `logo-sao-mai.png`, thu về 76×64 (`logo-sao-mai-dau.png`); `ve_dau(p, r)` + `kich_dau(cao)`.
+- Test mới: `them_giu_10_moi_nhat_gop_trung_dua_len_dau`, `them_giu_10_moi_nhat_moi_chuc_nang_gop_thu_muc_va_file`, `file_cu_5_thu_muc_5_file_doc_du_khong_mat`, `dong_cua_loc_theo_chuc_nang_va_loai`, `mau_nhan_nen_16_va_vien_28_dung_alpha`, `nut_chay_net_khac_nut_chay_dac`, `dau_sao_mai_giu_ti_le_anh`; mở rộng `to_mau_thay_currentcolor_hoac_mau_co_dinh`.

@@ -12,6 +12,7 @@ pub(crate) mod doan_van;
 pub(crate) mod gan_day;
 pub(crate) mod gioi_thieu;
 pub(crate) mod hop_license;
+pub(crate) mod icon_svg;
 pub(crate) mod lich_su_mo;
 pub(crate) mod khung_hop;
 pub(crate) mod logo_chuc_nang;

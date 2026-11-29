@@ -11,6 +11,9 @@ pub const WEBSITE: &str = "https://saomaiso.com";
 
 /// Kích thước ảnh logo gốc (toạ độ dưới đây theo pixel ảnh này).
 pub const KICH: [f32; 2] = [300.0, 246.0];
+/// Kích thước ảnh dấu Sao Mai (`logo-sao-mai-dau.png`).
+#[allow(dead_code)]
+const DAU: [f32; 2] = [76.0, 64.0];
 /// Ô ngôi sao cam trong ảnh gốc (góc trái trên, cạnh) và tâm sao.
 const O_SAO: (f32, f32, f32) = (189.0, 1.0, 46.0);
 const TAM_SAO: (f32, f32) = (212.0, 23.0);
@@ -65,6 +68,20 @@ pub fn ve_tinh(p: &Painter, r: Rect) {
     p.image(sao.id(), Rect::from_min_size(egui::pos2(r.left() + O_SAO.0 * f, r.top() + O_SAO.1 * f), egui::vec2(O_SAO.2, O_SAO.2) * f), uv, Color32::WHITE);
 }
 
+/// Kích thước dấu Sao Mai theo chiều cao `cao` (ảnh `logo-sao-mai-dau.png` 76×64).
+#[allow(dead_code)]
+pub fn kich_dau(cao: f32) -> egui::Vec2 {
+    egui::vec2(cao * DAU[0] / DAU[1], cao)
+}
+
+/// Dấu Sao Mai nhỏ (chữ S + ngôi sao) cho thanh đáy, vẽ vào `r`. Ảnh riêng, cắt từ vùng (60, 0)-(245, 155) của
+/// `logo-sao-mai.png` rồi thu về 76×64 — cắt UV từ ảnh 300 px xuống cỡ 17 px thì mờ.
+#[allow(dead_code)]
+pub fn ve_dau(p: &Painter, r: Rect) {
+    let t = tex(p.ctx(), "logo_sao_mai_dau", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-dau.png")));
+    p.image(t.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+}
+
 fn anh(ctx: &egui::Context) -> (TextureHandle, TextureHandle) {
     (tex(ctx, "logo_sao_mai_nen", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-nen.png"))), tex(ctx, "logo_sao_mai_sao", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-sao.png"))))
 }
@@ -115,5 +132,16 @@ pub fn ve(p: &Painter, r: Rect) {
         ctx.request_repaint();
     } else {
         ctx.request_repaint_after(std::time::Duration::from_secs_f64(CHU_KY - t));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dau_sao_mai_giu_ti_le_anh() {
+        let k = kich_dau(16.0);
+        assert!((k.x / k.y - 76.0 / 64.0).abs() < 1e-4);
     }
 }

@@ -25,6 +25,71 @@ pub(crate) const NEN_TAB_CHON: Color32 = Color32::from_rgb(0xDC, 0xEB, 0xFA);
 pub(crate) const VIEN_TAB_CHON: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 pub(crate) const NEN_XEN_KE: Color32 = Color32::from_rgb(0xF6, 0xF6, 0xF6);
 
+/// Màu nhấn của một chức năng ở Trang chủ và màn đầu: `net` cho nét / viền, `dam` cho nét icon bản đậm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // chưa có chỗ dùng ở màn hiện tại
+pub(crate) struct MauNhan {
+    pub net: Color32,
+    pub dam: Color32,
+}
+
+#[allow(dead_code)]
+const fn rgb(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+#[allow(dead_code)]
+impl MauNhan {
+    const fn moi(net: u32, dam: u32) -> Self {
+        MauNhan { net: rgb(net), dam: rgb(dam) }
+    }
+
+    /// Nền ô icon: màu nhấn ~16 % (alpha 0x29).
+    pub fn nen_16(self) -> Color32 {
+        Color32::from_rgba_unmultiplied(self.net.r(), self.net.g(), self.net.b(), 0x29)
+    }
+
+    /// Viền ô icon: màu nhấn ~28 % (alpha 0x47).
+    pub fn vien_28(self) -> Color32 {
+        Color32::from_rgba_unmultiplied(self.net.r(), self.net.g(), self.net.b(), 0x47)
+    }
+}
+
+#[allow(dead_code)]
+pub(crate) const NHAN_DEM: MauNhan = MauNhan::moi(0x0e7490, 0x0b5c71);
+#[allow(dead_code)]
+pub(crate) const NHAN_TACH: MauNhan = MauNhan::moi(0x5b4bc4, 0x45379f);
+#[allow(dead_code)]
+pub(crate) const NHAN_MUC_LUC: MauNhan = MauNhan::moi(0x15803d, 0x11652f);
+#[allow(dead_code)]
+pub(crate) const NHAN_BOC_TACH: MauNhan = MauNhan::moi(0xb45309, 0x8a4006);
+#[allow(dead_code)]
+pub(crate) const NHAN_XOA_GHIM: MauNhan = MauNhan::moi(0x1f5fbf, 0x174a96);
+#[allow(dead_code)]
+pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280);
+
+// Token chữ / viền / nền của Trang chủ và màn đầu (prototype đã duyệt)
+#[allow(dead_code)]
+pub(crate) const MD_CHU: Color32 = Color32::from_rgb(0x1f, 0x23, 0x28);
+#[allow(dead_code)]
+pub(crate) const MD_CHU_PHU: Color32 = Color32::from_rgb(0x6b, 0x72, 0x80);
+#[allow(dead_code)]
+pub(crate) const MD_VIEN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
+#[allow(dead_code)]
+pub(crate) const MD_VIEN_NHAT: Color32 = Color32::from_rgb(0xe3, 0xe6, 0xea);
+#[allow(dead_code)]
+pub(crate) const MD_XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
+#[allow(dead_code)]
+pub(crate) const MD_LINK: Color32 = Color32::from_rgb(0x1f, 0x5f, 0xbf);
+#[allow(dead_code)]
+pub(crate) const MD_NEN_RE: Color32 = Color32::from_rgb(0xee, 0xf4, 0xfc);
+#[allow(dead_code)]
+pub(crate) const MD_NEN_DAI: Color32 = Color32::from_rgb(0xf3, 0xf7, 0xfe);
+#[allow(dead_code)]
+pub(crate) const MD_CHAM_DAI: Color32 = Color32::from_rgb(0xd6, 0xe2, 0xf6);
+#[allow(dead_code)]
+pub(crate) const MD_NEN_DAY: Color32 = Color32::from_rgb(0xf7, 0xf7, 0xf7);
+
 /// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
 pub(crate) const HO_FONT_DAM: &str = "dam";
 pub(crate) const HO_FONT_TRANG: &str = "trang";
@@ -136,4 +201,19 @@ pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
         v.widgets.active.weak_bg_fill = Color32::from_rgb(0xCC, 0xE4, 0xF7);
         v.widgets.active.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x00, 0x54, 0x99));
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mau_nhan_nen_16_va_vien_28_dung_alpha() {
+        let n = NHAN_XOA_GHIM;
+        assert_eq!((n.net, n.dam), (Color32::from_rgb(0x1f, 0x5f, 0xbf), Color32::from_rgb(0x17, 0x4a, 0x96)));
+        assert_eq!(n.nen_16(), Color32::from_rgba_unmultiplied(0x1f, 0x5f, 0xbf, 0x29));
+        assert_eq!(n.vien_28(), Color32::from_rgba_unmultiplied(0x1f, 0x5f, 0xbf, 0x47));
+        assert_eq!((NHAN_DANG_PHAT_TRIEN.net, NHAN_DANG_PHAT_TRIEN.dam), (Color32::from_rgb(0x6b, 0x72, 0x80), Color32::from_rgb(0x6b, 0x72, 0x80)));
+        assert_ne!(NHAN_DEM, NHAN_TACH);
+    }
 }

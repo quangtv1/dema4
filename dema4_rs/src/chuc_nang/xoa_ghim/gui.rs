@@ -16,8 +16,8 @@ mod chon_trang;
 mod danh_sach;
 mod hop;
 mod hop_thuc_hien;
-/// Icon SVG nguyên văn của prototype (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
-pub(crate) mod icon_svg;
+/// Icon SVG dùng chung (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
+pub(crate) use crate::giao_dien::icon_svg;
 mod khung_trang;
 mod scan_huong;
 mod loc_trang;

@@ -473,7 +473,7 @@ impl eframe::App for UngDungChinh {
         match self.man {
             Man::TrangChu => {
                 if let Some(c) = {
-                    let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA);
+                    let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA_TOM);
                     self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)])
                 } {
                     self.chon_trang_chu(c, &ctx);

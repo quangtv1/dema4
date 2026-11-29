@@ -1,4 +1,5 @@
-//! "Làm tiếp gần đây" của Trang chủ: tối đa 5 thư mục / file vừa làm (chức năng + tình trạng lúc rời màn),
+//! "Làm tiếp gần đây": mỗi chức năng giữ tối đa 10 thư mục / file vừa làm (gộp hai loại; chức năng + tình trạng lúc rời
+//! màn), Trang chủ và menu Tệp tin chỉ hiện 5 dòng mới nhất,
 //! lưu ở `<gốc dữ liệu>/gan_day.json` — mỗi máy riêng, không vào gói Xuất phiên. File hỏng → danh sách rỗng; mục
 //! hỏng bỏ qua; mục của chức năng bản này không biết (bản mới hơn ghi) không hiện nhưng giữ nguyên khi ghi lại.
 
@@ -6,9 +7,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-/// Số dòng tối đa mỗi (chức năng, loại) giữ lại và hiện ở Trang chủ / menu / màn đầu của chức năng.
-pub const TOI_DA: usize = 5;
-/// 5 chức năng × 2 loại × `TOI_DA`: danh sách lưu trên máy không bao giờ dài hơn.
+/// Số dòng tối đa mỗi chức năng (thư mục + file gộp) giữ lại và hiện ở màn đầu của chức năng.
+pub const TOI_DA_CHUC_NANG: usize = 10;
+/// Số dòng mới nhất hiện ở Trang chủ và menu Tệp tin › Gần đây.
+pub const TOI_DA_TOM: usize = 5;
+/// 5 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
 pub const TOI_DA_LUU: usize = 50;
 const TEN_FILE: &str = "gan_day.json";
 
@@ -136,22 +139,19 @@ pub fn ghi_kem(p: &Path, ds: &[MucGanDay], la: &[serde_json::Value]) -> std::io:
     crate::chung::ghi_file::ghi_an_toan(p, json)
 }
 
-/// Đưa `muc` lên đầu (thay dòng cùng chức năng + đường dẫn), mỗi (chức năng, loại) giữ tối đa 5 dòng mới nhất.
+/// Đưa `muc` lên đầu (thay dòng cùng chức năng + đường dẫn), mỗi chức năng giữ tối đa 10 dòng mới nhất.
 pub fn them(ds: &mut Vec<MucGanDay>, muc: MucGanDay) {
     ds.retain(|m| !m.trung(&muc));
     ds.insert(0, muc);
-    let mut dem: Vec<(ChucNang, Loai, usize)> = Vec::new();
-    ds.retain(|m| {
-        let (cn, loai) = (m.cn, m.loai());
-        match dem.iter_mut().find(|d| d.0 == cn && d.1 == loai) {
-            Some(d) => {
-                d.2 += 1;
-                d.2 <= TOI_DA
-            }
-            None => {
-                dem.push((cn, loai, 1));
-                true
-            }
+    let mut dem: Vec<(ChucNang, usize)> = Vec::new();
+    ds.retain(|m| match dem.iter_mut().find(|d| d.0 == m.cn) {
+        Some(d) => {
+            d.1 += 1;
+            d.1 <= TOI_DA_CHUC_NANG
+        }
+        None => {
+            dem.push((m.cn, 1));
+            true
         }
     });
 }
@@ -163,23 +163,22 @@ pub struct DongGan {
     pub mat: bool,
 }
 
-/// Tối đa 5 thư mục + 5 file gần nhất của một chức năng (mới nhất trước).
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct NhomGan {
-    pub thu_muc: Vec<DongGan>,
-    pub file: Vec<DongGan>,
+/// Tối đa 10 dòng gần nhất của chức năng `cn` (thư mục + file gộp, mới nhất trước); `mat[i]` chưa biết = còn.
+pub fn dong_cua(ds: &[MucGanDay], mat: &[bool], cn: ChucNang) -> Vec<DongGan> {
+    ds.iter().enumerate().filter(|(_, m)| m.cn == cn).take(TOI_DA_CHUC_NANG).map(|(i, _)| DongGan { i, mat: mat.get(i).copied().unwrap_or(false) }).collect()
 }
 
-/// Lọc `ds` (mới nhất trước) theo chức năng `cn`, tách thư mục / file, mỗi loại tối đa 5; `mat[i]` chưa biết = còn.
-pub fn nhom_theo_chuc_nang(ds: &[MucGanDay], mat: &[bool], cn: ChucNang) -> NhomGan {
-    let mut kq = NhomGan::default();
-    for (i, m) in ds.iter().enumerate().filter(|(_, m)| m.cn == cn) {
-        let dich = if m.loai() == Loai::File { &mut kq.file } else { &mut kq.thu_muc };
-        if dich.len() < TOI_DA {
-            dich.push(DongGan { i, mat: mat.get(i).copied().unwrap_or(false) });
-        }
-    }
-    kq
+/// Giữ các dòng đúng loại (`None` = tất cả), nguyên thứ tự.
+#[allow(dead_code)]
+pub fn loc_loai(dong: &[DongGan], ds: &[MucGanDay], loai: Option<Loai>) -> Vec<DongGan> {
+    dong.iter().copied().filter(|d| loai.is_none_or(|l| ds[d.i].loai() == l)).collect()
+}
+
+/// (số thư mục, số file) của `dong` — số hiện ở bộ lọc.
+#[allow(dead_code)]
+pub fn dem_loai(dong: &[DongGan], ds: &[MucGanDay]) -> (usize, usize) {
+    let file = dong.iter().filter(|d| ds[d.i].loai() == Loai::File).count();
+    (dong.len() - file, file)
 }
 
 /// "vừa xong", "5 phút trước", "2 giờ trước", "hôm qua", "3 ngày trước", rồi ngày.
@@ -321,38 +320,61 @@ mod tests {
     }
 
     #[test]
-    fn them_giu_5_moi_nhat_gop_trung_dua_len_dau() {
+    fn them_giu_10_moi_nhat_gop_trung_dua_len_dau() {
         let mut ds = vec![];
-        for i in 0..6 {
+        for i in 0..11 {
             them(&mut ds, muc(ChucNang::Tach, &format!("/a/{i}")));
         }
-        assert_eq!(ds.iter().map(|m| m.duong_dan.as_str()).collect::<Vec<_>>(), ["/a/5", "/a/4", "/a/3", "/a/2", "/a/1"]);
+        assert_eq!(ds.iter().map(|m| m.duong_dan.as_str()).collect::<Vec<_>>(), ["/a/10", "/a/9", "/a/8", "/a/7", "/a/6", "/a/5", "/a/4", "/a/3", "/a/2", "/a/1"]);
         them(&mut ds, muc(ChucNang::Tach, "/a/3/"));
         if cfg!(windows) {
             them(&mut ds, muc(ChucNang::Tach, "/A/3"));
-            assert_eq!(ds.len(), 5, "Windows: khác hoa/thường vẫn 1 dòng");
+            assert_eq!(ds.len(), 10, "Windows: khác hoa/thường vẫn 1 dòng");
         }
-        assert_eq!((ds.len(), ds[0].duong_dan.as_str(), ds[1].duong_dan.as_str()), (5, "/a/3/", "/a/5"), "cùng thư mục → 1 dòng, lên đầu");
+        assert_eq!((ds.len(), ds[0].duong_dan.as_str(), ds[1].duong_dan.as_str()), (10, "/a/3/", "/a/10"), "cùng thư mục → 1 dòng, lên đầu");
         them(&mut ds, muc(ChucNang::BocTach, "/a/5"));
-        assert_eq!((ds[0].cn, ds[1].duong_dan.as_str(), ds.len()), (ChucNang::BocTach, "/a/3/", 6), "khác chức năng → dòng riêng, không đẩy dòng của chức năng khác");
+        assert_eq!((ds[0].cn, ds[1].duong_dan.as_str(), ds.len()), (ChucNang::BocTach, "/a/3/", 11), "khác chức năng → dòng riêng, không đẩy dòng của chức năng khác");
     }
 
     #[test]
-    fn them_giu_5_thu_muc_va_5_file_rieng_cho_tung_chuc_nang() {
+    fn them_giu_10_moi_nhat_moi_chuc_nang_gop_thu_muc_va_file() {
         let mut ds = vec![];
         for i in 0..7 {
             them(&mut ds, muc(ChucNang::XoaGhim, &format!("/t/{i}")));
+        }
+        for i in 0..6 {
             them(&mut ds, muc(ChucNang::XoaGhim, &format!("/t/{i}.PDF")));
             them(&mut ds, muc(ChucNang::MucLuc, &format!("/b/{i}.xlsx")));
         }
-        let dem = |cn, loai| ds.iter().filter(|m| m.cn == cn && m.loai() == loai).count();
-        assert_eq!((dem(ChucNang::XoaGhim, Loai::ThuMuc), dem(ChucNang::XoaGhim, Loai::File), dem(ChucNang::MucLuc, Loai::File)), (5, 5, 5));
-        assert_eq!(ds[0].duong_dan, "/b/6.xlsx", "mới nhất đứng đầu");
-        assert!(ds.iter().all(|m| !m.duong_dan.ends_with("/0") && !m.duong_dan.ends_with("/1") && !m.duong_dan.ends_with("/0.PDF")), "dòng cũ nhất mỗi nhóm bị bỏ");
+        let dem = |cn| ds.iter().filter(|m| m.cn == cn).count();
+        assert_eq!((dem(ChucNang::XoaGhim), dem(ChucNang::MucLuc)), (10, 6), "chức năng khác không bị cắt");
+        let xg: Vec<&str> = ds.iter().filter(|m| m.cn == ChucNang::XoaGhim).map(|m| m.duong_dan.as_str()).collect();
+        assert_eq!(xg, ["/t/5.PDF", "/t/4.PDF", "/t/3.PDF", "/t/2.PDF", "/t/1.PDF", "/t/0.PDF", "/t/6", "/t/5", "/t/4", "/t/3"], "10 mục mới nhất, gộp thư mục và file");
     }
 
     #[test]
-    fn nhom_theo_chuc_nang_loc_tach_loai_va_lay_5_moi_nhat() {
+    fn file_cu_5_thu_muc_5_file_doc_du_khong_mat() {
+        let d = std::env::temp_dir().join(format!("dema4_gan_day_cu_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join(TEN_FILE);
+        let mut v = vec![];
+        for i in 0..5 {
+            v.push(serde_json::json!({ "cn": "XoaGhim", "duong_dan": format!("/t/{i}"), "tinh": { "chu": "x" }, "luc": 100 - i }));
+            v.push(serde_json::json!({ "cn": "XoaGhim", "duong_dan": format!("/t/{i}.pdf"), "tinh": { "chu": "x" }, "luc": 90 - i }));
+            v.push(serde_json::json!({ "cn": "Dem", "duong_dan": format!("/d/{i}"), "tinh": { "chu": "x" }, "luc": 80 - i }));
+        }
+        std::fs::write(&f, serde_json::Value::Array(v).to_string()).unwrap();
+        let mut ds = DanhSach { ds: doc(&f), la: doc_la(&f), file: Some(f.clone()), phien: 1, ..Default::default() };
+        assert_eq!(ds.ds.len(), 15, "đọc đủ, không mất mục");
+        ds.them(muc(ChucNang::XoaGhim, "/t/moi"));
+        assert_eq!(ds.ds.iter().filter(|m| m.cn == ChucNang::XoaGhim).count(), 10);
+        assert_eq!(ds.ds.iter().filter(|m| m.cn == ChucNang::Dem).count(), 5);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dong_cua_loc_theo_chuc_nang_va_loai() {
         let mut ds = vec![];
         for i in 0..8 {
             them(&mut ds, muc(ChucNang::XoaGhim, &format!("/t/{i}")));
@@ -360,14 +382,17 @@ mod tests {
             them(&mut ds, muc(ChucNang::Dem, &format!("/d/{i}")));
         }
         let mat: Vec<bool> = ds.iter().map(|m| m.duong_dan == "/t/7.pdf").collect();
-        let n = nhom_theo_chuc_nang(&ds, &mat, ChucNang::XoaGhim);
         let ten = |v: &[DongGan]| v.iter().map(|d| ds[d.i].duong_dan.clone()).collect::<Vec<_>>();
-        assert_eq!(ten(&n.thu_muc), ["/t/7", "/t/6", "/t/5", "/t/4", "/t/3"]);
-        assert_eq!(ten(&n.file), ["/t/7.pdf", "/t/6.pdf", "/t/5.pdf", "/t/4.pdf", "/t/3.pdf"]);
-        assert!(n.file[0].mat && !n.file[1].mat && n.thu_muc.iter().all(|d| !d.mat));
-        let d = nhom_theo_chuc_nang(&ds, &[], ChucNang::Dem);
-        assert_eq!((d.thu_muc.len(), d.file.len()), (5, 0), "Đếm chỉ có thư mục");
-        assert_eq!(nhom_theo_chuc_nang(&ds, &[], ChucNang::Tach), NhomGan::default());
+        let dong = dong_cua(&ds, &mat, ChucNang::XoaGhim);
+        assert_eq!(ten(&dong), ["/t/7.pdf", "/t/7", "/t/6.pdf", "/t/6", "/t/5.pdf", "/t/5", "/t/4.pdf", "/t/4", "/t/3.pdf", "/t/3"], "tối đa 10, mới nhất trước, gộp loại");
+        assert!(dong[0].mat && dong[1..].iter().all(|d| !d.mat), "cờ mất đúng chỉ số dòng");
+        assert_eq!(dong_cua(&ds, &[], ChucNang::Dem).len(), 8, "thiếu cờ mất → coi như còn");
+        assert!(dong_cua(&ds, &[], ChucNang::Tach).is_empty());
+        let file = loc_loai(&dong, &ds, Some(Loai::File));
+        assert_eq!(ten(&file), ["/t/7.pdf", "/t/6.pdf", "/t/5.pdf", "/t/4.pdf", "/t/3.pdf"]);
+        assert_eq!(ten(&loc_loai(&dong, &ds, Some(Loai::ThuMuc))), ["/t/7", "/t/6", "/t/5", "/t/4", "/t/3"]);
+        assert_eq!(loc_loai(&dong, &ds, None), dong);
+        assert_eq!(dem_loai(&dong, &ds), (5, 5));
         assert_eq!(muc(ChucNang::MucLuc, "/x/a.xlsx").loai(), Loai::File);
     }
 
