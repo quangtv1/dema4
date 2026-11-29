@@ -169,13 +169,11 @@ pub fn dong_cua(ds: &[MucGanDay], mat: &[bool], cn: ChucNang) -> Vec<DongGan> {
 }
 
 /// Giữ các dòng đúng loại (`None` = tất cả), nguyên thứ tự.
-#[allow(dead_code)]
 pub fn loc_loai(dong: &[DongGan], ds: &[MucGanDay], loai: Option<Loai>) -> Vec<DongGan> {
     dong.iter().copied().filter(|d| loai.is_none_or(|l| ds[d.i].loai() == l)).collect()
 }
 
 /// (số thư mục, số file) của `dong` — số hiện ở bộ lọc.
-#[allow(dead_code)]
 pub fn dem_loai(dong: &[DongGan], ds: &[MucGanDay]) -> (usize, usize) {
     let file = dong.iter().filter(|d| ds[d.i].loai() == Loai::File).count();
     (dong.len() - file, file)

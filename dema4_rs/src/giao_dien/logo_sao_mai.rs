@@ -12,7 +12,6 @@ pub const WEBSITE: &str = "https://saomaiso.com";
 /// Kích thước ảnh logo gốc (toạ độ dưới đây theo pixel ảnh này).
 pub const KICH: [f32; 2] = [300.0, 246.0];
 /// Kích thước ảnh dấu Sao Mai (`logo-sao-mai-dau.png`).
-#[allow(dead_code)]
 const DAU: [f32; 2] = [76.0, 64.0];
 /// Ô ngôi sao cam trong ảnh gốc (góc trái trên, cạnh) và tâm sao.
 const O_SAO: (f32, f32, f32) = (189.0, 1.0, 46.0);
@@ -69,14 +68,12 @@ pub fn ve_tinh(p: &Painter, r: Rect) {
 }
 
 /// Kích thước dấu Sao Mai theo chiều cao `cao` (ảnh `logo-sao-mai-dau.png` 76×64).
-#[allow(dead_code)]
 pub fn kich_dau(cao: f32) -> egui::Vec2 {
     egui::vec2(cao * DAU[0] / DAU[1], cao)
 }
 
 /// Dấu Sao Mai nhỏ (chữ S + ngôi sao) cho thanh đáy, vẽ vào `r`. Ảnh riêng, cắt từ vùng (60, 0)-(245, 155) của
 /// `logo-sao-mai.png` rồi thu về 76×64 — cắt UV từ ảnh 300 px xuống cỡ 17 px thì mờ.
-#[allow(dead_code)]
 pub fn ve_dau(p: &Painter, r: Rect) {
     let t = tex(p.ctx(), "logo_sao_mai_dau", include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/logo-sao-mai-dau.png")));
     p.image(t.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);

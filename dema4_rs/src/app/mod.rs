@@ -470,6 +470,7 @@ impl eframe::App for UngDungChinh {
             self.tha_vao(&ctx);
         }
         crate::giao_dien::lich_su_mo::dat_du_lieu(&ctx, &self.gan_day.ds, &self.gan_day.mat);
+        crate::giao_dien::chan_trang::dat_thong_tin(&ctx, crate::giao_dien::chan_trang::ThongTinMay { ten_pc: self.dem.license.ten_pc().into(), mac: self.dem.license.mac().into(), ip: self.trang_chu.ip().into() });
         match self.man {
             Man::TrangChu => {
                 if let Some(c) = {
@@ -539,6 +540,16 @@ impl eframe::App for UngDungChinh {
             None => {}
         }
         self.ghi_khi_mo();
+        match crate::giao_dien::chan_trang::lay_viec(&ctx) {
+            Some(crate::giao_dien::chan_trang::ViecChung::VeTrangChu) => {
+                if !self.dang_chay() {
+                    self.chuyen_man(Man::TrangChu);
+                }
+            }
+            Some(crate::giao_dien::chan_trang::ViecChung::HuongDan) => self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(self.tab_huong_dan())),
+            Some(crate::giao_dien::chan_trang::ViecChung::MoChucNang(cn)) => self.chon_trang_chu(crate::app::trang_chu::ChonTrangChu::ChucNang(cn), &ctx),
+            None => {}
+        }
         // Bấm logo Sao Mai góc dưới phải màn giới thiệu → về Trang chủ (không đổi màn khi đang chạy)
         if ctx.data_mut(|d| d.remove_temp::<bool>(crate::giao_dien::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
             self.chuyen_man(Man::TrangChu);

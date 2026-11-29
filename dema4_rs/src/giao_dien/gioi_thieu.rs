@@ -170,10 +170,10 @@ pub fn ve_trang_thai(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, 
     let bam = ve_than(ui, gt, noi_bat, xong);
     // Chưa mở đầu vào: gợi ý mở lại thư mục / file đã làm gần đây của chính chức năng này
     if !xong[0] {
-        if let Some(cn) = chuc_nang_cua(gt.logo) {
+        if let Some(cn) = chuc_nang_cua(gt.logo).filter(|cn| crate::giao_dien::lich_su_mo::co_dong(ui.ctx(), *cn)) {
             ui.add_space(8.0);
             let cao = ui.available_height().max(120.0);
-            egui::ScrollArea::vertical().id_salt(("gt_gan_day", gt.tieu_de)).max_height(cao).auto_shrink([false, true]).show(ui, |ui| crate::giao_dien::lich_su_mo::ve(ui, cn));
+            egui::ScrollArea::vertical().id_salt(("gt_gan_day", gt.tieu_de)).max_height(cao).auto_shrink([false, true]).show(ui, |ui| crate::giao_dien::lich_su_mo::ve(ui, cn, gt.tieu_de));
         }
     }
     bam

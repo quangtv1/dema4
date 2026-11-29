@@ -205,7 +205,6 @@ pub(crate) fn ve(ui: &egui::Ui, o: Rect, khoa: &str, mau: Option<Color32>) {
 }
 
 /// Như `ve`, nét `net` (xem `svg_mau_net`).
-#[allow(dead_code)]
 pub(crate) fn ve_net(ui: &egui::Ui, o: Rect, khoa: &str, mau: Option<Color32>, net: f32) {
     anh_net(ui.ctx(), khoa, mau, o.size(), Some(net)).paint_at(ui, o);
 }

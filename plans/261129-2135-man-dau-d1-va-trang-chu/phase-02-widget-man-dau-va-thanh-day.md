@@ -1,5 +1,7 @@
 # Phase 2 — Widget màn đầu D1 + thanh đáy
 
+**Trạng thái: completed** (xem mục Ghi chú thực hiện ở cuối)
+
 ## Overview
 Hai widget dùng chung. Phase 4 mới gắn vào chức năng.
 - `chan_trang`: thanh đáy.
@@ -158,8 +160,8 @@ Chữ và dữ liệu từng chức năng: chép từ `const CN` của `prototyp
 **App:** test sẵn có `trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu` (`app/tests.rs:394-411`) **phải vẫn xanh**, vì cờ logo còn được đọc.
 
 ## Success criteria
-- Test trên xanh. Mọi test sẵn có xanh.
-- Trang chủ (`bam_o_tra_dung_chuc_nang`, `trang_chu.rs:515-531`) thấy link website + email ở thanh đáy mới.
+- [x] Test trên xanh. Mọi test sẵn có xanh.
+- [x] Trang chủ (`bam_o_tra_dung_chuc_nang`, `trang_chu.rs:515-531`) thấy link website + email ở thanh đáy mới.
 
 ## Risks
 - **Nhãn trùng** (tên bước / nút "Chọn thư mục"; "Trang chủ" ở thanh đáy và trong menu): role đã chốt như trên, test dùng `get_by_role_and_label`. Trung bình × thấp.
@@ -168,3 +170,15 @@ Chữ và dữ liệu từng chức năng: chép từ `const CN` của `prototyp
 - **`hovered_files` không có** trên một số nền tảng: chỉ mất lớp phủ. Thấp.
 - **Dấu Sao Mai:** dùng PNG riêng (phase 1) cho nét sắc ở 17 px. Có thể cắt UV từ texture sẵn có thay asset mới, nhưng 17 px cắt từ ảnh 300 px trông mờ, nên giữ asset riêng.
 - Rollback: revert commit. Khối logo cũ còn nguyên, nên app vẫn về Trang chủ được.
+
+## Ghi chú thực hiện / lệch so với kế hoạch
+- Gỡ `allow(dead_code)` phase 1 ở `chu_de`, `gan_day`, `icon_svg`, `logo_sao_mai`. Xoá token `MD_VIEN_NHAT` chưa ai dùng (thêm lại khi cần). Module `man_dau` gắn `#[allow(dead_code)]` tạm vì chưa chức năng nào gọi; phase 4 gỡ khi nối.
+- `chan_trang::ve(ui, dang_o)` tự tạo `Panel::bottom` (gọi trước panel giữa), nên Trang chủ và `man_dau::ve` chỉ gọi một dòng. Test: `chan_trang_trang_chu_dat_viec_va_trang_thai_dang_o`. Thông tin máy (tên PC, MAC, IP) app đặt mỗi khung hình; harness Trang chủ không qua app nên nửa phải thanh đáy trống ở test đó. `TrangChu::ip()` thêm mới.
+- Dòng nhắc dán macOS ghi "Cmd+V" thay "⌘V": font của app không có glyph ⌘ (egui panic "No glyph"). Đừng dùng ký hiệu ⌘ ở nơi khác.
+- `lich_su_mo::ve(ui, cn, ten_cn)` thêm tham số tên chức năng (câu trạng thái trống). Màn trung gian `gioi_thieu` vẫn gọi nó nhưng chỉ khi `lich_su_mo::co_dong` (giữ hành vi cũ: không có dòng thì không vẽ gì, nên khung trống không lọt vào màn đó). Phase 4 bỏ lời gọi này cùng `co_dong` nếu không còn ai dùng.
+- Bộ lọc nhãn accesskit là "Tất cả N" / "Thư mục n" / "File n" (có số), test tìm theo role + nhãn đó. Số tính trên ≤ 10 dòng đang hiện.
+- Dòng "Không còn trên máy" chỉ vẽ bằng painter (nhãn accesskit của dòng đã là "<tên> — Không còn trên máy"), không thêm Label riêng.
+- `ManDau` thêm trường `cung_dang_phat_trien` (link của ô ghi chú màn đang phát triển); ba hằng `DOI_TEN`, `KY_SO`, `AIP` đã có sẵn dữ liệu, test màn đang phát triển (`man_dang_phat_trien_nut_tat_va_link_chuc_nang`) viết luôn ở phase này.
+- Test mới (giao_dien/man_dau.rs): `bo_cuc_an_cot_cach_lam_khi_hep`, `duong_dan_dan_bo_ngoac_dong_dau_va_kiem_dung_loai`, `man_dau_co_dau_vao_nut_va_cach_lam`, `nut_dung_voi_tung_chuc_nang`, `dan_duong_dan_tra_dan_hoac_bao_sai_loai`, `gan_day_10_dong_moi_nhat_bo_loc_va_dong_mat`, `gan_day_chi_hien_dong_cua_chuc_nang_va_khong_loc_khi_mot_loai`, `gan_day_trong_hien_khung_huong_dan`, `man_dang_phat_trien_nut_tat_va_link_chuc_nang`, `man_dau_vua_cua_so_nho_khong_cot_cach_lam`. Trong `lich_su_mo.rs`: `trang_thai_dong_xong_tien_do_chu_va_bien`, `bo_loc_chi_khi_co_ca_hai_loai_va_ve_tat_ca_khi_loai_rong`.
+- Chưa làm (không thuộc phase): đối chiếu ảnh chụp 1600×870 với `anh/*-d1.png`; Tab chuyển focus và phím tắt Ctrl+O / Ctrl+Shift+O / F1 thuộc phần nối vào Xóa ghim ở phase 4 (widget đã có focus ring cho ô giả, nút, dòng, ×).
+- Việc mở khi thả file và `mo_duong_dan` để phase 4; `ve_lop_phu` chỉ vẽ lớp phủ.

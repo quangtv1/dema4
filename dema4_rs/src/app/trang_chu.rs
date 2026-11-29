@@ -1,12 +1,12 @@
 //! Trang chủ (màn mở mặc định): dải đầu nền xanh nhạt có lưới chấm (logo Sao Mai, tên, lời mời chọn chức năng),
 //! 10 ô chức năng nhỏ cân trái, đầy hàng mới xuống hàng (logo nét mảnh + tên; rê chuột → viền xanh + bong bóng tóm tắt;
 //! chức năng đang phát triển mờ, nhãn "Đang phát triển" trên mép ô), dưới là khối "Làm tiếp gần đây" (≤ 5 dòng) hoặc —
-//! khi chưa có lịch sử — lưới 6 thông tin ngắn; thanh đáy: website · email | tên PC · MAC · IP · phiên bản.
+//! khi chưa có lịch sử — lưới 6 thông tin ngắn; thanh đáy chung (`chan_trang`).
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
 use crate::giao_dien::gan_day::{self, MucGanDay};
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, NEN, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_COBALT, XANH_LA};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::logo_chuc_nang::{self, Logo};
 
@@ -39,7 +39,6 @@ pub enum ChonTrangChu {
 const TIEU_DE: &str = "Hỗ trợ nghiệp vụ số hóa tài liệu";
 /// Cao dải đầu (logo + tên) — gọn để cửa sổ mặc định còn thấy khối Gần đây.
 const CAO_DAU: f32 = 116.0;
-const CAO_DAY: f32 = 30.0;
 /// Số ô hàng đầu khi đủ chỗ; ô chia đều bề ngang khối (tên chức năng 1 dòng), không hẹp hơn `RONG_O_MIN`.
 const O_MOI_HANG: usize = 7;
 const RONG_O_MIN: f32 = 79.0;
@@ -78,7 +77,7 @@ const CAC_O: [O; 10] = [
     O { cn: None, logo: Logo::NghiemThu, ten: "Nghiệm thu DA", tom: "Kiểm tra, nghiệm thu kết quả số hoá của dự án (số trang, chất lượng, đủ hồ sơ). Chức năng đang phát triển.", dang_phat_trien: true },
 ];
 
-/// Thông tin máy cho thanh đáy — đọc 1 lần khi dựng Trang chủ (IP nội bộ: hỏi hệ điều hành, không gửi gói tin).
+/// IP máy cho thanh đáy — đọc 1 lần khi dựng Trang chủ (IP nội bộ: hỏi hệ điều hành, không gửi gói tin).
 pub struct TrangChu {
     ip: String,
 }
@@ -94,6 +93,11 @@ fn font(co: f32, dam: bool) -> egui::FontId {
 }
 
 impl TrangChu {
+    /// IP nội bộ của máy, cho thanh đáy.
+    pub fn ip(&self) -> &str {
+        &self.ip
+    }
+
     /// IP cố định cho test / ảnh chụp tài liệu (không lộ IP máy chạy test).
     #[cfg(test)]
     pub fn thu(ip: &str) -> Self {
@@ -102,7 +106,7 @@ impl TrangChu {
 
     /// Vẽ Trang chủ vào `ui` (đã có thanh menu phía trên); `gan` = lịch sử gần đây, `mat[i]` = đường dẫn dòng i không còn.
     pub fn ve(&self, ui: &mut egui::Ui, license: &crate::chung::license::KiemTra, gan: &[MucGanDay], mat: &[bool]) -> Option<ChonTrangChu> {
-        egui::Panel::bottom("tc_day").exact_size(CAO_DAY).frame(egui::Frame::new().fill(NEN)).show(ui, |ui| self.thanh_day(ui, license));
+        crate::giao_dien::chan_trang::ve(ui, true);
         let mut chon = None;
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
             let vung = ui.max_rect();
@@ -138,50 +142,6 @@ impl TrangChu {
             }
         });
         chon
-    }
-
-    fn thanh_day(&self, ui: &mut egui::Ui, license: &crate::chung::license::KiemTra) {
-        let r = ui.max_rect();
-        ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
-        let f = font(12.0, false);
-        // Các mục ngăn bằng vạch dọc mảnh: trái = liên hệ (bấm mở web / thư), phải = thông tin máy
-        let ve_cum = |ui: &egui::Ui, muc: &[(&str, String, Option<String>)], tu_phai: bool| {
-            let p = ui.painter();
-            let mut gal: Vec<_> = muc.iter().map(|(nhan, gt, _)| (p.layout_no_wrap(format!("{nhan} "), f.clone(), CHU_PHU), p.layout_no_wrap(gt.clone(), f.clone(), CHU))).collect();
-            let rong: Vec<f32> = gal.iter().map(|(a, b)| a.size().x + b.size().x).collect();
-            let tong = rong.iter().sum::<f32>() + 25.0 * (muc.len() as f32 - 1.0);
-            let mut x = if tu_phai { r.right() - 28.0 - tong } else { r.left() + 28.0 };
-            for (i, ((a, b), w)) in gal.drain(..).zip(&rong).enumerate() {
-                if i > 0 {
-                    p.vline(x + 12.0, egui::Rangef::new(r.center().y - 6.0, r.center().y + 6.0), Stroke::new(1.0, Color32::from_gray(0xD5)));
-                    x += 25.0;
-                }
-                let y = r.center().y - a.size().y / 2.0;
-                let wa = a.size().x;
-                let o_gt = Rect::from_min_size(egui::pos2(x + wa, y), b.size());
-                p.galley(egui::pos2(x, y), a, CHU_PHU);
-                p.galley(o_gt.min, b, CHU);
-                if let Some(url) = &muc[i].2 {
-                    let ph = ui.interact(o_gt, ui.scope_id().with(("tc_lk", i)), Sense::click());
-                    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &muc[i].1));
-                    if ph.hovered() {
-                        p.hline(o_gt.x_range(), o_gt.bottom() - 1.0, Stroke::new(1.0, XANH_COBALT));
-                    }
-                    if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(url));
-                    }
-                }
-                x += w;
-            }
-        };
-        let web = crate::giao_dien::logo_sao_mai::WEBSITE;
-        let email = crate::giao_dien::hop_license::EMAIL;
-        ve_cum(ui, &[("Website:", web.trim_start_matches("https://").into(), Some(web.into())), ("Email:", email.into(), Some(format!("mailto:{email}")))], false);
-        ve_cum(
-            ui,
-            &[("Tên PC:", license.ten_pc().into(), None), ("MAC:", license.mac().to_lowercase(), None), ("IP:", self.ip.clone(), None), ("Phiên bản:", crate::app::tro_giup::PHIEN_BAN.into(), None)],
-            true,
-        );
     }
 }
 
@@ -556,6 +516,6 @@ mod tests {
         assert_eq!(chon.take(), Some(ChonTrangChu::XoaHet));
         // 5 dòng vừa cửa sổ 1200×800 (vùng giữa 742 px) không cần cuộn
         let r = h.get_by_label("Xoá lịch sử").rect();
-        assert!(r.top() + 30.0 + 5.0 * CAO_DONG < 742.0 - CAO_DAY, "khối gần đây 5 dòng nằm trong màn: đầu khối y = {}", r.top());
+        assert!(r.top() + 30.0 + 5.0 * CAO_DONG < 742.0 - crate::giao_dien::chan_trang::CAO, "khối gần đây 5 dòng nằm trong màn: đầu khối y = {}", r.top());
     }
 }
