@@ -9,6 +9,27 @@ impl UngDung {
         self.thu_muc.trim().is_empty() && self.dang_dem.is_none() && self.hop_license.is_none()
     }
 
+    /// Màn đầu: chưa có đầu vào đã chốt (thư mục, kết quả, đang đếm / quét / hỏi license) và ô đường dẫn không đang được gõ.
+    /// Không dựa vào chữ trong ô, để xoá hết đường dẫn ở màn làm việc không đẩy người dùng về màn đầu.
+    pub(crate) fn man_dau(&self) -> bool {
+        self.thu_muc.trim().is_empty()
+            && !self.dang_go
+            && self.dong.is_empty()
+            && self.so_pdf.is_none()
+            && self.dang_dem.is_none()
+            && self.quet_pdf.is_none()
+            && self.hop_license.is_none()
+    }
+
+    /// Mở một đường dẫn kéo thả / dán / chọn từ màn đầu: chỉ nhận thư mục. `false` = sai loại, không làm gì.
+    pub(crate) fn mo_duong_dan(&mut self, p: std::path::PathBuf, ctx: &eframe::egui::Context) -> bool {
+        if !p.is_dir() {
+            return false;
+        }
+        self.chon_thu_muc(p.display().to_string(), ctx);
+        true
+    }
+
     /// Xoá kết quả bảng về như lúc mới mở ứng dụng (giữ thư mục, hệ số, tuỳ chọn)
     pub(super) fn xoa_ket_qua(&mut self) {
         self.dong.clear();

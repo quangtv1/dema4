@@ -16,8 +16,8 @@ mod chon_trang;
 mod danh_sach;
 mod hop;
 mod hop_thuc_hien;
-/// Icon SVG nguyên văn của prototype (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
-pub(crate) mod icon_svg;
+/// Icon SVG dùng chung (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
+pub(crate) use crate::giao_dien::icon_svg;
 mod khung_trang;
 mod scan_huong;
 mod loc_trang;
@@ -864,25 +864,18 @@ impl ManXoaGhim {
         }
         let hop_phu_mo = self.phong_to.is_some() || self.loc_nghi.dang_quet() || self.loc_nghi.hoi_lam_lai || self.loc_nghi.hop_ai;
         if self.chay.is_none() && self.hop_license.is_none() && self.da_chay.is_none() && self.xac_nhan_xoa.is_none() && self.hoi_chay.is_none() && self.cho_nghi.is_none() && !self.tro_giup && !hop_phu_mo {
-            self.phim(&ctx);
+            if self.dang_mo() {
+                self.phim(&ctx);
+            } else {
+                self.phim_man_dau(&ctx);
+            }
             self.tha_vao(&ctx);
         }
-        self.danh_sach(ui);
-        // `.foot`: cao 40 gồm viền trên 1 px #dcdfe3 (chỉ viền trên)
-        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::CAO_DAY).show_separator_line(false).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
-            let o = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
-            ui.painter().hline(o.x_range(), o.top() - 0.5, egui::Stroke::new(1.0, thiet_ke::VIEN_KHUNG));
-            self.thanh_duoi(ui);
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::WHITE)).show(ui, |ui| {
-            // Thu gọn (^): hàng biểu tượng mini thay thanh công cụ đầy đủ
-            if self.an_cong_cu {
-                self.thanh_mini(ui);
-            } else {
-                self.thanh_tren(ui);
-            }
-            self.khung_trang(ui);
-        });
+        if self.dang_mo() {
+            self.ve_lam_viec(ui);
+        } else {
+            self.ve_man_dau(ui);
+        }
         self.day_yeu_cau_anh(&ctx);
         if let Some((chu, t)) = &self.toast {
             if t.elapsed() < THOI_TOAST {
@@ -901,6 +894,39 @@ impl ManXoaGhim {
             return true;
         }
         false
+    }
+
+    /// Khung làm việc: danh sách trái, thanh đáy, thanh công cụ và khung trang.
+    fn ve_lam_viec(&mut self, ui: &mut egui::Ui) {
+        self.danh_sach(ui);
+        // `.foot`: cao 40 gồm viền trên 1 px #dcdfe3 (chỉ viền trên)
+        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::CAO_DAY).show_separator_line(false).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
+            let o = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
+            ui.painter().hline(o.x_range(), o.top() - 0.5, egui::Stroke::new(1.0, thiet_ke::VIEN_KHUNG));
+            self.thanh_duoi(ui);
+        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(egui::Color32::WHITE)).show(ui, |ui| {
+            // Thu gọn (^): hàng biểu tượng mini thay thanh công cụ đầy đủ
+            if self.an_cong_cu {
+                self.thanh_mini(ui);
+            } else {
+                self.thanh_tren(ui);
+            }
+            self.khung_trang(ui);
+        });
+    }
+
+    /// Màn đầu (chưa mở gì): không danh sách, thanh công cụ hay thanh đáy riêng của Xóa ghim.
+    fn ve_man_dau(&mut self, ui: &mut egui::Ui) {
+        use crate::giao_dien::man_dau::BamManDau;
+        match crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::XOA_GHIM) {
+            Some(BamManDau::MoThuMuc) => self.chon_thu_muc(),
+            Some(BamManDau::MoFile) => self.chon_file_pdf(),
+            Some(BamManDau::Dan(p)) => {
+                self.mo_duong_dan(p);
+            }
+            None => {}
+        }
     }
 
     /// Nút ^ / v trên thanh menu chung: thu gọn / mở thanh công cụ.
@@ -924,10 +950,41 @@ impl ManXoaGhim {
     /// Kéo thả thư mục (mở) hoặc 1 PDF (mở đúng file) vào cửa sổ.
     fn tha_vao(&mut self, ctx: &egui::Context) {
         let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) else { return };
+        self.mo_duong_dan(p);
+    }
+
+    /// Mở thư mục (liệt kê PDF) hoặc 1 file PDF (mở đúng file đó); `false` nếu không phải một trong hai.
+    pub(crate) fn mo_duong_dan(&mut self, p: PathBuf) -> bool {
         if p.is_dir() {
             self.mo_thu_muc(p);
         } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
             self.mo_pdf(p);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Phím ở màn đầu: chỉ mở thư mục / file và trợ giúp. Không gọi `phim` vì nó lấy Tab và bỏ focus, làm hỏng việc đi qua các nút.
+    fn phim_man_dau(&mut self, ctx: &egui::Context) {
+        if ctx.text_edit_focused() || egui::Popup::is_any_open(ctx) {
+            return;
+        }
+        let (f1, mo_file, mo_tm) = ctx.input(|i| {
+            (
+                i.key_pressed(egui::Key::F1),
+                i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::O),
+                i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::O),
+            )
+        });
+        if f1 {
+            self.tro_giup = true;
+        }
+        if mo_file {
+            self.chon_file_pdf();
+        }
+        if mo_tm {
+            self.chon_thu_muc();
         }
     }
 

@@ -71,33 +71,21 @@ impl UngDung {
             self.thanh_tab_loc(ui);
             ui.add_space(-ui.spacing().item_spacing.y);
             if self.dong.is_empty() {
-                // Đã chọn thư mục (chưa đếm): thay lời giới thiệu bằng lời nhắc bước tiếp theo
+                // Đã chọn thư mục (chưa đếm): lời nhắc bước tiếp theo
                 let nhac = if self.dang_dem.is_some() {
-                    Some("Đang đọc file…")
+                    "Đang đọc file…"
                 } else if self.quet_pdf.is_some() {
-                    Some("Đang tìm file PDF…")
+                    "Đang tìm file PDF…"
                 } else {
                     match self.so_pdf {
-                        Some(0) => Some("Thư mục không có file PDF nào — chọn thư mục khác"),
-                        Some(_) => Some("Bấm nút Đếm để thực hiện tiếp"),
-                        None => None,
+                        Some(0) => "Thư mục không có file PDF nào — chọn thư mục khác",
+                        Some(_) => "Bấm nút Đếm để thực hiện tiếp",
+                        None => "Không đọc được thư mục — kiểm tra đường dẫn hoặc bấm Chọn",
                     }
                 };
-                if let Some(chu) = nhac {
-                    ui.allocate_ui_with_layout(ui.available_size(), Layout::centered_and_justified(egui::Direction::TopDown), |ui| {
-                        ui.label(RichText::new(chu).color(CHU_PHU));
-                    });
-                } else {
-                    let bam = crate::giao_dien::gioi_thieu::ve(ui, &crate::giao_dien::gioi_thieu::DEM);
-                    // Khung trắng kéo hết chiều cao (như các màn khác), không dừng ngay dưới khối giới thiệu
-                    ui.allocate_space(ui.available_size());
-                    if bam == Some(crate::giao_dien::gioi_thieu::Bam::Chon) {
-                        // Link "Chọn" trong giới thiệu = nút Chọn
-                        if let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục chứa PDF").pick_folder() {
-                            self.chon_thu_muc(p.display().to_string(), ui.ctx());
-                        }
-                    }
-                }
+                ui.allocate_ui_with_layout(ui.available_size(), Layout::centered_and_justified(egui::Direction::TopDown), |ui| {
+                    ui.label(RichText::new(nhac).color(CHU_PHU));
+                });
                 return;
             }
             let bo_loc = self.bo_loc;

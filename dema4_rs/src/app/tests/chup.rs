@@ -498,13 +498,13 @@ fn chup_hop() {
     }
 }
 
-/// Màn giới thiệu 4 chức năng (logo lớn trên tiêu đề).
+/// Trang chủ và màn đầu D1 của mọi chức năng (kể cả ba màn đang phát triển).
 /// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_gioi_thieu
 #[test]
 #[ignore = "cần GPU"]
 fn chup_gioi_thieu() {
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
-    for (man, ten) in [(Man::TrangChu, "gt_trang_chu.png"), (Man::Dem, "gt_dem.png"), (Man::Tach, "gt_tach.png"), (Man::MucLuc, "gt_muc_luc.png"), (Man::BocTach, "gt_boc_tach.png"), (Man::ChuanTen, "gt_chuan_ten.png"), (Man::Ky, "gt_ky.png"), (Man::Aip, "gt_aip.png")] {
+    for (man, ten) in [(Man::TrangChu, "gt_trang_chu.png"), (Man::Dem, "gt_dem.png"), (Man::Tach, "gt_tach.png"), (Man::MucLuc, "gt_muc_luc.png"), (Man::BocTach, "gt_boc_tach.png"), (Man::XoaGhim, "gt_xoa_ghim.png"), (Man::ChuanTen, "gt_doi_ten.png"), (Man::Ky, "gt_ky.png"), (Man::Aip, "gt_aip.png")] {
         // DEMA4_RONG / DEMA4_CAO: thử cỡ cửa sổ khác (mặc định app 1100 × 720)
         let rong = std::env::var("DEMA4_RONG").ok().and_then(|v| v.parse().ok()).unwrap_or(1240.0);
         let cao = std::env::var("DEMA4_CAO").ok().and_then(|v| v.parse().ok()).unwrap_or(820.0);

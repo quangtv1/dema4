@@ -140,7 +140,7 @@ fn vach(ui: &mut egui::Ui) {
 impl UngDungChinh {
     pub(super) fn thanh_menu(&mut self, ui: &mut egui::Ui) {
         let khoa = self.dang_chay();
-        use crate::chuc_nang::xoa_ghim::gui::icon_svg;
+        use crate::giao_dien::icon_svg;
         let xg = self.man == Man::XoaGhim;
         let ctx = ui.ctx().clone();
         // Icon của prototype (thư mục · lưới · nắng · dấu hỏi 14 px #555, mũi 8 px #444); nút tắt: mờ
@@ -175,18 +175,21 @@ impl UngDungChinh {
                 ui.add_enabled_ui(!khoa, |ui| {
                     let idx = ui.painter().add(egui::Shape::Noop);
                     let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Chức năng", "menu_chuc_nang")).ui(ui, |ui| {
+                        use crate::app::trang_chu::ChonChucNang;
                         use crate::giao_dien::logo_chuc_nang::Logo;
-                        let ds = [
-                            (Man::TrangChu, IconMuc::TrangChu, "Trang chủ"),
-                            (Man::Dem, IconMuc::Logo(Logo::Dem), "Đếm trang A4"),
-                            (Man::Tach, IconMuc::Logo(Logo::Tach), "Tách văn bản"),
-                            (Man::MucLuc, IconMuc::Logo(Logo::MucLuc), "Sinh mục lục"),
-                            (Man::BocTach, IconMuc::Logo(Logo::BocTach), "Bóc tách dữ liệu"),
-                            (Man::XoaGhim, IconMuc::Logo(Logo::XoaGhim), "Xóa ghim"),
-                            (Man::ChuanTen, IconMuc::Logo(Logo::ChuanTen), "Chuẩn hoá tên"),
-                            (Man::Ky, IconMuc::Logo(Logo::Ky), "Ký văn bản"),
-                            (Man::Aip, IconMuc::Logo(Logo::Aip), "Đóng gói AIP"),
-                        ];
+                        // "Trang chủ" đứng đầu, rồi các chức năng có màn theo thứ tự ô ở Trang chủ (tên cũng từ đó)
+                        let logo = |cn: ChonChucNang| match cn {
+                            ChonChucNang::Dem => Logo::Dem,
+                            ChonChucNang::Tach => Logo::Tach,
+                            ChonChucNang::MucLuc => Logo::MucLuc,
+                            ChonChucNang::BocTach => Logo::BocTach,
+                            ChonChucNang::XoaGhim => Logo::XoaGhim,
+                            ChonChucNang::ChuanTen => Logo::ChuanTen,
+                            ChonChucNang::Ky => Logo::Ky,
+                            ChonChucNang::Aip => Logo::Aip,
+                        };
+                        let mut ds = vec![(Man::TrangChu, IconMuc::TrangChu, "Trang chủ")];
+                        ds.extend(crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu).into_iter().map(|(ten, cn)| (super::man_cua(cn), IconMuc::Logo(logo(cn)), ten)));
                         for (man, ic, ten) in ds {
                             if muc_icon(ui, Some(ic), ten, None, self.man == man).clicked() {
                                 self.chuyen_man(man);
@@ -228,8 +231,8 @@ impl UngDungChinh {
                     }
                 });
                 nen_mo(ui, idx, &r, mo.is_some());
-                // Màn Xóa ghim: ^ thu gọn / mở thanh công cụ ở góc phải
-                if self.man == Man::XoaGhim {
+                // Màn Xóa ghim: ^ thu gọn / mở thanh công cụ ở góc phải (ẩn khi chưa mở gì, vì màn đầu không có thanh công cụ)
+                if self.man == Man::XoaGhim && self.xoa_ghim.dang_mo() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.xoa_ghim.nut_thu_gon_cong_cu(ui);
                     });
@@ -299,7 +302,7 @@ impl UngDungChinh {
             let mui = egui::RichText::new("▸").font(egui::FontId::new(12.0, TextStyle::Body.resolve(ui.style()).family)).color(CHU_PHIM);
             let nut = egui::Button::new("Gần đây").right_text(mui).min_size(egui::vec2(RONG_THA, CAO_MUC));
             egui::containers::menu::SubMenuButton::from_button(nut).ui(ui, |ui| {
-                for (i, m) in self.gan_day.ds.iter().enumerate().take(crate::giao_dien::gan_day::TOI_DA) {
+                for (i, m) in self.gan_day.ds.iter().enumerate().take(crate::giao_dien::gan_day::TOI_DA_TOM) {
                     let cn = match m.cn {
                         crate::giao_dien::gan_day::ChucNang::Dem => "Đếm",
                         crate::giao_dien::gan_day::ChucNang::Tach => "Tách",

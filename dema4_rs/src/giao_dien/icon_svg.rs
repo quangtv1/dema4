@@ -1,5 +1,5 @@
-//! Icon SVG của prototype màn Xóa ghim, dùng **nguyên văn** (tách bằng script từ `prototype-xoa-ghim.html` sang
-//! `assets/icon_xg/<khoá>.svg`): bộ mặc định Lucide mảnh (nét 1,25), các icon dựng bằng hàm của prototype (bánh răng, Scan
+//! Icon SVG dùng chung cho mọi màn (menu, Trang chủ, màn đầu, Xóa ghim), dùng **nguyên văn** prototype (tách bằng script
+//! sang `assets/icon_xg/<khoá>.svg`): bộ mặc định Lucide mảnh (nét 1,25), các icon dựng bằng hàm của prototype (bánh răng, Scan
 //! hướng, −/+, xoay 90°) và mọi icon vẽ sẵn (menu, danh sách, thanh dưới, màn trống, hộp Cấu hình…). Nguồn, giấy phép:
 //! `assets/icon_xg/LICENSE.md`.
 //!
@@ -100,6 +100,27 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "xoa_ve",
     "xoay_phai",
     "xoay_trai",
+    // màn đầu, Trang chủ
+    "bang",
+    "bang_tinh",
+    "boc",
+    "chay_net",
+    "dem",
+    "dong_ho",
+    "duyet",
+    "file_xuong",
+    "goi",
+    "keo",
+    "ky",
+    "may",
+    "muc_luc",
+    "ngoac",
+    "noi",
+    "quet",
+    "ten",
+    "thu_muc",
+    "trang",
+    "web",
 );
 
 fn svg_cua(khoa: &str) -> &'static str {
@@ -144,20 +165,34 @@ pub(crate) fn svg_mau(khoa: &str, mau: Option<Color32>) -> String {
     ra
 }
 
-/// Đăng ký (1 lần mỗi khoá + màu) và trả URI ảnh.
-fn uri(ctx: &egui::Context, khoa: &str, mau: Option<Color32>) -> String {
-    let u = format!("bytes://xg_icon/{khoa}/{}.svg", mau.map_or("goc".to_string(), |c| hex(c)[1..].to_string()));
+/// Như `svg_mau`, nét `net` (bề dày nét trong viewBox 24) thay cho 1,25 mặc định: icon ≤ 16 px dùng 1,5 cho đủ đậm.
+pub(crate) fn svg_mau_net(khoa: &str, mau: Option<Color32>, net: Option<f32>) -> String {
+    let svg = svg_mau(khoa, mau);
+    match net {
+        Some(n) => svg.replace("stroke-width=\"1.25\"", &format!("stroke-width=\"{n}\"")),
+        None => svg,
+    }
+}
+
+/// Đăng ký (1 lần mỗi khoá + màu + nét) và trả URI ảnh.
+fn uri(ctx: &egui::Context, khoa: &str, mau: Option<Color32>, net: Option<f32>) -> String {
+    let u = format!("bytes://xg_icon/{khoa}/{}/{}.svg", mau.map_or("goc".to_string(), |c| hex(c)[1..].to_string()), net.map_or("n".to_string(), |n| format!("{}", (n * 100.0).round() as u32)));
     let id = egui::Id::unique("xg_icon_svg_da_dang_ky");
     let moi = ctx.data_mut(|d| d.get_temp_mut_or_default::<HashSet<String>>(id).insert(u.clone()));
     if moi {
-        ctx.include_bytes(u.clone(), svg_mau(khoa, mau).into_bytes());
+        ctx.include_bytes(u.clone(), svg_mau_net(khoa, mau, net).into_bytes());
     }
     u
 }
 
 /// Ảnh icon `khoa` cỡ `kich` điểm; alpha của `mau` áp bằng tint.
 pub(crate) fn anh(ctx: &egui::Context, khoa: &str, mau: Option<Color32>, kich: egui::Vec2) -> egui::Image<'static> {
-    let img = egui::Image::new(uri(ctx, khoa, mau)).fit_to_exact_size(kich);
+    anh_net(ctx, khoa, mau, kich, None)
+}
+
+/// Như `anh`, nét `net` (xem `svg_mau_net`).
+pub(crate) fn anh_net(ctx: &egui::Context, khoa: &str, mau: Option<Color32>, kich: egui::Vec2, net: Option<f32>) -> egui::Image<'static> {
+    let img = egui::Image::new(uri(ctx, khoa, mau, net)).fit_to_exact_size(kich);
     match mau {
         Some(c) if c.a() < 255 => img.tint(Color32::from_white_alpha(c.a())),
         _ => img,
@@ -167,6 +202,11 @@ pub(crate) fn anh(ctx: &egui::Context, khoa: &str, mau: Option<Color32>, kich: e
 /// Vẽ icon `khoa` lấp đầy khung `o` (không tạo widget).
 pub(crate) fn ve(ui: &egui::Ui, o: Rect, khoa: &str, mau: Option<Color32>) {
     anh(ui.ctx(), khoa, mau, o.size()).paint_at(ui, o);
+}
+
+/// Như `ve`, nét `net` (xem `svg_mau_net`).
+pub(crate) fn ve_net(ui: &egui::Ui, o: Rect, khoa: &str, mau: Option<Color32>, net: f32) {
+    anh_net(ui.ctx(), khoa, mau, o.size(), Some(net)).paint_at(ui, o);
 }
 
 #[cfg(test)]
@@ -193,6 +233,15 @@ mod tests {
         let m = svg_mau("tt_mat", Some(c));
         assert!(m.contains("fill=\"#fff\"") && !m.contains("#dc2626"));
         assert_eq!(svg_mau("caret", None), svg_cua("caret"));
+        let day = svg_mau_net("tab_xoa", Some(c), Some(1.5));
+        assert!(day.contains("stroke-width=\"1.5\"") && !day.contains("stroke-width=\"1.25\"") && day.contains("#2563eb"));
+        assert_eq!(svg_mau_net("tab_xoa", Some(c), None), svg_mau("tab_xoa", Some(c)), "không truyền nét → giữ 1,25");
+    }
+
+    #[test]
+    fn nut_chay_net_khac_nut_chay_dac() {
+        assert_ne!(svg_cua("chay_net"), svg_cua("chay"));
+        assert!(svg_cua("chay_net").contains("currentColor"));
     }
 
     #[test]

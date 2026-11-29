@@ -10,7 +10,11 @@ Bộ "Lucide mảnh" (Lucide, nét 1,25) của prototype, gồm cả hình ghép
 `mep_phai` (square + vạch / ô góc), `vung_xoa` (brush-cleaning), `bao_ve` (lock), `khung_giu` (scan), `frame` (frame),
 `moi_trang` (files), `trang_le` `trang_chan` (file + chữ), `trang_nay` (file-text), `xoa_ve` (trash-2), `ai` (scan + khối
 layout + sparkle), `hoan_tac` (undo-2), `tru` (minus), `cong` (plus), `xoay_trai` (rotate-ccw), `xoay_phai` (rotate-cw),
-`cau_hinh` (settings), `scan_huong` (file + vòng xoay + sparkle).
+`cau_hinh` (settings), `scan_huong` (file + vòng xoay + sparkle),
+`thu_muc` (folder), `trang` (file), `dem` (file + số), `bang` (table), `file_xuong` (file-down), `keo` (scissors),
+`duyet` (list-checks), `muc_luc` (list), `bang_tinh` (file-spreadsheet), `noi` (link), `boc` (scan-text), `chay_net` (play),
+`ten` (pen), `ngoac` (braces), `ky` (signature), `goi` (package), `quet` (máy quét vẽ theo quy ước Lucide), `web` (globe),
+`dong_ho` (clock), `may` (cloud).
 
 ```
 ISC License

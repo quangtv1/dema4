@@ -1136,10 +1136,11 @@ fn nut_thuc_hien_hien_so_file_can_chay() {
     let n2 = man.borrow().can_chay().len();
     assert_eq!(n2, n - 1);
     h.get_by_label(&format!("Thực hiện ({n2})"));
-    // Chưa mở thư mục: nhãn không số
+    // Chưa mở thư mục: màn đầu, không có nút Thực hiện (thanh công cụ ẩn), có nút mở thư mục
     let (_, mut h2) = khung_thu(ManXoaGhim::default(), 1600.0, 900.0);
     h2.run_steps(2);
-    h2.get_by_label("Thực hiện (0)");
+    assert!(h2.query_by_label("Thực hiện (0)").is_none());
+    h2.get_by_role_and_label(egui::accesskit::Role::Button, "Mở thư mục");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -2206,9 +2207,11 @@ fn dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong() {
     h.run_steps(3);
     assert!(man.borrow().thu_muc.is_none(), "× đóng đầu vào → màn đầu");
     assert!(man.borrow().kho_trang.is_empty());
-    // Màn đầu: giới thiệu như các chức năng khác, bước 1 có link mở thư mục / file PDF
-    h.get_by_label("Mở thư mục");
-    h.get_by_label("Mở file PDF");
+    // Màn đầu: nút mở thư mục / file PDF, cách làm; không còn thanh công cụ
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Mở thư mục");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Mở file PDF");
+    h.get_by_label("Cách làm");
+    assert!(h.query_by_label("Crop").is_none(), "màn đầu không có thanh công cụ");
     assert!(h.query_by_label("Đóng thư mục đang mở").is_none(), "chưa mở gì thì không có ×");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -2897,7 +2900,6 @@ mod sua_theo_review {
     use super::thuc_hien::{chay_xong, man_chay_duoc};
     use super::*;
     use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, DuyetTrang, NhanDuyet, ThuMuc, VungFile};
-    use crate::chuc_nang::xoa_ghim::loi::thao_tac::KhungCat;
     use hop_thuc_hien::{CheDoLuu, Hop};
 
     const TAT_CA: Muc = Muc::Chung(ApTrang::TatCa);
@@ -4513,4 +4515,47 @@ mod phong_to_nhu_tach {
         }
         let _ = std::fs::remove_dir_all(&d);
     }
+}
+
+#[test]
+fn man_dau_khong_thanh_cong_cu_danh_sach_va_thanh_day_rieng() {
+    use egui_kittest::kittest::Queryable;
+    let (_, mut h) = khung_thu(ManXoaGhim::default(), 1600.0, 900.0);
+    h.run_steps(3);
+    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Link, "Trang chủ");
+    assert!(h.query_by_label("Crop").is_none());
+    assert!(h.query_by_label("Thực hiện (0)").is_none());
+}
+
+#[test]
+fn man_dau_tab_di_qua_cac_nut_va_f1_mo_huong_dan() {
+    let (man, mut h) = khung_thu(ManXoaGhim::default(), 1600.0, 900.0);
+    h.run_steps(3);
+    h.key_press(egui::Key::Tab);
+    h.run_steps(3);
+    let f1 = h.ctx.memory(|m| m.focused());
+    assert!(f1.is_some(), "Tab đưa focus vào một widget của màn đầu");
+    h.key_press(egui::Key::Tab);
+    h.run_steps(3);
+    assert_ne!(h.ctx.memory(|m| m.focused()), f1, "Tab tiếp: focus đổi, không bị bỏ");
+    assert!(h.ctx.memory(|m| m.focused()).is_some());
+    h.key_press(egui::Key::F1);
+    h.run_steps(3);
+    assert!(man.borrow().tro_giup, "F1 mở hướng dẫn");
+}
+
+#[test]
+fn man_dau_mo_duong_dan_nhan_thu_muc_va_pdf_tu_choi_loai_khac() {
+    let d = std::env::temp_dir().join(format!("dema4_xg_md_{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let txt = d.join("a.txt");
+    std::fs::write(&txt, b"x").unwrap();
+    let mut m = ManXoaGhim::default();
+    assert!(!m.mo_duong_dan(txt));
+    assert!(!m.mo_duong_dan(d.join("khong_co")));
+    assert!(!m.dang_mo());
+    assert!(m.mo_duong_dan(d.clone()));
+    assert!(m.dang_mo());
+    let _ = std::fs::remove_dir_all(&d);
 }

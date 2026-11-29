@@ -227,10 +227,8 @@ impl ManXoaGhim {
         let co_dich = self.cfg.khung_dich;
         let x = if co_dich { ((tong.width() - tk::RONG_RANH - nho) / 2.0).max(40.0) } else { (tong.width() - nho).max(40.0) };
         let cao_td = tk::CAO_TIEU_DE_KHUNG;
-        // Chưa mở gì: màn giới thiệu trải cả vùng giữa như các chức năng khác (không chia Gốc | Đích)
         if self.thu_muc.is_none() {
             ui.allocate_rect(tong, Sense::hover());
-            self.man_trong(ui, tong);
             return;
         }
         // Hàng tiêu đề
@@ -841,19 +839,6 @@ impl ManXoaGhim {
         }
         if let Some(t) = mo_to {
             self.mo_phong_to_trang(t);
-        }
-    }
-
-    /// Chưa mở gì: như màn đầu của Tách / Đếm — logo, tên, mô tả, 3 thẻ bước (link "Mở thư mục" / "Mở file PDF"),
-    /// "Gần đây" của Xóa ghim, logo Sao Mai góc dưới phải về Trang chủ; kéo thả thư mục / PDF vào cửa sổ để mở.
-    fn man_trong(&mut self, ui: &mut egui::Ui, o: Rect) {
-        use crate::giao_dien::gioi_thieu::{self, Bam};
-        let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o));
-        con.painter().rect_filled(o, 0.0, crate::giao_dien::chu_de::NEN);
-        match gioi_thieu::ve_trang_thai(&mut con, &gioi_thieu::XOA_GHIM, Some(1), [false; 3]) {
-            Some(Bam::Chon) => self.chon_thu_muc(),
-            Some(Bam::MoFile) => self.chon_file_pdf(),
-            _ => {}
         }
     }
 }

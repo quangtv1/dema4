@@ -140,6 +140,10 @@ pub(crate) struct UngDung {
     /// Lần đếm gần nhất: (thư mục, số trang A4 quy đổi, số file) — tình trạng Làm tiếp gần đây.
     da_dem: Option<(String, f64, usize)>,
     quet_pdf: Option<Receiver<usize>>,
+    /// Ô thư mục của màn làm việc đang có focus: đang gõ / xoá đường dẫn thì không về màn đầu.
+    dang_go: bool,
+    /// Hộp chọn thư mục đang mở (luồng nền) từ nút ở màn đầu.
+    chon_tm: Option<Receiver<Option<std::path::PathBuf>>>,
 }
 
 impl Default for UngDung {
@@ -171,6 +175,8 @@ impl Default for UngDung {
             so_pdf: None,
             da_dem: None,
             quet_pdf: None,
+            dang_go: false,
+            chon_tm: None,
         }
     }
 }

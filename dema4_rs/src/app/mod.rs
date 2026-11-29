@@ -14,13 +14,13 @@ mod wgpu;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use eframe::egui::{self, Align, Layout, Margin};
+use eframe::egui::{self, Align, Layout};
 
 use crate::chuc_nang::dem_a4::gui::{UngDung, TIEU_DE};
 use dai_tieu_de::TIEU_DE_RIENG;
 use wgpu::cau_hinh_wgpu;
 
-use crate::giao_dien::chu_de::{cai_giao_dien, NEN};
+use crate::giao_dien::chu_de::cai_giao_dien;
 
 pub fn chay() -> eframe::Result {
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(TIEU_DE);
@@ -58,6 +58,21 @@ enum Man {
     XoaGhim,
 }
 
+/// Màn của chức năng bấm ở Trang chủ / menu Chức năng.
+fn man_cua(cn: crate::app::trang_chu::ChonChucNang) -> Man {
+    use crate::app::trang_chu::ChonChucNang;
+    match cn {
+        ChonChucNang::Dem => Man::Dem,
+        ChonChucNang::Tach => Man::Tach,
+        ChonChucNang::MucLuc => Man::MucLuc,
+        ChonChucNang::BocTach => Man::BocTach,
+        ChonChucNang::ChuanTen => Man::ChuanTen,
+        ChonChucNang::Ky => Man::Ky,
+        ChonChucNang::Aip => Man::Aip,
+        ChonChucNang::XoaGhim => Man::XoaGhim,
+    }
+}
+
 impl Man {
     /// Tên ngắn (nút "Quay lại <màn>" của trang Cấu hình).
     fn ten_ngan(self) -> &'static str {
@@ -68,8 +83,8 @@ impl Man {
             Man::MucLuc => "Sinh mục lục",
             Man::BocTach => "Bóc tách dữ liệu",
             Man::XoaGhim => "Xóa ghim",
-            Man::ChuanTen => "Chuẩn hoá tên",
-            Man::Ky => "Ký văn bản",
+            Man::ChuanTen => "Đổi tên (Bàn giao)",
+            Man::Ky => "Ký số",
             Man::Aip => "Đóng gói AIP",
         }
     }
@@ -81,8 +96,8 @@ impl Man {
             Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
             Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
             Man::BocTach => crate::chuc_nang::boc_tach::gui::TIEU_DE,
-            Man::ChuanTen => "Chuẩn hoá tên (Giải pháp số Sao Mai)",
-            Man::Ky => "Ký văn bản (Giải pháp số Sao Mai)",
+            Man::ChuanTen => "Đổi tên (Bàn giao) — Giải pháp số Sao Mai",
+            Man::Ky => "Ký số (Giải pháp số Sao Mai)",
             Man::Aip => "Đóng gói AIP (Giải pháp số Sao Mai)",
             Man::XoaGhim => crate::chuc_nang::xoa_ghim::gui::TIEU_DE,
         }
@@ -259,6 +274,7 @@ impl UngDungChinh {
             self.xoa_ghim.ghi_ngay();
         }
         if man != self.man {
+            self.trang_chu.thoat_sua();
             self.ghi_gan_day();
             if man == Man::TrangChu {
                 self.gan_day.kiem_lai();
@@ -364,31 +380,32 @@ impl UngDungChinh {
     /// Đếm, Tách, Bóc tách nhận thư mục; Mục lục nhận file biên mục (Excel / CSV). Xóa ghim tự xử lý (nhận cả thư mục và PDF).
     fn tha_vao(&mut self, ctx: &egui::Context) {
         let Some(p) = ctx.input(|i| i.raw.dropped_files.first().map(|f| f.path().to_path_buf())) else { return };
-        let la_bang = p.is_file() && p.extension().is_some_and(|e| crate::chuc_nang::muc_luc::gui::DUOI_BIEN_MUC.iter().any(|d| e.eq_ignore_ascii_case(d)));
-        let chu = p.display().to_string();
         match self.man {
-            Man::Dem if p.is_dir() && self.dem.chua_mo() => self.dem.chon_thu_muc(chu, ctx),
+            Man::Dem if self.dem.chua_mo() => {
+                self.dem.mo_duong_dan(p, ctx);
+            }
             // Như nút Chọn: điền thư mục, cột trái quét tên PDF; Phân tích do người bấm
-            Man::Tach if p.is_dir() && self.tach.thu_muc.trim().is_empty() => self.tach.thu_muc = chu,
-            Man::BocTach if p.is_dir() && self.boc_tach.thu_muc.trim().is_empty() => self.boc_tach.chon_thu_muc(chu, ctx),
-            Man::MucLuc if la_bang && self.muc_luc.file.trim().is_empty() => self.muc_luc.chon_file_du_lieu(chu, ctx),
+            Man::Tach if self.tach.thu_muc.trim().is_empty() => {
+                self.tach.mo_duong_dan(p);
+            }
+            Man::BocTach if self.boc_tach.thu_muc.trim().is_empty() => {
+                self.boc_tach.mo_duong_dan(p, ctx);
+            }
+            Man::MucLuc if self.muc_luc.file.trim().is_empty() => {
+                self.muc_luc.mo_duong_dan(p, ctx);
+            }
             _ => {}
         }
     }
 
     fn chon_trang_chu(&mut self, chon: crate::app::trang_chu::ChonTrangChu, ctx: &egui::Context) {
-        use crate::app::trang_chu::{ChonChucNang, ChonTrangChu};
+        use crate::app::trang_chu::ChonTrangChu;
         match chon {
-            ChonTrangChu::ChucNang(cn) => self.chuyen_man(match cn {
-                ChonChucNang::Dem => Man::Dem,
-                ChonChucNang::Tach => Man::Tach,
-                ChonChucNang::MucLuc => Man::MucLuc,
-                ChonChucNang::BocTach => Man::BocTach,
-                ChonChucNang::ChuanTen => Man::ChuanTen,
-                ChonChucNang::Ky => Man::Ky,
-                ChonChucNang::Aip => Man::Aip,
-                ChonChucNang::XoaGhim => Man::XoaGhim,
-            }),
+            ChonTrangChu::ChucNang(cn) => self.chuyen_man(man_cua(cn)),
+            ChonTrangChu::DoiThuTu(v) => {
+                self.cfg.tc_thu_tu = v;
+                let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+            }
             ChonTrangChu::GanDay(i) => self.mo_gan_day(i, ctx),
             ChonTrangChu::XoaGanDay(i) => self.gan_day.xoa(i),
             ChonTrangChu::XoaHet => self.gan_day.xoa_het(),
@@ -470,11 +487,12 @@ impl eframe::App for UngDungChinh {
             self.tha_vao(&ctx);
         }
         crate::giao_dien::lich_su_mo::dat_du_lieu(&ctx, &self.gan_day.ds, &self.gan_day.mat);
+        crate::giao_dien::chan_trang::dat_thong_tin(&ctx, crate::giao_dien::chan_trang::ThongTinMay { ten_pc: self.dem.license.ten_pc().into(), mac: self.dem.license.mac().into(), ip: self.trang_chu.ip().into() });
         match self.man {
             Man::TrangChu => {
                 if let Some(c) = {
-                    let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA);
-                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)])
+                    let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA_TOM);
+                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)], &self.cfg.tc_thu_tu)
                 } {
                     self.chon_trang_chu(c, &ctx);
                 }
@@ -496,14 +514,14 @@ impl eframe::App for UngDungChinh {
                 }
             }
             Man::Tach => {
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.tach.ve(ui, &mut self.cfg));
+                self.tach.ve(ui, &mut self.cfg);
                 if std::mem::take(&mut self.tach.cfg_doi) {
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
             }
             Man::MucLuc => {
                 let cfg_ml = self.cfg.muc_luc.clone();
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.muc_luc.ve(ui, &cfg_ml));
+                self.muc_luc.ve(ui, &cfg_ml);
                 if std::mem::take(&mut self.muc_luc.cfg_doi) {
                     self.muc_luc.ghi_vao(&mut self.cfg.muc_luc);
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
@@ -511,25 +529,21 @@ impl eframe::App for UngDungChinh {
             }
             Man::BocTach => {
                 let khoa = self.khoa_bt.clone();
-                let mut cfg_doi = false;
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| cfg_doi = self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa));
-                if cfg_doi {
+                if self.boc_tach.ve(ui, &mut self.cfg.boc_tach, &khoa) {
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
                 if std::mem::take(&mut self.boc_tach.mo_cau_hinh) {
                     self.mo_cau_hinh(&ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&self.cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::BocTach));
                 }
             }
-            // Chức năng đang phát triển: chỉ màn giới thiệu (mờ, nhãn ĐANG PHÁT TRIỂN)
+            // Chức năng đang phát triển: màn đầu ở trạng thái đang phát triển (Đầu vào tắt, ô ghi chú)
             Man::ChuanTen | Man::Ky | Man::Aip => {
-                let gt = match self.man {
-                    Man::ChuanTen => &crate::giao_dien::gioi_thieu::CHUAN_TEN,
-                    Man::Aip => &crate::giao_dien::gioi_thieu::AIP,
-                    _ => &crate::giao_dien::gioi_thieu::KY,
+                let md = match self.man {
+                    Man::ChuanTen => &crate::giao_dien::man_dau::DOI_TEN,
+                    Man::Aip => &crate::giao_dien::man_dau::AIP,
+                    _ => &crate::giao_dien::man_dau::KY_SO,
                 };
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN)).show(ui, |ui| {
-                    crate::giao_dien::gioi_thieu::ve(ui, gt);
-                });
+                crate::giao_dien::man_dau::ve(ui, md);
             }
         }
         }
@@ -539,9 +553,15 @@ impl eframe::App for UngDungChinh {
             None => {}
         }
         self.ghi_khi_mo();
-        // Bấm logo Sao Mai góc dưới phải màn giới thiệu → về Trang chủ (không đổi màn khi đang chạy)
-        if ctx.data_mut(|d| d.remove_temp::<bool>(crate::giao_dien::gioi_thieu::id_ve_trang_chu())).unwrap_or(false) && !self.dang_chay() {
-            self.chuyen_man(Man::TrangChu);
+        match crate::giao_dien::chan_trang::lay_viec(&ctx) {
+            Some(crate::giao_dien::chan_trang::ViecChung::VeTrangChu) => {
+                if !self.dang_chay() {
+                    self.chuyen_man(Man::TrangChu);
+                }
+            }
+            Some(crate::giao_dien::chan_trang::ViecChung::HuongDan) => self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(self.tab_huong_dan())),
+            Some(crate::giao_dien::chan_trang::ViecChung::MoChucNang(cn)) => self.chon_trang_chu(crate::app::trang_chu::ChonTrangChu::ChucNang(cn), &ctx),
+            None => {}
         }
         if self.tro_giup.as_mut().is_some_and(|h| h.ve(&ctx)) {
             self.tro_giup = None;
@@ -592,6 +612,8 @@ impl UngDungChinh {
         };
         if let Some(mut moi) = moi {
             (moi.ch_cua_so_nho, moi.ch_thu_ds) = (hop.cua_so_nho, hop.thu_ds);
+            // Thứ tự ô Trang chủ sửa ngoài hộp Cấu hình: giữ bản đang có, không ghi đè bằng bản cũ trong hộp
+            moi.tc_thu_tu = self.cfg.tc_thu_tu.clone();
             if let Some(c) = hop.xg.thu_muc.clone() {
                 self.xoa_ghim.ap_cau_hinh_thu_muc(c);
             }

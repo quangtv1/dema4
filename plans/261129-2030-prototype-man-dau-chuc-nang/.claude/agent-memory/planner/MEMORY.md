@@ -1,0 +1,1 @@
+- [Màn đầu D1 — quyết định người dùng](project-man-dau-d1-quyet-dinh.md) — menu theo thứ tự ô, ẩn ^ khi Xóa ghim trống, về Trang chủ ở thanh đáy, Gần đây 10, v2.9.0

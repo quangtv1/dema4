@@ -10,6 +10,7 @@ use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
+mod man_dau_boc_tach_xoa_ghim;
 
 #[test]
 fn xuat_nhap_phien_chi_o_tach_boc_tach_xoa_ghim_khi_da_mo_thu_muc() {
@@ -179,7 +180,8 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
     }
     let mut h = harness_chinh(Man::Tach);
     h.run();
-    h.get_by_label("Duyệt nhãn");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Duyệt nhãn");
+    h.get_by_label("Đầu vào:");
     h.state_mut().tach.thu_muc = goc.display().to_string();
     let bat_dau = Instant::now();
     while h.query_by_label("3 hồ sơ PDF — bấm Phân tích để xem trang và gắn nhãn").is_none() {
@@ -187,7 +189,8 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
         std::thread::sleep(Duration::from_millis(20));
         h.run_steps(2); // đang đọc danh sách: app tự vẽ lại liên tục
     }
-    assert!(h.query_by_label("Duyệt nhãn").is_none(), "đã chọn thư mục → bỏ màn giới thiệu");
+    assert!(h.query_by_label("Duyệt nhãn").is_none() && h.query_by_label("Đầu vào:").is_none(), "đã chọn thư mục → bỏ màn đầu");
+    h.get_by_label("Thư mục hồ sơ PDF:");
     assert_eq!(h.get_all_by_label("Phân tích").count(), 2, "nút Phân tích ở thanh thư mục + ở khung gợi ý");
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -195,18 +198,21 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
 /// Menu Chức năng 3 mục đổi màn; F1 mở Hướng dẫn đúng tab của màn đang dùng; Đóng tắt hộp.
 #[test]
 fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
+    use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
     let mut h = harness_chinh(Man::Dem);
     h.run();
     h.get_by_label("Chức năng").click();
     h.run();
-    for ten in ["Đếm trang A4", "Tách văn bản", "Ký văn bản"] {
-        h.get_by_label_contains(ten);
+    for ten in ["Đếm trang A4", "Tách văn bản", "Ký số"] {
+        h.get_by_role_and_label(egui::Role::MenuItem, ten);
     }
-    h.get_by_label_contains("Tách văn bản").click();
+    h.get_by_role_and_label(egui::Role::MenuItem, "Tách văn bản").click();
     h.run();
     assert_eq!(h.state().man, Man::Tach);
-    h.get_by_label("Thư mục hồ sơ PDF:");
+    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(Role::Label, "Cách làm");
+    assert!(h.query_by_label("Thư mục hồ sơ PDF:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::Tach))));
@@ -215,10 +221,11 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     assert!(h.state().tro_giup.is_none());
     h.get_by_label("Chức năng").click();
     h.run();
-    h.get_by_label_contains("Sinh mục lục").click();
+    h.get_by_role_and_label(Role::MenuItem, "Sinh mục lục").click();
     h.run();
     assert_eq!(h.state().man, Man::MucLuc);
-    h.get_by_label("File biên mục:");
+    h.get_by_label("Đầu vào:");
+    assert!(h.query_by_label("File biên mục:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::MucLuc))));
@@ -226,7 +233,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.run();
     h.get_by_label("Chức năng").click();
     h.run();
-    h.get_by_label_contains("Ký văn bản").click();
+    h.get_by_role_and_label(Role::MenuItem, "Ký số").click();
     h.run();
     assert_eq!(h.state().man, Man::Ky);
     h.get_by_label_contains("Chức năng đang phát triển");
@@ -390,9 +397,10 @@ fn cau_hinh_khong_tran_cua_so() {
 }
 
 /// Chụp màn Sinh mục lục (fixture trong repo): mở đầu, tab Mẫu, đang sửa nguồn, tab Kết quả, popup đã sinh.
-/// Mở app vào Trang chủ; bấm ô chức năng vào màn đó; bấm logo góc dưới phải màn giới thiệu → về Trang chủ.
+/// Mở app vào Trang chủ; bấm ô chức năng vào màn đầu; bấm "Trang chủ" ở thanh đáy → về Trang chủ.
 #[test]
-fn trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu() {
+fn thanh_day_trang_chu_ve_trang_chu_tu_man_dau() {
+    use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).build_eframe(|cc| {
         cai_giao_dien(&cc.egui_ctx);
@@ -400,13 +408,13 @@ fn trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu() {
     });
     h.run();
     assert_eq!(h.state().man, Man::TrangChu);
-    h.get_by_label("Ký văn bản").click();
+    h.get_by_label("Đếm trang A4").click();
     h.run();
-    assert_eq!(h.state().man, Man::Ky);
-    h.get_by_label("Trang chủ").click();
+    assert_eq!(h.state().man, Man::Dem);
+    h.get_by_role_and_label(Role::Link, "Trang chủ").click();
     h.run();
     h.run();
-    assert_eq!(h.state().man, Man::TrangChu, "logo góc dưới phải → Trang chủ");
+    assert_eq!(h.state().man, Man::TrangChu, "thanh đáy → Trang chủ");
 }
 
 /// Thư mục 3 PDF tổng hợp + máy chủ giả trả lần lượt `phan_hoi` (nội dung JSON hoặc mã lỗi).
@@ -446,4 +454,204 @@ fn cho_boc_tach(h: &mut egui_kittest::Harness<'_, UngDungChinh>, xong: impl Fn(&
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("quá thời gian chờ");
+}
+
+/// Lưu Cấu hình giữ thứ tự ô Trang chủ đang có, không ghi đè bằng bản cũ trong hộp.
+#[test]
+fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
+    use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+    use crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang;
+    let mut app = UngDungChinh { cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+    app.hop_cau_hinh = Some(HopCauHinh::moi(&app.cfg, TabCauHinh::Dem));
+    // Sắp xếp ở Trang chủ sau khi hộp đã mở
+    app.cfg.tc_thu_tu = vec!["xoa_ghim".into(), "dem".into()];
+    app.sau_cau_hinh(KetQuaTrang::Luu(crate::chung::cau_hinh::CauHinh::default()));
+    assert_eq!(app.cfg.tc_thu_tu, ["xoa_ghim", "dem"]);
+}
+
+/// Đổi thứ tự ô ở Trang chủ thì danh sách menu Chức năng đổi theo ("Trang chủ" vẫn đầu, không có ô chưa có màn).
+#[test]
+fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
+    use egui_kittest::kittest::Queryable;
+    const MUC: [&str; 9] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP"];
+    fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
+        h.get_by_label("Chức năng").click();
+        h.run_steps(4);
+        let mut ds: Vec<(f32, &'static str)> = MUC.iter().map(|t| (h.get_by_role_and_label(egui::Role::MenuItem, t).rect().top(), *t)).collect();
+        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Scan Canon").is_none());
+        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Nhaplieu.com").is_none());
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        ds.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ds.into_iter().map(|(_, t)| t).collect()
+    }
+    // Logo Sao Mai động của Trang chủ luôn xin vẽ lại: chạy số bước cố định
+    let mut h = harness_chinh(Man::TrangChu);
+    h.run_steps(4);
+    assert_eq!(thu_tu_menu(&mut h), MUC, "mặc định theo thứ tự ô gốc");
+    h.get_by_label("Sắp xếp chức năng").click();
+    h.run_steps(4);
+    h.get_by_label("Xóa ghim").focus();
+    h.run_steps(4);
+    for _ in 0..4 {
+        h.key_press(egui::Key::ArrowLeft);
+        h.run_steps(4);
+    }
+    assert_eq!(h.state().cfg.tc_thu_tu.first().map(String::as_str), Some("xoa_ghim"));
+    h.get_by_label("Xong").click();
+    h.run_steps(4);
+    let ds = thu_tu_menu(&mut h);
+    assert_eq!(ds[..3], ["Trang chủ", "Xóa ghim", "Đếm trang A4"]);
+    assert_eq!(ds.len(), 9);
+}
+
+/// Thư mục tạm có 1 PDF và 1 file CSV biên mục, dùng làm đầu vào thật cho các màn đầu.
+fn dau_vao_tam(ten: &str) -> (PathBuf, PathBuf) {
+    let goc = std::env::temp_dir().join(format!("dema4_man_dau_{ten}_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&goc);
+    std::fs::create_dir_all(&goc).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 1);
+    let csv = goc.join("bien_muc.csv");
+    std::fs::write(&csv, "ho_so,ten\nHS1,Văn bản 1\n").unwrap();
+    (goc, csv)
+}
+
+/// Nhãn chỉ có ở màn làm việc của từng chức năng có màn đầu: ô đường dẫn (Đếm, Tách, Mục lục), nút Bắt đầu (Bóc tách, ô nhập không có nhãn),
+/// nút thu gọn thanh công cụ (Xóa ghim, không có ô đường dẫn).
+const O_DUONG_DAN: [(Man, &str); 5] = [
+    (Man::Dem, "Chọn thư mục pdf:"),
+    (Man::Tach, "Thư mục hồ sơ PDF:"),
+    (Man::MucLuc, "File biên mục:"),
+    (Man::BocTach, "Bắt đầu"),
+    (Man::XoaGhim, "Thu gọn / mở thanh công cụ"),
+];
+
+fn mo_dau_vao(h: &mut egui_kittest::Harness<'_, UngDungChinh>, man: Man, goc: &Path, csv: &Path) {
+    let ctx = h.ctx.clone();
+    let s = h.state_mut();
+    let ok = match man {
+        Man::Dem => s.dem.mo_duong_dan(goc.to_path_buf(), &ctx),
+        Man::Tach => s.tach.mo_duong_dan(goc.to_path_buf()),
+        Man::BocTach => s.boc_tach.mo_duong_dan(goc.to_path_buf(), &ctx),
+        Man::XoaGhim => s.xoa_ghim.mo_duong_dan(goc.to_path_buf()),
+        _ => s.muc_luc.mo_duong_dan(csv.to_path_buf(), &ctx),
+    };
+    assert!(ok, "{man:?} phải nhận đường dẫn đúng loại");
+}
+
+/// Đếm, Tách, Mục lục, Bóc tách, Xóa ghim: chưa có đầu vào → màn đầu (Đầu vào, Cách làm, thanh đáy), không có ô của màn làm việc; có đầu vào
+/// → màn làm việc; mở sai loại thì không mở.
+#[test]
+fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::Queryable;
+    let (goc, csv) = dau_vao_tam("roi");
+    for (man, o) in O_DUONG_DAN {
+        let mut h = harness_chinh(man);
+        h.run();
+        h.get_by_label("Đầu vào:");
+        h.get_by_role_and_label(Role::Label, "Cách làm");
+        h.get_by_role_and_label(Role::Link, "Trang chủ");
+        assert!(h.query_by_label(o).is_none(), "{man:?}: màn đầu không có ô {o}");
+        let ctx = h.ctx.clone();
+        let sai = match man {
+            Man::MucLuc => h.state_mut().muc_luc.mo_duong_dan(goc.clone(), &ctx),
+            Man::Dem => h.state_mut().dem.mo_duong_dan(csv.clone(), &ctx),
+            Man::BocTach => h.state_mut().boc_tach.mo_duong_dan(csv.clone(), &ctx),
+            Man::XoaGhim => h.state_mut().xoa_ghim.mo_duong_dan(csv.clone()),
+            _ => h.state_mut().tach.mo_duong_dan(csv.clone()),
+        };
+        assert!(!sai, "{man:?}: sai loại không mở");
+        h.run();
+        h.get_by_label("Đầu vào:");
+        mo_dau_vao(&mut h, man, &goc, &csv);
+        man_dau_boc_tach_xoa_ghim::cho_quet(&mut h);
+        h.run_steps(3);
+        assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
+        assert!(h.query_all_by_label(o).next().is_some(), "{man:?}: màn làm việc có {o}");
+    }
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Ở màn làm việc, focus ô đường dẫn rồi xoá hết chữ: vẫn ở màn làm việc (có thể dán đường dẫn khác), không về màn đầu.
+#[test]
+fn xoa_het_o_duong_dan_o_man_lam_viec_khong_ve_man_dau() {
+    use egui_kittest::kittest::Queryable;
+    let (goc, csv) = dau_vao_tam("xoa_o");
+    // Xóa ghim không có ô đường dẫn, ô của Bóc tách không có nhãn (đã có test riêng ở màn đầu Bóc tách / Xóa ghim)
+    for (man, o) in O_DUONG_DAN.into_iter().filter(|(m, _)| !matches!(m, Man::XoaGhim | Man::BocTach)) {
+        let mut h = harness_chinh(man);
+        h.run();
+        mo_dau_vao(&mut h, man, &goc, &csv);
+        h.run_steps(3);
+        h.get_by_label(o).focus();
+        h.run();
+        h.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);
+        h.key_press(egui::Key::Backspace);
+        h.run_steps(3);
+        h.get_by_label(o);
+        assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: xoá hết ô khi đang gõ không về màn đầu");
+    }
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Dán (Ctrl+V) ở màn đầu: đường dẫn đúng loại mở (kể cả trong ngoặc kép); sai loại không mở và có báo.
+#[test]
+fn dan_duong_dan_o_man_dau_mo_dung_loai() {
+    use egui_kittest::kittest::Queryable;
+    let (goc, csv) = dau_vao_tam("dan");
+    let mut h = harness_chinh(Man::Dem);
+    h.run();
+    h.event(egui::Event::Paste(goc.display().to_string()));
+    h.run_steps(3);
+    assert_eq!(Path::new(h.state().dem.thu_muc.trim()), goc, "dán thư mục vào Đếm → mở");
+    let mut h = harness_chinh(Man::Tach);
+    h.run();
+    h.event(egui::Event::Paste(format!("\"{}\"", goc.display())));
+    h.run_steps(3);
+    assert_eq!(Path::new(h.state().tach.thu_muc.trim()), goc, "đường dẫn trong ngoặc kép vẫn nhận");
+    let mut h = harness_chinh(Man::MucLuc);
+    h.run();
+    h.event(egui::Event::Paste(goc.display().to_string()));
+    h.run_steps(3);
+    assert!(h.state().muc_luc.file.is_empty(), "Mục lục không nhận thư mục");
+    h.get_by_label_contains("Không phải file biên mục có trên máy");
+    h.event(egui::Event::Paste(csv.display().to_string()));
+    h.run_steps(3);
+    assert_eq!(Path::new(h.state().muc_luc.file.trim()), csv, "dán file biên mục → mở");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Bấm dòng Gần đây ở màn đầu Đếm → mở đúng thư mục đó.
+#[test]
+fn gan_day_o_man_dau_mo_dung_thu_muc() {
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use egui_kittest::kittest::Queryable;
+    let (goc, _csv) = dau_vao_tam("gan_day");
+    let mut h = harness_chinh(Man::Dem);
+    h.state_mut().gan_day.xoa_het();
+    h.state_mut().gan_day.them(MucGanDay::moi(ChucNang::Dem, goc.display().to_string(), TinhTrang::default()));
+    h.run_steps(3);
+    let ten = goc.file_name().unwrap().to_string_lossy().to_string();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, &ten).click();
+    h.run_steps(3);
+    assert_eq!(Path::new(h.state().dem.thu_muc.trim()), goc);
+    assert!(h.query_by_label("Đầu vào:").is_none());
+    h.state_mut().gan_day.xoa_het();
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Đường dẫn gõ sai: Đếm / Tách không để màn trống mà nhắc kiểm tra lại đường dẫn.
+#[test]
+fn duong_dan_sai_o_dem_va_tach_hien_dong_nhac() {
+    use egui_kittest::kittest::Queryable;
+    let sai = std::env::temp_dir().join("dema4_khong_co_thu_muc_nay").display().to_string();
+    let mut h = harness_chinh(Man::Dem);
+    h.state_mut().dem.thu_muc = sai.clone();
+    h.run_steps(3);
+    h.get_by_label_contains("Không đọc được thư mục");
+    let mut h = harness_chinh(Man::Tach);
+    h.state_mut().tach.thu_muc = sai;
+    h.run_steps(3);
+    h.get_by_label_contains("Chưa đọc được thư mục");
 }

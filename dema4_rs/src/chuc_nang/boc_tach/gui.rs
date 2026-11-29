@@ -117,6 +117,8 @@ pub struct ManBocTach {
     pub(crate) hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     /// Danh sách file chờ chạy khi popup license cho phép chạy.
     cho_chay: Option<Vec<usize>>,
+    /// Ô đường dẫn của màn làm việc đang có focus: xoá hết chữ để gõ đường dẫn khác không đưa về màn đầu.
+    dang_go: bool,
 }
 
 impl Default for ManBocTach {
@@ -152,6 +154,7 @@ impl Default for ManBocTach {
             tab_sheet: String::new(),
             yeu_cau_chay: None,
             da_mac_dinh: false,
+            dang_go: false,
             license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             cho_chay: None,
@@ -302,25 +305,12 @@ impl ManBocTach {
         self.nhan_doc_lai(&ctx, cfg, khoa);
         self.nop_sheet();
         let mut cfg_doi = false;
-        if !self.gon {
-            // Đang chạy: khoá khối đầu vào (đổi nguồn / loại / mô hình giữa chừng làm sai kết quả)
-            let khoa_vao = self.dang_chay();
-            ui.add_enabled_ui(!khoa_vao, |ui| cfg_doi |= self.hai_dong_dau_vao(ui, cfg, khoa));
-            ui.add_space(8.0);
+        if self.man_dau() {
+            self.xu_ly_man_dau(crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::BOC_TACH), &ctx);
+        } else {
+            let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
         }
-        egui::Panel::bottom("bt_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
-            self.thanh_tab(ui);
-            ui.add_space(-ui.spacing().item_spacing.y);
-            if !self.san_sang() {
-                self.gioi_thieu(ui);
-                return;
-            }
-            match self.tab {
-                Tab::Truong => truong::ve(self, ui, cfg, khoa),
-                Tab::KetQua => ket_qua::ve(self, ui, cfg, khoa),
-            }
-        });
         if let Some(ds) = self.yeu_cau_chay.take() {
             self.bat_dau(ds, cfg, khoa, &ctx);
         }
@@ -341,6 +331,61 @@ impl ManBocTach {
                 }
             }
         }
+        cfg_doi
+    }
+
+    /// Màn đầu: chưa có thư mục, danh sách file, lượt quét hay lượt chạy nào (trạng thái đã chốt, không xét chữ đang gõ).
+    pub(crate) fn man_dau(&self) -> bool {
+        self.thu_muc.trim().is_empty() && !self.dang_go && self.files.is_empty() && self.quet.is_none() && !self.dang_chay()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dang_quet(&self) -> bool {
+        self.quet.is_some()
+    }
+
+    /// Mở thư mục (kéo thả, dán, chọn); `false` nếu không phải thư mục.
+    pub(crate) fn mo_duong_dan(&mut self, p: PathBuf, ctx: &egui::Context) -> bool {
+        if !p.is_dir() {
+            return false;
+        }
+        self.chon_thu_muc(p.display().to_string(), ctx);
+        true
+    }
+
+    fn xu_ly_man_dau(&mut self, bam: Option<crate::giao_dien::man_dau::BamManDau>, ctx: &egui::Context) {
+        use crate::giao_dien::man_dau::BamManDau;
+        match bam {
+            Some(BamManDau::MoThuMuc) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ctx)),
+            Some(BamManDau::Dan(p)) => {
+                self.mo_duong_dan(p, ctx);
+            }
+            _ => {}
+        }
+    }
+
+    /// Khung làm việc: 2 dòng đầu vào, tab Trường / Kết quả, dòng đáy. Trả `true` khi đổi tuỳ chọn cần ghi Cấu hình.
+    fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
+        let mut cfg_doi = false;
+        if !self.gon {
+            // Đang chạy: khoá khối đầu vào (đổi nguồn / loại / mô hình giữa chừng làm sai kết quả)
+            let khoa_vao = self.dang_chay();
+            ui.add_enabled_ui(!khoa_vao, |ui| cfg_doi |= self.hai_dong_dau_vao(ui, cfg, khoa));
+            ui.add_space(8.0);
+        }
+        egui::Panel::bottom("bt_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
+            self.thanh_tab(ui);
+            ui.add_space(-ui.spacing().item_spacing.y);
+            if !self.san_sang() {
+                self.gioi_thieu(ui);
+                return;
+            }
+            match self.tab {
+                Tab::Truong => truong::ve(self, ui, cfg, khoa),
+                Tab::KetQua => ket_qua::ve(self, ui, cfg, khoa),
+            }
+        });
         cfg_doi
     }
 
@@ -397,7 +442,10 @@ impl ManBocTach {
             // Bề rộng còn lại đã trừ ô Máy tính → ô đường dẫn kết thúc thẳng ô Mô hình đọc dòng dưới
             let w = rong_giua(ui);
             let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
+            self.dang_go = r.has_focus();
             if !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
+                self.dang_go = false;
+                r.surrender_focus();
                 self.chon_thu_muc(String::new(), ui.ctx());
             }
             if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
