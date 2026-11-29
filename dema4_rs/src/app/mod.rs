@@ -58,6 +58,21 @@ enum Man {
     XoaGhim,
 }
 
+/// Màn của chức năng bấm ở Trang chủ / menu Chức năng.
+fn man_cua(cn: crate::app::trang_chu::ChonChucNang) -> Man {
+    use crate::app::trang_chu::ChonChucNang;
+    match cn {
+        ChonChucNang::Dem => Man::Dem,
+        ChonChucNang::Tach => Man::Tach,
+        ChonChucNang::MucLuc => Man::MucLuc,
+        ChonChucNang::BocTach => Man::BocTach,
+        ChonChucNang::ChuanTen => Man::ChuanTen,
+        ChonChucNang::Ky => Man::Ky,
+        ChonChucNang::Aip => Man::Aip,
+        ChonChucNang::XoaGhim => Man::XoaGhim,
+    }
+}
+
 impl Man {
     /// Tên ngắn (nút "Quay lại <màn>" của trang Cấu hình).
     fn ten_ngan(self) -> &'static str {
@@ -68,8 +83,8 @@ impl Man {
             Man::MucLuc => "Sinh mục lục",
             Man::BocTach => "Bóc tách dữ liệu",
             Man::XoaGhim => "Xóa ghim",
-            Man::ChuanTen => "Chuẩn hoá tên",
-            Man::Ky => "Ký văn bản",
+            Man::ChuanTen => "Đổi tên (Bàn giao)",
+            Man::Ky => "Ký số",
             Man::Aip => "Đóng gói AIP",
         }
     }
@@ -81,8 +96,8 @@ impl Man {
             Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
             Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
             Man::BocTach => crate::chuc_nang::boc_tach::gui::TIEU_DE,
-            Man::ChuanTen => "Chuẩn hoá tên (Giải pháp số Sao Mai)",
-            Man::Ky => "Ký văn bản (Giải pháp số Sao Mai)",
+            Man::ChuanTen => "Đổi tên (Bàn giao) — Giải pháp số Sao Mai",
+            Man::Ky => "Ký số (Giải pháp số Sao Mai)",
             Man::Aip => "Đóng gói AIP (Giải pháp số Sao Mai)",
             Man::XoaGhim => crate::chuc_nang::xoa_ghim::gui::TIEU_DE,
         }
@@ -259,6 +274,7 @@ impl UngDungChinh {
             self.xoa_ghim.ghi_ngay();
         }
         if man != self.man {
+            self.trang_chu.thoat_sua();
             self.ghi_gan_day();
             if man == Man::TrangChu {
                 self.gan_day.kiem_lai();
@@ -377,18 +393,13 @@ impl UngDungChinh {
     }
 
     fn chon_trang_chu(&mut self, chon: crate::app::trang_chu::ChonTrangChu, ctx: &egui::Context) {
-        use crate::app::trang_chu::{ChonChucNang, ChonTrangChu};
+        use crate::app::trang_chu::ChonTrangChu;
         match chon {
-            ChonTrangChu::ChucNang(cn) => self.chuyen_man(match cn {
-                ChonChucNang::Dem => Man::Dem,
-                ChonChucNang::Tach => Man::Tach,
-                ChonChucNang::MucLuc => Man::MucLuc,
-                ChonChucNang::BocTach => Man::BocTach,
-                ChonChucNang::ChuanTen => Man::ChuanTen,
-                ChonChucNang::Ky => Man::Ky,
-                ChonChucNang::Aip => Man::Aip,
-                ChonChucNang::XoaGhim => Man::XoaGhim,
-            }),
+            ChonTrangChu::ChucNang(cn) => self.chuyen_man(man_cua(cn)),
+            ChonTrangChu::DoiThuTu(v) => {
+                self.cfg.tc_thu_tu = v;
+                let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+            }
             ChonTrangChu::GanDay(i) => self.mo_gan_day(i, ctx),
             ChonTrangChu::XoaGanDay(i) => self.gan_day.xoa(i),
             ChonTrangChu::XoaHet => self.gan_day.xoa_het(),
@@ -475,7 +486,7 @@ impl eframe::App for UngDungChinh {
             Man::TrangChu => {
                 if let Some(c) = {
                     let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA_TOM);
-                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)])
+                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)], &self.cfg.tc_thu_tu)
                 } {
                     self.chon_trang_chu(c, &ctx);
                 }
@@ -603,6 +614,8 @@ impl UngDungChinh {
         };
         if let Some(mut moi) = moi {
             (moi.ch_cua_so_nho, moi.ch_thu_ds) = (hop.cua_so_nho, hop.thu_ds);
+            // Thứ tự ô Trang chủ sửa ngoài hộp Cấu hình: giữ bản đang có, không ghi đè bằng bản cũ trong hộp
+            moi.tc_thu_tu = self.cfg.tc_thu_tu.clone();
             if let Some(c) = hop.xg.thu_muc.clone() {
                 self.xoa_ghim.ap_cau_hinh_thu_muc(c);
             }

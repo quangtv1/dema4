@@ -200,10 +200,10 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.run();
     h.get_by_label("Chức năng").click();
     h.run();
-    for ten in ["Đếm trang A4", "Tách văn bản", "Ký văn bản"] {
-        h.get_by_label_contains(ten);
+    for ten in ["Đếm trang A4", "Tách văn bản", "Ký số"] {
+        h.get_by_role_and_label(egui::Role::MenuItem, ten);
     }
-    h.get_by_label_contains("Tách văn bản").click();
+    h.get_by_role_and_label(egui::Role::MenuItem, "Tách văn bản").click();
     h.run();
     assert_eq!(h.state().man, Man::Tach);
     h.get_by_label("Thư mục hồ sơ PDF:");
@@ -226,7 +226,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.run();
     h.get_by_label("Chức năng").click();
     h.run();
-    h.get_by_label_contains("Ký văn bản").click();
+    h.get_by_role_and_label(egui::Role::MenuItem, "Ký số").click();
     h.run();
     assert_eq!(h.state().man, Man::Ky);
     h.get_by_label_contains("Chức năng đang phát triển");
@@ -400,7 +400,7 @@ fn trang_chu_mo_mac_dinh_va_logo_goc_ve_trang_chu() {
     });
     h.run();
     assert_eq!(h.state().man, Man::TrangChu);
-    h.get_by_label("Ký văn bản").click();
+    h.get_by_label("Ký số").click();
     h.run();
     assert_eq!(h.state().man, Man::Ky);
     h.get_by_label("Trang chủ").click();
@@ -446,4 +446,53 @@ fn cho_boc_tach(h: &mut egui_kittest::Harness<'_, UngDungChinh>, xong: impl Fn(&
         std::thread::sleep(Duration::from_millis(20));
     }
     panic!("quá thời gian chờ");
+}
+
+/// Lưu Cấu hình giữ thứ tự ô Trang chủ đang có, không ghi đè bằng bản cũ trong hộp.
+#[test]
+fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
+    use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+    use crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang;
+    let mut app = UngDungChinh { cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+    app.hop_cau_hinh = Some(HopCauHinh::moi(&app.cfg, TabCauHinh::Dem));
+    // Sắp xếp ở Trang chủ sau khi hộp đã mở
+    app.cfg.tc_thu_tu = vec!["xoa_ghim".into(), "dem".into()];
+    app.sau_cau_hinh(KetQuaTrang::Luu(crate::chung::cau_hinh::CauHinh::default()));
+    assert_eq!(app.cfg.tc_thu_tu, ["xoa_ghim", "dem"]);
+}
+
+/// Đổi thứ tự ô ở Trang chủ thì danh sách menu Chức năng đổi theo ("Trang chủ" vẫn đầu, không có ô chưa có màn).
+#[test]
+fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
+    use egui_kittest::kittest::Queryable;
+    const MUC: [&str; 9] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP"];
+    fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
+        h.get_by_label("Chức năng").click();
+        h.run_steps(4);
+        let mut ds: Vec<(f32, &'static str)> = MUC.iter().map(|t| (h.get_by_role_and_label(egui::Role::MenuItem, t).rect().top(), *t)).collect();
+        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Scan Canon").is_none());
+        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Nhaplieu.com").is_none());
+        h.key_press(egui::Key::Escape);
+        h.run_steps(4);
+        ds.sort_by(|a, b| a.0.total_cmp(&b.0));
+        ds.into_iter().map(|(_, t)| t).collect()
+    }
+    // Logo Sao Mai động của Trang chủ luôn xin vẽ lại: chạy số bước cố định
+    let mut h = harness_chinh(Man::TrangChu);
+    h.run_steps(4);
+    assert_eq!(thu_tu_menu(&mut h), MUC, "mặc định theo thứ tự ô gốc");
+    h.get_by_label("Sắp xếp chức năng").click();
+    h.run_steps(4);
+    h.get_by_label("Xóa ghim").focus();
+    h.run_steps(4);
+    for _ in 0..4 {
+        h.key_press(egui::Key::ArrowLeft);
+        h.run_steps(4);
+    }
+    assert_eq!(h.state().cfg.tc_thu_tu.first().map(String::as_str), Some("xoa_ghim"));
+    h.get_by_label("Xong").click();
+    h.run_steps(4);
+    let ds = thu_tu_menu(&mut h);
+    assert_eq!(ds[..3], ["Trang chủ", "Xóa ghim", "Đếm trang A4"]);
+    assert_eq!(ds.len(), 9);
 }

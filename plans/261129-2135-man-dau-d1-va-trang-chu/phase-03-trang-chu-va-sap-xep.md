@@ -1,5 +1,7 @@
 # Phase 3 — Trang chủ mới + chế độ sắp xếp + lưu cấu hình + menu theo thứ tự ô
 
+**Trạng thái: completed (2026-11-29), trừ thanh đáy dùng chung (làm sau khi gộp với phase 2).**
+
 ## Overview
 Vẽ lại `app/trang_chu.rs` theo `anh/trang-chu.png` và `anh/trang-chu-sap-xep.png`. Thêm sắp xếp ô, lưu thứ tự vào `CauHinh`, cho menu Chức năng đi theo thứ tự ô, đổi tiêu đề dải đầu. Trang chủ cuộn dọc khi cửa sổ nhỏ. Tên ô mới có từ phase này, nên menu (dựng từ `CAC_O`) cũng đổi tên từ phase này; các test dựa vào tên cũ sửa luôn ở đây. Ưu tiên P2, effort 7h.
 
@@ -174,9 +176,9 @@ Sửa:
   - Chỉ assert trên `cfg` trong bộ nhớ.
 
 ## Success criteria
-- Mọi test trên và mọi test sẵn có đều xanh ở cuối phase.
-- Menu Chức năng theo đúng thứ tự ô; icon không đổi.
-- Ảnh `chup_trang_chu` (`DEMA4_ANH=…`, dòng 505-512) giống `anh/trang-chu.png` về bố cục, màu ô, tiêu đề mới, thanh đáy.
+- [x] Mọi test trên và mọi test sẵn có đều xanh ở cuối phase.
+- [x] Menu Chức năng theo đúng thứ tự ô; icon không đổi.
+- [ ] (chờ gộp với phase 2: thanh đáy chung) Ảnh `chup_trang_chu` (`DEMA4_ANH=…`, dòng 505-512) giống `anh/trang-chu.png` về bố cục, màu ô, tiêu đề mới, thanh đáy.
 
 ## Risks
 - **Lưu Cấu hình ghi đè thứ tự** bằng bản sao cũ trong hộp: đã chặn ở `sau_cau_hinh`, có test. Trung bình → đã giảm.
@@ -188,3 +190,16 @@ Sửa:
 - **Esc** chỉ xử lý khi không có popup / hộp (`egui::Popup::is_any_open`). Thấp.
 - **Logo động** luôn xin vẽ lại: test dùng `run_steps` cố định như cũ.
 - **Rollback:** revert commit. Khoá cấu hình thừa bị bản cũ bỏ qua.
+
+## Ghi chú thực hiện / lệch so với kế hoạch
+- **Thanh đáy chưa đổi:** Trang chủ vẫn dùng thanh đáy cũ. Chỗ gắn thanh đáy chung là một lời gọi duy nhất `self.thanh_day(ui, license)` trong `TrangChu::ve` (`app/trang_chu.rs`, comment "CHỖ GẮN THANH ĐÁY CHUNG", panel `tc_day`). Sau khi gộp phase 2: thay lời gọi này (và xoá `thanh_day` cùng `ip` nếu thanh đáy chung tự lấy IP).
+- `TrangChu` không có trường `sua`: chế độ sửa = `thu_tu_tam.is_some()` (một nguồn sự thật).
+- Dải đầu là `Panel::top` cố định (cao 128), phần dưới trong `ScrollArea`; chiều cao nội dung cấp bằng `allocate_space` (không dùng widget phủ, để không chặn hover của ô).
+- Esc chỉ xử lý ở chế độ sửa và khi không có popup mở. Esc đang kéo: trả `truoc`, `ctx.stop_dragging()`, ở lại chế độ sửa.
+- Thoát (Xong / Esc) chỉ gửi `DoiThuTu` nếu thứ tự tạm khác thứ tự đã lưu; mỗi lần dời bằng phím / thả chuột đã gửi ngay.
+- `ChonTrangChu` bỏ `Copy`; `ChonChucNang`, `man_cua` (app/mod.rs) dùng chung giữa Trang chủ và menu. `ds_menu(&[String])` nhận thứ tự đã lưu, trả (tên, chức năng) các ô có màn.
+- Khối Làm tiếp gần đây: thêm nhãn xám tên chức năng; ô icon dùng icon SVG + màu nhấn. Tiêu đề khối có `widget_info` (Label) để test tìm được.
+- `chu_de.rs`: gỡ `allow(dead_code)` của `MauNhan`, `NHAN_*`, `MD_CHU / MD_CHU_PHU / MD_VIEN / MD_VIEN_NHAT / MD_XANH / MD_NEN_RE`. Còn `MD_LINK`, `MD_NEN_DAI`, `MD_CHAM_DAI`, `MD_NEN_DAY` (chưa dùng). `icon_svg::ve_net` đã dùng nên gỡ `allow`.
+- `cau_hinh/gui/phan.rs`: thêm `tc_thu_tu: _` vào test liệt kê đủ trường `CauHinh` (trường này sửa ở Trang chủ, không nằm trong hộp Cấu hình).
+- Test mới: `chuan_thu_tu_bo_khoa_la_trung_va_them_khoa_thieu`, `luu_thu_tu_bang_mac_dinh_thi_rong`, `doi_cho_ke_o_bien_khong_doi`, `di_chuyen_giu_du_10_o`, `o_tha_chon_o_gan_con_tro`, `so_cot_5_khi_rong_va_giam_khi_hep`, `o_xep_theo_luoi_5_cot_hang_moi_xuong_hang`, `ds_menu_theo_thu_tu_o_va_bo_o_khong_co_man`, `sap_xep_phim_mui_ten_giu_focus_va_doi_cho`, `phim_mui_ten_gui_thu_tu_co_xoa_ghim_dau`, `sap_xep_keo_chuot_doi_cho_va_esc_huy`, `sap_xep_mac_dinh_tra_thu_tu_rong`, `thu_tu_tu_cau_hinh_ap_vao_vi_tri_o`, `trang_chu_cuon_khi_cua_so_thap`; `cau_hinh.rs`: `tc_thu_tu_ghi_doc_lai_va_mac_dinh_khong_ghi_khoa`, `file_cu_khong_co_tc_thu_tu_la_rong`; `app/tests.rs`: `luu_cau_hinh_giu_thu_tu_o_trang_chu`, `doi_thu_tu_o_thi_menu_chuc_nang_doi_theo`.
+- Tests Trang chủ có logo động nên dùng `run_steps` cố định thay `run()`.

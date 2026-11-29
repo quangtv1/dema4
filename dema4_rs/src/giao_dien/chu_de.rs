@@ -63,6 +63,7 @@ pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280
 pub(crate) const MD_CHU: Color32 = Color32::from_rgb(0x1f, 0x23, 0x28);
 pub(crate) const MD_CHU_PHU: Color32 = Color32::from_rgb(0x6b, 0x72, 0x80);
 pub(crate) const MD_VIEN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
+pub(crate) const MD_VIEN_NHAT: Color32 = Color32::from_rgb(0xe3, 0xe6, 0xea);
 pub(crate) const MD_XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
 pub(crate) const MD_LINK: Color32 = Color32::from_rgb(0x1f, 0x5f, 0xbf);
 pub(crate) const MD_NEN_RE: Color32 = Color32::from_rgb(0xee, 0xf4, 0xfc);
