@@ -53,7 +53,7 @@ fn quet_ds_mau_khong_giao_dien_ket_thuc_sach() {
     let thu_muc = std::env::temp_dir().join(format!("dema4_twain_mau_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&thu_muc);
     std::fs::create_dir_all(&thu_muc).unwrap();
-    let cau_hinh = CauHinhQuet { dpi: 150, mau: Mau::Mau, mat: Mat::MotMat, jpeg_q: 80, nghieng: false, tu_kho: false, trung_nap: false };
+    let cau_hinh = CauHinhQuet { dpi: 150, mau: Mau::Mau, mat: Mat::MotMat, jpeg_q: 80, nghieng: false, tu_kho: false, trung_nap: false, kho_giay: Default::default() };
     let ts = ThamSoTwain { thiet_bi, cau_hinh, thu_muc: thu_muc.clone(), so_dau: 1 };
     let mut lenh = std::process::Command::new(binary_chinh());
     lenh.args([CO_QUET_TWAIN, &serde_json::to_string(&ts).unwrap()]);

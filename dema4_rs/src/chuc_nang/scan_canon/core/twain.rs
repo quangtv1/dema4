@@ -113,7 +113,7 @@ mod tests {
     use crate::chuc_nang::scan_canon::core::may_quet::{Mat, Mau};
 
     fn ch() -> CauHinhQuet {
-        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true }
+        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() }
     }
 
     #[test]

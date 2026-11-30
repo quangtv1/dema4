@@ -83,6 +83,7 @@ pub const CAP_DOUBLEFEEDDETECTIONRESPONSE: u16 = 0x1042;
 pub const ICAP_IMAGEFILEFORMAT: u16 = 0x110c;
 pub const ICAP_XRESOLUTION: u16 = 0x1118;
 pub const ICAP_YRESOLUTION: u16 = 0x1119;
+pub const ICAP_SUPPORTEDSIZES: u16 = 0x1122;
 pub const ICAP_AUTODISCARDBLANKPAGES: u16 = 0x1134;
 pub const ICAP_AUTOMATICBORDERDETECTION: u16 = 0x1150;
 pub const ICAP_AUTOMATICDESKEW: u16 = 0x1151;
@@ -106,6 +107,10 @@ pub const TWUN_INCHES: u16 = 0;
 pub const TWBP_DISABLE: i16 = -2;
 pub const TWAS_NONE: u16 = 0;
 pub const TWAS_AUTO: u16 = 1;
+// ICAP_SUPPORTEDSIZES (TWSS_): không cố định khổ / A4 (TWSS_A4LETTER) / A3
+pub const TWSS_NONE: u16 = 0;
+pub const TWSS_A4: u16 = 1;
+pub const TWSS_A3: u16 = 11;
 pub const TWDF_ULTRASONIC: u16 = 0;
 pub const TWDP_STOP: u16 = 0;
 

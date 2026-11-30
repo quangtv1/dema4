@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use super::may_quet::{chay_gom_dong, so_tu_ten_tep, CauHinhQuet, LenhCon, LoiQuet, Mat, MatTrang, MayQuet, Mau, SuKienQuet, ThietBi};
+use super::may_quet::{chay_gom_dong, so_tu_ten_tep, CauHinhQuet, KhoGiay, LenhCon, LoiQuet, Mat, MatTrang, MayQuet, Mau, SuKienQuet, ThietBi};
 
 /// Máy quét qua SANE dùng được trên hệ điều hành này không (cần `scanimage`, kiểm ở `liet_ke`).
 pub fn ho_tro() -> bool {
@@ -59,13 +59,16 @@ pub fn tim_scanimage() -> Option<PathBuf> {
 }
 
 /// Các tuỳ chọn máy báo trong `scanimage -d <máy> --help`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct KhaNang {
     /// Đã đọc được danh sách tuỳ chọn thật của máy. Chưa đọc được thì chỉ dùng nhóm tuỳ chọn cốt lõi.
     pub da_do: bool,
     pub tuy_chon: HashSet<String>,
     /// Giá trị của `--source`.
     pub nguon: Vec<String>,
+    /// Vùng quét lớn nhất (mm) theo khoảng giá trị của `--page-width` / `--page-height` (hoặc `-x` / `-y`).
+    pub rong_toi_da_mm: Option<f32>,
+    pub cao_toi_da_mm: Option<f32>,
 }
 
 impl KhaNang {
@@ -78,31 +81,67 @@ impl KhaNang {
         !self.da_do || self.nguon.is_empty() || self.nguon.iter().any(|n| n == ten)
     }
 
+    /// Khổ giấy lớn nhất (rộng, cao) mm khi máy báo đủ cả hai chiều.
+    pub fn kho_toi_da(&self) -> Option<(f32, f32)> {
+        Some((self.rong_toi_da_mm?, self.cao_toi_da_mm?))
+    }
+
     /// Máy báo rõ có / không có nguồn "ADF Duplex"; chưa đọc được danh sách nguồn thì `None`.
     fn hai_mat(&self) -> Option<bool> {
         (self.da_do && !self.nguon.is_empty()).then(|| self.nguon.iter().any(|n| n == "ADF Duplex"))
     }
 }
 
+/// Cận trên của khoảng "0..219.428mm (in steps of ...)" → 219.428. Không phải khoảng mm thì `None`.
+fn toi_da_mm(sau: &str) -> Option<f32> {
+    let (_, p) = sau.split_once("..")?;
+    let so: String = p.chars().take_while(|c| c.is_ascii_digit() || *c == '.').collect();
+    p[so.len()..].starts_with("mm").then(|| so.parse().ok()).flatten()
+}
+
 /// Đầu ra `scanimage --help` của một máy → khả năng.
 pub fn kha_nang_tu_help(help: &str) -> KhaNang {
     let mut kn = KhaNang::default();
     for dong in help.lines() {
-        let Some(sau) = dong.trim_start().strip_prefix("--") else { continue };
+        let t = dong.trim_start();
+        // Tuỳ chọn ngắn "-l 0..219.4mm [0]" (vùng quét): chỉ cần biết có và giới hạn
+        if let Some(sau) = t.strip_prefix('-').filter(|x| !x.starts_with('-')) {
+            let ten: String = sau.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+            if ten.len() == 1 {
+                match ten.as_str() {
+                    "x" => kn.rong_toi_da_mm = kn.rong_toi_da_mm.or_else(|| toi_da_mm(&sau[1..])),
+                    "y" => kn.cao_toi_da_mm = kn.cao_toi_da_mm.or_else(|| toi_da_mm(&sau[1..])),
+                    _ => {}
+                }
+                kn.tuy_chon.insert(ten);
+            }
+            continue;
+        }
+        let Some(sau) = t.strip_prefix("--") else { continue };
         let ten: String = sau.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
         if ten.is_empty() {
             continue;
         }
-        if ten == "source" {
-            // "--source ADF Front|ADF Back|ADF Duplex [ADF Front]"
-            let gia_tri = sau[ten.len()..].trim();
-            let gia_tri = gia_tri.rsplit_once(" [").map_or(gia_tri, |(truoc, _)| truoc);
-            kn.nguon = gia_tri.split('|').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+        match ten.as_str() {
+            "source" => {
+                // "--source ADF Front|ADF Back|ADF Duplex [ADF Front]"
+                let gia_tri = sau[ten.len()..].trim();
+                let gia_tri = gia_tri.rsplit_once(" [").map_or(gia_tri, |(truoc, _)| truoc);
+                kn.nguon = gia_tri.split('|').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+            }
+            "page-width" => kn.rong_toi_da_mm = toi_da_mm(&sau[ten.len()..]),
+            "page-height" => kn.cao_toi_da_mm = toi_da_mm(&sau[ten.len()..]),
+            _ => {}
         }
         kn.tuy_chon.insert(ten);
     }
     kn.da_do = kn.tuy_chon.contains("resolution") || kn.tuy_chon.contains("source");
     kn
+}
+
+/// Tự động phát hiện khổ: hồ sơ bật tự cắt, khổ giấy tự động và máy có `--swcrop`.
+fn che_do_tu_dong(ch: &CauHinhQuet, kn: &KhaNang) -> bool {
+    ch.kho_giay == KhoGiay::TuDong && ch.tu_kho && kn.co("swcrop")
 }
 
 fn co_chu(b: bool) -> &'static str {
@@ -136,13 +175,21 @@ pub fn doi_so(tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32, kn: &
     if ch.nghieng && kn.co("rollerdeskew") {
         them("--rollerdeskew=yes");
     }
+    let tu_dong = che_do_tu_dong(ch, kn);
     if kn.co("swcrop") {
-        them(&format!("--swcrop={}", co_chu(ch.tu_kho)));
+        them(&format!("--swcrop={}", co_chu(tu_dong)));
     }
-    if !ch.tu_kho && kn.co("page-width") && kn.co("page-height") {
-        // Không tự cắt khổ: lấy nguyên tờ A4 (mm)
-        for s in ["--page-width", "210", "--page-height", "297"] {
+    // Khổ cố định: đúng khổ đã chọn (không chọn mà tắt tự cắt thì lấy A4). Tự động: lấy vùng lớn nhất máy cho phép
+    // rồi swcrop cắt theo mép giấy, nên tờ dài hơn khổ mặc định (Letter) của backend không bị cắt cụt.
+    let kich = if tu_dong { kn.kho_toi_da() } else { ch.kho_giay.mm().or(Some((210.0, 297.0))).map(|(r, c)| (kn.rong_toi_da_mm.map_or(r, |m| r.min(m)), kn.cao_toi_da_mm.map_or(c, |m| c.min(m)))) };
+    if let (Some((r, c)), true) = (kich, kn.co("page-width") && kn.co("page-height")) {
+        for s in ["--page-width", &r.to_string(), "--page-height", &c.to_string()] {
             them(s);
+        }
+        if ["l", "t", "x", "y"].iter().all(|o| kn.co(o)) {
+            for s in ["-l", "0", "-t", "0", "-x", &r.to_string(), "-y", &c.to_string()] {
+                them(s);
+            }
         }
     }
     // Luôn để app tự dò trang trắng (người dùng duyệt), không để backend bỏ ngầm
@@ -206,11 +253,58 @@ fn so_tu_ten_png(ten: &str) -> Option<u32> {
     so_tu_ten_tep(&format!("{}.jpg", ten.strip_suffix(".png")?))
 }
 
+/// Khổ giấy chuẩn (rộng × cao mm) để làm tròn kích thước ảnh sau khi cắt theo mép: A5, A4, Letter, Legal, A3.
+const KHO_CHUAN_MM: [(f32, f32); 5] = [(148.0, 210.0), (210.0, 297.0), (215.9, 279.4), (215.9, 355.6), (297.0, 420.0)];
+/// Sai lệch tương đối tối đa (mỗi chiều) để coi là cùng khổ chuẩn.
+const SAI_LECH_KHO: f32 = 0.04;
+
+/// Kích thước ảnh (px) sau khi cắt theo mép → kích thước px của khổ chuẩn gần nhất nếu lệch không quá 4% ở cả hai chiều
+/// (xét cả tờ nằm ngang); không gần khổ nào thì `None`. `cho_a3`: máy quét được A3.
+pub fn lam_tron_kho(rong_px: u32, cao_px: u32, dpi: u32, cho_a3: bool) -> Option<(u32, u32)> {
+    if dpi == 0 || rong_px == 0 || cao_px == 0 {
+        return None;
+    }
+    let mm = |px: u32| px as f32 / dpi as f32 * 25.4;
+    let (r, c) = (mm(rong_px), mm(cao_px));
+    let px = |v: f32| (v / 25.4 * dpi as f32).round() as u32;
+    let mut tot: Option<(f32, (u32, u32))> = None;
+    for (i, (sr, sc)) in KHO_CHUAN_MM.iter().enumerate() {
+        if i == KHO_CHUAN_MM.len() - 1 && !cho_a3 {
+            continue;
+        }
+        for (kr, kc) in [(*sr, *sc), (*sc, *sr)] {
+            let lech = ((r - kr) / kr).abs().max(((c - kc) / kc).abs());
+            if lech <= SAI_LECH_KHO && tot.is_none_or(|(l, _)| lech < l) {
+                tot = Some((lech, (px(kr), px(kc))));
+            }
+        }
+    }
+    tot.map(|(_, kich)| kich)
+}
+
+/// Đưa ảnh về đúng kích thước khổ chuẩn gần nhất (nếu có): thừa thì cắt, thiếu thì đệm trắng, đều ở giữa.
+fn dua_ve_kho_chuan(anh: image::DynamicImage, dpi: u32, cho_a3: bool) -> image::DynamicImage {
+    let Some((r, c)) = lam_tron_kho(anh.width(), anh.height(), dpi, cho_a3) else { return anh };
+    if (r, c) == (anh.width(), anh.height()) {
+        return anh;
+    }
+    let xam = !anh.color().has_color();
+    let mut nen = image::RgbImage::from_pixel(r, c, image::Rgb([255, 255, 255]));
+    let (dx, dy) = ((i64::from(r) - i64::from(anh.width())) / 2, (i64::from(c) - i64::from(anh.height())) / 2);
+    image::imageops::overlay(&mut nen, &anh.to_rgb8(), dx, dy);
+    let ra = image::DynamicImage::ImageRgb8(nen);
+    if xam { image::DynamicImage::ImageLuma8(ra.into_luma8()) } else { ra }
+}
+
 /// Nén PNG của một trang thành `p%06d.jpg` cùng thư mục với `chat_luong` (ghi file tạm rồi đổi tên), xoá PNG.
-/// Trả về (đường dẫn JPEG, rộng, cao). PNG chưa đọc được (đang ghi dở / hỏng) → lỗi.
-fn png_sang_jpeg(png: &Path, chat_luong: u8, dpi: u32) -> Result<(PathBuf, u32, u32), String> {
+/// `lam_tron = Some(cho_a3)` thì đưa kích thước về khổ chuẩn gần nhất. Trả về (đường dẫn JPEG, rộng, cao). PNG chưa đọc được (đang ghi dở / hỏng) → lỗi.
+fn png_sang_jpeg(png: &Path, chat_luong: u8, dpi: u32, lam_tron: Option<bool>) -> Result<(PathBuf, u32, u32), String> {
     use jpeg_encoder::{ColorType, Encoder, PixelDensity};
     let anh = image::ImageReader::open(png).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())?;
+    let anh = match lam_tron {
+        Some(cho_a3) => dua_ve_kho_chuan(anh, dpi, cho_a3),
+        None => anh,
+    };
     let (rong, cao) = (anh.width(), anh.height());
     let (r16, c16) = (u16::try_from(rong).map_err(|_| "ảnh quá lớn")?, u16::try_from(cao).map_err(|_| "ảnh quá lớn")?);
     let mut ra = Vec::new();
@@ -251,6 +345,9 @@ struct LuotQuet {
     dpi: AtomicU32,
     da_nhan: AtomicU32,
     jpeg_q: AtomicU32,
+    /// Lượt này quét tự động khổ: trang được làm tròn về khổ chuẩn.
+    lam_tron: AtomicBool,
+    cho_a3: AtomicBool,
 }
 
 pub(crate) struct MayQuetSane {
@@ -311,6 +408,10 @@ impl MayQuet for MayQuetSane {
         ket_qua_kiem_tra(&dong)
     }
 
+    fn kho_toi_da_mm(&self, tb: &ThietBi) -> Option<(f32, f32)> {
+        self.kha_nang.lock().unwrap_or_else(|e| e.into_inner()).get(&tb.ma).and_then(KhaNang::kho_toi_da)
+    }
+
     fn ho_tro_hai_mat(&self, tb: &ThietBi) -> Option<bool> {
         self.kha_nang.lock().unwrap_or_else(|e| e.into_inner()).get(&tb.ma).and_then(KhaNang::hai_mat)
     }
@@ -330,6 +431,8 @@ impl MayQuet for MayQuetSane {
             self.luot.dpi.store(ch.dpi, Ordering::SeqCst);
             self.luot.jpeg_q.store(u32::from(ch.jpeg_q), Ordering::SeqCst);
             self.luot.da_nhan.store(0, Ordering::SeqCst);
+            self.luot.lam_tron.store(che_do_tu_dong(ch, &kn), Ordering::SeqCst);
+            self.luot.cho_a3.store(kn.kho_toi_da().is_none_or(|(r, c)| r >= 297.0 && c >= 420.0), Ordering::SeqCst);
             let mut doi_so_con = vec!["-c".to_string(), DOAN_SH.to_string(), "sh".to_string(), sa.to_string_lossy().into_owned()];
             doi_so_con.extend(doi_so(tb, ch, thu_muc, so_dau, &kn).into_iter().map(|s| s.to_string_lossy().into_owned()));
             Ok(LenhCon { chuong_trinh: PathBuf::from("/bin/sh"), doi_so: doi_so_con, moi_truong: vec![] })
@@ -342,7 +445,7 @@ impl MayQuet for MayQuetSane {
         let dpi = self.luot.dpi.load(Ordering::SeqCst);
         let q = self.luot.jpeg_q.load(Ordering::SeqCst).clamp(1, 100) as u8;
         // Ảnh ghi dở hoặc hỏng: bỏ dòng này, lần sau không có trang này (con vẫn chạy tiếp)
-        let (duong_dan, rong, cao) = png_sang_jpeg(&png, q, dpi).ok()?;
+        let (duong_dan, rong, cao) = png_sang_jpeg(&png, q, dpi, self.luot.lam_tron.load(Ordering::SeqCst).then(|| self.luot.cho_a3.load(Ordering::SeqCst))).ok()?;
         let idx = so.saturating_sub(self.luot.so_dau.load(Ordering::SeqCst));
         let mat = if self.luot.hai_mat.load(Ordering::SeqCst) && idx % 2 == 1 { MatTrang::Sau } else { MatTrang::Truoc };
         self.luot.da_nhan.fetch_add(1, Ordering::SeqCst);
@@ -380,7 +483,7 @@ mod tests {
             --page-height 0..355.6mm [279.4]\n";
 
     fn ch() -> CauHinhQuet {
-        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true }
+        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() }
     }
 
     fn ghi_png_xam(duong_dan: &Path, rong: u32, cao: u32) {
@@ -413,9 +516,116 @@ mod tests {
         let a = dung_chuoi(&doi_so(&tb(), &ch(), Path::new("/lo/1"), 7, &day_du()));
         let mong_doi = [
             "-d", "canon_dr:libusb:001:004", "--source", "ADF Duplex", "--mode", "Color", "--resolution", "300", "--swdeskew=yes", "--rollerdeskew=yes",
-            "--swcrop=yes", "--swskip=0", "--df-action=Stop", "--format=png", "--batch-print", "--batch-start=7", "--batch=/lo/1/p%06d.png",
+            "--swcrop=yes", "--page-width", "215.9", "--page-height", "355.6", "--swskip=0", "--df-action=Stop", "--format=png", "--batch-print", "--batch-start=7", "--batch=/lo/1/p%06d.png",
         ];
         assert_eq!(a, mong_doi);
+    }
+
+    /// Phần liên quan khổ giấy trong `scanimage --help` của Canon DR-M140 (backend canon_dr).
+    const HELP_M140: &str = "Options specific to device `canon_dr:libusb:001:005':\n\
+          Scan Mode:\n\
+            --source ADF Front|ADF Back|ADF Duplex [ADF Front]\n\
+            --mode Lineart|Halftone|Gray|Color [Lineart]\n\
+            --resolution 100..600dpi (in steps of 1) [200]\n\
+          Geometry:\n\
+            --page-width 0..219.428mm (in steps of 0.0001) [215.872]\n\
+            --page-height 0..355.554mm (in steps of 0.0001) [279.364]\n\
+            -l 0..219.428mm (in steps of 0.0001) [0]\n\
+            -t 0..355.554mm (in steps of 0.0001) [0]\n\
+            -x 0..219.428mm (in steps of 0.0001) [215.872]\n\
+            -y 0..355.554mm (in steps of 0.0001) [279.364]\n\
+          Enhancement:\n\
+            --swcrop[=(yes|no)] [no]\n\
+            --swdeskew[=(yes|no)] [no]\n\
+            --rollerdeskew[=(yes|no)] [no]\n\
+            --df-length[=(yes|no)] [no]\n";
+
+    fn sau(a: &[String], khoa: &str) -> String {
+        let i = a.iter().position(|s| s == khoa).unwrap_or_else(|| panic!("thiếu {khoa} trong {a:?}"));
+        a[i + 1].clone()
+    }
+
+    #[test]
+    fn kha_nang_m140_doc_vung_quet_toi_da_tu_khoang_gia_tri() {
+        let kn = kha_nang_tu_help(HELP_M140);
+        assert_eq!(kn.kho_toi_da(), Some((219.428, 355.554)));
+        assert!(["l", "t", "x", "y", "page-width", "swcrop"].iter().all(|o| kn.co(o)));
+        assert_eq!(day_du().kho_toi_da(), Some((215.9, 355.6)));
+        assert_eq!(KhaNang::default().kho_toi_da(), None);
+    }
+
+    #[test]
+    fn doi_so_tu_dong_lay_vung_lon_nhat_cua_may_va_bat_swcrop() {
+        let a = dung_chuoi(&doi_so(&tb(), &ch(), Path::new("/lo"), 1, &kha_nang_tu_help(HELP_M140)));
+        assert_eq!(sau(&a, "--page-width"), "219.428");
+        assert!(a.contains(&"--swcrop=yes".to_string()));
+        assert_eq!(sau(&a, "--page-height"), "355.554");
+        assert_eq!((sau(&a, "-l"), sau(&a, "-t"), sau(&a, "-x"), sau(&a, "-y")), ("0".into(), "0".into(), "219.428".into(), "355.554".into()));
+    }
+
+    #[test]
+    fn doi_so_a4_dat_dung_khoi_giay_va_tat_swcrop() {
+        let c = CauHinhQuet { kho_giay: KhoGiay::A4, tu_kho: false, ..ch() };
+        let a = dung_chuoi(&doi_so(&tb(), &c, Path::new("/lo"), 1, &kha_nang_tu_help(HELP_M140)));
+        assert!(a.contains(&"--swcrop=no".to_string()) && !a.contains(&"--swcrop=yes".to_string()));
+        assert_eq!((sau(&a, "--page-width"), sau(&a, "--page-height")), ("210".into(), "297".into()));
+        assert_eq!((sau(&a, "-l"), sau(&a, "-t"), sau(&a, "-x"), sau(&a, "-y")), ("0".into(), "0".into(), "210".into(), "297".into()));
+        // Thứ tự: khổ giấy đặt trước vùng quét
+        let vi_tri = |k: &str| a.iter().position(|s| s == k).unwrap();
+        assert!(vi_tri("--page-width") < vi_tri("-x"));
+    }
+
+    #[test]
+    fn doi_so_a3_tren_may_nho_hon_bi_gioi_han_o_vung_toi_da() {
+        let c = CauHinhQuet { kho_giay: KhoGiay::A3, tu_kho: false, ..ch() };
+        let a = dung_chuoi(&doi_so(&tb(), &c, Path::new("/lo"), 1, &kha_nang_tu_help(HELP_M140)));
+        assert_eq!((sau(&a, "--page-width"), sau(&a, "--page-height")), ("219.428".into(), "355.554".into()));
+        let may_a3 = kha_nang_tu_help("--resolution 50..600dpi [200]\n--page-width 0..304.8mm [215.9]\n--page-height 0..431.8mm [279.4]\n--swcrop[=(yes|no)] [no]\n");
+        let a = dung_chuoi(&doi_so(&tb(), &c, Path::new("/lo"), 1, &may_a3));
+        assert_eq!((sau(&a, "--page-width"), sau(&a, "--page-height")), ("297".into(), "420".into()));
+    }
+
+    #[test]
+    fn lam_tron_kho_ve_khoi_chuan_trong_4_phan_tram() {
+        // A4 ở 300 dpi: 2480 × 3508 px; lệch nhẹ do cắt theo mép vẫn về đúng A4
+        assert_eq!(lam_tron_kho(2480, 3508, 300, false), Some((2480, 3508)));
+        assert_eq!(lam_tron_kho(2440, 3450, 300, false), Some((2480, 3508)));
+        assert_eq!(lam_tron_kho(2520, 3560, 300, false), Some((2480, 3508)));
+        // Letter khác A4 hơn 4% ở chiều cao nên không nhầm
+        assert_eq!(lam_tron_kho(2550, 3300, 300, false), Some((2550, 3300)));
+        // A5 và Legal
+        assert_eq!(lam_tron_kho(1750, 2480, 300, false), Some((1748, 2480)));
+        assert_eq!(lam_tron_kho(2550, 4200, 300, false), Some((2550, 4200)));
+        // Tờ nằm ngang giữ nguyên hướng
+        assert_eq!(lam_tron_kho(3500, 2470, 300, false), Some((3508, 2480)));
+        // Khổ lạ: giữ nguyên
+        assert_eq!(lam_tron_kho(1500, 1500, 300, false), None);
+        // A3 chỉ khi máy hỗ trợ
+        assert_eq!(lam_tron_kho(3508, 4961, 300, false), None);
+        assert_eq!(lam_tron_kho(3500, 4950, 300, true), Some((3508, 4961)));
+        assert_eq!(lam_tron_kho(0, 100, 300, true), None);
+    }
+
+    #[test]
+    fn trang_tu_dong_khoi_giay_duoc_dua_ve_dung_kich_thuoc_chuan_va_dem_trang() {
+        let d = std::env::temp_dir().join(format!("dema4_sc_ssn_kho_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // Hai lần quét cùng một tờ A4 cho chiều dài khác nhau (thiếu / thừa vài mm) đều ra đúng 2480 × 3508
+        for (i, (r, c)) in [(2455u32, 3470u32), (2490, 3520)].into_iter().enumerate() {
+            let png = d.join(format!("p{:06}.png", i + 1));
+            ghi_png_xam(&png, r, c);
+            let (jpg, rong, cao) = png_sang_jpeg(&png, 90, 300, Some(false)).unwrap();
+            assert_eq!((rong, cao), (2480, 3508));
+            let anh = image::open(jpg).unwrap();
+            assert_eq!((anh.width(), anh.height()), (2480, 3508));
+            assert!(!anh.color().has_color(), "ảnh xám vẫn là xám");
+        }
+        // Không bật làm tròn thì giữ nguyên
+        let png = d.join("p000009.png");
+        ghi_png_xam(&png, 2455, 3470);
+        assert_eq!(png_sang_jpeg(&png, 90, 300, None).map(|(_, r, c)| (r, c)), Ok((2455, 3470)));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -457,13 +667,13 @@ mod tests {
         let kich_thuoc = |q: u8| {
             let png = d.join(format!("p{q:06}.png"));
             anh.save(&png).unwrap();
-            let (jpg, r, c) = png_sang_jpeg(&png, q, 300).unwrap();
+            let (jpg, r, c) = png_sang_jpeg(&png, q, 300, None).unwrap();
             assert_eq!((r, c), (200, 150));
             std::fs::metadata(jpg).unwrap().len()
         };
         let (cao, thap) = (kich_thuoc(100), kich_thuoc(50));
         assert!(cao > thap * 2, "q100 {cao} byte so với q50 {thap} byte");
-        assert!(png_sang_jpeg(&d.join("khong_co.png"), 90, 300).is_err());
+        assert!(png_sang_jpeg(&d.join("khong_co.png"), 90, 300, None).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

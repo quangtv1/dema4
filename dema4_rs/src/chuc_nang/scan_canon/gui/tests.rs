@@ -14,7 +14,7 @@ use crate::chuc_nang::scan_canon::core::giao_thuc;
 use crate::chuc_nang::scan_canon::core::luu_tru::{CauHinhLuuTru, DichMay};
 use crate::chuc_nang::scan_canon::core::s3::may_chu_gia::{KichBan, MayChuGia};
 use crate::chuc_nang::scan_canon::core::lo::Nhan;
-use crate::chuc_nang::scan_canon::core::may_quet::{CauHinhQuet, LenhCon, SuKienQuet};
+use crate::chuc_nang::scan_canon::core::may_quet::{CauHinhQuet, KhoGiay, LenhCon, SuKienQuet};
 
 struct Th {
     man: ManScanCanon,
@@ -141,6 +141,52 @@ fn cho_thay_may(h: &mut egui_kittest::Harness<'static, Th>) {
 
 fn so_o(h: &egui_kittest::Harness<'static, Th>) -> usize {
     h.query_all_by_role(Role::ListItem).count()
+}
+
+/// Máy giả báo vùng quét tối đa 219 × 355 mm (như Canon DR-M140).
+struct MayKhoNho(Arc<dyn MayQuet>);
+
+impl MayQuet for MayKhoNho {
+    fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
+        self.0.liet_ke()
+    }
+    fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
+        self.0.lenh_con(tb, ch, thu_muc, so_dau)
+    }
+    fn kho_toi_da_mm(&self, _: &ThietBi) -> Option<(f32, f32)> {
+        Some((219.428, 355.554))
+    }
+    fn doc_dong(&self, dong: &str) -> Option<SuKienQuet> {
+        self.0.doc_dong(dong)
+    }
+}
+
+#[test]
+fn khoi_giay_o_chon_mac_dinh_tu_dong_doi_a4_ghi_cau_hinh_va_a3_bi_khoa_khi_may_nho() {
+    let goc = goc_tam("kho_giay");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Khổ giấy");
+    assert_eq!(h.state().man.ho_so[0].kho_giay, KhoGiay::TuDong, "mặc định tự động phát hiện");
+    chon_o(&mut h, "Khổ giấy", "A4 (210 × 297 mm)");
+    assert_eq!(h.state().man.ho_so[0].kho_giay, KhoGiay::A4);
+    assert_eq!(ho_so_trong_cau_hinh(&h).kho_giay, KhoGiay::A4, "đã ghi vào cấu hình");
+    assert!(h.state().man.ho_tro_a3(), "máy chưa báo giới hạn thì coi như đủ");
+    let _ = std::fs::remove_dir_all(&goc);
+
+    let goc = goc_tam("kho_giay_nho");
+    let may: Arc<dyn MayQuet> = Arc::new(MayKhoNho(MayTheoLuot::moi(vec![(3, None, 0)])));
+    let mut h = dung(Some(may), &goc);
+    cho_thay_may(&mut h);
+    assert!(!h.state().man.ho_tro_a3());
+    h.get_by_role_and_label(Role::ComboBox, "Khổ giấy").hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Khổ giấy").click();
+    h.step();
+    h.step();
+    assert!(h.get_by_label("A3 (297 × 420 mm)").accesskit_node().is_disabled(), "A3 bị khoá vì máy chỉ rộng 219 mm");
+    assert!(!h.get_by_label("A4 (210 × 297 mm)").accesskit_node().is_disabled());
+    let _ = std::fs::remove_dir_all(&goc);
 }
 
 #[test]
