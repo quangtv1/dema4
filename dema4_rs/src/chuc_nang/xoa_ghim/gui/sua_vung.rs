@@ -6,10 +6,10 @@
 //! Trang chọn là mức riêng (mỗi trang chọn một mục `MotTrang`, lưu theo nội dung file).
 
 use crate::chung::kho::Id;
-use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetTrang, ThuMuc, VungFile};
-use crate::chuc_nang::xoa_ghim::loi::khung_giu::{kho_mm, KhoMm, KhungGiu};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac};
-use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::core::kho::{DuyetTrang, ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::core::khung_giu::{kho_mm, KhoMm, KhungGiu};
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::core::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Số bước hoàn tác giữ lại (XoaGhim: 79).
 const BUOC_HOAN_TAC: usize = 100;
@@ -564,7 +564,7 @@ impl BoVung {
 
     /// Đặt góc nghiêng (đơn vị 0,1°) theo mức `muc`; tay thắng giá trị đo tự động nên ghi thẳng tổng số.
     pub fn dat_nghieng(&mut self, muc: &Muc, gia_tri: i16, ghi_lich_su: bool) -> bool {
-        use crate::chuc_nang::xoa_ghim::loi::thao_tac::NGHIENG_TOI_DA;
+        use crate::chuc_nang::xoa_ghim::core::thao_tac::NGHIENG_TOI_DA;
         self.dat_thao_tac(LoaiThaoTac::Nghieng, muc, gia_tri.clamp(-NGHIENG_TOI_DA, NGHIENG_TOI_DA), ghi_lich_su)
     }
 
@@ -840,7 +840,7 @@ pub fn keo_vung(goc: &Vung, canh: Canh, (dx, dy): (f64, f64), (w, h): (f64, f64)
         (v.x, v.y, v.rong, v.cao) = (x1, y1, x2 - x1, y2 - y1);
         return v;
     }
-    let doi = |px: u32, d: f64| ((px as f64 + d * crate::chuc_nang::xoa_ghim::loi::vung::DPI_GOC / dpi).round().clamp(5.0, 10_000.0)) as u32;
+    let doi = |px: u32, d: f64| ((px as f64 + d * crate::chuc_nang::xoa_ghim::core::vung::DPI_GOC / dpi).round().clamp(5.0, 10_000.0)) as u32;
     let duoc = canh_keo_duoc(goc.vi_tri);
     if canh.phai && duoc.phai {
         v.rong_px = doi(goc.rong_px, dx);
@@ -1274,7 +1274,7 @@ mod tests {
 
     #[test]
     fn khung_giu_mm_ghi_doc_kho_va_ban_ghi_cu_van_doc_duoc() {
-        use crate::chuc_nang::xoa_ghim::loi::kho::{hop_le, DuLieuThaoTac};
+        use crate::chuc_nang::xoa_ghim::core::kho::{hop_le, DuLieuThaoTac};
         let mut b = bo_khac_kho();
         assert!(b.them_giu(KhungGiu::Kho { rong: 210.0, cao: 297.0, lech_x: 3.0, lech_y: -4.0 }, &rieng(&[0])));
         assert!(b.them_ve((0.1, 0.1, 0.5, 0.5), LoaiVung::Giu, &rieng(&[1])));

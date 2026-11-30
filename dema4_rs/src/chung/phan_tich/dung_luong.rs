@@ -93,7 +93,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn dung_luong_mau_1() {
-        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let tt = doc_thong_tin_file(&mau.join("pdf_goc/L1_05_13.pdf")).unwrap();
         assert_eq!(tt.len(), 491);
         assert!(tt[9].dung_luong < tt[0].dung_luong / 3, "trang 10 là index: {:?} vs {:?}", tt[9], tt[0]);

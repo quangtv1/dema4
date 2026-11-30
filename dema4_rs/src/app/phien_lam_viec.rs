@@ -17,13 +17,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::chuc_nang::boc_tach::loi::luu::{self, BanGhi};
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
+use crate::chuc_nang::boc_tach::core::luu::{self, BanGhi};
 use crate::chung::pdf::cache_trang;
 use crate::chung::du_lieu_an::thu_muc_an;
 use crate::chung::kho::{self, BanTach, Id, Kho};
 use crate::chung::moc_sua::{self, Moc};
-use crate::chuc_nang::tach_van_ban::loi::nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan;
 
 /// Gói từ bản app mới hơn (phiên bản gói lớn hơn) → từ chối, không đoán.
 pub const PHIEN_BAN_GOI: u32 = 2;
@@ -206,7 +206,7 @@ fn khoa_hop_le(k: &str) -> bool {
 
 /// Đóng gói phần việc của các PDF trong thư mục `goc` vào `file_zip`. Nơi gọi đã ghi hết trạng thái trong bộ nhớ.
 pub fn xuat(goc: &Path, file_zip: &Path) -> Result<TomTatXuat, String> {
-    xuat_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung())
+    xuat_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung())
 }
 
 fn ghi_ban(b: &mut Vec<u8>, id: Id, nd: &[u8]) {
@@ -484,7 +484,7 @@ fn xem_truoc_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::syn
 /// Nhập gói vào thư mục `goc` đang mở, gộp theo nội dung PDF. Nơi gọi đã ghi hết trạng thái trong bộ nhớ xuống đĩa và
 /// sẽ nạp lại sau khi nhập (không ghi bản cũ trong bộ nhớ đè lên).
 pub fn nhap(goc: &Path, file_zip: &Path) -> Result<BaoCaoGop, String> {
-    nhap_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung())
+    nhap_trong(goc, file_zip, &loai_tai_lieu::file_mac_dinh(), kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung())
 }
 
 fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mutex<Kho>, kho_xg: &std::sync::Mutex<Kho>) -> Result<BaoCaoGop, String> {

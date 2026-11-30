@@ -13,11 +13,11 @@ use eframe::egui::{self, Color32, Margin, Stroke};
 use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
 use crate::chung::cau_hinh::{CauHinhMucLuc, RONG_TRAI_ML};
 use crate::giao_dien::chu_de::{CHU, NEN, VIEN, VIEN_NHAT};
-use crate::chuc_nang::muc_luc::loi::doc_bang::{self, BangDuLieu};
-use crate::chuc_nang::muc_luc::loi::kiem_tra::{self, KetQuaKiemTra};
-use crate::chuc_nang::muc_luc::loi::mau::{self, MauDaBien};
-use crate::chuc_nang::muc_luc::loi::mo_phong::{self, Khoi};
-use crate::chuc_nang::muc_luc::loi::{khop, sinh, Nguon, RangBuoc};
+use crate::chuc_nang::muc_luc::core::doc_bang::{self, BangDuLieu};
+use crate::chuc_nang::muc_luc::core::kiem_tra::{self, KetQuaKiemTra};
+use crate::chuc_nang::muc_luc::core::mau::{self, MauDaBien};
+use crate::chuc_nang::muc_luc::core::mo_phong::{self, Khoi};
+use crate::chuc_nang::muc_luc::core::{khop, sinh, Nguon, RangBuoc};
 
 mod bang_bien;
 mod bo_cuc;
@@ -730,7 +730,7 @@ pub(crate) mod tests {
     pub fn docx_khong_bang() -> Vec<u8> {
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-        z.start_file(crate::chuc_nang::muc_luc::loi::docx::PART_CHINH, zip::write::SimpleFileOptions::default()).unwrap();
+        z.start_file(crate::chuc_nang::muc_luc::core::docx::PART_CHINH, zip::write::SimpleFileOptions::default()).unwrap();
         z.write_all(br#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t>MUC LUC VAN BAN</w:t></w:r></w:p><w:p><w:r><w:t>So ho so: {so_ho_so}</w:t></w:r></w:p></w:body></w:document>"#).unwrap();
         z.finish().unwrap().into_inner()
     }

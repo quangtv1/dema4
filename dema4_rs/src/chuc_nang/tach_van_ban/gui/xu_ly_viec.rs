@@ -5,7 +5,7 @@ use std::time::Instant;
 use eframe::egui;
 
 use crate::chung::phan_tich::hang_doi::ViecTrang;
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 
 use super::{bang_trang, phong_to, tab_van_ban, ten_loc, xem_trang, Chay, ManTach, Tab, Viec, NAC_ANH};

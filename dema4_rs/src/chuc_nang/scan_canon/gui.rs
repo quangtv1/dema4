@@ -2,7 +2,7 @@
 //! (lưới trang theo lần nạp giấy, đếm, tờ / phút, lỗi máy).
 //!
 //! Việc nặng (liệt kê máy, đọc lô tạm, xử lý ảnh trang, xoá lô) chạy ở luồng nền; giao diện chỉ nhận kết quả
-//! qua kênh. Xem `loi/` cho phần không dùng egui.
+//! qua kênh. Xem `core/` cho phần không dùng egui.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -12,19 +12,19 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32};
 
-use super::loi::bi_mat::{self, KhoBiMat};
-use super::loi::gia;
-use super::loi::ho_so::{ChiaFile, HoSoQuet};
-use super::loi::luu_tru::{kiem_hop_le, CauHinhLuuTru, LoaiLuuTru};
-use super::loi::lo::{self, Lo, LoaiMay, MucHoanTac, TomTatLo, TrangLo};
-use super::loi::may_quet::{so_tu_ten_tep, LoiQuet, Mat, MatTrang, MayQuet, Mau, ThietBi};
-use super::loi::s3::{self, KhachS3};
-use super::loi::sane::{self, MayQuetSane};
-use super::loi::tai_len::{self, KetQuaTaiLen, SuKienTaiLen, TaiLenNen, TienDoTaiLen};
-use super::loi::tien_trinh::{HanCho, PhienQuet, SuKien};
-use super::loi::trang::{xu_ly_trang, NguongTrang};
-use super::loi::twain::MayQuetTwain;
-use super::loi::xuat::{self, DA_DUNG, KetQuaXuat, SuKienXuat, TienDoXuat, XuatNen};
+use super::core::bi_mat::{self, KhoBiMat};
+use super::core::gia;
+use super::core::ho_so::{ChiaFile, HoSoQuet};
+use super::core::luu_tru::{kiem_hop_le, CauHinhLuuTru, LoaiLuuTru};
+use super::core::lo::{self, Lo, LoaiMay, MucHoanTac, TomTatLo, TrangLo};
+use super::core::may_quet::{so_tu_ten_tep, LoiQuet, Mat, MatTrang, MayQuet, Mau, ThietBi};
+use super::core::s3::{self, KhachS3};
+use super::core::sane::{self, MayQuetSane};
+use super::core::tai_len::{self, KetQuaTaiLen, SuKienTaiLen, TaiLenNen, TienDoTaiLen};
+use super::core::tien_trinh::{HanCho, PhienQuet, SuKien};
+use super::core::trang::{xu_ly_trang, NguongTrang};
+use super::core::twain::MayQuetTwain;
+use super::core::xuat::{self, DA_DUNG, KetQuaXuat, SuKienXuat, TienDoXuat, XuatNen};
 use crate::chung::cau_hinh::CauHinhScanCanon;
 use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 use crate::chung::pdf::anh::Anh;
@@ -897,7 +897,7 @@ impl ManScanCanon {
         }
     }
 
-    fn them_trang(&mut self, so: u32, tep: &std::path::Path, mat: MatTrang, ket_qua: Result<super::loi::trang::KetQuaTrang, String>) {
+    fn them_trang(&mut self, so: u32, tep: &std::path::Path, mat: MatTrang, ket_qua: Result<super::core::trang::KetQuaTrang, String>) {
         let Some(lo) = &mut self.lo else { return };
         let ten = tep.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         if lo.trang.iter().any(|t| t.tep == ten) {

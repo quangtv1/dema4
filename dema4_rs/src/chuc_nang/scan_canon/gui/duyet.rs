@@ -5,8 +5,8 @@ use eframe::egui::{self, Color32, Stroke};
 
 use super::nut::{self, KieuNut, Nut};
 use super::{font, ManScanCanon, Tab, VIEN};
-use crate::chuc_nang::scan_canon::loi::lo::{LoaiMay, MucHoanTac, Nhan};
-use crate::chuc_nang::scan_canon::loi::may_quet::so_tu_ten_tep;
+use crate::chuc_nang::scan_canon::core::lo::{LoaiMay, MucHoanTac, Nhan};
+use crate::chuc_nang::scan_canon::core::may_quet::so_tu_ten_tep;
 use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU};
 
 /// Số bước hoàn tác tối đa.

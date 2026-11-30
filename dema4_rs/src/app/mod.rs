@@ -167,7 +167,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::loi::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
     }
 }
 
@@ -234,7 +234,7 @@ impl UngDungChinh {
                 if std::mem::take(&mut self.mo_lai_tach_sau_nhap) {
                     self.tach.mo_lai_tu_dia();
                 }
-                self.boc_tach.ds_loai = crate::chuc_nang::boc_tach::loi::loai_tai_lieu::doc(&crate::chuc_nang::boc_tach::loi::loai_tai_lieu::file_mac_dinh());
+                self.boc_tach.ds_loai = crate::chuc_nang::boc_tach::core::loai_tai_lieu::doc(&crate::chuc_nang::boc_tach::core::loai_tai_lieu::file_mac_dinh());
                 let an = crate::chung::du_lieu_an::thu_muc_an;
                 if !self.boc_tach.thu_muc.trim().is_empty() && an(Path::new(self.boc_tach.thu_muc.trim())) == an(&goc) {
                     self.boc_tach.nap_ket_qua();
@@ -647,7 +647,7 @@ impl UngDungChinh {
                 let truoc = crate::chung::moc_sua::bay_gio_ms().saturating_sub(mot_nam);
                 // Tập PDF còn dùng lấy từ kho Tách **trước** khi dọn nó; mỗi lần chỉ giữ 1 khoá kho
                 let con_song = crate::chung::kho::kho().id_con_song(truoc);
-                let _ = crate::chuc_nang::xoa_ghim::loi::kho::don(&mut crate::chuc_nang::xoa_ghim::loi::kho::kho(), &con_song, truoc);
+                let _ = crate::chuc_nang::xoa_ghim::core::kho::don(&mut crate::chuc_nang::xoa_ghim::core::kho::kho(), &con_song, truoc);
                 let _ = crate::chung::kho::kho().don(truoc);
             });
             hop.bao("Đang dọn dữ liệu của PDF không mở lại quá 12 tháng (chạy ngầm)…");
@@ -687,7 +687,7 @@ impl UngDungChinh {
             self.khoa_bt = hop.khoa.clone();
             self.khoa_bt.retain(|_, v| !v.trim().is_empty());
             // Bản build không có bí mật: khoá chỉ giữ trong phiên (ô Khoá API đã báo)
-            let _ = crate::chuc_nang::boc_tach::loi::khoa_cache::ghi(&self.khoa_bt);
+            let _ = crate::chuc_nang::boc_tach::core::khoa_cache::ghi(&self.khoa_bt);
             self.ap_cau_hinh(moi, true);
             if let Some(hop) = &mut self.hop_cau_hinh {
                 hop.da_luu(&self.cfg);

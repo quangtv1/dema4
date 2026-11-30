@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, atom, muc_menu_icon, nut_phang, BieuTuong};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB, VIEN_NHAT, XANH_LA};

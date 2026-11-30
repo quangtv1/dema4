@@ -20,15 +20,15 @@ mod kiem_thu_tai;
 fn main() {
     match std::env::args().nth(1) {
         // Tiến trình con của Scan Canon: không giữ khoá ứng dụng, không mở kho / license / giao diện
-        Some(co) if co == chuc_nang::scan_canon::loi::twain::CO_QUET_TWAIN => {
+        Some(co) if co == chuc_nang::scan_canon::core::twain::CO_QUET_TWAIN => {
             let doi_so: Vec<String> = std::env::args().skip(2).collect();
-            std::process::exit(chuc_nang::scan_canon::loi::twain::tien_trinh_con::chay(&doi_so))
+            std::process::exit(chuc_nang::scan_canon::core::twain::tien_trinh_con::chay(&doi_so))
         }
-        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA && chuc_nang::scan_canon::loi::gia::la_tien_trinh_con() => std::process::exit(chuc_nang::scan_canon::loi::gia::chay_dong_lenh()),
+        Some(co) if co == chuc_nang::scan_canon::core::gia::CO_QUET_GIA && chuc_nang::scan_canon::core::gia::la_tien_trinh_con() => std::process::exit(chuc_nang::scan_canon::core::gia::chay_dong_lenh()),
         // Mở app với máy quét giả để thử giao diện Scan Canon không cần phần cứng
-        Some(co) if co == chuc_nang::scan_canon::loi::gia::CO_QUET_GIA => {
+        Some(co) if co == chuc_nang::scan_canon::core::gia::CO_QUET_GIA => {
             let doi_so: Vec<String> = std::env::args().skip(2).collect();
-            chuc_nang::scan_canon::loi::gia::bat_demo(&doi_so);
+            chuc_nang::scan_canon::core::gia::bat_demo(&doi_so);
             chay_giao_dien();
         }
         Some(thu_muc) => std::process::exit(dong_lenh::chay(&thu_muc)),
@@ -44,7 +44,7 @@ fn chay_giao_dien() {
     }
     // Dọn kho (bỏ bản ghi cũ đã bị thay) khi cần — ở luồng nền, không chậm lúc mở
     std::thread::spawn(|| {
-        for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::loi::kho::chung()] {
+        for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::core::kho::chung()] {
             let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
             if k.nen_don() {
                 let _ = k.nen();

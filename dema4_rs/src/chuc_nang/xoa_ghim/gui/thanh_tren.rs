@@ -17,7 +17,7 @@ use super::thanh_mini::{icon_vi_tri, rong_nut, ve_nut, KieuNut, MauBat, GOC, MEP
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{LocTrang, ManXoaGhim};
-use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri};
+use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, LoaiVung, ViTri};
 
 /// Cách hiện của thanh công cụ theo bề rộng cửa sổ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -377,7 +377,7 @@ impl ManXoaGhim {
         vach(ui);
         ui.painter().extend(huy_hieu);
         // AI layout · Nền trắng
-        let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
+        let co_mo_hinh = crate::chuc_nang::xoa_ghim::core::mo_hinh::co_san();
         let nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
         let tip = if co_mo_hinh { "Nhận diện layout (AI) — bảo vệ khối chữ, bảng" } else { "Nhận diện layout (AI) — chưa có mô hình: bấm để tải ngay (37,5 MB)" };
         if ib(ui, che, "ai", "AI layout", nd.then_some(MauBat::Xanh), true, "Nhận diện layout", tip).clicked() {
@@ -525,7 +525,7 @@ impl ManXoaGhim {
     fn nhom_nghieng(&mut self, ui: &mut egui::Ui, che: Che, giam_thanh: f32) {
         let muc = self.muc();
         // Giá trị của đúng mức đang áp (Mọi / Lẻ / Chẵn / Trang chọn), không phải góc đang thắng ở trang đang xem
-        let g = self.bo.gia_tri_hien(crate::chuc_nang::xoa_ghim::loi::thao_tac::LoaiThaoTac::Nghieng, &muc, self.trang);
+        let g = self.bo.gia_tri_hien(crate::chuc_nang::xoa_ghim::core::thao_tac::LoaiThaoTac::Nghieng, &muc, self.trang);
         let rong_thanh = (che.rong_thanh() - giam_thanh).max(THANH_TOI_THIEU);
         // Nút về 0: "↺" + 2 + "0°" (≤ 1549 chỉ "↺"), đệm ngang 6 (5)
         let rong_chu = |t: &str| ui.painter().layout_no_wrap(t.to_string(), font(11.5), tk::IB_NET).size().x;

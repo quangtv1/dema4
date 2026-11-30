@@ -3,7 +3,7 @@
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 
-use crate::chuc_nang::tach_van_ban::loi as loi_tach;
+use crate::chuc_nang::tach_van_ban::core as core_tach;
 use crate::chung::{du_lieu_an, kho, moc_sua};
 use crate::chung::cau_hinh;
 use crate::chung::license;
@@ -101,7 +101,7 @@ fn chay_dong_lenh(kt: &license::KiemTra, thu_muc: &str, kiem_tra_dpi: bool, kiem
 /// file nhãn dạng chữ ngoài; `--xuat-nhan` = ghi nhãn trong kho ra file chữ rồi dừng (không tách).
 fn chay_tach(kt: &license::KiemTra, tham_so: &[String]) -> i32 {
     use std::path::{Path, PathBuf};
-    use loi_tach::{nhan, tach};
+    use core_tach::{nhan, tach};
     let mut thu_muc: Option<PathBuf> = None;
     let (mut file_nhan, mut xuat_nhan, mut cha_ra): (Option<PathBuf>, Option<PathBuf>, Option<PathBuf>) = (None, None, None);
     let mut i = 0;
@@ -137,13 +137,13 @@ fn chay_tach(kt: &license::KiemTra, tham_so: &[String]) -> i32 {
         tach::ghep_ho_so(&pdf, bang_nhan, &goc_nhan, Default::default(), &thu_muc)
     } else {
         let ids = kho::ids_cua(&pdf);
-        loi_tach::chuyen_kho::chuyen(&thu_muc, &pdf, &ids);
+        core_tach::chuyen_kho::chuyen(&thu_muc, &pdf, &ids);
         let co_nhan = { let mut k = kho::kho(); ids.iter().flatten().any(|id| k.tach(*id).is_some_and(|b| !b.bia_mo)) };
         if !co_nhan && xuat_nhan.is_none() {
             // Chưa có nhãn: phân tích tự động (Cấu hình mặc định), ghi nhãn tự động vào kho
             println!("Chưa có nhãn — phân tích tự động…");
             let ch = crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich::default();
-            let phien = loi_tach::phien::phan_tich_thu_muc(&thu_muc, &ch, &|xong, tong| {
+            let phien = core_tach::phien::phan_tich_thu_muc(&thu_muc, &ch, &|xong, tong| {
                 if xong % 500 == 0 || xong == tong { eprintln!("  {xong}/{tong} trang"); }
             });
             let bang = phien.bang_nhan_tu_dong(&ch);

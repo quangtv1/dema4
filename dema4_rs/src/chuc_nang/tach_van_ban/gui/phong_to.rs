@@ -14,7 +14,7 @@ use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, ve_net_dut, Loc, ManTach, NoiDungNut, Tab, Viec, CAM, MAU_S};
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::chu_de::{ChuDam, CHU_PHU, VIEN_NHAT, XANH_COBALT};
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 
 pub const TY_LE: [u16; 9] = [50, 75, 100, 125, 150, 175, 200, 225, 250];
 /// Cột ảnh nhỏ trang Nghi trắng trong hộp phóng to.
@@ -462,7 +462,7 @@ mod tests {
     #[test]
     fn phong_to_trong_loc_nghi_trang_enter_duyet_va_sang_trang_ke() {
         use super::super::bang_trang::{BangTrang, Nhom, TrangMeta, Sua};
-        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=4).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so == 2 || so == 4, nghi_xoay: None }), sua: Sua::default() }).collect();
         let b = BangTrang::moi(vec!["a.pdf".into()], trang);
         let mut man = ManTach { bang: Some(b), ten_hien: vec!["a".into()], tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn phong_to_nghi_trang_duyet_tien_ve_cuoi_roi_ve_dau() {
         use super::super::bang_trang::{BangTrang, TrangMeta, Sua};
-        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
         let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
         man.cap_nhat_thu_tu();
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     fn phong_to_nhom_thuong_chon_roi_enter() {
         use super::super::bang_trang::{BangTrang, TrangMeta, Sua};
-        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
         let mk = || -> BangTrang {
             let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so % 2 == 1 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() }).collect();
             BangTrang::moi(vec!["a.pdf".into()], trang)
@@ -579,7 +579,7 @@ mod tests {
     #[test]
     fn phong_to_nghi_trang_bam_s_chua_enter_khong_ap() {
         use super::super::bang_trang::{BangTrang, TrangMeta, Sua};
-        use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+        use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
         let trang: Vec<TrangMeta> = (1..=4).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so == 2 || so == 4, nghi_xoay: None }), sua: Sua::default() }).collect();
         let b = BangTrang::moi(vec!["a.pdf".into()], trang);
         let mut man = ManTach { bang: Some(b), ten_hien: vec!["a".into()], tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };

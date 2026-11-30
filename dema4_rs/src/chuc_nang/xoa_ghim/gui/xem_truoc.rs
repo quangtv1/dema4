@@ -16,11 +16,11 @@ use eframe::egui;
 
 use crate::chung::pdf::anh::Anh;
 use super::bien_hinh::xoay_khung;
-use crate::chuc_nang::xoa_ghim::loi::bien_doi::{mau_nen_vien, xu_ly_anh};
-use crate::chuc_nang::xoa_ghim::loi::{kho as kho_xg, nghieng};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{BienDoiTrang, KhungCat, KHUNG_TOI_THIEU};
-use crate::chuc_nang::xoa_ghim::loi::vung::{Hcn, LoaiVung, Vung};
-use crate::chuc_nang::xoa_ghim::loi::xu_ly::{khung_ai_anh, TuyChon};
+use crate::chuc_nang::xoa_ghim::core::bien_doi::{mau_nen_vien, xu_ly_anh};
+use crate::chuc_nang::xoa_ghim::core::{kho as kho_xg, nghieng};
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{BienDoiTrang, KhungCat, KHUNG_TOI_THIEU};
+use crate::chuc_nang::xoa_ghim::core::vung::{Hcn, LoaiVung, Vung};
+use crate::chuc_nang::xoa_ghim::core::xu_ly::{khung_ai_anh, TuyChon};
 
 /// Cạnh dài tối đa của ảnh trang hiển thị (texture); ảnh lớn hơn thu nhỏ **sau** khi xoá ghim.
 const CANH_HIEN_TOI_DA: usize = 1800;
@@ -204,7 +204,7 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                         let (_, a, dpi) = nho.back().unwrap();
                         Ok((a.clone(), *dpi))
                     }
-                    None => crate::chuc_nang::xoa_ghim::loi::xuat::ve_trang(d, trang as usize, ch.dpi_chon).map(|(a, dpi, _)| {
+                    None => crate::chuc_nang::xoa_ghim::core::xuat::ve_trang(d, trang as usize, ch.dpi_chon).map(|(a, dpi, _)| {
                         nho.push_back((khoa, a.clone(), dpi));
                         if nho.len() > NHO_TRANG {
                             nho.pop_front();

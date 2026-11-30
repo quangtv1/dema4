@@ -6,7 +6,7 @@ use super::*;
 fn cau_hinh_boc_tach_chon_ncc_mac_dinh_va_kiem_tra_ket_noi() {
     use egui_kittest::kittest::Queryable;
     let ds = serde_json::json!({ "object": "list", "data": [{ "id": "5CD-AI/Vintern-1B-v3_5" }] }).to_string();
-    let (dc, _nhan) = crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia(vec![(200, vec![], ds)]);
+    let (dc, _nhan) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(vec![(200, vec![], ds)]);
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         let mut cfg = crate::chung::cau_hinh::CauHinh::default();
@@ -53,7 +53,7 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
         }
     });
     let ctx = h.ctx.clone();
-    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d));
+    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(goc.clone(), &ctx);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
@@ -90,7 +90,7 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     use egui_kittest::kittest::Queryable;
     let (d, mut cfg) = boc_tach_thu("excel_sheet", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
     let ok = serde_json::json!({ "ok": true }).to_string();
-    let (dc_as, nhan_as) = crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia((0..6).map(|_| (200, vec![], ok.clone())).collect());
+    let (dc_as, nhan_as) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia((0..6).map(|_| (200, vec![], ok.clone())).collect());
     (cfg.boc_tach.ghi_sheet, cfg.boc_tach.sheet_cach) = (true, crate::chung::cau_hinh::CachGhiSheet::AppsScript);
     let khoa: std::collections::BTreeMap<String, String> = [("apps_script".to_string(), format!("{dc_as}/exec"))].into();
     let goc = d.display().to_string();
@@ -99,7 +99,7 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
         UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: khoa.clone(), ..Default::default() }
     });
     let ctx = h.ctx.clone();
-    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d));
+    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(goc, &ctx);
     // Khoảng ghi lại cả tab rút ngắn cho test (thật: 1 phút)
     h.state_mut().boc_tach.khoang_sheet = std::time::Duration::from_millis(300);
@@ -110,9 +110,9 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     cho_boc_tach(&mut h, |s| s.boc_tach.sheet.as_ref().is_some_and(|q| q.trang_thai().so_dong == 3 && !q.trang_thai().con_doi));
     // Excel cạnh thư mục nguồn: 3 dòng (1 lỗi), ngày giữ dạng chữ
-    let f = crate::chuc_nang::boc_tach::loi::excel::duong_dan(&d, "");
+    let f = crate::chuc_nang::boc_tach::core::excel::duong_dan(&d, "");
     assert!(matches!(&h.state().boc_tach.excel, Some(Ok(p)) if *p == f));
-    let bang = crate::chuc_nang::muc_luc::loi::doc_bang::doc(&f, None, 1).unwrap();
+    let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&f, None, 1).unwrap();
     assert_eq!(bang.dong.len(), 3);
     assert_eq!((bang.dong[0][0].as_str(), bang.dong[0][5].as_str(), bang.dong[0][8].as_str()), ("VB01.pdf", "20/01/2015", "Trần Thị B"));
     assert!(bang.dong[1][9].contains("500"));
@@ -186,7 +186,7 @@ fn boc_tach_license(ten: &str, han: u32, phan_hoi: Vec<Result<&'static str, u16>
         app
     });
     let ctx = h.ctx.clone();
-    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d));
+    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
@@ -238,7 +238,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
     use egui_kittest::kittest::Queryable;
     // Lần 1 đọc cả 3 file; lần 2 (Tiếp tục) chỉ được đọc VB03
     let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
-    let dem_dong = || std::fs::read_to_string(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d)).map_or(0, |s| s.lines().count());
+    let dem_dong = || std::fs::read_to_string(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d)).map_or(0, |s| s.lines().count());
     h.get_by_label("Bắt đầu").click();
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.state_mut().boc_tach.tong_ket = None;
@@ -306,9 +306,9 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
     h.get_by_label("ReOCR").click();
     cho_boc_tach(&mut h, |s| s.boc_tach.kq.doc_lai.is_none() && matches!(s.boc_tach.tt[1], TrangThai::Xong(_)));
     assert!(matches!(&h.state().boc_tach.tt[1], TrangThai::Xong(b) if b.gia_tri["so_ky_hieu"] == "15/TTr-TCKH"));
-    let ds = crate::chuc_nang::boc_tach::loi::luu::doc(&crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d), "Văn bản hành chính");
+    let ds = crate::chuc_nang::boc_tach::core::luu::doc(&crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d), "Văn bản hành chính");
     assert!(ds["VB02.pdf"].loi.is_none(), "jsonl ghi bản đọc lại");
-    let bang = crate::chuc_nang::muc_luc::loi::doc_bang::doc(&crate::chuc_nang::boc_tach::loi::excel::duong_dan(&d, ""), None, 1).unwrap();
+    let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&crate::chuc_nang::boc_tach::core::excel::duong_dan(&d, ""), None, 1).unwrap();
     assert_eq!(bang.dong[1][4], "15/TTr-TCKH", "Excel cập nhật dòng VB02");
     let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
     let _ = std::fs::remove_dir_all(d.parent().unwrap());

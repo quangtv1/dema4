@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinh, CauHinhBocTach, MoHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG};
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::chuc_nang::cau_hinh::gui as gc;
@@ -218,7 +218,7 @@ impl TabBocTach {
                     });
                 }
                 // Dịch vụ đám mây: trống = địa chỉ mặc định (hiện mờ trong ô); sửa được để đi qua proxy / cổng riêng của đơn vị
-                let mac_dinh = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { crate::chuc_nang::boc_tach::loi::mo_hinh::DIA_CHI_VERTEX } else { n.dia_chi_mac_dinh() };
+                let mac_dinh = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { crate::chuc_nang::boc_tach::core::mo_hinh::DIA_CHI_VERTEX } else { n.dia_chi_mac_dinh() };
                 dong(ui, "Địa chỉ", |ui| {
                     let goi = if n.la_dam_may() { mac_dinh } else { "http://máy-chủ:cổng/v1" };
                     ui.add(kh::o_nhap(&mut ch.mo_hinh_mut(n).dia_chi).desired_width(ui.available_width()).hint_text(goi));
@@ -242,7 +242,7 @@ impl TabBocTach {
                     let noi = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { "console.cloud.google.com › Vertex AI › API keys (express mode)" } else { n.noi_lay_khoa() };
                     goi_y(ui, &format!("Lấy khoá: {noi}"));
                 }
-                if !crate::chuc_nang::boc_tach::loi::khoa_cache::co_luu() {
+                if !crate::chuc_nang::boc_tach::core::khoa_cache::co_luu() {
                     goi_y_mau(ui, "Bản chạy này không lưu khoá ra đĩa — khoá chỉ dùng trong phiên làm việc", NAU);
                 }
             },
@@ -480,11 +480,11 @@ impl TabBocTach {
                 let (gui, nhan) = mpsc::channel();
                 let (ch2, khoa2, ctx) = (ch.clone(), khoa.clone(), ui.ctx().clone());
                 std::thread::spawn(move || {
-                    let kq = super::ket_qua::tao_dich_sheet(&ch2, &khoa2, crate::chuc_nang::boc_tach::loi::excel::TAB).and_then(|d| {
-                        let loai = &crate::chuc_nang::boc_tach::loi::loai_tai_lieu::co_san()[0];
-                        let mut dong = vec![String::new(); crate::chuc_nang::boc_tach::loi::excel::tieu_de(loai, true).len()];
+                    let kq = super::ket_qua::tao_dich_sheet(&ch2, &khoa2, crate::chuc_nang::boc_tach::core::excel::TAB).and_then(|d| {
+                        let loai = &crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san()[0];
+                        let mut dong = vec![String::new(); crate::chuc_nang::boc_tach::core::excel::tieu_de(loai, true).len()];
                         dong[0] = format!("Ghi thử dema4 · {}", chrono::Local::now().format("%d/%m/%Y %H:%M"));
-                        d.them(&crate::chuc_nang::boc_tach::loi::excel::tieu_de(loai, true), &[dong]).map(|_| if ch2.sheet_tab.trim().is_empty() { crate::chuc_nang::boc_tach::loi::excel::TAB.to_string() } else { ch2.sheet_tab.trim().to_string() })
+                        d.them(&crate::chuc_nang::boc_tach::core::excel::tieu_de(loai, true), &[dong]).map(|_| if ch2.sheet_tab.trim().is_empty() { crate::chuc_nang::boc_tach::core::excel::TAB.to_string() } else { ch2.sheet_tab.trim().to_string() })
                     });
                     let _ = gui.send(kq);
                     ctx.request_repaint();

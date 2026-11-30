@@ -3,4 +3,4 @@
 #![deny(unsafe_code)]
 
 pub(crate) mod gui;
-pub(crate) mod loi;
+pub(crate) mod core;

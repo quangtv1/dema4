@@ -102,7 +102,7 @@ jobs:
           $msi = Start-Process msiexec.exe -ArgumentList "/i","$tai\mau\Twain_sample01_02050000\twainds.win64.installer.msi","/qn","/norestart" -Wait -PassThru
           if ($msi.ExitCode -ne 0) { throw "Cài DS mẫu lỗi, mã $($msi.ExitCode)" }
           Get-ChildItem "C:\Windows\twain_64" -Recurse | Select-Object FullName
-          cargo test --release -- --ignored --nocapture chuc_nang::scan_canon::loi::twain::tests_ds_mau
+          cargo test --release -- --ignored --nocapture chuc_nang::scan_canon::core::twain::tests_ds_mau
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # Test lõi Ký số (PDF, mật mã, ghi nối bản); không test nào khớp thì báo lỗi thay vì xanh rỗng
       - name: Test ký số

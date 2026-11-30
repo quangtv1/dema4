@@ -3,7 +3,7 @@
 
 use super::bang_trang::BangTrang;
 use crate::chung::pdf::dem::QuyTac;
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MucVanBan {
@@ -82,7 +82,7 @@ pub fn tu_o_so(chu: &str, tong: usize) -> Option<usize> {
 pub fn ten(mau: &str, duong_dan_ho_so: &str, so: usize) -> String {
     let file = duong_dan_ho_so.rsplit('/').next().unwrap_or(duong_dan_ho_so);
     let ho_so = file.rsplit_once('.').map_or(file, |(t, _)| t);
-    let t = crate::chuc_nang::tach_van_ban::loi::tach::ten_van_ban(mau, ho_so, so);
+    let t = crate::chuc_nang::tach_van_ban::core::tach::ten_van_ban(mau, ho_so, so);
     t.strip_suffix(".pdf").unwrap_or(&t).to_string()
 }
 
@@ -90,7 +90,7 @@ pub fn ten(mau: &str, duong_dan_ho_so: &str, so: usize) -> String {
 mod tests {
     use super::*;
     use crate::chuc_nang::tach_van_ban::gui::bang_trang::{Loc, Nhom, Sua, TrangMeta};
-    use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+    use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
 
     const TC: Nhom = Nhom::Loc(Loc::TatCa);
 

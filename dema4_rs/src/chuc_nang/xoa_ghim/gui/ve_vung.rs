@@ -22,9 +22,9 @@ use super::thiet_ke as tk;
 use super::widget::font;
 use super::{ten_pham_vi, Keo, LocTrang, ManXoaGhim};
 use crate::chung::cau_hinh::KieuBo;
-use crate::chuc_nang::xoa_ghim::loi::khung_giu::{do_doi_canh, khung_sau_dat, khung_sau_dich, phan_noi_dung_bi_cat, so_do_truong, KhoMm, KhungGiu, TruongMm, MM_MOI_DIEM};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{khung_ve_goc, xoay_khung, KhungCat, KHUNG_TOI_THIEU};
-use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::core::khung_giu::{do_doi_canh, khung_sau_dat, khung_sau_dich, phan_noi_dung_bi_cat, so_do_truong, KhoMm, KhungGiu, TruongMm, MM_MOI_DIEM};
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{khung_ve_goc, xoay_khung, KhungCat, KHUNG_TOI_THIEU};
+use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Khoảng bắt cạnh khi kéo đổi cỡ (điểm màn hình).
 const BAT_CANH: f32 = 6.0;
@@ -103,7 +103,7 @@ fn mau_vung(z: &Vung, chon: bool) -> (Color32, Color32, bool) {
 
 /// Màu khung xem trước khi đang vẽ vùng mới.
 fn mau_ve_moi(loai: LoaiVung) -> (Color32, Color32, bool) {
-    let z = Vung { loai, ..crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::GocTrenTrai) };
+    let z = Vung { loai, ..crate::chuc_nang::xoa_ghim::core::vung::co_san(ViTri::GocTrenTrai) };
     mau_vung(&Vung { vi_tri: ViTri::Tay, ..z }, true)
 }
 
@@ -365,7 +365,7 @@ impl ManXoaGhim {
             None
         };
         if let Some(v) = goi_y {
-            if let Some(k) = crate::chuc_nang::xoa_ghim::loi::vung::co_san(v).khung_xoa(kich.0, kich.1, dpi as f64) {
+            if let Some(k) = crate::chuc_nang::xoa_ghim::core::vung::co_san(v).khung_xoa(kich.0, kich.1, dpi as f64) {
                 ve_goi_y(&p_nhan, &bon_goc(&k), &format!("{} · chuột phải", v.ten()), o);
             }
         }

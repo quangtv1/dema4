@@ -17,8 +17,8 @@ use super::hop::{chan_xg, chu_tieu_de, doan_dam, hop_xg, nut_hop, CAO_TIEU_DE_HO
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
-use crate::chuc_nang::xoa_ghim::loi::kho::{CauHinhGhi, KieuGhi};
-use crate::chuc_nang::xoa_ghim::loi::{lo, quet};
+use crate::chuc_nang::xoa_ghim::core::kho::{CauHinhGhi, KieuGhi};
+use crate::chuc_nang::xoa_ghim::core::{lo, quet};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
@@ -367,7 +367,7 @@ impl ManXoaGhim {
         let ch = ch.clone();
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = gui.send(lo::doc_nghi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &viec, &ch));
+            let _ = gui.send(lo::doc_nghi(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung(), &viec, &ch));
         });
         self.cho_nghi = Some(ChoNghi { tat_ca, da_tick, nhan });
     }

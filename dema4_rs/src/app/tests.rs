@@ -6,7 +6,7 @@ use super::viec_nen::ViecDangChay;
 use super::wgpu::backend_wgpu;
 use super::*;
 use crate::chuc_nang::dem_a4::gui::tests::app_mau;
-use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
@@ -148,7 +148,7 @@ fn lam_tiep_gan_day_ghi_khi_roi_man_va_mo_lai_dung_cho() {
     assert_eq!((m.cn, Path::new(&m.duong_dan) == goc, m.tinh.tong), (ChucNang::Tach, true, 1), "dòng Tách đứng đầu: {m:?}");
     assert!(m.tinh.chu.contains("hồ sơ"), "{}", m.tinh.chu);
     // Dòng Bóc tách: loại đầu tiên của danh sách có sẵn
-    let loai = crate::chuc_nang::boc_tach::loi::loai_tai_lieu::doc(&crate::chuc_nang::boc_tach::loi::loai_tai_lieu::file_mac_dinh())[0].ten.clone();
+    let loai = crate::chuc_nang::boc_tach::core::loai_tai_lieu::doc(&crate::chuc_nang::boc_tach::core::loai_tai_lieu::file_mac_dinh())[0].ten.clone();
     let mut bt = MucGanDay::moi(ChucNang::BocTach, goc.display().to_string(), TinhTrang::default());
     bt.loai = Some(loai.clone());
     h.state_mut().gan_day.them(bt);
@@ -438,7 +438,7 @@ fn boc_tach_thu(ten: &str, phan_hoi: Vec<Result<&str, u16>>) -> (PathBuf, crate:
             Err(ma) => (ma, vec![], serde_json::json!({ "error": { "message": "lỗi máy chủ" } }).to_string()),
         })
         .collect();
-    let (dc, _n) = crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia(ph);
+    let (dc, _n) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(ph);
     let mut cfg = crate::chung::cau_hinh::CauHinh::default();
     (cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi, cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).model) = (dc, "5CD-AI/Vintern-1B-v3_5".into());
     (d, cfg)

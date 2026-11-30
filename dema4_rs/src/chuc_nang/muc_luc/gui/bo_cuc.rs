@@ -7,8 +7,8 @@ use eframe::egui::{self, Align, Color32, Layout, Rect, RichText, Sense, Stroke};
 use super::bang_bien::{self, Loai};
 use super::trang;
 use super::{chon_file_nen, ten_mau, ManMucLuc, Tab, CAM, CAO_TAB, NUT_TAT};
-use crate::chuc_nang::muc_luc::loi::mo_phong::{self, Khoi};
-use crate::chuc_nang::muc_luc::loi::Nguon;
+use crate::chuc_nang::muc_luc::core::mo_phong::{self, Khoi};
+use crate::chuc_nang::muc_luc::core::Nguon;
 use crate::chung::cau_hinh::CauHinhMucLuc;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TIEU_DE, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -302,7 +302,7 @@ impl ManMucLuc {
                 });
                 if self.trang_kq.as_ref().is_none_or(|(h, p, _)| *h != self.hs || *p != self.phien_rb) {
                     let khoi = match (&self.mau, &self.du_lieu) {
-                        (Some(m), Some(d)) => crate::chuc_nang::muc_luc::loi::ghep::ghep(&m.db, &d.bang, &self.kq.ho_so[self.hs], &self.rb).and_then(|b| mo_phong::mo_phong(&b)).unwrap_or_else(|e| {
+                        (Some(m), Some(d)) => crate::chuc_nang::muc_luc::core::ghep::ghep(&m.db, &d.bang, &self.kq.ho_so[self.hs], &self.rb).and_then(|b| mo_phong::mo_phong(&b)).unwrap_or_else(|e| {
                             // Không dựng được trang xem trước: hiện lý do trên trang thay vì trang trắng
                             vec![Khoi::Doan(mo_phong::Doan { chu: format!("Không xem trước được hồ sơ này: {e}"), can: mo_phong::Can::Trai, dam: false, co: None })]
                         }),

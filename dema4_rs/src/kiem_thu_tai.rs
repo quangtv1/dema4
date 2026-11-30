@@ -18,12 +18,12 @@ use std::time::Instant;
 
 use rayon::prelude::*;
 
-use crate::chuc_nang::boc_tach::loi::anh as anh_bt;
-use crate::chuc_nang::muc_luc::loi::{doc_bang, khop, kiem_tra, mau, sinh, ten_file};
+use crate::chuc_nang::boc_tach::core::anh as anh_bt;
+use crate::chuc_nang::muc_luc::core::{doc_bang, khop, kiem_tra, mau, sinh, ten_file};
 use crate::chung::phan_tich::phan_tich_trang as phan_tich;
-use crate::chuc_nang::tach_van_ban::loi::{phien, tach};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{KhungCat, LoaiThaoTac, ThaoTac};
-use crate::chuc_nang::xoa_ghim::loi::{kho as kho_xg, quet, vung, xu_ly, xuat};
+use crate::chuc_nang::tach_van_ban::core::{phien, tach};
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{KhungCat, LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::core::{kho as kho_xg, quet, vung, xu_ly, xuat};
 use crate::chung::cau_hinh;
 use crate::chung::pdf::dem;
 
@@ -288,7 +288,7 @@ fn muc_luc() {
         let b = std::fs::read(m.path()).unwrap();
         // DOCX là zip có thời điểm tạo → băm nội dung tài liệu (document.xml) thay vì cả file
         let ten = m.file_name().to_string_lossy().into_owned();
-        let tt = crate::chuc_nang::muc_luc::loi::ghep::tom_tat(&b);
+        let tt = crate::chuc_nang::muc_luc::core::ghep::tom_tat(&b);
         dong.push(format!("{ten}\t{}\t{:x}", b.len(), bam(tt.join("\n").as_bytes())));
     }
     let _ = std::fs::remove_dir_all(&ra_ml);

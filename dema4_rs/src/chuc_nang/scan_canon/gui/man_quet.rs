@@ -7,8 +7,8 @@ use super::luoi::{self, ViecLuoi, CO_ANH};
 use super::nut::{self, KieuNut, Nut};
 use super::phong_to::PhongTo;
 use super::{chi_so_to, font, la_loi_ket_noi, to_ke_tiep, DsMay, ManScanCanon, Tab, VIEN};
-use crate::chuc_nang::scan_canon::loi::ho_so::ChiaFile;
-use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat};
+use crate::chuc_nang::scan_canon::core::ho_so::ChiaFile;
+use crate::chuc_nang::scan_canon::core::may_quet::{LoiQuet, Mat};
 use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK, MD_XANH, NEN_TAB, NEN_TAB_CHON, VIEN_TAB_CHON};
 use crate::giao_dien::icon_svg;
 

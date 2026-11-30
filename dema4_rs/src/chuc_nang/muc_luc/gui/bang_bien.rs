@@ -4,7 +4,7 @@
 use eframe::egui::{self, Color32, Key, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN, VIEN_NHAT};
-use crate::chuc_nang::muc_luc::loi::{Nguon, RangBuoc};
+use crate::chuc_nang::muc_luc::core::{Nguon, RangBuoc};
 
 pub const RONG_COT_BIEN: f32 = 128.0;
 const RONG_COT_CANH: f32 = 22.0;
@@ -159,9 +159,9 @@ pub(super) fn khung_sua(ui: &mut egui::Ui, v: &VaoBang, b: &str, o_go: &mut Stri
             }
             ui.add_space(2.0);
             ui.label(RichText::new("Cột trong file biên mục").size(11.0).color(CHU_PHU));
-            let loc = crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(o_go);
+            let loc = crate::chuc_nang::muc_luc::core::khop::chuan_hoa(o_go);
             egui::ScrollArea::vertical().id_salt(("ml_ds_cot", b)).max_height(220.0).min_scrolled_height(160.0).show(ui, |ui| {
-                for (i, c) in v.cot.iter().enumerate().filter(|(_, c)| !c.trim().is_empty() && (loc.is_empty() || crate::chuc_nang::muc_luc::loi::khop::chuan_hoa(c).contains(&loc))) {
+                for (i, c) in v.cot.iter().enumerate().filter(|(_, c)| !c.trim().is_empty() && (loc.is_empty() || crate::chuc_nang::muc_luc::core::khop::chuan_hoa(c).contains(&loc))) {
                     let chon = matches!(v.rb.nguon(b), Some(Nguon::Cot(x)) if x == c);
                     let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 24.0), Sense::click());
                     if ph.hovered() {

@@ -1,8 +1,8 @@
 use super::sua_vung::Muc;
 use super::*;
-use crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi;
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{LoaiThaoTac, ThaoTac};
-use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::core::kho::KieuGhi;
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, LoaiVung, ViTri, Vung};
 use std::time::Duration;
 
 #[test]
@@ -1146,14 +1146,14 @@ fn nut_thuc_hien_hien_so_file_can_chay() {
 
 #[test]
 fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
-    use crate::chuc_nang::xoa_ghim::loi::kho::VungFile;
+    use crate::chuc_nang::xoa_ghim::core::kho::VungFile;
     let d = thu_muc_mau("chuyen_cu", &[("a.pdf", 3)]);
     // Vùng xoá riêng kiểu cũ: áp Mọi trang của file
     let id = crate::chung::kho::ids_cua(&[d.join("a.pdf")])[0].expect("id nội dung");
     let cu = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.2, cao: 0.2, rong_px: 0, cao_px: 0, muc: 52 };
     {
-        let mut k = crate::chuc_nang::xoa_ghim::loi::kho::kho();
-        crate::chuc_nang::xoa_ghim::loi::kho::ghi_vung_file(&mut k, id, &VungFile { luc: 1, vung: vec![cu], thao_tac: Vec::new() });
+        let mut k = crate::chuc_nang::xoa_ghim::core::kho::kho();
+        crate::chuc_nang::xoa_ghim::core::kho::ghi_vung_file(&mut k, id, &VungFile { luc: 1, vung: vec![cu], thao_tac: Vec::new() });
         k.day().unwrap();
     }
     let mut man = ManXoaGhim::default();
@@ -1175,8 +1175,8 @@ fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
 
 mod thuc_hien {
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, NhanDuyet, VungFile};
-    use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, CauHinhGhi, NhanDuyet, VungFile};
+    use crate::chuc_nang::xoa_ghim::core::xuat::TrangThai;
     use hop_thuc_hien::{CheDoLuu, ConNghi, Hop};
 
     pub(super) fn tt(loai: LoaiThaoTac, ap_trang: ApTrang, gia_tri: i16) -> ThaoTac {
@@ -1462,8 +1462,8 @@ mod thuc_hien {
         // Gán Trắng cho trang 0 → hết nghi; hộp Thực hiện mở; chạy bỏ đúng trang đó
         {
             let mut m = man.borrow_mut();
-            let k0 = [crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao: 0, trang: 0 }];
-            let doi = m.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &k0, &k0, NhanDuyet::Trang);
+            let k0 = [crate::chuc_nang::xoa_ghim::core::bang_nhan::KhoaTrang { vao: 0, trang: 0 }];
+            let doi = m.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::core::bang_nhan::LocXg::TatCa, &k0, &k0, NhanDuyet::Trang);
             m.ghi_sua(&doi, true);
         }
         man.borrow_mut().doc_trang_thai();
@@ -1478,8 +1478,8 @@ mod thuc_hien {
         let td = m.da_chay.as_ref().unwrap().tieu_de();
         assert!(td.contains(" · 1 trang trắng bỏ) · "), "{td}");
         // Bỏ nhãn → mã cấu hình đổi → file có sửa trở lại
-        let k0 = [crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao: 0, trang: 0 }];
-        let doi = m.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &k0, &k0, NhanDuyet::NoiDung);
+        let k0 = [crate::chuc_nang::xoa_ghim::core::bang_nhan::KhoaTrang { vao: 0, trang: 0 }];
+        let doi = m.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::core::bang_nhan::LocXg::TatCa, &k0, &k0, NhanDuyet::NoiDung);
         m.ghi_sua(&doi, true);
         m.doc_trang_thai();
         cho_trang_thai(&mut m);
@@ -1602,7 +1602,7 @@ mod thuc_hien {
     #[test]
     fn thu_muc_chi_co_vung_xoa_mo_lai_khong_dai_cat_ket_qua_cu_van_da_xoa() {
         let d = thu_muc_mau("thu_muc_cu", &[("a.pdf", 2), ("b.pdf", 1)]);
-        let vung = vec![crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::GocTrenTrai), crate::chuc_nang::xoa_ghim::loi::vung::co_san(ViTri::CanhTrai)];
+        let vung = vec![crate::chuc_nang::xoa_ghim::core::vung::co_san(ViTri::GocTrenTrai), crate::chuc_nang::xoa_ghim::core::vung::co_san(ViTri::CanhTrai)];
         kho_xg::ghi_thu_muc(&mut kho_xg::kho(), &d, &kho_xg::ThuMuc { luc: 5, vung: vung.clone(), ..Default::default() });
         let mut man = man_chay_duoc(&d);
         assert_eq!(man.bo.tm.vung, vung);
@@ -1704,7 +1704,7 @@ fn giu_cua(m: &ManXoaGhim) -> Vec<Vung> {
 
 /// Khung giữ `z` (lưu theo mm hoặc tỉ lệ) ra tỉ lệ trang gốc `trang`, đúng như lõi dùng.
 fn giu_ti_le(m: &ManXoaGhim, z: &Vung, trang: u32) -> KhungCat {
-    crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu::tu_vung(z).expect("khung giữ").giai(m.bo.kho_goc_mm(trang)).khung
+    crate::chuc_nang::xoa_ghim::core::khung_giu::KhungGiu::tu_vung(z).expect("khung giữ").giai(m.bo.kho_goc_mm(trang)).khung
 }
 
 #[test]
@@ -1857,7 +1857,7 @@ fn ctrl_z_man(h: &mut egui_kittest::Harness<'static>) {
 
 #[test]
 fn nhap_so_mm_khung_kho_giay_rong_cao_va_khung_tu_do_bon_le_nhom_theo_pham_vi() {
-    use crate::chuc_nang::xoa_ghim::loi::khung_giu::{khung_sau_dat, KhungGiu, TruongMm};
+    use crate::chuc_nang::xoa_ghim::core::khung_giu::{khung_sau_dat, KhungGiu, TruongMm};
     let (man, mut h, d) = man_goc_dich("crop_nhap_mm", 2);
     {
         let mut m = man.borrow_mut();
@@ -1908,7 +1908,7 @@ fn mm_trang(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, t: u32) -> (f64, 
 }
 
 fn dat_khung_le(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, loc: LocTrang, le: f64) {
-    use crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu;
+    use crate::chuc_nang::xoa_ghim::core::khung_giu::KhungGiu;
     let mut m = man.borrow_mut();
     m.loc_trang = loc;
     m.them_khung_giu(KhungGiu::Le { trai: le, tren: le, phai: le, duoi: le }, 0);
@@ -1916,7 +1916,7 @@ fn dat_khung_le(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, loc: LocTrang
 
 /// Dời khung đang hiệu lực ở trang `t` bằng độ dời trái 20 mm (như gõ lề trái ở thanh nổi).
 fn sua_trai(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, t: u32, mm: f64) -> bool {
-    use crate::chuc_nang::xoa_ghim::loi::khung_giu::{khung_sau_dat, TruongMm};
+    use crate::chuc_nang::xoa_ghim::core::khung_giu::{khung_sau_dat, TruongMm};
     let c = man.borrow().giu_hieu_luc(t).expect("khung");
     // Phạm vi theo bộ lọc trang (chưa chọn vùng nào), như lúc bắt đầu kéo một khung
     man.borrow_mut().bo.chon.clear();
@@ -1994,7 +1994,7 @@ fn chan_le_moi_lien_ket_khung_chung_va_khung_rieng_trong_nhom_trang_ngoai_nhom_d
 
 #[test]
 fn trang_thu_nho_bao_khung_cat_mat_noi_dung_chi_khi_da_do_duoc_va_chi_o_crop() {
-    use crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu;
+    use crate::chuc_nang::xoa_ghim::core::khung_giu::KhungGiu;
     let (man, mut h, d) = man_goc_dich("crop_cat_mat", 1);
     {
         let mut m = man.borrow_mut();
@@ -2333,8 +2333,8 @@ mod nghi {
     use super::luoi_trang::{khoa, rect_nut_to};
     use super::loc_trang::BoLoc;
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, NhanDuyet};
-    use crate::chuc_nang::xoa_ghim::loi::nghieng::mau;
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::core::nghieng::mau;
     use crate::chung::pdf::cache_trang::TrangCache;
     use crate::chung::phan_tich::chi_so_trang::ChiSoTrang;
     use crate::chung::phan_tich::dung_luong::ThongTinTrang;
@@ -2440,7 +2440,7 @@ mod nghi {
         man.borrow().loc_nhan.dem()
     }
 
-    pub(super) fn duyet_cua(d: &Path, ten: &str, trang: u32) -> Option<crate::chuc_nang::xoa_ghim::loi::kho::DuyetTrang> {
+    pub(super) fn duyet_cua(d: &Path, ten: &str, trang: u32) -> Option<crate::chuc_nang::xoa_ghim::core::kho::DuyetTrang> {
         kho_xg::doc_duyet(&mut kho_xg::kho(), id_cua(&d.join(ten))).and_then(|f| f.trang.get(&trang).copied())
     }
 
@@ -2723,7 +2723,7 @@ mod loc_trang_b {
     use super::luoi_trang::khoa;
     use super::nghi::{bam_dup, cho_den, duyet_cua, khung_nhanh, man_nghi, phim, thu_muc_da_quet, Khung, Man};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
+    use crate::chuc_nang::xoa_ghim::core::kho::NhanDuyet;
     use egui_kittest::kittest::Queryable;
 
     fn gan_b(man: &Man, h: &mut Khung, trang: &[u32]) {
@@ -2899,7 +2899,7 @@ mod sua_theo_review {
     use super::sua_vung::{BoVung, Muc};
     use super::thuc_hien::{chay_xong, man_chay_duoc};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhGhi, DuyetTrang, NhanDuyet, ThuMuc, VungFile};
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, CauHinhGhi, DuyetTrang, NhanDuyet, ThuMuc, VungFile};
     use hop_thuc_hien::{CheDoLuu, Hop};
 
     const TAT_CA: Muc = Muc::Chung(ApTrang::TatCa);
@@ -3158,7 +3158,7 @@ mod sua_theo_review {
     /// Tự chỉnh nghiêng: có ô trong Cấu hình; xem trước dùng đúng góc đo như lúc xuất, đo ở nền một lần.
     #[test]
     fn tu_chinh_nghieng_bat_o_cau_hinh_va_xem_truoc_dung_goc_do() {
-        use crate::chuc_nang::xoa_ghim::loi::nghieng::{self, mau};
+        use crate::chuc_nang::xoa_ghim::core::nghieng::{self, mau};
         let d = std::env::temp_dir().join(format!("dema4_man_xg_tu_nghieng_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
@@ -3204,7 +3204,7 @@ mod sua_theo_review {
 pub(crate) mod chup {
     use super::loc_trang::BoLoc;
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
+    use crate::chuc_nang::xoa_ghim::core::kho::NhanDuyet;
     use crate::giao_dien::bo_chon::PhimPhu;
 
     /// Thư mục 3 file 4 trang đã có kết quả Scan hướng (trang Nghi trắng + Nghi xoay) — cho các trạng thái lưới Nghi.
@@ -3285,8 +3285,8 @@ pub(crate) mod chup {
                     if (vao as usize) >= man.ds.len() || !man.bao_dam_file_nhan(vao as usize) {
                         continue;
                     }
-                    let k = crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao, trang };
-                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
+                    let k = crate::chuc_nang::xoa_ghim::core::bang_nhan::KhoaTrang { vao, trang };
+                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::core::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
                     man.ghi_sua(&doi, true);
                 }
                 man.dat_loc(BoLoc::Trang);
@@ -3294,9 +3294,9 @@ pub(crate) mod chup {
             "mo-hoi-scan" => {
                 // Một trang đã có nhãn tay ở file đã Scan → bấm Scan hướng hỏi trước khi bỏ nhãn
                 man.dat_loc(BoLoc::TatCa);
-                let k = crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang { vao: 0, trang: 0 };
+                let k = crate::chuc_nang::xoa_ghim::core::bang_nhan::KhoaTrang { vao: 0, trang: 0 };
                 if man.bao_dam_file_nhan(0) {
-                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::loi::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
+                    let doi = man.loc_nhan.bang.gan(crate::chuc_nang::xoa_ghim::core::bang_nhan::LocXg::TatCa, &[k], &[k], NhanDuyet::Trang);
                     man.ghi_sua(&doi, true);
                 }
                 man.bam_scan_huong(ctx);
@@ -3319,7 +3319,7 @@ mod khoa_luoi {
     use super::nghi::{cho_den, id_cua, phim, Khung, Man};
     use super::*;
     use crate::chuc_nang::xoa_ghim::gui::loc_trang::BoLoc;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg};
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg};
     use std::time::Instant;
 
     /// Như `khung_nhanh` nhưng đặt được `pixels_per_point` (màn Retina = 2).
@@ -3532,9 +3532,9 @@ mod nhan_trang {
     use super::nghi::{cho_den, duyet_cua, id_cua, khung_nhanh, man_nghi, phim, thu_muc_da_quet, Khung, Man};
     use super::thuc_hien::{chay_xong, man_chay_duoc, ok_hop};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::bang_nhan::{KhoaTrang, LocXg};
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, NhanDuyet};
-    use crate::chuc_nang::xoa_ghim::loi::lo;
+    use crate::chuc_nang::xoa_ghim::core::bang_nhan::{KhoaTrang, LocXg};
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::core::lo;
     use egui_kittest::kittest::Queryable;
     use hop_thuc_hien::{CheDoLuu, Hop};
 
@@ -3859,7 +3859,7 @@ mod luoi_phim {
     use super::loc_trang::BoLoc;
     use super::nghi::{dem, duyet_cua, man_nghi, phim, thu_muc_da_quet, Khung, Man};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, NhanDuyet};
     use egui_kittest::kittest::Queryable;
 
     fn man_hai_file(ten: &str, loc: BoLoc) -> (Man, Khung, PathBuf) {
@@ -4002,7 +4002,7 @@ mod luoi_phim {
 
     #[test]
     fn luoi_shift_r_xoay_180_trang_chon_ghi_xoay_rieng_file_khong_dang_xem() {
-        use crate::chuc_nang::xoa_ghim::loi::{thao_tac::LoaiThaoTac, vung::ApTrang};
+        use crate::chuc_nang::xoa_ghim::core::{thao_tac::LoaiThaoTac, vung::ApTrang};
         let (man, mut h, d) = man_hai_file("luoi_shift_r", BoLoc::NghiTrang);
         assert_eq!(man.borrow().chon, 0, "đang xem file a");
         man.borrow_mut().chon_o_nghi(khoa(1, 0));
@@ -4026,8 +4026,8 @@ mod scan_lai {
     use super::scan_huong::HopQuet;
     use crate::chung::pdf::cache_trang::TrangCache;
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, NhanDuyet};
-    use crate::chuc_nang::xoa_ghim::loi::quet::{FileQuet, GiaiDoan, PhienQuet};
+    use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, NhanDuyet};
+    use crate::chuc_nang::xoa_ghim::core::quet::{FileQuet, GiaiDoan, PhienQuet};
     use egui_kittest::kittest::Queryable;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
@@ -4053,7 +4053,7 @@ mod scan_lai {
         assert!(man.borrow().loc_nghi.quet.is_none());
     }
 
-    fn tien_do(man: &Man) -> crate::chuc_nang::xoa_ghim::loi::quet::TienDo {
+    fn tien_do(man: &Man) -> crate::chuc_nang::xoa_ghim::core::quet::TienDo {
         man.borrow().loc_nghi.quet.as_ref().expect("hộp quét").tien.clone()
     }
 
@@ -4321,7 +4321,7 @@ mod phong_to_nhu_tach {
     use super::luoi_trang::khoa;
     use super::nghi::{bam_dup, cho_den, duyet_cua, man_nghi, phim, thu_muc_da_quet, Khung, Man};
     use super::*;
-    use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
+    use crate::chuc_nang::xoa_ghim::core::kho::NhanDuyet;
     use egui_kittest::kittest::Queryable;
 
     fn k_hop(man: &Man) -> Option<u32> {

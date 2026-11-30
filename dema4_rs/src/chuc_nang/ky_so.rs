@@ -11,4 +11,4 @@ pub(crate) mod gui;
 // vào `/DSS`, một vài trường chỉ đọc của kết quả kiểm tra, mục chỉ dùng trên một hệ điều hành); phần giao diện (`gui`)
 // không được có mã chết.
 #[allow(dead_code)]
-pub(crate) mod loi;
+pub(crate) mod core;

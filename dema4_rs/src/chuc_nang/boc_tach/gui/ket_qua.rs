@@ -13,16 +13,16 @@ use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
 use super::xem_pdf::{XemPdf, NAC};
 use super::ManBocTach;
-use crate::chuc_nang::boc_tach::loi::chay::SuKien;
-use crate::chuc_nang::boc_tach::loi::sheet::{self, CachGhi, DichSheet};
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::LoaiTaiLieu;
-use crate::chuc_nang::boc_tach::loi::luu::BanGhi;
+use crate::chuc_nang::boc_tach::core::chay::SuKien;
+use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
+use crate::chuc_nang::boc_tach::core::luu::BanGhi;
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinhBocTach};
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, VIEN, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
-use crate::chuc_nang::muc_luc::loi::khop::chuan_hoa as dang_so;
+use crate::chuc_nang::muc_luc::core::khop::chuan_hoa as dang_so;
 
 mod bang_day;
 mod chay;
@@ -117,7 +117,7 @@ pub(crate) struct TabKetQua {
     rong_cot: BTreeMap<String, f32>,
     o_so: String,
     /// ReOCR: đọc lại 1 file (chỉ số file, kết quả từ luồng nền).
-    pub doc_lai: Option<(usize, Receiver<Result<crate::chuc_nang::boc_tach::loi::chay::KetQua, String>>)>,
+    pub doc_lai: Option<(usize, Receiver<Result<crate::chuc_nang::boc_tach::core::chay::KetQua, String>>)>,
     truoc_doc_lai: Option<TrangThai>,
     /// ReOCR lỗi (đã giữ kết quả cũ): file, thông báo.
     loi_doc_lai: Option<(usize, String)>,
@@ -508,7 +508,7 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
     b.loi = None;
     b.luc = crate::chung::moc_sua::bay_gio_ms(); // sửa tay = lần sửa mới nhất của file này
     b.id = b.id.or(m.files[i].id);
-    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(Path::new(m.thu_muc.trim()), &b);
+    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(Path::new(m.thu_muc.trim()), &b);
     m.tt[i] = TrangThai::Xong(b);
     m.kq.sua = None;
 }

@@ -8,9 +8,9 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 use super::chon_chung_thu::may_chu_tsa;
 use super::kieu::{self, font, KieuNut};
 use super::{vi_tri, Loai, LocTrangThai, ManKySo, Tab, TrangThaiFile};
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, OutputMode, SignKind, SignatureMode};
-use crate::chuc_nang::ky_so::loi::lo::duong_ra::{thu_muc_ra_tren_cung, XuLyTrung};
-use crate::chuc_nang::ky_so::loi::nguon_khoa::NguonKhoa;
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, OutputMode, SignKind, SignatureMode};
+use crate::chuc_nang::ky_so::core::lo::duong_ra::{thu_muc_ra_tren_cung, XuLyTrung};
+use crate::chuc_nang::ky_so::core::nguon_khoa::NguonKhoa;
 use crate::giao_dien::chan_trang::{self, ViecChung};
 use crate::giao_dien::icon_svg;
 
@@ -299,12 +299,12 @@ impl ManKySo {
                         ui.add_enabled(false, kieu::o_nhap(&mut t).hint_text("Lấy từ chứng thư đã chọn").desired_width(ui.available_width()));
                     });
                     dong(ui, "Lý do", &mut |ui| {
-                        let r = ui.add(kieu::o_nhap(&mut cfg.ly_do).char_limit(crate::chuc_nang::ky_so::loi::cau_hinh::LY_DO_TOI_DA).desired_width(ui.available_width()));
+                        let r = ui.add(kieu::o_nhap(&mut cfg.ly_do).char_limit(crate::chuc_nang::ky_so::core::cau_hinh::LY_DO_TOI_DA).desired_width(ui.available_width()));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Lý do"));
                         doi.set(doi.get() | sau_go(&r, cfg));
                     });
                     dong(ui, "Nơi ký", &mut |ui| {
-                        let r = ui.add(kieu::o_nhap(&mut cfg.noi_ky).char_limit(crate::chuc_nang::ky_so::loi::cau_hinh::LY_DO_TOI_DA).desired_width(ui.available_width()));
+                        let r = ui.add(kieu::o_nhap(&mut cfg.noi_ky).char_limit(crate::chuc_nang::ky_so::core::cau_hinh::LY_DO_TOI_DA).desired_width(ui.available_width()));
                         r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Nơi ký"));
                         doi.set(doi.get() | sau_go(&r, cfg));
                     });

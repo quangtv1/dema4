@@ -7,8 +7,8 @@ use super::loc_trang::{BoLoc, MucNghi};
 use super::luoi_trang::khoa;
 use super::ManXoaGhim;
 use super::DA_GHI_DE_THONG_BAO;
-use crate::chuc_nang::xoa_ghim::loi::bang_nhan::KhoaTrang;
-use crate::chuc_nang::xoa_ghim::loi::kho::NhanDuyet;
+use crate::chuc_nang::xoa_ghim::core::bang_nhan::KhoaTrang;
+use crate::chuc_nang::xoa_ghim::core::kho::NhanDuyet;
 use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 
 /// Việc người dùng yêu cầu ở lưới / thanh hỏi / hộp phóng to (gom lại rồi áp sau khi vẽ xong).

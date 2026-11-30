@@ -9,7 +9,7 @@ use super::icon_svg;
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{LocTrang, ManXoaGhim};
-use crate::chuc_nang::xoa_ghim::loi::vung::{LoaiVung, ViTri};
+use crate::chuc_nang::xoa_ghim::core::vung::{LoaiVung, ViTri};
 
 /// Cao hàng mini.
 pub(super) const CAO_MINI: f32 = 44.0;
@@ -205,7 +205,7 @@ impl ManXoaGhim {
             self.bam_scan_huong(&ctx);
         }
         vach(ui);
-        let co_mo_hinh = crate::chuc_nang::xoa_ghim::loi::mo_hinh::co_san();
+        let co_mo_hinh = crate::chuc_nang::xoa_ghim::core::mo_hinh::co_san();
         let nd = self.bo.tm.tuy_chon.nhan_dien && co_mo_hinh;
         let tip = if co_mo_hinh { "Nhận diện layout — bảo vệ khối chữ, bảng" } else { "Nhận diện layout — chưa có mô hình: bấm để tải ngay (37,5 MB)" };
         if nut(ui, "ai", nd, true, "Nhận diện layout", tip).clicked() {

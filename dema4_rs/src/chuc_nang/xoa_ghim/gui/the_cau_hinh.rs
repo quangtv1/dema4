@@ -11,9 +11,9 @@ use super::widget::{font, font_dam};
 use super::{icon_svg, ManXoaGhim};
 use crate::chung::cau_hinh::{CauHinhXoaGhim, KieuBo};
 use crate::chuc_nang::cau_hinh::gui::{self as gc, Pham};
-use crate::chuc_nang::xoa_ghim::loi::kho::{CauHinhGhi, CauHinhXuat, KieuGhi};
-use crate::chuc_nang::xoa_ghim::loi::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
-use crate::chuc_nang::xoa_ghim::loi::xu_ly::TuyChon;
+use crate::chuc_nang::xoa_ghim::core::kho::{CauHinhGhi, CauHinhXuat, KieuGhi};
+use crate::chuc_nang::xoa_ghim::core::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
+use crate::chuc_nang::xoa_ghim::core::xu_ly::TuyChon;
 
 const DPI: [(u16, &str); 4] = [(0, "Gốc"), (300, "300"), (200, "200"), (150, "150")];
 const NEN: [u8; 4] = [95, 90, 80, 70];

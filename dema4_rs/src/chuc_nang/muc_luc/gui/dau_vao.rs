@@ -6,7 +6,7 @@ use std::path::Path;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
 use super::{chon_file_nen, kieu_o_chon, luu_file_nen, mui_ten_chon, rut_gon_trai, ten_mau, ManMucLuc, Tab, RONG_KHOI_PHAI, RONG_NHAN, RONG_NUT_XO, RONG_O_SO, RONG_TANG_GIAM};
-use crate::chuc_nang::muc_luc::loi::{khop, mau};
+use crate::chuc_nang::muc_luc::core::{khop, mau};
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, NEN, VIEN, VIEN_NHAT};
 use crate::giao_dien::widget::nut;
 

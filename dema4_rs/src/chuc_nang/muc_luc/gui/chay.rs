@@ -15,7 +15,7 @@ use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
-use crate::chuc_nang::muc_luc::loi::sinh;
+use crate::chuc_nang::muc_luc::core::sinh;
 
 impl ManMucLuc {
     /// Thư mục ra: Cấu hình (gõ đường dẫn) hoặc mặc định `<thư mục dữ liệu app>/muc_luc/<tên file dữ liệu>`.

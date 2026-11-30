@@ -7,8 +7,8 @@ use std::ops::Range;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
 
 use super::font;
-use crate::chuc_nang::scan_canon::loi::lo::{LoaiMay, Nhan, TrangLo};
-use crate::chuc_nang::scan_canon::loi::may_quet::{so_tu_ten_tep, MatTrang};
+use crate::chuc_nang::scan_canon::core::lo::{LoaiMay, Nhan, TrangLo};
+use crate::chuc_nang::scan_canon::core::may_quet::{so_tu_ten_tep, MatTrang};
 use crate::chung::pdf::anh::Anh;
 use crate::giao_dien::bo_chon::{BoChon, PhimPhu};
 
@@ -342,7 +342,7 @@ pub(crate) fn khung_nen() -> egui::Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chuc_nang::scan_canon::loi::lo::LoaiMay;
+    use crate::chuc_nang::scan_canon::core::lo::LoaiMay;
 
     fn trang(so: u32, mat: MatTrang, lan: u32, loai: LoaiMay) -> TrangLo {
         TrangLo::moi(format!("p{so:06}.jpg"), mat, loai, lan)

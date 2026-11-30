@@ -23,11 +23,11 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::chung::license::KiemTra;
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, OutputMode};
-use crate::chuc_nang::ky_so::loi::lo::duong_ra::{thu_muc_ra_tren_cung, TuyChonRa, XuLyTrung};
-use crate::chuc_nang::ky_so::loi::lo::liet_ke::{liet_ke_pdf, FileNguon};
-use crate::chuc_nang::ky_so::loi::nguon_khoa::{NguonKhoa};
-use crate::chuc_nang::ky_so::loi::pin::{kho_pin, KhoPin};
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, OutputMode};
+use crate::chuc_nang::ky_so::core::lo::duong_ra::{thu_muc_ra_tren_cung, TuyChonRa, XuLyTrung};
+use crate::chuc_nang::ky_so::core::lo::liet_ke::{liet_ke_pdf, FileNguon};
+use crate::chuc_nang::ky_so::core::nguon_khoa::{NguonKhoa};
+use crate::chuc_nang::ky_so::core::pin::{kho_pin, KhoPin};
 use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
 use crate::giao_dien::man_dau::{self, BamManDau, KhoiPhu};
 
@@ -176,7 +176,7 @@ pub(crate) fn dat_cua_so_cha(frame: &eframe::Frame) -> bool {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match frame.window_handle().map(|h| h.as_raw()) {
         Ok(RawWindowHandle::Win32(w)) => {
-            crate::chuc_nang::ky_so::loi::mat_ma::win::kho::set_window_handle(w.hwnd.get());
+            crate::chuc_nang::ky_so::core::mat_ma::win::kho::set_window_handle(w.hwnd.get());
             true
         }
         _ => false,
@@ -198,9 +198,9 @@ impl ManKySo {
             }
         }
         #[cfg(target_os = "macos")]
-        let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::loi::mat_ma::mac::pkcs11::nguon_voi_them(&cfg.pkcs11_them_duong_dan()));
+        let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::core::mat_ma::mac::pkcs11::nguon_voi_them(&cfg.pkcs11_them_duong_dan()));
         #[cfg(not(target_os = "macos"))]
-        let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::loi::nguon_khoa::nguon_mac_dinh());
+        let moi: Arc<dyn NguonKhoa> = Arc::from(crate::chuc_nang::ky_so::core::nguon_khoa::nguon_mac_dinh());
         let da_co = self.nguon.is_some();
         self.nguon = Some((cfg.pkcs11_them.clone(), moi.clone()));
         if da_co {
@@ -365,7 +365,7 @@ impl ManKySo {
     /// Kiểm font của cấu hình một lần cho mỗi tên font; trả lý do thiếu (nếu có).
     pub(crate) fn loi_font(&mut self, cfg: &CauHinhKySo) -> Option<String> {
         if self.font_da_kiem.as_ref().is_none_or(|(f, _)| *f != cfg.font) {
-            let loi = crate::chuc_nang::ky_so::loi::pdf::khoi_chu_ky::FontData::load(&cfg.font).err().map(|e| e.message);
+            let loi = crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::FontData::load(&cfg.font).err().map(|e| e.message);
             self.font_da_kiem = Some((cfg.font.clone(), loi));
         }
         self.font_da_kiem.as_ref().and_then(|(_, l)| l.clone())

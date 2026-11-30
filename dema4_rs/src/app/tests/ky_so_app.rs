@@ -14,9 +14,9 @@ use super::*;
 use crate::chuc_nang::ky_so::gui::tests::{muc, thu_muc, NguonGia, PIN_DUNG};
 use crate::chuc_nang::ky_so::gui::vi_tri::tests::{pdf_thu, TrangThu};
 use crate::chuc_nang::ky_so::gui::{ManKySo, TrangThaiFile};
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, SignatureMode};
-use crate::chuc_nang::ky_so::loi::pdf::fixture;
-use crate::chuc_nang::ky_so::loi::pin::KhoPinBoNho;
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, SignatureMode};
+use crate::chuc_nang::ky_so::core::pdf::fixture;
+use crate::chuc_nang::ky_so::core::pin::KhoPinBoNho;
 use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
 
 fn nguon_mau(co_chung_thu: bool) -> Arc<NguonGia> {

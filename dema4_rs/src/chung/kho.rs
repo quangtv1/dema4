@@ -16,7 +16,7 @@ use std::io::{BufReader, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use crate::chung::pdf::cache_trang::{self, KhoaFile, TrangCache};
-use crate::chuc_nang::tach_van_ban::loi::nhan::{Nhan, Xoay};
+use crate::chuc_nang::tach_van_ban::core::nhan::{Nhan, Xoay};
 
 const DAU_FILE: &[u8; 8] = b"SMKHO\x00\x01\n";
 const DAU_BAN_GHI: [u8; 4] = [0xD5, 0x4B, 0x48, 0x4F];

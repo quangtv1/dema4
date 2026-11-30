@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};

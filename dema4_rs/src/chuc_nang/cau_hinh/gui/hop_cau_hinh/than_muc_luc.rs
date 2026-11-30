@@ -49,7 +49,7 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::MauTenMucLuc) {
                 goi_y(ui, "Nhập mẫu tên, vd MLHS_{so_ho_so}", Some(DO));
             } else {
-                goi_y(ui, &format!("Vd: {}.docx", crate::chuc_nang::muc_luc::loi::token::thay(&m.mau_ten, &|t| Some(if t == "so_ho_so" { "HS-01".into() } else { format!("<{t}>") }))), None);
+                goi_y(ui, &format!("Vd: {}.docx", crate::chuc_nang::muc_luc::core::token::thay(&m.mau_ten, &|t| Some(if t == "so_ho_so" { "HS-01".into() } else { format!("<{t}>") }))), None);
             }
             dong(
                 ui,

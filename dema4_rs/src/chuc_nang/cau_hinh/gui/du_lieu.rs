@@ -383,7 +383,7 @@ mod tests {
         use crate::chung::cau_hinh::{CauHinh, CauHinhXoaGhim};
         use crate::chuc_nang::boc_tach::gui::cau_hinh::{Muc, TabBocTach};
         use crate::chuc_nang::xoa_ghim::gui::TabXoaGhim;
-        use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+        use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
         use std::collections::BTreeMap;
 
         let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));

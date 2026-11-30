@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 use super::thiet_ke as tk;
 use super::widget::{self, font, font_dam};
 use super::{icon_svg, khop_nang_cao, khop_so, LocNangCao, LocTrangThai, ManXoaGhim, SapTheo};
-use crate::chuc_nang::xoa_ghim::loi::xuat::TrangThai;
+use crate::chuc_nang::xoa_ghim::core::xuat::TrangThai;
 
 const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
 /// Hàng ô tick trong Lọc nâng cao (hộp 13–14 px + chữ 12,5).
@@ -338,7 +338,7 @@ impl ManXoaGhim {
                 }
             }
         });
-        if self.bo.tm.ghi.kieu == crate::chuc_nang::xoa_ghim::loi::kho::KieuGhi::CanhFile && self.mot_file.is_none() {
+        if self.bo.tm.ghi.kieu == crate::chuc_nang::xoa_ghim::core::kho::KieuGhi::CanhFile && self.mot_file.is_none() {
             ui.label(egui::RichText::new("   Đã ẩn các file kết quả *_xoaghim.pdf nằm cạnh file gốc.").font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
         }
         if let Some(i) = chon {

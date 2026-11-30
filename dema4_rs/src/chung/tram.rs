@@ -183,7 +183,7 @@ pub fn so_lieu_dem(thu_muc: &str, kq: &crate::chung::pdf::dem::KetQuaDem, thoi_g
 }
 
 /// Số liệu 1 lần Sinh mục lục gửi trạm (tin 📑 SINH MỤC LỤC).
-pub fn so_lieu_muc_luc(du_lieu: &str, mau: &str, ho_so: usize, van_ban: usize, tk: &crate::chuc_nang::muc_luc::loi::sinh::TongKet, pdf: usize) -> Value {
+pub fn so_lieu_muc_luc(du_lieu: &str, mau: &str, ho_so: usize, van_ban: usize, tk: &crate::chuc_nang::muc_luc::core::sinh::TongKet, pdf: usize) -> Value {
     json!({ "so_lieu": {
         "du_lieu": duong_dan_tuyet_doi(du_lieu),
         "mau": mau,
@@ -262,8 +262,8 @@ pub struct SoLieuSaoLuu {
 }
 
 /// Số liệu 1 lần Tách + thống kê ngưỡng trắng (tin, file CSV, 1 hàng tab "Ngưỡng trắng" — trạm ghi).
-pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32)) -> Value {
-    use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong as tkn;
+pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::chuc_nang::tach_van_ban::core::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32)) -> Value {
+    use crate::chuc_nang::tach_van_ban::core::thong_ke_nguong as tkn;
     let mut v = json!({ "so_lieu": {
         "thu_muc": duong_dan_tuyet_doi(thu_muc),
         "ho_so": sl.ho_so, "van_ban": sl.van_ban, "so_trang": sl.so_trang, "bo_index": sl.bo_index, "bo_trang": sl.bo_trang,
@@ -500,7 +500,7 @@ mod tests {
     /// Đủ trường trạm đọc (loi.js: soanTinDem / soanTinTach / dongNguong / themNguong); chữ tự do chỉ có đường dẫn thư mục.
     #[test]
     fn so_lieu_muc_luc_du_truong() {
-        let tk = crate::chuc_nang::muc_luc::loi::sinh::TongKet { docx: 21, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
+        let tk = crate::chuc_nang::muc_luc::core::sinh::TongKet { docx: 21, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
         let v = so_lieu_muc_luc("/a/Bien muc.xlsx", "Mẫu 01 – Quảng Trị", 22, 326, &tk, 0)["so_lieu"].clone();
         assert_eq!((v["ho_so"].as_u64(), v["van_ban"].as_u64(), v["docx"].as_u64(), v["pdf"].as_u64(), v["loi"].as_u64(), v["thoi_gian_ms"].as_u64()), (Some(22), Some(326), Some(21), Some(0), Some(1), Some(16_400)));
         assert_eq!(v["mau"], "Mẫu 01 – Quảng Trị");
@@ -518,7 +518,7 @@ mod tests {
 
     #[test]
     fn so_lieu_gui_tram_du_truong() {
-        use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::ThongKeNguong;
+        use crate::chuc_nang::tach_van_ban::core::thong_ke_nguong::ThongKeNguong;
         let kq = crate::chung::pdf::dem::KetQuaDem { dong_tong_hop: vec![String::new(); 4], dong_chi_tiet: vec![], tong_hop: "bí mật".into(), so_file_loi: 1, tong_so_trang: 78, quy_a4: Some(128.5), so_trang_canh_bao: 2 };
         let d = so_lieu_dem("/a/b", &kq, Duration::from_millis(65_400));
         assert_eq!(d["so_lieu"], json!({ "thu_muc": "/a/b", "so_file": 4, "so_trang": 78, "quy_a4": 128.5, "canh_bao": 2, "file_loi": 1, "thoi_gian_ms": 65_400 }));
@@ -559,7 +559,7 @@ mod tests {
             let s = std::fs::read_to_string(&p).unwrap();
             let ten = p.display().to_string();
             // sheet.rs chỉ đọc tên trường khoá trong file JSON người dùng chọn, không chứa khoá
-            let doc_file_khoa_nguoi_dung = p.ends_with("chuc_nang/boc_tach/loi/sheet.rs");
+            let doc_file_khoa_nguoi_dung = p.ends_with("chuc_nang/boc_tach/core/sheet.rs");
             assert!(doc_file_khoa_nguoi_dung || !s.contains(&["private", "_key"].concat()), "{ten} còn khoá service account");
             assert!(!mau_token(&s), "{ten} còn token bot Telegram");
             assert!(!s.contains(&["telegram", ".txt"].concat()), "{ten} còn đọc file token");

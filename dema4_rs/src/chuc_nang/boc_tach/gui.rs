@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
+use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -98,9 +98,9 @@ pub struct ManBocTach {
     /// File Excel đã ghi lần gần nhất (hoặc lỗi ghi).
     pub(crate) excel: Option<Result<PathBuf, String>>,
     /// Hàng đợi Google Sheet của lần chạy (giữ sau khi chạy để gửi lại / ghi đè khi Lưu).
-    pub(crate) sheet: Option<crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet>,
+    pub(crate) sheet: Option<crate::chuc_nang::boc_tach::core::sheet::DongBoSheet>,
     /// Sao lưu kết quả lên trạm (Drive của Sao Mai, mỗi máy 1 thư mục) — luôn bật, ngoài cấu hình Sheet người dùng.
-    pub(crate) sao_luu: Option<crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet>,
+    pub(crate) sao_luu: Option<crate::chuc_nang::boc_tach::core::sheet::DongBoSheet>,
     pub(crate) loi_sheet: Option<String>,
     /// Khoảng tối thiểu giữa 2 lần ghi lại cả tab Sheet.
     pub(crate) khoang_sheet: std::time::Duration,
@@ -154,7 +154,7 @@ impl Default for ManBocTach {
             sheet: None,
             sao_luu: None,
             loi_sheet: None,
-            khoang_sheet: crate::chuc_nang::boc_tach::loi::sheet::KHOANG_GHI,
+            khoang_sheet: crate::chuc_nang::boc_tach::core::sheet::KHOANG_GHI,
             tab_sheet: String::new(),
             yeu_cau_chay: None,
             da_mac_dinh: false,
@@ -878,12 +878,12 @@ fn quet_pdf(goc: &Path) -> Result<Vec<FilePdf>, String> {
         .map(|(p, id)| {
             let so_trang = mupdf::Document::open(p.to_string_lossy().as_ref()).and_then(|d| d.page_count()).map_or(0, |n| n.max(0) as usize);
             // Khoá file dùng chung với Tách: tương đối, `/`, NFC — giống nhau trên Mac và Windows
-            let ten = crate::chuc_nang::tach_van_ban::loi::nhan::duong_dan_ghi(goc, &p);
+            let ten = crate::chuc_nang::tach_van_ban::core::nhan::duong_dan_ghi(goc, &p);
             FilePdf { duong_dan: p, ten, so_trang, id }
         })
         .collect();
     // Kết quả đã đọc ở thư mục khác (đổi tên, di chuyển, thư mục cha / con) → chép về theo đường dẫn mới
-    crate::chuc_nang::boc_tach::loi::theo_id::bo_sung(goc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
+    crate::chuc_nang::boc_tach::core::theo_id::bo_sung(goc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
     Ok(files)
 }
 
@@ -905,7 +905,7 @@ mod tests {
     /// Kết quả theo id nội dung PDF: đổi tên thư mục → vẫn thấy; kết quả bản cũ (không id) → mở thư mục cha vẫn thấy.
     #[test]
     fn ket_qua_boc_theo_id_doi_ten_va_ban_cu_khong_id() {
-        use crate::chuc_nang::boc_tach::loi::luu::{ghi_them, BanGhi};
+        use crate::chuc_nang::boc_tach::core::luu::{ghi_them, BanGhi};
         let p = std::env::temp_dir().join(format!("dema4_boc_theo_id_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         let (con, cu) = (p.join("Con"), p.join("Cu"));
@@ -922,8 +922,8 @@ mod tests {
         };
         // Con: kết quả mới (có id); Cu: kết quả bản cũ (không id)
         let id_a = crate::chung::kho::ids_cua(&[con.join("a.pdf")])[0];
-        crate::chuc_nang::boc_tach::loi::theo_id::ghi(&con, &bg("a.pdf", id_a)).unwrap();
-        ghi_them(&crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&cu), &bg("b.pdf", None)).unwrap();
+        crate::chuc_nang::boc_tach::core::theo_id::ghi(&con, &bg("a.pdf", id_a)).unwrap();
+        ghi_them(&crate::chuc_nang::boc_tach::core::luu::file_jsonl(&cu), &bg("b.pdf", None)).unwrap();
         mo_cho(&mut man, &cu); // mở thư mục cũ 1 lần: đăng ký kết quả bản cũ vào kho
         let moi = p.join("Con_doi_ten");
         std::fs::rename(&con, &moi).unwrap();

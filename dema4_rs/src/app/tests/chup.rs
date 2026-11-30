@@ -251,7 +251,7 @@ fn chup_trang_cau_hinh() {
 #[test]
 #[ignore = "cần GPU và thư mục mẫu"]
 fn chup_man_dem() {
-    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("DEMA4_MAU_TACH");
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
     let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
         cai_giao_dien(&cc.egui_ctx);
@@ -278,7 +278,7 @@ fn chup_man_dem() {
 #[test]
 #[ignore = "cần GPU và thư mục mẫu"]
 fn chup_man_tach() {
-    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("DEMA4_MAU_TACH");
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
     let mut harness = egui_kittest::Harness::builder().with_size(egui::vec2(1200.0, 760.0)).with_pixels_per_point(1.5).build_eframe(|cc| {
         cai_giao_dien(&cc.egui_ctx);
@@ -406,7 +406,7 @@ fn chup_man_tach() {
 #[test]
 #[ignore = "cần GPU và thư mục mẫu"]
 fn chup_dang_phan_tich() {
-    let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("DEMA4_MAU_TACH");
+    let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("DEMA4_MAU_TACH");
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
     let ban_sao = std::env::temp_dir().join(format!("dema4_dang_pt_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&ban_sao);
@@ -597,7 +597,7 @@ fn chup_man_boc_tach() {
     let tl = |s: &str| serde_json::json!({ "choices": [{ "message": { "content": s }, "finish_reason": "stop" }] }).to_string();
     let dau = r#"{"loai_van_ban": "Tờ trình", "so_ky_hieu": "Số 15/TTr-TCKH", "ngay_thang": "20 tháng 01 năm 2015", "tac_gia": "Phòng Tài chính - Kế hoạch", "trich_yeu": "Phê duyệt dự toán kinh phí", "nguoi_ky": ""}"#;
     let cuoi = r#"{"loai_van_ban": "", "so_ky_hieu": "", "ngay_thang": "", "tac_gia": "", "trich_yeu": "", "nguoi_ky": "Trần Thị B"}"#;
-    let (dc, _n) = crate::chuc_nang::boc_tach::loi::mo_hinh::tests::may_chu_gia(vec![(200, vec![], tl(dau)), (200, vec![], tl(cuoi))]);
+    let (dc, _n) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(vec![(200, vec![], tl(dau)), (200, vec![], tl(cuoi))]);
     let mut cfg = crate::chung::cau_hinh::CauHinh::default();
     (cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi, cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).model) = (dc, "5CD-AI/Vintern-1B-v3_5".into());
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
@@ -659,7 +659,7 @@ fn chup_ket_qua_boc_tach() {
         UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
     });
     let ctx = h.ctx.clone();
-    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::loi::luu::file_jsonl(&d));
+    let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
@@ -762,7 +762,7 @@ fn chup_man_muc_luc() {
     h.render().unwrap().save(thu_muc_anh.join("ml_6_cau_hinh.png")).unwrap();
     // Mẫu riêng (đường dẫn + ⓧ), mẫu sai yêu cầu (vẫn xem nội dung), bỏ mẫu (nổi bước 2)
     let rieng = std::env::temp_dir().join("Mau_rieng_don_vi.docx");
-    std::fs::write(&rieng, crate::chuc_nang::muc_luc::loi::mau::MAU_CO_SAN[1].1).unwrap();
+    std::fs::write(&rieng, crate::chuc_nang::muc_luc::core::mau::MAU_CO_SAN[1].1).unwrap();
     let mut h = tao(true);
     h.state_mut().muc_luc.dat_mau_thu(&rieng.display().to_string());
     h.run_steps(3);
@@ -802,7 +802,7 @@ fn chup_man_muc_luc() {
 fn chup_scan_canon() {
     use crate::chuc_nang::scan_canon::gui::tests as th;
     use crate::chuc_nang::scan_canon::gui::ManScanCanon;
-    use crate::chuc_nang::scan_canon::loi::may_quet::LoiQuet;
+    use crate::chuc_nang::scan_canon::core::may_quet::LoiQuet;
     use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
     let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
     let anh = PathBuf::from(anh);
@@ -830,7 +830,7 @@ fn chup_scan_canon() {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
-    let tao = |may: Option<Arc<dyn crate::chuc_nang::scan_canon::loi::may_quet::MayQuet>>, ten: &'static str, goc_lo: PathBuf, ds: Vec<MucGanDay>| {
+    let tao = |may: Option<Arc<dyn crate::chuc_nang::scan_canon::core::may_quet::MayQuet>>, ten: &'static str, goc_lo: PathBuf, ds: Vec<MucGanDay>| {
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
             cai_giao_dien(&cc.egui_ctx);
             let mut app = UngDungChinh { man: Man::ScanCanon, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
@@ -885,7 +885,7 @@ fn chup_scan_canon() {
     let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", goc_duyet.clone(), ds.clone());
     cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
     let ctx = h.ctx.clone();
-    let thu_muc_lo = crate::chuc_nang::scan_canon::loi::lo::Lo::tim_lo_chua_luu(&goc_duyet)[0].thu_muc.clone();
+    let thu_muc_lo = crate::chuc_nang::scan_canon::core::lo::Lo::tim_lo_chua_luu(&goc_duyet)[0].thu_muc.clone();
     h.state_mut().scan_canon.mo_lai_lo(&thu_muc_lo, &ctx);
     cho(&mut h, 6);
     h.state_mut().scan_canon.thu_chon_tab_nghi();
@@ -909,9 +909,9 @@ fn chup_scan_canon() {
     // Cấu hình › Scan Canon
     {
         use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
-        use crate::chuc_nang::scan_canon::loi::ho_so::HoSoQuet;
+        use crate::chuc_nang::scan_canon::core::ho_so::HoSoQuet;
         let mut cfg = crate::chung::cau_hinh::CauHinh::default();
-        let ds = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), thu_muc_dich: r"D:\SoHoa\Scan".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đen trắng 300 dpi · 2 mặt".into(), mau: crate::chuc_nang::scan_canon::loi::may_quet::Mau::DenTrang, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
+        let ds = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), thu_muc_dich: r"D:\SoHoa\Scan".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đen trắng 300 dpi · 2 mặt".into(), mau: crate::chuc_nang::scan_canon::core::may_quet::Mau::DenTrang, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
         cfg.scan_canon.ho_so_json = serde_json::to_string(&ds).unwrap();
         let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", th::goc_tam("chup_cau_hinh"), Vec::new());
         cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());
@@ -933,7 +933,7 @@ fn chup_scan_canon() {
 fn chup_scan_canon_hang_may() {
     use crate::chuc_nang::scan_canon::gui::tests as th;
     use crate::chuc_nang::scan_canon::gui::ManScanCanon;
-    use crate::chuc_nang::scan_canon::loi::may_quet::LoiQuet;
+    use crate::chuc_nang::scan_canon::core::may_quet::LoiQuet;
     let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
     let anh = PathBuf::from(anh);
     for (ten, kq, mo_ds) in [("scan-hang-may-tot", Ok(()), false), ("scan-hang-may-loi", Err(LoiQuet::KhongThayMay), false), ("scan-hang-may-danh-sach", Ok(()), true)] {

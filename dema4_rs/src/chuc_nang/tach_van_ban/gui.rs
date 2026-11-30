@@ -34,8 +34,8 @@ use std::time::Instant;
 use eframe::egui::{Color32, Pos2, Rect};
 
 use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
-use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
-use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
 use bang_trang::{BangTrang, Loc, Sap};
 // Tên `chon` giữ cho các file con chưa đổi đường dẫn (`du_lieu`, `ve`).
@@ -238,7 +238,7 @@ pub struct ManTach {
 #[derive(Default)]
 struct XemTruoc {
     thu_muc: String,
-    nhan: Option<Receiver<crate::chuc_nang::tach_van_ban::loi::phien::XemTruocSuKien>>,
+    nhan: Option<Receiver<crate::chuc_nang::tach_van_ban::core::phien::XemTruocSuKien>>,
     /// Đường dẫn đầy đủ + tương đối (theo thứ tự cây), đã duyệt hết chưa (dùng lại khi bấm Phân tích).
     pdf: Vec<PathBuf>,
     tuong_doi: Vec<String>,

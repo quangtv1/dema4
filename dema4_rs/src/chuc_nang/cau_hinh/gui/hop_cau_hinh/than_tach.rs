@@ -173,7 +173,7 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::MauTen) {
                 goi_y(ui, "Mẫu phải có {n} hoặc {n3} / {n7}…", Some(DO));
             } else if focus_ten {
-                let vd = |n| crate::chuc_nang::tach_van_ban::loi::tach::ten_van_ban(&self.nhap.mau_ten, "HS001", n);
+                let vd = |n| crate::chuc_nang::tach_van_ban::core::tach::ten_van_ban(&self.nhap.mau_ten, "HS001", n);
                 goi_y(ui, &format!("Vd: {}, {}", vd(1), vd(2)), None);
             }
             dong(
