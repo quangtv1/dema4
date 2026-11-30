@@ -10,7 +10,7 @@ const {
 } = require('docx');
 
 const PHIEN_BAN = '2.11.0';
-const NGAY = '26/11/2026';
+const NGAY = '30/11/2026';
 // HD_DIR: chạy bản chép ở thư mục khác (nơi đã cài docx) mà vẫn đọc ảnh / ghi file ở docs/huong-dan
 const GOC = process.env.HD_DIR || __dirname;
 const ANH = path.join(GOC, 'anh');
@@ -201,16 +201,17 @@ them(H2('1.6 Làm tiếp trên máy khác'),
 
 // ===== Chương 2 =====
 them(batDauChuong('Màn hình chính và thao tác chung'));
-them(H2('2.1 Tên gọi các phần của Trang chủ'), ...hinh('01-trang-chu-chu-thich.png', 'Trang chủ'),
+them(H2('2.1 Tên gọi các phần của Trang chủ'), ...hinh('01-trang-chu-chu-thich.png', 'Trang chủ sohoa-sm'),
   ...chuThichSo([
-    ['Chức năng', 'Menu chuyển giữa các chức năng và về Trang chủ.'],
-    ['Cấu hình', 'Mở trang Cấu hình (sidebar: Đếm trang A4 / Tách văn bản / Sinh mục lục / Bóc tách dữ liệu / Xóa ghim / Dữ liệu ứng dụng; Lưu trên tiêu đề; nút ⧉ thu thành cửa sổ nhỏ).'],
+    ['Tệp tin', 'Mở, Gần đây, Xuất / Nhập phiên làm việc, Thoát.'],
+    ['Chức năng', 'Menu chuyển giữa các chức năng và về Trang chủ; thứ tự theo thứ tự ô đã sắp.'],
+    ['Cấu hình', 'Mở trang Cấu hình (sidebar: Đếm trang A4 / Tách văn bản / Sinh mục lục / Bóc tách dữ liệu / Xóa ghim / Ký số / Scan Canon / Dữ liệu ứng dụng; Lưu trên tiêu đề; nút ⧉ thu thành cửa sổ nhỏ).'],
     ['Trợ giúp', 'Hướng dẫn sử dụng (`F1`), Kiểm tra cập nhật, Thông tin phần mềm.'],
-    ['Logo Sao Mai', 'Logo động; bấm để mở website saomaiso.com.'],
-    ['Ô chức năng', 'Bấm để mở chức năng. Rê chuột xem tóm tắt mục đích.'],
-    ['Ô đang phát triển', 'Chức năng sắp có (Đổi tên (Bàn giao), Đóng gói AIP, Scan Canon, Nhaplieu.com).'],
+    ['Logo và tiêu đề', 'Logo Sao Mai và tiêu đề "Bộ công cụ Sohoa-sm hỗ trợ nghiệp vụ số hóa".'],
+    ['Ô chức năng', 'Bấm để mở chức năng (Đếm trang A4, Tách văn bản, Sinh mục lục, Bóc tách dữ liệu, Xóa ghim, Ký số, Scan Canon). Rê chuột xem tóm tắt; nút bút chì ở góc phải để sắp xếp ô bằng kéo thả hoặc ← →.'],
+    ['Ô đang phát triển', 'Chức năng sắp có (Đổi tên (Bàn giao), Đóng gói AIP, Nhaplieu.com).'],
     ['Làm tiếp gần đây', '5 thư mục / file vừa làm kèm tình trạng; bấm 1 dòng để mở lại đúng chức năng, đúng thư mục (Bóc tách: cả loại tài liệu; Mục lục: cả sheet, dòng tiêu đề, mẫu). Thư mục đã đổi chỗ → **Chọn lại…**; × bỏ 1 dòng, **Xoá lịch sử** bỏ hết. Chưa làm gì → chỗ này là các thông tin nhanh của phần mềm.'],
-    ['Thanh trạng thái', 'Website, email hỗ trợ, tên máy, MAC, IP, phiên bản đang dùng.'],
+    ['Thanh dưới cùng', 'Nút về Trang chủ, website, email hỗ trợ, tên máy, MAC, IP, phiên bản đang dùng.'],
   ]),
 );
 them(H2('2.2 Màn giới thiệu của từng chức năng'),
@@ -482,6 +483,7 @@ them(H2('7.5 Phạm vi trang, Crop, xoay và nghiêng'),
     ['Nghiêng', 'Thanh **Nghiêng** (−45…+45°), `[` `]` bước 0,1° (`Shift` 1°, `Alt` 5°), `0` về 0°', 'Quay quanh tâm trang, phần hở tô màu nền viền (trắng nếu bật Tô nền trắng). Trang nghiêng phải vẽ lại ảnh nên chậm và tốn RAM hơn.'],
     ['Đổi file', '`Alt+←` / `Alt+→`', 'File trước / sau trong Danh sách.'],
   ], [1500, 3900, 3626]),
+  ...hinh('07-xoa-ghim-crop.png', 'Crop — chọn Mép trên / dưới / trái / phải hoặc Khung giữ; thanh Nghiêng, Trái / Phải 90°'),
   P('Khổ trang ra **đổi khi cắt / xoay 90°**, nên kết quả **Đếm trang A4** trên thư mục kết quả có thể khác thư mục gốc.'),
 );
 them(H2('7.6 Scan hướng, Nghi trắng / Nghi xoay và hộp Thực hiện'),
@@ -502,6 +504,7 @@ them(H2('8.1 Tổng quan'),
 );
 batDauThaoTac();
 them(H2('8.2 Ký một thư mục'),
+  ...hinh('08-ky-so-gioi-thieu.png', 'Màn đầu Ký số: Đầu vào, Gần đây, Cách làm'),
   ...buoc('Bấm **Chọn thư mục…** (hoặc kéo thả / dán đường dẫn) ở hàng **Đầu vào**; danh sách PDF hiện bên trái, có thể bỏ chọn từng file.'),
   ...buoc('Cắm token, chọn **chứng thư** trong danh sách (chỉ hiện chứng thư thuộc chuỗi Ban Cơ yếu).'),
   ...buoc('Bấm **Ký**; nhập **mã PIN** khi được hỏi. Muốn lần sau khỏi hỏi, bật **Nhớ mã PIN**.', 'PIN được cất bằng DPAPI (Windows) hoặc Keychain (macOS); **Xoá PIN đã lưu** để quên. PIN sai thì PIN đã lưu tự bị xoá.'),
@@ -509,9 +512,11 @@ them(H2('8.2 Ký một thư mục'),
   ...hop('chuy', ['**Nhớ mã PIN**: ai dùng được tài khoản hệ điều hành của bạn trên máy này thì dùng được PIN đã lưu. Chỉ bật trên máy cá nhân; PIN không được ghi vào log, cấu hình hay phiên làm việc.']),
 );
 them(H2('8.3 Vị trí chữ ký'),
+  ...hinh('08-ky-so-lam.png', 'Màn làm việc Ký số: Danh sách, trang xem trước có khung chữ ký, chứng thư, hiển thị chữ ký, PIN'),
   P('Trang xem trước cho phép **kéo thả và đổi cỡ khung chữ ký**; có sẵn vị trí **góc dưới phải / trái** và **dưới chữ CHỦ TỊCH**. Chọn trang ký, áp dụng cho **mọi file** hoặc **riêng file đang xem**. Xem trước là gần đúng về phông chữ; vị trí khung là chính xác. Chữ ký hiển thị dùng phông **Times New Roman** của hệ điều hành; thiếu phông thì app báo trước khi chạy và không ký.'),
 );
 them(H2('8.4 Kiểm tra chữ ký'),
+  ...hinh('08-ky-so-kiem-tra.png', 'Tab Kiểm tra chữ ký'),
   P('Chọn file hoặc thư mục PDF; mỗi chữ ký có một thẻ ghi: toàn vẹn nội dung, chứng thư người ký, chuỗi chứng thư tới **Root G1 / G2 Ban Cơ yếu**, dấu thời gian, thu hồi và việc sửa sau khi ký. Lọc theo kết luận; **Xuất báo cáo** ra file PDF. Kiểm tra **không tính lượt**.'),
 );
 them(H2('8.5 Tin chứng thư gốc Ban Cơ yếu trong Adobe Reader'),
@@ -535,6 +540,10 @@ them(H2('9.1 Tổng quan'),
 );
 batDauThaoTac();
 them(H2('9.2 Quét một lô'),
+  ...hinh('09-scan-gioi-thieu.png', 'Màn đầu Scan Canon: Máy scan, Tùy chỉnh, Lưu vào; nút Quét ở đầu cột phải'),
+  ...hinh('09-scan-lam.png', 'Đang quét: trang hiện dần, thống kê trang / tờ / tốc độ'),
+  ...hinh('09-scan-nghi-trang.png', 'Nhóm Nghi trắng: gán nhãn Trắng (B) / Nội dung (C) rồi xác nhận'),
+  ...hinh('09-scan-luu.png', 'Hộp Lưu PDF: thư mục, tiền tố tên, chia file, số lượt sẽ dùng'),
   ...buoc('Mở **Scan Canon**, chọn **Máy scan** (bấm **Cập nhật** nếu vừa cắm máy), rồi chỉnh **Tùy chỉnh**: độ phân giải (mặc định 300 dpi), chất lượng JPEG (mặc định 100%), **2 mặt** (bật sẵn nếu máy hỗ trợ), **Màu** hoặc **Đen trắng**. Chọn nơi **Lưu vào** (ổ cứng, MinIO, Amazon S3 hoặc Google Cloud Storage) và bấm **Kiểm tra nơi lưu** để thử trước.'),
   ...buoc('Đặt giấy vào khay nạp, chỉnh thanh dẫn giấy, bấm **Quét**.', 'Các trang hiện dần trong lưới khi máy nạp.'),
   ...buoc('Vào tab **Nghi trắng**: gán nhãn **Giữ** hoặc **Bỏ** cho từng trang rồi xác nhận.', 'Trang chỉ có số trang thường rơi vào nhóm này. Chỉ trang đã xác nhận Bỏ mới bị loại khỏi PDF.'),
@@ -545,6 +554,7 @@ them(H2('9.3 Nạp chồng, kẹt giấy'),
   P('Máy báo **nạp chồng** hoặc **kẹt giấy** thì lô tạm dừng và các trang đã quét được giữ lại. Gỡ giấy, đặt lại phần chưa quét rồi quét tiếp; không cần quét lại từ đầu.'),
 );
 them(H2('9.4 Cấu hình Scan Canon'),
+  ...hinh('09-scan-cau-hinh.png', 'Cấu hình › Scan Canon', 520),
   P('**Cấu hình › Scan Canon** gồm các thẻ **Mặc định khi quét** (cùng giá trị các ô Tùy chỉnh ở màn đầu), **Nơi lưu** (một thư mục lưu PDF ở máy, dùng chung với ô Lưu vào ở màn đầu; chọn MinIO / S3 / GCS thì thêm địa chỉ máy chủ, bucket, thư mục con và khoá truy cập, khoá được cất trong Keychain / DPAPI chứ không nằm trong file cấu hình), **Đặt tên và chia file**, **Trang trắng** (hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng) và **Nâng cao**. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
   ...hop('tk', ['Chưa kiểm trên máy Canon DR thật ở bản 2.11.0: nếu gặp lỗi nạp giấy, tốc độ hoặc tuỳ chọn máy không khớp, xin gửi kèm mã máy và kiểu máy cho hỗ trợ.']),
 );
@@ -615,11 +625,12 @@ them(H2('D. Lịch sử sửa đổi'),
     ['1.0', '02/11/2026', '2.2.0', 'Ban hành lần đầu.'],
     ['1.1', '25/11/2026', '2.3.0', 'Thư mục dữ liệu chung theo người dùng; Làm tiếp trên máy khác (Xuất / Nhập phiên); Trang chủ có Làm tiếp gần đây.'],
     ['1.2', '25/11/2026', '2.4.0', 'Phần đã làm theo nội dung từng PDF: đổi tên / di chuyển / mở thư mục cha-con vẫn thấy lại; Nhập phiên khớp theo nội dung; 1 cửa sổ; Dọn dữ liệu cũ.'],
-    ['1.3', NGAY, '2.5.0', 'Chương 7 Xóa ghim; Trang chủ 7 ô / hàng; Xuất / Nhập phiên ở màn Xóa ghim.'],
-    ['1.4', NGAY, '2.6.0', 'Chương 7 theo màn Xóa ghim mới: Danh sách lọc / sắp xếp, File đích, chọn nhiều vùng, Nhận diện layout (AI), Cấu hình › Xóa ghim; Cấu hình thành trang toàn cửa sổ (sidebar, cửa sổ thu nhỏ, Dữ liệu ứng dụng); menu Tệp tin.'],
+    ['1.3', '26/11/2026', '2.5.0', 'Chương 7 Xóa ghim; Trang chủ 7 ô / hàng; Xuất / Nhập phiên ở màn Xóa ghim.'],
+    ['1.4', '26/11/2026', '2.6.0', 'Chương 7 theo màn Xóa ghim mới: Danh sách lọc / sắp xếp, File đích, chọn nhiều vùng, Nhận diện layout (AI), Cấu hình › Xóa ghim; Cấu hình thành trang toàn cửa sổ (sidebar, cửa sổ thu nhỏ, Dữ liệu ứng dụng); menu Tệp tin.'],
     ['1.5', '28/11/2026', '2.9.0', 'Chương 7: Crop (cắt mép, khung giữ), xoay 90° và nghiêng theo phạm vi trang / Trang chọn, Scan hướng + Nghi trắng / Nghi xoay, hộp Thực hiện.'],
     ['1.6', '30/11/2026', '2.10.0', 'Chương 8 Ký số (ký hàng loạt, vị trí chữ ký, kiểm tra chữ ký) và mục tin chứng thư gốc Ban Cơ yếu trong Adobe Reader.'],
     ['1.7', '30/11/2026', PHIEN_BAN, 'Chương 9 Scan Canon (quét Canon DR ra PDF, duyệt Nghi trắng, lô chưa lưu, nạp chồng / kẹt giấy, cấu hình); Xử lý sự cố thành chương 10.'],
+    ['1.8', NGAY, PHIEN_BAN, 'Đổi tên sohoa-sm (Trang chủ, tên file, email xin cấp lượt, dữ liệu tự chép sang thư mục mới); ảnh mới cho Trang chủ, Ký số, Scan Canon và Crop của Xóa ghim.'],
   ], [2000, 1700, 2000, 3326]),
 );
 
@@ -652,5 +663,5 @@ const doc = new Document({
   }],
 });
 
-const ra = path.join(GOC, 'huong-dan-su-dung-dema4.docx');
+const ra = path.join(GOC, 'huong-dan-su-dung-sohoa-sm.docx');
 Packer.toBuffer(doc).then((b) => { fs.writeFileSync(ra, b); console.log('Đã tạo', ra, `${(b.length / 1048576).toFixed(1)} MB`); });

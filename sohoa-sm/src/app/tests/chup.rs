@@ -833,7 +833,7 @@ fn chup_scan_canon() {
     let tao = |may: Option<Arc<dyn crate::chuc_nang::scan_canon::core::may_quet::MayQuet>>, ten: &'static str, goc_lo: PathBuf, ds: Vec<MucGanDay>| {
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
             cai_giao_dien(&cc.egui_ctx);
-            let mut app = UngDungChinh { man: Man::ScanCanon, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            let mut app = UngDungChinh { man: Man::ScanCanon, cfg: crate::chung::cau_hinh::CauHinh::default(), trang_chu: crate::app::trang_chu::TrangChu::thu("192.168.1.5"), ..Default::default() };
             app.scan_canon = ManScanCanon::moi(may.clone(), ten, goc_lo.clone(), th::license_con_luot());
             app.gan_day.mat = vec![false; ds.len()];
             if let Some(m) = app.gan_day.mat.get_mut(3) {
