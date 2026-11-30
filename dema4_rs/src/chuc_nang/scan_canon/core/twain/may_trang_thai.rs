@@ -9,11 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::ffi::*;
-<<<<<<< HEAD:dema4_rs/src/chuc_nang/scan_canon/core/twain/may_trang_thai.rs
-use crate::chuc_nang::scan_canon::core::may_quet::{doc_kich_thuoc_jpeg, ten_tep_trang, CauHinhQuet, LoiQuet, Mat, MatTrang, Mau, SuKienQuet, ThietBi};
-=======
 use crate::chuc_nang::scan_canon::core::may_quet::{doc_kich_thuoc_jpeg, ten_tep_trang, CauHinhQuet, KhoGiay, LoiQuet, Mat, MatTrang, Mau, SuKienQuet, ThietBi};
->>>>>>> feat/scan-canon:dema4_rs/src/chuc_nang/scan_canon/loi/twain/may_trang_thai.rs
 
 /// Chờ `MSG_XFERREADY` sau khi bật DS: quá chừng này mà DS im thì coi là treo.
 pub const HAN_CHO_XFERREADY: Duration = Duration::from_secs(30);
