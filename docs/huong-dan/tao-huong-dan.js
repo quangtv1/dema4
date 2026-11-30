@@ -129,6 +129,7 @@ them(
     ['**MẸO**', 'Cách làm nhanh hơn hoặc thuận tiện hơn.'],
     ['**THAM KHẢO**', 'Thông tin bổ sung, mục liên quan trong tài liệu.'],
   ], [2000, 7026]),
+  P('**Lưu lên máy chủ**: PDF luôn được ghi ở thư mục trên máy trước, sau đó tải lên MinIO / S3 / GCS. Nếu tải lỗi (sai khoá, không có bucket, mất mạng) bản trên máy vẫn còn và app hiện danh sách file chưa lên cùng nút **Thử lại tải lên**. Mỗi PDF tạo ra vẫn tính 1 lượt, tải lên không tính thêm; Bóc tách (nếu bật) dùng bản trên máy.'),
   ...hop('tk', ['Trong phần mềm, bấm `F1` hoặc menu **Trợ giúp › Hướng dẫn sử dụng** để xem hướng dẫn nhanh của từng chức năng.']),
 );
 
@@ -534,7 +535,7 @@ them(H2('9.1 Tổng quan'),
 );
 batDauThaoTac();
 them(H2('9.2 Quét một lô'),
-  ...buoc('Mở **Scan Canon**, chọn **máy quét** và **hồ sơ quét** (độ phân giải mặc định 300 dpi, màu / xám, một mặt / hai mặt). Chọn **thư mục đích** cho các PDF.'),
+  ...buoc('Mở **Scan Canon**, chọn **Máy scan** (bấm **Cập nhật** nếu vừa cắm máy), rồi chỉnh **Tùy chỉnh**: độ phân giải (mặc định 300 dpi), chất lượng JPEG (mặc định 100%), **2 mặt** (bật sẵn nếu máy hỗ trợ), **Màu** hoặc **Đen trắng**. Chọn nơi **Lưu vào** (ổ cứng, MinIO, Amazon S3 hoặc Google Cloud Storage) và bấm **Kiểm tra nơi lưu** để thử trước.'),
   ...buoc('Đặt giấy vào khay nạp, chỉnh thanh dẫn giấy, bấm **Quét**.', 'Các trang hiện dần trong lưới khi máy nạp.'),
   ...buoc('Vào tab **Nghi trắng**: gán nhãn **Giữ** hoặc **Bỏ** cho từng trang rồi xác nhận.', 'Trang chỉ có số trang thường rơi vào nhóm này. Chỉ trang đã xác nhận Bỏ mới bị loại khỏi PDF.'),
   ...buoc('Bấm **Lưu**. Muốn chuyển sang Bóc tách, bật **Sau khi lưu, mở Bóc tách với các file vừa quét** (mặc định tắt, nhớ theo hồ sơ quét).', 'Mỗi lần nạp giấy ra một file PDF trong thư mục đích; file có sẵn không bị ghi đè (tên mới có hậu tố số).'),
@@ -544,7 +545,7 @@ them(H2('9.3 Nạp chồng, kẹt giấy'),
   P('Máy báo **nạp chồng** hoặc **kẹt giấy** thì lô tạm dừng và các trang đã quét được giữ lại. Gỡ giấy, đặt lại phần chưa quét rồi quét tiếp; không cần quét lại từ đầu.'),
 );
 them(H2('9.4 Cấu hình Scan Canon'),
-  P('**Cấu hình › Scan Canon** quản lý danh sách hồ sơ quét (thêm, đổi tên, xoá, đặt lại mặc định) và hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
+  P('**Cấu hình › Scan Canon** quản lý danh sách hồ sơ quét (hồ sơ mặc định là bộ giá trị các ô Tùy chỉnh ở màn đầu đang sửa), **Nơi lưu PDF** (địa chỉ máy chủ, bucket, thư mục con và khoá truy cập của MinIO / S3 / GCS; khoá được cất trong Keychain / DPAPI chứ không nằm trong file cấu hình) và hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
   ...hop('tk', ['Chưa kiểm trên máy Canon DR thật ở bản 2.11.0: nếu gặp lỗi nạp giấy, tốc độ hoặc tuỳ chọn máy không khớp, xin gửi kèm mã máy và kiểu máy cho hỗ trợ.']),
 );
 

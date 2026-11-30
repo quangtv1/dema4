@@ -317,7 +317,7 @@ const HD_KY_SO: &[Khoi] = &[
 const HD_SCAN_CANON: &[Khoi] = &[
     Khoi::Muc("Các bước"),
     Khoi::Buoc(&[
-        "*Chọn máy quét* (Canon DR-G1130 / DR-G1100) và *hồ sơ quét* (độ phân giải, màu, một hay hai mặt). Đặt giấy vào khay nạp, chỉnh thanh dẫn giấy.",
+        "Chọn *Máy scan* (bấm *Cập nhật* nếu vừa cắm máy), chỉnh *Tùy chỉnh* (độ phân giải, chất lượng JPEG, 2 mặt, Màu / Đen trắng) và chọn nơi *Lưu vào*; *Kiểm tra kết nối* / *Kiểm tra nơi lưu* để thử trước. Đặt giấy vào khay nạp, chỉnh thanh dẫn giấy.",
         "Bấm *Quét*: trang hiện dần khi máy nạp. Trang trắng của mặt sau không bị bỏ ngầm — trang chắc chắn trắng được loại, trang *nghi trắng* chờ bạn xem.",
         "Vào tab *Nghi trắng*: gán nhãn *Giữ* hoặc *Bỏ* cho từng trang rồi xác nhận. Trang chỉ có số trang thường rơi vào nhóm này.",
         "Bấm *Lưu*: mỗi lần nạp giấy ra một file PDF trong thư mục đích, không ghi đè file có sẵn. Có thể chuyển thẳng sang *Bóc tách* nếu đã cấu hình mô hình.",
@@ -325,7 +325,8 @@ const HD_SCAN_CANON: &[Khoi] = &[
     Khoi::Muc("Lưu ý"),
     Khoi::Bang(&[
         ("Cài đặt", "Windows: cài trình điều khiển Canon (CaptureOnTouch) và TWAIN DSM. macOS (thử nghiệm): `brew install sane-backends`."),
-        ("Kết quả", "Chỉ xuất PDF. Mỗi lần nạp giấy tính 1 lượt, dùng chung hạn mức với các chức năng khác."),
+        ("Kết quả", "Chỉ xuất PDF. Mỗi file PDF tính 1 lượt, dùng chung hạn mức với các chức năng khác."),
+        ("Lưu lên máy chủ", "MinIO (mạng LAN), Amazon S3, Google Cloud Storage: PDF ghi ở máy trước rồi tải lên; lỗi thì bản trên máy vẫn còn và có nút *Thử lại tải lên*. Khoá truy cập nhập ở Cấu hình › Scan Canon, lưu trong Keychain / DPAPI."),
         ("Lô chưa lưu", "Đóng app hoặc đổi chức năng khi còn lô chưa lưu thì app hỏi; lô tạm được khôi phục ở lần mở sau."),
         ("Nạp chồng, kẹt giấy", "Máy báo nạp chồng hoặc kẹt giấy thì lô tạm dừng, các trang đã quét được giữ lại. Gỡ giấy rồi quét tiếp phần còn lại."),
         ("Ngưỡng trắng", "Chỉnh ở Cấu hình › Scan Canon; mặc định theo giấy A4 thường, hãy thử trên vài tờ của bạn."),

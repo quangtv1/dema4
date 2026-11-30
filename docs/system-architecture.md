@@ -28,7 +28,9 @@ chuc_nang/
                      Mã theo HĐH nằm sau `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`
   scan_canon/        loi/ (trait `MayQuet` + máy quét giả; giao_thuc: thông điệp JSON dòng giữa app và tiến trình con quét;
                      tien_trinh: chạy / dừng tiến trình con, hàng đợi xử lý trang; twain/ (Windows, `#[cfg(windows)]`): TWAIN 2.x qua DSM;
-                     sane (macOS): bọc `scanimage` có sẵn trên máy; trang: dò trắng + Nghi trắng; lo: lô tạm trên đĩa, khôi phục sau khi đóng app; xuat: PDF; ho_so)
+                     sane (macOS): bọc `scanimage` có sẵn trên máy, ghi PNG rồi nén JPEG đúng chất lượng của hồ sơ; trang: dò trắng + Nghi trắng + nhị phân hoá Đen trắng; lo: lô tạm trên đĩa, khôi phục sau khi đóng app; xuat: PDF; ho_so;
+                     luu_tru + s3 + tai_len + bi_mat: nơi lưu (ổ cứng / MinIO / S3 / GCS), máy khách S3 dùng chung `rusty-s3` (URL ký sẵn SigV4) + `ureq`,
+                     tải PDF đã ghi lên nền với thử lại, khoá truy cập trong Keychain / DPAPI)
                      + gui/ (màn Scan Canon: hồ sơ quét, lưới trang, tab Nghi trắng, Lưu, mở Bóc tách).
                      Quét chạy trong tiến trình con để driver hỏng hoặc treo không kéo sập app (app gửi `dung`, quá hạn thì kill)
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
