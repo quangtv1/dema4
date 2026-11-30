@@ -75,8 +75,15 @@ fn cfg_nho(thu_muc_luu: &Path) -> CauHinhScanCanon {
     // 100 dpi cho ảnh giả nhỏ, chạy nhanh; lưu vào thư mục tạm để kiểm tra nơi lưu đạt
     let mut h = HoSoQuet::mac_dinh();
     h.dpi = 150;
-    h.thu_muc_dich = thu_muc_luu.display().to_string();
-    CauHinhScanCanon { ho_so_json: serde_json::to_string(&[h]).unwrap(), ..Default::default() }
+    let luu = CauHinhLuuTru { thu_muc: thu_muc_luu.display().to_string(), ..Default::default() };
+    CauHinhScanCanon { ho_so_json: serde_json::to_string(&[h]).unwrap(), luu_tru_json: luu.ghi_json(), ..Default::default() }
+}
+
+/// Đặt thư mục lưu của nơi lưu trong cấu hình (nguồn duy nhất của thư mục lưu PDF).
+fn dat_thu_muc_luu(h: &mut egui_kittest::Harness<'static, Th>, thu_muc: &Path) {
+    let cfg = &mut h.state_mut().cfg;
+    let luu = CauHinhLuuTru { thu_muc: thu_muc.display().to_string(), ..CauHinhLuuTru::doc_json(&cfg.luu_tru_json) };
+    cfg.luu_tru_json = luu.ghi_json();
 }
 
 /// License giả còn lượt, đã hỏi trạm giả (nếu không, lần đầu dùng máy bị chặn chờ mạng).
@@ -446,7 +453,7 @@ fn mo_man_dau_tu_kiem_may_va_noi_luu_va_chi_quet_khi_ca_hai_dat() {
 fn bam_quet_khi_chua_dat_hien_hop_ly_do_ca_hai_muc_va_khong_tao_lo() {
     let goc = goc_tam("chua_san_sang");
     let mut h = dung(hai_may(Err(LoiQuet::KhongThayMay), 0, 0), &goc);
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.join("khong_co").display().to_string());
+    h.state_mut().man.dat_thu_muc_luu(goc.join("khong_co").display().to_string());
     cho_thay_may(&mut h);
     assert!(!bi_khoa(&h, Role::Button, "Quét"), "nút Quét vẫn bấm được");
     h.get_by_role_and_label(Role::Button, "Quét").click();
@@ -472,14 +479,14 @@ fn bam_quet_khi_chua_dat_hien_hop_ly_do_ca_hai_muc_va_khong_tao_lo() {
 fn hop_chua_san_sang_kiem_tra_lai_dat_thi_quet_ngay_chay_quet() {
     let goc = goc_tam("quet_ngay");
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.join("khong_co").display().to_string());
+    h.state_mut().man.dat_thu_muc_luu(goc.join("khong_co").display().to_string());
     cho_thay_may(&mut h);
     h.get_by_role_and_label(Role::Button, "Quét").click();
     h.step();
     h.step();
     assert!(h.query_all_by_label_contains("Thư mục không tồn tại.").count() >= 2);
     // Sửa nơi lưu rồi kiểm tra lại: hộp báo đạt và cho quét ngay
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.display().to_string());
+    h.state_mut().man.dat_thu_muc_luu(goc.display().to_string());
     // Đổi thư mục thì màn đầu tự kiểm lại; "Kiểm tra lại" trong hộp mở lại được khi lượt đó xong
     cho(&mut h, |t| t.man.san_sang_quet());
     assert!(h.state().man.hop_chua_san_sang, "hộp vẫn mở");
@@ -757,6 +764,7 @@ fn luu_khi_con_nghi_hoi_huy_khong_ghi_bo_het_ra_dung_so_trang_va_ve_man_dau() {
     let dich = goc.join("ra");
     let thu_muc_lo = dung_lo_duyet(&goc, &dich, false);
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     mo_lo_duyet(&mut h);
     // Duyệt 8 trang chắc là trắng, còn 3 nghi: bấm Lưu thì hỏi
     h.get_by_role_and_label(Role::Tab, "Nghi trắng (11)").click();
@@ -808,6 +816,7 @@ fn luu_voi_o_boc_tach_bat_giao_ong_dung_cac_pdf_vua_ghi() {
     }
     dung_lo_duyet(&goc, &dich, true);
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     mo_lo_duyet(&mut h);
     h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
     h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
@@ -835,6 +844,7 @@ fn het_luot_giua_luc_luu_giu_pdf_da_ghi_lo_con_va_hien_hop_license() {
     kt.mo_app();
     kt.moc().recv().unwrap();
     let mut h = dung_voi(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, kt);
+    dat_thu_muc_luu(&mut h, &dich);
     mo_lo_duyet(&mut h);
     h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
     h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
@@ -861,6 +871,7 @@ fn het_luot_truoc_khi_ghi_hien_hop_license_ngay_va_khong_ghi_gi() {
     kt.mo_app();
     kt.moc().recv().unwrap();
     let mut h = dung_voi(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, kt);
+    dat_thu_muc_luu(&mut h, &dich);
     mo_lo_duyet(&mut h);
     h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
     h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
@@ -1041,7 +1052,7 @@ fn ho_so_trong_cau_hinh(h: &egui_kittest::Harness<'static, Th>) -> HoSoQuet {
 fn dat_may_chu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) -> Arc<KhoBoNho> {
     let kho = Arc::new(KhoBoNho::default());
     bi_mat::luu_truy_cap(&*kho, LoaiLuuTru::MinIo, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
-    let mut c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, ..Default::default() };
+    let mut c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, thu_muc: CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, ..Default::default() };
     c.minio = DichMay { endpoint: may_chu.dia_chi(), vung: "us-east-1".into(), bucket: "kho".into(), tien_to: "quet".into() };
     h.state_mut().cfg.luu_tru_json = c.ghi_json();
     h.state_mut().man.kho_bi_mat = kho.clone();
@@ -1133,7 +1144,7 @@ fn chup_man_dau_v3() {
     let mut h = dung_backend(Some(MayTheoLuot::moi(vec![(3, None, 0)])), "SANE", &goc, license_con_luot());
     cho_thay_may(&mut h);
     luu(&mut h, "v3-man-dau");
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.join("khong_co").display().to_string());
+    h.state_mut().man.dat_thu_muc_luu(goc.join("khong_co").display().to_string());
     cho_thay_may(&mut h);
     h.get_by_role_and_label(Role::Button, "Quét").click();
     luu(&mut h, "v3-chua-san-sang");
@@ -1146,7 +1157,7 @@ fn chon_noi_luu_doi_dich_hien_tom_tat_va_ghi_cau_hinh() {
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
     cho_thay_may(&mut h);
     h.get_by_label(goc.display().to_string().as_str());
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = String::new());
+    h.state_mut().man.dat_thu_muc_luu(String::new());
     h.step();
     h.step();
     h.get_by_label("Chưa chọn thư mục");
@@ -1172,7 +1183,7 @@ fn kiem_tra_o_cung_bao_chua_chon_khong_ton_tai_va_ghi_duoc() {
     let goc = goc_tam("kt_o_cung");
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
     cho_thay_may(&mut h);
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = String::new());
+    h.state_mut().man.dat_thu_muc_luu(String::new());
     h.step();
     cho_thay_may(&mut h);
     h.get_by_label_contains("Chưa chọn thư mục lưu PDF.");
@@ -1180,7 +1191,7 @@ fn kiem_tra_o_cung_bao_chua_chon_khong_ton_tai_va_ghi_duoc() {
     cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
     h.get_by_label_contains("Chưa chọn thư mục lưu PDF.");
     for (thu_muc, mong) in [(goc.join("khong_co").display().to_string(), "Thư mục không tồn tại."), (goc.display().to_string(), "thư mục có thật")] {
-        h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = thu_muc);
+        h.state_mut().man.dat_thu_muc_luu(thu_muc);
         h.step();
         cho_thay_may(&mut h);
         bam_nut(&mut h, "Kiểm tra nơi lưu");
@@ -1255,6 +1266,7 @@ fn luu_len_may_chu_ghi_pdf_o_may_truoc_roi_tai_len_tung_file_va_khong_lo_khoa() 
     dung_lo_duyet(&goc, &dich, false);
     let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     let kho = dat_may_chu(&mut h, &may_chu);
     mo_lo_duyet(&mut h);
     h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
@@ -1292,6 +1304,7 @@ fn tai_len_loi_giu_pdf_tren_may_hien_hop_thu_lai_va_boc_tach_cho_den_khi_xong() 
     });
     let may_chu = MayChuGia::chay(kich_ban);
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     dat_may_chu(&mut h, &may_chu);
     mo_lo_duyet(&mut h);
     luu_hai_pdf(&mut h);
@@ -1321,6 +1334,7 @@ fn dong_hop_tai_len_loi_van_giao_boc_tach_va_giu_file_tren_may() {
     dung_lo_duyet(&goc, &dich, true);
     let may_chu = MayChuGia::chay(Arc::new(|_, _| (404, "<Error><Code>NoSuchBucket</Code></Error>".into())));
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     dat_may_chu(&mut h, &may_chu);
     mo_lo_duyet(&mut h);
     luu_hai_pdf(&mut h);
@@ -1341,6 +1355,7 @@ fn luu_len_may_chu_chua_co_khoa_bao_truoc_khi_ghi_pdf() {
     dung_lo_duyet(&goc, &dich, false);
     let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
     dat_may_chu(&mut h, &may_chu);
     h.state_mut().man.kho_bi_mat = Arc::new(KhoBoNho::default());
     mo_lo_duyet(&mut h);
@@ -1374,7 +1389,7 @@ fn chup_man_dau_tuy_chinh() {
     cho_thay_may(&mut h);
     luu(&mut h, "man-dau-o-cung");
     // Ổ cứng đã chọn thư mục và kiểm tra tốt
-    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.display().to_string());
+    h.state_mut().man.dat_thu_muc_luu(goc.display().to_string());
     h.step();
     h.step();
     bam_nut(&mut h, "Kiểm tra nơi lưu");
@@ -1417,4 +1432,41 @@ fn chup_man_dau_tuy_chinh() {
     luu(&mut h, "man-dau-may-mot-mat");
     let _ = std::fs::remove_dir_all(&goc);
     let _ = std::fs::remove_dir_all(&goc2);
+}
+
+#[test]
+fn thu_muc_luu_la_mot_gia_tri_chung_man_dau_va_cau_hinh_thay_nhau() {
+    let goc = goc_tam("thu_muc_chung");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    h.get_by_label(goc.display().to_string().as_str());
+    // Sửa trong Cấu hình (ghi vào cấu hình): màn đầu hiện giá trị mới
+    let moi = goc.join("moi");
+    dat_thu_muc_luu(&mut h, &moi);
+    h.step();
+    h.step();
+    h.get_by_label(moi.display().to_string().as_str());
+    // Sửa ở màn đầu: cấu hình nhận giá trị mới, hồ sơ không giữ thư mục riêng
+    let khac = goc.join("khac");
+    h.state_mut().man.dat_thu_muc_luu(khac.display().to_string());
+    h.step();
+    h.step();
+    assert_eq!(CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, khac.display().to_string());
+    h.get_by_label(khac.display().to_string().as_str());
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn cau_hinh_cu_chua_co_thu_muc_o_noi_luu_lay_thu_muc_cua_ho_so_cu() {
+    let goc = goc_tam("thu_muc_cu");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    let cu = goc.join("cu");
+    h.state_mut().cfg.ho_so_json = serde_json::to_string(&[HoSoQuet { thu_muc_dich: cu.display().to_string(), ..HoSoQuet::mac_dinh() }]).unwrap();
+    h.state_mut().cfg.luu_tru_json = String::new();
+    h.step();
+    h.step();
+    cho_thay_may(&mut h);
+    assert_eq!(CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, cu.display().to_string());
+    h.get_by_label(cu.display().to_string().as_str());
+    let _ = std::fs::remove_dir_all(&goc);
 }

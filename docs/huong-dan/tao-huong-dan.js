@@ -545,7 +545,7 @@ them(H2('9.3 Nạp chồng, kẹt giấy'),
   P('Máy báo **nạp chồng** hoặc **kẹt giấy** thì lô tạm dừng và các trang đã quét được giữ lại. Gỡ giấy, đặt lại phần chưa quét rồi quét tiếp; không cần quét lại từ đầu.'),
 );
 them(H2('9.4 Cấu hình Scan Canon'),
-  P('**Cấu hình › Scan Canon** quản lý danh sách hồ sơ quét (hồ sơ mặc định là bộ giá trị các ô Tùy chỉnh ở màn đầu đang sửa), **Nơi lưu PDF** (địa chỉ máy chủ, bucket, thư mục con và khoá truy cập của MinIO / S3 / GCS; khoá được cất trong Keychain / DPAPI chứ không nằm trong file cấu hình) và hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
+  P('**Cấu hình › Scan Canon** gồm các thẻ **Mặc định khi quét** (cùng giá trị các ô Tùy chỉnh ở màn đầu), **Nơi lưu** (một thư mục lưu PDF ở máy, dùng chung với ô Lưu vào ở màn đầu; chọn MinIO / S3 / GCS thì thêm địa chỉ máy chủ, bucket, thư mục con và khoá truy cập, khoá được cất trong Keychain / DPAPI chứ không nằm trong file cấu hình), **Đặt tên và chia file**, **Trang trắng** (hai **ngưỡng**: ngưỡng chắc chắn trắng và ngưỡng nghi trắng) và **Nâng cao**. Ngưỡng mặc định phù hợp giấy A4 thường; nếu quá nhiều trang bị nghi, hoặc trang mờ nhạt bị coi là trắng, hãy thử trên vài tờ thực của bạn rồi chỉnh.'),
   ...hop('tk', ['Chưa kiểm trên máy Canon DR thật ở bản 2.11.0: nếu gặp lỗi nạp giấy, tốc độ hoặc tuỳ chọn máy không khớp, xin gửi kèm mã máy và kiểu máy cho hỗ trợ.']),
 );
 

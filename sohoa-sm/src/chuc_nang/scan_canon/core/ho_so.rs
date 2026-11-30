@@ -123,60 +123,6 @@ fn lay<T: DeserializeOwned>(m: &Map<String, Value>, khoa: &str, mac_dinh: T) -> 
     m.get(khoa).and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or(mac_dinh)
 }
 
-/// Hồ sơ mới ở cuối danh sách (tên "Hồ sơ mới", trùng thì thêm số). Trả về chỉ số.
-pub fn them(ds: &mut Vec<HoSoQuet>) -> usize {
-    ds.push(HoSoQuet { ten: ten_chua_co(ds, "Hồ sơ mới"), ..HoSoQuet::mac_dinh() });
-    ds.len() - 1
-}
-
-/// Nhân bản hồ sơ `i` ngay sau nó, tên "<tên> (2)", "(3)"… Trả về chỉ số bản mới.
-pub fn nhan_ban(ds: &mut Vec<HoSoQuet>, i: usize) -> Option<usize> {
-    let goc = ds.get(i)?;
-    let goc_ten = goc.ten.rsplit_once(" (").filter(|(_, d)| d.strip_suffix(')').is_some_and(|n| n.parse::<u32>().is_ok())).map_or(goc.ten.as_str(), |(t, _)| t).to_string();
-    let moi = HoSoQuet { ten: ten_chua_co(ds, &goc_ten), ..goc.clone() };
-    ds.insert(i + 1, moi);
-    Some(i + 1)
-}
-
-/// Đổi tên hồ sơ `i`: không rỗng, không trùng tên khác (không phân biệt hoa thường).
-pub fn doi_ten(ds: &mut [HoSoQuet], i: usize, ten: &str) -> Result<(), String> {
-    let ten = ten.trim();
-    if ten.is_empty() {
-        return Err("Tên hồ sơ không được để trống".into());
-    }
-    if ds.iter().enumerate().any(|(k, h)| k != i && h.ten.trim().to_lowercase() == ten.to_lowercase()) {
-        return Err(format!("Đã có hồ sơ tên \"{ten}\""));
-    }
-    ds.get_mut(i).ok_or("Không có hồ sơ này")?.ten = ten.to_string();
-    Ok(())
-}
-
-/// Xoá hồ sơ `i`; không xoá hồ sơ cuối cùng.
-pub fn xoa(ds: &mut Vec<HoSoQuet>, i: usize) -> Result<(), String> {
-    if ds.len() <= 1 {
-        return Err("Phải còn ít nhất một hồ sơ".into());
-    }
-    if i >= ds.len() {
-        return Err("Không có hồ sơ này".into());
-    }
-    ds.remove(i);
-    Ok(())
-}
-
-/// Chỉ số hồ sơ mặc định sau khi xoá `da_xoa` (hồ sơ nằm trước nó dồn lên một chỗ).
-pub fn chi_so_sau_xoa(mac_dinh: usize, da_xoa: usize, so_con_lai: usize) -> usize {
-    let m = if mac_dinh > da_xoa { mac_dinh - 1 } else { mac_dinh };
-    m.min(so_con_lai.saturating_sub(1))
-}
-
-fn ten_chua_co(ds: &[HoSoQuet], goc: &str) -> String {
-    let co = |t: &str| ds.iter().any(|h| h.ten.trim().to_lowercase() == t.to_lowercase());
-    if !co(goc) {
-        return goc.to_string();
-    }
-    (2..).map(|n| format!("{goc} ({n})")).find(|t| !co(t)).unwrap_or_default()
-}
-
 /// Tuỳ chọn nào máy hỗ trợ (theo báo cáo CAP của lần đặt cấu hình gần nhất). Mặc định: hỗ trợ hết.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KhaNangMay {
@@ -292,57 +238,6 @@ mod tests {
     fn cau_hinh_quet_lay_dung_truong() {
         let c = HoSoQuet::mac_dinh().cau_hinh_quet();
         assert_eq!((c.dpi, c.jpeg_q, c.mau, c.mat), (300, 100, Mau::Mau, Mat::HaiMat));
-    }
-
-    fn ds3() -> Vec<HoSoQuet> {
-        ["Màu", "Xám", "Đất đai"].iter().map(|t| HoSoQuet { ten: (*t).into(), ..HoSoQuet::mac_dinh() }).collect()
-    }
-
-    #[test]
-    fn nhan_ban_dat_ten_hau_to_so_khong_trung() {
-        let mut ds = ds3();
-        assert_eq!(nhan_ban(&mut ds, 0), Some(1));
-        assert_eq!(ds[1].ten, "Màu (2)");
-        assert_eq!(nhan_ban(&mut ds, 1), Some(2), "nhân bản của bản nhân bản vẫn lấy tên gốc");
-        assert_eq!(ds[2].ten, "Màu (3)");
-        assert_eq!(nhan_ban(&mut ds, 9), None);
-        assert_eq!(ds.len(), 5);
-    }
-
-    #[test]
-    fn doi_ten_tu_choi_trung_hoac_rong_nhung_cho_giu_ten_cu() {
-        let mut ds = ds3();
-        assert!(doi_ten(&mut ds, 0, "xám").is_err(), "trùng không phân biệt hoa thường");
-        assert!(doi_ten(&mut ds, 0, "   ").is_err());
-        assert!(doi_ten(&mut ds, 0, "Màu").is_ok(), "giữ nguyên tên của chính nó");
-        doi_ten(&mut ds, 0, " Màu 600 ").unwrap();
-        assert_eq!(ds[0].ten, "Màu 600");
-    }
-
-    #[test]
-    fn xoa_giu_it_nhat_mot_ho_so() {
-        let mut ds = ds3();
-        xoa(&mut ds, 1).unwrap();
-        assert_eq!(ds.iter().map(|h| h.ten.as_str()).collect::<Vec<_>>(), ["Màu", "Đất đai"]);
-        xoa(&mut ds, 0).unwrap();
-        assert!(xoa(&mut ds, 0).is_err(), "hồ sơ cuối cùng");
-        assert_eq!(ds.len(), 1);
-    }
-
-    #[test]
-    fn them_ho_so_moi_ten_khong_trung() {
-        let mut ds = ds3();
-        assert_eq!(them(&mut ds), 3);
-        assert_eq!(them(&mut ds), 4);
-        assert_eq!((ds[3].ten.as_str(), ds[4].ten.as_str()), ("Hồ sơ mới", "Hồ sơ mới (2)"));
-    }
-
-    #[test]
-    fn chi_so_mac_dinh_dich_theo_khi_xoa() {
-        assert_eq!(chi_so_sau_xoa(2, 0, 2), 1);
-        assert_eq!(chi_so_sau_xoa(0, 2, 2), 0);
-        assert_eq!(chi_so_sau_xoa(1, 1, 2), 1, "xoá chính hồ sơ mặc định thì lấy hồ sơ kế");
-        assert_eq!(chi_so_sau_xoa(2, 2, 2), 1, "kẹp trong danh sách");
     }
 
     #[test]
