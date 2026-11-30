@@ -134,7 +134,29 @@ fn chuan_bi_file_xem(h: &mut egui_kittest::Harness<'_, UngDungChinh>) {
 
 /// Màn làm việc đang xem một file, ở cỡ cửa sổ `co`.
 fn man_lam_viec_co(co: egui::Vec2) -> (egui_kittest::Harness<'static, UngDungChinh>, PathBuf) {
-    let mut h = dung_app_co(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text, co);
+    man_lam_viec_voi(nguon_mau(true), co)
+}
+
+/// Chứng thư như kho Windows thật: CN là mã khoá dài liền, tên nhà cung cấp khoá dài, lý do không ký được dài.
+fn nguon_chung_thu_dai() -> Arc<NguonGia> {
+    let mut n = NguonGia::moi();
+    let tp = n.thumbprint();
+    let mut dai = Vec::new();
+    for (i, cn) in ["te-8f3c2a1d-5e6b-4bc-b0ac-69725e167149", "te-1a2b3c4d-9e8f-4ad-a1b2-0c9d8e7f6a5b"].iter().enumerate() {
+        let mut c = crate::chuc_nang::ky_so::gui::tests::muc(cn, &format!("DAI{i:07}"), false);
+        c.key_provider = Some("Microsoft Software Key Storage Provider".into());
+        c.reason = Some("Chứng thư không thuộc CA Ban Cơ yếu (chain không về Root G2) nên chữ ký bằng chứng thư này sẽ bị đánh giá là không hợp lệ".into());
+        dai.push(c);
+    }
+    let mut dung = crate::chuc_nang::ky_so::gui::tests::muc("NGUYỄN VĂN AN", &tp, true);
+    dung.key_provider = Some("Microsoft Smart Card Key Storage Provider".into());
+    dai.push(dung);
+    n.certs = dai;
+    Arc::new(n)
+}
+
+fn man_lam_viec_voi(nguon: Arc<NguonGia>, co: egui::Vec2) -> (egui_kittest::Harness<'static, UngDungChinh>, PathBuf) {
+    let mut h = dung_app_co(nguon, |c| c.hien_thi = SignatureMode::Text, co);
     chay(&mut h, 8);
     let goc = thu_muc_mau_ten(&format!("chup_{}x{}", co.x, co.y));
     h.state_mut().ky_so.mo_duong_dan(goc.clone());
@@ -152,6 +174,12 @@ fn chup_ky_so_cua_so_nho() {
     for (w, c) in [(1100.0, 720.0), (1600.0, 900.0), (800.0, 600.0)] {
         let (mut h, goc) = man_lam_viec_co(egui::vec2(w, c));
         luu(&mut h, &anh, &format!("ky-so-lam-{w}x{c}"));
+        let _ = std::fs::remove_dir_all(goc.parent().unwrap());
+    }
+    // Chứng thư chữ dài như kho Windows thật, cửa sổ rộng và mặc định
+    for (w, c) in [(1900.0, 1000.0), (1100.0, 720.0)] {
+        let (mut h, goc) = man_lam_viec_voi(nguon_chung_thu_dai(), egui::vec2(w, c));
+        luu(&mut h, &anh, &format!("ky-so-chung-thu-dai-{w}x{c}"));
         let _ = std::fs::remove_dir_all(goc.parent().unwrap());
     }
 }
@@ -180,6 +208,30 @@ fn kiem_bo_cuc(co: egui::Vec2) {
         }
     }
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());
+}
+
+/// Chữ dài trong thẻ chứng thư (mã khoá, tên nhà cung cấp, lý do) phải xuống hàng / cắt bớt trong cột phải,
+/// không làm cột phải phình ra rồi bị vùng giữa đè mất tiêu đề và phần đầu các dòng.
+fn kiem_cot_phai_chu_dai(co: egui::Vec2) {
+    let (h, goc) = man_lam_viec_voi(nguon_chung_thu_dai(), co);
+    let le_phai = co.x - crate::chuc_nang::ky_so::gui::man_ky::rong_cot_phai(co.x);
+    let the = h.get_by_label("Chứng thư số").rect();
+    assert!(the.left() >= le_phai, "tiêu đề Chứng thư số nằm trong cột phải (từ {le_phai}): {the:?}");
+    for ten in ["te-8f3c2a1d-5e6b-4bc-b0ac-69725e167149", "NGUYỄN VĂN AN"] {
+        let r = h.get_by_role_and_label(Role::RadioButton, ten).rect();
+        assert!(r.left() >= le_phai && r.right() <= co.x + 0.5, "thẻ {ten} nằm gọn trong cột phải [{le_phai}, {}]: {r:?}", co.x);
+    }
+    let _ = std::fs::remove_dir_all(goc.parent().unwrap());
+}
+
+#[test]
+fn chung_thu_chu_dai_khong_day_lech_cot_phai_cua_so_rong() {
+    kiem_cot_phai_chu_dai(egui::vec2(2500.0, 1300.0));
+}
+
+#[test]
+fn chung_thu_chu_dai_khong_day_lech_cot_phai_cua_so_mac_dinh() {
+    kiem_cot_phai_chu_dai(egui::vec2(1100.0, 720.0));
 }
 
 #[test]

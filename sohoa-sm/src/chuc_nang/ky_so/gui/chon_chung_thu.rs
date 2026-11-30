@@ -236,15 +236,16 @@ fn the_mot_chung_thu(ui: &mut egui::Ui, c: &CertEntry, chon: bool) -> bool {
             } else {
                 p.circle_stroke(tam, 6.0, Stroke::new(1.0, Color32::from_rgb(0x76, 0x76, 0x76).gamma_multiply(mo)));
             }
+            // Cột chữ không được rộng hơn phần còn lại của thẻ: chữ dài (mã khoá, tên nhà cung cấp khoá, lý do) mà
+            // đẩy bề rộng ra thì cả cột phải phình theo và bị vùng giữa đè mất phần đầu.
+            let rong = ui.available_width().max(40.0);
             ui.vertical(|ui| {
+                ui.set_max_width(rong);
                 ui.spacing_mut().item_spacing.y = 2.0;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    ui.label(RichText::new(&c.common_name).font(font(13.0, true)).color(kieu::CHU.gamma_multiply(mo)));
-                    if let Some(ncc) = &c.key_provider {
-                        ui.label(RichText::new(ncc).font(font(10.5, false)).color(NHAN_KY_SO.dam.gamma_multiply(mo)).background_color(NHAN_KY_SO.nen_16()));
-                    }
-                });
+                ui.add(egui::Label::new(RichText::new(&c.common_name).font(font(13.0, true)).color(kieu::CHU.gamma_multiply(mo))).truncate()).on_hover_text(&c.common_name);
+                if let Some(ncc) = &c.key_provider {
+                    ui.add(egui::Label::new(RichText::new(ncc).font(font(10.5, false)).color(NHAN_KY_SO.dam.gamma_multiply(mo)).background_color(NHAN_KY_SO.nen_16())).truncate()).on_hover_text(ncc);
+                }
                 let phu = dong_phu(&c.subject);
                 if !phu.is_empty() {
                     ui.add(egui::Label::new(RichText::new(phu).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());

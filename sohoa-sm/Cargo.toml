@@ -1,6 +1,6 @@
 [package]
 name = "sohoa-sm"
-version = "2.11.1"
+version = "2.11.2"
 rust-version = "1.89"
 edition = "2021"
 description = "Đếm trang A4 và tách văn bản PDF scan (Giải pháp số Sao Mai)"
