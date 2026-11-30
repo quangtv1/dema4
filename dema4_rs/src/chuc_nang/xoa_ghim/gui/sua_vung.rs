@@ -8,7 +8,7 @@
 use crate::chung::kho::Id;
 use crate::chuc_nang::xoa_ghim::loi::kho::{DuyetTrang, ThuMuc, VungFile};
 use crate::chuc_nang::xoa_ghim::loi::khung_giu::{kho_mm, KhoMm, KhungGiu};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac};
+use crate::chuc_nang::xoa_ghim::loi::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac, KHUNG_TOI_THIEU};
 use crate::chuc_nang::xoa_ghim::loi::vung::{co_san, co_san_cat, ApTrang, Hcn, LoaiVung, ViTri, Vung};
 
 /// Số bước hoàn tác giữ lại (XoaGhim: 79).
@@ -627,6 +627,11 @@ impl BoVung {
         }
     }
 
+    /// Đánh dấu vùng `c` đã đổi (phần chung hoặc riêng) sau khi sửa trực tiếp.
+    pub fn sua_vung(&mut self, (rieng, _): ChonVung) {
+        self.da_doi(rieng);
+    }
+
     /// Xoá các vùng `ds` (chỉ số giảm dần từng danh sách để không lệch). Trả số vùng đã xoá.
     pub fn xoa(&mut self, ds: &[ChonVung]) -> usize {
         if ds.is_empty() {
@@ -853,6 +858,37 @@ pub fn keo_vung(goc: &Vung, canh: Canh, (dx, dy): (f64, f64), (w, h): (f64, f64)
     }
     if canh.tren && duoc.tren {
         v.cao_px = doi(goc.cao_px, -dy);
+    }
+    v
+}
+
+/// Độ sâu tối thiểu của dải cắt khi kéo cạnh tự do (tỉ lệ cạnh trang): dải không biến mất, bỏ dải bằng nút mép.
+pub const DAI_CAT_TOI_THIEU: f64 = 0.005;
+
+/// Chiều (±1) mà độ sâu của dải cắt `v` tăng khi con trỏ dời theo trục `(x, y)` của trang gốc: dải phải / dưới sâu
+/// thêm khi cạnh tự do (phía trong) dời về trái / lên; dải trái / trên thì ngược lại. `None` nếu không phải dải mép.
+pub fn huong_sau_dai_cat(v: ViTri) -> Option<(f64, f64)> {
+    match v {
+        ViTri::CanhTrai => Some((1.0, 0.0)),
+        ViTri::CanhPhai => Some((-1.0, 0.0)),
+        ViTri::CanhTren => Some((0.0, 1.0)),
+        ViTri::CanhDuoi => Some((0.0, -1.0)),
+        _ => None,
+    }
+}
+
+/// Dải cắt sau khi kéo cạnh tự do (phía trong trang) của `goc` một đoạn `(dx, dy)` tỉ lệ trang gốc. Chỉ đổi độ sâu
+/// (`rong` với dải trái / phải, `cao` với dải trên / dưới); vị trí bám mép và chiều dài dọc mép giữ nguyên. Độ sâu kẹp
+/// trong [`DAI_CAT_TOI_THIEU`, `1 − KHUNG_TOI_THIEU − doi_dien`], `doi_dien` = độ sâu dải mép đối diện.
+pub fn keo_dai_cat(goc: &Vung, (dx, dy): (f64, f64), doi_dien: f64) -> Vung {
+    let mut v = goc.clone();
+    let Some((hx, hy)) = huong_sau_dai_cat(goc.vi_tri) else { return v };
+    let toi_da = (1.0 - KHUNG_TOI_THIEU - doi_dien).max(DAI_CAT_TOI_THIEU);
+    let them = dx * hx + dy * hy;
+    if hx != 0.0 {
+        v.rong = (goc.rong + them).clamp(DAI_CAT_TOI_THIEU, toi_da);
+    } else {
+        v.cao = (goc.cao + them).clamp(DAI_CAT_TOI_THIEU, toi_da);
     }
     v
 }
@@ -1129,6 +1165,21 @@ mod tests {
         assert_eq!(g3, g, "cạnh bám mép không kéo được");
         let c = keo_vung(&co_san(ViTri::CanhDuoi), Canh { tren: true, ..Default::default() }, (0.0, 10_000.0), co, 300.0);
         assert_eq!(c.cao_px, 5, "tối thiểu 5");
+    }
+
+    #[test]
+    fn keo_dai_cat_chi_doi_do_sau_va_kep_trong_trang() {
+        let phai = co_san_cat(ViTri::CanhPhai);
+        let r = keo_dai_cat(&phai, (-0.07, 0.4), 0.0);
+        assert!((r.rong - 0.10).abs() < 1e-9, "kéo cạnh trong sang trái = sâu thêm");
+        assert_eq!((r.x, r.y, r.cao, r.vi_tri), (phai.x, phai.y, phai.cao, phai.vi_tri), "chiều dọc mép không đổi dù kéo lệch");
+        assert!(keo_dai_cat(&phai, (-5.0, 0.0), 0.2).rong <= 0.78 + 1e-9, "chừa khung tối thiểu và dải đối diện");
+        assert_eq!(keo_dai_cat(&phai, (5.0, 0.0), 0.0).rong, DAI_CAT_TOI_THIEU);
+        let duoi = co_san_cat(ViTri::CanhDuoi);
+        assert!((keo_dai_cat(&duoi, (0.3, -0.05), 0.0).cao - 0.08).abs() < 1e-9);
+        assert_eq!(keo_dai_cat(&duoi, (0.3, 0.0), 0.0).rong, duoi.rong);
+        let tay = Vung { vi_tri: ViTri::Tay, ..duoi.clone() };
+        assert_eq!(keo_dai_cat(&tay, (0.5, 0.5), 0.0), tay, "không phải dải mép thì không đổi");
     }
 
     #[test]
