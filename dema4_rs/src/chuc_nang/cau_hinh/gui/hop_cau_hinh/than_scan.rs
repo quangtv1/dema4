@@ -1,8 +1,10 @@
 //! Thân chức năng Scan Canon trong trang Cấu hình: danh sách hồ sơ quét (thêm, nhân bản, đổi tên, đặt mặc định, xoá),
-//! form sửa hồ sơ đang chọn, ngưỡng Trắng / Nghi trắng (thanh như Tách) và phần Lưu.
+//! form sửa hồ sơ đang chọn, ngưỡng Trắng / Nghi trắng (thanh như Tách), phần Lưu và Nơi lưu PDF (ổ cứng / MinIO / S3 / GCS).
+//! Hồ sơ mặc định chính là bộ giá trị mà các ô Tùy chỉnh ở màn đầu Scan Canon đang sửa.
 
 use std::path::PathBuf;
-use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
 
 use eframe::egui::{self, Color32, RichText};
 
@@ -11,7 +13,10 @@ use super::than_tach::ve_thanh_khoang;
 use super::super::thanh_nguong::Mep;
 use super::{HopCauHinh, Keo};
 use crate::chuc_nang::scan_canon::gui::doc_ds_ho_so;
+use crate::chuc_nang::scan_canon::loi::bi_mat::{self, KhoBiMat};
 use crate::chuc_nang::scan_canon::loi::ho_so::{self, ChiaFile, HoSoQuet, KhaNangMay, DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
+use crate::chuc_nang::scan_canon::loi::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
+use crate::chuc_nang::scan_canon::loi::s3::KhachS3;
 use crate::chuc_nang::scan_canon::loi::may_quet::{Mat, Mau, ThietBi};
 use crate::chung::cau_hinh::CauHinhScanCanon;
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
@@ -35,11 +40,34 @@ pub struct TrangThaiScan {
     keo: Option<Keo>,
     mep_chon: Option<Mep>,
     chon_tm: Option<Receiver<Option<PathBuf>>>,
+    luu: CauHinhLuuTru,
+    /// Chuỗi JSON của `luu` đọc từ / ghi ra lần gần nhất.
+    luu_nguon: Option<String>,
+    kho: Option<Arc<dyn KhoBiMat>>,
+    /// Đích đám mây mà các ô khoá bên dưới đang nhập cho.
+    nhap_cho: Option<LoaiLuuTru>,
+    nhap_access: String,
+    nhap_bi_mat: String,
+    /// Đích này đã có khoá trong kho bí mật.
+    co_khoa: bool,
+    /// Kết quả "Lưu khoá" / "Xoá khoá" / "Kiểm tra kết nối": `Ok` chữ xanh, `Err` chữ đỏ.
+    thong_bao_luu: Option<Result<String, String>>,
+    kiem_tra_luu: Option<Receiver<Result<String, String>>>,
 }
 
 impl TrangThaiScan {
     pub fn dat_may(&mut self, may: Vec<ThietBi>) {
         self.may = may;
+    }
+
+    fn kho(&mut self) -> Arc<dyn KhoBiMat> {
+        Arc::clone(self.kho.get_or_insert_with(bi_mat::kho_he_thong))
+    }
+
+    /// Thay kho bí mật (test dùng kho trong bộ nhớ có sẵn để kiểm tra nội dung).
+    #[cfg(test)]
+    pub fn dat_kho(&mut self, kho: Arc<dyn KhoBiMat>) {
+        self.kho = Some(kho);
     }
 
     #[cfg(test)]
@@ -84,6 +112,10 @@ impl HopCauHinh {
             st.ds = doc_ds_ho_so(&cfg.ho_so_json);
             st.nguon = Some(cfg.ho_so_json.clone());
         }
+        if st.luu_nguon.as_deref() != Some(cfg.luu_tru_json.as_str()) {
+            st.luu = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
+            st.luu_nguon = Some(cfg.luu_tru_json.clone());
+        }
         st.sua = st.sua.min(st.ds.len() - 1);
         cfg.ho_so_chon = cfg.ho_so_chon.min(st.ds.len() - 1);
         if let Some(n) = &st.chon_tm {
@@ -123,6 +155,11 @@ impl HopCauHinh {
         if doi {
             cfg.ho_so_json = serde_json::to_string(&st.ds).unwrap_or_default();
             st.nguon = Some(cfg.ho_so_json.clone());
+        }
+        ui.add_space(8.0);
+        if ve_noi_luu(ui, st) {
+            cfg.luu_tru_json = st.luu.ghi_json();
+            st.luu_nguon = Some(cfg.luu_tru_json.clone());
         }
     }
 }
@@ -250,10 +287,10 @@ fn ve_may_va_anh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
             let ds: Vec<(u32, String)> = DPI_HOP_LE.iter().map(|d| (*d, format!("{d} dpi"))).collect();
             doi |= o_chon(ui, "Độ phân giải", &mut h.dpi, &ds, 90.0);
         });
-        hang(ui, "Màu", "Màu giữ dấu đỏ, chữ ký xanh", |ui, _| {
+        hang(ui, "Màu", "Màu giữ dấu đỏ, chữ ký xanh; Đen trắng cho file nhỏ", |ui, _| {
             ui.horizontal(|ui| {
-                // Hàng nằm trong bố cục phải-sang-trái nên gọi ngược thứ tự để hiện đúng "Màu, Xám"
-                doi |= kh::o_radio(ui, &mut h.mau, Mau::Xam, "Xám").changed();
+                // Hàng nằm trong bố cục phải-sang-trái nên gọi ngược thứ tự để hiện đúng "Màu, Đen trắng"
+                doi |= kh::o_radio(ui, &mut h.mau, Mau::DenTrang, "Đen trắng").changed();
                 doi |= kh::o_radio(ui, &mut h.mau, Mau::Mau, "Màu").changed();
             });
         });
@@ -263,7 +300,7 @@ fn ve_may_va_anh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
                 doi |= kh::o_radio(ui, &mut h.mat, Mat::MotMat, "Một mặt").changed();
             });
         });
-        hang(ui, "Chất lượng JPEG", "Thấp hơn = file nhỏ hơn", |ui, id| {
+        hang(ui, "Chất lượng JPEG", "100 = giữ nguyên nét; thấp hơn = file nhỏ hơn", |ui, id| {
             ui.label(RichText::new(h.jpeg_q.to_string()).size(12.0).color(CHU));
             doi |= ui.add(egui::Slider::new(&mut h.jpeg_q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT).show_value(false)).labelled_by(id).changed();
         });
@@ -332,4 +369,147 @@ fn ve_trang_trang_va_luu(ui: &mut egui::Ui, st: &mut TrangThaiScan, cfg: &mut Ca
         });
     });
     doi || cfg_doi
+}
+
+/// Nơi lưu PDF: chọn đích, nhập địa chỉ / bucket / tiền tố (cấu hình), khoá truy cập (kho bí mật) và kiểm tra kết nối.
+/// Trả về `true` khi phần cấu hình không bí mật đổi.
+fn ve_noi_luu(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
+    let mut doi = false;
+    let loai = st.luu.loai;
+    if loai.la_may_chu() && st.nhap_cho != Some(loai) {
+        // Đổi đích: nạp khoá đã lưu (khoá truy cập hiện ra, khoá bí mật không bao giờ hiện lại)
+        let kho = st.kho();
+        let k = bi_mat::doc_truy_cap(&*kho, loai);
+        st.co_khoa = k.is_some();
+        st.nhap_access = k.map(|k| k.access).unwrap_or_default();
+        st.nhap_bi_mat.clear();
+        st.thong_bao_luu = None;
+        st.nhap_cho = Some(loai);
+    }
+    if let Some(n) = &st.kiem_tra_luu {
+        match n.try_recv() {
+            Ok(kq) => {
+                st.kiem_tra_luu = None;
+                st.thong_bao_luu = Some(kq);
+            }
+            Err(TryRecvError::Empty) => ui.ctx().request_repaint_after(std::time::Duration::from_millis(150)),
+            Err(TryRecvError::Disconnected) => st.kiem_tra_luu = None,
+        }
+    }
+    the(ui, "Nơi lưu PDF", None, None, |ui| {
+        hang(ui, "Lưu vào", "PDF luôn được ghi ở máy trước", |ui, _| {
+            let ds: Vec<(LoaiLuuTru, String)> = LoaiLuuTru::TAT_CA.iter().map(|l| (*l, l.ten().to_string())).collect();
+            doi |= o_chon(ui, "Lưu vào", &mut st.luu.loai, &ds, 230.0);
+        });
+        if !loai.la_may_chu() {
+            ui.add(egui::Label::new(RichText::new("PDF lưu vào thư mục của hồ sơ (ô Thư mục đích ở trên). Chọn MinIO, Amazon S3 hoặc Google Cloud Storage để tải thêm lên máy chủ sau khi lưu.").size(11.5).color(CHU_PHU)).wrap());
+            return;
+        }
+        let TrangThaiScan { luu, nhap_access, nhap_bi_mat, co_khoa, .. } = st;
+        let Some(d) = luu.dich_mut(loai) else { return };
+        if loai == LoaiLuuTru::MinIo {
+            hang(ui, "Địa chỉ máy chủ", "http được phép trong mạng LAN", |ui, id| {
+                doi |= ui.add(kh::o_nhap(&mut d.endpoint).desired_width(230.0).hint_text("http://192.168.1.10:9000")).labelled_by(id).changed();
+            });
+        }
+        if loai == LoaiLuuTru::Gcs {
+            hang(ui, "Địa chỉ máy chủ", "API XML tương thích S3, cố định", |ui, _| {
+                ui.label(RichText::new(&d.endpoint).size(12.0).color(CHU));
+            });
+        } else {
+            hang(ui, "Vùng (region)", if loai == LoaiLuuTru::MinIo { "Thường để us-east-1" } else { "Ví dụ ap-southeast-1" }, |ui, id| {
+                doi |= ui.add(kh::o_nhap(&mut d.vung).desired_width(230.0)).labelled_by(id).changed();
+            });
+        }
+        hang(ui, "Bucket", "", |ui, id| {
+            doi |= ui.add(kh::o_nhap(&mut d.bucket).desired_width(230.0)).labelled_by(id).changed();
+        });
+        hang(ui, "Thư mục con", "Tiền tố trong bucket, có thể trống", |ui, id| {
+            doi |= ui.add(kh::o_nhap(&mut d.tien_to).desired_width(230.0).hint_text("vd quet/2026")).labelled_by(id).changed();
+        });
+        let (ten_khoa_truy_cap, ten_khoa_bi_mat) = if loai == LoaiLuuTru::Gcs { ("Khoá HMAC (Access key)", "Khoá HMAC bí mật (Secret)") } else { ("Khoá truy cập (Access key)", "Khoá bí mật (Secret key)") };
+        hang(ui, ten_khoa_truy_cap, "Lưu trong Keychain / DPAPI, không ghi vào file cấu hình", |ui, id| {
+            ui.add(kh::o_nhap(nhap_access).desired_width(230.0)).labelled_by(id);
+        });
+        hang(ui, ten_khoa_bi_mat, "", |ui, id| {
+            let goi_y = if *co_khoa { "Đã lưu — nhập để thay" } else { "Chưa có khoá" };
+            ui.add(kh::o_nhap(nhap_bi_mat).password(true).desired_width(230.0).hint_text(goi_y)).labelled_by(id);
+        });
+    });
+    // Các nút và thông báo nằm ngoài `the` để dùng được `st` nguyên vẹn
+    if loai.la_may_chu() {
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            let ca_hai = !st.nhap_access.trim().is_empty() && !st.nhap_bi_mat.trim().is_empty();
+            if nut(ui, "Lưu khoá", ca_hai) {
+                let kho = st.kho();
+                st.thong_bao_luu = Some(match bi_mat::luu_truy_cap(&*kho, loai, &st.nhap_access, &st.nhap_bi_mat) {
+                    Ok(()) => {
+                        st.co_khoa = true;
+                        st.nhap_bi_mat.clear();
+                        Ok("Đã lưu khoá vào kho bí mật của hệ điều hành.".into())
+                    }
+                    Err(e) => Err(e),
+                });
+            }
+            if nut(ui, "Xoá khoá", st.co_khoa) {
+                let kho = st.kho();
+                st.thong_bao_luu = Some(match bi_mat::luu_truy_cap(&*kho, loai, "", "") {
+                    Ok(()) => {
+                        st.co_khoa = false;
+                        st.nhap_access.clear();
+                        st.nhap_bi_mat.clear();
+                        Ok("Đã xoá khoá khỏi kho bí mật.".into())
+                    }
+                    Err(e) => Err(e),
+                });
+            }
+            if nut(ui, if st.kiem_tra_luu.is_some() { "Đang kiểm…" } else { "Kiểm tra kết nối" }, st.kiem_tra_luu.is_none()) {
+                kiem_tra_ket_noi(st, loai, ui.ctx());
+            }
+        });
+        match &st.thong_bao_luu {
+            Some(Ok(c)) => ui.add(egui::Label::new(RichText::new(c).size(11.5).color(Color32::from_rgb(0x16, 0xa3, 0x4a))).wrap()),
+            Some(Err(c)) => ui.add(egui::Label::new(RichText::new(c).size(11.5).color(DO)).wrap()),
+            None => ui.label(""),
+        };
+    }
+    doi
+}
+
+/// Kiểm tra kết nối ở luồng nền. Hai ô khoá đang nhập đủ thì lưu vào kho trước, để thử đúng cái đang thấy trên màn hình.
+fn kiem_tra_ket_noi(st: &mut TrangThaiScan, loai: LoaiLuuTru, ctx: &egui::Context) {
+    let kho = st.kho();
+    if !st.nhap_access.trim().is_empty() && !st.nhap_bi_mat.trim().is_empty() {
+        match bi_mat::luu_truy_cap(&*kho, loai, &st.nhap_access, &st.nhap_bi_mat) {
+            Ok(()) => {
+                st.co_khoa = true;
+                st.nhap_bi_mat.clear();
+            }
+            Err(e) => {
+                st.thong_bao_luu = Some(Err(e));
+                return;
+            }
+        }
+    }
+    let Some(d) = st.luu.dich(loai).cloned() else { return };
+    let Some(k) = bi_mat::doc_truy_cap(&*kho, loai) else {
+        st.thong_bao_luu = Some(Err("Chưa có khoá truy cập: nhập hai ô khoá rồi bấm Lưu khoá.".into()));
+        return;
+    };
+    let khach = match KhachS3::tu_cau_hinh(loai, &d, &k, true) {
+        Ok(k) => k,
+        Err(e) => {
+            st.thong_bao_luu = Some(Err(e.chu()));
+            return;
+        }
+    };
+    st.thong_bao_luu = None;
+    let (gui, nhan) = channel();
+    st.kiem_tra_luu = Some(nhan);
+    let ctx = ctx.clone();
+    std::thread::spawn(move || {
+        let _ = gui.send(khach.kiem_tra().map(|m| format!("Kết nối tốt: ghi được vào {m}")).map_err(|e| e.chu()));
+        ctx.request_repaint();
+    });
 }

@@ -21,11 +21,13 @@ pub(crate) struct Nut<'a> {
     pub cao: f32,
     pub co: f32,
     pub dam: bool,
+    /// Tên cho trình đọc màn hình / kiểm thử khi khác chữ hiện trên nút.
+    pub ten_ax: Option<&'a str>,
 }
 
 impl<'a> Nut<'a> {
     pub fn moi(nhan: &'a str) -> Self {
-        Self { nhan, icon: None, kieu: KieuNut::Thuong, bat: true, cao: 28.0, co: 12.5, dam: false }
+        Self { nhan, icon: None, kieu: KieuNut::Thuong, bat: true, cao: 28.0, co: 12.5, dam: false, ten_ax: None }
     }
     pub fn icon(mut self, icon: &'static str) -> Self {
         self.icon = Some(icon);
@@ -37,6 +39,10 @@ impl<'a> Nut<'a> {
     }
     pub fn bat(mut self, bat: bool) -> Self {
         self.bat = bat;
+        self
+    }
+    pub fn ten_ax(mut self, ten: &'a str) -> Self {
+        self.ten_ax = Some(ten);
         self
     }
     /// Nút lớn của thanh quét: cao 40, chữ đậm 13,5.
@@ -65,7 +71,7 @@ fn mau(kieu: KieuNut, re: bool) -> (Color32, Color32, Color32) {
 pub(crate) fn ve(ui: &mut egui::Ui, goc: Pos2, n: &Nut, id: &str) -> egui::Response {
     let r = Rect::from_min_size(goc, egui::vec2(rong(ui, n), n.cao));
     let ph = ui.interact(r, ui.scope_id().with(id), if n.bat { Sense::click() } else { Sense::hover() });
-    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, n.bat, n.nhan));
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, n.bat, n.ten_ax.unwrap_or(n.nhan)));
     let (nen, vien, chu) = mau(n.kieu, ph.hovered() && n.bat);
     let mo = |c: Color32| if n.bat { c } else { c.gamma_multiply(0.45) };
     let p = ui.painter();

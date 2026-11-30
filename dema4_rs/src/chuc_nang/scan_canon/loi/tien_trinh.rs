@@ -11,8 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::giao_thuc::LENH_DUNG;
-use super::may_quet::{so_tu_ten_tep, CauHinhQuet, LoiQuet, MatTrang, MayQuet, SuKienQuet, ThietBi};
-use super::trang::{xu_ly_trang, KetQuaTrang, NguongTrang};
+use super::may_quet::{so_tu_ten_tep, CauHinhQuet, LoiQuet, MatTrang, Mau, MayQuet, SuKienQuet, ThietBi};
+use super::trang::{nhi_phan_hoa_tep, xu_ly_trang, KetQuaTrang, NguongTrang};
 
 /// Không có sự kiện nào trong chừng này khi đang nạp thì coi là treo.
 pub const HET_GIO_IM_LANG: Duration = Duration::from_secs(60);
@@ -211,12 +211,14 @@ impl PhienQuet {
         let (gui, nhan) = channel();
         let so_luong = std::thread::available_parallelism().map_or(1, |n| n.get().saturating_sub(1)).clamp(1, 4);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(so_luong).build().map_err(|e| LoiQuet::Khac(e.to_string()))?;
-        std::thread::spawn(move || bom_su_kien(&nhan_con, pool, nguong, &gui, &danh_thuc));
+        let nhi_phan = (ch.mau == Mau::DenTrang).then_some(ch.jpeg_q);
+        std::thread::spawn(move || bom_su_kien(&nhan_con, pool, nguong, nhi_phan, &gui, &danh_thuc));
         Ok(Self { tien_trinh, nhan })
     }
 }
 
-fn bom_su_kien(nhan: &Receiver<SuKienQuet>, pool: rayon::ThreadPool, nguong: NguongTrang, gui: &Sender<SuKien>, danh_thuc: &Arc<dyn Fn() + Send + Sync>) {
+/// `nhi_phan`: chất lượng JPEG khi chế độ Đen trắng (mỗi trang được nhị phân hoá trước khi xử lý tiếp).
+fn bom_su_kien(nhan: &Receiver<SuKienQuet>, pool: rayon::ThreadPool, nguong: NguongTrang, nhi_phan: Option<u8>, gui: &Sender<SuKien>, danh_thuc: &Arc<dyn Fn() + Send + Sync>) {
     let cho = Arc::new(AtomicUsize::new(0));
     let gui_di = |sk: SuKien| {
         let _ = gui.send(sk);
@@ -231,7 +233,10 @@ fn bom_su_kien(nhan: &Receiver<SuKienQuet>, pool: rayon::ThreadPool, nguong: Ngu
                 gui_di(SuKien::HangDoi(cho.fetch_add(1, Ordering::SeqCst) + 1));
                 let (cho, gui, danh_thuc) = (Arc::clone(&cho), gui.clone(), Arc::clone(danh_thuc));
                 pool.spawn(move || {
-                    let ket_qua = xu_ly_trang(&duong_dan, dpi, nguong);
+                    let ket_qua = match nhi_phan.map(|q| nhi_phan_hoa_tep(&duong_dan, q, dpi)) {
+                        Some(Err(e)) => Err(e),
+                        _ => xu_ly_trang(&duong_dan, dpi, nguong),
+                    };
                     let _ = gui.send(SuKien::Trang { so, tep: duong_dan, mat, ket_qua });
                     let con_lai = cho.fetch_sub(1, Ordering::SeqCst) - 1;
                     let _ = gui.send(SuKien::HangDoi(con_lai));

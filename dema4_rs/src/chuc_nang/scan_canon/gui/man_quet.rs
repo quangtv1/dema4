@@ -54,7 +54,7 @@ struct BangLoi {
     icon: &'static str,
     tieu_de: String,
     noi_dung: String,
-    /// Lỗi kết nối: nút chính là "Tìm lại máy".
+    /// Lỗi kết nối: nút chính là "Cập nhật máy".
     ket_noi: bool,
 }
 
@@ -86,7 +86,7 @@ fn bang_loi(loi: &LoiQuet, to_thieu: u32, so_trang: usize) -> BangLoi {
             muc: Muc::Do,
             icon: "mat_ket_noi",
             tieu_de: if *loi == LoiQuet::Treo { "Máy quét không phản hồi".into() } else { "Mất kết nối với máy quét".into() },
-            noi_dung: format!("Cáp USB, nguồn hoặc trình điều khiển của máy có vấn đề. {giu} và nằm an toàn trong lô tạm. Cắm lại cáp, bật máy rồi bấm Tìm lại máy."),
+            noi_dung: format!("Cáp USB, nguồn hoặc trình điều khiển của máy có vấn đề. {giu} và nằm an toàn trong lô tạm. Cắm lại cáp, bật máy rồi bấm Cập nhật máy."),
             ket_noi: true,
         },
         LoiQuet::Khac(s) => BangLoi { muc: Muc::Do, icon: "canh_bao_net", tieu_de: "Lỗi khi quét".into(), noi_dung: s.clone(), ket_noi: false },
@@ -279,7 +279,7 @@ impl ManScanCanon {
             }
             x += 16.0;
             if let Some(h) = &ho_so {
-                let chips = [format!("{} dpi", h.dpi), if h.mau == crate::chuc_nang::scan_canon::loi::may_quet::Mau::Mau { "Màu".into() } else { "Xám".into() }, if h.mat == Mat::HaiMat { "2 mặt".into() } else { "1 mặt".into() }, format!("JPEG {}", h.jpeg_q), format!("Bỏ trắng: {}", if h.do_trang { "duyệt" } else { "tắt" })];
+                let chips = [format!("{} dpi", h.dpi), super::ten_mau(h.mau).to_string(), if h.mat == Mat::HaiMat { "2 mặt".into() } else { "1 mặt".into() }, format!("JPEG {}", h.jpeg_q), format!("Bỏ trắng: {}", if h.do_trang { "duyệt" } else { "tắt" })];
                 for c in &chips {
                     x += ve_chip(ui, egui::pos2(x, r.center().y), c) + 6.0;
                 }
@@ -343,7 +343,7 @@ impl ManScanCanon {
         };
         let co_trang = self.lo.as_ref().is_some_and(|l| !l.trang.is_empty());
         let thu_muc_lo = self.lo.as_ref().map(|l| l.thu_muc.clone());
-        let nut_chinh = if b.ket_noi { Nut::moi("Tìm lại máy").icon("lam_moi").kieu(KieuNut::Chinh).bat(!matches!(self.ds_may, DsMay::DangDo)) } else { Nut::moi("Quét tiếp").icon("chay_net").kieu(KieuNut::Chinh).bat(bat_tiep) };
+        let nut_chinh = if b.ket_noi { Nut::moi("Cập nhật máy").icon("lam_moi").kieu(KieuNut::Chinh).bat(!matches!(self.ds_may, DsMay::DangDo)) } else { Nut::moi("Quét tiếp").icon("chay_net").kieu(KieuNut::Chinh).bat(bat_tiep) };
         let nut_luu = Nut::moi("Lưu phần đã quét…").bat(co_trang);
         let rong_nut = nut::rong(ui, &nut_chinh) + 8.0 + nut::rong(ui, &nut_luu);
         let rong_chu = (ui.available_width() - 46.0 - rong_nut - 40.0).max(200.0);

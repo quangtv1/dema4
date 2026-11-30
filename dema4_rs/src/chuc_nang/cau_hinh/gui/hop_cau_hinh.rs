@@ -518,7 +518,7 @@ mod tests {
 
     fn harness_scan(cfg: CauHinh) -> egui_kittest::Harness<'static, HopCauHinh> {
         let mut da_cai = false;
-        egui_kittest::Harness::builder().with_size(egui::vec2(1180.0, 760.0)).build_ui_state(
+        egui_kittest::Harness::builder().with_size(egui::vec2(1180.0, 1300.0)).build_ui_state(
             move |ui, h: &mut HopCauHinh| {
                 if !std::mem::replace(&mut da_cai, true) {
                     crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
@@ -534,7 +534,7 @@ mod tests {
     }
 
     fn cfg_hai_ho_so() -> CauHinh {
-        let json = r#"[{"ten":"Màu 300","dpi":300},{"ten":"Xám 300","dpi":300,"mau":"Xam"}]"#;
+        let json = r#"[{"ten":"Màu 300","dpi":300},{"ten":"Đen trắng 300","dpi":300,"mau":"DenTrang"}]"#;
         CauHinh { scan_canon: crate::chung::cau_hinh::CauHinhScanCanon { ho_so_json: json.into(), ..Default::default() }, ..Default::default() }
     }
 
@@ -543,10 +543,13 @@ mod tests {
         use egui_kittest::kittest::Queryable;
         let mut h = harness_scan(CauHinh::default());
         h.run();
-        for nhan in ["Hồ sơ quét", "Máy và ảnh", "Trang trắng", "Lưu", "Chất lượng JPEG", "Dò trang trắng", "Chỉnh nghiêng", "Tự cắt khổ giấy", "Phát hiện nạp chồng", "Tiền tố tên file", "Mở Bóc tách sau khi lưu"] {
+        for nhan in ["Hồ sơ quét", "Máy và ảnh", "Trang trắng", "Lưu", "Nơi lưu PDF", "Chất lượng JPEG", "Dò trang trắng", "Chỉnh nghiêng", "Tự cắt khổ giấy", "Phát hiện nạp chồng", "Tiền tố tên file", "Mở Bóc tách sau khi lưu"] {
             h.get_by_label(nhan);
         }
         h.get_by_label_contains("không bị bỏ ngay, mà vào tab Nghi trắng");
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Màu");
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Đen trắng");
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::RadioButton, "Xám").is_none(), "Xám bị ẩn");
         for b in ["Thêm", "Nhân bản", "Đổi tên", "Đặt mặc định", "Xoá"] {
             h.get_by_role_and_label(egui::accesskit::Role::Button, b);
         }
@@ -561,12 +564,12 @@ mod tests {
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Nhân bản").click();
         h.run();
         let ds = crate::chuc_nang::scan_canon::gui::doc_ds_ho_so(&h.state().nhap.scan_canon.ho_so_json);
-        assert_eq!(ds.iter().map(|x| x.ten.as_str()).collect::<Vec<_>>(), ["Màu 300", "Màu 300 (2)", "Xám 300"]);
+        assert_eq!(ds.iter().map(|x| x.ten.as_str()).collect::<Vec<_>>(), ["Màu 300", "Màu 300 (2)", "Đen trắng 300"]);
         assert!(h.state().doi(TabCauHinh::ScanCanon));
         h.state_mut().huy_thay_doi();
         h.run();
         assert!(!h.state().doi(TabCauHinh::ScanCanon));
-        assert_eq!(h.state().scan.ho_so_dang_sua().map(|x| x.ten.as_str()), Some("Xám 300"), "danh sách đọc lại từ cấu hình đã huỷ (còn 2 hồ sơ), vị trí đang sửa giữ nguyên");
+        assert_eq!(h.state().scan.ho_so_dang_sua().map(|x| x.ten.as_str()), Some("Đen trắng 300"), "danh sách đọc lại từ cấu hình đã huỷ (còn 2 hồ sơ), vị trí đang sửa giữ nguyên");
     }
 
     #[test]
@@ -574,7 +577,7 @@ mod tests {
         use egui_kittest::kittest::{NodeT, Queryable};
         let mut h = harness_scan(cfg_hai_ho_so());
         h.run();
-        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Xám 300").click();
+        h.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Đen trắng 300").click();
         h.run();
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Đặt mặc định").click();
         h.run();
@@ -599,7 +602,7 @@ mod tests {
         h.run();
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Đổi tên").click();
         h.run();
-        h.state_mut().scan.doi_ten = Some("xám 300".into());
+        h.state_mut().scan.doi_ten = Some("đen trắng 300".into());
         h.run();
         h.get_by_role_and_label(egui::accesskit::Role::Button, "Đổi").click();
         h.run();
@@ -608,7 +611,7 @@ mod tests {
     }
 
     #[test]
-    fn than_scan_khoi_phuc_mac_dinh_ve_hai_ho_so_co_san() {
+    fn than_scan_khoi_phuc_mac_dinh_ve_ho_so_co_san() {
         let mut h = harness_scan(cfg_hai_ho_so());
         h.run();
         h.state_mut().mac_dinh_tab();
@@ -627,5 +630,81 @@ mod tests {
         h.state_mut().scan.dat_kha_nang(KhaNangMay { trung_nap: false, ..Default::default() });
         h.run();
         h.get_by_label("Máy không hỗ trợ");
+    }
+
+    use crate::chuc_nang::scan_canon::loi::bi_mat::{self, KhoBoNho};
+    use crate::chuc_nang::scan_canon::loi::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
+    use crate::chuc_nang::scan_canon::loi::s3::may_chu_gia::MayChuGia;
+
+    fn chon_luu_vao(h: &mut egui_kittest::Harness<'static, HopCauHinh>, muc: &str) {
+        use egui_kittest::kittest::Queryable;
+        let vai_tro = egui::accesskit::Role::ComboBox;
+        h.get_by_role_and_label(vai_tro, "Lưu vào").click();
+        h.run();
+        h.get_by_label(muc).click();
+        h.run();
+    }
+
+    fn go(h: &mut egui_kittest::Harness<'static, HopCauHinh>, vai_tro: egui::accesskit::Role, nhan: &str, chu: &str) {
+        use egui_kittest::kittest::Queryable;
+        h.get_by_role_and_label(vai_tro, nhan).click();
+        h.run();
+        h.get_by_role_and_label(vai_tro, nhan).type_text(chu);
+        h.run();
+    }
+
+    #[test]
+    fn than_scan_noi_luu_chon_dich_nhap_khoa_vao_kho_bi_mat_khong_vao_cau_hinh() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+        let mut h = harness_scan(CauHinh::default());
+        let kho = std::sync::Arc::new(KhoBoNho::default());
+        h.state_mut().scan.dat_kho(kho.clone());
+        h.run();
+        assert!(h.query_by_role_and_label(Role::TextInput, "Bucket").is_none(), "ổ cứng: không có ô bucket");
+        chon_luu_vao(&mut h, "MinIO (mạng LAN)");
+        go(&mut h, Role::TextInput, "Địa chỉ máy chủ", "http://192.168.1.10:9000");
+        go(&mut h, Role::TextInput, "Bucket", "kho");
+        go(&mut h, Role::TextInput, "Thư mục con", "/quet/2026/");
+        go(&mut h, Role::TextInput, "Khoá truy cập (Access key)", "AKIAEXAMPLE");
+        go(&mut h, Role::PasswordInput, "Khoá bí mật (Secret key)", "SECRET-KHONG-DUOC-LO");
+        h.get_by_role_and_label(Role::Button, "Lưu khoá").click();
+        h.run();
+        h.get_by_label("Đã lưu khoá vào kho bí mật của hệ điều hành.");
+        let k = bi_mat::doc_truy_cap(&*kho, LoaiLuuTru::MinIo).expect("khoá đã vào kho");
+        assert_eq!((k.access.as_str(), k.bi_mat.as_str()), ("AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO"));
+        let cfg = &h.state().nhap.scan_canon;
+        let luu = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
+        assert_eq!((luu.loai, luu.minio.endpoint.as_str(), luu.minio.bucket.as_str(), luu.minio.tien_to.as_str()), (LoaiLuuTru::MinIo, "http://192.168.1.10:9000", "kho", "/quet/2026/"));
+        assert!(!cfg.luu_tru_json.contains("SECRET-KHONG-DUOC-LO") && !cfg.luu_tru_json.contains("AKIAEXAMPLE") && !cfg.ho_so_json.contains("SECRET"), "khoá không vào cấu hình");
+        assert!(h.state().doi(TabCauHinh::ScanCanon));
+        h.get_by_role_and_label(Role::Button, "Xoá khoá").click();
+        h.run();
+        assert!(bi_mat::doc_truy_cap(&*kho, LoaiLuuTru::MinIo).is_none());
+    }
+
+    #[test]
+    fn than_scan_noi_luu_kiem_tra_ket_noi_chay_nen_va_bao_ket_qua() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+        let may_chu = MayChuGia::chay(std::sync::Arc::new(|_, _| (200, String::new())));
+        let mut cfg = CauHinh::default();
+        let mut luu = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, ..Default::default() };
+        luu.minio.endpoint = may_chu.dia_chi();
+        luu.minio.bucket = "kho".into();
+        cfg.scan_canon.luu_tru_json = luu.ghi_json();
+        let mut h = harness_scan(cfg);
+        let kho = std::sync::Arc::new(KhoBoNho::default());
+        bi_mat::luu_truy_cap(&*kho, LoaiLuuTru::MinIo, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
+        h.state_mut().scan.dat_kho(kho);
+        h.run();
+        h.get_by_role_and_label(Role::Button, "Kiểm tra kết nối").click();
+        let het = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while h.query_by_label_contains("Kết nối tốt").is_none() {
+            assert!(std::time::Instant::now() < het, "hết thời gian chờ kiểm tra");
+            h.step();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert_eq!(may_chu.so_yeu_cau(), 2);
     }
 }

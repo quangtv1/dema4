@@ -87,7 +87,7 @@ pub fn sinh_jpeg(kieu: KieuTrang, dpi: u32, mau: Mau, chat_luong: u8) -> Result<
     let mut ra = Vec::new();
     let bm = jpeg_encoder::Encoder::new(&mut ra, chat_luong.clamp(1, 100));
     match mau {
-        Mau::Xam => bm.encode(&xam, rong as u16, cao as u16, jpeg_encoder::ColorType::Luma),
+        Mau::Xam | Mau::DenTrang => bm.encode(&xam, rong as u16, cao as u16, jpeg_encoder::ColorType::Luma),
         Mau::Mau => {
             let rgb: Vec<u8> = xam.iter().flat_map(|&v| [v, v, v]).collect();
             bm.encode(&rgb, rong as u16, cao as u16, jpeg_encoder::ColorType::Rgb)
@@ -322,5 +322,12 @@ mod tests {
         let ts: ThamSoGia = serde_json::from_str(v).unwrap();
         assert_eq!((ts.so_trang, ts.so_dau, ts.dpi, ts.mau, ts.mat), (3, 5, 200, Mau::Xam, Mat::MotMat));
         assert_eq!(may.liet_ke().unwrap().len(), 1);
+    }
+
+    /// Máy giả chỉ có khi app chạy với `--quet-gia` (đối số do `main` chuyển vào `bat_demo`); bản thường không có đường nào khác.
+    #[test]
+    fn may_gia_chi_hien_khi_bat_quet_gia() {
+        assert!(may_demo().is_none(), "chưa bật --quet-gia thì không có máy giả");
+        assert_ne!(crate::chuc_nang::scan_canon::gui::chon_may().1, "máy giả");
     }
 }

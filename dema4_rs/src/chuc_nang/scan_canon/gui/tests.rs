@@ -9,7 +9,10 @@ use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::*;
 use crate::chuc_nang::scan_canon::loi::gia::{self, MayQuetGia};
+use crate::chuc_nang::scan_canon::loi::bi_mat::{self, KhoBoNho};
 use crate::chuc_nang::scan_canon::loi::giao_thuc;
+use crate::chuc_nang::scan_canon::loi::luu_tru::{CauHinhLuuTru, DichMay};
+use crate::chuc_nang::scan_canon::loi::s3::may_chu_gia::{KichBan, MayChuGia};
 use crate::chuc_nang::scan_canon::loi::lo::Nhan;
 use crate::chuc_nang::scan_canon::loi::may_quet::{CauHinhQuet, LenhCon, SuKienQuet};
 
@@ -139,22 +142,26 @@ fn man_dau_co_may_ho_so_quet_cach_lam_va_thanh_dau() {
     let goc = goc_tam("d1");
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
     cho_thay_may(&mut h);
-    h.get_by_label("Máy:");
-    h.get_by_label("Hồ sơ:");
+    h.get_by_label("Máy scan:");
+    h.get_by_label("Tùy chỉnh:");
+    h.get_by_label("Lưu vào:");
     h.get_by_label("Cách làm");
     h.get_by_label_contains("Máy quét giả");
-    h.get_by_role_and_label(Role::RadioButton, "Màu 150 dpi · 2 mặt");
+    h.get_by_role_and_label(Role::ComboBox, "Độ phân giải");
+    h.get_by_role_and_label(Role::CheckBox, "2 mặt");
+    h.get_by_role_and_label(Role::RadioButton, "Màu");
+    h.get_by_role_and_label(Role::RadioButton, "Đen trắng");
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào");
     h.get_by_role_and_label(Role::Button, "Quét");
-    h.get_by_role_and_label(Role::Button, "Tìm lại");
-    h.get_by_role_and_label(Role::Button, "Tùy chỉnh…");
+    h.get_by_role_and_label(Role::Button, "Cập nhật");
+    h.get_by_role_and_label(Role::Button, "Kiểm tra nơi lưu");
     h.get_by_role_and_label(Role::Link, "Hướng dẫn");
     h.get_by_role_and_label(Role::Link, "Trang chủ");
     h.get_by_label_contains("Đã lưu gần đây");
     assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon không có hàng Đầu vào");
-    // Bấm "Tùy chỉnh…" báo mở Cấu hình
-    h.get_by_role_and_label(Role::Button, "Tùy chỉnh…").click();
-    h.step();
-    assert!(std::mem::take(&mut h.state_mut().man.mo_cau_hinh));
+    assert!(h.query_by_label("Hồ sơ:").is_none() && h.query_by_label("Máy:").is_none(), "không còn thẻ hồ sơ, nhãn cũ đã đổi");
+    assert!(h.query_by_role_and_label(Role::Button, "Tìm lại").is_none(), "nút Tìm lại đã đổi thành Cập nhật");
+    assert!(h.query_by_label("Xám").is_none() && h.query_by_label_contains("Xám").is_none(), "Xám bị ẩn");
     let _ = std::fs::remove_dir_all(&goc);
 }
 
@@ -165,8 +172,8 @@ fn man_dau_macos_khong_ho_tro_co_ghi_chu_va_khong_co_nut_quet() {
     h.run();
     h.get_by_label_contains("chưa hỗ trợ trên macOS");
     assert!(h.query_by_role_and_label(Role::Button, "Quét").is_none());
-    assert!(h.query_by_role_and_label(Role::Button, "Tìm lại").is_none());
-    assert!(h.query_by_label("Hồ sơ:").is_none());
+    assert!(h.query_by_role_and_label(Role::Button, "Cập nhật").is_none());
+    assert!(h.query_by_label("Tùy chỉnh:").is_none());
     let _ = std::fs::remove_dir_all(&goc);
 }
 
@@ -281,13 +288,13 @@ fn kiem_tra_ket_noi_loi_hien_ly_do_va_cach_khac_phuc() {
 fn kiem_tra_ket_noi_khoa_nut_va_doi_chu_khi_dang_kiem_va_khi_dang_tim() {
     let goc = goc_tam("kt_ban");
     let mut h = dung(hai_may(Ok(()), 300, 600), &goc);
-    // Đang tìm máy: ô máy, Tìm lại, Kiểm tra kết nối đều khoá
+    // Đang tìm máy: ô máy, Cập nhật, Kiểm tra kết nối đều khoá
     h.step();
     h.step();
     h.get_by_label("Đang tìm máy quét…");
     assert!(bi_khoa(&h, Role::ComboBox, "Máy quét"));
     assert!(bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
-    assert!(bi_khoa(&h, Role::Button, "Tìm lại"));
+    assert!(bi_khoa(&h, Role::Button, "Cập nhật"));
     cho_thay_may(&mut h);
     assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
     bam_nut(&mut h, "Kiểm tra kết nối");
@@ -295,7 +302,7 @@ fn kiem_tra_ket_noi_khoa_nut_va_doi_chu_khi_dang_kiem_va_khi_dang_tim() {
     h.step();
     assert!(h.state().man.dang_kiem_tra(), "kiểm ở luồng nền, giao diện không bị chặn");
     assert!(bi_khoa(&h, Role::Button, "Đang kiểm…"));
-    assert!(bi_khoa(&h, Role::Button, "Tìm lại"));
+    assert!(bi_khoa(&h, Role::Button, "Cập nhật"));
     cho(&mut h, |t| t.man.ket_qua_kiem_tra.is_some());
     assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
     let _ = std::fs::remove_dir_all(&goc);
@@ -315,7 +322,7 @@ fn khong_thay_may_tat_nut_quet_va_chi_cach_khac_phuc() {
     cho_thay_may(&mut h);
     h.get_by_label("Chưa thấy máy scan");
     h.get_by_label("Chưa kết nối được máy quét");
-    h.get_by_role_and_label(Role::Button, "Tìm lại");
+    h.get_by_role_and_label(Role::Button, "Cập nhật");
     h.get_by_role_and_label(Role::Button, "Quét").click();
     h.run();
     assert!(h.state().man.lo.is_none(), "không có máy: bấm Quét không tạo lô");
@@ -713,7 +720,7 @@ fn doi_ho_so_o_cau_hinh_thi_lan_quet_sau_dung_gia_tri_moi() {
     let goc = goc_tam("ho_so_moi");
     let mut h = dung(Some(MayTheoLuot::moi(vec![(2, None, 0)])), &goc);
     cho_thay_may(&mut h);
-    let moi = HoSoQuet { ten: "Đất đai".into(), dpi: 200, mau: Mau::Xam, jpeg_q: 60, ..HoSoQuet::mac_dinh() };
+    let moi = HoSoQuet { ten: "Đất đai".into(), dpi: 200, mau: Mau::DenTrang, jpeg_q: 60, ..HoSoQuet::mac_dinh() };
     h.state_mut().cfg.ho_so_json = serde_json::to_string(&[HoSoQuet { dpi: 150, ..HoSoQuet::mac_dinh() }, moi.clone()]).unwrap();
     h.state_mut().cfg.ho_so_chon = 1;
     h.step();
@@ -721,7 +728,7 @@ fn doi_ho_so_o_cau_hinh_thi_lan_quet_sau_dung_gia_tri_moi() {
     h.get_by_role_and_label(Role::Button, "Quét").click();
     cho(&mut h, |t| t.man.lo.as_ref().is_some_and(|l| l.trang.len() == 2) && t.man.phien.is_none());
     let lo = h.state().man.lo.as_ref().unwrap();
-    assert_eq!((lo.ho_so.ten.as_str(), lo.ho_so.dpi, lo.ho_so.mau, lo.ho_so.jpeg_q), ("Đất đai", 200, Mau::Xam, 60));
+    assert_eq!((lo.ho_so.ten.as_str(), lo.ho_so.dpi, lo.ho_so.mau, lo.ho_so.jpeg_q), ("Đất đai", 200, Mau::DenTrang, 60));
     assert_eq!(lo.ho_so.cau_hinh_quet().dpi, 200);
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -787,12 +794,13 @@ fn them_trang_xep_theo_so_file_du_den_lech_thu_tu() {
 
 #[test]
 fn ho_so_tu_cau_hinh_hong_thi_dung_ho_so_co_san() {
-    assert_eq!(doc_ds_ho_so("").len(), 2);
-    assert_eq!(doc_ds_ho_so("khong phai json").len(), 2);
-    assert_eq!(doc_ds_ho_so("[]").len(), 2);
-    let ds = doc_ds_ho_so(r#"[{"ten":"A","dpi":200,"mau":"Xam"},{"ten":"B"}]"#);
-    assert_eq!((ds.len(), ds[0].dpi, ds[0].mau), (2, 200, Mau::Xam));
-    assert_eq!(ten_the(&ds[0]), "Xám 200 dpi · 2 mặt");
+    assert_eq!(doc_ds_ho_so("").len(), 1);
+    assert_eq!(doc_ds_ho_so("khong phai json").len(), 1);
+    assert_eq!(doc_ds_ho_so("[]").len(), 1);
+    let ds = doc_ds_ho_so(r#"[{"ten":"A","dpi":200,"mau":"Xam"},{"ten":"B","mau":"DenTrang"}]"#);
+    assert_eq!((ds.len(), ds[0].dpi, ds[0].mau), (2, 200, Mau::Mau), "hồ sơ cũ lưu Xám chuyển thành Màu");
+    assert_eq!(ten_the(&ds[0]), "Màu 200 dpi · 2 mặt");
+    assert_eq!(ten_the(&ds[1]), "Đen trắng 300 dpi · 2 mặt");
     assert_eq!(ten_the(&HoSoQuet::mac_dinh()), "Màu 300 dpi · 2 mặt");
 }
 
@@ -836,4 +844,370 @@ fn do_khung_hinh_luoi_1000_trang() {
     eprintln!("khung hình: {ms:.2} ms; texture: {}", h.state().man.luoi.tex.so_luong());
     assert!(ms <= 16.0, "khung hình {ms:.1} ms vượt 16 ms");
     let _ = std::fs::remove_dir_all(&goc);
+}
+
+// ---- Tùy chỉnh và nơi lưu ở màn đầu ----
+
+/// Bấm widget theo vai trò và nhãn như người dùng: chuột tới (một khung hình) rồi mới nhấn.
+fn bam_vai_tro(h: &mut egui_kittest::Harness<'static, Th>, vai_tro: Role, nhan: &str) {
+    h.get_by_role_and_label(vai_tro, nhan).hover();
+    h.step();
+    h.get_by_role_and_label(vai_tro, nhan).click();
+    h.step();
+    h.step();
+}
+
+/// Mở ô chọn `nhan` rồi chọn mục `muc`.
+fn chon_o(h: &mut egui_kittest::Harness<'static, Th>, nhan: &str, muc: &str) {
+    h.get_by_role_and_label(Role::ComboBox, nhan).hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, nhan).click();
+    h.step();
+    h.step();
+    bam_nhan(h, muc);
+    h.step();
+    h.step();
+}
+
+fn ho_so_trong_cau_hinh(h: &egui_kittest::Harness<'static, Th>) -> HoSoQuet {
+    doc_ds_ho_so(&h.state().cfg.ho_so_json).remove(0)
+}
+
+/// Đặt nơi lưu là `loai` (đích MinIO trỏ vào máy chủ giả, bucket "kho", tiền tố "quet") và cho khoá vào kho giả.
+fn dat_may_chu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) -> Arc<KhoBoNho> {
+    let kho = Arc::new(KhoBoNho::default());
+    bi_mat::luu_truy_cap(&*kho, LoaiLuuTru::MinIo, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
+    let mut c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, ..Default::default() };
+    c.minio = DichMay { endpoint: may_chu.dia_chi(), vung: "us-east-1".into(), bucket: "kho".into(), tien_to: "quet".into() };
+    h.state_mut().cfg.luu_tru_json = c.ghi_json();
+    h.state_mut().man.kho_bi_mat = kho.clone();
+    h.state_mut().man.nghi_thu_lai = Duration::from_millis(1);
+    kho
+}
+
+#[test]
+fn tuy_chinh_mac_dinh_ghi_vao_cau_hinh_va_xam_bi_an() {
+    let goc = goc_tam("tuy_chinh");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    let md = HoSoQuet::mac_dinh();
+    assert_eq!((md.dpi, md.jpeg_q, md.mat, md.mau), (300, 100, Mat::HaiMat, Mau::Mau), "mặc định: 300 dpi, JPEG 100, 2 mặt, màu");
+    assert_eq!(h.state().man.ho_so_chon().jpeg_q, 100);
+    assert!(!bi_khoa(&h, Role::CheckBox, "2 mặt"), "máy chưa báo gì thì coi như có hai mặt");
+    assert!(h.query_by_role_and_label(Role::RadioButton, "Xám").is_none());
+    // Đổi màu, hai mặt: ghi vào cấu hình
+    let (r_radio, r_quet) = (h.get_by_role_and_label(Role::RadioButton, "Đen trắng").rect(), h.get_by_role_and_label(Role::Button, "Quét").rect());
+    assert!(!r_radio.intersects(r_quet), "các ô Tùy chỉnh không đè lên nút Quét");
+    bam_vai_tro(&mut h, Role::RadioButton, "Đen trắng");
+    assert_eq!(h.state().man.ho_so_chon().mau, Mau::DenTrang);
+    assert_eq!(ho_so_trong_cau_hinh(&h).mau, Mau::DenTrang, "đã ghi vào cấu hình");
+    bam_vai_tro(&mut h, Role::CheckBox, "2 mặt");
+    assert_eq!(ho_so_trong_cau_hinh(&h).mat, Mat::MotMat);
+    bam_vai_tro(&mut h, Role::RadioButton, "Màu");
+    assert_eq!(ho_so_trong_cau_hinh(&h).mau, Mau::Mau);
+    // Độ phân giải
+    chon_o(&mut h, "Độ phân giải", "600 dpi");
+    assert_eq!(ho_so_trong_cau_hinh(&h).dpi, 600);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Máy không quét được hai mặt.
+struct MayMotMat(Arc<dyn MayQuet>);
+
+impl MayQuet for MayMotMat {
+    fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
+        self.0.liet_ke()
+    }
+    fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
+        self.0.lenh_con(tb, ch, thu_muc, so_dau)
+    }
+    fn ho_tro_hai_mat(&self, _: &ThietBi) -> Option<bool> {
+        Some(false)
+    }
+    fn doc_dong(&self, dong: &str) -> Option<SuKienQuet> {
+        self.0.doc_dong(dong)
+    }
+}
+
+#[test]
+fn may_khong_co_hai_mat_khoa_o_2_mat_o_trang_thai_tat_va_quet_mot_mat() {
+    let goc = goc_tam("mot_mat");
+    let mut h = dung(Some(Arc::new(MayMotMat(MayTheoLuot::moi(vec![(2, None, 0)])))), &goc);
+    cho_thay_may(&mut h);
+    assert!(bi_khoa(&h, Role::CheckBox, "2 mặt"));
+    assert_eq!(h.state().man.ho_so_chon().mat, Mat::HaiMat, "lựa chọn đã lưu không bị đổi");
+    h.get_by_role_and_label(Role::Button, "Quét").click();
+    cho(&mut h, |t| t.man.lo.as_ref().is_some_and(|l| l.trang.len() == 2) && t.man.phien.is_none());
+    assert_eq!(h.state().man.lo.as_ref().unwrap().ho_so.mat, Mat::MotMat, "quét một mặt vì máy không hỗ trợ");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn chon_noi_luu_doi_dich_hien_tom_tat_va_ghi_cau_hinh() {
+    let goc = goc_tam("noi_luu");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    h.get_by_label("Chưa chọn thư mục");
+    h.get_by_role_and_label(Role::Button, "Chọn…");
+    chon_o(&mut h, "Lưu vào", "Amazon S3");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::S3);
+    assert_eq!(CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).loai, LoaiLuuTru::S3, "đã ghi vào cấu hình");
+    h.get_by_label("Chưa cấu hình");
+    h.get_by_role_and_label(Role::Button, "Cấu hình…").click();
+    h.step();
+    assert!(std::mem::take(&mut h.state_mut().man.mo_cau_hinh));
+    assert!(h.query_by_role_and_label(Role::Button, "Chọn…").is_none());
+    chon_o(&mut h, "Lưu vào", "MinIO (mạng LAN)");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::MinIo);
+    chon_o(&mut h, "Lưu vào", "Ổ cứng");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung);
+    h.get_by_role_and_label(Role::Button, "Chọn…");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn kiem_tra_o_cung_bao_chua_chon_khong_ton_tai_va_ghi_duoc() {
+    let goc = goc_tam("kt_o_cung");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    h.get_by_label_contains("Chưa chọn thư mục lưu PDF.");
+    for (thu_muc, mong) in [(goc.join("khong_co").display().to_string(), "Thư mục không tồn tại."), (goc.display().to_string(), "Kết nối tốt")] {
+        h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = thu_muc);
+        h.step();
+        h.step();
+        bam_nut(&mut h, "Kiểm tra nơi lưu");
+        cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+        h.get_by_label_contains(mong);
+    }
+    assert!(std::fs::read_dir(&goc).unwrap().filter_map(Result::ok).all(|e| !e.file_name().to_string_lossy().starts_with(".dema4-kiem-tra")), "file thử đã được xoá");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn kiem_tra_may_chu_ket_noi_tot_va_sai_khoa_hien_mau_va_ly_do() {
+    let goc = goc_tam("kt_minio");
+    let ok = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    let _kho = dat_may_chu(&mut h, &ok);
+    h.step();
+    h.step();
+    h.get_by_label("kho/quet/");
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    h.get_by_label_contains("Kết nối tốt · ghi được vào kho/quet/");
+    assert_eq!(ok.so_yeu_cau(), 2, "ghi một file thử rồi xoá");
+    // Đổi sang đích khác thì kết quả của đích trước biến mất
+    chon_o(&mut h, "Lưu vào", "Ổ cứng");
+    assert!(h.query_by_label_contains("Kết nối tốt").is_none());
+    // Sai khoá: 403
+    let hong = MayChuGia::chay(Arc::new(|_, _| (403, "<Error><Code>SignatureDoesNotMatch</Code></Error>".into())));
+    let _kho = dat_may_chu(&mut h, &hong);
+    h.step();
+    h.step();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    h.get_by_label_contains("Sai khoá truy cập");
+    assert!(h.query_by_label_contains("Kết nối tốt").is_none());
+    assert!(h.state().man.ket_qua_kiem_tra_luu.as_ref().is_some_and(|k| k.ket_qua.is_err()));
+    // Thiếu bucket
+    let thieu = MayChuGia::chay(Arc::new(|_, _| (404, "<Error><Code>NoSuchBucket</Code></Error>".into())));
+    let _kho = dat_may_chu(&mut h, &thieu);
+    h.step();
+    h.step();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    h.get_by_label_contains("Không có bucket này");
+    // Chưa có khoá trong kho: báo ngay, không gửi gì
+    h.state_mut().man.kho_bi_mat = Arc::new(KhoBoNho::default());
+    h.state_mut().man.ket_qua_kiem_tra_luu = None;
+    h.step();
+    let truoc = thieu.so_yeu_cau();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    h.step();
+    h.get_by_label_contains("Chưa nhập khoá truy cập");
+    assert_eq!(thieu.so_yeu_cau(), truoc);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Mở hộp Lưu của lô duyệt và bấm "Lưu 2 PDF".
+fn luu_hai_pdf(h: &mut egui_kittest::Harness<'static, Th>) {
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    bam_nut(h, "Lưu 2 PDF");
+}
+
+#[test]
+fn luu_len_may_chu_ghi_pdf_o_may_truoc_roi_tai_len_tung_file_va_khong_lo_khoa() {
+    let goc = goc_tam("luu_len");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, false);
+    let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    let kho = dat_may_chu(&mut h, &may_chu);
+    mo_lo_duyet(&mut h);
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    h.get_by_role_and_label(Role::Button, "Lưu… (2 PDF)").click();
+    h.step();
+    h.step();
+    h.step();
+    h.get_by_label_contains("MinIO (mạng LAN) · kho/quet/ — tải sau khi lưu xong");
+    bam_nut(&mut h, "Lưu 2 PDF");
+    cho(&mut h, |t| t.man.man_dau() && t.man.xuat.is_none() && t.man.tai_len.is_none() && t.man.tai_len_loi.is_none());
+    let pdf = pdf_trong(&dich);
+    assert_eq!(pdf.len(), 2, "bản trên máy được giữ");
+    let g = may_chu.yeu_cau.lock().unwrap();
+    let duong: Vec<&str> = g.iter().map(|y| y.duong_dan.as_str()).collect();
+    assert_eq!(duong, ["/kho/quet/scan_0001.pdf", "/kho/quet/scan_0002.pdf"]);
+    assert!(g.iter().all(|y| y.phuong_thuc == "PUT" && y.than.starts_with(b"%PDF")));
+    assert_eq!(g[0].than, std::fs::read(&pdf[0]).unwrap(), "nội dung tải lên đúng bằng file trên máy");
+    drop(g);
+    let cfg = &h.state().cfg;
+    assert!(![&cfg.luu_tru_json, &cfg.ho_so_json].iter().any(|j| j.contains("SECRET-KHONG-DUOC-LO") || j.contains("AKIAEXAMPLE")), "khoá chỉ nằm trong kho bí mật");
+    assert_eq!(kho.so_muc(), 2);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn tai_len_loi_giu_pdf_tren_may_hien_hop_thu_lai_va_boc_tach_cho_den_khi_xong() {
+    let goc = goc_tam("tai_loi");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, true);
+    let tot = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let tot2 = tot.clone();
+    let kich_ban: KichBan = Arc::new(move |_, _| {
+        if tot2.load(std::sync::atomic::Ordering::SeqCst) { (200, String::new()) } else { (403, "<Error><Code>SignatureDoesNotMatch</Code></Error>".into()) }
+    });
+    let may_chu = MayChuGia::chay(kich_ban);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_may_chu(&mut h, &may_chu);
+    mo_lo_duyet(&mut h);
+    luu_hai_pdf(&mut h);
+    cho(&mut h, |t| t.man.tai_len_loi.is_some());
+    h.get_by_label("Chưa tải lên được");
+    h.get_by_label_contains("Đã tải 0 PDF lên MinIO (mạng LAN) · kho/quet/; còn 2 PDF chưa lên.");
+    h.get_by_label_contains("scan_0001.pdf — Sai khoá truy cập");
+    h.get_by_role_and_label(Role::Button, "Thử lại tải lên");
+    assert_eq!(pdf_trong(&dich).len(), 2, "PDF vẫn nằm trên máy");
+    assert!(h.state().man.mo_boc_tach.is_none(), "Bóc tách đợi tải lên xong");
+    assert_eq!(may_chu.so_yeu_cau(), 1, "sai khoá: một lần thử rồi dừng");
+    // Sửa xong: thử lại tải đủ hai file
+    tot.store(true, std::sync::atomic::Ordering::SeqCst);
+    bam_nut(&mut h, "Thử lại tải lên");
+    cho(&mut h, |t| t.man.tai_len.is_none() && t.man.tai_len_loi.is_none());
+    assert_eq!(may_chu.so_yeu_cau(), 3);
+    let (thu_muc, files) = h.state().man.mo_boc_tach.clone().expect("giao Bóc tách sau khi tải lên xong");
+    assert_eq!((thu_muc, files.len()), (dich.clone(), 2));
+    assert!(files.iter().all(|f| f.exists()), "Bóc tách dùng bản trên máy");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn dong_hop_tai_len_loi_van_giao_boc_tach_va_giu_file_tren_may() {
+    let goc = goc_tam("tai_loi_dong");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, true);
+    let may_chu = MayChuGia::chay(Arc::new(|_, _| (404, "<Error><Code>NoSuchBucket</Code></Error>".into())));
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_may_chu(&mut h, &may_chu);
+    mo_lo_duyet(&mut h);
+    luu_hai_pdf(&mut h);
+    cho(&mut h, |t| t.man.tai_len_loi.is_some());
+    h.get_by_label_contains("Không có bucket này");
+    bam_nut(&mut h, "Đóng");
+    h.step();
+    h.step();
+    assert!(h.state().man.tai_len_loi.is_none());
+    assert!(h.state().man.mo_boc_tach.is_some() && pdf_trong(&dich).len() == 2);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn luu_len_may_chu_chua_co_khoa_bao_truoc_khi_ghi_pdf() {
+    let goc = goc_tam("luu_thieu_khoa");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, false);
+    let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_may_chu(&mut h, &may_chu);
+    h.state_mut().man.kho_bi_mat = Arc::new(KhoBoNho::default());
+    mo_lo_duyet(&mut h);
+    luu_hai_pdf(&mut h);
+    h.step();
+    h.step();
+    h.get_by_label("Không lưu được");
+    h.get_by_label_contains("Chưa nhập khoá truy cập");
+    assert!(pdf_trong(&dich).is_empty() && h.state().man.xuat.is_none(), "chưa ghi gì khi chưa đủ cấu hình");
+    assert_eq!(may_chu.so_yeu_cau(), 0);
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Chụp màn đầu (Máy scan, Tùy chỉnh, Lưu vào): `DEMA4_ANH=<thư mục> cargo test --release chup_man_dau_tuy_chinh -- --ignored`.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_man_dau_tuy_chinh() {
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    std::fs::create_dir_all(&anh).unwrap();
+    let luu = |h: &mut egui_kittest::Harness<'static, Th>, ten: &str| {
+        for _ in 0..4 {
+            h.step();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    };
+    // Mặc định: ổ cứng, chưa chọn thư mục
+    let goc = goc_tam("chup_d1");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    luu(&mut h, "man-dau-o-cung");
+    // Ổ cứng đã chọn thư mục và kiểm tra tốt
+    h.state_mut().man.sua_ho_so(|x| x.thu_muc_dich = goc.display().to_string());
+    h.step();
+    h.step();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    luu(&mut h, "man-dau-o-cung-kiem-tra");
+    // Danh sách nơi lưu mở
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào").hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào").click();
+    h.step();
+    luu(&mut h, "man-dau-chon-noi-luu");
+    bam_nhan(&mut h, "Amazon S3");
+    h.step();
+    luu(&mut h, "man-dau-s3-chua-cau-hinh");
+    // MinIO đã cấu hình, kiểm tra kết nối tốt
+    let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
+    let _kho = dat_may_chu(&mut h, &may_chu);
+    h.step();
+    h.step();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    luu(&mut h, "man-dau-minio-kiem-tra-tot");
+    // Sai khoá
+    let hong = MayChuGia::chay(Arc::new(|_, _| (403, "<Error><Code>SignatureDoesNotMatch</Code></Error>".into())));
+    let _kho = dat_may_chu(&mut h, &hong);
+    h.step();
+    h.step();
+    bam_nut(&mut h, "Kiểm tra nơi lưu");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
+    luu(&mut h, "man-dau-minio-sai-khoa");
+    // Máy không có hai mặt, đen trắng
+    let goc2 = goc_tam("chup_d1_mot_mat");
+    let mut h = dung(Some(Arc::new(MayMotMat(MayTheoLuot::moi(vec![(3, None, 0)])))), &goc2);
+    cho_thay_may(&mut h);
+    h.state_mut().man.sua_ho_so(|x| {
+        x.mau = Mau::DenTrang;
+        x.dpi = 300;
+        x.jpeg_q = 85;
+    });
+    luu(&mut h, "man-dau-may-mot-mat");
+    let _ = std::fs::remove_dir_all(&goc);
+    let _ = std::fs::remove_dir_all(&goc2);
 }

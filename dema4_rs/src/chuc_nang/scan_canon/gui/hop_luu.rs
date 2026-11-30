@@ -92,7 +92,8 @@ impl HopLuu {
         !self.thu_muc.trim().is_empty() && t.so_pdf(self.chia) > 0
     }
 
-    pub fn ve(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>) -> KetQuaLuu {
+    /// `dich_may`: nơi tải lên sau khi lưu ("Amazon S3 · bucket/tiền-tố"); `None` khi chỉ lưu ở ổ cứng.
+    pub fn ve(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
         if let Some(n) = &self.chon_tm {
             match n.try_recv() {
                 Ok(p) => {
@@ -116,13 +117,19 @@ impl HopLuu {
                     ui.add_sized([86.0, 24.0], egui::Label::new(RichText::new(chu).size(12.0).color(MD_CHU_PHU)));
                 };
                 ui.horizontal(|ui| {
-                    nhan(ui, "Thư mục");
+                    nhan(ui, if dich_may.is_some() { "Trên máy" } else { "Thư mục" });
                     let rong = ui.available_width() - 78.0;
                     ui.add_sized([rong, 24.0], kh::o_nhap(&mut self.thu_muc).hint_text("Chọn thư mục lưu PDF"));
                     if ui.add(kh::nut_chan("Chọn…")).clicked() && self.chon_tm.is_none() {
                         self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
                     }
                 });
+                if let Some(d) = dich_may {
+                    ui.horizontal(|ui| {
+                        nhan(ui, "Tải lên");
+                        ui.add(egui::Label::new(RichText::new(format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy")).size(11.5).color(MD_CHU)).wrap());
+                    });
+                }
                 ui.horizontal(|ui| {
                     nhan(ui, "Tiền tố");
                     let rong = ui.available_width();

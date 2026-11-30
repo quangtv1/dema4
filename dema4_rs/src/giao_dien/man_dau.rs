@@ -277,7 +277,7 @@ pub const SCAN_CANON: ManDau = ManDau {
     nhan: NhanVao::KHONG,
     goi_y: "Chưa có máy quét",
     buoc: [
-        BuocDau { icon: "may", ten: "Chọn hồ sơ quét", goi_y: "Độ phân giải, màu, một hay hai mặt." },
+        BuocDau { icon: "may", ten: "Chọn máy, tùy chỉnh, nơi lưu", goi_y: "Độ phân giải, 2 mặt, màu, ổ cứng hay máy chủ." },
         BuocDau { icon: "quet", ten: "Đặt giấy, bấm Quét", goi_y: "Máy nạp từng tờ, trang hiện dần khi quét." },
         BuocDau { icon: "duyet", ten: "Duyệt trang trắng, Lưu PDF", goi_y: "Trang trắng chỉ bị bỏ khi bạn xác nhận." },
     ],

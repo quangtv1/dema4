@@ -5,10 +5,15 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+// Tên biến được lưu nguyên văn trong hồ sơ JSON: không đổi tên để hồ sơ đã lưu vẫn đọc được
+#[allow(clippy::enum_variant_names)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mau {
     Mau,
+    /// Xám 8 bit. Không còn ở giao diện: hồ sơ cũ lưu Xám được chuyển thành Màu khi đọc.
     Xam,
+    /// Đen trắng: máy quét ở chế độ xám rồi app nhị phân hoá từng trang (ngưỡng Otsu) và ghi lại JPEG xám.
+    DenTrang,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +113,10 @@ pub trait MayQuet: Send + Sync {
     /// Mặc định: máy còn trong danh sách liệt kê. Chạy lâu được, gọi ở luồng nền.
     fn kiem_tra_ket_noi(&self, tb: &ThietBi) -> Result<(), LoiQuet> {
         if self.liet_ke()?.iter().any(|t| t.ma == tb.ma) { Ok(()) } else { Err(LoiQuet::KhongThayMay) }
+    }
+    /// Máy `tb` có quét hai mặt không. `None` = backend chưa biết (giao diện coi như có).
+    fn ho_tro_hai_mat(&self, _tb: &ThietBi) -> Option<bool> {
+        None
     }
     /// Dòng stdout của con → sự kiện; dòng không nhận ra → `None`.
     fn doc_dong(&self, dong: &str) -> Option<SuKienQuet>;

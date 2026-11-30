@@ -30,7 +30,7 @@ fn take(out: CRYPT_INTEGER_BLOB, wipe: bool) -> Vec<u8> {
 }
 
 /// Mã hoá `plain` theo người dùng hiện tại, `entropy` làm khoá phụ. Không hiện giao diện.
-pub(super) fn protect(plain: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
+pub(crate) fn protect(plain: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
     let input = blob(plain);
     let extra = blob(entropy);
     let mut out = CRYPT_INTEGER_BLOB::default();
@@ -43,7 +43,7 @@ pub(super) fn protect(plain: &[u8], entropy: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Giải mã bản mã của `protect` với cùng `entropy`.
-pub(super) fn unprotect(sealed: &[u8], entropy: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+pub(crate) fn unprotect(sealed: &[u8], entropy: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
     let input = blob(sealed);
     let extra = blob(entropy);
     let mut out = CRYPT_INTEGER_BLOB::default();

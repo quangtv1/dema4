@@ -10,8 +10,8 @@ fn bam_o_scan_canon_o_trang_chu_mo_man_dau_khong_con_dang_phat_trien() {
     h.get_by_label("Scan Canon").click();
     h.run_steps(3);
     assert_eq!(h.state().man, Man::ScanCanon);
-    h.get_by_label("Hồ sơ:");
-    assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon thay hàng Đầu vào bằng hàng Máy và Hồ sơ");
+    h.get_by_label("Tùy chỉnh:");
+    assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon thay hàng Đầu vào bằng hàng Máy scan và Tùy chỉnh");
     h.get_by_label("Cách làm");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Quét");
     assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none());

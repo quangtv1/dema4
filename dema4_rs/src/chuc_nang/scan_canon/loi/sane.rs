@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use super::may_quet::{chay_gom_dong, doc_kich_thuoc_jpeg, so_tu_ten_tep, CauHinhQuet, LenhCon, LoiQuet, Mat, MatTrang, MayQuet, Mau, SuKienQuet, ThietBi};
+use super::may_quet::{chay_gom_dong, so_tu_ten_tep, CauHinhQuet, LenhCon, LoiQuet, Mat, MatTrang, MayQuet, Mau, SuKienQuet, ThietBi};
 
 /// Máy quét qua SANE dùng được trên hệ điều hành này không (cần `scanimage`, kiểm ở `liet_ke`).
 pub fn ho_tro() -> bool {
@@ -77,6 +77,11 @@ impl KhaNang {
     fn co_nguon(&self, ten: &str) -> bool {
         !self.da_do || self.nguon.is_empty() || self.nguon.iter().any(|n| n == ten)
     }
+
+    /// Máy báo rõ có / không có nguồn "ADF Duplex"; chưa đọc được danh sách nguồn thì `None`.
+    fn hai_mat(&self) -> Option<bool> {
+        (self.da_do && !self.nguon.is_empty()).then(|| self.nguon.iter().any(|n| n == "ADF Duplex"))
+    }
 }
 
 /// Đầu ra `scanimage --help` của một máy → khả năng.
@@ -108,8 +113,9 @@ fn co_chu(b: bool) -> &'static str {
     }
 }
 
-/// Đối số `scanimage` cho một lần nạp giấy. Ảnh ghi vào `thu_muc` là `p%06d.jpg` đánh số từ `so_dau`;
-/// mỗi trang xong `scanimage` in đường dẫn file ra stdout (`--batch-print`).
+/// Đối số `scanimage` cho một lần nạp giấy. `scanimage` chỉ ghi JPEG với chất lượng cố định 75, nên ảnh được ghi PNG
+/// (không mất dữ liệu) `p%06d.png` đánh số từ `so_dau` rồi `doc_dong` nén lại thành `p%06d.jpg` đúng chất lượng của
+/// hồ sơ. Mỗi trang xong `scanimage` in đường dẫn file ra stdout (`--batch-print`).
 pub fn doi_so(tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32, kn: &KhaNang) -> Vec<OsString> {
     let mut a: Vec<OsString> = Vec::new();
     let mut them = |s: &str| a.push(OsString::from(s));
@@ -146,11 +152,11 @@ pub fn doi_so(tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32, kn: &
     if ch.trung_nap && kn.co("df-action") {
         them("--df-action=Stop");
     }
-    them("--format=jpeg");
+    them("--format=png");
     them("--batch-print");
     them(&format!("--batch-start={so_dau}"));
     // Dấu % trong đường dẫn phải nhân đôi vì `--batch` là mẫu kiểu printf
-    let mau = format!("{}/p%06d.jpg", thu_muc.to_string_lossy().trim_end_matches('/').replace('%', "%%"));
+    let mau = format!("{}/p%06d.png", thu_muc.to_string_lossy().trim_end_matches('/').replace('%', "%%"));
     a.push(OsString::from(format!("--batch={mau}")));
     a
 }
@@ -195,6 +201,36 @@ pub fn loi_tu_thoat(_ma: Option<i32>, stderr: &str) -> LoiQuet {
     }
 }
 
+/// Số thứ tự trong tên file `p%06d.png` do `scanimage` ghi.
+fn so_tu_ten_png(ten: &str) -> Option<u32> {
+    so_tu_ten_tep(&format!("{}.jpg", ten.strip_suffix(".png")?))
+}
+
+/// Nén PNG của một trang thành `p%06d.jpg` cùng thư mục với `chat_luong` (ghi file tạm rồi đổi tên), xoá PNG.
+/// Trả về (đường dẫn JPEG, rộng, cao). PNG chưa đọc được (đang ghi dở / hỏng) → lỗi.
+fn png_sang_jpeg(png: &Path, chat_luong: u8, dpi: u32) -> Result<(PathBuf, u32, u32), String> {
+    use jpeg_encoder::{ColorType, Encoder, PixelDensity};
+    let anh = image::ImageReader::open(png).map_err(|e| e.to_string())?.with_guessed_format().map_err(|e| e.to_string())?.decode().map_err(|e| e.to_string())?;
+    let (rong, cao) = (anh.width(), anh.height());
+    let (r16, c16) = (u16::try_from(rong).map_err(|_| "ảnh quá lớn")?, u16::try_from(cao).map_err(|_| "ảnh quá lớn")?);
+    let mut ra = Vec::new();
+    let mut bm = Encoder::new(&mut ra, chat_luong.clamp(1, 100));
+    let d = u16::try_from(dpi).unwrap_or(300);
+    bm.set_density(PixelDensity::dpi(d));
+    if anh.color().has_color() {
+        bm.encode(anh.to_rgb8().as_raw(), r16, c16, ColorType::Rgb)
+    } else {
+        bm.encode(anh.to_luma8().as_raw(), r16, c16, ColorType::Luma)
+    }
+    .map_err(|e| e.to_string())?;
+    let jpg = png.with_extension("jpg");
+    let tam = png.with_extension("jpg.tmp");
+    std::fs::write(&tam, &ra).map_err(|e| e.to_string())?;
+    std::fs::rename(&tam, &jpg).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(png);
+    Ok((jpg, rong, cao))
+}
+
 /// Đoạn `sh` bọc `scanimage` (`$@`): dừng êm khi nhận một dòng stdin hoặc stdin đóng. Mã thoát là của `scanimage`.
 const DOAN_SH: &str = r#"exec 3<&0
 "$@" &
@@ -214,6 +250,7 @@ struct LuotQuet {
     hai_mat: AtomicBool,
     dpi: AtomicU32,
     da_nhan: AtomicU32,
+    jpeg_q: AtomicU32,
 }
 
 pub(crate) struct MayQuetSane {
@@ -274,6 +311,10 @@ impl MayQuet for MayQuetSane {
         ket_qua_kiem_tra(&dong)
     }
 
+    fn ho_tro_hai_mat(&self, tb: &ThietBi) -> Option<bool> {
+        self.kha_nang.lock().unwrap_or_else(|e| e.into_inner()).get(&tb.ma).and_then(KhaNang::hai_mat)
+    }
+
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
         #[cfg(not(unix))]
         {
@@ -287,6 +328,7 @@ impl MayQuet for MayQuetSane {
             self.luot.so_dau.store(so_dau, Ordering::SeqCst);
             self.luot.hai_mat.store(ch.mat == Mat::HaiMat, Ordering::SeqCst);
             self.luot.dpi.store(ch.dpi, Ordering::SeqCst);
+            self.luot.jpeg_q.store(u32::from(ch.jpeg_q), Ordering::SeqCst);
             self.luot.da_nhan.store(0, Ordering::SeqCst);
             let mut doi_so_con = vec!["-c".to_string(), DOAN_SH.to_string(), "sh".to_string(), sa.to_string_lossy().into_owned()];
             doi_so_con.extend(doi_so(tb, ch, thu_muc, so_dau, &kn).into_iter().map(|s| s.to_string_lossy().into_owned()));
@@ -295,13 +337,16 @@ impl MayQuet for MayQuetSane {
     }
 
     fn doc_dong(&self, dong: &str) -> Option<SuKienQuet> {
-        let duong_dan = PathBuf::from(dong.trim());
-        let so = so_tu_ten_tep(duong_dan.file_name()?.to_str()?)?;
-        let (rong, cao) = doc_kich_thuoc_jpeg(&duong_dan)?;
+        let png = PathBuf::from(dong.trim());
+        let so = so_tu_ten_png(png.file_name()?.to_str()?)?;
+        let dpi = self.luot.dpi.load(Ordering::SeqCst);
+        let q = self.luot.jpeg_q.load(Ordering::SeqCst).clamp(1, 100) as u8;
+        // Ảnh ghi dở hoặc hỏng: bỏ dòng này, lần sau không có trang này (con vẫn chạy tiếp)
+        let (duong_dan, rong, cao) = png_sang_jpeg(&png, q, dpi).ok()?;
         let idx = so.saturating_sub(self.luot.so_dau.load(Ordering::SeqCst));
         let mat = if self.luot.hai_mat.load(Ordering::SeqCst) && idx % 2 == 1 { MatTrang::Sau } else { MatTrang::Truoc };
         self.luot.da_nhan.fetch_add(1, Ordering::SeqCst);
-        Some(SuKienQuet::Trang { duong_dan, mat, dpi: self.luot.dpi.load(Ordering::SeqCst), rong, cao })
+        Some(SuKienQuet::Trang { duong_dan, mat, dpi, rong, cao })
     }
 
     fn ket_thuc_tu_thoat(&self, ma: Option<i32>, stderr: &str) -> Option<SuKienQuet> {
@@ -338,6 +383,10 @@ mod tests {
         CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true }
     }
 
+    fn ghi_png_xam(duong_dan: &Path, rong: u32, cao: u32) {
+        image::GrayImage::from_pixel(rong, cao, image::Luma([200])).save(duong_dan).unwrap();
+    }
+
     fn tb() -> ThietBi {
         ThietBi { ma: "canon_dr:libusb:001:004".into(), ten: "CANON DR-G1130 sheetfed scanner".into() }
     }
@@ -364,7 +413,7 @@ mod tests {
         let a = dung_chuoi(&doi_so(&tb(), &ch(), Path::new("/lo/1"), 7, &day_du()));
         let mong_doi = [
             "-d", "canon_dr:libusb:001:004", "--source", "ADF Duplex", "--mode", "Color", "--resolution", "300", "--swdeskew=yes", "--rollerdeskew=yes",
-            "--swcrop=yes", "--swskip=0", "--df-action=Stop", "--format=jpeg", "--batch-print", "--batch-start=7", "--batch=/lo/1/p%06d.jpg",
+            "--swcrop=yes", "--swskip=0", "--df-action=Stop", "--format=png", "--batch-print", "--batch-start=7", "--batch=/lo/1/p%06d.png",
         ];
         assert_eq!(a, mong_doi);
     }
@@ -385,7 +434,7 @@ mod tests {
     fn doi_so_chua_do_duoc_kha_nang_chi_dung_nhom_cot_loi() {
         let a = dung_chuoi(&doi_so(&tb(), &ch(), Path::new("/lo"), 1, &KhaNang::default()));
         assert!(a.iter().all(|s| !s.starts_with("--sw") && !s.starts_with("--df") && !s.starts_with("--roller")));
-        assert!(a.contains(&"ADF Duplex".to_string()) && a.contains(&"--format=jpeg".to_string()));
+        assert!(a.contains(&"ADF Duplex".to_string()) && a.contains(&"--format=png".to_string()));
     }
 
     #[test]
@@ -395,7 +444,38 @@ mod tests {
         assert!(a.contains(&"ADF Front".to_string()));
         // Thư mục có % (vd "100%") phải nhân đôi vì --batch là mẫu printf
         let a = dung_chuoi(&doi_so(&tb(), &ch(), Path::new("/Tài liệu số/100% xong"), 1, &day_du()));
-        assert_eq!(a.last().unwrap(), "--batch=/Tài liệu số/100%% xong/p%06d.jpg");
+        assert_eq!(a.last().unwrap(), "--batch=/Tài liệu số/100%% xong/p%06d.png");
+    }
+
+    #[test]
+    fn chat_luong_jpeg_cua_ho_so_den_dung_file_ghi_ra() {
+        let d = std::env::temp_dir().join(format!("dema4_sc_ssn_cl_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // Ảnh có nhiều chi tiết để hai mức chất lượng cho kích thước khác nhau rõ rệt
+        let anh = image::RgbImage::from_fn(200, 150, |x, y| image::Rgb([(x * 7 % 256) as u8, (y * 11 % 256) as u8, ((x * y) % 256) as u8]));
+        let kich_thuoc = |q: u8| {
+            let png = d.join(format!("p{q:06}.png"));
+            anh.save(&png).unwrap();
+            let (jpg, r, c) = png_sang_jpeg(&png, q, 300).unwrap();
+            assert_eq!((r, c), (200, 150));
+            std::fs::metadata(jpg).unwrap().len()
+        };
+        let (cao, thap) = (kich_thuoc(100), kich_thuoc(50));
+        assert!(cao > thap * 2, "q100 {cao} byte so với q50 {thap} byte");
+        assert!(png_sang_jpeg(&d.join("khong_co.png"), 90, 300).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ho_tro_hai_mat_theo_nguon_may_bao() {
+        let may = MayQuetSane::voi_duong_dan(None);
+        assert_eq!(may.ho_tro_hai_mat(&tb()), None, "chưa hỏi máy");
+        may.kha_nang.lock().unwrap().insert(tb().ma, day_du());
+        assert_eq!(may.ho_tro_hai_mat(&tb()), Some(true));
+        let mot_mat = kha_nang_tu_help("--source ADF Front|ADF Back [ADF Front]\n--resolution 50..600dpi [200]\n");
+        may.kha_nang.lock().unwrap().insert(tb().ma, mot_mat);
+        assert_eq!(may.ho_tro_hai_mat(&tb()), Some(false));
     }
 
     #[test]
@@ -415,20 +495,21 @@ mod tests {
     fn doc_dong_tieng_viet_va_dau_cach_doc_kich_thuoc_tu_header() {
         let d = std::env::temp_dir().join(format!("dema4_sc_ssn_{}/Tài liệu số", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
+        let png = d.join("p000009.png");
         let tep = d.join("p000009.jpg");
-        let mut jpeg = Vec::new();
-        jpeg_encoder::Encoder::new(&mut jpeg, 80).encode(&[200u8; 50 * 40], 50, 40, jpeg_encoder::ColorType::Luma).unwrap();
-        std::fs::write(&tep, jpeg).unwrap();
+        ghi_png_xam(&png, 50, 40);
 
         let may = MayQuetSane::voi_duong_dan(None);
         may.luot.so_dau.store(8, Ordering::SeqCst);
         may.luot.hai_mat.store(true, Ordering::SeqCst);
         may.luot.dpi.store(300, Ordering::SeqCst);
-        let sk = may.doc_dong(&format!("{}\n", tep.display())).unwrap();
+        may.luot.jpeg_q.store(100, Ordering::SeqCst);
+        let sk = may.doc_dong(&format!("{}\n", png.display())).unwrap();
         // p000009 là trang thứ hai (lẻ so với số đầu 8) của lô hai mặt: mặt sau
         assert_eq!(sk, SuKienQuet::Trang { duong_dan: tep.clone(), mat: MatTrang::Sau, dpi: 300, rong: 50, cao: 40 });
         assert!(may.doc_dong("scanimage: rác").is_none());
-        assert!(may.doc_dong(&d.join("p000010.jpg").to_string_lossy()).is_none(), "file chưa có thì bỏ");
+        assert!(tep.exists() && !png.exists(), "PNG đã được nén thành JPEG rồi xoá");
+        assert!(may.doc_dong(&d.join("p000010.png").to_string_lossy()).is_none(), "file chưa có thì bỏ");
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
     }
 
@@ -535,11 +616,9 @@ mod tests {
 
         /// `scanimage` giả: ghi lại đối số, mỗi `nhip` ghi một JPEG theo mẫu `--batch`, in tên file; dừng êm khi nhận SIGTERM.
         fn scanimage_gia(d: &Path, so_trang: u32, nhip: &str, loi_cuoi: &str, ma_thoat: i32) -> PathBuf {
-            let mut jpeg = Vec::new();
-            jpeg_encoder::Encoder::new(&mut jpeg, 80).encode(&[200u8; 30 * 20], 30, 20, jpeg_encoder::ColorType::Luma).unwrap();
             std::fs::create_dir_all(d).unwrap();
-            let mau = d.join("mau.jpg");
-            std::fs::write(&mau, jpeg).unwrap();
+            let mau = d.join("mau.png");
+            ghi_png_xam(&mau, 30, 20);
             let sa = d.join("scanimage");
             let script = format!(
                 "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = --help ] && exit 0; done\nfor a in \"$@\"; do echo \"$a\" >> '{log}'; case \"$a\" in --batch=*) pat=\"${{a#--batch=}}\";; --batch-start=*) n=\"${{a#--batch-start=}}\";; esac; done\n\
@@ -577,7 +656,7 @@ mod tests {
             assert_eq!(sk.last(), Some(&SuKienQuet::Xong));
             assert!(matches!(&sk[1], SuKienQuet::Trang { mat: MatTrang::Sau, rong: 30, cao: 20, .. }));
             let log = std::fs::read_to_string(d.join("doi_so.txt")).unwrap();
-            assert!(log.contains("--format=jpeg") && log.contains("--batch-print") && log.contains("--source\nADF Duplex"));
+            assert!(log.contains("--format=png") && log.contains("--batch-print") && log.contains("--source\nADF Duplex"));
             let _ = std::fs::remove_dir_all(&d);
         }
 

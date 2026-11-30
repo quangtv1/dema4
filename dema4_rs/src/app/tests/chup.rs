@@ -911,7 +911,7 @@ fn chup_scan_canon() {
         use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
         use crate::chuc_nang::scan_canon::loi::ho_so::HoSoQuet;
         let mut cfg = crate::chung::cau_hinh::CauHinh::default();
-        let ds = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), thu_muc_dich: r"D:\SoHoa\Scan".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Xám 300 dpi · 2 mặt".into(), mau: crate::chuc_nang::scan_canon::loi::may_quet::Mau::Xam, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
+        let ds = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), thu_muc_dich: r"D:\SoHoa\Scan".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đen trắng 300 dpi · 2 mặt".into(), mau: crate::chuc_nang::scan_canon::loi::may_quet::Mau::DenTrang, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
         cfg.scan_canon.ho_so_json = serde_json::to_string(&ds).unwrap();
         let mut h = tao(Some(th::MayTheoLuot::moi(vec![(3, None, 0)])), "TWAIN", th::goc_tam("chup_cau_hinh"), Vec::new());
         cho_den(&mut h, &|a| a.scan_canon.thu_san_sang());

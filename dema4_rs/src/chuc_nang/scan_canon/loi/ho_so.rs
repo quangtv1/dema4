@@ -8,7 +8,9 @@ use super::may_quet::{CauHinhQuet, Mat, Mau};
 
 pub const DPI_HOP_LE: [u32; 5] = [150, 200, 300, 400, 600];
 pub const JPEG_Q_NHO_NHAT: u8 = 50;
-pub const JPEG_Q_LON_NHAT: u8 = 95;
+pub const JPEG_Q_LON_NHAT: u8 = 100;
+/// Chất lượng JPEG mặc định của hồ sơ mới.
+pub const JPEG_Q_MAC_DINH: u8 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChiaFile {
@@ -45,7 +47,7 @@ impl HoSoQuet {
             dpi: 300,
             mau: Mau::Mau,
             mat: Mat::HaiMat,
-            jpeg_q: 80,
+            jpeg_q: JPEG_Q_MAC_DINH,
             nghieng: true,
             tu_kho: true,
             trung_nap: true,
@@ -87,6 +89,10 @@ impl HoSoQuet {
     }
 
     fn chuan_hoa(&mut self) {
+        // Xám không còn ở giao diện: hồ sơ cũ lưu Xám quét màu
+        if self.mau == Mau::Xam {
+            self.mau = Mau::Mau;
+        }
         if !DPI_HOP_LE.contains(&self.dpi) {
             self.dpi = 300;
         }
@@ -188,7 +194,7 @@ mod tests {
     #[test]
     fn mac_dinh_dung_quyet_dinh() {
         let h = HoSoQuet::mac_dinh();
-        assert_eq!((h.dpi, h.mau, h.mat, h.jpeg_q), (300, Mau::Mau, Mat::HaiMat, 80));
+        assert_eq!((h.dpi, h.mau, h.mat, h.jpeg_q), (300, Mau::Mau, Mat::HaiMat, 100));
         assert!(h.nghieng && h.tu_kho && h.trung_nap && h.do_trang);
         assert_eq!(h.chia, ChiaFile::MoiLanNap);
         assert!(!h.mo_boc_tach);
@@ -199,7 +205,7 @@ mod tests {
         let mut h = HoSoQuet::mac_dinh();
         h.ten = "Hồ sơ \"A\"".into();
         h.dpi = 200;
-        h.mau = Mau::Xam;
+        h.mau = Mau::DenTrang;
         h.chia = ChiaFile::GopToiKhiLuu;
         h.mo_boc_tach = true;
         h.thu_muc_dich = "/Thư mục/đích".into();
@@ -233,8 +239,16 @@ mod tests {
     #[test]
     fn jpeg_q_bi_kep() {
         assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":10}"#).unwrap().jpeg_q, 50);
-        assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":100}"#).unwrap().jpeg_q, 95);
-        assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":-5}"#).unwrap().jpeg_q, 80);
+        assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":100}"#).unwrap().jpeg_q, 100);
+        assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":250}"#).unwrap().jpeg_q, 100);
+        assert_eq!(HoSoQuet::doc_json(r#"{"jpeg_q":-5}"#).unwrap().jpeg_q, 100, "sai kiểu: lấy mặc định");
+    }
+
+    #[test]
+    fn ho_so_cu_luu_xam_duoc_chuyen_thanh_mau() {
+        let h = HoSoQuet::doc_json(r#"{"ten":"Xám cũ","dpi":200,"mau":"Xam","jpeg_q":60}"#).unwrap();
+        assert_eq!((h.mau, h.dpi, h.jpeg_q, h.ten.as_str()), (Mau::Mau, 200, 60, "Xám cũ"));
+        assert_eq!(HoSoQuet::doc_json(r#"{"mau":"DenTrang"}"#).unwrap().mau, Mau::DenTrang);
     }
 
     #[test]
@@ -247,7 +261,7 @@ mod tests {
     #[test]
     fn cau_hinh_quet_lay_dung_truong() {
         let c = HoSoQuet::mac_dinh().cau_hinh_quet();
-        assert_eq!((c.dpi, c.jpeg_q, c.mau, c.mat), (300, 80, Mau::Mau, Mat::HaiMat));
+        assert_eq!((c.dpi, c.jpeg_q, c.mau, c.mat), (300, 100, Mau::Mau, Mat::HaiMat));
     }
 
     fn ds3() -> Vec<HoSoQuet> {

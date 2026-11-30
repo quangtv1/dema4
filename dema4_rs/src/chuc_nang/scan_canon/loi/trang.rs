@@ -65,6 +65,58 @@ pub fn xu_ly_trang(jpeg: &Path, dpi: u32, nguong: NguongTrang) -> Result<KetQuaT
     Ok(KetQuaTrang { anh_nho: anh_nho(&r100), chi_so, loai: phan_loai(chi_so, nguong.trang, nguong.nghi), rong, cao, dpi })
 }
 
+/// Ngưỡng Otsu của ảnh xám 8 bit: mức tách hai nhóm điểm sáng / tối với phương sai giữa nhóm lớn nhất.
+fn nguong_otsu(xam: &[u8]) -> u8 {
+    let mut bd = [0u64; 256];
+    for &v in xam {
+        bd[v as usize] += 1;
+    }
+    let tong = xam.len() as f64;
+    let tong_gt: f64 = bd.iter().enumerate().map(|(i, &n)| i as f64 * n as f64).sum();
+    let (mut n0, mut gt0, mut tot, mut nguong) = (0f64, 0f64, -1f64, 128u8);
+    for (i, &n) in bd.iter().enumerate() {
+        n0 += n as f64;
+        if n0 == 0.0 {
+            continue;
+        }
+        let n1 = tong - n0;
+        if n1 == 0.0 {
+            break;
+        }
+        gt0 += i as f64 * n as f64;
+        let (m0, m1) = (gt0 / n0, (tong_gt - gt0) / n1);
+        let pt = n0 * n1 * (m0 - m1) * (m0 - m1);
+        if pt > tot {
+            (tot, nguong) = (pt, i as u8);
+        }
+    }
+    nguong
+}
+
+/// JPEG của trang quét → JPEG xám chỉ còn hai mức (đen / trắng) theo ngưỡng Otsu, ghi lại với `chat_luong` và `dpi`.
+pub fn nhi_phan_hoa_jpeg(du_lieu: &[u8], chat_luong: u8, dpi: u32) -> Result<Vec<u8>, String> {
+    let anh = giai_jpeg(du_lieu)?;
+    let xam: Vec<u8> = anh.du_lieu.as_chunks::<3>().0.iter().map(|p| ((u32::from(p[0]) * 299 + u32::from(p[1]) * 587 + u32::from(p[2]) * 114) / 1000) as u8).collect();
+    let nguong = nguong_otsu(&xam);
+    let nhi: Vec<u8> = xam.iter().map(|&v| if v > nguong { 255 } else { 0 }).collect();
+    let (rong, cao) = (u16::try_from(anh.rong).map_err(|_| "ảnh quá lớn")?, u16::try_from(anh.cao).map_err(|_| "ảnh quá lớn")?);
+    let mut ra = Vec::new();
+    let mut bm = jpeg_encoder::Encoder::new(&mut ra, chat_luong.clamp(1, 100));
+    let d = u16::try_from(dpi).unwrap_or(300);
+    bm.set_density(jpeg_encoder::PixelDensity::dpi(d));
+    bm.encode(&nhi, rong, cao, jpeg_encoder::ColorType::Luma).map_err(|e| e.to_string())?;
+    Ok(ra)
+}
+
+/// Nhị phân hoá một file JPEG trang tại chỗ (ghi file tạm rồi đổi tên: không để file ghi dở).
+pub fn nhi_phan_hoa_tep(tep: &Path, chat_luong: u8, dpi: u32) -> Result<(), String> {
+    let bytes = std::fs::read(tep).map_err(|e| format!("{}: {e}", tep.display()))?;
+    let moi = nhi_phan_hoa_jpeg(&bytes, chat_luong, dpi).map_err(|e| format!("{}: {e}", tep.display()))?;
+    let tam = tep.with_extension("jpg.tmp");
+    std::fs::write(&tam, moi).map_err(|e| format!("{}: {e}", tam.display()))?;
+    std::fs::rename(&tam, tep).map_err(|e| format!("{}: {e}", tep.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +205,38 @@ mod tests {
             println!("{mau:?} 300 dpi: {:.1} ms / trang", t.elapsed().as_secs_f64() * 200.0);
         }
         let _ = std::fs::remove_file(&d);
+    }
+
+    #[test]
+    fn nhi_phan_hoa_chi_con_hai_muc_va_giu_kich_thuoc() {
+        // Nền sáng 200, chữ tối 80: cả hai nằm trên / dưới ngưỡng Otsu
+        let (r, c) = (64usize, 48usize);
+        let mut xam = vec![200u8; r * c];
+        for y in 10..20 {
+            xam[y * r + 8..y * r + 40].fill(80);
+        }
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 100).encode(&xam, r as u16, c as u16, jpeg_encoder::ColorType::Luma).unwrap();
+        let ra = nhi_phan_hoa_jpeg(&jpeg, 100, 300).unwrap();
+        let anh = giai_jpeg(&ra).unwrap();
+        assert_eq!((anh.rong, anh.cao), (r, c));
+        let toi = anh.du_lieu.chunks_exact(3).filter(|p| p[0] < 40).count();
+        let sang = anh.du_lieu.chunks_exact(3).filter(|p| p[0] > 215).count();
+        assert!(toi >= 250 && sang >= 2500 && toi + sang >= r * c * 95 / 100, "tối {toi}, sáng {sang}");
+        assert!(nhi_phan_hoa_jpeg(b"khong phai jpeg", 100, 300).is_err());
+    }
+
+    #[test]
+    fn nhi_phan_hoa_tep_ghi_de_an_toan() {
+        let d = std::env::temp_dir().join(format!("dema4_sc_nhi_phan_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let tep = d.join("p000001.jpg");
+        std::fs::write(&tep, sinh_jpeg(KieuTrang::ChuDam, 100, Mau::Mau, 90).unwrap()).unwrap();
+        nhi_phan_hoa_tep(&tep, 100, 100).unwrap();
+        assert!(giai_jpeg(&std::fs::read(&tep).unwrap()).is_ok());
+        assert!(!d.join("p000001.jpg.tmp").exists());
+        assert!(nhi_phan_hoa_tep(&d.join("khong_co.jpg"), 100, 100).is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

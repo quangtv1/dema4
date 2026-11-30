@@ -12,11 +12,15 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32};
 
+use super::loi::bi_mat::{self, KhoBiMat};
 use super::loi::gia;
 use super::loi::ho_so::{ChiaFile, HoSoQuet};
+use super::loi::luu_tru::{kiem_hop_le, CauHinhLuuTru, LoaiLuuTru};
 use super::loi::lo::{self, Lo, LoaiMay, MucHoanTac, TomTatLo, TrangLo};
 use super::loi::may_quet::{so_tu_ten_tep, LoiQuet, Mat, MatTrang, MayQuet, Mau, ThietBi};
+use super::loi::s3::{self, KhachS3};
 use super::loi::sane::{self, MayQuetSane};
+use super::loi::tai_len::{self, KetQuaTaiLen, SuKienTaiLen, TaiLenNen, TienDoTaiLen};
 use super::loi::tien_trinh::{HanCho, PhienQuet, SuKien};
 use super::loi::trang::{xu_ly_trang, NguongTrang};
 use super::loi::twain::MayQuetTwain;
@@ -76,6 +80,33 @@ pub(crate) struct KetQuaKiemTra {
     pub ket_qua: Result<(), LoiQuet>,
     /// "HH:MM" lúc có kết quả.
     pub gio: String,
+}
+
+/// Kết quả lần "Kiểm tra kết nối" gần nhất của nơi lưu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KetQuaKiemTraLuu {
+    pub loai: LoaiLuuTru,
+    /// `Ok(mô tả)` hoặc `Err(lý do)`.
+    pub ket_qua: Result<String, String>,
+    pub gio: String,
+}
+
+/// Việc tải PDF lên đám mây đang chạy nền.
+pub(crate) struct DangTaiLen {
+    nen: TaiLenNen,
+    tien_do: Option<TienDoTaiLen>,
+    tong: usize,
+    dich: String,
+    /// Các file đã lên từ các lần thử trước (thử lại chỉ tải file lỗi).
+    da_len_truoc: usize,
+}
+
+/// Kết quả tải lên còn file chưa lên, chờ người dùng thử lại hoặc đóng.
+pub(crate) struct LoiTaiLen {
+    ket_qua: KetQuaTaiLen,
+    /// Số file đã lên (cộng cả các lần thử trước).
+    da_len: usize,
+    dich: String,
 }
 
 /// Lô chưa lưu của lần chạy trước, để hiện băng vàng ở màn đầu.
@@ -171,8 +202,24 @@ pub struct ManScanCanon {
     pub mo_boc_tach: Option<(PathBuf, Vec<PathBuf>)>,
     /// Hồ sơ đổi thư mục / tiền tố / cách chia khi lưu: cần ghi lại vào cấu hình.
     ghi_ho_so: bool,
-    /// Chọn máy khác ở ô Máy: cần ghi lại danh sách hồ sơ vào cấu hình.
-    ghi_thiet_bi: bool,
+    /// Màn đầu đổi máy / độ phân giải / chất lượng / hai mặt / màu / thư mục: cần ghi lại danh sách hồ sơ vào cấu hình.
+    ghi_ds_ho_so: bool,
+    /// Nơi lưu PDF đang chọn và phần không bí mật của các đích đám mây.
+    luu_tru: CauHinhLuuTru,
+    luu_tru_nguon: Option<String>,
+    ghi_luu_tru: bool,
+    /// Kho bí mật giữ khoá truy cập của các đích đám mây.
+    kho_bi_mat: Arc<dyn KhoBiMat>,
+    nhan_kiem_tra_luu: Option<Receiver<Result<String, String>>>,
+    ket_qua_kiem_tra_luu: Option<KetQuaKiemTraLuu>,
+    chon_thu_muc: Option<Receiver<Option<PathBuf>>>,
+    tai_len: Option<DangTaiLen>,
+    /// Kết quả tải lên còn file lỗi (hộp "Thử lại tải lên").
+    tai_len_loi: Option<LoiTaiLen>,
+    /// Bóc tách chờ tải lên xong (dùng bản sao trên máy).
+    cho_boc_tach: Option<(PathBuf, Vec<PathBuf>)>,
+    /// Nghỉ giữa các lần thử lại tải lên (test đặt ngắn).
+    nghi_thu_lai: Duration,
 }
 
 impl Default for ManScanCanon {
@@ -206,20 +253,21 @@ pub(crate) fn doc_ds_ho_so(json: &str) -> Vec<HoSoQuet> {
 }
 
 pub(crate) fn ho_so_co_san() -> Vec<HoSoQuet> {
-    vec![HoSoQuet::mac_dinh(), HoSoQuet { ten: "Xám".into(), mau: Mau::Xam, ..HoSoQuet::mac_dinh() }]
+    vec![HoSoQuet::mac_dinh()]
+}
+
+/// Tên chế độ màu trên giao diện.
+pub(crate) fn ten_mau(m: Mau) -> &'static str {
+    match m {
+        Mau::Mau => "Màu",
+        Mau::DenTrang => "Đen trắng",
+        Mau::Xam => "Xám",
+    }
 }
 
 /// "Màu 300 dpi · 2 mặt".
 pub(crate) fn ten_the(h: &HoSoQuet) -> String {
-    format!("{} {} dpi · {}", if h.mau == Mau::Mau { "Màu" } else { "Xám" }, h.dpi, if h.mat == Mat::HaiMat { "2 mặt" } else { "1 mặt" })
-}
-
-pub(crate) fn mo_ta_the(h: &HoSoQuet) -> String {
-    let trang = if h.do_trang { "duyệt trang trắng" } else { "không dò trang trắng" };
-    match h.mau {
-        Mau::Mau => format!("JPEG {} · {trang}", h.jpeg_q),
-        Mau::Xam => format!("JPEG {} · file nhỏ hơn, hợp văn bản không dấu màu", h.jpeg_q),
-    }
+    format!("{} {} dpi · {}", ten_mau(h.mau), h.dpi, if h.mat == Mat::HaiMat { "2 mặt" } else { "1 mặt" })
 }
 
 /// Số thứ tự tờ của từng trang: trang "trước" mở tờ mới, trang "sau" cùng tờ với trang trước nó trong cùng lần nạp.
@@ -323,7 +371,18 @@ impl ManScanCanon {
             cho_luu: false,
             mo_boc_tach: None,
             ghi_ho_so: false,
-            ghi_thiet_bi: false,
+            ghi_ds_ho_so: false,
+            luu_tru: CauHinhLuuTru::default(),
+            luu_tru_nguon: None,
+            ghi_luu_tru: false,
+            kho_bi_mat: bi_mat::kho_he_thong(),
+            nhan_kiem_tra_luu: None,
+            ket_qua_kiem_tra_luu: None,
+            chon_thu_muc: None,
+            tai_len: None,
+            tai_len_loi: None,
+            cho_boc_tach: None,
+            nghi_thu_lai: s3::NGHI_THU_LAI,
         }
     }
 
@@ -334,7 +393,7 @@ impl ManScanCanon {
 
     /// Đang quét (khoá chuyển màn, hỏi khi đóng app). Lô chưa lưu mà không quét thì an toàn: trang nằm trên đĩa.
     pub fn dang_ban(&self) -> bool {
-        self.phien.is_some() || self.xuat.is_some()
+        self.phien.is_some() || self.xuat.is_some() || self.tai_len.is_some()
     }
 
     /// Dòng "Gần đây" của màn (thư mục đích vừa lưu).
@@ -371,6 +430,7 @@ impl ManScanCanon {
         }
         self.nhan_nen(&ctx);
         self.nhan_xuat(&ctx);
+        self.nhan_tai_len(&ctx);
         if std::mem::take(&mut self.yeu_cau_luu) {
             self.mo_luu();
         }
@@ -381,6 +441,7 @@ impl ManScanCanon {
         }
         self.ve_hop(&ctx);
         self.ve_hop_luu(&ctx);
+        self.ve_hop_tai_len(&ctx);
         self.ve_thong_bao(&ctx);
         if let Some(lo) = &mut self.lo {
             // Nhãn đổi liên tục (ghi tối đa 1 lần / giây): còn thay đổi chưa ghi thì hẹn khung hình sau để ghi nốt
@@ -391,7 +452,13 @@ impl ManScanCanon {
                 ctx.request_repaint_after(Duration::from_millis(1100));
             }
         }
-        if std::mem::take(&mut self.ghi_thiet_bi) {
+        if std::mem::take(&mut self.ghi_luu_tru) {
+            let j = self.luu_tru.ghi_json();
+            cfg.luu_tru_json = j.clone();
+            self.luu_tru_nguon = Some(j);
+            self.chon_doi = true;
+        }
+        if std::mem::take(&mut self.ghi_ds_ho_so) {
             if let Ok(j) = serde_json::to_string(&self.ho_so) {
                 cfg.ho_so_json = j.clone();
                 self.ho_so_nguon = Some(j);
@@ -424,6 +491,10 @@ impl ManScanCanon {
             self.ho_so_nguon = Some(cfg.ho_so_json.clone());
             self.chon = cfg.ho_so_chon.min(self.ho_so.len() - 1);
         }
+        if self.luu_tru_nguon.as_deref() != Some(cfg.luu_tru_json.as_str()) {
+            self.luu_tru = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
+            self.luu_tru_nguon = Some(cfg.luu_tru_json.clone());
+        }
     }
 
     // ---- Việc nền ----
@@ -449,8 +520,38 @@ impl ManScanCanon {
             return;
         }
         h.thiet_bi = ma.to_string();
-        self.ghi_thiet_bi = true;
+        self.ghi_ds_ho_so = true;
         self.ket_qua_kiem_tra = None;
+    }
+
+    /// Hồ sơ đang chọn (các ô Tùy chỉnh ở màn đầu sửa trực tiếp hồ sơ này).
+    pub(crate) fn ho_so_chon(&self) -> &HoSoQuet {
+        &self.ho_so[self.chon.min(self.ho_so.len() - 1)]
+    }
+
+    /// Sửa hồ sơ đang chọn và ghi lại vào cấu hình ở khung hình này.
+    fn sua_ho_so(&mut self, sua: impl FnOnce(&mut HoSoQuet)) {
+        let i = self.chon.min(self.ho_so.len() - 1);
+        let truoc = self.ho_so[i].clone();
+        sua(&mut self.ho_so[i]);
+        if self.ho_so[i] != truoc {
+            self.ghi_ds_ho_so = true;
+        }
+    }
+
+    /// Máy đang chọn có quét hai mặt không (`None` = backend chưa biết, coi như có).
+    pub(crate) fn may_hai_mat(&self) -> Option<bool> {
+        let (may, tb) = (self.may.as_ref()?, self.thiet_bi_chon()?);
+        may.ho_tro_hai_mat(&tb)
+    }
+
+    /// Chọn nơi lưu; đổi đích thì bỏ kết quả kiểm tra của đích cũ.
+    pub(crate) fn chon_loai_luu(&mut self, loai: LoaiLuuTru) {
+        if self.luu_tru.loai != loai {
+            self.luu_tru.loai = loai;
+            self.ghi_luu_tru = true;
+            self.ket_qua_kiem_tra_luu = None;
+        }
     }
 
     pub(crate) fn dang_kiem_tra(&self) -> bool {
@@ -471,6 +572,193 @@ impl ManScanCanon {
             let _ = gui.send(may.kiem_tra_ket_noi(&tb));
             ctx.request_repaint();
         });
+    }
+
+
+    pub(crate) fn dang_kiem_tra_luu(&self) -> bool {
+        self.nhan_kiem_tra_luu.is_some()
+    }
+
+    /// Máy khách S3 theo đích đang chọn, với khoá đọc từ kho bí mật. Chưa đủ cấu hình / khoá thì báo lý do.
+    fn khach_s3(&self, kiem_tra: bool) -> Result<KhachS3, s3::LoiS3> {
+        let loai = self.luu_tru.loai;
+        let Some(d) = self.luu_tru.dich(loai) else { return Err(s3::LoiS3::CauHinh("Ổ cứng không tải lên đám mây.".into())) };
+        let Some(k) = bi_mat::doc_truy_cap(&*self.kho_bi_mat, loai) else {
+            return Err(s3::LoiS3::CauHinh(kiem_hop_le(loai, d, None).err().unwrap_or_else(|| "Chưa nhập khoá truy cập.".into())));
+        };
+        KhachS3::tu_cau_hinh(loai, d, &k, kiem_tra)
+    }
+
+    /// Kiểm tra nơi lưu đang chọn ở luồng nền: ổ cứng = thư mục có và ghi được; đám mây = ghi rồi xoá một file thử nhỏ.
+    pub(crate) fn kiem_tra_noi_luu(&mut self, ctx: &egui::Context) {
+        if self.dang_kiem_tra_luu() {
+            return;
+        }
+        let loai = self.luu_tru.loai;
+        self.ket_qua_kiem_tra_luu = None;
+        let (gui, nhan) = channel();
+        let ctx = ctx.clone();
+        if loai == LoaiLuuTru::OCung {
+            let thu_muc = self.ho_so_chon().thu_muc_dich.clone();
+            self.nhan_kiem_tra_luu = Some(nhan);
+            std::thread::spawn(move || {
+                let _ = gui.send(kiem_tra_thu_muc(&thu_muc));
+                ctx.request_repaint();
+            });
+            return;
+        }
+        match self.khach_s3(true) {
+            Ok(khach) => {
+                self.nhan_kiem_tra_luu = Some(nhan);
+                std::thread::spawn(move || {
+                    let _ = gui.send(khach.kiem_tra().map(|m| format!("ghi được vào {m}")).map_err(|e| e.chu()));
+                    ctx.request_repaint();
+                });
+            }
+            Err(e) => self.ket_qua_kiem_tra_luu = Some(KetQuaKiemTraLuu { loai, ket_qua: Err(e.chu()), gio: gio_cua(std::time::SystemTime::now()) }),
+        }
+    }
+
+    /// Kết quả kiểm tra của đích đang chọn: (màu, chữ) cho dòng bên phải nút.
+    pub(crate) fn ket_qua_kiem_tra_luu_hien(&self) -> Option<(Color32, String)> {
+        let kq = self.ket_qua_kiem_tra_luu.as_ref().filter(|k| k.loai == self.luu_tru.loai)?;
+        Some(match &kq.ket_qua {
+            Ok(m) => (d1::XANH_LA, format!("Kết nối tốt · {m} · {}", kq.gio)),
+            Err(e) => (d1::DO, e.clone()),
+        })
+    }
+
+    /// Mở hộp chọn thư mục lưu PDF của hồ sơ đang chọn (ổ cứng).
+    pub(crate) fn chon_thu_muc_luu(&mut self, ctx: &egui::Context) {
+        if self.chon_thu_muc.is_none() {
+            self.chon_thu_muc = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.ho_so_chon().thu_muc_dich, ctx));
+        }
+    }
+
+    /// Tải các PDF đã ghi ở máy lên đích đám mây đang chọn (luồng nền). Không dựng được máy khách thì hiện ngay
+    /// danh sách "chưa lên" để thử lại sau khi sửa cấu hình.
+    fn bat_dau_tai_len(&mut self, tep: Vec<PathBuf>, da_len: usize, ctx: &egui::Context) {
+        let ten = self.luu_tru.loai.ten();
+        match self.khach_s3(false) {
+            Ok(khach) => {
+                let dich = format!("{ten} · {}", khach.mo_ta());
+                let ctx2 = ctx.clone();
+                let nen = tai_len::tai_len_nen(khach, tep.clone(), self.nghi_thu_lai, Arc::new(move || ctx2.request_repaint()));
+                self.tai_len = Some(DangTaiLen { nen, tien_do: None, tong: tep.len(), dich, da_len_truoc: da_len });
+            }
+            Err(e) => {
+                let ly_do = e.chu();
+                let ket_qua = KetQuaTaiLen { that_bai: tep.into_iter().map(|p| (p, ly_do.clone())).collect(), ..Default::default() };
+                self.tai_len_loi = Some(LoiTaiLen { ket_qua, da_len, dich: ten.to_string() });
+            }
+        }
+    }
+
+    fn nhan_tai_len(&mut self, ctx: &egui::Context) {
+        let Some(t) = &mut self.tai_len else { return };
+        let mut ket = None;
+        for sk in t.nen.nhan.try_iter() {
+            match sk {
+                SuKienTaiLen::TienDo(x) => t.tien_do = Some(x),
+                SuKienTaiLen::Xong(k) => ket = Some(k),
+            }
+        }
+        let Some(kq) = ket else {
+            ctx.request_repaint_after(Duration::from_millis(200));
+            return;
+        };
+        let Some(dang) = self.tai_len.take() else { return };
+        let da_len = dang.da_len_truoc + kq.da_len.len();
+        if kq.tron_ven() {
+            self.bao(format!("Đã tải {da_len} PDF lên {}", dang.dich));
+            self.nha_boc_tach();
+        } else {
+            self.tai_len_loi = Some(LoiTaiLen { ket_qua: kq, da_len, dich: dang.dich });
+        }
+    }
+
+    /// Bóc tách chờ tải lên (dùng bản sao trên máy): tải xong hoặc đóng hộp lỗi thì cho app lấy.
+    fn nha_boc_tach(&mut self) {
+        if let Some(x) = self.cho_boc_tach.take() {
+            self.mo_boc_tach = Some(x);
+        }
+    }
+
+    fn ve_hop_tai_len(&mut self, ctx: &egui::Context) {
+        use crate::giao_dien::khung_hop as kh;
+        if let Some(t) = &self.tai_len {
+            let (xong, tong) = t.tien_do.as_ref().map_or((0, t.tong), |x| (x.xong, x.tong));
+            let dang = t.tien_do.as_ref().map(|x| x.dang_gui.clone()).unwrap_or_default();
+            let dich = t.dich.clone();
+            let mut dung = false;
+            kh::hop(ctx, "sc_dang_tai_len", 420.0, "Đang tải lên", |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 8.0;
+                    ui.label(egui::RichText::new(format!("Đã tải {xong} / {tong} PDF lên {dich}")).size(13.0).color(MD_CHU));
+                    ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
+                    if !dang.is_empty() {
+                        ui.label(egui::RichText::new(format!("Đang gửi {dang}")).size(11.5).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                    }
+                    ui.label(egui::RichText::new("PDF đã lưu trên máy; dừng hay lỗi mạng không làm mất file.").size(11.5).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                });
+                kh::chan(ui, |ui| {
+                    if ui.add(kh::nut_chan("Dừng tải lên")).clicked() {
+                        dung = true;
+                    }
+                });
+            });
+            if dung {
+                t.nen.huy();
+            }
+        }
+        if let Some(l) = &self.tai_len_loi {
+            let (can_lai, tom_tat) = (l.ket_qua.can_tai_lai().len(), l.ket_qua.that_bai.iter().take(6).map(|(p, e)| format!("{} — {e}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default())).collect::<Vec<_>>());
+            let them = l.ket_qua.that_bai.len().saturating_sub(tom_tat.len());
+            let tieu_de = if l.ket_qua.bi_dung { "Đã dừng tải lên" } else { "Chưa tải lên được" };
+            let (da_len, dich, chua_thu) = (l.da_len, l.dich.clone(), l.ket_qua.chua_thu.len());
+            let mut quyet = None;
+            let ph = kh::hop(ctx, "sc_hop_tai_len_loi", 520.0, tieu_de, |ui| {
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.add(egui::Label::new(egui::RichText::new(format!("Đã tải {da_len} PDF lên {dich}; còn {can_lai} PDF chưa lên. Các PDF vẫn nằm an toàn trên máy.")).size(13.0).color(MD_CHU)).wrap());
+                    for dong in &tom_tat {
+                        ui.add(egui::Label::new(egui::RichText::new(dong).size(12.0).color(d1::DO)).wrap());
+                    }
+                    if them > 0 {
+                        ui.label(egui::RichText::new(format!("… và {them} file lỗi khác")).size(12.0).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                    }
+                    if chua_thu > 0 {
+                        ui.label(egui::RichText::new(format!("{chua_thu} file chưa được thử")).size(12.0).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                    }
+                });
+                kh::chan(ui, |ui| {
+                    if ui.add(kh::nut_chan_mau("Thử lại tải lên", crate::giao_dien::chu_de::MD_XANH)).clicked() {
+                        quyet = Some(true);
+                    }
+                    if ui.add(kh::nut_chan("Đóng")).clicked() {
+                        quyet = Some(false);
+                    }
+                });
+            });
+            if ph.should_close() && quyet.is_none() {
+                quyet = Some(false);
+            }
+            match quyet {
+                Some(true) => {
+                    if let Some(l) = self.tai_len_loi.take() {
+                        let tep = l.ket_qua.can_tai_lai();
+                        self.bat_dau_tai_len(tep, l.da_len, ctx);
+                    }
+                }
+                Some(false) => {
+                    self.tai_len_loi = None;
+                    self.nha_boc_tach();
+                }
+                None => {}
+            }
+        }
     }
 
     fn tai_lo_chua_luu(&mut self, ctx: &egui::Context) {
@@ -520,6 +808,30 @@ impl ManScanCanon {
                     self.loi = None;
                 }
                 self.ket_qua_kiem_tra = Some(KetQuaKiemTra { ma, ket_qua, gio: gio_cua(std::time::SystemTime::now()) });
+            }
+        }
+        if let Some(n) = &self.nhan_kiem_tra_luu {
+            let kq = match n.try_recv() {
+                Ok(kq) => Some(kq),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Err("không kiểm tra được nơi lưu".to_string())),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(ket_qua) = kq {
+                self.nhan_kiem_tra_luu = None;
+                self.ket_qua_kiem_tra_luu = Some(KetQuaKiemTraLuu { loai: self.luu_tru.loai, ket_qua, gio: gio_cua(std::time::SystemTime::now()) });
+            }
+        }
+        if let Some(n) = &self.chon_thu_muc {
+            match n.try_recv() {
+                Ok(p) => {
+                    self.chon_thu_muc = None;
+                    if let Some(p) = p {
+                        self.sua_ho_so(|h| h.thu_muc_dich = p.display().to_string());
+                        self.ket_qua_kiem_tra_luu = None;
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.chon_thu_muc = None,
+                Err(std::sync::mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(150)),
             }
         }
         if let Some(n) = &self.nhan_lo_chua_luu {
@@ -667,7 +979,11 @@ impl ManScanCanon {
                 return;
             }
         }
-        let Some(ho_so) = self.ho_so.get(self.chon).cloned() else { return };
+        let Some(mut ho_so) = self.ho_so.get(self.chon).cloned() else { return };
+        // Máy không có hai mặt thì quét một mặt, không đổi lựa chọn đã lưu của người dùng
+        if self.may_hai_mat() == Some(false) {
+            ho_so.mat = Mat::MotMat;
+        }
         match Lo::moi_trong(&self.goc, ho_so) {
             Ok(lo) => {
                 self.dat_lai_man_quet();
@@ -814,6 +1130,14 @@ impl ManScanCanon {
     /// Xác nhận ở hộp Lưu: nhớ lựa chọn vào lô và hồ sơ, kiểm lượt license rồi xuất ở luồng nền.
     fn xac_nhan_luu(&mut self, ctx: &egui::Context) {
         let Some(h) = self.hop_luu.take() else { return };
+        // Đích đám mây chưa đủ cấu hình / khoá: báo trước khi ghi PDF, để khỏi ghi xong mới biết không tải lên được
+        if self.luu_tru.loai.la_may_chu() {
+            if let Err(e) = self.khach_s3(false) {
+                self.hop_loi = Some(format!("Chưa tải lên được {}: {} Mở Cấu hình › Scan Canon để sửa, hoặc chọn Ổ cứng ở màn đầu.", self.luu_tru.loai.ten(), e.chu()));
+                self.hop_luu = Some(h);
+                return;
+            }
+        }
         let Some(lo) = &mut self.lo else { return };
         let dich = h.thu_muc.trim().to_string();
         if let Err(e) = std::fs::create_dir_all(&dich) {
@@ -865,12 +1189,17 @@ impl ManScanCanon {
             ctx.request_repaint_after(Duration::from_millis(200));
         }
         if let Some(kq) = ket {
-            self.ket_thuc_xuat(kq);
+            self.ket_thuc_xuat(kq, ctx);
         }
     }
 
-    fn ket_thuc_xuat(&mut self, kq: KetQuaXuat) {
+    fn ket_thuc_xuat(&mut self, kq: KetQuaXuat, ctx: &egui::Context) {
         let Some(dang) = self.xuat.take() else { return };
+        // PDF đã ghi ở máy (dù chỉ một phần) thì tải lên đám mây; bản trên máy luôn được giữ
+        let len_may_chu = self.luu_tru.loai.la_may_chu() && !kq.da_ghi.is_empty();
+        if len_may_chu {
+            self.bat_dau_tai_len(kq.da_ghi.clone(), 0, ctx);
+        }
         if !kq.da_ghi.is_empty() {
             self.gan_nhat = Some(MucGanDay::moi(crate::giao_dien::gan_day::ChucNang::ScanCanon, dang.thu_muc.clone(), kq.tinh_trang()));
         }
@@ -893,7 +1222,12 @@ impl ManScanCanon {
                 self.nhan_lo_chua_luu = None;
                 self.bao(format!("Đã lưu {} PDF ({} trang) vào {}", kq.da_ghi.len(), kq.so_trang, dang.thu_muc));
                 if mo_bt && !kq.da_ghi.is_empty() {
-                    self.mo_boc_tach = Some((PathBuf::from(&dang.thu_muc), kq.da_ghi.clone()));
+                    let ban_sao = (PathBuf::from(&dang.thu_muc), kq.da_ghi.clone());
+                    if len_may_chu {
+                        self.cho_boc_tach = Some(ban_sao);
+                    } else {
+                        self.mo_boc_tach = Some(ban_sao);
+                    }
                 }
                 return;
             }
@@ -937,7 +1271,8 @@ impl ManScanCanon {
         }
         if let Some(h) = &mut self.hop_luu {
             let (tt, luot) = (self.lo.as_ref().map(hop_luu::tom_tat).unwrap_or_default(), self.license.luot());
-            match h.ve(ctx, &tt, luot) {
+            let dich_may = self.luu_tru.loai.la_may_chu().then(|| format!("{} · {}", self.luu_tru.loai.ten(), self.luu_tru.tom_tat()));
+            match h.ve(ctx, &tt, luot, dich_may.as_deref()) {
                 hop_luu::KetQuaLuu::Mo => {}
                 hop_luu::KetQuaLuu::Huy => self.hop_luu = None,
                 hop_luu::KetQuaLuu::Luu => self.xac_nhan_luu(ctx),
@@ -1081,6 +1416,22 @@ impl ManScanCanon {
             _ => None,
         }
     }
+}
+
+/// Thư mục lưu có tồn tại và ghi được không (ghi rồi xoá một file thử nhỏ).
+pub(crate) fn kiem_tra_thu_muc(thu_muc: &str) -> Result<String, String> {
+    let t = thu_muc.trim();
+    if t.is_empty() {
+        return Err("Chưa chọn thư mục lưu PDF.".into());
+    }
+    let p = std::path::Path::new(t);
+    if !p.is_dir() {
+        return Err("Thư mục không tồn tại.".into());
+    }
+    let thu = p.join(format!(".dema4-kiem-tra-{}.tmp", std::process::id()));
+    std::fs::write(&thu, b"dema4").map_err(|e| format!("Không ghi được vào thư mục: {e}"))?;
+    let _ = std::fs::remove_file(&thu);
+    Ok("thư mục có thật và ghi được".into())
 }
 
 pub(crate) fn la_loi_ket_noi(l: &LoiQuet) -> bool {

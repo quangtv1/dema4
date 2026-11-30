@@ -1,25 +1,34 @@
-//! Phần riêng của màn đầu Scan Canon: hàng máy, thẻ hồ sơ + nút Quét, băng "Lô chưa lưu", ô ghi chú theo tình trạng máy.
+//! Phần riêng của màn đầu Scan Canon: hàng Máy scan, hàng Tùy chỉnh + nút Quét, hàng Lưu vào, băng "Lô chưa lưu", ô ghi chú theo tình trạng máy.
 
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::nut::{self, Nut};
 use super::{font, DsMay, LoChuaLuu, ManScanCanon, NUT_QUET, XANH_NUT};
-use crate::chuc_nang::scan_canon::loi::may_quet::LoiQuet;
+use crate::chuc_nang::scan_canon::loi::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
+use crate::chuc_nang::scan_canon::loi::luu_tru::LoaiLuuTru;
+use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat, Mau};
 use crate::giao_dien::chu_de::{ChuDam, MD_CHU, MD_CHU_PHU, MD_NEN_RE, MD_XANH};
 use crate::giao_dien::icon_svg;
+use crate::giao_dien::khung_hop as kh;
 use crate::giao_dien::man_dau::{BamManDau, PhanRieng};
 
 const CAO_HANG_MAY: f32 = 30.0;
-const CAO_THE: f32 = 66.0;
 const KHE_HANG: f32 = 10.0;
 const RONG_NUT_QUET: f32 = 116.0;
-const KHE_THE: f32 = 8.0;
+/// Ba hàng (Máy scan, Tùy chỉnh, Lưu vào); nút Quét cao bằng hai hàng cuối.
+const CAO_NUT_QUET: f32 = 2.0 * CAO_HANG_MAY + KHE_HANG;
+/// Rộng ô chọn nơi lưu và ô tóm tắt nơi lưu.
+const RONG_O_LUU: f32 = 200.0;
+const RONG_TOM_TAT_LUU: f32 = 160.0;
+/// Dòng kết quả kiểm tra nơi lưu dưới hàng Lưu vào (chỉ có chỗ khi đang kiểm hoặc đã có kết quả).
+const CAO_KET_QUA_LUU: f32 = 22.0;
 const CAO_BANG: f32 = 50.0;
 const KHE_KHOI: f32 = 12.0;
 const CAO_GHI_CHU_MAC: f32 = 124.0;
 const CAO_GHI_CHU_VANG: f32 = 74.0;
-/// Lề trái của hàng (nhãn "Máy:", "Hồ sơ:") tới ô đầu tiên.
-const LE_NHAN: f32 = 66.0;
+/// Lề trái của hàng (nhãn "Máy scan:", "Tùy chỉnh:", "Lưu vào:") tới ô đầu tiên.
+const LE_NHAN: f32 = 76.0;
+const RONG_NHAN: f32 = 70.0;
 /// Tên máy dài hơn mức này thì cắt "…" để hàng máy vẫn vừa.
 const RONG_TEN_TOI_DA: f32 = 260.0;
 const XAM_NHAT: Color32 = Color32::from_rgb(0x8a, 0x8f, 0x96);
@@ -43,6 +52,10 @@ enum GhiChu {
 }
 
 impl D1<'_> {
+    fn cao_ket_qua_luu(&self) -> f32 {
+        if self.man.dang_kiem_tra_luu() || self.man.ket_qua_kiem_tra_luu_hien().is_some() { CAO_KET_QUA_LUU } else { 0.0 }
+    }
+
     fn ghi_chu(&self) -> Option<GhiChu> {
         let m = &*self.man;
         if m.may.is_none() {
@@ -80,7 +93,7 @@ fn ngay_cua(t: std::time::SystemTime) -> String {
 impl PhanRieng for D1<'_> {
     fn cao_dau_vao(&self) -> f32 {
         if self.man.may.is_some() {
-            CAO_HANG_MAY + KHE_HANG + CAO_THE
+            3.0 * CAO_HANG_MAY + 2.0 * KHE_HANG + self.cao_ket_qua_luu()
         } else {
             0.0
         }
@@ -89,7 +102,11 @@ impl PhanRieng for D1<'_> {
     fn ve_dau_vao(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau> {
         self.man.may.as_ref()?;
         self.ve_hang_may(ui, vung);
-        self.ve_hang_ho_so(ui, vung)
+        self.ve_hang_tuy_chinh(ui, vung);
+        self.ve_hang_luu(ui, vung);
+        let y = vung.top() + CAO_HANG_MAY + KHE_HANG;
+        let r_quet = Rect::from_min_size(egui::pos2(vung.right() - RONG_NUT_QUET, y), egui::vec2(RONG_NUT_QUET, CAO_NUT_QUET));
+        self.ve_nut_quet(ui, r_quet).then_some(BamManDau::Lenh(NUT_QUET))
     }
 
     fn cao_khoi(&self) -> f32 {
@@ -125,10 +142,10 @@ impl PhanRieng for D1<'_> {
 }
 
 impl D1<'_> {
-    /// "Máy:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Tìm lại" + "Kiểm tra kết nối" + kết quả kiểm.
+    /// "Máy scan:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Cập nhật" + "Kiểm tra kết nối" + kết quả kiểm.
     fn ve_hang_may(&mut self, ui: &mut egui::Ui, vung: Rect) {
         let y = vung.top();
-        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(58.0, CAO_HANG_MAY)), RichText::new("Máy:").size(12.5).color(Color32::from_gray(0x33)));
+        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(RONG_NHAN, CAO_HANG_MAY)), RichText::new("Máy scan:").size(12.5).color(Color32::from_gray(0x33)));
         let (cham, ten, phu) = match &self.man.ds_may {
             DsMay::ChuaDo | DsMay::DangDo => (XAM_NHAT, "Đang tìm máy quét…".to_string(), String::new()),
             DsMay::Co(_) => {
@@ -191,7 +208,7 @@ impl D1<'_> {
         }
 
         let dang_ban = matches!(self.man.ds_may, DsMay::ChuaDo | DsMay::DangDo) || self.man.dang_kiem_tra();
-        let tim_lai = Nut::moi("Tìm lại").icon("lam_moi").bat(!dang_ban);
+        let tim_lai = Nut::moi("Cập nhật").icon("lam_moi").bat(!dang_ban);
         let x_tim = chip.right() + 8.0;
         let y_nut = y + (CAO_HANG_MAY - tim_lai.cao) / 2.0;
         if nut::ve(ui, egui::pos2(x_tim, y_nut), &tim_lai, "sc_tim_lai").clicked() {
@@ -215,81 +232,113 @@ impl D1<'_> {
         }
     }
 
-    /// "Hồ sơ:" + hai thẻ hồ sơ + thẻ Tùy chỉnh + nút Quét.
-    fn ve_hang_ho_so(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau> {
+    /// "Tùy chỉnh:" + độ phân giải, chất lượng JPEG, 2 mặt, màu. Sửa trực tiếp hồ sơ đang chọn và ghi vào cấu hình.
+    fn ve_hang_tuy_chinh(&mut self, ui: &mut egui::Ui, vung: Rect) {
         let y = vung.top() + CAO_HANG_MAY + KHE_HANG;
-        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y + 1.0), egui::vec2(58.0, CAO_HANG_MAY)), RichText::new("Hồ sơ:").size(12.5).color(Color32::from_gray(0x33)));
+        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(RONG_NHAN, CAO_HANG_MAY)), RichText::new("Tùy chỉnh:").size(12.5).color(Color32::from_gray(0x33)));
+        let h = self.man.ho_so_chon().clone();
+        let may_hai_mat = self.man.may_hai_mat();
+        let co_hai_mat = may_hai_mat != Some(false);
+        let (mut dpi, mut q, mut hai_mat, mut mau) = (h.dpi, h.jpeg_q, h.mat == Mat::HaiMat && co_hai_mat, h.mau);
+        let r = Rect::from_min_max(egui::pos2(vung.left() + LE_NHAN, y), egui::pos2(vung.right() - RONG_NUT_QUET - 12.0, y + CAO_HANG_MAY));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.spacing_mut().slider_width = 80.0;
+            let chu = |t: &str| RichText::new(t.to_string()).size(12.0).color(MD_CHU_PHU);
+            let o = egui::ComboBox::from_id_salt("sc_dpi").width(78.0).selected_text(format!("{dpi} dpi")).show_ui(ui, |ui| {
+                for d in DPI_HOP_LE {
+                    if ui.selectable_label(d == dpi, format!("{d} dpi")).clicked() {
+                        dpi = d;
+                    }
+                }
+            });
+            o.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Độ phân giải"));
+            o.response.on_hover_text("Độ phân giải");
+            let nhan_q = ui.label(chu("Chất lượng JPEG"));
+            let t = ui.add(egui::Slider::new(&mut q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT).suffix("%").clamping(egui::SliderClamping::Always));
+            t.labelled_by(nhan_q.id);
+            let p = ui.add_enabled_ui(co_hai_mat, |ui| kh::o_tick(ui, &mut hai_mat, "2 mặt")).response;
+            if !co_hai_mat {
+                p.on_disabled_hover_text("Máy này không quét được 2 mặt");
+            }
+            kh::o_radio(ui, &mut mau, Mau::Mau, "Màu");
+            kh::o_radio(ui, &mut mau, Mau::DenTrang, "Đen trắng");
+        });
+        self.man.sua_ho_so(|h| {
+            h.dpi = dpi;
+            h.jpeg_q = q;
+            // Máy không có hai mặt thì ô bị khoá ở trạng thái tắt: không ghi đè lựa chọn đã lưu
+            if co_hai_mat {
+                h.mat = if hai_mat { Mat::HaiMat } else { Mat::MotMat };
+            }
+            if mau != Mau::Xam {
+                h.mau = mau;
+            }
+        });
+    }
+
+    /// "Lưu vào:" + ô chọn nơi lưu + thư mục / tóm tắt đích + "Kiểm tra nơi lưu" + kết quả kiểm.
+    fn ve_hang_luu(&mut self, ui: &mut egui::Ui, vung: Rect) {
+        let y = vung.top() + 2.0 * (CAO_HANG_MAY + KHE_HANG);
+        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(RONG_NHAN, CAO_HANG_MAY)), RichText::new("Lưu vào:").size(12.5).color(Color32::from_gray(0x33)));
+        let loai = self.man.luu_tru.loai;
         let x0 = vung.left() + LE_NHAN;
-        let rong_the = ((vung.width() - LE_NHAN - RONG_NUT_QUET - 3.0 * KHE_THE) / 3.0).max(60.0);
-        // Thẻ hồ sơ: hồ sơ đang chọn + một hồ sơ khác (nếu có), theo thứ tự trong danh sách
-        let mut hien: Vec<usize> = vec![self.man.chon];
-        if let Some(khac) = (0..self.man.ho_so.len()).find(|&i| i != self.man.chon) {
-            hien.push(khac);
-        }
-        hien.sort_unstable();
-        let mut x = x0;
-        for &i in &hien {
-            let r = Rect::from_min_size(egui::pos2(x, y), egui::vec2(rong_the, CAO_THE));
-            x += rong_the + KHE_THE;
-            self.ve_the_ho_so(ui, r, i);
-        }
-        let r_tuy = Rect::from_min_size(egui::pos2(x, y), egui::vec2(rong_the, CAO_THE));
-        self.ve_the_tuy_chinh(ui, r_tuy);
-        let r_quet = Rect::from_min_size(egui::pos2(vung.right() - RONG_NUT_QUET, y), egui::vec2(RONG_NUT_QUET, CAO_THE));
-        self.ve_nut_quet(ui, r_quet).then_some(BamManDau::Lenh(NUT_QUET))
-    }
+        let mut chon = loai;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0, y), egui::vec2(RONG_O_LUU, CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            let o = egui::ComboBox::from_id_salt("sc_luu_vao").width(RONG_O_LUU - 22.0).selected_text(loai.ten()).show_ui(ui, |ui| {
+                for l in LoaiLuuTru::TAT_CA {
+                    if ui.selectable_label(l == loai, l.ten()).clicked() {
+                        chon = l;
+                    }
+                }
+            });
+            o.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Lưu vào"));
+        });
+        self.man.chon_loai_luu(chon);
 
-    fn ve_the_ho_so(&mut self, ui: &mut egui::Ui, r: Rect, i: usize) {
-        let h = &self.man.ho_so[i];
-        let (ten, mo_ta, mac_dinh) = (super::ten_the(h), super::mo_ta_the(h), i == 0);
-        let chon = i == self.man.chon;
-        let ph = ui.interact(r, ui.scope_id().with(("sc_ho_so", i)), Sense::click());
-        ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, chon, &ten));
-        let p = ui.painter().clone();
-        let (nen, vien) = if chon { (Color32::from_rgb(0xef, 0xf6, 0xff), Color32::from_rgb(0x93, 0xc5, 0xfd)) } else { (Color32::WHITE, if ph.hovered() { Color32::from_rgb(0x9a, 0xa0, 0xa6) } else { super::VIEN }) };
-        p.rect(r, 6.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
-        let o = egui::pos2(r.left() + 17.0, r.top() + 17.0);
-        p.circle(o, 7.0, Color32::WHITE, Stroke::new(1.5, if chon { XANH_NUT } else { Color32::from_rgb(0x9a, 0xa0, 0xa6) }));
-        if chon {
-            p.circle_filled(o, 4.0, XANH_NUT);
+        // Thư mục (ổ cứng) hoặc tóm tắt đích đám mây
+        let x_tt = x0 + RONG_O_LUU + 8.0;
+        let (chu, mau_chu) = if loai == LoaiLuuTru::OCung {
+            let t = self.man.ho_so_chon().thu_muc_dich.trim().to_string();
+            if t.is_empty() { ("Chưa chọn thư mục".to_string(), XAM_NHAT) } else { (t, MD_CHU) }
+        } else {
+            let t = self.man.luu_tru.tom_tat();
+            let mau = if t == "Chưa cấu hình" { VANG_DAM } else { MD_CHU };
+            (t, mau)
+        };
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x_tt, y), egui::vec2(RONG_TOM_TAT_LUU, CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.add(egui::Label::new(RichText::new(&chu).size(12.0).color(mau_chu)).truncate()).on_hover_text(&chu);
+        });
+        let x_nut = x_tt + RONG_TOM_TAT_LUU + 8.0;
+        let y_nut = y + (CAO_HANG_MAY - 28.0) / 2.0;
+        let sua = Nut::moi(if loai == LoaiLuuTru::OCung { "Chọn…" } else { "Cấu hình…" });
+        if nut::ve(ui, egui::pos2(x_nut, y_nut), &sua, "sc_sua_noi_luu").clicked() {
+            if loai == LoaiLuuTru::OCung {
+                let ctx = ui.ctx().clone();
+                self.man.chon_thu_muc_luu(&ctx);
+            } else {
+                self.man.mo_cau_hinh = true;
+            }
         }
-        let x = r.left() + 30.0;
-        let g_ten = p.layout_no_wrap(ten, font(12.5, true), MD_CHU);
-        let cao_ten = g_ten.size().y;
-        p.galley(egui::pos2(x, r.top() + 8.0), g_ten, Color32::PLACEHOLDER);
-        let mut job = egui::text::LayoutJob::single_section(mo_ta, egui::TextFormat { font_id: font(11.0, false), color: MD_CHU_PHU, ..Default::default() });
-        job.wrap = egui::text::TextWrapping { max_width: r.width() - 40.0, max_rows: 2, break_anywhere: false, overflow_character: Some('…') };
-        let g_mo = p.layout_job(job);
-        let y_mo = r.top() + 8.0 + cao_ten + 3.0;
-        let cao_mo = g_mo.size().y;
-        p.galley(egui::pos2(x, y_mo), g_mo, Color32::PLACEHOLDER);
-        if mac_dinh {
-            let g = p.layout_no_wrap("mặc định".into(), font(10.5, true), Color32::from_rgb(0x16, 0x65, 0x34));
-            let tag = Rect::from_min_size(egui::pos2(x, y_mo + cao_mo + 3.0), egui::vec2(g.size().x + 12.0, 16.0));
-            p.rect_filled(tag, 8.0, Color32::from_rgb(0xdc, 0xfc, 0xe7));
-            p.galley(egui::pos2(tag.left() + 6.0, tag.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
+        let dang_kiem = self.man.dang_kiem_tra_luu();
+        let kiem = Nut::moi(if dang_kiem { "Đang kiểm…" } else { "Kiểm tra" }).ten_ax(if dang_kiem { "Đang kiểm…" } else { "Kiểm tra nơi lưu" }).icon("ket_noi").bat(!dang_kiem);
+        let x_kiem = x_nut + nut::rong(ui, &sua) + 8.0;
+        if nut::ve(ui, egui::pos2(x_kiem, y_nut), &kiem, "sc_kiem_tra_luu").clicked() {
+            let ctx = ui.ctx().clone();
+            self.man.kiem_tra_noi_luu(&ctx);
         }
-        if ph.has_focus() {
-            p.rect_stroke(r, 6.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
-        }
-        if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !chon {
-            self.man.chon = i;
-            self.man.chon_doi = true;
-        }
-    }
-
-    fn ve_the_tuy_chinh(&mut self, ui: &mut egui::Ui, r: Rect) {
-        let ph = ui.interact(r, ui.scope_id().with("sc_tuy_chinh"), Sense::click());
-        ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Tùy chỉnh…"));
-        let p = ui.painter().clone();
-        p.rect_filled(r, 6.0, if ph.hovered() { Color32::from_rgb(0xf3, 0xf4, 0xf6) } else { Color32::from_rgb(0xfa, 0xfb, 0xfc) });
-        crate::giao_dien::lich_su_mo::khung_net_dut(&p, r.shrink(0.5), Stroke::new(1.0, Color32::from_rgb(0xc9, 0xcc, 0xd1)));
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 17.0, r.top() + 16.0), egui::vec2(14.0, 14.0)), "ho_so", Some(MD_CHU), 1.5);
-        p.text(egui::pos2(r.left() + 30.0, r.top() + 9.0), egui::Align2::LEFT_TOP, "Tùy chỉnh…", font(12.5, true), MD_CHU);
-        p.text(egui::pos2(r.left() + 10.0, r.top() + 30.0), egui::Align2::LEFT_TOP, "Thêm, sửa hồ sơ ở", font(11.0, false), MD_CHU_PHU);
-        p.text(egui::pos2(r.left() + 10.0, r.top() + 45.0), egui::Align2::LEFT_TOP, "Cấu hình › Scan Canon", font(11.0, false), MD_CHU_PHU);
-        if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            self.man.mo_cau_hinh = true;
+        // Kết quả kiểm tra: một dòng riêng dưới hàng, để đủ chỗ cho lý do dài
+        let ket_qua = match (dang_kiem, self.man.ket_qua_kiem_tra_luu_hien()) {
+            (true, _) => Some((XAM_NHAT, "Đang kiểm tra nơi lưu…".to_string())),
+            (false, k) => k,
+        };
+        if let Some((mau, chu)) = ket_qua {
+            let y_kq = y + CAO_HANG_MAY;
+            let toi_da = vung.right() - RONG_NUT_QUET - 12.0 - x0;
+            ui.painter().circle_filled(egui::pos2(x0 + 4.0, y_kq + CAO_KET_QUA_LUU / 2.0), 3.5, mau);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0 + 14.0, y_kq), egui::vec2(toi_da - 14.0, CAO_KET_QUA_LUU))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                ui.add(egui::Label::new(RichText::new(&chu).size(12.0).color(mau)).truncate()).on_hover_text(&chu);
+            });
         }
     }
 
@@ -301,9 +350,9 @@ impl D1<'_> {
         let mo = |c: Color32| if bat { c } else { c.gamma_multiply(0.4) };
         let p = ui.painter().clone();
         p.rect_filled(r, 6.0, mo(if ph.hovered() && bat { Color32::from_rgb(0x1d, 0x4f, 0xd7) } else { XANH_NUT }));
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.center().x, r.top() + 16.0), egui::vec2(18.0, 18.0)), "quet", Some(mo(Color32::WHITE)), 1.4);
-        p.text(egui::pos2(r.center().x, r.top() + 36.0), egui::Align2::CENTER_CENTER, NUT_QUET, font(14.0, true), mo(Color32::WHITE));
-        p.text(egui::pos2(r.center().x, r.top() + 53.0), egui::Align2::CENTER_CENTER, "F5", font(11.0, false), mo(Color32::from_white_alpha(0xd9)));
+        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.center().x, r.center().y - 17.0), egui::vec2(18.0, 18.0)), "quet", Some(mo(Color32::WHITE)), 1.4);
+        p.text(egui::pos2(r.center().x, r.center().y + 3.0), egui::Align2::CENTER_CENTER, NUT_QUET, font(14.0, true), mo(Color32::WHITE));
+        p.text(egui::pos2(r.center().x, r.center().y + 20.0), egui::Align2::CENTER_CENTER, "F5", font(11.0, false), mo(Color32::from_white_alpha(0xd9)));
         if ph.has_focus() {
             p.rect_stroke(r, 6.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
         }
@@ -356,7 +405,7 @@ impl D1<'_> {
                     DsMay::Loi(l) => l.chu(),
                     _ => String::new(),
                 };
-                ("Chưa kết nối được máy quét".to_string(), format!("{ly_do} Nếu chưa có, cài trình điều khiển Canon (TWAIN) rồi bấm Tìm lại."))
+                ("Chưa kết nối được máy quét".to_string(), format!("{ly_do} Nếu chưa có, cài trình điều khiển Canon (TWAIN) rồi bấm Cập nhật."))
             }
         };
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(r.left() + 46.0, r.top() + 10.0), egui::pos2(r.right() - 14.0, r.bottom() - 6.0))), |ui| {
