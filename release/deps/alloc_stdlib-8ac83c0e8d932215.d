@@ -1,7 +1,0 @@
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/alloc_stdlib-8ac83c0e8d932215.d: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/heap_alloc.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/std_alloc.rs
-
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/liballoc_stdlib-8ac83c0e8d932215.rmeta: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/heap_alloc.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/std_alloc.rs
-
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/lib.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/heap_alloc.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/alloc-stdlib-0.2.4/src/std_alloc.rs:

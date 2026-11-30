@@ -188,7 +188,7 @@ pub struct ManTach {
     tong_tt: Option<(u64, crate::chung::pdf::dem::QuyTac, van_ban::TongVanBan)>,
     /// Ảnh cần render trong khung này (gom từ lưới, xem trang, hộp phóng to rồi gửi 1 lần).
     yeu_cau_anh: Vec<YeuCau>,
-    /// Cấu hình đổi trong màn (độ rộng cột, cỡ ảnh…) → app ghi `.dema4_saomai.cfg`.
+    /// Cấu hình đổi trong màn (độ rộng cột, cỡ ảnh…) → app ghi `.sohoa-sm.cfg`.
     pub cfg_doi: bool,
     /// Lúc bấm Phân tích (tính tổng thời gian cả bước đọc thư mục).
     bat_dau_pt: Option<Instant>,

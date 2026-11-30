@@ -230,8 +230,8 @@ impl KhachS3 {
         let mut ngau = [0u8; 6];
         getrandom::getrandom(&mut ngau).map_err(|e| LoiS3::CauHinh(format!("không tạo được tên file thử: {e}")))?;
         let hex: String = ngau.iter().map(|b| format!("{b:02x}")).collect();
-        let khoa = self.khoa_doi_tuong(&format!(".dema4-kiem-tra-{hex}.tmp"))?;
-        self.gui_nho(&khoa, b"dema4 kiem tra ket noi")?;
+        let khoa = self.khoa_doi_tuong(&format!(".sohoa-sm-kiem-tra-{hex}.tmp"))?;
+        self.gui_nho(&khoa, b"sohoa-sm kiem tra ket noi")?;
         let _ = self.xoa_khoa(&khoa);
         Ok(self.mo_ta())
     }
@@ -555,7 +555,7 @@ mod tests {
         assert_eq!(mo_ta, "kho/quet/2026/");
         let g = m.yeu_cau.lock().unwrap();
         assert_eq!(g.iter().map(|y| y.phuong_thuc.as_str()).collect::<Vec<_>>(), ["PUT", "DELETE"]);
-        assert!(g[0].duong_dan.starts_with("/kho/quet/2026/.dema4-kiem-tra-") && g[0].duong_dan == g[1].duong_dan);
+        assert!(g[0].duong_dan.starts_with("/kho/quet/2026/.sohoa-sm-kiem-tra-") && g[0].duong_dan == g[1].duong_dan);
     }
 
     #[test]

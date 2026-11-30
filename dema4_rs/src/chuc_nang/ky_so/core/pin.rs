@@ -126,7 +126,7 @@ pub(crate) trait MaHoaPin: Send + Sync {
 }
 
 /// Kho PIN dạng file JSON `{"<THUMBPRINT>": "<bản mã base64>"}`; chỉ bản mã nằm trên đĩa. File này tách khỏi
-/// `.dema4_saomai.cfg` vì cấu hình có thể bị chép / gửi khi cần hỗ trợ.
+/// `.sohoa-sm.cfg` vì cấu hình có thể bị chép / gửi khi cần hỗ trợ.
 #[cfg(any(windows, test))]
 pub(crate) struct KhoPinTep<M: MaHoaPin> {
     duong_dan: PathBuf,

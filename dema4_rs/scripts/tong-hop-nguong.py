@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tổng hợp thống kê ngưỡng trắng gửi về từ sm-dema4 → đề xuất ngưỡng mặc định mới.
+"""Tổng hợp thống kê ngưỡng trắng gửi về từ sohoa-sm → đề xuất ngưỡng mặc định mới.
 
 Đầu vào (1 hoặc nhiều đường dẫn):
   - thư mục / file `nguong_*.csv` tải từ nhóm Telegram (dòng đầu `# may=…;…`, sau đó `v_tu;v_den;trang;noi_dung`);

@@ -1,4 +1,4 @@
-//! Tiến trình con TWAIN (`dema4_saomai --quet-twain`): đọc lệnh từ đối số, chạy máy trạng thái trên DSM,
+//! Tiến trình con TWAIN (`sohoa-sm --quet-twain`): đọc lệnh từ đối số, chạy máy trạng thái trên DSM,
 //! in sự kiện từng dòng JSON ra stdout, nghe `dung` trên stdin. Không mở kho, license hay giao diện.
 
 use std::io::Write;

@@ -64,7 +64,7 @@ fn chay_giao_dien() {
 fn hop_loi_windows(chu: &str) {
     use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
     let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-    let (noi_dung, tieu_de) = (w(chu), w("dema4 – Sao Mai"));
+    let (noi_dung, tieu_de) = (w(chu), w("sohoa-sm – Sao Mai"));
     // SAFETY: 2 chuỗi UTF-16 kết thúc bằng 0, sống tới hết lời gọi; không có cửa sổ cha
     unsafe {
         MessageBoxW(std::ptr::null_mut(), noi_dung.as_ptr(), tieu_de.as_ptr(), MB_OK | MB_ICONERROR);

@@ -151,7 +151,7 @@ pub fn chay_con() -> Result<(), String> {
 /// Đối số chọn con giả khi chạy chính binary của app (thử không có máy).
 pub const CO_QUET_GIA: &str = "--quet-gia";
 
-/// Chế độ chạy thử không cần máy: `dema4_saomai --quet-gia [số trang] [trang nạp chồng]` mở app với máy quét giả.
+/// Chế độ chạy thử không cần máy: `sohoa-sm --quet-gia [số trang] [trang nạp chồng]` mở app với máy quét giả.
 /// Tiến trình con giả cũng là `--quet-gia` nhưng có biến môi trường `BIEN_MOI_TRUONG`.
 static DEMO: std::sync::OnceLock<(u32, Option<u32>)> = std::sync::OnceLock::new();
 
@@ -315,7 +315,7 @@ mod tests {
         let tb = ThietBi { ma: "gia:0".into(), ten: "x".into() };
         let mut may = MayQuetGia::moi(3);
         assert!(may.lenh_con(&tb, &ch, Path::new("/x"), 1).is_err());
-        may.lenh = Some(LenhCon { chuong_trinh: "dema4".into(), doi_so: vec!["--gia".into()], moi_truong: vec![] });
+        may.lenh = Some(LenhCon { chuong_trinh: "sohoa-sm".into(), doi_so: vec!["--gia".into()], moi_truong: vec![] });
         let lenh = may.lenh_con(&tb, &ch, Path::new("/x"), 5).unwrap();
         let (k, v) = &lenh.moi_truong[0];
         assert_eq!(k, BIEN_MOI_TRUONG);

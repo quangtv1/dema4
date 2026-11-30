@@ -276,7 +276,7 @@ mod tests {
             Some(b) => DungLuong::Xong(b),
             None => DungLuong::KhongMo,
         };
-        TrangDuLieu { thu_muc_du_lieu: PathBuf::from("/du/lieu/sm-dema4"), thu_muc_tach: co_cache.map(|_| PathBuf::from("/ho_so/lo_01")), dung_luong, hoi: None }
+        TrangDuLieu { thu_muc_du_lieu: PathBuf::from("/du/lieu/sohoa-sm"), thu_muc_tach: co_cache.map(|_| PathBuf::from("/ho_so/lo_01")), dung_luong, hoi: None }
     }
 
     fn harness(trang: TrangDuLieu) -> egui_kittest::Harness<'static, (TrangDuLieu, Vec<ViecDuLieu>)> {

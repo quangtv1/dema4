@@ -13,7 +13,9 @@ dist/
 
 # Rust
 dema4_rs/target/
+/release/
 target/
+/release/
 
 # Cấu hình Telegram (chứa token – KHÔNG đưa lên repo)
 telegram.txt
@@ -40,6 +42,7 @@ sm-dema4.cfg
 
 # Cấu hình / dữ liệu người dùng cạnh file chạy (có thể chứa đường dẫn, kết quả bóc tách, khoá mã hoá)
 .dema4_saomai.cfg
+.sohoa-sm.cfg
 sm-dema4.cfg
 .sm-dema4/
 

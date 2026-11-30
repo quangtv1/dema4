@@ -1,7 +1,7 @@
 //! Chạy `MayQuetTwain` thật (DSM thật, DLL thật, tiến trình con thật) với nguồn dữ liệu mẫu của TWAIN Working Group.
 //! Chỉ chạy khi CI cài sẵn DSM + DS mẫu và đặt `SC_TWAIN_MAU=1`; máy dev và các lần chạy thường bỏ qua (`#[ignore]`).
 //!
-//! Tiến trình con là binary `dema4_saomai.exe` đã build, nằm cạnh `TWAINDSM.dll` do CI chép vào, vì file test không
+//! Tiến trình con là binary `sohoa-sm.exe` đã build, nằm cạnh `TWAINDSM.dll` do CI chép vào, vì file test không
 //! có chế độ `--quet-twain`.
 
 use std::path::PathBuf;
@@ -21,7 +21,7 @@ fn dsm_mau_san_sang() -> bool {
 fn binary_chinh() -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let thu_muc = exe.ancestors().find(|d| d.file_name().is_some_and(|n| n == "release" || n == "debug")).unwrap_or_else(|| panic!("không thấy thư mục profile từ {}", exe.display()));
-    let bin = thu_muc.join("dema4_saomai.exe");
+    let bin = thu_muc.join("sohoa-sm.exe");
     assert!(bin.is_file(), "chưa build binary chính: {}", bin.display());
     bin
 }

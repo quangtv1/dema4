@@ -483,7 +483,7 @@ impl TabBocTach {
                     let kq = super::ket_qua::tao_dich_sheet(&ch2, &khoa2, crate::chuc_nang::boc_tach::core::excel::TAB).and_then(|d| {
                         let loai = &crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san()[0];
                         let mut dong = vec![String::new(); crate::chuc_nang::boc_tach::core::excel::tieu_de(loai, true).len()];
-                        dong[0] = format!("Ghi thử dema4 · {}", chrono::Local::now().format("%d/%m/%Y %H:%M"));
+                        dong[0] = format!("Ghi thử sohoa-sm · {}", chrono::Local::now().format("%d/%m/%Y %H:%M"));
                         d.them(&crate::chuc_nang::boc_tach::core::excel::tieu_de(loai, true), &[dong]).map(|_| if ch2.sheet_tab.trim().is_empty() { crate::chuc_nang::boc_tach::core::excel::TAB.to_string() } else { ch2.sheet_tab.trim().to_string() })
                     });
                     let _ = gui.send(kq);

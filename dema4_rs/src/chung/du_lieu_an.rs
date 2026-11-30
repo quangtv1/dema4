@@ -1,6 +1,6 @@
 //! Dữ liệu làm dở của từng thư mục đầu vào (nhãn, góc xoay, log tách, cache phân tích, kết quả bóc tách), trong thư mục
 //! người dùng của app (không phụ thuộc chỗ đặt file chạy): `<gốc>/viec/<tên thư mục>-<băm đường dẫn>/`, gốc =
-//! `%LOCALAPPDATA%\sm-dema4` / `~/Library/Application Support/sm-dema4`. Mỗi thư mục đầu vào 1 thư mục con riêng nên
+//! `%LOCALAPPDATA%\sohoa-sm` / `~/Library/Application Support/sohoa-sm`. Mỗi thư mục đầu vào 1 thư mục con riêng nên
 //! phân tích nhiều thư mục (kể cả thư mục cha / con của nhau, hay trùng tên ở chỗ khác) không ảnh hưởng nhau,
 //! và thư mục đầu vào không bị ghi gì thêm. Bản cũ (`<thư mục đầu vào>/.sm-dema4/`) được chuyển sang khi mở.
 
@@ -86,11 +86,66 @@ fn goc() -> &'static (PathBuf, bool) {
     GOC.get_or_init(|| chon_goc(crate::chung::cau_hinh::thu_muc_nguoi_dung(), &std::env::temp_dir()))
 }
 
-/// Chọn gốc: thư mục người dùng nếu ghi được, không thì `<tam>/sm-dema4` (cờ dự phòng = true).
+/// Tên thư mục dữ liệu và tên file cấu hình trước khi ứng dụng đổi tên thành sohoa-sm.
+const THU_MUC_TEN_CU: &str = "sm-dema4";
+const FILE_CAU_HINH_TEN_CU: &str = ".dema4_saomai.cfg";
+
+/// Lần chạy đầu sau khi đổi tên: thư mục dữ liệu mới `moi` chưa có mà thư mục cũ (`sm-dema4` cùng cha) có → chép
+/// (không di chuyển, bản cũ vẫn dùng được nếu quay lại bản trước) sang chỗ mới, đổi tên file cấu hình theo tên mới.
+/// Chép vào thư mục tạm rồi đổi tên nên không để lại thư mục mới nửa vời. File lỗi (đang bị khoá…) thì bỏ qua file đó:
+/// dữ liệu là cache / trạng thái dựng lại được, còn hơn bắt đầu trắng. Trả `true` nếu đã chuyển.
+fn chuyen_tu_ten_cu(moi: &Path) -> bool {
+    let Some(cha) = moi.parent() else { return false };
+    let cu = cha.join(THU_MUC_TEN_CU);
+    if moi.exists() || !cu.is_dir() {
+        return false;
+    }
+    let tam = cha.join(format!(".{}.dang-chep", moi.file_name().map_or_else(|| "du-lieu".into(), |t| t.to_string_lossy().into_owned())));
+    let _ = std::fs::remove_dir_all(&tam);
+    chep_het_co_the(&cu, &tam);
+    if !tam.is_dir() {
+        return false;
+    }
+    let (cfg_cu, cfg_moi) = (tam.join(FILE_CAU_HINH_TEN_CU), tam.join(crate::chung::cau_hinh::TEN_FILE));
+    if cfg_cu.is_file() && !cfg_moi.exists() {
+        let _ = std::fs::rename(&cfg_cu, &cfg_moi);
+    }
+    if std::fs::rename(&tam, moi).is_err() {
+        let _ = std::fs::remove_dir_all(&tam);
+        return false;
+    }
+    true
+}
+
+/// Chép cả cây thư mục, gặp file / thư mục lỗi thì bỏ qua mục đó. Bỏ `app.lock` (khoá tiến trình, không phải dữ liệu).
+fn chep_het_co_the(tu: &Path, den: &Path) {
+    if std::fs::create_dir_all(den).is_err() {
+        return;
+    }
+    let Ok(ds) = std::fs::read_dir(tu) else { return };
+    for muc in ds.flatten() {
+        if muc.file_name() == "app.lock" {
+            continue;
+        }
+        let dich = den.join(muc.file_name());
+        match muc.file_type() {
+            Ok(k) if k.is_dir() => chep_het_co_the(&muc.path(), &dich),
+            Ok(_) => {
+                let _ = std::fs::copy(muc.path(), dich);
+            }
+            Err(_) => {}
+        }
+    }
+}
+
+/// Chọn gốc: thư mục người dùng nếu ghi được, không thì `<tam>/sohoa-sm` (cờ dự phòng = true).
 fn chon_goc(nguoi_dung: Option<PathBuf>, tam: &Path) -> (PathBuf, bool) {
+    if let Some(p) = &nguoi_dung {
+        chuyen_tu_ten_cu(p);
+    }
     match nguoi_dung.filter(|p| ghi_duoc(p)) {
         Some(p) => (p, false),
-        None => (tam.join("sm-dema4"), true),
+        None => (tam.join("sohoa-sm"), true),
     }
 }
 
@@ -151,9 +206,9 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         // "Thư mục người dùng" là 1 file thường → không tạo / ghi được bên trong
         std::fs::write(d.join("khong_ghi_duoc"), "").unwrap();
-        assert_eq!(chon_goc(Some(d.join("khong_ghi_duoc/sm-dema4")), &d), (d.join("sm-dema4"), true));
-        assert_eq!(chon_goc(None, &d), (d.join("sm-dema4"), true), "không biết thư mục người dùng (thiếu biến môi trường)");
-        assert_eq!(chon_goc(Some(d.join("nd/sm-dema4")), &d), (d.join("nd/sm-dema4"), false));
+        assert_eq!(chon_goc(Some(d.join("khong_ghi_duoc/sohoa-sm")), &d), (d.join("sohoa-sm"), true));
+        assert_eq!(chon_goc(None, &d), (d.join("sohoa-sm"), true), "không biết thư mục người dùng (thiếu biến môi trường)");
+        assert_eq!(chon_goc(Some(d.join("nd/sohoa-sm")), &d), (d.join("nd/sohoa-sm"), false));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -167,6 +222,48 @@ mod tests {
         assert!(!moi.starts_with(&exe_dir), "cài mới: không dùng `.sm-dema4` cạnh file chạy");
         assert!(cu.join("index_and_blank.txt").exists(), "dữ liệu cũ cạnh file chạy để nguyên");
         let _ = std::fs::remove_dir_all(&cu);
+    }
+
+    #[test]
+    fn chuyen_thu_muc_du_lieu_tu_ten_cu_chep_khong_di_chuyen_va_doi_ten_file_cau_hinh() {
+        let d = std::env::temp_dir().join(format!("dema4_ten_cu_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let cu = d.join(THU_MUC_TEN_CU);
+        std::fs::create_dir_all(cu.join("viec/HS-1")).unwrap();
+        std::fs::write(cu.join(FILE_CAU_HINH_TEN_CU), "a4=1\n").unwrap();
+        std::fs::write(cu.join("license_so_luot.json"), "{}").unwrap();
+        std::fs::write(cu.join("viec/HS-1/nhan.txt"), "x").unwrap();
+        std::fs::write(cu.join("app.lock"), "").unwrap();
+        let moi = d.join("sohoa-sm");
+        assert!(chuyen_tu_ten_cu(&moi));
+        assert_eq!(std::fs::read_to_string(moi.join(crate::chung::cau_hinh::TEN_FILE)).unwrap(), "a4=1\n", "file cấu hình mang tên mới");
+        assert!(!moi.join(FILE_CAU_HINH_TEN_CU).exists());
+        assert_eq!(std::fs::read_to_string(moi.join("viec/HS-1/nhan.txt")).unwrap(), "x");
+        assert!(moi.join("license_so_luot.json").is_file(), "trạng thái license được mang sang");
+        assert!(!moi.join("app.lock").exists(), "không chép khoá tiến trình");
+        assert!(cu.join(FILE_CAU_HINH_TEN_CU).is_file() && cu.join("viec/HS-1/nhan.txt").is_file(), "bản cũ giữ nguyên (chép, không di chuyển)");
+        assert!(std::fs::read_dir(&d).unwrap().all(|e| !e.unwrap().file_name().to_string_lossy().ends_with(".dang-chep")), "không để thư mục tạm");
+        // Đã có thư mục mới → không chép lại, không đè
+        std::fs::write(moi.join("license_so_luot.json"), "moi").unwrap();
+        std::fs::write(cu.join("them.txt"), "").unwrap();
+        assert!(!chuyen_tu_ten_cu(&moi));
+        assert_eq!(std::fs::read_to_string(moi.join("license_so_luot.json")).unwrap(), "moi");
+        assert!(!moi.join("them.txt").exists());
+        // Không có thư mục cũ → không làm gì
+        assert!(!chuyen_tu_ten_cu(&d.join("khac/sohoa-sm")));
+        assert!(!d.join("khac").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn chon_goc_chuyen_du_lieu_cu_truoc_khi_dung_thu_muc_moi() {
+        let d = std::env::temp_dir().join(format!("dema4_chon_goc_cu_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join(THU_MUC_TEN_CU)).unwrap();
+        std::fs::write(d.join(THU_MUC_TEN_CU).join("kho_tach.bin"), [7u8]).unwrap();
+        assert_eq!(chon_goc(Some(d.join("sohoa-sm")), &d), (d.join("sohoa-sm"), false));
+        assert_eq!(std::fs::read(d.join("sohoa-sm/kho_tach.bin")).unwrap(), [7]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

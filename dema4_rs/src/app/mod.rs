@@ -94,7 +94,7 @@ impl Man {
 
     fn tieu_de(self) -> &'static str {
         match self {
-            Man::TrangChu => "dema4-saomai (Giải pháp số Sao Mai)",
+            Man::TrangChu => "sohoa-sm (Giải pháp số Sao Mai)",
             Man::Dem => TIEU_DE,
             Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
             Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
@@ -271,7 +271,7 @@ impl UngDungChinh {
         }
     }
 
-    /// Áp Cấu hình mới cho cả 2 màn (`ghi` = ghi `.dema4_saomai.cfg`).
+    /// Áp Cấu hình mới cho cả 2 màn (`ghi` = ghi `.sohoa-sm.cfg`).
     fn ap_cau_hinh(&mut self, moi: crate::chung::cau_hinh::CauHinh, ghi: bool) {
         self.tach.ap_cau_hinh(&self.cfg, &moi);
         self.dem.quy_tac = moi.quy_tac();
@@ -484,7 +484,7 @@ impl eframe::App for UngDungChinh {
         }
         #[cfg(not(windows))]
         let _ = frame;
-        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — dema4-saomai (Giải pháp số Sao Mai)" } else { self.man.tieu_de() };
+        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Giải pháp số Sao Mai)" } else { self.man.tieu_de() };
         if self.tieu_de_da_dat != tieu_de {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(tieu_de.into()));
             self.tieu_de_da_dat = tieu_de;
