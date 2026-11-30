@@ -311,7 +311,7 @@ mod tests {
 
     #[test]
     fn lenh_con_mang_tham_so_va_thieu_lenh_thi_loi() {
-        let ch = CauHinhQuet { dpi: 200, mau: Mau::Xam, mat: Mat::MotMat, jpeg_q: 70, nghieng: true, tu_kho: true, trung_nap: true };
+        let ch = CauHinhQuet { dpi: 200, mau: Mau::Xam, mat: Mat::MotMat, jpeg_q: 70, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() };
         let tb = ThietBi { ma: "gia:0".into(), ten: "x".into() };
         let mut may = MayQuetGia::moi(3);
         assert!(may.lenh_con(&tb, &ch, Path::new("/x"), 1).is_err());

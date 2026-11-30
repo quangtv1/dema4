@@ -43,13 +43,24 @@ fn mui_ten(ui: &Ui, r: Rect, _: &egui::style::WidgetVisuals, _: bool) {
 
 /// Ô chọn một trong `ds` (giá trị, chữ hiện); `ten` là nhãn truy cập. Trả `true` khi đổi giá trị.
 pub(crate) fn combo<T: PartialEq + Clone>(ui: &mut Ui, id: &str, gt: &mut T, ds: &[(T, String)], ten: &str, rong: f32) -> bool {
+    let ds: Vec<(T, String, Option<&str>)> = ds.iter().map(|(v, t)| (v.clone(), t.clone(), None)).collect();
+    combo_khoa(ui, id, gt, &ds, ten, rong)
+}
+
+/// Như `combo`, mục có lý do (phần tử thứ ba) bị khoá: không chọn được, rê chuột hiện lý do.
+pub(crate) fn combo_khoa<T: PartialEq + Clone>(ui: &mut Ui, id: &str, gt: &mut T, ds: &[(T, String, Option<&str>)], ten: &str, rong: f32) -> bool {
     let mut doi = false;
-    let hien = ds.iter().find(|(v, _)| v == gt).map(|(_, t)| t.clone()).unwrap_or_default();
+    let hien = ds.iter().find(|(v, _, _)| v == gt).map(|(_, t, _)| t.clone()).unwrap_or_default();
     ui.scope(|ui| {
         kieu(ui.style_mut());
         let r = egui::ComboBox::from_id_salt(id).icon(mui_ten).width(rong).selected_text(hien).show_ui(ui, |ui| {
-            for (v, t) in ds {
-                if ui.selectable_label(v == gt, t).clicked() && v != gt {
+            for (v, t, khoa) in ds {
+                let o = ui.add_enabled(khoa.is_none(), egui::Button::selectable(v == gt, t.as_str()));
+                let o = match khoa {
+                    Some(ly_do) => o.on_disabled_hover_text(*ly_do),
+                    None => o,
+                };
+                if o.clicked() && v != gt {
                     *gt = v.clone();
                     doi = true;
                 }

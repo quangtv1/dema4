@@ -152,7 +152,7 @@ mod tests {
     fn ts(thu_muc: &std::path::Path) -> ThamSoTwain {
         ThamSoTwain {
             thiet_bi: ThietBi { ma: "DR-G1130".into(), ten: "DR-G1130".into() },
-            cau_hinh: CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true },
+            cau_hinh: CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() },
             thu_muc: thu_muc.to_path_buf(),
             so_dau: 1,
         }

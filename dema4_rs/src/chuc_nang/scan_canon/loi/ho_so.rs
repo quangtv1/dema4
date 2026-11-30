@@ -4,7 +4,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use super::may_quet::{CauHinhQuet, Mat, Mau};
+use super::may_quet::{CauHinhQuet, KhoGiay, Mat, Mau};
 
 pub const DPI_HOP_LE: [u32; 5] = [150, 200, 300, 400, 600];
 pub const JPEG_Q_NHO_NHAT: u8 = 50;
@@ -33,6 +33,8 @@ pub struct HoSoQuet {
     pub tu_kho: bool,
     pub trung_nap: bool,
     pub do_trang: bool,
+    /// Khổ giấy: tự động phát hiện (mặc định), A4 hoặc A3.
+    pub kho_giay: KhoGiay,
     pub thu_muc_dich: String,
     pub tien_to: String,
     pub chia: ChiaFile,
@@ -59,6 +61,7 @@ impl HoSoQuet {
             tu_kho: true,
             trung_nap: true,
             do_trang: true,
+            kho_giay: KhoGiay::TuDong,
             thu_muc_dich: thu_muc_desktop(),
             tien_to: "scan".into(),
             chia: ChiaFile::MoiLanNap,
@@ -82,6 +85,7 @@ impl HoSoQuet {
             tu_kho: lay(&m, "tu_kho", md.tu_kho),
             trung_nap: lay(&m, "trung_nap", md.trung_nap),
             do_trang: lay(&m, "do_trang", md.do_trang),
+            kho_giay: lay(&m, "kho_giay", md.kho_giay),
             thu_muc_dich: lay(&m, "thu_muc_dich", md.thu_muc_dich),
             tien_to: lay(&m, "tien_to", md.tien_to),
             chia: lay(&m, "chia", md.chia),
@@ -111,7 +115,7 @@ impl HoSoQuet {
     }
 
     pub fn cau_hinh_quet(&self) -> CauHinhQuet {
-        CauHinhQuet { dpi: self.dpi, mau: self.mau, mat: self.mat, jpeg_q: self.jpeg_q, nghieng: self.nghieng, tu_kho: self.tu_kho, trung_nap: self.trung_nap }
+        CauHinhQuet { dpi: self.dpi, mau: self.mau, mat: self.mat, jpeg_q: self.jpeg_q, nghieng: self.nghieng, tu_kho: self.tu_kho && self.kho_giay == KhoGiay::TuDong, trung_nap: self.trung_nap, kho_giay: self.kho_giay }
     }
 }
 
@@ -201,6 +205,21 @@ impl KhaNangMay {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kho_giay_mac_dinh_tu_dong_ho_so_cu_thieu_khoa_van_doc_duoc_va_a4_a3_giu_nguyen() {
+        assert_eq!(HoSoQuet::mac_dinh().kho_giay, KhoGiay::TuDong);
+        assert_eq!(HoSoQuet::doc_json(r#"{"ten":"Cũ","dpi":200}"#).unwrap().kho_giay, KhoGiay::TuDong);
+        assert_eq!(HoSoQuet::doc_json(r#"{"kho_giay":"Linh tinh"}"#).unwrap().kho_giay, KhoGiay::TuDong);
+        for k in [KhoGiay::A4, KhoGiay::A3] {
+            let hs = HoSoQuet { kho_giay: k, ..HoSoQuet::mac_dinh() };
+            assert_eq!(HoSoQuet::doc_json(&hs.ghi_json()).unwrap().kho_giay, k);
+            let ch = hs.cau_hinh_quet();
+            assert_eq!(ch.kho_giay, k);
+            assert!(!ch.tu_kho, "khổ cố định thì không tự cắt theo mép");
+        }
+        assert!(HoSoQuet::mac_dinh().cau_hinh_quet().tu_kho);
+    }
 
     #[test]
     fn mac_dinh_dung_quyet_dinh() {

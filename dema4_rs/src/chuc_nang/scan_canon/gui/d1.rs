@@ -6,7 +6,7 @@ use super::nut::{self, Nut};
 use super::{font, DsMay, LoChuaLuu, ManScanCanon, NUT_QUET, XANH_NUT};
 use crate::chuc_nang::scan_canon::loi::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
 use crate::chuc_nang::scan_canon::loi::luu_tru::LoaiLuuTru;
-use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat, Mau};
+use crate::chuc_nang::scan_canon::loi::may_quet::{KhoGiay, LoiQuet, Mat, Mau};
 use crate::giao_dien::chu_de::{ChuDam, MD_CHU, MD_CHU_PHU, MD_VIEN, MD_XANH};
 use crate::giao_dien::icon_svg;
 use crate::giao_dien::khung_hop as kh;
@@ -241,13 +241,18 @@ impl D1<'_> {
         let h = self.man.ho_so_chon().clone();
         let may_hai_mat = self.man.may_hai_mat();
         let co_hai_mat = may_hai_mat != Some(false);
-        let (mut dpi, mut q, mut hai_mat, mut mau) = (h.dpi, h.jpeg_q, h.mat == Mat::HaiMat && co_hai_mat, h.mau);
+        let (mut dpi, mut q, mut hai_mat, mut mau, mut kho) = (h.dpi, h.jpeg_q, h.mat == Mat::HaiMat && co_hai_mat, h.mau, h.kho_giay);
+        let ho_tro_a3 = self.man.ho_tro_a3();
         let r = Rect::from_min_max(egui::pos2(vung.left() + LE_NHAN, y), egui::pos2(vung.right(), y + CAO_HANG_MAY));
         ui.scope_builder(egui::UiBuilder::new().max_rect(r).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let chu = |t: &str| RichText::new(t.to_string()).size(12.0).color(MD_CHU_PHU);
             let ds_dpi: Vec<(u32, String)> = DPI_HOP_LE.iter().map(|d| (*d, format!("{d} dpi"))).collect();
             odk::combo(ui, "sc_dpi", &mut dpi, &ds_dpi, "Độ phân giải", 78.0);
+            let nhan_kho = ui.label(chu("Khổ giấy"));
+            let ds_kho: Vec<(KhoGiay, String, Option<&str>)> = KhoGiay::TAT_CA.iter().map(|k| (*k, k.ten().to_string(), (*k == KhoGiay::A3 && !ho_tro_a3).then_some("Máy không hỗ trợ khổ A3"))).collect();
+            odk::combo_khoa(ui, "sc_kho_giay", &mut kho, &ds_kho, "Khổ giấy", 132.0);
+            let _ = nhan_kho;
             let nhan_q = ui.label(chu("Chất lượng JPEG"));
             odk::o_so(ui, &mut q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT, "%", 62.0).labelled_by(nhan_q.id);
             let p = ui.add_enabled_ui(co_hai_mat, |ui| kh::o_tick(ui, &mut hai_mat, "2 mặt")).response;
@@ -260,6 +265,7 @@ impl D1<'_> {
         self.man.sua_ho_so(|h| {
             h.dpi = dpi;
             h.jpeg_q = q;
+            h.kho_giay = kho;
             // Máy không có hai mặt thì ô bị khoá ở trạng thái tắt: không ghi đè lựa chọn đã lưu
             if co_hai_mat {
                 h.mat = if hai_mat { Mat::HaiMat } else { Mat::MotMat };

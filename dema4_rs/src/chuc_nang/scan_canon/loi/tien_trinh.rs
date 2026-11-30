@@ -294,7 +294,7 @@ mod tests {
     }
 
     fn cau_hinh() -> CauHinhQuet {
-        CauHinhQuet { dpi: 100, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true }
+        CauHinhQuet { dpi: 100, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() }
     }
 
     fn tb() -> ThietBi {

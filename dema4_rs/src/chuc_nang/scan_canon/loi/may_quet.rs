@@ -29,6 +29,37 @@ pub enum MatTrang {
     Sau,
 }
 
+/// Khổ giấy của lần quét. Tên biến được lưu nguyên văn trong hồ sơ JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum KhoGiay {
+    /// Máy tự phát hiện khổ từng tờ.
+    #[default]
+    TuDong,
+    A4,
+    A3,
+}
+
+impl KhoGiay {
+    pub const TAT_CA: [KhoGiay; 3] = [KhoGiay::TuDong, KhoGiay::A4, KhoGiay::A3];
+
+    pub fn ten(self) -> &'static str {
+        match self {
+            KhoGiay::TuDong => "Tự động phát hiện",
+            KhoGiay::A4 => "A4 (210 × 297 mm)",
+            KhoGiay::A3 => "A3 (297 × 420 mm)",
+        }
+    }
+
+    /// Kích thước cố định (rộng, cao) theo mm; tự động thì `None`.
+    pub fn mm(self) -> Option<(f32, f32)> {
+        match self {
+            KhoGiay::TuDong => None,
+            KhoGiay::A4 => Some((210.0, 297.0)),
+            KhoGiay::A3 => Some((297.0, 420.0)),
+        }
+    }
+}
+
 /// Tham số một lần nạp giấy, gửi cho tiến trình con.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CauHinhQuet {
@@ -37,8 +68,11 @@ pub struct CauHinhQuet {
     pub mat: Mat,
     pub jpeg_q: u8,
     pub nghieng: bool,
+    /// Tự cắt theo mép giấy (chỉ khi khổ giấy là tự động).
     pub tu_kho: bool,
     pub trung_nap: bool,
+    #[serde(default)]
+    pub kho_giay: KhoGiay,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -116,6 +150,10 @@ pub trait MayQuet: Send + Sync {
     }
     /// Máy `tb` có quét hai mặt không. `None` = backend chưa biết (giao diện coi như có).
     fn ho_tro_hai_mat(&self, _tb: &ThietBi) -> Option<bool> {
+        None
+    }
+    /// Khổ giấy lớn nhất (rộng, cao) theo mm mà máy `tb` quét được. `None` = backend chưa biết (giao diện coi như đủ).
+    fn kho_toi_da_mm(&self, _tb: &ThietBi) -> Option<(f32, f32)> {
         None
     }
     /// Dòng stdout của con → sự kiện; dòng không nhận ra → `None`.

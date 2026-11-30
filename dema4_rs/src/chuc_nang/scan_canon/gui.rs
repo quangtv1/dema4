@@ -555,6 +555,12 @@ impl ManScanCanon {
         may.ho_tro_hai_mat(&tb)
     }
 
+    /// Máy đang chọn quét được khổ A3 (297 × 420 mm) không (`None`/chưa biết giới hạn: coi như được).
+    pub(crate) fn ho_tro_a3(&self) -> bool {
+        let (Some(may), Some(tb)) = (self.may.as_ref(), self.thiet_bi_chon()) else { return true };
+        may.kho_toi_da_mm(&tb).is_none_or(|(r, c)| r >= 297.0 && c >= 420.0)
+    }
+
     /// Chọn nơi lưu; đổi đích thì bỏ kết quả kiểm tra của đích cũ.
     pub(crate) fn chon_loai_luu(&mut self, loai: LoaiLuuTru) {
         if self.luu_tru.loai != loai {

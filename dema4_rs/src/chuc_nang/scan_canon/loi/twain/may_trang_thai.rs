@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::ffi::*;
-use crate::chuc_nang::scan_canon::loi::may_quet::{doc_kich_thuoc_jpeg, ten_tep_trang, CauHinhQuet, LoiQuet, Mat, MatTrang, Mau, SuKienQuet, ThietBi};
+use crate::chuc_nang::scan_canon::loi::may_quet::{doc_kich_thuoc_jpeg, ten_tep_trang, CauHinhQuet, KhoGiay, LoiQuet, Mat, MatTrang, Mau, SuKienQuet, ThietBi};
 
 /// Chờ `MSG_XFERREADY` sau khi bật DS: quá chừng này mà DS im thì coi là treo.
 pub const HAN_CHO_XFERREADY: Duration = Duration::from_secs(30);
@@ -205,6 +205,8 @@ impl<D: Dsm> PhienTwain<D> {
     /// Nếu thiếu khay nạp, truyền file hoặc JFIF thì lỗi, vì không có đường quét thay thế.
     pub fn dat_cap(&mut self, ch: &CauHinhQuet) -> Result<BaoCaoCap, LoiQuet> {
         let hai_mat = ch.mat == Mat::HaiMat;
+        // Tự phát hiện khổ chỉ khi khổ giấy là tự động; khổ cố định thì tắt để driver không cắt theo mép
+        let auto = ch.tu_kho && ch.kho_giay == KhoGiay::TuDong;
         // (CAP, giá trị, bắt buộc). Khay nạp đặt trước hai mặt / tự quét; cơ chế truyền đặt trước khi bật DS.
         let danh_sach = [
             (CAP_FEEDERENABLED, GiaTri::Bool(true), Some("Máy quét không có khay nạp giấy tự động.")),
@@ -214,6 +216,8 @@ impl<D: Dsm> PhienTwain<D> {
             (CAP_INDICATORS, GiaTri::Bool(false), None),
             (ICAP_XFERMECH, GiaTri::U16(TWSX_FILE), Some("Driver không hỗ trợ truyền ảnh qua file.")),
             (ICAP_UNITS, GiaTri::U16(TWUN_INCHES), None),
+            // Khổ giấy: A4 / A3 đặt cố định; tự động thì bỏ cố định và để driver phát hiện theo mép giấy / kích thước tờ
+            (ICAP_SUPPORTEDSIZES, GiaTri::U16(match ch.kho_giay { KhoGiay::TuDong => TWSS_NONE, KhoGiay::A4 => TWSS_A4, KhoGiay::A3 => TWSS_A3 }), None),
             (ICAP_PIXELTYPE, GiaTri::U16(if ch.mau == Mau::Mau { TWPT_RGB } else { TWPT_GRAY }), None),
             (ICAP_XRESOLUTION, GiaTri::Fix32(ch.dpi as f32), None),
             (ICAP_YRESOLUTION, GiaTri::Fix32(ch.dpi as f32), None),
@@ -223,8 +227,8 @@ impl<D: Dsm> PhienTwain<D> {
             // Luôn để app tự dò trang trắng (người dùng duyệt), không để driver bỏ ngầm
             (ICAP_AUTODISCARDBLANKPAGES, GiaTri::I16(TWBP_DISABLE), None),
             (ICAP_AUTOMATICDESKEW, GiaTri::Bool(ch.nghieng), None),
-            (ICAP_AUTOMATICBORDERDETECTION, GiaTri::Bool(ch.tu_kho), None),
-            (ICAP_AUTOSIZE, GiaTri::U16(if ch.tu_kho { TWAS_AUTO } else { TWAS_NONE }), None),
+            (ICAP_AUTOMATICBORDERDETECTION, GiaTri::Bool(auto), None),
+            (ICAP_AUTOSIZE, GiaTri::U16(if auto { TWAS_AUTO } else { TWAS_NONE }), None),
         ];
         let mut bao_cao = BaoCaoCap::default();
         for (ma, gia_tri, bat_buoc) in danh_sach {
@@ -390,7 +394,7 @@ mod tests {
     use std::sync::Arc;
 
     fn ch() -> CauHinhQuet {
-        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true }
+        CauHinhQuet { dpi: 300, mau: Mau::Mau, mat: Mat::HaiMat, jpeg_q: 80, nghieng: true, tu_kho: true, trung_nap: true, kho_giay: Default::default() }
     }
 
     fn thu_muc_thu(ten: &str) -> PathBuf {
@@ -481,6 +485,22 @@ mod tests {
         assert_eq!(dat(ICAP_AUTOMATICDESKEW), Some(GiaTri::Bool(true)));
         assert_eq!(dat(ICAP_AUTOSIZE), Some(GiaTri::U16(TWAS_AUTO)));
         assert_eq!(dat(CAP_DOUBLEFEEDDETECTION), Some(GiaTri::U16(TWDF_ULTRASONIC)));
+    }
+
+    #[test]
+    fn kho_giay_dat_icap_supportedsizes_va_tat_tu_kho_khi_co_dinh() {
+        for (kho, mong) in [(KhoGiay::TuDong, TWSS_NONE), (KhoGiay::A4, TWSS_A4), (KhoGiay::A3, TWSS_A3)] {
+            let mut dsm = DsmGia::moi(1);
+            let mut p = PhienTwain::moi(&mut dsm, std::env::temp_dir());
+            p.mo_dsm().unwrap();
+            p.mo_ds(&tb()).unwrap();
+            p.dat_cap(&CauHinhQuet { kho_giay: kho, ..ch() }).unwrap();
+            let dat = |m| dsm.cap_dat.iter().find(|(c, _)| *c == m).map(|(_, v)| *v);
+            assert_eq!(dat(ICAP_SUPPORTEDSIZES), Some(GiaTri::U16(mong)));
+            let tu_dong = kho == KhoGiay::TuDong;
+            assert_eq!(dat(ICAP_AUTOSIZE), Some(GiaTri::U16(if tu_dong { TWAS_AUTO } else { TWAS_NONE })));
+            assert_eq!(dat(ICAP_AUTOMATICBORDERDETECTION), Some(GiaTri::Bool(tu_dong)));
+        }
     }
 
     #[test]
