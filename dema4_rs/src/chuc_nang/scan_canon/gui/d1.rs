@@ -125,7 +125,7 @@ impl PhanRieng for D1<'_> {
 }
 
 impl D1<'_> {
-    /// "Máy:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Tìm lại" + "Kiểm tra kết nối" + kết quả kiểm + gợi ý đặt giấy.
+    /// "Máy:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Tìm lại" + "Kiểm tra kết nối" + kết quả kiểm.
     fn ve_hang_may(&mut self, ui: &mut egui::Ui, vung: Rect) {
         let y = vung.top();
         nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(58.0, CAO_HANG_MAY)), RichText::new("Máy:").size(12.5).color(Color32::from_gray(0x33)));
@@ -204,21 +204,14 @@ impl D1<'_> {
         }
         let x_het_nut = x_kiem + nut::rong(ui, &kiem);
 
-        let goi_y = p.layout_no_wrap("Đặt giấy úp mặt in xuống, đầu trang vào trước".into(), font(12.0, false), MD_CHU_PHU);
-        let mut ve_goi_y = true;
         if let Some((mau, chu)) = self.man.ket_qua_kiem_tra_hien() {
             let x_kq = x_het_nut + 12.0;
             let rong_kq = p.layout_no_wrap(chu.clone(), font(12.0, false), mau).size().x + 14.0;
-            // Gợi ý đặt giấy nhường chỗ khi hai thứ không vừa một hàng
-            ve_goi_y = x_kq + rong_kq + 16.0 <= vung.right() - goi_y.size().x;
-            let toi_da = if ve_goi_y { rong_kq } else { (vung.right() - x_kq).min(rong_kq) };
+            let toi_da = (vung.right() - x_kq).min(rong_kq);
             p.circle_filled(egui::pos2(x_kq + 4.0, y + CAO_HANG_MAY / 2.0), 3.5, mau);
             ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x_kq + 14.0, y), egui::vec2((toi_da - 14.0).max(20.0), CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
                 ui.add(egui::Label::new(RichText::new(&chu).size(12.0).color(mau)).truncate()).on_hover_text(&chu);
             });
-        }
-        if ve_goi_y {
-            p.galley(egui::pos2(vung.right() - goi_y.size().x, y + CAO_HANG_MAY / 2.0 - goi_y.size().y / 2.0), goi_y, Color32::PLACEHOLDER);
         }
     }
 
