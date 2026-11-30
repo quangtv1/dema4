@@ -71,6 +71,8 @@ pub const GCS_ENDPOINT: &str = "https://storage.googleapis.com";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CauHinhLuuTru {
     pub loai: LoaiLuuTru,
+    /// Thư mục ghi PDF ở máy (luôn ghi ở máy trước, cả khi tải thêm lên đám mây). Trống = chưa có, xem `nhan_thu_muc_cu`.
+    pub thu_muc: String,
     pub minio: DichMay,
     pub s3: DichMay,
     pub gcs: DichMay,
@@ -78,7 +80,7 @@ pub struct CauHinhLuuTru {
 
 impl Default for CauHinhLuuTru {
     fn default() -> Self {
-        Self { loai: LoaiLuuTru::OCung, minio: DichMay::mac_dinh(LoaiLuuTru::MinIo), s3: DichMay::mac_dinh(LoaiLuuTru::S3), gcs: DichMay::mac_dinh(LoaiLuuTru::Gcs) }
+        Self { loai: LoaiLuuTru::OCung, thu_muc: String::new(), minio: DichMay::mac_dinh(LoaiLuuTru::MinIo), s3: DichMay::mac_dinh(LoaiLuuTru::S3), gcs: DichMay::mac_dinh(LoaiLuuTru::Gcs) }
     }
 }
 
@@ -98,10 +100,21 @@ impl CauHinhLuuTru {
         let Ok(Value::Object(m)) = serde_json::from_str::<Value>(s) else { return md };
         Self {
             loai: lay(&m, "loai", md.loai),
+            thu_muc: lay(&m, "thu_muc", md.thu_muc),
             minio: doc_dich(&m, "minio", md.minio),
             s3: doc_dich(&m, "s3", md.s3),
             gcs: doc_dich(&m, "gcs", md.gcs),
         }
+    }
+
+    /// Cấu hình cũ chưa có thư mục ở nơi lưu: lấy thư mục của hồ sơ cũ, trống nữa thì Desktop. `true` khi có đổi.
+    pub fn nhan_thu_muc_cu(&mut self, thu_muc_ho_so: &str) -> bool {
+        if !self.thu_muc.trim().is_empty() {
+            return false;
+        }
+        let cu = thu_muc_ho_so.trim();
+        self.thu_muc = if cu.is_empty() { super::ho_so::thu_muc_desktop() } else { cu.to_string() };
+        true
     }
 
     pub fn ghi_json(&self) -> String {

@@ -84,8 +84,8 @@ pub(crate) struct HopLuu {
 }
 
 impl HopLuu {
-    pub fn tu_ho_so(h: &HoSoQuet) -> Self {
-        Self { thu_muc: h.thu_muc_dich.clone(), tien_to: h.tien_to.clone(), chia: h.chia, mo_boc_tach: h.mo_boc_tach, chon_tm: None }
+    pub fn tu_ho_so(h: &HoSoQuet, thu_muc: &str) -> Self {
+        Self { thu_muc: thu_muc.to_string(), tien_to: h.tien_to.clone(), chia: h.chia, mo_boc_tach: h.mo_boc_tach, chon_tm: None }
     }
 
     pub fn hop_le(&self, t: &TomTatLuu) -> bool {
@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn hop_le_can_thu_muc_va_it_nhat_mot_pdf() {
-        let h = HopLuu::tu_ho_so(&HoSoQuet { thu_muc_dich: String::new(), ..HoSoQuet::mac_dinh() });
+        let h = HopLuu::tu_ho_so(&HoSoQuet::mac_dinh(), "");
         let co_pdf = TomTatLuu { so_pdf_moi_lan: 2, so_pdf_gop: 1, ..Default::default() };
         assert!(!h.hop_le(&co_pdf), "chưa có thư mục");
         let h = HopLuu { thu_muc: "/x".into(), ..h };

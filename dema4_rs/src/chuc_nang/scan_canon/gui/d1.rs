@@ -291,7 +291,7 @@ impl D1<'_> {
 
         // Đường dẫn đầy đủ nằm riêng một dòng dưới ô chọn, thẳng mép trái ô
         let (chu, mau_chu) = if loai == LoaiLuuTru::OCung {
-            let t = self.man.ho_so_chon().thu_muc_dich.trim().to_string();
+            let t = self.man.luu_tru.thu_muc.trim().to_string();
             if t.is_empty() { ("Chưa chọn thư mục".to_string(), XAM_NHAT) } else { (t, MD_CHU) }
         } else {
             let t = self.man.luu_tru.tom_tat();

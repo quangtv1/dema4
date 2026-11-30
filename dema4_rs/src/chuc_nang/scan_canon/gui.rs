@@ -486,7 +486,7 @@ impl ManScanCanon {
         let Some(lo) = &self.lo else { return };
         let ten = lo.ho_so.ten.clone();
         let Some(h) = self.ho_so.iter_mut().find(|h| h.ten == ten) else { return };
-        (h.thu_muc_dich, h.tien_to, h.chia, h.mo_boc_tach) = (lo.ho_so.thu_muc_dich.clone(), lo.ho_so.tien_to.clone(), lo.ho_so.chia, lo.ho_so.mo_boc_tach);
+        (h.tien_to, h.chia, h.mo_boc_tach) = (lo.ho_so.tien_to.clone(), lo.ho_so.chia, lo.ho_so.mo_boc_tach);
         if let Ok(j) = serde_json::to_string(&self.ho_so) {
             cfg.ho_so_json = j.clone();
             self.ho_so_nguon = Some(j);
@@ -503,6 +503,11 @@ impl ManScanCanon {
         if self.luu_tru_nguon.as_deref() != Some(cfg.luu_tru_json.as_str()) {
             self.luu_tru = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
             self.luu_tru_nguon = Some(cfg.luu_tru_json.clone());
+            // Cấu hình cũ chưa có thư mục ở nơi lưu: lấy thư mục của hồ sơ cũ rồi ghi lại vào cấu hình
+            let cu = self.ho_so_chon().thu_muc_dich.clone();
+            if self.luu_tru.nhan_thu_muc_cu(&cu) {
+                self.ghi_luu_tru = true;
+            }
         }
     }
 
@@ -561,6 +566,14 @@ impl ManScanCanon {
         may.kho_toi_da_mm(&tb).is_none_or(|(r, c)| r >= 297.0 && c >= 420.0)
     }
 
+    /// Đặt thư mục ghi PDF ở máy (một giá trị chung cho màn đầu, hộp Lưu và Cấu hình); ghi vào cấu hình ở khung hình này.
+    pub(crate) fn dat_thu_muc_luu(&mut self, thu_muc: String) {
+        if self.luu_tru.thu_muc != thu_muc {
+            self.luu_tru.thu_muc = thu_muc;
+            self.ghi_luu_tru = true;
+        }
+    }
+
     /// Chọn nơi lưu; đổi đích thì bỏ kết quả kiểm tra của đích cũ.
     pub(crate) fn chon_loai_luu(&mut self, loai: LoaiLuuTru) {
         if self.luu_tru.loai != loai {
@@ -615,7 +628,7 @@ impl ManScanCanon {
         let (gui, nhan) = channel();
         let ctx = ctx.clone();
         if loai == LoaiLuuTru::OCung {
-            let thu_muc = self.ho_so_chon().thu_muc_dich.clone();
+            let thu_muc = self.luu_tru.thu_muc.clone();
             self.nhan_kiem_tra_luu = Some(nhan);
             std::thread::spawn(move || {
                 let _ = gui.send(kiem_tra_thu_muc(&thu_muc));
@@ -647,7 +660,7 @@ impl ManScanCanon {
     /// Mở hộp chọn thư mục lưu PDF của hồ sơ đang chọn (ổ cứng).
     pub(crate) fn chon_thu_muc_luu(&mut self, ctx: &egui::Context) {
         if self.chon_thu_muc.is_none() {
-            self.chon_thu_muc = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.ho_so_chon().thu_muc_dich, ctx));
+            self.chon_thu_muc = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.luu_tru.thu_muc, ctx));
         }
     }
 
@@ -842,7 +855,7 @@ impl ManScanCanon {
                 Ok(p) => {
                     self.chon_thu_muc = None;
                     if let Some(p) = p {
-                        self.sua_ho_so(|h| h.thu_muc_dich = p.display().to_string());
+                        self.dat_thu_muc_luu(p.display().to_string());
                         self.ket_qua_kiem_tra_luu = None;
                     }
                 }
@@ -980,7 +993,7 @@ impl ManScanCanon {
     /// Khoá của lượt kiểm: máy đang chọn + nơi lưu (loại, cấu hình, thư mục). `None` khi chưa có máy.
     fn khoa_kiem_tra(&self) -> Option<String> {
         let ma = self.thiet_bi_chon_ma()?;
-        Some(format!("{ma}|{}|{}", self.luu_tru.ghi_json(), self.ho_so_chon().thu_muc_dich))
+        Some(format!("{ma}|{}", self.luu_tru.ghi_json()))
     }
 
     /// Thấy máy mà máy hoặc nơi lưu đã đổi từ lượt kiểm trước: kiểm lại cả hai ở luồng nền.
@@ -1187,7 +1200,7 @@ impl ManScanCanon {
         if lo.chua_xac_nhan() > 0 {
             self.hoi_nghi = true;
         } else {
-            self.hop_luu = Some(hop_luu::HopLuu::tu_ho_so(&lo.ho_so));
+            self.hop_luu = Some(hop_luu::HopLuu::tu_ho_so(&lo.ho_so, &self.luu_tru.thu_muc));
         }
     }
 
@@ -1209,7 +1222,11 @@ impl ManScanCanon {
             self.hop_luu = Some(h);
             return;
         }
-        lo.ho_so.thu_muc_dich = dich;
+        lo.ho_so.thu_muc_dich.clone_from(&dich);
+        if self.luu_tru.thu_muc != dich {
+            self.luu_tru.thu_muc = dich;
+            self.ghi_luu_tru = true;
+        }
         lo.ho_so.tien_to = h.tien_to.trim().to_string();
         lo.ho_so.chia = h.chia;
         lo.ho_so.mo_boc_tach = h.mo_boc_tach;
