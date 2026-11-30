@@ -68,6 +68,16 @@ pub(crate) enum Tab {
     NghiTrang,
 }
 
+/// Kết quả lần "Kiểm tra kết nối" gần nhất của máy đang chọn.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct KetQuaKiemTra {
+    /// Mã máy đã kiểm.
+    pub ma: String,
+    pub ket_qua: Result<(), LoiQuet>,
+    /// "HH:MM" lúc có kết quả.
+    pub gio: String,
+}
+
 /// Lô chưa lưu của lần chạy trước, để hiện băng vàng ở màn đầu.
 #[derive(Debug, Clone)]
 pub(crate) struct LoChuaLuu {
@@ -110,6 +120,9 @@ pub struct ManScanCanon {
     hop_license: Option<HopLicense>,
     ds_may: DsMay,
     nhan_ds_may: Option<Receiver<Result<Vec<ThietBi>, LoiQuet>>>,
+    /// Đang kiểm tra kết nối ở luồng nền: (mã máy, nơi nhận kết quả).
+    nhan_kiem_tra: Option<(String, Receiver<Result<(), LoiQuet>>)>,
+    ket_qua_kiem_tra: Option<KetQuaKiemTra>,
     duong_scanimage: Option<PathBuf>,
     ho_so: Vec<HoSoQuet>,
     ho_so_nguon: Option<String>,
@@ -158,6 +171,8 @@ pub struct ManScanCanon {
     pub mo_boc_tach: Option<(PathBuf, Vec<PathBuf>)>,
     /// Hồ sơ đổi thư mục / tiền tố / cách chia khi lưu: cần ghi lại vào cấu hình.
     ghi_ho_so: bool,
+    /// Chọn máy khác ở ô Máy: cần ghi lại danh sách hồ sơ vào cấu hình.
+    ghi_thiet_bi: bool,
 }
 
 impl Default for ManScanCanon {
@@ -268,6 +283,8 @@ impl ManScanCanon {
             hop_license: None,
             ds_may: DsMay::ChuaDo,
             nhan_ds_may: None,
+            nhan_kiem_tra: None,
+            ket_qua_kiem_tra: None,
             duong_scanimage: if ten_backend == "SANE" { sane::tim_scanimage() } else { None },
             ho_so: ho_so_co_san(),
             ho_so_nguon: None,
@@ -306,6 +323,7 @@ impl ManScanCanon {
             cho_luu: false,
             mo_boc_tach: None,
             ghi_ho_so: false,
+            ghi_thiet_bi: false,
         }
     }
 
@@ -373,6 +391,13 @@ impl ManScanCanon {
                 ctx.request_repaint_after(Duration::from_millis(1100));
             }
         }
+        if std::mem::take(&mut self.ghi_thiet_bi) {
+            if let Ok(j) = serde_json::to_string(&self.ho_so) {
+                cfg.ho_so_json = j.clone();
+                self.ho_so_nguon = Some(j);
+            }
+            self.chon_doi = true;
+        }
         if std::mem::take(&mut self.ghi_ho_so) {
             self.chep_ho_so_vao_cau_hinh(cfg);
             self.chon_doi = true;
@@ -409,9 +434,41 @@ impl ManScanCanon {
         let (gui, nhan) = channel();
         self.nhan_ds_may = Some(nhan);
         self.ds_may = DsMay::DangDo;
+        self.ket_qua_kiem_tra = None;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = gui.send(may.liet_ke());
+            ctx.request_repaint();
+        });
+    }
+
+    /// Chọn máy cho hồ sơ đang chọn; ghi lại vào cấu hình ở khung hình này.
+    pub(crate) fn chon_may_cho_ho_so(&mut self, ma: &str) {
+        let Some(h) = self.ho_so.get_mut(self.chon) else { return };
+        if h.thiet_bi == ma {
+            return;
+        }
+        h.thiet_bi = ma.to_string();
+        self.ghi_thiet_bi = true;
+        self.ket_qua_kiem_tra = None;
+    }
+
+    pub(crate) fn dang_kiem_tra(&self) -> bool {
+        self.nhan_kiem_tra.is_some()
+    }
+
+    /// Kiểm tra thật kết nối tới máy đang chọn ở luồng nền (mở phiên với driver rồi đóng, không quét giấy).
+    pub(crate) fn kiem_tra_ket_noi(&mut self, ctx: &egui::Context) {
+        let (Some(may), Some(tb)) = (self.may.clone(), self.thiet_bi_chon()) else { return };
+        if self.dang_kiem_tra() || !matches!(self.ds_may, DsMay::Co(_)) {
+            return;
+        }
+        let (gui, nhan) = channel();
+        self.nhan_kiem_tra = Some((tb.ma.clone(), nhan));
+        self.ket_qua_kiem_tra = None;
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let _ = gui.send(may.kiem_tra_ket_noi(&tb));
             ctx.request_repaint();
         });
     }
@@ -447,6 +504,22 @@ impl ManScanCanon {
                     self.ds_may = DsMay::Loi(LoiQuet::Khac("không liệt kê được máy quét".into()));
                 }
                 Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            }
+        }
+        if let Some((ma, n)) = &self.nhan_kiem_tra {
+            let kq = match n.try_recv() {
+                Ok(kq) => Some(kq),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(Err(LoiQuet::Khac("không kiểm tra được kết nối".into()))),
+                Err(std::sync::mpsc::TryRecvError::Empty) => None,
+            };
+            if let Some(ket_qua) = kq {
+                let ma = ma.clone();
+                self.nhan_kiem_tra = None;
+                // Máy trả lời được thì băng đỏ "mất kết nối" của lượt trước không còn đúng
+                if ket_qua.is_ok() && self.loi.as_ref().is_some_and(la_loi_ket_noi) {
+                    self.loi = None;
+                }
+                self.ket_qua_kiem_tra = Some(KetQuaKiemTra { ma, ket_qua, gio: gio_cua(std::time::SystemTime::now()) });
             }
         }
         if let Some(n) = &self.nhan_lo_chua_luu {
@@ -562,9 +635,23 @@ impl ManScanCanon {
         ds.iter().find(|t| !ma.is_empty() && t.ma == ma).or_else(|| ds.first()).cloned()
     }
 
+    /// Mã máy đang chọn (theo hồ sơ, rơi về máy đầu danh sách).
+    pub(crate) fn thiet_bi_chon_ma(&self) -> Option<String> {
+        self.thiet_bi_chon().map(|t| t.ma)
+    }
+
+    /// Kết quả kiểm tra của máy đang chọn: (màu, chữ) cho dòng bên phải nút.
+    pub(crate) fn ket_qua_kiem_tra_hien(&self) -> Option<(Color32, String)> {
+        let kq = self.ket_qua_kiem_tra.as_ref().filter(|k| Some(&k.ma) == self.thiet_bi_chon_ma().as_ref())?;
+        Some(match &kq.ket_qua {
+            Ok(()) => (d1::XANH_LA, format!("Kết nối tốt · {}", kq.gio)),
+            Err(l) => (d1::DO, l.chu()),
+        })
+    }
+
     /// Bấm Quét ở màn đầu: license → chỗ trống → lô mới → tiến trình con.
     pub(crate) fn bam_quet(&mut self, ctx: &egui::Context) {
-        if !self.man_dau() || self.thiet_bi_chon().is_none() {
+        if !self.man_dau() || self.thiet_bi_chon().is_none() || self.dang_kiem_tra() {
             return;
         }
         match self.license.quyet_dinh(ChucNang::ScanCanon) {
@@ -1021,6 +1108,10 @@ impl ManScanCanon {
 
     pub(crate) fn thu_phien_dang_chay(&self) -> bool {
         self.phien.is_some()
+    }
+
+    pub(crate) fn thu_san_sang_may(&self) -> bool {
+        matches!(self.ds_may, DsMay::Co(_) | DsMay::Loi(_))
     }
 
     pub(crate) fn thu_san_sang(&self) -> bool {

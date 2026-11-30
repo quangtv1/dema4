@@ -16,7 +16,7 @@ layout + sparkle), `hoan_tac` (undo-2), `tru` (minus), `cong` (plus), `xoay_trai
 `ten` (pen), `ngoac` (braces), `ky` (signature), `goi` (package), `quet` (máy quét vẽ theo quy ước Lucide), `web` (globe),
 `dong_ho` (clock), `may` (cloud),
 `dung` (square), `luu` (save), `thung_rac` (trash), `nap_chong` (copy), `ket_giay` (file + sóng), `mat_ket_noi` (unplug),
-`lam_moi` (refresh-ccw), `ho_so` (sliders-horizontal), `trang_trang` (file + ?), `thong_tin` (info), `canh_bao_net` (triangle-alert).
+`lam_moi` (refresh-ccw), `ho_so` (sliders-horizontal), `trang_trang` (file + ?), `thong_tin` (info), `canh_bao_net` (triangle-alert), `ket_noi` (activity).
 `token` (thẻ USB), `chung_thu` (file + huy hiệu), `chia_khoa` (key-round), `khien_dung` `khien_x` `khien_hoi` (shield-check / -x / -alert),
 `khung_ky` (khung có nét ký), `lam_moi` (refresh-cw), `anh` (image), `mat_ket_noi` (unplug), `thong_tin` (info).
 

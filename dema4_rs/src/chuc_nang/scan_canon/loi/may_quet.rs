@@ -104,6 +104,11 @@ pub trait MayQuet: Send + Sync {
     fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet>;
     /// Lệnh quét một lần nạp giấy, ảnh ghi vào `thu_muc` là `p%06d.jpg` đánh số từ `so_dau`.
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet>;
+    /// Kiểm tra thật máy `tb` có mở được không (mở phiên với driver rồi đóng sạch), không quét giấy.
+    /// Mặc định: máy còn trong danh sách liệt kê. Chạy lâu được, gọi ở luồng nền.
+    fn kiem_tra_ket_noi(&self, tb: &ThietBi) -> Result<(), LoiQuet> {
+        if self.liet_ke()?.iter().any(|t| t.ma == tb.ma) { Ok(()) } else { Err(LoiQuet::KhongThayMay) }
+    }
     /// Dòng stdout của con → sự kiện; dòng không nhận ra → `None`.
     fn doc_dong(&self, dong: &str) -> Option<SuKienQuet>;
     /// Con thoát với mã lỗi mà không tự in `xong` / `loi`: backend dịch mã thoát và stderr thành sự kiện kết thúc.

@@ -925,3 +925,47 @@ fn chup_scan_canon() {
     }
     let _ = std::fs::remove_dir_all(&goc);
 }
+
+/// Chụp hàng "Máy:" của Scan Canon (ô chọn máy mở, kết quả kiểm tra tốt / lỗi) ở màn rộng 1100.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_scan_canon_hang_may
+#[test]
+#[ignore = "cần GPU"]
+fn chup_scan_canon_hang_may() {
+    use crate::chuc_nang::scan_canon::gui::tests as th;
+    use crate::chuc_nang::scan_canon::gui::ManScanCanon;
+    use crate::chuc_nang::scan_canon::loi::may_quet::LoiQuet;
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    for (ten, kq, mo_ds) in [("scan-hang-may-tot", Ok(()), false), ("scan-hang-may-loi", Err(LoiQuet::KhongThayMay), false), ("scan-hang-may-danh-sach", Ok(()), true)] {
+        let goc = th::goc_tam("chup_hang_may");
+        let may = th::hai_may(kq, 0, 0);
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let mut app = UngDungChinh { man: Man::ScanCanon, cfg: crate::chung::cau_hinh::CauHinh::default(), ..Default::default() };
+            app.scan_canon = ManScanCanon::moi(may.clone(), "TWAIN", goc.clone(), th::license_con_luot());
+            app
+        });
+        let het = Instant::now() + Duration::from_secs(30);
+        while !h.state().scan_canon.thu_san_sang_may() && Instant::now() < het {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let ctx = h.ctx.clone();
+        h.state_mut().scan_canon.kiem_tra_ket_noi(&ctx);
+        while h.state().scan_canon.dang_kiem_tra() && Instant::now() < het {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        if mo_ds {
+            use egui_kittest::kittest::Queryable;
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Máy quét").hover();
+            h.run_steps(1);
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Máy quét").click();
+        }
+        for _ in 0..6 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    }
+}

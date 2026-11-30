@@ -20,12 +20,14 @@ const CAO_GHI_CHU_MAC: f32 = 124.0;
 const CAO_GHI_CHU_VANG: f32 = 74.0;
 /// Lề trái của hàng (nhãn "Máy:", "Hồ sơ:") tới ô đầu tiên.
 const LE_NHAN: f32 = 66.0;
+/// Tên máy dài hơn mức này thì cắt "…" để hàng máy vẫn vừa.
+const RONG_TEN_TOI_DA: f32 = 260.0;
 const XAM_NHAT: Color32 = Color32::from_rgb(0x8a, 0x8f, 0x96);
 const VANG_NEN: Color32 = Color32::from_rgb(0xff, 0xfb, 0xeb);
 const VANG_VIEN: Color32 = Color32::from_rgb(0xfd, 0xe6, 0x8a);
 const VANG_DAM: Color32 = Color32::from_rgb(0xb4, 0x53, 0x09);
-const XANH_LA: Color32 = Color32::from_rgb(0x16, 0xa3, 0x4a);
-const DO: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
+pub(super) const XANH_LA: Color32 = Color32::from_rgb(0x16, 0xa3, 0x4a);
+pub(super) const DO: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
 const CHAM: Color32 = Color32::from_rgb(0x63, 0x66, 0xf1);
 
 pub(super) struct D1<'a> {
@@ -123,7 +125,7 @@ impl PhanRieng for D1<'_> {
 }
 
 impl D1<'_> {
-    /// "Máy:" + chip trạng thái + "Tìm lại" + gợi ý đặt giấy.
+    /// "Máy:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Tìm lại" + "Kiểm tra kết nối" + kết quả kiểm + gợi ý đặt giấy.
     fn ve_hang_may(&mut self, ui: &mut egui::Ui, vung: Rect) {
         let y = vung.top();
         nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(58.0, CAO_HANG_MAY)), RichText::new("Máy:").size(12.5).color(Color32::from_gray(0x33)));
@@ -140,27 +142,84 @@ impl D1<'_> {
             DsMay::Loi(LoiQuet::KhongCoDsm) => (DO, "Chưa có trình điều khiển quét".to_string(), String::new()),
             DsMay::Loi(_) => (DO, "Chưa thấy máy scan".to_string(), String::new()),
         };
+        let ds: Vec<_> = match &self.man.ds_may {
+            DsMay::Co(ds) => ds.clone(),
+            _ => Vec::new(),
+        };
+        let ma_chon = self.man.thiet_bi_chon_ma();
         let p = ui.painter().clone();
-        let g1 = p.layout_no_wrap(ten.clone(), font(12.5, false), MD_CHU);
+        let ten_cat = crate::app::trang_chu::cat(&p, &ten, font(12.5, false), MD_CHU, RONG_TEN_TOI_DA, false);
         let g2 = p.layout_no_wrap(phu.clone(), font(12.5, false), MD_CHU_PHU);
-        let rong_chip = 12.0 + 8.0 + 7.0 + g1.size().x + g2.size().x + 12.0;
-        let x_chip = vung.left() + LE_NHAN;
-        let chip = Rect::from_min_size(egui::pos2(x_chip, y), egui::vec2(rong_chip, CAO_HANG_MAY));
-        p.rect(chip, CAO_HANG_MAY / 2.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xc9, 0xcc, 0xd1)), StrokeKind::Inside);
+        let rong_chip = 12.0 + 8.0 + 7.0 + ten_cat.size().x + g2.size().x + 10.0 + 8.0 + 12.0;
+        let chip = Rect::from_min_size(egui::pos2(vung.left() + LE_NHAN, y), egui::vec2(rong_chip, CAO_HANG_MAY));
+        let bat_ds = !ds.is_empty();
+        let ph = ui.interact(chip, ui.scope_id().with("sc_chon_may"), if bat_ds { Sense::click() } else { Sense::hover() });
+        ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, bat_ds, "Máy quét"));
+        let vien = if bat_ds && ph.hovered() { Color32::from_rgb(0x9a, 0xa0, 0xa6) } else { Color32::from_rgb(0xc9, 0xcc, 0xd1) };
+        p.rect(chip, CAO_HANG_MAY / 2.0, Color32::WHITE, Stroke::new(1.0, vien), StrokeKind::Inside);
         let tam = egui::pos2(chip.left() + 16.0, chip.center().y);
         p.circle_filled(tam, 7.0, cham.gamma_multiply(0.18));
         p.circle_filled(tam, 4.0, cham);
-        nhan_trai(ui, Rect::from_min_size(egui::pos2(chip.left() + 27.0, y), egui::vec2(rong_chip - 27.0, CAO_HANG_MAY)), {
+        let mau_chu = |c: Color32| if bat_ds { c } else { c.gamma_multiply(0.8) };
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(chip.left() + 27.0, y), egui::vec2(rong_chip - 27.0 - 22.0, CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             let mut job = egui::text::LayoutJob::default();
-            job.append(&ten, 0.0, egui::TextFormat { font_id: font(12.5, false), color: MD_CHU, ..Default::default() });
+            job.append(ten_cat.text(), 0.0, egui::TextFormat { font_id: font(12.5, false), color: mau_chu(MD_CHU), ..Default::default() });
             job.append(&phu, 0.0, egui::TextFormat { font_id: font(12.5, false), color: MD_CHU_PHU, ..Default::default() });
-            job
+            ui.add(egui::Label::new(job).selectable(false));
         });
-        let tim_lai = Nut::moi("Tìm lại").icon("lam_moi").bat(!matches!(self.man.ds_may, DsMay::ChuaDo | DsMay::DangDo));
-        if nut::ve(ui, egui::pos2(chip.right() + 8.0, y + (CAO_HANG_MAY - tim_lai.cao) / 2.0), &tim_lai, "sc_tim_lai").clicked() {
+        if bat_ds {
+            icon_svg::ve(ui, Rect::from_center_size(egui::pos2(chip.right() - 18.0, chip.center().y), egui::vec2(8.0, 8.0)), "caret", Some(Color32::from_rgb(0x4b, 0x55, 0x63)));
+        }
+        if ph.has_focus() {
+            p.rect_stroke(chip, CAO_HANG_MAY / 2.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
+        }
+        let ph = if bat_ds { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph };
+        let mut chon = None;
+        if bat_ds {
+            let rong_ds = chip.width();
+            egui::Popup::menu(&ph).show(|ui| {
+                ui.set_min_width(rong_ds - 16.0);
+                for t in &ds {
+                    if ui.selectable_label(Some(&t.ma) == ma_chon.as_ref(), &t.ten).clicked() {
+                        chon = Some(t.ma.clone());
+                    }
+                }
+            });
+        }
+        if let Some(ma) = chon {
+            self.man.chon_may_cho_ho_so(&ma);
+        }
+
+        let dang_ban = matches!(self.man.ds_may, DsMay::ChuaDo | DsMay::DangDo) || self.man.dang_kiem_tra();
+        let tim_lai = Nut::moi("Tìm lại").icon("lam_moi").bat(!dang_ban);
+        let x_tim = chip.right() + 8.0;
+        let y_nut = y + (CAO_HANG_MAY - tim_lai.cao) / 2.0;
+        if nut::ve(ui, egui::pos2(x_tim, y_nut), &tim_lai, "sc_tim_lai").clicked() {
             self.man.tim_may(ui.ctx());
         }
-        p.text(egui::pos2(vung.right(), y + CAO_HANG_MAY / 2.0), egui::Align2::RIGHT_CENTER, "Đặt giấy úp mặt in xuống, đầu trang vào trước", font(12.0, false), MD_CHU_PHU);
+        let kiem = Nut::moi(if self.man.dang_kiem_tra() { "Đang kiểm…" } else { "Kiểm tra kết nối" }).icon("ket_noi").bat(!dang_ban && bat_ds);
+        let x_kiem = x_tim + nut::rong(ui, &tim_lai) + 8.0;
+        if nut::ve(ui, egui::pos2(x_kiem, y_nut), &kiem, "sc_kiem_tra").clicked() {
+            self.man.kiem_tra_ket_noi(ui.ctx());
+        }
+        let x_het_nut = x_kiem + nut::rong(ui, &kiem);
+
+        let goi_y = p.layout_no_wrap("Đặt giấy úp mặt in xuống, đầu trang vào trước".into(), font(12.0, false), MD_CHU_PHU);
+        let mut ve_goi_y = true;
+        if let Some((mau, chu)) = self.man.ket_qua_kiem_tra_hien() {
+            let x_kq = x_het_nut + 12.0;
+            let rong_kq = p.layout_no_wrap(chu.clone(), font(12.0, false), mau).size().x + 14.0;
+            // Gợi ý đặt giấy nhường chỗ khi hai thứ không vừa một hàng
+            ve_goi_y = x_kq + rong_kq + 16.0 <= vung.right() - goi_y.size().x;
+            let toi_da = if ve_goi_y { rong_kq } else { (vung.right() - x_kq).min(rong_kq) };
+            p.circle_filled(egui::pos2(x_kq + 4.0, y + CAO_HANG_MAY / 2.0), 3.5, mau);
+            ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x_kq + 14.0, y), egui::vec2((toi_da - 14.0).max(20.0), CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+                ui.add(egui::Label::new(RichText::new(&chu).size(12.0).color(mau)).truncate()).on_hover_text(&chu);
+            });
+        }
+        if ve_goi_y {
+            p.galley(egui::pos2(vung.right() - goi_y.size().x, y + CAO_HANG_MAY / 2.0 - goi_y.size().y / 2.0), goi_y, Color32::PLACEHOLDER);
+        }
     }
 
     /// "Hồ sơ:" + hai thẻ hồ sơ + thẻ Tùy chỉnh + nút Quét.
@@ -243,7 +302,7 @@ impl D1<'_> {
 
     /// Nút Quét xanh đặc, cao bằng thẻ. Trả về `true` khi bấm (chỉ khi thấy máy).
     fn ve_nut_quet(&mut self, ui: &mut egui::Ui, r: Rect) -> bool {
-        let bat = matches!(self.man.ds_may, DsMay::Co(_));
+        let bat = matches!(self.man.ds_may, DsMay::Co(_)) && !self.man.dang_kiem_tra();
         let ph = ui.interact(r, ui.scope_id().with("sc_nut_quet"), if bat { Sense::click() } else { Sense::hover() });
         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, NUT_QUET));
         let mo = |c: Color32| if bat { c } else { c.gamma_multiply(0.4) };

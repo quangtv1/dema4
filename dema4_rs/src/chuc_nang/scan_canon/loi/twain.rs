@@ -30,8 +30,12 @@ pub(crate) mod may_trang_thai;
 pub const CO_QUET_TWAIN: &str = "--quet-twain";
 /// Liệt kê máy thay vì quét.
 pub const CO_LIET_KE: &str = "--liet-ke";
+/// Mở thử một máy (mở DS rồi đóng) thay vì quét; theo sau là JSON `ThietBi`.
+pub const CO_KIEM_TRA: &str = "--kiem-tra";
 /// Chờ tối đa chừng này để con liệt kê xong máy.
 const HAN_LIET_KE: Duration = Duration::from_secs(30);
+/// Chờ tối đa chừng này để con mở thử xong một máy.
+const HAN_KIEM_TRA: Duration = Duration::from_secs(30);
 
 pub(crate) struct MayQuetTwain;
 
@@ -60,7 +64,32 @@ fn chay_liet_ke(lenh: Command, han: Duration) -> Result<Vec<ThietBi>, LoiQuet> {
     thiet_bi_tu_dong(dong.iter().map(String::as_str))
 }
 
+/// Các dòng stdout của lần mở thử: `xong` → ổn, `loi` → lỗi đó, con chết giữa chừng → mất kết nối.
+fn ket_qua_tu_dong<'a>(dong: impl Iterator<Item = &'a str>) -> Result<(), LoiQuet> {
+    for d in dong {
+        match giao_thuc::giai_ma(d) {
+            Some(SuKienQuet::Loi { loi }) => return Err(loi),
+            Some(SuKienQuet::Xong) => return Ok(()),
+            _ => {}
+        }
+    }
+    Err(LoiQuet::MatKetNoi)
+}
+
+/// Chạy `lenh` (con mở thử máy rồi in `xong` hoặc `loi`); quá `han` thì kill và báo `Treo`.
+fn chay_kiem_tra(lenh: Command, han: Duration) -> Result<(), LoiQuet> {
+    let dong = chay_gom_dong(lenh, han, |d| matches!(giao_thuc::giai_ma(d), Some(SuKienQuet::Xong | SuKienQuet::Loi { .. })))?;
+    ket_qua_tu_dong(dong.iter().map(String::as_str))
+}
+
 impl MayQuet for MayQuetTwain {
+    fn kiem_tra_ket_noi(&self, tb: &ThietBi) -> Result<(), LoiQuet> {
+        let json = serde_json::to_string(tb).map_err(|e| LoiQuet::Khac(e.to_string()))?;
+        let mut lenh = Command::new(chuong_trinh_con()?);
+        lenh.args([CO_QUET_TWAIN, CO_KIEM_TRA, &json]);
+        chay_kiem_tra(lenh, HAN_KIEM_TRA)
+    }
+
     fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
         let mut lenh = Command::new(chuong_trinh_con()?);
         lenh.args([CO_QUET_TWAIN, CO_LIET_KE]);
@@ -108,6 +137,31 @@ mod tests {
         assert_eq!(thiet_bi_tu_dong([loi.as_str()].into_iter()), Err(LoiQuet::KhongCoDsm));
         // Con chết giữa chừng, không có xong
         assert_eq!(thiet_bi_tu_dong([tb_json.as_str()].into_iter()), Err(LoiQuet::MatKetNoi));
+    }
+
+    #[test]
+    fn ket_qua_tu_dong_xong_loi_va_con_chet() {
+        let (xong, loi) = (giao_thuc::ma_hoa(&SuKienQuet::Xong), giao_thuc::ma_hoa(&SuKienQuet::Loi { loi: LoiQuet::KhongThayMay }));
+        assert_eq!(ket_qua_tu_dong(["rác", xong.as_str()].into_iter()), Ok(()));
+        assert_eq!(ket_qua_tu_dong([loi.as_str()].into_iter()), Err(LoiQuet::KhongThayMay));
+        assert_eq!(ket_qua_tu_dong(["rác"].into_iter()), Err(LoiQuet::MatKetNoi));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn chay_kiem_tra_doc_ket_qua_tu_tien_trinh_va_het_gio_thi_kill() {
+        let chay = |cmd: &str, han| {
+            let mut c = Command::new("sh");
+            c.args(["-c", cmd]);
+            chay_kiem_tra(c, han)
+        };
+        let xong = giao_thuc::ma_hoa(&SuKienQuet::Xong);
+        let loi = giao_thuc::ma_hoa(&SuKienQuet::Loi { loi: LoiQuet::KetGiay });
+        assert_eq!(chay(&format!("echo '{xong}'"), Duration::from_secs(10)), Ok(()));
+        assert_eq!(chay(&format!("echo '{loi}'"), Duration::from_secs(10)), Err(LoiQuet::KetGiay));
+        let t = std::time::Instant::now();
+        assert_eq!(chay("sleep 30", Duration::from_millis(300)), Err(LoiQuet::Treo));
+        assert!(t.elapsed() < Duration::from_secs(5));
     }
 
     #[cfg(unix)]

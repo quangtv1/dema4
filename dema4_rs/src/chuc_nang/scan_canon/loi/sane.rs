@@ -22,6 +22,12 @@ pub fn ho_tro() -> bool {
 
 const HAN_LIET_KE: Duration = Duration::from_secs(30);
 const HAN_HOI_KHA_NANG: Duration = Duration::from_secs(20);
+const HAN_KIEM_TRA: Duration = Duration::from_secs(20);
+
+/// Đầu ra `scanimage -d <máy> -A`: máy mở được thì in danh sách tuỳ chọn; mở không được thì stdout trống (lỗi ở stderr).
+fn ket_qua_kiem_tra(dong: &[String]) -> Result<(), LoiQuet> {
+    if dong.iter().any(|d| d.contains("All options") || d.trim_start().starts_with("--")) { Ok(()) } else { Err(LoiQuet::KhongThayMay) }
+}
 
 /// Nơi tìm `scanimage` trước `PATH` (app mở từ Finder không có `PATH` của shell).
 const THU_MUC_UNG_VIEN: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"];
@@ -260,6 +266,14 @@ impl MayQuet for MayQuetSane {
         Ok(ds)
     }
 
+    fn kiem_tra_ket_noi(&self, tb: &ThietBi) -> Result<(), LoiQuet> {
+        let sa = self.can_scanimage()?;
+        let mut lenh = std::process::Command::new(sa);
+        lenh.args(["-d", &tb.ma, "-A"]);
+        let dong = chay_gom_dong(lenh, HAN_KIEM_TRA, |_| false)?;
+        ket_qua_kiem_tra(&dong)
+    }
+
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
         #[cfg(not(unix))]
         {
@@ -475,6 +489,39 @@ mod tests {
         assert_eq!(may.liet_ke(), Err(LoiQuet::KhongCoDsm));
         #[cfg(not(windows))]
         assert!(LoiQuet::KhongCoDsm.chu().contains("brew install sane-backends"));
+    }
+
+    #[test]
+    fn ket_qua_kiem_tra_nhan_danh_sach_tuy_chon_va_tu_choi_dau_ra_trong() {
+        let dong = |s: &str| s.lines().map(String::from).collect::<Vec<_>>();
+        assert_eq!(ket_qua_kiem_tra(&dong("All options specific to device `canon_dr:x':\n  Scan Mode:\n    --source ADF Front")), Ok(()));
+        assert_eq!(ket_qua_kiem_tra(&dong("    --mode Lineart|Gray|Color")), Ok(()));
+        assert_eq!(ket_qua_kiem_tra(&[]), Err(LoiQuet::KhongThayMay));
+        assert_eq!(ket_qua_kiem_tra(&dong("rác")), Err(LoiQuet::KhongThayMay));
+    }
+
+    #[test]
+    fn kiem_tra_thieu_scanimage_bao_khong_co_dsm() {
+        let tb = ThietBi { ma: "m".into(), ten: "M".into() };
+        assert_eq!(MayQuetSane::voi_duong_dan(None).kiem_tra_ket_noi(&tb), Err(LoiQuet::KhongCoDsm));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn kiem_tra_chay_scanimage_hoi_tuy_chon_cua_dung_may() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("dema4_sc_ssn_kt_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let sa = d.join("scanimage");
+        // Chỉ máy "tot" mở được; máy khác báo lỗi ở stderr và không in gì ra stdout
+        let script = "#!/bin/sh\n[ \"$1 $2 $3\" = \"-d tot -A\" ] && { echo \"All options specific to device 'tot':\"; echo '    --mode Gray'; exit 0; }\necho 'scanimage: open of device failed' >&2\nexit 1\n";
+        std::fs::write(&sa, script).unwrap();
+        std::fs::set_permissions(&sa, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let may = MayQuetSane::voi_duong_dan(Some(sa));
+        assert_eq!(may.kiem_tra_ket_noi(&ThietBi { ma: "tot".into(), ten: "T".into() }), Ok(()));
+        assert_eq!(may.kiem_tra_ket_noi(&ThietBi { ma: "hong".into(), ten: "H".into() }), Err(LoiQuet::KhongThayMay));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[cfg(unix)]

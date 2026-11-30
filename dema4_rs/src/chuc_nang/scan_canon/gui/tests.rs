@@ -53,7 +53,7 @@ impl MayQuet for MayTheoLuot {
     fn lenh_con(&self, tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {
         let mut ds = self.luot.lock().unwrap();
         let (so_trang, nap_chong_o, tre_ms) = if ds.len() > 1 { ds.remove(0) } else { ds[0] };
-        MayQuetGia { so_trang, nap_chong_o, tre_ms, lenh: Some(lenh_con_gia()) }.lenh_con(tb, ch, thu_muc, so_dau)
+        MayQuetGia { so_trang, nap_chong_o, tre_ms, lenh: Some(lenh_con_gia()), loi_kiem_tra: None }.lenh_con(tb, ch, thu_muc, so_dau)
     }
 
     fn doc_dong(&self, dong: &str) -> Option<SuKienQuet> {
@@ -183,6 +183,129 @@ impl MayQuet for MayTrong {
     fn doc_dong(&self, _: &str) -> Option<SuKienQuet> {
         None
     }
+}
+
+/// Máy có hai thiết bị; kiểm tra kết nối trả kết quả đặt trước sau `tre_kiem` ms.
+pub(crate) struct MayHaiMay {
+    ket_qua_kiem: Result<(), LoiQuet>,
+    tre_liet_ke: u64,
+    tre_kiem: u64,
+}
+
+impl MayQuet for MayHaiMay {
+    fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
+        std::thread::sleep(Duration::from_millis(self.tre_liet_ke));
+        Ok(vec![ThietBi { ma: "may:a".into(), ten: "Máy A".into() }, ThietBi { ma: "may:b".into(), ten: "Máy B".into() }])
+    }
+    fn kiem_tra_ket_noi(&self, _: &ThietBi) -> Result<(), LoiQuet> {
+        std::thread::sleep(Duration::from_millis(self.tre_kiem));
+        self.ket_qua_kiem.clone()
+    }
+    fn lenh_con(&self, _: &ThietBi, _: &CauHinhQuet, _: &Path, _: u32) -> Result<LenhCon, LoiQuet> {
+        Err(LoiQuet::KhongThayMay)
+    }
+    fn doc_dong(&self, _: &str) -> Option<SuKienQuet> {
+        None
+    }
+}
+
+pub(crate) fn hai_may(ket_qua_kiem: Result<(), LoiQuet>, tre_liet_ke: u64, tre_kiem: u64) -> Option<Arc<dyn MayQuet>> {
+    Some(Arc::new(MayHaiMay { ket_qua_kiem, tre_liet_ke, tre_kiem }))
+}
+
+/// Chuột tới `nhan` (một khung hình) rồi bấm, theo `bam_nut` nhưng với widget bất kỳ nhãn `nhan`.
+fn bam_nhan(h: &mut egui_kittest::Harness<'static, Th>, nhan: &str) {
+    h.get_by_label(nhan).hover();
+    h.step();
+    h.get_by_label(nhan).click();
+}
+
+fn bi_khoa(h: &egui_kittest::Harness<'static, Th>, vai_tro: Role, nhan: &str) -> bool {
+    h.get_by_role_and_label(vai_tro, nhan).accesskit_node().is_disabled()
+}
+
+#[test]
+fn o_chon_may_liet_ke_hai_may_doi_may_thi_doi_ho_so_va_ghi_cau_hinh() {
+    let goc = goc_tam("chon_may");
+    let mut h = dung(hai_may(Ok(()), 0, 0), &goc);
+    cho_thay_may(&mut h);
+    assert!(!bi_khoa(&h, Role::ComboBox, "Máy quét"));
+    h.get_by_label_contains("Máy A · máy giả · sẵn sàng");
+    // Mở danh sách: thấy cả hai máy
+    h.get_by_role_and_label(Role::ComboBox, "Máy quét").hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Máy quét").click();
+    h.step();
+    h.step();
+    h.get_by_label("Máy B");
+    bam_nhan(&mut h, "Máy B");
+    h.step();
+    h.step();
+    assert_eq!(h.state().man.ho_so[0].thiet_bi, "may:b");
+    assert_eq!(doc_ds_ho_so(&h.state().cfg.ho_so_json)[0].thiet_bi, "may:b", "đã ghi vào cấu hình");
+    h.get_by_label_contains("Máy B · máy giả · sẵn sàng");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn kiem_tra_ket_noi_tot_hien_gio_va_bo_bang_do_mat_ket_noi() {
+    let goc = goc_tam("kt_tot");
+    let mut h = dung(hai_may(Ok(()), 0, 0), &goc);
+    cho_thay_may(&mut h);
+    h.state_mut().man.thu_dat_loi(LoiQuet::MatKetNoi);
+    bam_nut(&mut h, "Kiểm tra kết nối");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra.is_some());
+    h.get_by_label_contains("Kết nối tốt · ");
+    assert!(h.state().man.loi.is_none(), "kết nối tốt thì bỏ băng đỏ mất kết nối");
+    h.get_by_role_and_label(Role::Button, "Kiểm tra kết nối");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn kiem_tra_ket_noi_loi_hien_ly_do_va_cach_khac_phuc() {
+    let goc = goc_tam("kt_loi");
+    let mut h = dung(hai_may(Err(LoiQuet::Treo), 0, 0), &goc);
+    cho_thay_may(&mut h);
+    bam_nut(&mut h, "Kiểm tra kết nối");
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra.is_some());
+    h.get_by_label_contains("Máy quét không phản hồi.");
+    assert!(h.query_by_label_contains("Kết nối tốt").is_none());
+    // Đổi sang máy khác thì kết quả của máy trước không còn hiện
+    h.state_mut().man.chon_may_cho_ho_so("may:b");
+    h.step();
+    assert!(h.query_by_label_contains("Máy quét không phản hồi.").is_none());
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn kiem_tra_ket_noi_khoa_nut_va_doi_chu_khi_dang_kiem_va_khi_dang_tim() {
+    let goc = goc_tam("kt_ban");
+    let mut h = dung(hai_may(Ok(()), 300, 600), &goc);
+    // Đang tìm máy: ô máy, Tìm lại, Kiểm tra kết nối đều khoá
+    h.step();
+    h.step();
+    h.get_by_label("Đang tìm máy quét…");
+    assert!(bi_khoa(&h, Role::ComboBox, "Máy quét"));
+    assert!(bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
+    assert!(bi_khoa(&h, Role::Button, "Tìm lại"));
+    cho_thay_may(&mut h);
+    assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
+    bam_nut(&mut h, "Kiểm tra kết nối");
+    h.step();
+    h.step();
+    assert!(h.state().man.dang_kiem_tra(), "kiểm ở luồng nền, giao diện không bị chặn");
+    assert!(bi_khoa(&h, Role::Button, "Đang kiểm…"));
+    assert!(bi_khoa(&h, Role::Button, "Tìm lại"));
+    cho(&mut h, |t| t.man.ket_qua_kiem_tra.is_some());
+    assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn may_quet_gia_kiem_tra_ket_noi_theo_loi_dat_truoc() {
+    let tb = ThietBi { ma: "gia:0".into(), ten: "Máy quét giả".into() };
+    assert_eq!(MayQuetGia::moi(1).kiem_tra_ket_noi(&tb), Ok(()));
+    assert_eq!(MayQuetGia { loi_kiem_tra: Some(LoiQuet::KetGiay), ..MayQuetGia::moi(1) }.kiem_tra_ket_noi(&tb), Err(LoiQuet::KetGiay));
 }
 
 #[test]

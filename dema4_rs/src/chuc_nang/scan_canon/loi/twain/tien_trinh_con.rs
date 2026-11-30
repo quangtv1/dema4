@@ -9,7 +9,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use super::may_trang_thai::{Dsm, PhienTwain};
-use super::CO_LIET_KE;
+use super::{CO_KIEM_TRA, CO_LIET_KE};
 use crate::chuc_nang::scan_canon::loi::giao_thuc;
 use crate::chuc_nang::scan_canon::loi::may_quet::{CauHinhQuet, LoiQuet, SuKienQuet, ThietBi};
 
@@ -25,13 +25,16 @@ pub struct ThamSoTwain {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Lenh {
     LietKe,
+    /// Mở thử DS của máy rồi đóng, không quét.
+    KiemTra(ThietBi),
     Quet(ThamSoTwain),
 }
 
-/// Đối số sau `--quet-twain`: `--liet-ke`, hoặc một chuỗi JSON `ThamSoTwain`.
+/// Đối số sau `--quet-twain`: `--liet-ke`, `--kiem-tra <JSON ThietBi>`, hoặc một chuỗi JSON `ThamSoTwain`.
 pub fn doc_lenh(args: &[String]) -> Result<Lenh, String> {
     match args {
         [a] if a == CO_LIET_KE => Ok(Lenh::LietKe),
+        [a, json] if a == CO_KIEM_TRA => serde_json::from_str(json).map(Lenh::KiemTra).map_err(|e| format!("thiết bị kiểm tra không hợp lệ: {e}")),
         [json] => serde_json::from_str(json).map(Lenh::Quet).map_err(|e| format!("tham số quét không hợp lệ: {e}")),
         _ => Err("thiếu tham số quét".into()),
     }
@@ -49,6 +52,11 @@ fn chay_lenh<D: Dsm>(phien: &mut PhienTwain<D>, lenh: &Lenh, dung: &AtomicBool, 
             for thiet_bi in phien.liet_ke()? {
                 gui(SuKienQuet::ThietBi { thiet_bi });
             }
+        }
+        Lenh::KiemTra(tb) => {
+            // Mở được DS là đủ chứng tỏ driver và máy trả lời; `dong` ở nơi gọi đóng DS rồi DSM
+            phien.liet_ke()?;
+            phien.mo_ds(tb)?;
         }
         Lenh::Quet(ts) => {
             // DSM chỉ mở được DS đã có trong danh sách của chính phiên này: liệt kê lại trước khi mở
@@ -168,8 +176,31 @@ mod tests {
         let t = ts(std::path::Path::new("/x/Tài liệu"));
         let json = serde_json::to_string(&t).unwrap();
         assert_eq!(doc_lenh(&[json]), Ok(Lenh::Quet(t)));
+        let may = ThietBi { ma: "m".into(), ten: "M".into() };
+        assert_eq!(doc_lenh(&[CO_KIEM_TRA.into(), serde_json::to_string(&may).unwrap()]), Ok(Lenh::KiemTra(may)));
+        assert!(doc_lenh(&[CO_KIEM_TRA.into(), "{hỏng".into()]).is_err());
         assert!(doc_lenh(&["{hỏng".into()]).is_err());
         assert!(doc_lenh(&[]).is_err());
+    }
+
+    #[test]
+    fn kiem_tra_mo_ds_roi_dong_ds_roi_dong_dsm_theo_thu_tu() {
+        use super::super::ffi::{DAT_IDENTITY, DAT_PARENT, MSG_CLOSEDS, MSG_CLOSEDSM, MSG_GETFIRST, MSG_OPENDS, MSG_OPENDSM};
+        let d = thu_muc_thu("kiem_tra");
+        let mut dsm = DsmGia::moi(1);
+        let tb = ts(&d).thiet_bi;
+        let (ma, sk) = chay(&mut dsm, &Lenh::KiemTra(tb.clone()), &AtomicBool::new(false), &d);
+        assert_eq!((ma, sk.as_slice()), (0, [SuKienQuet::Xong].as_slice()));
+        let thu_tu: Vec<_> = dsm.nhat_ky.iter().map(|&(dat, m, _)| (dat, m)).filter(|x| [(DAT_PARENT, MSG_OPENDSM), (DAT_IDENTITY, MSG_GETFIRST), (DAT_IDENTITY, MSG_OPENDS), (DAT_IDENTITY, MSG_CLOSEDS), (DAT_PARENT, MSG_CLOSEDSM)].contains(x)).collect();
+        assert_eq!(thu_tu, [(DAT_PARENT, MSG_OPENDSM), (DAT_IDENTITY, MSG_GETFIRST), (DAT_IDENTITY, MSG_OPENDS), (DAT_IDENTITY, MSG_CLOSEDS), (DAT_PARENT, MSG_CLOSEDSM)]);
+        assert_eq!((dsm.trang_thai, dsm.sai_thu_tu), (1, false));
+        // Máy không có trong danh sách: lỗi rõ ràng và vẫn về trạng thái 1
+        let mut dsm = DsmGia::moi(1);
+        let mut la = tb;
+        la.ma = "May-Khac".into();
+        let (ma, sk) = chay(&mut dsm, &Lenh::KiemTra(la), &AtomicBool::new(false), &d);
+        assert_eq!((ma, sk.last()), (1, Some(&SuKienQuet::Loi { loi: LoiQuet::KhongThayMay })));
+        assert_eq!(dsm.trang_thai, 1);
     }
 
     #[test]

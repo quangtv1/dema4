@@ -285,7 +285,7 @@ mod tests {
     }
 
     fn may_gia(so_trang: u32, nap_chong_o: Option<u32>, tre_ms: u64) -> Arc<MayQuetGia> {
-        Arc::new(MayQuetGia { so_trang, nap_chong_o, tre_ms, lenh: Some(lenh_con_gia()) })
+        Arc::new(MayQuetGia { so_trang, nap_chong_o, tre_ms, lenh: Some(lenh_con_gia()), loi_kiem_tra: None })
     }
 
     fn cau_hinh() -> CauHinhQuet {
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn khong_chay_duoc_chuong_trinh_la_loi() {
-        let may = Arc::new(MayQuetGia { so_trang: 1, nap_chong_o: None, tre_ms: 0, lenh: Some(LenhCon { chuong_trinh: "/khong/co/chuong/trinh".into(), doi_so: vec![], moi_truong: vec![] }) });
+        let may = Arc::new(MayQuetGia { so_trang: 1, nap_chong_o: None, tre_ms: 0, lenh: Some(LenhCon { chuong_trinh: "/khong/co/chuong/trinh".into(), doi_so: vec![], moi_truong: vec![] }), loi_kiem_tra: None });
         assert!(ChayTienTrinh::bat_dau(may, &tb(), &cau_hinh(), Path::new("/x"), 1, HanCho::default()).is_err());
     }
 

@@ -191,17 +191,23 @@ pub struct MayQuetGia {
     pub nap_chong_o: Option<u32>,
     pub tre_ms: u64,
     pub lenh: Option<LenhCon>,
+    /// Lỗi trả về khi kiểm tra kết nối (để thử đường lỗi); `None` → kết nối tốt.
+    pub loi_kiem_tra: Option<LoiQuet>,
 }
 
 impl MayQuetGia {
     pub fn moi(so_trang: u32) -> Self {
-        Self { so_trang, nap_chong_o: None, tre_ms: 0, lenh: None }
+        Self { so_trang, nap_chong_o: None, tre_ms: 0, lenh: None, loi_kiem_tra: None }
     }
 }
 
 impl MayQuet for MayQuetGia {
     fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
         Ok(vec![ThietBi { ma: "gia:0".into(), ten: "Máy quét giả".into() }])
+    }
+
+    fn kiem_tra_ket_noi(&self, _tb: &ThietBi) -> Result<(), LoiQuet> {
+        self.loi_kiem_tra.clone().map_or(Ok(()), Err)
     }
 
     fn lenh_con(&self, _tb: &ThietBi, ch: &CauHinhQuet, thu_muc: &Path, so_dau: u32) -> Result<LenhCon, LoiQuet> {

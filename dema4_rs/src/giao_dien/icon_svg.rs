@@ -126,6 +126,7 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "dung",
     "ho_so",
     "ket_giay",
+    "ket_noi",
     "lam_moi",
     "luu",
     "mat_ket_noi",

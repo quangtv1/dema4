@@ -81,3 +81,10 @@ Quyết định / sai khác:
 Giả định chờ kiểm (đánh dấu cho nghiệm thu):
 - Hành vi cuộn tự theo trang mới (`stick_to_bottom`) với 200 tờ trên máy thật và khi người dùng kéo lên.
 - Mất kết nối thật (rút cáp) → `MatKetNoi` / `Treo` đưa đúng băng đỏ và "Tìm lại máy" bật lại Quét tiếp.
+
+## Bổ sung 30/11/2026: ô chọn máy + Kiểm tra kết nối
+
+- Hàng "Máy:" ở D1: chip trạng thái thành ô thả xuống (Popup, accessible "Máy quét"), chọn máy ghi `thiet_bi` của hồ sơ đang chọn và ghi lại cấu hình; khoá khi đang tìm / lỗi.
+- Nút "Kiểm tra kết nối" (icon `ket_noi`) sau "Tìm lại": `MayQuet::kiem_tra_ket_noi` chạy luồng nền. TWAIN: con `--quet-twain --kiem-tra <JSON>` (liệt kê → mở DS → đóng, không đọc CAP riêng); SANE: `scanimage -d <mã> -A`; máy giả: `loi_kiem_tra`. Kết quả hiện cạnh nút; kết nối tốt thì bỏ băng đỏ mất kết nối.
+- Quyết định: kết quả lỗi chỉ hiện inline, không đổi `ds_may` (danh sách máy vẫn hợp lệ, người dùng bấm Tìm lại nếu cần). Đang kiểm thì khoá Tìm lại / Quét. Gợi ý đặt giấy nhường chỗ khi không vừa hàng.
+- Chờ kiểm trên thiết bị thật: `--kiem-tra` của TWAIN (Windows, DS Canon) và `-A` của SANE.
