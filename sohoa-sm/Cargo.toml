@@ -1,0 +1,113 @@
+[package]
+name = "sohoa-sm"
+version = "2.11.0"
+rust-version = "1.89"
+edition = "2021"
+description = "Đếm trang A4 và tách văn bản PDF scan (Giải pháp số Sao Mai)"
+
+# Tên file chạy / tên tiến trình: sohoa-sm (sohoa-sm.exe trên Windows); tiêu đề cửa sổ không đổi
+[[bin]]
+name = "sohoa-sm"
+path = "src/main.rs"
+
+[dependencies]
+# Chỉ cần đọc PDF: tắt các định dạng không dùng tới cho nhẹ. Giữ 14 font cơ bản (Helvetica, Times…)
+# vì PDF chữ không nhúng font và widget chữ ký chưa có appearance sẽ không mở được nếu thiếu
+mupdf = { version = "0.8", default-features = false, features = ["base14-fonts"] }
+rayon = "1.12"
+eframe = "0.37"
+rfd = "0.17"
+egui_extras = { version = "0.37", features = ["svg"] }
+ureq = "3.5.0"
+# Tải PDF lên MinIO / Amazon S3 / Google Cloud Storage: chỉ tạo URL ký sẵn SigV4, gửi bằng ureq ở trên
+# URL gốc của máy chủ lưu trữ (đã có sẵn qua ureq)
+url = "2"
+rusty-s3 = { version = "0.12", default-features = false, features = ["rustcrypto"] }
+whoami = "2.1.3"
+chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+mac_address = "1.2.1"
+jwalk = "0.9.0"
+# Trạm license: kiểm chữ ký RSA câu trả lời + JSON
+rsa = { version = "0.9", features = ["sha2"] }
+# Kiểm SHA-256 file mô hình AI Xóa ghim tải về (đã có sẵn qua rsa)
+sha2 = "0.10.9"
+base64 = "0.22"
+serde_json = "1"
+# Mã kiểm lỗi từng bản ghi của kho dữ liệu (đã có sẵn qua zip)
+crc32fast = "1.5"
+# Mã lần chạy / nonce license (nguồn ngẫu nhiên của hệ điều hành)
+getrandom = "0.2"
+# Tách văn bản: đọc mã vạch tờ index (zxing-cpp, dựng từ nguồn C++) + mô hình hướng trang (ONNX Runtime liên kết tĩnh)
+zxing-cpp = { version = "0.5.3", features = ["bundled"] }
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "download-binaries"] }
+zip = { version = "9.1.3", default-features = false, features = ["deflate"] }
+quick-xml = "0.42"
+calamine = { version = "0.37.0", features = ["dates"] }
+encoding_rs = "0.8.44"
+serde = { version = "1.0.229", features = ["derive"] }
+jpeg-encoder = "0.7.1"
+aes-gcm = "0.10"
+rust_xlsxwriter = { version = "0.102.0", default-features = false }
+unicode-normalization = "0.1"
+# Giải JPEG ảnh quét nhanh hơn MuPDF (cùng phiên bản đã có sẵn qua tiff)
+zune-jpeg = "0.5"
+zune-core = "0.5"
+
+# Ký số (chỉ dùng trong chuc_nang/ky_so). Các crate RustCrypto bản RC ghim bằng `=` để API không đổi ngầm
+cms = "=0.3.0-rc.2"
+der = { version = "0.8", features = ["std", "oid"] }
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
+x509-tsp = "=0.2.0-rc.0"
+x509-ocsp = "=0.3.0-rc.1"
+spki = "0.8"
+ecdsa = { version = "0.17", features = ["der", "digest"] }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+p384 = { version = "0.14", default-features = false, features = ["ecdsa", "pkcs8", "std"] }
+sha1 = "0.11"
+zeroize = "1"
+base64ct = { version = "1", features = ["alloc"] }
+# Lõi ký cần rsa 0.10 + sha2 0.11, còn trạm license vẫn dùng rsa 0.9 + sha2 0.10: hai bản song song,
+# đặt bí danh riêng và chỉ dùng trong chuc_nang/ky_so để không nhầm import
+rsa010 = { package = "rsa", version = "0.10", default-features = false, features = ["std", "encoding", "pkcs1v15"] }
+sha2_011 = { package = "sha2", version = "0.11" }
+getrandom03 = { package = "getrandom", version = "0.3" }
+# Đọc / ghi nối bản PDF đã ký (không viết lại cả file nên không phá chữ ký)
+lopdf = { version = "0.47", default-features = false }
+pdf-writer = "0.15"
+subsetter = "0.2"
+ttf-parser = "0.25"
+miniz_oxide = "0.8"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+# Kho chứng thư, CNG/CAPI, DPAPI cho Ký số (bản 0.62 đã có sẵn trong cây phụ thuộc)
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell"] }
+# Cửa sổ chính làm cha cho hộp PIN của middleware token (đã có sẵn trong cây phụ thuộc của eframe)
+raw-window-handle = "0.6"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Ánh xạ phông ký hiệu hệ thống (Apple SD Gothic Neo ~28 MB) cho màn Xóa ghim mà không chép vào bộ nhớ (đã có sẵn trong cây phụ thuộc)
+memmap2 = "0.9"
+# Ký số trên macOS: PKCS#11 cho USB token (phiên bản chốt sau khi kiểm trên token thật) và Keychain cho mã PIN
+security-framework = "3"
+cryptoki = "0.12"
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dev-dependencies]
+# Tạo cặp khoá RSA trong test chữ ký trạm license
+rand_core = { version = "0.6", features = ["getrandom"] }
+egui_kittest = { version = "0.37", features = ["wgpu", "snapshot", "eframe"] }
+# Đọc ảnh PNG đối chiếu của test Xóa ghim (đã có sẵn trong cây phụ thuộc)
+png = "0.18"
+# Dựng PKI thử (CA, chứng thư) cho test ký số
+x509-cert = { version = "0.3", default-features = false, features = ["std", "builder"] }
+# Đặt giờ cố định cho test chữ ký SigV4 (cùng bản với rusty-s3)
+jiff = "1"

@@ -1,0 +1,17 @@
+//! Lõi dùng chung giữa các chức năng: PDF, lưu trữ, cấu hình, license, trạm thống kê — không dùng egui.
+
+pub(crate) mod cau_hinh;
+pub(crate) mod chuyen_khoa;
+pub(crate) mod du_lieu_an;
+pub(crate) mod duong_dan;
+pub(crate) mod duyet_thu_muc;
+pub(crate) mod ghi_file;
+pub(crate) mod kho;
+pub(crate) mod license;
+pub(crate) mod moc_sua;
+pub(crate) mod pdf;
+pub(crate) mod phan_tich;
+pub(crate) mod telegram;
+#[cfg(test)]
+pub(crate) mod thu_nghiem;
+pub(crate) mod tram;

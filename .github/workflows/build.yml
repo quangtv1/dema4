@@ -1,4 +1,4 @@
-name: Build dema4_rs
+name: Build sohoa-sm
 
 # Build bản Rust cho macOS và Windows.
 # - Chạy khi push lên main, khi tạo tag v*, hoặc bấm tay (workflow_dispatch).
@@ -20,7 +20,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: dema4_rs # crate Rust nằm trong thư mục con
+    working-directory: sohoa-sm # crate Rust nằm trong thư mục con
 
 jobs:
   build:
@@ -32,12 +32,12 @@ jobs:
         include:
           - os: macos-latest
             ten: macOS-arm64
-            file_chay: dema4_saomai
-            artifact: dema4_saomai
+            file_chay: sohoa-sm
+            artifact: sohoa-sm
           - os: windows-latest
             ten: Windows-x64
-            file_chay: dema4_saomai.exe
-            artifact: dema4_saomai.exe
+            file_chay: sohoa-sm.exe
+            artifact: sohoa-sm.exe
     steps:
       - uses: actions/checkout@v4
 
@@ -47,7 +47,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: dema4_rs
+          workspaces: sohoa-sm
 
       # mupdf-sys dùng bindgen (cần libclang) và build MuPDF từ nguồn bằng MSVC trên Windows
       - name: Cài LLVM (Windows)
@@ -71,6 +71,39 @@ jobs:
           cargo test --release -- tach_van_ban chung::kho chung::pdf chung::du_lieu_an chung::moc_sua chung::duyet_thu_muc 2>&1 | tee test.log
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' test.log
 
+      # Scan Canon: lõi (giao thức, lô tạm, xuất PDF) + màn trên cả hai hệ điều hành; không test nào khớp → báo lỗi
+      - name: Test scan canon
+        shell: bash
+        run: |
+          cargo test --release -- chuc_nang::scan_canon 2>&1 | tee test_scan.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' test_scan.log
+
+      # TWAIN thật trên runner Windows: DSM 2.5.1 + DS mẫu của TWAIN Working Group (BSD sửa đổi, chỉ dùng trong CI,
+      # không đóng gói vào app). Chưa đủ ổn định nên chưa chặn build; xanh 10 lần liên tiếp thì bỏ continue-on-error.
+      - name: Test TWAIN với DS mẫu
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        env:
+          SC_TWAIN_MAU: "1"
+        run: |
+          $tai = Join-Path $env:RUNNER_TEMP "twain"
+          New-Item -ItemType Directory -Force $tai | Out-Null
+          function Tai([string]$url, [string]$sha, [string]$tep) {
+            Invoke-WebRequest $url -OutFile $tep
+            if ((Get-FileHash $tep -Algorithm SHA256).Hash -ne $sha) { throw "SHA-256 không khớp: $url" }
+          }
+          Tai "https://github.com/twain/twain-dsm/releases/download/v2.5.1/dsm_020501.zip" "6D5B520E0D4D524A195AA6ED749EDB09D7118EED96C7DEFB4952BFCDB1590CEE" "$tai\dsm.zip"
+          Tai "https://github.com/twain/twain-samples/releases/download/v2.5.0/Twain_sample01_02050000.zip" "EB08A690C887C2CE33EF4A6240E2168B6CC9F2CC1B4EB754961CC06CB64661EF" "$tai\mau.zip"
+          Expand-Archive "$tai\dsm.zip" "$tai\dsm"
+          Expand-Archive "$tai\mau.zip" "$tai\mau"
+          # DSM nạp theo thư mục của exe: chép cạnh binary chính, là tiến trình con thật của test
+          Copy-Item "$tai\dsm\dsm_020501\windows\64\TWAINDSM.dll" "target\release\TWAINDSM.dll"
+          $msi = Start-Process msiexec.exe -ArgumentList "/i","$tai\mau\Twain_sample01_02050000\twainds.win64.installer.msi","/qn","/norestart" -Wait -PassThru
+          if ($msi.ExitCode -ne 0) { throw "Cài DS mẫu lỗi, mã $($msi.ExitCode)" }
+          Get-ChildItem "C:\Windows\twain_64" -Recurse | Select-Object FullName
+          cargo test --release -- --ignored --nocapture chuc_nang::scan_canon::core::twain::tests_ds_mau
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # Test lõi Ký số (PDF, mật mã, ghi nối bản); không test nào khớp thì báo lỗi thay vì xanh rỗng
       - name: Test ký số
         shell: bash
@@ -87,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dema4_rs/target/release/${{ matrix.file_chay }}
+          path: sohoa-sm/target/release/${{ matrix.file_chay }}
           if-no-files-found: error
 
       # Khi push tag v* thì đính kèm file chạy vào Release
@@ -100,4 +133,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dema4_rs/${{ matrix.artifact }}
+          files: sohoa-sm/${{ matrix.artifact }}

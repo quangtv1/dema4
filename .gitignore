@@ -12,14 +12,16 @@ dist/
 *_dempdf_chitiet.txt
 
 # Rust
-dema4_rs/target/
+sohoa-sm/target/
+/release/
 target/
+/release/
 
 # Cấu hình Telegram (chứa token – KHÔNG đưa lên repo)
 telegram.txt
 
 # Khoá service account Google Sheet (nhúng vào exe lúc build – KHÔNG đưa lên repo)
-dema4_rs/bi_mat/
+sohoa-sm/bi_mat/
 
 # Python
 __pycache__/
@@ -40,9 +42,10 @@ sm-dema4.cfg
 
 # Cấu hình / dữ liệu người dùng cạnh file chạy (có thể chứa đường dẫn, kết quả bóc tách, khoá mã hoá)
 .dema4_saomai.cfg
+.sohoa-sm.cfg
 sm-dema4.cfg
 .sm-dema4/
 
 # Mẫu PDF dùng cho test ký số (không chứa dữ liệu thật, chỉ có chứng thư thử)
-!dema4_rs/src/chuc_nang/ky_so/tests/fixtures/*.pdf
-!dema4_rs/src/chuc_nang/ky_so/tests/fixtures/verify/*.pdf
+!sohoa-sm/src/chuc_nang/ky_so/tests/fixtures/*.pdf
+!sohoa-sm/src/chuc_nang/ky_so/tests/fixtures/verify/*.pdf

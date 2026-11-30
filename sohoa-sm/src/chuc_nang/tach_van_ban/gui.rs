@@ -1,0 +1,370 @@
+//! Màn "Tách văn bản": hàng thư mục + Phân tích nền, tab Hồ sơ (bảng hồ sơ, lưới gộp mọi trang để duyệt và
+//! gán nhãn kiểu Explorer), dòng đáy. Đặc tả = `plans/261027-1736-tach-van-ban-tu-dong/prototype-tach-van-ban.html`.
+//!
+//! File này giữ trạng thái màn (`ManTach`, `Viec`, hằng số lưới); phần xử lý / vẽ chia theo vùng màn ở các file con.
+
+pub mod bang_trang;
+pub mod nut_tach;
+pub mod phong_to;
+pub mod tab_van_ban;
+pub mod van_ban;
+pub mod xem_trang;
+
+mod bang_ho_so;
+mod du_lieu;
+mod luoi;
+mod thanh_cong_cu;
+mod ve;
+mod xu_ly_viec;
+#[cfg(test)]
+mod tests;
+
+
+use bang_ho_so::cot_trai_panel;
+use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, LE_O_BANG, VACH_DONG};
+use crate::giao_dien::cot_trai;
+use thanh_cong_cu::{ngan, ngan_nho, nhom_nut, nut_nhom, nut_thu_phong, nut_xoay, ve_net_dut, NoiDungNut, MAU_S};
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
+use std::time::Instant;
+
+use eframe::egui::{Color32, Pos2, Rect};
+
+use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
+use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
+use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
+use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
+use bang_trang::{BangTrang, Loc, Sap};
+// Tên `chon` giữ cho các file con chưa đổi đường dẫn (`du_lieu`, `ve`).
+use crate::giao_dien::bo_chon::{self as chon, BoChon};
+
+/// Nấc cỡ ảnh lưới (bề ngang ô, px) dùng chung tab Hồ sơ và Văn bản. 100 % = `PX_100` (cỡ trang ở hộp phóng to
+/// của prototype); nấc cuối 1075 px = 250 % như khi bấm vào từng trang. Ô lớn hơn khung thì co vừa bề ngang.
+pub const NAC_ANH: [f32; 12] = [56.0, 72.0, 88.0, 110.0, 140.0, 180.0, 230.0, 300.0, 430.0, 645.0, 860.0, 1075.0];
+pub const PX_100: f32 = 430.0;
+
+/// Phần trăm hiển thị của 1 nấc lưới.
+pub fn phan_tram_nac(nac: u8) -> u32 {
+    (NAC_ANH[(nac as usize).min(NAC_ANH.len() - 1)] / PX_100 * 100.0).round() as u32
+}
+
+/// Cỡ ô thật: nấc đã chọn nhưng không rộng hơn bề ngang khung (chừa lề 2 bên + khe).
+pub(super) fn co_vua_khung(nac: u8, rong_khung: f32) -> f32 {
+    NAC_ANH[(nac as usize).min(NAC_ANH.len() - 1)].min((rong_khung - 2.0 * LE - DEM_O).max(NAC_ANH[0]))
+}
+/// Lưới như prototype: cột tối thiểu = ảnh + 22 px, khe 12 px, hàng cách nhau đủ cho 2 dòng chữ + khe.
+pub(super) const DEM_O: f32 = 22.0;
+pub(super) const KHE_X: f32 = 12.0;
+pub(super) const KHE_Y: f32 = 36.0;
+/// 2 dòng chữ dưới ảnh.
+const CAO_CHU: f32 = 30.0;
+pub(super) const LE: f32 = 12.0;
+const SU_KIEN_MOI_KHUNG: usize = 5_000;
+
+pub(super) const NEN_HOVER: Color32 = Color32::from_rgb(0xE5, 0xF3, 0xFF);
+pub(super) const VIEN_CHON: Color32 = Color32::from_rgb(0x99, 0xD1, 0xFF);
+pub(super) use crate::giao_dien::luoi_chon::{NEN_CHON, XANH_NUT};
+pub(super) const CAM: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
+const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
+const NEN_TRANG_NHAN: Color32 = Color32::from_rgb(0xEA, 0xF3, 0xFC);
+pub(super) const NEN_ANH_CHO: Color32 = Color32::from_rgb(0xE6, 0xE6, 0xE6);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    HoSo,
+    VanBan,
+}
+
+enum Chay {
+    /// Đang tìm PDF + đọc dung lượng / cache.
+    Mo { nhan: Receiver<PhienPhanTich>, dung: Arc<AtomicBool> },
+    PhanTich { nhan: Receiver<SuKienPhanTich>, hang: Arc<HangDoi>, tong: usize, xong: usize, loi: usize, bat_dau: Instant, xep: hang_doi::XepThuTu<KetQuaVe>, ghi_luc: Instant },
+}
+
+/// Kết quả 1 trang chờ tới lượt hiển thị (nhiều luồng về lệch thứ tự).
+enum KetQuaVe {
+    Trang(crate::chung::phan_tich::phan_tich_trang::KetQuaTrang, Option<crate::chung::pdf::anh::Anh>),
+    Loi,
+}
+
+/// Việc người dùng bấm trong lúc vẽ (thực hiện sau khi vẽ xong để khỏi vướng mượn).
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Viec {
+    Gan(Nhan),
+    Xoa,
+    KhoiPhuc,
+    Xoay(u16),
+    XoayDeXuat,
+    VeGoc,
+    XacNhanXoay,
+    DuyetNghiTrang(Nhan),
+    /// Chọn nhãn sẽ áp khi Enter trong bộ lọc Nghi trắng (chưa đổi gì).
+    ChonNghi(Nhan),
+    /// Hộp phóng to (nhóm Tất cả / Index / Trắng / Điểm cắt): áp nhãn đã chọn cho trang đang xem rồi sang trang kế.
+    ApNhanHop(Nhan),
+    HoanTac,
+    LamLai,
+    ChonTat,
+    BoChon,
+    DatLoc(Loc),
+    DatSap(Sap),
+    CoAnh(i32),
+    LuuNhan,
+    /// Bấm nhãn góc "Trắng?" / góc đề xuất ngoài bộ lọc → mở bộ lọc, chọn sẵn trang.
+    MoLoc(Loc, u32),
+    /// Hộp phóng to tại trang (thứ tự = danh sách đang xem).
+    PhongTo(u32),
+    /// Tab Văn bản: văn bản trước / sau, tới văn bản thứ i, bỏ trang khỏi văn bản, chế độ xem, nấc cỡ/tỷ lệ.
+    DoiVb(i32),
+    DenVb(usize),
+    BoKhoiVb,
+    CheDoVb(crate::chung::cau_hinh::CheDoVb),
+    NacVb(i32),
+}
+
+pub struct ManTach {
+    pub thu_muc: String,
+    phien: Option<PhienPhanTich>,
+    pub bang: Option<BangTrang>,
+    chay: Option<Chay>,
+    pub tab: Tab,
+    pub chon: BoChon,
+    pub loc: Loc,
+    /// Mục đang chọn trong menu lọc (nhớ khi đang xem Điểm cắt).
+    loc_menu: Loc,
+    pub ho_so_loc: Option<u32>,
+    pub sap: Sap,
+    thu_tu: Vec<u32>,
+    khoa_thu_tu: Option<(Loc, Option<u32>, Sap, u64)>,
+    ten_hien: Vec<String>,
+    /// Tên hồ sơ ở cột trái: `ten_hien` + đuôi gốc (`.pdf` / `.PDF`).
+    ten_cot: Vec<String>,
+    bao: Option<(String, Instant)>,
+    /// Thông báo nổi góc dưới phải khi duyệt Nghi trắng (lưới hoặc hộp phóng to): "… được gán nhãn: …", tự ẩn.
+    bao_noi: Option<(String, Instant)>,
+    /// Backspace đang chờ (xem `backspace_xoa`): bộ gõ tiếng Việt gửi Backspace + chữ có dấu khi sửa chữ vừa gõ.
+    cho_backspace: Option<Instant>,
+    /// Vị trí dòng "Tự động lưu index_and_blank.txt" (khung trước): thông báo nổi hiện ngay phía trên dòng này.
+    o_luu_nhan: Option<Rect>,
+    /// Trang đang chọn cuối cùng của từng bộ lọc (Tất cả, Index, Nghi trắng…): quay lại bộ lọc thì chọn lại trang đó;
+    /// lần đầu vào bộ lọc (sau Phân tích) thì cuộn về đầu danh sách. Xoá khi đổi thư mục / phân tích lại.
+    vi_tri_loc: std::collections::HashMap<Loc, u32>,
+    /// Nhãn đang chọn để duyệt Nghi trắng: (trang tiêu điểm, nhãn). I / C / S / B chọn, Enter áp.
+    chon_nghi: Option<(u32, Nhan)>,
+    pub(crate) trang_thai: String,
+    so_cot: usize,
+    /// Số hàng lưới thấy được (PageUp / PageDown dời đúng 1 vùng nhìn).
+    so_hang_nhin: usize,
+    /// Kéo khung: điểm bắt đầu (toạ độ nội dung lưới).
+    keo_tu: Option<Pos2>,
+    cuon_toi: Option<u32>,
+    dang_xem: Vec<u32>,
+    hoi_phan_tich_lai: bool,
+    anh: Option<AnhNho>,
+    // Tab Văn bản
+    ds_vb: Vec<van_ban::MucVanBan>,
+    khoa_ds_vb: Option<u64>,
+    luc_tinh_vb: Option<Instant>,
+    pub vb: usize,
+    o_so_vb: String,
+    pub chon_vb: BoChon,
+    keo_tu_vb: Option<Pos2>,
+    so_cot_vb: usize,
+    cuon_ds_vb: bool,
+    cuon_dau_vb: bool,
+    dat_giua_ngang: bool,
+    pub phong_to: Option<phong_to::PhongTo>,
+    // Tách
+    tach: Option<nut_tach::DangTach>,
+    xong_tach: Option<nut_tach::XongTach>,
+    chua_tach: Option<(u32, u32)>,
+    hoi_luu_tach: bool,
+    /// License dùng chung với màn Đếm; popup "Liên hệ Sao Mai" khi hết lượt Tách.
+    pub license: Arc<crate::chung::license::KiemTra>,
+    hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
+    tong_tt: Option<(u64, crate::chung::pdf::dem::QuyTac, van_ban::TongVanBan)>,
+    /// Ảnh cần render trong khung này (gom từ lưới, xem trang, hộp phóng to rồi gửi 1 lần).
+    yeu_cau_anh: Vec<YeuCau>,
+    /// Cấu hình đổi trong màn (độ rộng cột, cỡ ảnh…) → app ghi `.sohoa-sm.cfg`.
+    pub cfg_doi: bool,
+    /// Lúc bấm Phân tích (tính tổng thời gian cả bước đọc thư mục).
+    bat_dau_pt: Option<Instant>,
+    /// Vừa xoá cache: không ghi lại cache cũ trong bộ nhớ cho tới lần Phân tích sau.
+    khong_ghi_cache: bool,
+    /// Cột trái: chuỗi tìm của từng tab, thu gọn (không lưu cfg: mở app luôn mở rộng), hồ sơ đã tự cuộn tới.
+    pub(crate) tim_hs: String,
+    tim_vb: String,
+    pub trai_gon: bool,
+    /// Đủ đầu vào (có thư mục) ở khung trước: cột trái co lại khi chưa đủ, tự mở khi đủ — chỉ đổi lúc trạng thái này đổi
+    /// (người dùng bấm thu gọn / mở rộng tay vẫn giữ).
+    du_truoc: Option<bool>,
+    hs_dang_cuon: Option<u32>,
+    /// Chọn thư mục (chưa Phân tích): danh sách PDF đọc nền để hiện ngay tên ở cột trái.
+    xem_truoc: XemTruoc,
+    /// Đang Phân tích: tiến độ từng hồ sơ (vạch dưới dòng cột trái), hồ sơ cột trái đã tự cuộn tới,
+    /// lần cuối người dùng chạm cột trái / lưới (tạm dừng tự cuộn 5 s).
+    tien_do_hs: cot_trai::TienDoHoSo,
+    hs_pt_cuon: Option<u32>,
+    trai_cham: Option<Instant>,
+    luoi_cham: Option<Instant>,
+    /// Phân tích vừa xong hết: chọn trang cuối của lưới Tất cả.
+    nhay_het: bool,
+    /// Cuộn tới `cuon_toi` đặt giữa vùng nhìn (nhảy tới trang cuối hồ sơ vừa xong).
+    cuon_giua: bool,
+    /// Đang gõ ô thư mục (chưa quét cho tới khi gõ xong) / hộp chọn thư mục chạy luồng riêng (Windows).
+    dang_go_tm: bool,
+    chon_tm: Option<Receiver<Option<PathBuf>>>,
+    /// (lúc sửa, chữ ký) phần Tách của từng PDF trong kho lúc mở / lần ghi gần nhất — chỉ ghi hồ sơ có thay đổi.
+    moc_kho: std::collections::HashMap<crate::chung::kho::Id, (u64, u64)>,
+    /// Chữ ký phần Tách (kể cả nhãn tự động) của từng hồ sơ (đường dẫn) lúc mở / lần ghi gần nhất — chỉ ghi hồ sơ có
+    /// chữ ký đổi (2 PDF giống hệt trong thư mục: chỉ bản vừa sửa, không đè qua lại).
+    ck_da_ghi: std::collections::HashMap<String, u64>,
+    /// PDF trùng id mà khác số trang với bản ghi trong kho (file khác): không đọc, không bao giờ ghi đè.
+    id_bo_qua: std::collections::HashSet<crate::chung::kho::Id>,
+    /// Vừa ghi kết quả phân tích: lưu nhãn tự động theo (sau khi nhận sự kiện).
+    cho_luu_kho: bool,
+    /// Mở lại thư mục từ đĩa ở lần vẽ tới (sau Nhập phiên / mở từ Làm tiếp gần đây).
+    cho_mo_lai: bool,
+    /// Lần tách gần nhất của thư mục đang mở: (số hồ sơ, số văn bản) — cho tình trạng Làm tiếp gần đây.
+    da_tach: Option<(usize, usize)>,
+    /// Hộp Xuất / Nhập phiên đang mở: tắt phím tắt (modal chỉ chặn chuột).
+    pub khoa_phim: bool,
+}
+
+/// Danh sách hồ sơ xem trước: thư mục đã quét, kết quả đang chờ, tên hiển thị + số trang (nếu có cache).
+#[derive(Default)]
+struct XemTruoc {
+    thu_muc: String,
+    nhan: Option<Receiver<crate::chuc_nang::tach_van_ban::core::phien::XemTruocSuKien>>,
+    /// Đường dẫn đầy đủ + tương đối (theo thứ tự cây), đã duyệt hết chưa (dùng lại khi bấm Phân tích).
+    pdf: Vec<PathBuf>,
+    tuong_doi: Vec<String>,
+    da_duyet: bool,
+    ten: Vec<String>,
+    so_trang: Vec<Option<usize>>,
+    /// Tên hiển thị tính lại tối đa 5 lần/giây khi danh sách còn đang về.
+    luc_tinh_ten: Option<Instant>,
+}
+
+impl Default for ManTach {
+    fn default() -> Self {
+        Self {
+            thu_muc: String::new(),
+            phien: None,
+            bang: None,
+            chay: None,
+            tab: Tab::HoSo,
+            chon: BoChon::default(),
+            loc: Loc::TatCa,
+            loc_menu: Loc::TatCa,
+            ho_so_loc: None,
+            sap: Sap::ThuTu,
+            thu_tu: Vec::new(),
+            khoa_thu_tu: None,
+            ten_hien: Vec::new(),
+            ten_cot: Vec::new(),
+            bao: None,
+            bao_noi: None,
+            cho_backspace: None,
+            o_luu_nhan: None,
+            vi_tri_loc: Default::default(),
+            chon_nghi: None,
+            trang_thai: String::new(),
+            so_cot: 1,
+            so_hang_nhin: 1,
+            keo_tu: None,
+            cuon_toi: None,
+            dang_xem: Vec::new(),
+            hoi_phan_tich_lai: false,
+            anh: None,
+            ds_vb: Vec::new(),
+            khoa_ds_vb: None,
+            luc_tinh_vb: None,
+            vb: 0,
+            o_so_vb: "1".into(),
+            chon_vb: BoChon::default(),
+            keo_tu_vb: None,
+            so_cot_vb: 1,
+            cuon_ds_vb: false,
+            cuon_dau_vb: false,
+            dat_giua_ngang: true,
+            phong_to: None,
+            tach: None,
+            xong_tach: None,
+            chua_tach: None,
+            hoi_luu_tach: false,
+            license: crate::chung::license::KiemTra::mac_dinh(),
+            hop_license: None,
+            tong_tt: None,
+            yeu_cau_anh: Vec::new(),
+            cfg_doi: false,
+            bat_dau_pt: None,
+            khong_ghi_cache: false,
+            tim_hs: String::new(),
+            tim_vb: String::new(),
+            trai_gon: false,
+            du_truoc: None,
+            hs_dang_cuon: None,
+            xem_truoc: XemTruoc::default(),
+            tien_do_hs: Default::default(),
+            hs_pt_cuon: None,
+            trai_cham: None,
+            luoi_cham: None,
+            nhay_het: false,
+            cuon_giua: false,
+            dang_go_tm: false,
+            chon_tm: None,
+            cho_mo_lai: false,
+            moc_kho: Default::default(),
+            ck_da_ghi: Default::default(),
+            id_bo_qua: Default::default(),
+            cho_luu_kho: false,
+            da_tach: None,
+            khoa_phim: false,
+        }
+    }
+}
+
+fn ten_loc(l: Loc) -> &'static str {
+    match l {
+        Loc::TatCa => "Tất cả",
+        Loc::Index => "Index",
+        Loc::Trang => "Trắng",
+        Loc::NghiTrang => "Nghi trắng",
+        Loc::NghiXoay => "Nghi xoay",
+        Loc::DiemCat => "Điểm cắt",
+    }
+}
+
+/// Tên hiển thị hồ sơ: tên file bỏ `.pdf`; trùng tên ở thư mục khác → kèm thư mục cha.
+pub fn ten_hien_ho_so(duong_dan: &[String]) -> Vec<String> {
+    let ten = |p: &str| -> String {
+        let f = p.rsplit('/').next().unwrap_or(p);
+        f.strip_suffix(".pdf").or_else(|| f.strip_suffix(".PDF")).unwrap_or(f).to_string()
+    };
+    let mut dem = std::collections::HashMap::new();
+    for p in duong_dan {
+        *dem.entry(ten(p)).or_insert(0) += 1;
+    }
+    duong_dan
+        .iter()
+        .map(|p| {
+            let t = ten(p);
+            if dem[&t] > 1 {
+                let mut phan = p.rsplit('/');
+                phan.next();
+                phan.next().map_or(t.clone(), |cha| format!("{cha}/{t}"))
+            } else {
+                t
+            }
+        })
+        .collect()
+}
+
+/// Gắn lại đuôi gốc của file (`.pdf` / `.PDF` …) vào tên hiển thị — dùng cho cột tên hồ sơ.
+pub fn kem_duoi(ten: &[String], duong_dan: &[String]) -> Vec<String> {
+    ten.iter().zip(duong_dan).map(|(t, p)| format!("{t}{}", p.rfind('.').filter(|&i| !p[i..].contains('/')).map_or("", |i| &p[i..]))).collect()
+}

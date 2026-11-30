@@ -1,8 +1,8 @@
-# Kiến trúc mã nguồn dema4_rs
+# Kiến trúc mã nguồn sohoa-sm
 
 Ứng dụng desktop Rust / egui. Mã nguồn chia theo **chức năng**, mỗi chức năng tự chứa phần xử lý và màn hình; phần dùng chung tách thành hai tầng riêng. Quy chuẩn đặt tên: `docs/code-standards.md`.
 
-## Cây thư mục `dema4_rs/src/`
+## Cây thư mục `sohoa-sm/src/`
 
 ```
 main.rs              khai báo module, mở app hoặc chuyển sang dòng lệnh
@@ -15,17 +15,24 @@ app/                 vỏ ứng dụng
   phien_lam_viec/    đóng gói / nhập dữ liệu làm dở của mọi chức năng (zip)
 chuc_nang/
   dem_a4/gui/        màn Đếm trang A4
-  tach_van_ban/      loi/ (nhãn, gán nhãn tự động, tách PDF, phiên phân tích theo thư mục, chuyển kho) + gui/ (màn Tách)
-  xoa_ghim/          loi/ (vùng, thao tác xoay / nghiêng / cắt, biến đổi trang, xử lý ảnh, AI, đo nghiêng, Scan hướng,
+  tach_van_ban/      core/ (nhãn, gán nhãn tự động, tách PDF, phiên phân tích theo thư mục, chuyển kho) + gui/ (màn Tách)
+  xoa_ghim/          core/ (vùng, thao tác xoay / nghiêng / cắt, biến đổi trang, xử lý ảnh, AI, đo nghiêng, Scan hướng,
                      kho vùng + kết quả quét + duyệt, lõi xuất) + gui/ (màn Xóa ghim / Crop: Gốc | Đích, lưới Nghi,
                      phóng to, hộp Thực hiện)
-  boc_tach/          loi/ (mô hình AI, Excel, Sheet) + gui/
-  muc_luc/           loi/ (đọc bảng, sinh DOCX) + gui/
-  ky_so/             loi/ (pdf/: ghi nối bản + khối chữ ký + so revision, không đi qua chung/pdf/cat.rs; mat_ma/: CMS, TSA,
+  boc_tach/          core/ (mô hình AI, Excel, Sheet) + gui/
+  muc_luc/           core/ (đọc bảng, sinh DOCX) + gui/
+  ky_so/             core/ (pdf/: ghi nối bản + khối chữ ký + so revision, không đi qua chung/pdf/cat.rs; mat_ma/: CMS, TSA,
                      xác minh, CA Ban Cơ yếu ghim; trait `SigningKey` + `NguonKhoa` (nguon_khoa.rs): Windows `mat_ma/win` CNG/CAPI,
                      macOS `mat_ma/mac` PKCS#11 + chuỗi CA thuần Rust; trait `KhoPin` (pin.rs): DPAPI / Keychain; lo/: lô ký nền,
                      kiem_tra / bao_cao: kiểm tra chữ ký + báo cáo PDF) + gui/ (màn Ký số, vị trí chữ ký, Kiểm tra chữ ký).
                      Mã theo HĐH nằm sau `#[cfg(windows)]` / `#[cfg(target_os = "macos")]`
+  scan_canon/        core/ (trait `MayQuet` + máy quét giả; giao_thuc: thông điệp JSON dòng giữa app và tiến trình con quét;
+                     tien_trinh: chạy / dừng tiến trình con, hàng đợi xử lý trang; twain/ (Windows, `#[cfg(windows)]`): TWAIN 2.x qua DSM;
+                     sane (macOS): bọc `scanimage` có sẵn trên máy, ghi PNG rồi nén JPEG đúng chất lượng của hồ sơ; trang: dò trắng + Nghi trắng + nhị phân hoá Đen trắng; lo: lô tạm trên đĩa, khôi phục sau khi đóng app; xuat: PDF; ho_so;
+                     luu_tru + s3 + tai_len + bi_mat: nơi lưu (ổ cứng / MinIO / S3 / GCS), máy khách S3 dùng chung `rusty-s3` (URL ký sẵn SigV4) + `ureq`,
+                     tải PDF đã ghi lên nền với thử lại, khoá truy cập trong Keychain / DPAPI)
+                     + gui/ (màn Scan Canon: hồ sơ quét, lưới trang, tab Nghi trắng, Lưu, mở Bóc tách).
+                     Quét chạy trong tiến trình con để driver hỏng hoặc treo không kéo sập app (app gửi `dung`, quá hạn thì kill)
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
 giao_dien/           UI dùng chung: chu_de (màu, phông), widget, bang, cot_trai, khung_hop,
                      bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license,
@@ -47,7 +54,7 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 
 - Chức năng không `use` chức năng khác; thứ hai chức năng cùng cần → đưa xuống `giao_dien` (có egui) hoặc `chung` (không egui). Tách và Xóa ghim dùng chung động cơ `chung/phan_tich/` (vẽ trang → chỉ số trắng / hướng / mã) và các thành phần lưới ở `giao_dien/`; Xóa ghim không `use` Tách.
 - Scan hướng của Xóa ghim chỉ **đọc** kết quả Tách trong `chung/kho` (bản ghi phân tích); kết quả quét riêng ghi ở kho Xóa ghim.
-- `chung/` và `chuc_nang/*/loi/` không dùng giao diện.
+- `chung/` và `chuc_nang/*/core/` không dùng giao diện.
 
 ### Ngoại lệ còn lại (đã biết, chưa gỡ)
 
@@ -55,16 +62,16 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 |---|---|---|
 | `chuc_nang/cau_hinh` ↔ từng chức năng | Màn Cấu hình vẽ thân cấu hình của từng chức năng; Xóa ghim, Bóc tách nhúng thẻ cấu hình | Có chủ đích |
 | `chung/cau_hinh.rs` → boc_tach / tach_van_ban / muc_luc / xoa_ghim | Hàm đổi cấu hình sang kiểu riêng của chức năng (`ket_noi`, `anh`, kiểm mẫu tên Tách…) và `KieuGhi` của Xóa ghim trong thẻ cấu hình | Chuyển các hàm đổi vào từng chức năng |
-| `chung/kho.rs` → `tach_van_ban::loi::nhan::{Nhan, Xoay}`, `chung/moc_sua.rs` → `BangNhan` | Kho dữ liệu chung lưu cả bản ghi nhãn của Tách; định dạng lưu không được đổi. (Kết quả phân tích trang đã ở `chung/phan_tich` + `chung/pdf/cache_trang.rs`, không còn phụ thuộc Tách.) | Chuyển `Nhan`, `Xoay`, `BangNhan` xuống `chung` |
+| `chung/kho.rs` → `tach_van_ban::core::nhan::{Nhan, Xoay}`, `chung/moc_sua.rs` → `BangNhan` | Kho dữ liệu chung lưu cả bản ghi nhãn của Tách; định dạng lưu không được đổi. (Kết quả phân tích trang đã ở `chung/phan_tich` + `chung/pdf/cache_trang.rs`, không còn phụ thuộc Tách.) | Chuyển `Nhan`, `Xoay`, `BangNhan` xuống `chung` |
 | `chung/tram.rs` → muc_luc / tach_van_ban | Gói số liệu thống kê theo kiểu của chức năng | Chuyển `so_lieu_muc_luc`, `so_lieu_tach` vào chức năng |
 | `giao_dien::chu_de::cai_giao_dien` → đăng ký biểu tượng Xóa ghim, Cấu hình | Nạp một lần lúc mở app | Để từng màn tự đăng ký |
-| `boc_tach` → `tach_van_ban::loi::nhan`, `muc_luc::loi::{khop, doc_bang}` | Dùng hàm chuẩn hoá tên / đọc bảng | Chuyển các hàm chuỗi thuần xuống `chung` |
-| `boc_tach/loi/sheet.rs` dùng `egui::Context` | Luồng đồng bộ nền yêu cầu vẽ lại màn | Truyền callback thay cho Context |
+| `boc_tach` → `tach_van_ban::core::nhan`, `muc_luc::core::{khop, doc_bang}` | Dùng hàm chuẩn hoá tên / đọc bảng | Chuyển các hàm chuỗi thuần xuống `chung` |
+| `boc_tach/core/sheet.rs` dùng `egui::Context` | Luồng đồng bộ nền yêu cầu vẽ lại màn | Truyền callback thay cho Context |
 
 ## Thêm chức năng mới
 
-1. Tạo `chuc_nang/<ten>.rs` (`pub(crate) mod loi; pub(crate) mod gui;`) và thư mục `chuc_nang/<ten>/{loi,gui}/`; khai báo trong `chuc_nang.rs`.
-2. Xử lý trong `loi/` (không egui, có test); màn hình trong `gui/` dùng `giao_dien::*` cho màu, nút, bảng.
+1. Tạo `chuc_nang/<ten>.rs` (`pub(crate) mod core; pub(crate) mod gui;`) và thư mục `chuc_nang/<ten>/{core,gui}/`; khai báo trong `chuc_nang.rs`.
+2. Xử lý trong `core/` (không egui, có test); màn hình trong `gui/` dùng `giao_dien::*` cho màu, nút, bảng.
 3. Đăng ký màn trong `app/mod.rs` (`Man`, menu) và ô trên trang chủ (`app/trang_chu.rs`).
 4. Cấu hình riêng: kiểu ở `chung/cau_hinh.rs`, thân màn Cấu hình ở `chuc_nang/cau_hinh/gui/hop_cau_hinh/`.
 

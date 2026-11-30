@@ -1,0 +1,161 @@
+//! Đường dẫn file đã ký: thư mục `<nguồn>_DaKySo` giữ cấu trúc thư mục con (hoặc cạnh file gốc), xử lý trùng tên,
+//! ghi nguyên tử. Không bao giờ ghi vào file gốc.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use crate::chuc_nang::ky_so::core::cau_hinh::OutputMode;
+use crate::chuc_nang::ky_so::core::hang_so::output;
+use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
+
+/// Gặp file kết quả đã có.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum XuLyTrung {
+    /// Giữ cả hai: thêm ` (1)`, ` (2)`… vào tên mới.
+    #[default]
+    GiuCaHai,
+    /// Ghi đè bản đã ký trước (không bao giờ là file gốc).
+    GhiDe,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct TuyChonRa {
+    pub che_do: OutputMode,
+    pub trung: XuLyTrung,
+    /// Thư mục người dùng đã chọn để ký cả thư mục (`FileNguon::goc`).
+    pub thu_muc_goc: Vec<PathBuf>,
+}
+
+/// Một dòng của bảng "nơi lưu dự kiến", để hỏi người dùng khi đã có file trùng tên.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RaDuKien {
+    pub nguon: PathBuf,
+    pub ra: PathBuf,
+    /// Đã có file ở đường dẫn này.
+    pub da_co: bool,
+}
+
+/// Thư mục đã chọn chứa `nguon` (sâu nhất) và đường dẫn tương đối của thư mục chứa file so với nó.
+fn goc_chua(nguon: &Path, opt: &TuyChonRa) -> Option<(PathBuf, PathBuf)> {
+    let cha = nguon.parent()?;
+    opt.thu_muc_goc
+        .iter()
+        .filter_map(|r| cha.strip_prefix(r).ok().map(|rel| (r.clone(), rel.to_path_buf())))
+        .max_by_key(|(r, _)| r.components().count())
+}
+
+/// Thư mục song song `<tên thư mục>_DaKySo` cùng cấp. Thư mục không có tên (gốc ổ đĩa) thì dùng `_DaKySo` bên trong
+/// nó; tên này khớp quy tắc bỏ qua của bước liệt kê nên không bị ký lại.
+fn thu_muc_song_song(goc: &Path) -> PathBuf {
+    match (goc.file_name(), goc.parent()) {
+        (Some(ten), Some(cha)) => cha.join(format!("{}{}", ten.to_string_lossy(), output::SIGNED_FOLDER_SUFFIX)),
+        _ => goc.join(output::SIGNED_FOLDER_SUFFIX),
+    }
+}
+
+/// Thư mục chứa file kết quả của `nguon`.
+pub fn thu_muc_ra(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
+    let cha = nguon.parent().unwrap_or(Path::new("."));
+    if opt.che_do == OutputMode::Beside {
+        return cha.to_path_buf();
+    }
+    match goc_chua(nguon, opt) {
+        Some((goc, rel)) => thu_muc_song_song(&goc).join(rel),
+        None => thu_muc_song_song(cha),
+    }
+}
+
+/// Thư mục kết quả trên cùng, để giao diện mở.
+pub fn thu_muc_ra_tren_cung(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
+    if opt.che_do == OutputMode::Folder {
+        if let Some((goc, _)) = goc_chua(nguon, opt) {
+            return thu_muc_song_song(&goc);
+        }
+    }
+    thu_muc_ra(nguon, opt)
+}
+
+/// Tên file kết quả (chưa thêm ` (n)`, chưa có `.pdf`).
+fn ten_ra(nguon: &Path, opt: &TuyChonRa) -> String {
+    let stem = nguon.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "van-ban".into());
+    match opt.che_do {
+        OutputMode::Folder => stem,
+        OutputMode::Beside => format!("{stem}{}", output::SIGNED_FILE_SUFFIX),
+    }
+}
+
+pub fn cung_duong_dan(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(x), Ok(y)) => x == y,
+        _ => false,
+    }
+}
+
+/// Nơi lưu dự kiến của từng file (chưa tính ` (n)` của chế độ giữ cả hai).
+pub fn ke_hoach(files: &[PathBuf], opt: &TuyChonRa) -> Vec<RaDuKien> {
+    files
+        .iter()
+        .map(|nguon| {
+            let ra = thu_muc_ra(nguon, opt).join(format!("{}.pdf", ten_ra(nguon, opt)));
+            RaDuKien { nguon: nguon.clone(), da_co: ra.is_file() && !cung_duong_dan(&ra, nguon), ra }
+        })
+        .collect()
+}
+
+/// Chọn đường dẫn kết quả cho cả lô, an toàn khi nhiều luồng gọi: không trùng file đã có (trừ khi ghi đè), không
+/// trùng kết quả khác trong lô, không bao giờ là một file nguồn.
+pub struct GiuCho<'a> {
+    opt: &'a TuyChonRa,
+    nguon: HashSet<String>,
+    da_giu: Mutex<HashSet<String>>,
+}
+
+fn khoa(p: &Path) -> String {
+    p.to_string_lossy().to_lowercase()
+}
+
+impl<'a> GiuCho<'a> {
+    pub fn moi(opt: &'a TuyChonRa, files: &[PathBuf]) -> Self {
+        Self { opt, nguon: files.iter().map(|f| khoa(f)).collect(), da_giu: Mutex::new(HashSet::new()) }
+    }
+
+    pub fn giu(&self, nguon: &Path) -> Result<PathBuf> {
+        let dir = thu_muc_ra(nguon, self.opt);
+        std::fs::create_dir_all(&dir).map_err(|e| {
+            LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không tạo được thư mục lưu {}: {e}", dir.display()))
+        })?;
+        let stem = ten_ra(nguon, self.opt);
+        let mut da_giu = self.da_giu.lock().unwrap_or_else(PoisonError::into_inner);
+        for n in 0..10_000 {
+            let ten = if n == 0 { format!("{stem}.pdf") } else { format!("{stem} ({n}).pdf") };
+            let path = dir.join(ten);
+            let k = khoa(&path);
+            if da_giu.contains(&k) || self.nguon.contains(&k) || cung_duong_dan(&path, nguon) {
+                continue;
+            }
+            if path.exists() && self.opt.trung == XuLyTrung::GiuCaHai {
+                continue;
+            }
+            da_giu.insert(k);
+            return Ok(path);
+        }
+        Err(LoiKy::new(ErrorCode::OutputExists, "Không chọn được tên file kết quả chưa có."))
+    }
+}
+
+/// Ghi qua file tạm cùng thư mục rồi đổi tên; lỗi thì không để lại file tạm.
+pub fn ghi_nguyen_tu(path: &Path, bytes: &[u8]) -> Result<()> {
+    let mut tam = path.as_os_str().to_owned();
+    tam.push(output::TEMP_EXTENSION);
+    let tam = PathBuf::from(tam);
+    let loi = |e: std::io::Error| LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không ghi được {}: {e}", path.display()));
+    std::fs::write(&tam, bytes).map_err(|e| {
+        let _ = std::fs::remove_file(&tam);
+        loi(e)
+    })?;
+    std::fs::rename(&tam, path).map_err(|e| {
+        let _ = std::fs::remove_file(&tam);
+        loi(e)
+    })
+}
