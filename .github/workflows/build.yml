@@ -33,11 +33,11 @@ jobs:
           - os: macos-latest
             ten: macOS-arm64
             file_chay: sohoa-sm
-            artifact: sohoa-sm-macos-arm64
+            artifact: sohoa-sm
           - os: windows-latest
             ten: Windows-x64
             file_chay: sohoa-sm.exe
-            artifact: sohoa-sm-windows-x64.exe
+            artifact: sohoa-sm.exe
     steps:
       - uses: actions/checkout@v4
 

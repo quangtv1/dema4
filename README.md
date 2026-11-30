@@ -11,11 +11,11 @@
 - **Xóa ghim** — xoá vết ghim / kẹp / lỗ bấm / bóng mép trên PDF scan theo vùng góc, cạnh hoặc vẽ tay; giữ nét chữ, xem trước đúng như file xuất.
 - **Đổi tên (Bàn giao)**, **Ký số**, **Đóng gói AIP**, **Scan Canon**, **Nhaplieu.com** — đang phát triển.
 
-Một file chạy duy nhất, không cần cài đặt. Tải ở [Releases](https://github.com/quangtv1/dema4/releases): `sohoa-sm-windows-x64.exe` (Windows x64) · `sohoa-sm-macos-arm64` (macOS Apple Silicon). Trong app: **Trợ giúp › Kiểm tra cập nhật**.
+Một file chạy duy nhất, không cần cài đặt. Tải ở [Releases](https://github.com/quangtv1/dema4/releases): `sohoa-sm.exe` (Windows x64) · `sohoa-sm` (macOS Apple Silicon). Trong app: **Trợ giúp › Kiểm tra cập nhật**.
 
 Lần đầu mở (file chưa ký số với Apple / Microsoft):
 
-- **macOS**: **System Settings › Privacy & Security › Open Anyway**, hoặc `xattr -d com.apple.quarantine ~/Downloads/sohoa-sm-macos-arm64 && chmod +x ~/Downloads/sohoa-sm-macos-arm64`.
+- **macOS**: **System Settings › Privacy & Security › Open Anyway**, hoặc `xattr -d com.apple.quarantine ~/Downloads/sohoa-sm && chmod +x ~/Downloads/sohoa-sm`.
 - **Windows** (SmartScreen): **More info › Run anyway**.
 - **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\sohoa-sm.exe`.
 
