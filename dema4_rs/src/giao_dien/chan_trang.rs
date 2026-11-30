@@ -6,7 +6,7 @@
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use crate::app::trang_chu::ChonChucNang;
-use crate::giao_dien::chu_de::{HO_FONT_DAM, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAY};
+use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAY};
 
 /// Cao thanh đáy.
 pub const CAO: f32 = 28.0;
@@ -54,8 +54,9 @@ pub fn lay_viec(ctx: &egui::Context) -> Option<ViecChung> {
     ctx.data_mut(|d| d.remove_temp::<Option<ViecChung>>(id_viec())).flatten()
 }
 
-fn font(dam: bool) -> egui::FontId {
-    if dam { egui::FontId::new(CO_CHU, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(CO_CHU) }
+/// Chữ chân trang: cỡ thường, không đậm.
+fn font() -> egui::FontId {
+    egui::FontId::proportional(CO_CHU)
 }
 
 /// Vẽ thanh đáy ở đáy `ui` (tạo panel; phải gọi trước panel giữa). `dang_o` = đang ở Trang chủ.
@@ -79,7 +80,7 @@ fn ve_noi_dung(ui: &mut egui::Ui, dang_o: bool, tt: &ThongTinMay) {
 /// Dấu Sao Mai + "Trang chủ"; trả về x của mục kế tiếp (đã gồm vạch ngăn).
 fn nut_trang_chu(ui: &egui::Ui, r: Rect, x: f32, dang_o: bool) -> f32 {
     let p = ui.painter();
-    let chu = p.layout_no_wrap("Trang chủ".into(), font(false), MD_CHU_PHU);
+    let chu = p.layout_no_wrap("Trang chủ".into(), font(), MD_CHU_PHU);
     let dau = crate::giao_dien::logo_sao_mai::kich_dau(14.0);
     let rong = 6.0 + dau.x + 6.0 + chu.size().x + 8.0;
     let o = Rect::from_min_size(egui::pos2(x - 6.0, r.center().y - 10.0), egui::vec2(rong, 20.0));
@@ -102,7 +103,7 @@ fn nut_trang_chu(ui: &egui::Ui, r: Rect, x: f32, dang_o: bool) -> f32 {
 /// Cụm mục "nhãn giá trị" ngăn bằng vạch; `tu_phai` = căn mép phải thanh, không thì bắt đầu ở `x_dau`.
 fn ve_cum(ui: &egui::Ui, r: Rect, x_dau: f32, tu_phai: bool, muc: &[(&str, String, Option<String>)]) {
     let p = ui.painter();
-    let mut gal: Vec<_> = muc.iter().map(|(nhan, gt, _)| (p.layout_no_wrap(format!("{nhan} "), font(false), MD_CHU_PHU), p.layout_no_wrap(gt.clone(), font(true), MD_CHU))).collect();
+    let mut gal: Vec<_> = muc.iter().map(|(nhan, gt, _)| (p.layout_no_wrap(format!("{nhan} "), font(), MD_CHU_PHU), p.layout_no_wrap(gt.clone(), font(), MD_CHU))).collect();
     let rong: Vec<f32> = gal.iter().map(|(a, b)| a.size().x + b.size().x).collect();
     let tong = rong.iter().sum::<f32>() + KHE * (muc.len() as f32 - 1.0);
     let mut x = if tu_phai { r.right() - 28.0 - tong } else { x_dau };
