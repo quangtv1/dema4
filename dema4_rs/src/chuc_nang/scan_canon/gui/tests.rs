@@ -92,6 +92,10 @@ fn dung(may: Option<Arc<dyn MayQuet>>, goc: &Path) -> egui_kittest::Harness<'sta
 
 fn dung_voi(may: Option<Arc<dyn MayQuet>>, goc: &Path, license: Arc<KiemTra>) -> egui_kittest::Harness<'static, Th> {
     let ten = if may.is_some() { "máy giả" } else { "" };
+    dung_backend(may, ten, goc, license)
+}
+
+fn dung_backend(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path, license: Arc<KiemTra>) -> egui_kittest::Harness<'static, Th> {
     let th = Th { man: ManScanCanon::moi(may, ten, goc.to_path_buf(), license), cfg: cfg_nho() };
     let mut da_cai = false;
     egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).build_ui_state(
@@ -135,6 +139,66 @@ fn cho_thay_may(h: &mut egui_kittest::Harness<'static, Th>) {
 
 fn so_o(h: &egui_kittest::Harness<'static, Th>) -> usize {
     h.query_all_by_role(Role::ListItem).count()
+}
+
+#[test]
+fn chat_luong_jpeg_la_o_so_khong_con_thanh_truot() {
+    let goc = goc_tam("d1_jpeg");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    h.get_by_label("Chất lượng JPEG");
+    h.get_by_role_and_label(Role::SpinButton, "Chất lượng JPEG");
+    assert!(h.query_by_role(Role::Slider).is_none(), "không còn thanh trượt ở màn đầu");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn ghi_chu_macos_thu_gon_mac_dinh_bam_de_mo_va_thu_lai() {
+    let goc = goc_tam("d1_ghi_chu_mac");
+    let mut h = dung_backend(Some(MayTheoLuot::moi(vec![(3, None, 0)])), "SANE", &goc, license_con_luot());
+    cho_thay_may(&mut h);
+    h.get_by_role_and_label(Role::Button, "Chi tiết");
+    assert!(h.query_by_label_contains("brew install sane-backends").is_none(), "chi tiết ẩn khi thu gọn");
+    h.get_by_role_and_label(Role::Button, "Chi tiết").click();
+    h.step();
+    h.step();
+    h.get_by_role_and_label(Role::Button, "Thu gọn chi tiết");
+    h.get_by_label_contains("brew install sane-backends");
+    h.get_by_role_and_label(Role::Button, "Thu gọn chi tiết").click();
+    h.step();
+    h.step();
+    assert!(h.query_by_label_contains("brew install sane-backends").is_none());
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Chụp màn đầu bản 2 (thẻ cài đặt, ghi chú macOS thu gọn / mở, danh sách thả): `DEMA4_ANH=<thư mục> cargo test --release chup_man_dau_v2 -- --ignored`.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_man_dau_v2() {
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    std::fs::create_dir_all(&anh).unwrap();
+    let luu = |h: &mut egui_kittest::Harness<'static, Th>, ten: &str| {
+        for _ in 0..4 {
+            h.step();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    };
+    let goc = goc_tam("chup_v2");
+    let mut h = dung_backend(Some(MayTheoLuot::moi(vec![(3, None, 0)])), "SANE", &goc, license_con_luot());
+    cho_thay_may(&mut h);
+    luu(&mut h, "v2-thu-gon");
+    h.get_by_role_and_label(Role::Button, "Chi tiết").click();
+    luu(&mut h, "v2-mo-rong");
+    h.get_by_role_and_label(Role::Button, "Thu gọn chi tiết").click();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Độ phân giải").hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Độ phân giải").click();
+    h.step();
+    luu(&mut h, "v2-danh-sach-mo");
+    let _ = std::fs::remove_dir_all(&goc);
 }
 
 #[test]

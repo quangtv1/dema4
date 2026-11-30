@@ -17,6 +17,8 @@ const CAO_DAI: f32 = 78.0;
 const RONG_TOI_DA: f32 = 1040.0;
 const RONG_COT_PHAI: f32 = 230.0;
 const KHE_COT: f32 = 36.0;
+/// Khoảng từ khối đầu cột phải tới "Cách làm" (kẻ ngang ở giữa).
+const KHE_DAU_COT: f32 = 24.0;
 const CAO_O: f32 = 30.0;
 const CAO_NUT: f32 = 28.0;
 const BUOC_CAO: f32 = 74.0;
@@ -269,8 +271,8 @@ pub const AIP: ManDau = ManDau {
 
 pub const SCAN_CANON: ManDau = ManDau {
     ten: "Scan Canon",
-    mo_ta: "Quét tài liệu từ máy scan Canon DR-G1130 / DR-G1100 ra PDF: duyệt trang trắng trước khi bỏ, chia file theo lần nạp giấy, tuỳ chọn mở Bóc tách với các file vừa quét.",
-    icon: "quet",
+    mo_ta: "Quét tài liệu từ máy scan Canon (dòng DR) ra PDF.",
+    icon: "may_quet",
     mau: NHAN_SCAN_CANON,
     cn: Some(ChucNang::ScanCanon),
     vao: &[NutVao::Lenh("Quét")],
@@ -339,6 +341,15 @@ pub trait PhanRieng {
     fn tieu_de_gan_day(&self) -> (&'static str, &'static str);
     /// Nhãn nhỏ cạnh tên chức năng (vd "THỬ NGHIỆM").
     fn nhan_phu(&self) -> Option<&'static str>;
+    /// Chiều cao khối đặt trên cùng cột phải, trên "Cách làm" (0 = không có; mặc định không có). Khung hẹp không có cột
+    /// phải thì khối nằm ngay dưới vùng đầu vào.
+    fn cao_dau_cot_phai(&self) -> f32 {
+        0.0
+    }
+    /// Vẽ khối đó trong `vung` (rộng bằng cột phải).
+    fn ve_dau_cot_phai(&mut self, _ui: &mut egui::Ui, _vung: Rect) -> Option<BamManDau> {
+        None
+    }
 }
 
 /// Khối của chức năng chèn giữa hàng "Đầu vào:" và "Gần đây" (ví dụ ô ghi chú vàng): `cao` điểm, tự vẽ trong `Rect` cấp.
@@ -399,10 +410,26 @@ fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau, mut rieng: Option<&mut (dyn PhanR
     ve_dai(ui, md, vung, x0, rong, rieng.as_deref().and_then(|r| r.nhan_phu()));
     let rong_trai = if co_cot { rong - RONG_COT_PHAI - KHE_COT } else { rong };
     let y_vao = dai_duoi + 18.0;
+    let mut dy_cot = 0.0;
     let (kq, mut y_gd) = if let Some(r) = rieng.as_deref_mut() {
         let vung_vao = Rect::from_min_size(egui::pos2(x0, y_vao), egui::vec2(rong_trai, r.cao_dau_vao()));
         let kq = ui.scope_builder(egui::UiBuilder::new().max_rect(vung_vao), |ui| r.ve_dau_vao(ui, vung_vao)).inner;
         let mut y = vung_vao.bottom();
+        let cao_dau = r.cao_dau_cot_phai();
+        let mut kq = kq;
+        if cao_dau > 0.0 {
+            if co_cot {
+                let vung_dau = Rect::from_min_size(egui::pos2(x0 + rong_trai + KHE_COT + 18.0, y_vao), egui::vec2(RONG_COT_PHAI - 18.0, cao_dau));
+                let k = ui.scope_builder(egui::UiBuilder::new().max_rect(vung_dau), |ui| r.ve_dau_cot_phai(ui, vung_dau)).inner;
+                kq = kq.or(k);
+                dy_cot = cao_dau + KHE_DAU_COT;
+            } else {
+                let vung_dau = Rect::from_min_size(egui::pos2(x0, y + 12.0), egui::vec2(RONG_COT_PHAI - 18.0, cao_dau));
+                let k = ui.scope_builder(egui::UiBuilder::new().max_rect(vung_dau), |ui| r.ve_dau_cot_phai(ui, vung_dau)).inner;
+                kq = kq.or(k);
+                y = vung_dau.bottom();
+            }
+        }
         if r.cao_khoi() > 0.0 {
             let vung_khoi = Rect::from_min_size(egui::pos2(x0, y + 16.0), egui::vec2(rong_trai, r.cao_khoi()));
             ui.scope_builder(egui::UiBuilder::new().max_rect(vung_khoi), |ui| r.ve_khoi(ui, vung_khoi));
@@ -431,7 +458,7 @@ fn ve_noi_dung(ui: &mut egui::Ui, md: &ManDau, mut rieng: Option<&mut (dyn PhanR
         ve_ghi_chu_dang_phat_trien(ui, md, vung_gd);
     }
     if co_cot {
-        ve_cach_lam(ui, md, egui::pos2(x0 + rong_trai + KHE_COT, y_vao), vung.bottom());
+        ve_cach_lam(ui, md, egui::pos2(x0 + rong_trai + KHE_COT, y_vao), dy_cot, vung.bottom());
     }
     ve_lop_phu(ui, md, Rect::from_min_max(egui::pos2(vung.left() + 16.0, dai_duoi + 12.0), vung.right_bottom() - egui::vec2(16.0, 10.0)));
     kq
@@ -651,11 +678,16 @@ fn ve_ghi_chu_dang_phat_trien(ui: &mut egui::Ui, md: &ManDau, vung: Rect) {
 }
 
 /// Cột phải "Cách làm": 3 bước dọc, số tròn nối nhau bằng vạch; mờ 50 % ở màn đang phát triển.
-fn ve_cach_lam(ui: &mut egui::Ui, md: &ManDau, goc: egui::Pos2, day: f32) {
+fn ve_cach_lam(ui: &mut egui::Ui, md: &ManDau, goc_cot: egui::Pos2, dy: f32, day: f32) {
     let mo = md.dang_phat_trien;
     let p = ui.painter().clone();
-    let cao_cot = 34.0 + 3.0 * BUOC_CAO;
-    p.vline(goc.x - 0.5, egui::Rangef::new(goc.y, (goc.y + cao_cot).min(day - 6.0)), Stroke::new(1.0, Color32::from_rgb(0xec, 0xee, 0xf1)));
+    let cao_cot = dy + 34.0 + 3.0 * BUOC_CAO;
+    p.vline(goc_cot.x - 0.5, egui::Rangef::new(goc_cot.y, (goc_cot.y + cao_cot).min(day - 6.0)), Stroke::new(1.0, Color32::from_rgb(0xec, 0xee, 0xf1)));
+    if dy > 0.0 {
+        let y_ke = goc_cot.y + dy - KHE_DAU_COT / 2.0;
+        p.hline(egui::Rangef::new(goc_cot.x + 18.0, goc_cot.x + RONG_COT_PHAI), y_ke, Stroke::new(1.0, Color32::from_rgb(0xec, 0xee, 0xf1)));
+    }
+    let goc = egui::pos2(goc_cot.x, goc_cot.y + dy);
     let x = goc.x + 18.0;
     nhan_trai(ui, Rect::from_min_size(egui::pos2(x, goc.y), egui::vec2(RONG_COT_PHAI - 18.0, 20.0)), RichText::new("Cách làm").size(12.5).color(mo_mau(MD_CHU_PHU, mo)).dam());
     for (i, b) in md.buoc.iter().enumerate() {

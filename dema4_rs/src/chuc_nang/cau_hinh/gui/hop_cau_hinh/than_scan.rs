@@ -256,18 +256,7 @@ fn ve_danh_sach(ui: &mut egui::Ui, st: &mut TrangThaiScan, cfg: &mut CauHinhScan
 }
 
 fn o_chon<T: PartialEq + Clone>(ui: &mut egui::Ui, id: &str, hien_tai: &mut T, ds: &[(T, String)], rong: f32) -> bool {
-    let mut doi = false;
-    let chu = ds.iter().find(|(v, _)| v == hien_tai).map(|(_, t)| t.clone()).unwrap_or_default();
-    let r = egui::ComboBox::from_id_salt(id).width(rong).selected_text(chu).show_ui(ui, |ui| {
-        for (v, t) in ds {
-            if ui.selectable_label(v == hien_tai, t).clicked() && v != hien_tai {
-                *hien_tai = v.clone();
-                doi = true;
-            }
-        }
-    });
-    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, id));
-    doi
+    crate::giao_dien::o_dieu_khien::combo(ui, id, hien_tai, ds, id, rong)
 }
 
 fn ve_may_va_anh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
@@ -301,8 +290,7 @@ fn ve_may_va_anh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
             });
         });
         hang(ui, "Chất lượng JPEG", "100 = giữ nguyên nét; thấp hơn = file nhỏ hơn", |ui, id| {
-            ui.label(RichText::new(h.jpeg_q.to_string()).size(12.0).color(CHU));
-            doi |= ui.add(egui::Slider::new(&mut h.jpeg_q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT).show_value(false)).labelled_by(id).changed();
+            doi |= crate::giao_dien::o_dieu_khien::o_so(ui, &mut h.jpeg_q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT, "%", 62.0).labelled_by(id).changed();
         });
         for (nhan, goi_y, gia_tri, ho_tro) in [("Chỉnh nghiêng", "Máy tự xoay thẳng tờ lệch", &mut h.nghieng, kn.nghieng), ("Tự cắt khổ giấy", "Bỏ viền đen quanh tờ", &mut h.tu_kho, kn.tu_kho), ("Phát hiện nạp chồng", "Siêu âm; dừng khi 2 tờ dính nhau", &mut h.trung_nap, kn.trung_nap)] {
             hang(ui, nhan, goi_y, |ui, id| {

@@ -19,6 +19,7 @@ pub(crate) mod khung_hop;
 pub(crate) mod logo_chuc_nang;
 pub(crate) mod logo_sao_mai;
 pub(crate) mod man_dau;
+pub(crate) mod o_dieu_khien;
 pub(crate) mod luoi_chon;
 pub(crate) mod tab_loc;
 pub(crate) mod thanh_hoi;

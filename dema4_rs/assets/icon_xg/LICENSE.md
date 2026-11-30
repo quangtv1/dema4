@@ -14,7 +14,7 @@ layout + sparkle), `hoan_tac` (undo-2), `tru` (minus), `cong` (plus), `xoay_trai
 `thu_muc` (folder), `trang` (file), `dem` (file + số), `bang` (table), `file_xuong` (file-down), `keo` (scissors),
 `duyet` (list-checks), `muc_luc` (list), `bang_tinh` (file-spreadsheet), `noi` (link), `boc` (scan-text), `chay_net` (play),
 `ten` (pen), `ngoac` (braces), `ky` (signature), `goi` (package), `quet` (máy quét vẽ theo quy ước Lucide), `web` (globe),
-`dong_ho` (clock), `may` (cloud),
+`dong_ho` (clock), `may` (cloud), `may_quet` (máy quét nạp giấy, vẽ theo quy ước nét Lucide, tự vẽ),
 `dung` (square), `luu` (save), `thung_rac` (trash), `nap_chong` (copy), `ket_giay` (file + sóng), `mat_ket_noi` (unplug),
 `lam_moi` (refresh-ccw), `ho_so` (sliders-horizontal), `trang_trang` (file + ?), `thong_tin` (info), `canh_bao_net` (triangle-alert), `ket_noi` (activity).
 `token` (thẻ USB), `chung_thu` (file + huy hiệu), `chia_khoa` (key-round), `khien_dung` `khien_x` `khien_hoi` (shield-check / -x / -alert),

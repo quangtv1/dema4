@@ -155,6 +155,8 @@ pub struct ManScanCanon {
     nhan_kiem_tra: Option<(String, Receiver<Result<(), LoiQuet>>)>,
     ket_qua_kiem_tra: Option<KetQuaKiemTra>,
     duong_scanimage: Option<PathBuf>,
+    /// Ô ghi chú macOS ở màn đầu đang mở rộng (mặc định thu gọn một dòng).
+    ghi_chu_mo: bool,
     ho_so: Vec<HoSoQuet>,
     ho_so_nguon: Option<String>,
     chon: usize,
@@ -333,6 +335,7 @@ impl ManScanCanon {
             nhan_ds_may: None,
             nhan_kiem_tra: None,
             ket_qua_kiem_tra: None,
+            ghi_chu_mo: false,
             duong_scanimage: if ten_backend == "SANE" { sane::tim_scanimage() } else { None },
             ho_so: ho_so_co_san(),
             ho_so_nguon: None,
