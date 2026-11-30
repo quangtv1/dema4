@@ -7,7 +7,7 @@ use super::{font, DsMay, LoChuaLuu, ManScanCanon, NUT_QUET, XANH_NUT};
 use crate::chuc_nang::scan_canon::loi::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
 use crate::chuc_nang::scan_canon::loi::luu_tru::LoaiLuuTru;
 use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat, Mau};
-use crate::giao_dien::chu_de::{ChuDam, MD_CHU, MD_CHU_PHU, MD_NEN_RE, MD_VIEN, MD_XANH};
+use crate::giao_dien::chu_de::{ChuDam, MD_CHU, MD_CHU_PHU, MD_VIEN, MD_XANH};
 use crate::giao_dien::icon_svg;
 use crate::giao_dien::khung_hop as kh;
 use crate::giao_dien::o_dieu_khien as odk;
@@ -18,14 +18,12 @@ const KHE_HANG: f32 = 10.0;
 const CAO_NUT_QUET: f32 = 44.0;
 /// Rộng ô chọn nơi lưu và ô tóm tắt nơi lưu.
 const RONG_O_LUU: f32 = 200.0;
-const RONG_TOM_TAT_LUU: f32 = 160.0;
+/// Dòng đường dẫn nơi lưu, ngay dưới ô "Lưu vào".
+const CAO_DUONG_LUU: f32 = 20.0;
 /// Dòng kết quả kiểm tra nơi lưu dưới hàng Lưu vào (chỉ có chỗ khi đang kiểm hoặc đã có kết quả).
 const CAO_KET_QUA_LUU: f32 = 22.0;
 const CAO_BANG: f32 = 50.0;
 const KHE_KHOI: f32 = 12.0;
-const CAO_GHI_CHU_MAC: f32 = 146.0;
-/// Ô ghi chú macOS thu gọn: một dòng.
-const CAO_GHI_CHU_GON: f32 = 36.0;
 /// Đệm trong thẻ cài đặt bên trái.
 const DEM_THE: f32 = 14.0;
 const CAO_GHI_CHU_VANG: f32 = 74.0;
@@ -40,7 +38,6 @@ const VANG_VIEN: Color32 = Color32::from_rgb(0xfd, 0xe6, 0x8a);
 const VANG_DAM: Color32 = Color32::from_rgb(0xb4, 0x53, 0x09);
 pub(super) const XANH_LA: Color32 = Color32::from_rgb(0x16, 0xa3, 0x4a);
 pub(super) const DO: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
-const CHAM: Color32 = Color32::from_rgb(0x63, 0x66, 0xf1);
 
 pub(super) struct D1<'a> {
     pub man: &'a mut ManScanCanon,
@@ -50,7 +47,6 @@ pub(super) struct D1<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum GhiChu {
     KhongHoTro,
-    ThuNghiem,
     KhongThayMay,
 }
 
@@ -63,8 +59,6 @@ impl D1<'_> {
         let m = &*self.man;
         if m.may.is_none() {
             Some(GhiChu::KhongHoTro)
-        } else if m.ten_backend == "SANE" {
-            Some(GhiChu::ThuNghiem)
         } else if matches!(m.ds_may, DsMay::Loi(_)) {
             Some(GhiChu::KhongThayMay)
         } else {
@@ -72,9 +66,6 @@ impl D1<'_> {
         }
     }
 
-    fn cao_ghi_chu_mac(&self) -> f32 {
-        if self.man.ghi_chu_mo { CAO_GHI_CHU_MAC } else { CAO_GHI_CHU_GON }
-    }
 
     fn lo_chua_luu(&self) -> Option<&LoChuaLuu> {
         self.man.lo_chua_luu.as_ref().and_then(|v| v.first())
@@ -100,7 +91,7 @@ fn ngay_cua(t: std::time::SystemTime) -> String {
 impl PhanRieng for D1<'_> {
     fn cao_dau_vao(&self) -> f32 {
         if self.man.may.is_some() {
-            3.0 * CAO_HANG_MAY + 2.0 * KHE_HANG + self.cao_ket_qua_luu() + 2.0 * DEM_THE
+            3.0 * CAO_HANG_MAY + 2.0 * KHE_HANG + CAO_DUONG_LUU + self.cao_ket_qua_luu() + 2.0 * DEM_THE
         } else {
             0.0
         }
@@ -128,7 +119,6 @@ impl PhanRieng for D1<'_> {
     fn cao_khoi(&self) -> f32 {
         let banh = if self.lo_chua_luu().is_some() { CAO_BANG } else { 0.0 };
         let ghi = match self.ghi_chu() {
-            Some(GhiChu::ThuNghiem) => self.cao_ghi_chu_mac(),
             Some(_) => CAO_GHI_CHU_VANG,
             None => 0.0,
         };
@@ -141,10 +131,8 @@ impl PhanRieng for D1<'_> {
             self.ve_bang_lo(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(vung.width(), CAO_BANG)), &lo);
             y += CAO_BANG + KHE_KHOI;
         }
-        match self.ghi_chu() {
-            Some(GhiChu::ThuNghiem) => self.ve_ghi_chu_thu_nghiem(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(vung.width(), self.cao_ghi_chu_mac()))),
-            Some(k) => self.ve_ghi_chu_vang(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(vung.width(), CAO_GHI_CHU_VANG)), k),
-            None => {}
+        if let Some(k) = self.ghi_chu() {
+            self.ve_ghi_chu_vang(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(vung.width(), CAO_GHI_CHU_VANG)), k);
         }
     }
 
@@ -153,7 +141,7 @@ impl PhanRieng for D1<'_> {
     }
 
     fn nhan_phu(&self) -> Option<&'static str> {
-        (self.man.ten_backend == "SANE").then_some("THỬ NGHIỆM")
+        None
     }
 }
 
@@ -166,11 +154,7 @@ impl D1<'_> {
             DsMay::ChuaDo | DsMay::DangDo => (XAM_NHAT, "Đang tìm máy quét…".to_string(), String::new()),
             DsMay::Co(_) => {
                 let ten = self.man.ten_may().unwrap_or("Máy quét").to_string();
-                if self.man.ten_backend == "SANE" {
-                    (CHAM, ten, " · SANE · thử nghiệm".to_string())
-                } else {
-                    (XANH_LA, ten, format!(" · {} · sẵn sàng", self.man.ten_backend))
-                }
+                (XANH_LA, ten, " · sẵn sàng".to_string())
             }
             DsMay::Loi(LoiQuet::KhongCoDsm) => (DO, "Chưa có trình điều khiển quét".to_string(), String::new()),
             DsMay::Loi(_) => (DO, "Chưa thấy máy scan".to_string(), String::new()),
@@ -207,6 +191,8 @@ impl D1<'_> {
             p.rect_stroke(chip, CAO_HANG_MAY / 2.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
         }
         let ph = if bat_ds { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph };
+        // Chi tiết kỹ thuật (trình điều khiển, mã máy, cách cài) chỉ hiện khi rê chuột vào ô máy
+        let ph = ph.on_hover_text(chi_tiet_may(self.man));
         let mut chon = None;
         if bat_ds {
             let rong_ds = chip.width();
@@ -297,20 +283,18 @@ impl D1<'_> {
         });
         self.man.chon_loai_luu(chon);
 
-        // Thư mục (ổ cứng) hoặc tóm tắt đích đám mây
-        let x_tt = x0 + RONG_O_LUU + 8.0;
+        // Đường dẫn đầy đủ nằm riêng một dòng dưới ô chọn, thẳng mép trái ô
         let (chu, mau_chu) = if loai == LoaiLuuTru::OCung {
             let t = self.man.ho_so_chon().thu_muc_dich.trim().to_string();
             if t.is_empty() { ("Chưa chọn thư mục".to_string(), XAM_NHAT) } else { (t, MD_CHU) }
         } else {
             let t = self.man.luu_tru.tom_tat();
-            let mau = if t == "Chưa cấu hình" { VANG_DAM } else { MD_CHU };
-            (t, mau)
+            if t == "Chưa cấu hình" { (t, VANG_DAM) } else { (Self::duong_dan_may(loai, self.man.luu_tru.dich(loai).map_or("", |d| d.endpoint.as_str()), &t), MD_CHU) }
         };
-        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x_tt, y), egui::vec2(RONG_TOM_TAT_LUU, CAO_HANG_MAY))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0, y + CAO_HANG_MAY), egui::vec2(vung.right() - x0, CAO_DUONG_LUU))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.add(egui::Label::new(RichText::new(&chu).size(12.0).color(mau_chu)).truncate()).on_hover_text(&chu);
         });
-        let x_nut = x_tt + RONG_TOM_TAT_LUU + 8.0;
+        let x_nut = x0 + RONG_O_LUU + 8.0;
         let y_nut = y + (CAO_HANG_MAY - 28.0) / 2.0;
         let sua = Nut::moi(if loai == LoaiLuuTru::OCung { "Chọn…" } else { "Cấu hình…" });
         if nut::ve(ui, egui::pos2(x_nut, y_nut), &sua, "sc_sua_noi_luu").clicked() {
@@ -334,7 +318,7 @@ impl D1<'_> {
             (false, k) => k,
         };
         if let Some((mau, chu)) = ket_qua {
-            let y_kq = y + CAO_HANG_MAY;
+            let y_kq = y + CAO_HANG_MAY + CAO_DUONG_LUU;
             let toi_da = vung.right() - x0;
             ui.painter().circle_filled(egui::pos2(x0 + 4.0, y_kq + CAO_KET_QUA_LUU / 2.0), 3.5, mau);
             ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0 + 14.0, y_kq), egui::vec2(toi_da - 14.0, CAO_KET_QUA_LUU))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
@@ -343,9 +327,21 @@ impl D1<'_> {
         }
     }
 
-    /// Nút Quét xanh đặc, cao bằng thẻ. Trả về `true` khi bấm (chỉ khi thấy máy).
+    /// Đường dẫn đích đám mây dạng `minio://host/bucket/tiền-tố` (S3 AWS không có máy chủ riêng: `s3://bucket/tiền-tố`).
+fn duong_dan_may(loai: LoaiLuuTru, endpoint: &str, bucket_tien_to: &str) -> String {
+    let scheme = match loai {
+        LoaiLuuTru::MinIo => "minio",
+        LoaiLuuTru::S3 => "s3",
+        LoaiLuuTru::Gcs => "gcs",
+        LoaiLuuTru::OCung => "file",
+    };
+    let host = endpoint.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
+    if host.is_empty() { format!("{scheme}://{bucket_tien_to}") } else { format!("{scheme}://{host}/{bucket_tien_to}") }
+}
+
+/// Nút Quét xanh đặc, cao bằng thẻ. Trả về `true` khi bấm (chỉ khi thấy máy).
     fn ve_nut_quet(&mut self, ui: &mut egui::Ui, r: Rect) -> bool {
-        let bat = matches!(self.man.ds_may, DsMay::Co(_)) && !self.man.dang_kiem_tra();
+        let bat = matches!(self.man.ds_may, DsMay::Co(_));
         let ph = ui.interact(r, ui.scope_id().with("sc_nut_quet"), if bat { Sense::click() } else { Sense::hover() });
         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, NUT_QUET));
         let mo = |c: Color32| if bat { c } else { c.gamma_multiply(0.4) };
@@ -354,7 +350,7 @@ impl D1<'_> {
         let g = p.layout_no_wrap(NUT_QUET.into(), font(14.0, true), mo(Color32::WHITE));
         let tong = 20.0 + 8.0 + g.size().x;
         let x = r.center().x - tong / 2.0 - 12.0;
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x + 10.0, r.center().y), egui::vec2(20.0, 20.0)), "quet", Some(mo(Color32::WHITE)), 1.4);
+        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x + 10.0, r.center().y), egui::vec2(20.0, 20.0)), "may_quet", Some(mo(Color32::WHITE)), 1.4);
         p.galley(egui::pos2(x + 28.0, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
         p.text(egui::pos2(r.right() - 14.0, r.center().y), egui::Align2::RIGHT_CENTER, "F5", font(11.0, false), mo(Color32::from_white_alpha(0xd9)));
         if ph.has_focus() {
@@ -418,66 +414,23 @@ impl D1<'_> {
             ui.add(egui::Label::new(RichText::new(noi_dung).size(12.0).color(MD_CHU_PHU)).wrap());
         });
     }
+}
 
-    fn ve_ghi_chu_thu_nghiem(&mut self, ui: &mut egui::Ui, r: Rect) {
-        let p = ui.painter().clone();
-        p.rect(r, 8.0, MD_NEN_RE, Stroke::new(1.0, Color32::from_rgb(0xbc, 0xd3, 0xf5)), StrokeKind::Inside);
-        // Dòng đầu bấm được: thu gọn / mở rộng chi tiết
-        let dong = Rect::from_min_size(r.min, egui::vec2(r.width(), CAO_GHI_CHU_GON));
-        let ph = ui.interact(dong, ui.scope_id().with("sc_ghi_chu_macos"), Sense::click());
-        ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if self.man.ghi_chu_mo { "Thu gọn chi tiết" } else { "Chi tiết" }));
-        if ph.clicked() {
-            self.man.ghi_chu_mo = !self.man.ghi_chu_mo;
-        }
-        let ph = ph.on_hover_cursor(egui::CursorIcon::PointingHand);
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 24.0, dong.center().y), egui::vec2(18.0, 18.0)), "thong_tin", Some(MD_XANH), 1.4);
-        let mo = self.man.ghi_chu_mo;
-        let g1 = p.layout_no_wrap("Scan Canon trên macOS đang thử nghiệm".into(), font(12.5, true), MD_CHU);
-        let x1 = r.left() + 46.0;
-        p.galley(egui::pos2(x1, dong.center().y - g1.size().y / 2.0), g1.clone(), MD_CHU);
-        let x2 = x1 + g1.size().x + 8.0;
-        let mau_chi_tiet = if ph.hovered() { Color32::from_rgb(0x1d, 0x4f, 0xd7) } else { MD_XANH };
-        let g2 = p.layout_no_wrap(format!("· {}", if mo { "Thu gọn" } else { "Chi tiết" }), font(12.0, false), mau_chi_tiet);
-        p.galley(egui::pos2(x2, dong.center().y - g2.size().y / 2.0), g2.clone(), mau_chi_tiet);
-        let tam = egui::pos2(x2 + g2.size().x + 10.0, dong.center().y);
-        let vo = Rect::from_center_size(tam, egui::vec2(8.0, 8.0));
-        let caret = icon_svg::anh(ui.ctx(), "caret", Some(mau_chi_tiet), egui::vec2(8.0, 8.0));
-        let caret = if mo { caret.rotate(std::f32::consts::PI, egui::vec2(0.5, 0.5)) } else { caret };
-        caret.paint_at(ui, vo);
-        if !mo {
-            return;
-        }
-        let sa = self.man.duong_scanimage.as_ref().map(|d| d.display().to_string());
-        let may = match &self.man.ds_may {
-            DsMay::Co(ds) => ds.first().map(|t| format!("{} ({})", t.ma, t.ten)),
-            _ => None,
-        };
-        ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(r.left() + 46.0, r.top() + CAO_GHI_CHU_GON - 4.0), egui::pos2(r.right() - 14.0, r.bottom() - 6.0))), |ui| {
-            ui.spacing_mut().item_spacing.y = 3.0;
-            ui.add(
-                egui::Label::new({
-                    let mut job = egui::text::LayoutJob::default();
-                    job.append("App dùng SANE (scanimage) có sẵn trên máy; tốc độ có thể thấp hơn bản Windows.", 0.0, egui::TextFormat { font_id: font(12.5, false), color: MD_CHU, ..Default::default() });
-                    job
-                })
-                .wrap(),
-            );
-            for (nhan, kq) in [("scanimage", sa), ("Máy", may)] {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    let (nhan_o, _) = ui.allocate_exact_size(egui::vec2(70.0, 16.0), Sense::hover());
-                    ui.painter().text(nhan_o.left_center(), egui::Align2::LEFT_CENTER, nhan, font(12.0, false), MD_CHU_PHU);
-                    match kq {
-                        Some(c) => {
-                            let (o, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::hover());
-                            icon_svg::ve(ui, o, "tt_xong", None);
-                            ui.label(RichText::new(c).size(12.0).color(MD_CHU))
-                        }
-                        None => ui.label(RichText::new("chưa thấy").size(12.0).color(DO)),
-                    };
-                });
-            }
-            ui.add(egui::Label::new(RichText::new("Gặp lỗi: gửi log ở Trợ giúp › Thông tin. Thiếu scanimage thì cài bằng: brew install sane-backends").size(12.0).color(MD_CHU_PHU)).wrap());
-        });
+/// Nội dung tooltip ô máy: trình điều khiển đang dùng, mã từng máy, cách xử lý khi lỗi.
+pub(super) fn chi_tiet_may(m: &ManScanCanon) -> String {
+    let mut dong = Vec::new();
+    if m.ten_backend == "SANE" {
+        let sa = m.duong_scanimage.as_ref().map_or_else(|| "chưa thấy scanimage".to_string(), |d| d.display().to_string());
+        dong.push(format!("Trình điều khiển: SANE ({sa})"));
+    } else {
+        dong.push(format!("Trình điều khiển: {}", m.ten_backend));
     }
+    if let DsMay::Co(ds) = &m.ds_may {
+        dong.extend(ds.iter().map(|t| format!("{} ({})", t.ten, t.ma)));
+    }
+    if m.ten_backend == "SANE" {
+        dong.push("Thiếu scanimage thì cài: brew install sane-backends".into());
+    }
+    dong.push("Gặp lỗi: gửi log ở Trợ giúp › Thông tin.".into());
+    dong.join("\n")
 }

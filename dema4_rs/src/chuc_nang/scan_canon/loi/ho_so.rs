@@ -39,6 +39,13 @@ pub struct HoSoQuet {
     pub mo_boc_tach: bool,
 }
 
+/// Thư mục lưu mặc định: Desktop của người dùng (Windows `%USERPROFILE%\\Desktop`, macOS `~/Desktop`).
+/// Không đọc được biến môi trường → rỗng (người dùng tự chọn).
+pub fn thu_muc_desktop() -> String {
+    let nha = if cfg!(windows) { std::env::var_os("USERPROFILE") } else { std::env::var_os("HOME") };
+    nha.map(|n| std::path::PathBuf::from(n).join("Desktop").display().to_string()).unwrap_or_default()
+}
+
 impl HoSoQuet {
     pub fn mac_dinh() -> Self {
         Self {
@@ -52,7 +59,7 @@ impl HoSoQuet {
             tu_kho: true,
             trung_nap: true,
             do_trang: true,
-            thu_muc_dich: String::new(),
+            thu_muc_dich: thu_muc_desktop(),
             tien_to: "scan".into(),
             chia: ChiaFile::MoiLanNap,
             mo_boc_tach: false,
@@ -97,6 +104,10 @@ impl HoSoQuet {
             self.dpi = 300;
         }
         self.jpeg_q = self.jpeg_q.clamp(JPEG_Q_NHO_NHAT, JPEG_Q_LON_NHAT);
+        // Chưa chọn thư mục lưu: mặc định Desktop
+        if self.thu_muc_dich.trim().is_empty() {
+            self.thu_muc_dich = thu_muc_desktop();
+        }
     }
 
     pub fn cau_hinh_quet(&self) -> CauHinhQuet {

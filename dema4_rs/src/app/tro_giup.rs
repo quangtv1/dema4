@@ -324,7 +324,7 @@ const HD_SCAN_CANON: &[Khoi] = &[
     ]),
     Khoi::Muc("Lưu ý"),
     Khoi::Bang(&[
-        ("Cài đặt", "Windows: cài trình điều khiển Canon (CaptureOnTouch) và TWAIN DSM. macOS (thử nghiệm): `brew install sane-backends`."),
+        ("Cài đặt", "Windows: cài trình điều khiển Canon (CaptureOnTouch) và TWAIN DSM. macOS dùng SANE: `brew install sane-backends`."),
         ("Kết quả", "Chỉ xuất PDF. Mỗi file PDF tính 1 lượt, dùng chung hạn mức với các chức năng khác."),
         ("Lưu lên máy chủ", "MinIO (mạng LAN), Amazon S3, Google Cloud Storage: PDF ghi ở máy trước rồi tải lên; lỗi thì bản trên máy vẫn còn và có nút *Thử lại tải lên*. Khoá truy cập nhập ở Cấu hình › Scan Canon, lưu trong Keychain / DPAPI."),
         ("Lô chưa lưu", "Đóng app hoặc đổi chức năng khi còn lô chưa lưu thì app hỏi; lô tạm được khôi phục ở lần mở sau."),

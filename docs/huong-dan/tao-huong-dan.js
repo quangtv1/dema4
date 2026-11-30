@@ -530,8 +530,8 @@ them(
 // ===== Chương 9: Scan Canon =====
 them(batDauChuong('Scan Canon'));
 them(H2('9.1 Tổng quan'),
-  P('Quét giấy từ máy **Canon DR-G1130 / DR-G1100** ra **PDF** ngay trong ứng dụng. **Windows** quét qua TWAIN 2.x; **macOS** (thử nghiệm) quét qua SANE. Trang hiện dần khi máy nạp giấy. **Trang trắng không bị bỏ ngầm**: trang chắc chắn trắng được loại, còn trang **Nghi trắng** (ví dụ mặt sau chỉ có số trang) chờ bạn quyết định. Mỗi file PDF xuất ra tính **1 lượt**, dùng chung hạn mức với các chức năng khác.'),
-  ...hop('luuy', ['**Windows**: cài trình điều khiển Canon (CaptureOnTouch) và **TWAIN DSM** trước khi dùng. **macOS**: cài `brew install sane-backends` và driver SANE hỗ trợ máy; tính năng này còn thử nghiệm. Chỉ xuất **PDF**; chưa có định dạng ảnh rời.']),
+  P('Quét giấy từ máy **Canon DR-G1130 / DR-G1100** ra **PDF** ngay trong ứng dụng. **Windows** quét qua TWAIN 2.x; **macOS** quét qua SANE. Mở màn đầu, app tự kiểm tra máy và nơi lưu; chỉ bấm **Quét** được khi cả hai đạt, nếu không sẽ hiện lý do. Trang hiện dần khi máy nạp giấy. **Trang trắng không bị bỏ ngầm**: trang chắc chắn trắng được loại, còn trang **Nghi trắng** (ví dụ mặt sau chỉ có số trang) chờ bạn quyết định. Mỗi file PDF xuất ra tính **1 lượt**, dùng chung hạn mức với các chức năng khác.'),
+  ...hop('luuy', ['**Windows**: cài trình điều khiển Canon (CaptureOnTouch) và **TWAIN DSM** trước khi dùng. **macOS**: cài `brew install sane-backends` và driver SANE hỗ trợ máy. Chỉ xuất **PDF**; chưa có định dạng ảnh rời.']),
 );
 batDauThaoTac();
 them(H2('9.2 Quét một lô'),

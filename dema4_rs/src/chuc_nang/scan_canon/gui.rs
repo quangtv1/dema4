@@ -29,7 +29,7 @@ use crate::chung::cau_hinh::CauHinhScanCanon;
 use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 use crate::chung::pdf::anh::Anh;
 use crate::giao_dien::bo_chon::BoChon;
-use crate::giao_dien::chu_de::{HO_FONT_DAM, MD_CHU};
+use crate::giao_dien::chu_de::{HO_FONT_DAM, MD_CHU, MD_CHU_PHU};
 use crate::giao_dien::gan_day::MucGanDay;
 use crate::giao_dien::hop_license::{HopLicense, KetQuaHop};
 use crate::giao_dien::man_dau::{self, BamManDau};
@@ -143,6 +143,9 @@ pub(crate) struct DangXuat {
     thu_muc: String,
 }
 
+/// Kết quả kiểm một mục: `None` = đang kiểm hoặc chưa kiểm.
+type KetQuaKiemMuc = Option<Result<String, String>>;
+
 pub struct ManScanCanon {
     may: Option<Arc<dyn MayQuet>>,
     ten_backend: &'static str,
@@ -154,9 +157,11 @@ pub struct ManScanCanon {
     /// Đang kiểm tra kết nối ở luồng nền: (mã máy, nơi nhận kết quả).
     nhan_kiem_tra: Option<(String, Receiver<Result<(), LoiQuet>>)>,
     ket_qua_kiem_tra: Option<KetQuaKiemTra>,
+    /// Máy + nơi lưu của lượt tự kiểm gần nhất; đổi thì kiểm lại cả hai.
+    khoa_tu_kiem: Option<String>,
+    /// Hộp "Chưa sẵn sàng quét" đang mở.
+    hop_chua_san_sang: bool,
     duong_scanimage: Option<PathBuf>,
-    /// Ô ghi chú macOS ở màn đầu đang mở rộng (mặc định thu gọn một dòng).
-    ghi_chu_mo: bool,
     ho_so: Vec<HoSoQuet>,
     ho_so_nguon: Option<String>,
     chon: usize,
@@ -335,7 +340,8 @@ impl ManScanCanon {
             nhan_ds_may: None,
             nhan_kiem_tra: None,
             ket_qua_kiem_tra: None,
-            ghi_chu_mo: false,
+            khoa_tu_kiem: None,
+            hop_chua_san_sang: false,
             duong_scanimage: if ten_backend == "SANE" { sane::tim_scanimage() } else { None },
             ho_so: ho_so_co_san(),
             ho_so_nguon: None,
@@ -509,6 +515,7 @@ impl ManScanCanon {
         self.nhan_ds_may = Some(nhan);
         self.ds_may = DsMay::DangDo;
         self.ket_qua_kiem_tra = None;
+        self.khoa_tu_kiem = None;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = gui.send(may.liet_ke());
@@ -964,9 +971,57 @@ impl ManScanCanon {
         })
     }
 
-    /// Bấm Quét ở màn đầu: license → chỗ trống → lô mới → tiến trình con.
+    /// Khoá của lượt kiểm: máy đang chọn + nơi lưu (loại, cấu hình, thư mục). `None` khi chưa có máy.
+    fn khoa_kiem_tra(&self) -> Option<String> {
+        let ma = self.thiet_bi_chon_ma()?;
+        Some(format!("{ma}|{}|{}", self.luu_tru.ghi_json(), self.ho_so_chon().thu_muc_dich))
+    }
+
+    /// Thấy máy mà máy hoặc nơi lưu đã đổi từ lượt kiểm trước: kiểm lại cả hai ở luồng nền.
+    fn tu_kiem_tra(&mut self, ctx: &egui::Context) {
+        if self.may.is_none() || !matches!(self.ds_may, DsMay::Co(_)) || self.dang_kiem_tra() || self.dang_kiem_tra_luu() {
+            return;
+        }
+        let Some(khoa) = self.khoa_kiem_tra() else { return };
+        if self.khoa_tu_kiem.as_ref() == Some(&khoa) {
+            return;
+        }
+        self.kiem_tra_lai(ctx, khoa);
+    }
+
+    fn kiem_tra_lai(&mut self, ctx: &egui::Context, khoa: String) {
+        self.khoa_tu_kiem = Some(khoa);
+        self.kiem_tra_ket_noi(ctx);
+        self.kiem_tra_noi_luu(ctx);
+    }
+
+    /// Kết quả kiểm máy / nơi lưu cho lượt quét: `None` = đang kiểm hoặc chưa kiểm, `Some(Ok(lời))`, `Some(Err(lý do))`.
+    fn tinh_trang_kiem(&self) -> (KetQuaKiemMuc, KetQuaKiemMuc) {
+        if self.khoa_kiem_tra() != self.khoa_tu_kiem || self.dang_kiem_tra() || self.dang_kiem_tra_luu() {
+            return (None, None);
+        }
+        let may = self.ket_qua_kiem_tra.as_ref().filter(|k| Some(&k.ma) == self.thiet_bi_chon_ma().as_ref()).map(|k| match &k.ket_qua {
+            Ok(()) => Ok("kết nối tốt".to_string()),
+            Err(l) => Err(l.chu()),
+        });
+        let luu = self.ket_qua_kiem_tra_luu.as_ref().filter(|k| k.loai == self.luu_tru.loai).map(|k| k.ket_qua.clone());
+        (may, luu)
+    }
+
+    /// Máy và nơi lưu hiện tại đều vừa kiểm xong và đạt.
+    pub(crate) fn san_sang_quet(&self) -> bool {
+        matches!(self.tinh_trang_kiem(), (Some(Ok(_)), Some(Ok(_))))
+    }
+
+    /// Bấm Quét ở màn đầu: máy và nơi lưu phải đạt kiểm tra (chưa đạt thì hiện hộp lý do), rồi license → chỗ trống →
+    /// lô mới → tiến trình con.
     pub(crate) fn bam_quet(&mut self, ctx: &egui::Context) {
-        if !self.man_dau() || self.thiet_bi_chon().is_none() || self.dang_kiem_tra() {
+        if !self.man_dau() || self.thiet_bi_chon().is_none() {
+            return;
+        }
+        if !self.san_sang_quet() {
+            self.hop_chua_san_sang = true;
+            self.tu_kiem_tra(ctx);
             return;
         }
         match self.license.quyet_dinh(ChucNang::ScanCanon) {
@@ -1340,6 +1395,7 @@ impl ManScanCanon {
                 }
             }
         }
+        self.ve_hop_chua_san_sang(ctx);
         if let Some(h) = self.hoi_bo.clone() {
             use crate::giao_dien::khung_hop as kh;
             let mut quyet = None;
@@ -1385,6 +1441,77 @@ impl ManScanCanon {
         }
     }
 
+    /// Hộp "Chưa sẵn sàng quét": từng mục kiểm (máy, nơi lưu) với kết quả; Kiểm tra lại / Quét ngay / Đóng.
+    fn ve_hop_chua_san_sang(&mut self, ctx: &egui::Context) {
+        use crate::giao_dien::khung_hop as kh;
+        if !self.hop_chua_san_sang {
+            return;
+        }
+        let (may, luu) = self.tinh_trang_kiem();
+        let xong = matches!((&may, &luu), (Some(Ok(_)), Some(Ok(_))));
+        let dang = self.dang_kiem_tra() || self.dang_kiem_tra_luu() || self.khoa_kiem_tra() != self.khoa_tu_kiem;
+        let o_cung = self.luu_tru.loai == LoaiLuuTru::OCung;
+        let luu_loi = matches!(luu, Some(Err(_)));
+        let (mut kiem_lai, mut quet, mut sua, mut dong) = (false, false, false, false);
+        let ph = kh::hop(ctx, "sc_hop_chua_san_sang", 460.0, if xong { "Sẵn sàng quét" } else { "Chưa sẵn sàng quét" }, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = 8.0;
+                for (ten, kq) in [("Máy scan", &may), ("Nơi lưu", &luu)] {
+                    let (mau, chu, icon) = match kq {
+                        Some(Ok(m)) => (d1::XANH_LA, m.clone(), Some("tt_xong")),
+                        Some(Err(e)) => (d1::DO, e.clone(), Some("tt_mat")),
+                        None => (MD_CHU_PHU, "đang kiểm…".to_string(), None),
+                    };
+                    ui.horizontal_top(|ui| {
+                        let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 18.0), egui::Sense::hover());
+                        if let Some(icon) = icon {
+                            crate::giao_dien::icon_svg::ve(ui, egui::Rect::from_center_size(o.center(), egui::vec2(15.0, 15.0)), icon, Some(mau));
+                        }
+                        ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(ten).size(13.0).strong().color(MD_CHU)));
+                        ui.add(egui::Label::new(egui::RichText::new(chu).size(13.0).color(mau)).wrap());
+                    });
+                }
+                if !xong && !dang {
+                    ui.add(egui::Label::new(egui::RichText::new("Sửa xong bấm Kiểm tra lại. Chỉ quét được khi cả hai đều đạt.").size(12.0).color(MD_CHU_PHU)).wrap());
+                }
+            });
+            kh::chan(ui, |ui| {
+                if xong && ui.add(egui::Button::new(egui::RichText::new("Quét ngay").size(12.0).color(Color32::WHITE)).fill(XANH_NUT).min_size(egui::vec2(72.0, 24.0))).clicked() {
+                    quet = true;
+                }
+                if ui.add_enabled(!dang, kh::nut_chan("Kiểm tra lại")).clicked() {
+                    kiem_lai = true;
+                }
+                if luu_loi && ui.add(kh::nut_chan(if o_cung { "Chọn thư mục…" } else { "Cấu hình…" })).clicked() {
+                    sua = true;
+                }
+                if ui.add(kh::nut_chan("Đóng")).clicked() {
+                    dong = true;
+                }
+            });
+        });
+        if kiem_lai {
+            if let Some(khoa) = self.khoa_kiem_tra() {
+                self.kiem_tra_lai(ctx, khoa);
+            }
+        }
+        if sua {
+            if o_cung {
+                self.chon_thu_muc_luu(ctx);
+            } else {
+                self.mo_cau_hinh = true;
+                dong = true;
+            }
+        }
+        if quet {
+            self.hop_chua_san_sang = false;
+            self.bam_quet(ctx);
+        } else if dong || ph.should_close() {
+            self.hop_chua_san_sang = false;
+        }
+    }
+
     fn ve_thong_bao(&mut self, ctx: &egui::Context) {
         let Some((chu, luc)) = &self.thong_bao else { return };
         if luc.elapsed() > Duration::from_secs(5) {
@@ -1403,6 +1530,7 @@ impl ManScanCanon {
 
     fn ve_man_dau(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        self.tu_kiem_tra(&ctx);
         // F5 = Quét (khi không gõ vào ô chữ nào)
         if self.may.is_some() && self.hop_license.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::F5)) {
             self.bam_quet(&ctx);
@@ -1444,6 +1572,10 @@ pub(crate) fn la_loi_ket_noi(l: &LoiQuet) -> bool {
 /// Đặt trạng thái cho chụp màn hình và kiểm thử ngoài module.
 #[cfg(test)]
 impl ManScanCanon {
+    pub(crate) fn chi_tiet_may_cho_thu(&self) -> String {
+        d1::chi_tiet_may(self)
+    }
+
     pub(crate) fn thu_dat_loi(&mut self, l: LoiQuet) {
         self.loi = Some(l);
     }
@@ -1469,7 +1601,7 @@ impl ManScanCanon {
     }
 
     pub(crate) fn thu_san_sang(&self) -> bool {
-        matches!(self.ds_may, DsMay::Co(_) | DsMay::Loi(_)) && self.lo_chua_luu.is_some()
+        (matches!(self.ds_may, DsMay::Loi(_)) || (matches!(self.ds_may, DsMay::Co(_)) && self.san_sang_quet())) && self.lo_chua_luu.is_some()
     }
 
     pub(crate) fn thu_chon_trang(&mut self, so: &[u32]) {
