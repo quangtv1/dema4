@@ -217,7 +217,7 @@ impl HopCauHinh {
         self.muc(ui, TabCauHinh::DuLieu);
         if !thu {
             let o = ui.available_rect_before_wrap();
-            let chu = "Lưu ở file .dema4_saomai.cfg trong thư mục dữ liệu. Tuỳ chọn theo thư mục của Xóa ghim lưu cùng vùng của thư mục đang mở.";
+            let chu = "Lưu ở file .sohoa-sm.cfg trong thư mục dữ liệu. Tuỳ chọn theo thư mục của Xóa ghim lưu cùng vùng của thư mục đang mở.";
             let g = p.layout(chu.to_string(), egui::FontId::proportional(11.5), CHU_PHU, w - 32.0);
             let y = o.bottom() - g.size().y - 12.0;
             if y > ui.cursor().top() + 20.0 {

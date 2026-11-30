@@ -1,7 +1,0 @@
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/yoke_derive-7cc537d130d929dd.d: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lifetimes.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/visitor.rs
-
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/libyoke_derive-7cc537d130d929dd.dylib: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lifetimes.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/visitor.rs
-
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lib.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/lifetimes.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/yoke-derive-0.8.4/src/visitor.rs:

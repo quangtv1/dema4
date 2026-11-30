@@ -1055,7 +1055,7 @@ fn dat_may_chu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) 
 
 /// Số yêu cầu tải PDF tới máy chủ giả, không tính file thử của lượt kiểm tra nơi lưu.
 fn so_yeu_cau_tai_len(may_chu: &MayChuGia) -> usize {
-    may_chu.yeu_cau.lock().unwrap().iter().filter(|y| !y.duong_dan.contains(".dema4-kiem-tra")).count()
+    may_chu.yeu_cau.lock().unwrap().iter().filter(|y| !y.duong_dan.contains(".sohoa-sm-kiem-tra")).count()
 }
 
 #[test]
@@ -1187,7 +1187,7 @@ fn kiem_tra_o_cung_bao_chua_chon_khong_ton_tai_va_ghi_duoc() {
         cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
         h.get_by_label_contains(mong);
     }
-    assert!(std::fs::read_dir(&goc).unwrap().filter_map(Result::ok).all(|e| !e.file_name().to_string_lossy().starts_with(".dema4-kiem-tra")), "file thử đã được xoá");
+    assert!(std::fs::read_dir(&goc).unwrap().filter_map(Result::ok).all(|e| !e.file_name().to_string_lossy().starts_with(".sohoa-sm-kiem-tra")), "file thử đã được xoá");
     let _ = std::fs::remove_dir_all(&goc);
 }
 
@@ -1269,9 +1269,9 @@ fn luu_len_may_chu_ghi_pdf_o_may_truoc_roi_tai_len_tung_file_va_khong_lo_khoa() 
     assert_eq!(pdf.len(), 2, "bản trên máy được giữ");
     let g = may_chu.yeu_cau.lock().unwrap();
     // Về màn đầu, nơi lưu tự kiểm lại bằng file thử: không tính vào các lần tải PDF
-    let duong: Vec<&str> = g.iter().map(|y| y.duong_dan.as_str()).filter(|d| !d.contains(".dema4-kiem-tra")).collect();
+    let duong: Vec<&str> = g.iter().map(|y| y.duong_dan.as_str()).filter(|d| !d.contains(".sohoa-sm-kiem-tra")).collect();
     assert_eq!(duong, ["/kho/quet/scan_0001.pdf", "/kho/quet/scan_0002.pdf"]);
-    assert!(g.iter().filter(|y| !y.duong_dan.contains(".dema4-kiem-tra")).all(|y| y.phuong_thuc == "PUT" && y.than.starts_with(b"%PDF")));
+    assert!(g.iter().filter(|y| !y.duong_dan.contains(".sohoa-sm-kiem-tra")).all(|y| y.phuong_thuc == "PUT" && y.than.starts_with(b"%PDF")));
     assert_eq!(g[0].than, std::fs::read(&pdf[0]).unwrap(), "nội dung tải lên đúng bằng file trên máy");
     drop(g);
     let cfg = &h.state().cfg;

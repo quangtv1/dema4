@@ -97,7 +97,9 @@ mod mac {
     use super::KhoBiMat;
 
     /// Tên service của mục Keychain (account = tên mục).
-    const SERVICE: &str = "vn.saomai.dema4.scan-canon.luu-tru";
+    const SERVICE: &str = "vn.saomai.sohoa-sm.scan-canon.luu-tru";
+    /// Tên service trước khi ứng dụng đổi tên: đọc dự phòng, chuyển sang tên mới khi gặp.
+    const SERVICE_CU: &str = "vn.saomai.dema4.scan-canon.luu-tru";
     /// `errSecItemNotFound`.
     const KHONG_THAY: i32 = -25300;
 
@@ -105,15 +107,25 @@ mod mac {
 
     impl KhoBiMat for KhoKeychain {
         fn doc(&self, khoa: &str) -> Option<Zeroizing<String>> {
-            let byte = Zeroizing::new(get_generic_password(SERVICE, khoa).ok()?);
+            let byte = Zeroizing::new(crate::chung::chuyen_khoa::doc_roi_chuyen(
+                || get_generic_password(SERVICE, khoa).ok(),
+                || get_generic_password(SERVICE_CU, khoa).ok(),
+                |b| set_generic_password(SERVICE, khoa, b).is_ok(),
+                || {
+                    let _ = delete_generic_password(SERVICE_CU, khoa);
+                },
+            )?);
             String::from_utf8(byte.to_vec()).ok().map(Zeroizing::new)
         }
 
         fn luu(&self, khoa: &str, gia_tri: &str) -> Result<(), String> {
-            set_generic_password(SERVICE, khoa, gia_tri.as_bytes()).map_err(|e| format!("Keychain không lưu được khoá truy cập (mã {}).", e.code()))
+            set_generic_password(SERVICE, khoa, gia_tri.as_bytes()).map_err(|e| format!("Keychain không lưu được khoá truy cập (mã {}).", e.code()))?;
+            let _ = delete_generic_password(SERVICE_CU, khoa); // bản dưới tên cũ (nếu có) đã lỗi thời
+            Ok(())
         }
 
         fn xoa(&self, khoa: &str) -> Result<(), String> {
+            let _ = delete_generic_password(SERVICE_CU, khoa);
             match delete_generic_password(SERVICE, khoa) {
                 Err(e) if e.code() != KHONG_THAY => Err(format!("Keychain không xoá được khoá truy cập (mã {}).", e.code())),
                 _ => Ok(()),

@@ -1,4 +1,6 @@
-# dema4-saomai
+# sohoa-sm
+
+> Bộ công cụ **sohoa-sm** phát triển từ chức năng tiền thân *dema4-saomai* (đếm trang A4, tách văn bản). Kho mã vẫn tên `dema4`.
 
 Ứng dụng hỗ trợ nghiệp vụ số hoá tài liệu (Giải pháp số Sao Mai):
 
@@ -9,13 +11,13 @@
 - **Xóa ghim** — xoá vết ghim / kẹp / lỗ bấm / bóng mép trên PDF scan theo vùng góc, cạnh hoặc vẽ tay; giữ nét chữ, xem trước đúng như file xuất.
 - **Đổi tên (Bàn giao)**, **Ký số**, **Đóng gói AIP**, **Scan Canon**, **Nhaplieu.com** — đang phát triển.
 
-Một file chạy duy nhất, không cần cài đặt. Tải ở [Releases](https://github.com/quangtv1/dema4/releases): `dema4_saomai.exe` (Windows x64) · `dema4_saomai` (macOS Apple Silicon). Trong app: **Trợ giúp › Kiểm tra cập nhật**.
+Một file chạy duy nhất, không cần cài đặt. Tải ở [Releases](https://github.com/quangtv1/dema4/releases): `sohoa-sm-windows-x64.exe` (Windows x64) · `sohoa-sm-macos-arm64` (macOS Apple Silicon). Trong app: **Trợ giúp › Kiểm tra cập nhật**.
 
 Lần đầu mở (file chưa ký số với Apple / Microsoft):
 
-- **macOS**: **System Settings › Privacy & Security › Open Anyway**, hoặc `xattr -d com.apple.quarantine ~/Downloads/dema4_saomai && chmod +x ~/Downloads/dema4_saomai`.
+- **macOS**: **System Settings › Privacy & Security › Open Anyway**, hoặc `xattr -d com.apple.quarantine ~/Downloads/sohoa-sm-macos-arm64 && chmod +x ~/Downloads/sohoa-sm-macos-arm64`.
 - **Windows** (SmartScreen): **More info › Run anyway**.
-- **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\dema4_saomai.exe`.
+- **Windows, mở không lên cửa sổ** (máy card Intel driver cũ): từ v2.2.2 app không còn dò Vulkan nên không còn crash ở `igvk64.dll`. Vẫn không lên → cập nhật driver card đồ hoạ, hoặc thử chạy trong PowerShell: `$env:WGPU_BACKEND="gl"; .\sohoa-sm.exe`.
 
 **Nâng cấp lên v2.11.0**: chức năng **Scan Canon** — quét thẳng từ máy Canon DR-G1130 / DR-G1100 ra PDF. **Windows** quét qua TWAIN 2.x (cần cài driver Canon và TWAIN DSM), **macOS** qua SANE (`brew install sane-backends`). Mở màn đầu, app tự kiểm tra kết nối máy và nơi lưu; **Quét** chỉ chạy khi cả hai đạt (chưa đạt thì hộp **Chưa sẵn sàng quét** nêu lý do, có **Kiểm tra lại**). Màn đầu có ba hàng: **Máy scan** (ô thả xuống liệt kê mọi máy mà driver đang cài kết nối được, nút **Cập nhật**, **Kiểm tra kết nối**), **Tùy chỉnh** (độ phân giải mặc định 300 dpi, chất lượng JPEG mặc định 100%, **2 mặt** bật sẵn khi máy hỗ trợ, màu **Màu** / **Đen trắng**) và **Lưu vào** (ổ cứng, **MinIO** trong mạng LAN, **Amazon S3**, **Google Cloud Storage** trả phí; nút **Kiểm tra nơi lưu**). Trang hiện dần khi máy nạp; trang trắng **không bị bỏ ngầm**: trang chắc chắn trắng được loại, trang **Nghi trắng** chờ bạn gán nhãn rồi xác nhận (như Tách / Xóa ghim). Chỉ xuất **PDF**, mỗi lần nạp giấy ra một file, không ghi đè file có sẵn; **mỗi file PDF tính 1 lượt**. Tuỳ chọn **Sau khi lưu, mở Bóc tách** với các file vừa quét (mặc định tắt). Lô chưa lưu giữ ở thư mục tạm và khôi phục ở lần mở sau; nạp chồng, kẹt giấy làm lô tạm dừng, trang đã quét được giữ. Với đích đám mây, PDF luôn được ghi ở máy trước rồi mới tải lên (lỗi mạng không làm mất file; có **Thử lại tải lên**); khoá truy cập nằm trong Keychain / DPAPI, không nằm trong file cấu hình. Cấu hình › Scan Canon: hồ sơ quét, nơi lưu và khoá, ngưỡng trắng / nghi trắng.
 
@@ -132,7 +134,7 @@ Mở 1 file PDF hoặc cả thư mục (nút giữa màn, **Tệp tin › Mở�
 
 ## Cấu hình
 
-Menu **Cấu hình** mở **trang Cấu hình** thay màn đang làm (mở sẵn mục của màn đó), lưu ở file `.dema4_saomai.cfg` trong thư mục dữ liệu.
+Menu **Cấu hình** mở **trang Cấu hình** thay màn đang làm (mở sẵn mục của màn đó), lưu ở file `.sohoa-sm.cfg` trong thư mục dữ liệu.
 
 - **Sidebar trái**: Đếm trang A4 · Tách văn bản · Sinh mục lục · Bóc tách dữ liệu · Xóa ghim, và **Dữ liệu ứng dụng** (thư mục dữ liệu + Mở thư mục, Xoá cache phân tích của thư mục Tách đang mở, Dọn dữ liệu cũ — có hỏi lại). Mục còn thay đổi chưa lưu có chấm cam. Nút cạnh **Quay lại** (Ctrl+B) thu sidebar thành dải biểu tượng.
 - **Hàng tiêu đề**: Khôi phục mặc định (chỉ mục đang xem) · nhãn "n chức năng chưa lưu" · **Huỷ thay đổi** · **Lưu** (Ctrl+S, ở lại trang; ô báo đỏ thì khoá) · nút cửa sổ: ⧉ thu thành **cửa sổ 1120 × 720** nổi trên màn đang làm, □ trở lại toàn cửa sổ (Ctrl+M). Dạng hiển thị được nhớ.
@@ -151,18 +153,20 @@ Menu **Cấu hình** mở **trang Cấu hình** thay màn đang làm (mở sẵn
 
 Mọi dữ liệu làm việc (cấu hình, khoá API mã hoá, license, nhãn / cache / log Tách, kết quả Bóc tách, lịch sử gần đây) nằm ở **một chỗ cố định theo người dùng**, không phụ thuộc chỗ đặt file chạy — dời / chép file chạy sang thư mục khác vẫn làm tiếp được:
 
-- Windows: `%LOCALAPPDATA%\sm-dema4`
-- macOS: `~/Library/Application Support/sm-dema4`
+- Windows: `%LOCALAPPDATA%\sohoa-sm`
+- macOS: `~/Library/Application Support/sohoa-sm`
+
+**Từ bản đổi tên sohoa-sm**: lần chạy đầu, nếu thư mục trên chưa có mà thư mục bản trước (`sm-dema4` cùng cấp) có thì dữ liệu được **chép** sang (bản cũ giữ nguyên; file cấu hình `.dema4_saomai.cfg` thành `.sohoa-sm.cfg`) — giữ lại cấu hình, license, danh sách gần đây, cache. Mã PIN Ký số và khoá Scan Canon trong Keychain macOS được chuyển sang tên mới khi đọc lần đầu.
 
 Phần Tách (nhãn, góc xoay, cờ duyệt, kết quả phân tích) nằm trong **1 file kho** `kho_tach.bin`, khoá theo **nội dung từng PDF** (64 KB đầu + 64 KB cuối + kích thước) chứ không theo đường dẫn: đổi tên / di chuyển thư mục, mở thư mục cha hay con, chép sang ổ khác vẫn thấy lại phần đã làm của từng file, không phân tích lại. Cùng 1 PDF ở nhiều chỗ dùng chung nhãn. Trước khi **Tách**, app đọc lại nội dung từng file: file đã bị thay bản khác (cùng tên) không bị tách theo nhãn cũ. Vùng + nhật ký Xóa ghim ở file kho riêng `kho_xoa_ghim.bin` (cùng cách ghi). Kết quả Bóc tách vẫn ở `viec/<thư mục>/boc_tach.jsonl`, mỗi kết quả kèm id nội dung nên cũng tìm lại được khi đổi tên / di chuyển. Kho ghi nối từng thay đổi nhỏ (sửa 1 nhãn ghi vài chục byte), tắt máy giữa chừng không hỏng; **Cấu hình › Dữ liệu ứng dụng › Dọn dữ liệu cũ** bỏ phần đã làm của PDF không mở lại quá 12 tháng. Chỉ mở được 1 cửa sổ app (1 nơi ghi kho).
 
-**Làm tiếp trên máy khác** (màn Tách, Bóc tách hoặc Xóa ghim, đã mở thư mục): **Tệp tin › Xuất phiên làm việc…** đóng gói nhãn, góc xoay, cache phân tích, kết quả bóc tách và vùng Xóa ghim của thư mục đó thành `<tên>.sm-dema4.zip` (mặc định vào thư mục Tải về; không có khoá API, license, cấu hình). Ở máy kia mở thư mục chứa các PDF đó — **cấp nào, tên gì cũng được**: khớp theo nội dung file — rồi **Tệp tin › Nhập phiên làm việc…**: hộp xác nhận cho biết % PDF khớp, loại tài liệu mới; mỗi hồ sơ giữ **bản sửa sau cùng** (máy này hoặc gói), kết quả bóc tách đọc được không bị bản lỗi đè; báo cáo liệt kê hồ sơ hai máy cùng sửa. Nên chia hồ sơ cho từng người, không đổi ngưỡng / Phân tích lại giữa chừng, và để đồng hồ máy đúng giờ.
+**Làm tiếp trên máy khác** (màn Tách, Bóc tách hoặc Xóa ghim, đã mở thư mục): **Tệp tin › Xuất phiên làm việc…** đóng gói nhãn, góc xoay, cache phân tích, kết quả bóc tách và vùng Xóa ghim của thư mục đó thành `<tên>.sohoa-sm.zip` (mặc định vào thư mục Tải về; không có khoá API, license, cấu hình). Ở máy kia mở thư mục chứa các PDF đó — **cấp nào, tên gì cũng được**: khớp theo nội dung file — rồi **Tệp tin › Nhập phiên làm việc…**: hộp xác nhận cho biết % PDF khớp, loại tài liệu mới; mỗi hồ sơ giữ **bản sửa sau cùng** (máy này hoặc gói), kết quả bóc tách đọc được không bị bản lỗi đè; báo cáo liệt kê hồ sơ hai máy cùng sửa. Nên chia hồ sơ cho từng người, không đổi ngưỡng / Phân tích lại giữa chừng, và để đồng hồ máy đúng giờ.
 
 ## Dòng lệnh
 
 ```
-dema4_saomai <thư mục> [--dpi] [--kyso] [--khong-ghi]                        # Đếm
-dema4_saomai --tach <thư mục pdf> [--nhan <file nhãn>] [--xuat-nhan <file>] [--ra <thư mục cha>]
+sohoa-sm <thư mục> [--dpi] [--kyso] [--khong-ghi]                        # Đếm
+sohoa-sm --tach <thư mục pdf> [--nhan <file nhãn>] [--xuat-nhan <file>] [--ra <thư mục cha>]
                                      # nhãn lấy từ kho (chưa có → phân tích tự động); --nhan: file nhãn dạng chữ ngoài;
                                      # --xuat-nhan: ghi nhãn trong kho ra file chữ rồi dừng; ứng dụng đang mở → báo, không chạy
 ```

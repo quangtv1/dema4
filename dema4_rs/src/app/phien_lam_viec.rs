@@ -27,8 +27,8 @@ use crate::chuc_nang::tach_van_ban::core::nhan;
 
 /// Gói từ bản app mới hơn (phiên bản gói lớn hơn) → từ chối, không đoán.
 pub const PHIEN_BAN_GOI: u32 = 2;
-/// Đuôi tên gói: `<tên thư mục>.sm-dema4.zip`.
-pub const DUOI_GOI: &str = ".sm-dema4.zip";
+/// Đuôi tên gói: `<tên thư mục>.sohoa-sm.zip`.
+pub const DUOI_GOI: &str = ".sohoa-sm.zip";
 
 const F_MANIFEST: &str = "manifest.json";
 const F_NHAN: &str = "index_and_blank.txt";

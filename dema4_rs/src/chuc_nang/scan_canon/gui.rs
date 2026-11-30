@@ -1565,8 +1565,8 @@ pub(crate) fn kiem_tra_thu_muc(thu_muc: &str) -> Result<String, String> {
     if !p.is_dir() {
         return Err("Thư mục không tồn tại.".into());
     }
-    let thu = p.join(format!(".dema4-kiem-tra-{}.tmp", std::process::id()));
-    std::fs::write(&thu, b"dema4").map_err(|e| format!("Không ghi được vào thư mục: {e}"))?;
+    let thu = p.join(format!(".sohoa-sm-kiem-tra-{}.tmp", std::process::id()));
+    std::fs::write(&thu, b"sohoa-sm").map_err(|e| format!("Không ghi được vào thư mục: {e}"))?;
     let _ = std::fs::remove_file(&thu);
     Ok("thư mục có thật và ghi được".into())
 }

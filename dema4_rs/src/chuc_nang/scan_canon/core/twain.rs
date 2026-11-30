@@ -1,6 +1,6 @@
 //! Backend TWAIN 2.x (Windows): máy trạng thái, FFI tới DSM, tiến trình con.
 //!
-//! Tiến trình con `dema4_saomai --quet-twain` là nơi duy nhất gọi DSM. DS (driver máy quét) mặc định giả định 64-bit,
+//! Tiến trình con `sohoa-sm --quet-twain` là nơi duy nhất gọi DSM. DS (driver máy quét) mặc định giả định 64-bit,
 //! cùng bit với app. Nếu DS của máy thật chỉ có bản 32-bit thì thêm một bin i686 nhỏ chỉ gọi `tien_trinh_con::chay`
 //! và đổi `chuong_trinh_con` sang bin đó; máy trạng thái, giao thức, `MayQuetTwain` không đổi.
 

@@ -1,7 +1,7 @@
-//! Cấu hình người dùng `.dema4_saomai.cfg` (file ẩn; dạng `khoá=giá trị`, mỗi dòng 1 khoá): hệ số quy A4, ranh giới khổ,
+//! Cấu hình người dùng `.sohoa-sm.cfg` (file ẩn; dạng `khoá=giá trị`, mỗi dòng 1 khoá): hệ số quy A4, ranh giới khổ,
 //! tuỳ chọn Tách PDF và trạng thái giao diện.
 //!
-//! Đặt trong thư mục người dùng của app (`%LOCALAPPDATA%\sm-dema4\`, macOS `~/Library/Application Support/sm-dema4/`),
+//! Đặt trong thư mục người dùng của app (`%LOCALAPPDATA%\sohoa-sm\`, macOS `~/Library/Application Support/sohoa-sm/`),
 //! không phụ thuộc chỗ đặt file chạy. Khoá thiếu / sai → giá trị mặc định, không báo lỗi.
 
 use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
@@ -11,7 +11,7 @@ use crate::chuc_nang::tach_van_ban::core::tach::MAU_TEN_MAC_DINH;
 use std::path::{Path, PathBuf};
 
 /// Cùng tên ứng dụng, ẩn: dấu chấm đầu (macOS / Linux) + thuộc tính Hidden khi ghi (Windows).
-pub const TEN_FILE: &str = ".dema4_saomai.cfg";
+pub const TEN_FILE: &str = ".sohoa-sm.cfg";
 /// Ranh giới khổ mặc định (mm, cạnh dài): điểm giữa 2 khổ liền kề A0|A1 … A6|A7.
 pub const RANH_GIOI_MAC_DINH: [f64; 7] = [1015.0, 717.5, 507.0, 358.5, 253.5, 179.0, 126.5];
 /// Cạnh dài chuẩn (mm) A0 … A7.
@@ -591,7 +591,7 @@ impl CauHinh {
 
     pub fn noi_dung(&self) -> String {
         let bool_ = |b: bool| if b { "1" } else { "0" };
-        let mut s = String::from("# Cấu hình dema4-saomai (sửa trong app: menu Cấu hình)\n");
+        let mut s = String::from("# Cấu hình sohoa-sm (sửa trong app: menu Cấu hình)\n");
         for (i, h) in self.he_so.iter().enumerate() {
             s += &format!("he_so_a{i}={h}\n");
         }
@@ -708,13 +708,13 @@ fn thu_muc_nguoi_dung_tu(he: HeDieuHanh, bien: impl Fn(&str) -> Option<std::ffi:
         HeDieuHanh::MacOs => PathBuf::from(bien("HOME")?).join("Library/Application Support"),
         HeDieuHanh::Linux => bien("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| Some(PathBuf::from(bien("HOME")?).join(".config")))?,
     };
-    Some(goc.join("sm-dema4"))
+    Some(goc.join("sohoa-sm"))
 }
 
 /// Test: thư mục tạm riêng của tiến trình test — không bao giờ chạm dữ liệu / cấu hình / license thật của máy dev.
 pub(crate) fn thu_muc_nguoi_dung() -> Option<PathBuf> {
     if cfg!(test) {
-        return Some(std::env::temp_dir().join(format!("dema4_test_{}", std::process::id())).join("sm-dema4"));
+        return Some(std::env::temp_dir().join(format!("dema4_test_{}", std::process::id())).join("sohoa-sm"));
     }
     let he = if cfg!(windows) {
         HeDieuHanh::Windows
@@ -998,7 +998,7 @@ mod tests {
         let d = tam("ghi");
         // Chỗ 1 là file thường nên không tạo được thư mục con → rơi xuống chỗ 2
         std::fs::write(d.join("khong_phai_thu_muc"), "").unwrap();
-        let cho = vec![d.join("khong_phai_thu_muc/sm-dema4.cfg"), d.join("nguoi_dung/sm-dema4.cfg")];
+        let cho = vec![d.join("khong_phai_thu_muc/sohoa-sm.cfg"), d.join("nguoi_dung/sohoa-sm.cfg")];
         let c = CauHinh { an_dong_thu_muc: true, rong_cot_trai: 300.0, ..Default::default() };
         assert_eq!(ghi_vao(&c, &cho).unwrap(), cho[1]);
         assert_eq!(doc_tu(&cho), c);
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn cau_hinh_chi_o_thu_muc_nguoi_dung_khong_doc_canh_exe() {
-        assert!(TEN_FILE.starts_with('.') && TEN_FILE.contains("dema4_saomai"), "ẩn trên macOS / Linux, cùng tên ứng dụng");
+        assert!(TEN_FILE.starts_with('.') && TEN_FILE.contains("sohoa-sm"), "ẩn trên macOS / Linux, cùng tên ứng dụng");
         let f = file_cau_hinh().unwrap();
         assert_eq!(f, crate::chung::du_lieu_an::goc_du_lieu().join(TEN_FILE), "cùng gốc với dữ liệu (cả khi rơi về thư mục tạm)");
         let exe = std::env::current_exe().unwrap();
@@ -1029,9 +1029,9 @@ mod tests {
             "HOME" => Some("/Users/u".into()),
             _ => None,
         };
-        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::Windows, bien), Some(PathBuf::from("C:/Users/u/AppData/Local/sm-dema4")));
-        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::MacOs, bien), Some(PathBuf::from("/Users/u/Library/Application Support/sm-dema4")));
-        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::Linux, bien), Some(PathBuf::from("/Users/u/.config/sm-dema4")));
+        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::Windows, bien), Some(PathBuf::from("C:/Users/u/AppData/Local/sohoa-sm")));
+        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::MacOs, bien), Some(PathBuf::from("/Users/u/Library/Application Support/sohoa-sm")));
+        assert_eq!(thu_muc_nguoi_dung_tu(HeDieuHanh::Linux, bien), Some(PathBuf::from("/Users/u/.config/sohoa-sm")));
     }
 
     #[test]

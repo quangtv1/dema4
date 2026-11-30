@@ -1,4 +1,4 @@
-//! Cấu hình Ký số: khoá tiền tố `ky_so.` trong `.dema4_saomai.cfg`.
+//! Cấu hình Ký số: khoá tiền tố `ky_so.` trong `.sohoa-sm.cfg`.
 //!
 //! Module chỉ có kiểu dữ liệu, mặc định, làm sạch và đổi qua lại giữa khoá và giá trị; việc đọc / ghi file do
 //! `chung::cau_hinh` làm. Giá trị mặc định không được ghi ra file (giữ file gọn). Giá trị sai thì bỏ, về mặc định,

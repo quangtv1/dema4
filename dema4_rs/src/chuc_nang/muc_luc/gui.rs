@@ -184,7 +184,7 @@ pub struct ManMucLuc {
     /// Hộp Ghép biến đang mở: ràng buộc lúc mở (Huỷ trả lại); `mo_hop` = biến đang sửa trong hộp.
     hop_ghep: Option<RangBuoc>,
     mo_hop: Option<String>,
-    /// Lựa chọn thay đổi → ghi `.dema4_saomai.cfg` (gui.rs ghi).
+    /// Lựa chọn thay đổi → ghi `.sohoa-sm.cfg` (gui.rs ghi).
     pub cfg_doi: bool,
 }
 

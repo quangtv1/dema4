@@ -1,13 +1,13 @@
 [package]
-name = "dema4_rs"
+name = "sohoa-sm"
 version = "2.11.0"
 rust-version = "1.89"
 edition = "2021"
 description = "Đếm trang A4 và tách văn bản PDF scan (Giải pháp số Sao Mai)"
 
-# Tên file chạy / tên tiến trình: dema4_saomai (dema4_saomai.exe trên Windows); tiêu đề cửa sổ không đổi
+# Tên file chạy / tên tiến trình: sohoa-sm (sohoa-sm.exe trên Windows); tiêu đề cửa sổ không đổi
 [[bin]]
-name = "dema4_saomai"
+name = "sohoa-sm"
 path = "src/main.rs"
 
 [dependencies]

@@ -1,8 +1,0 @@
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/arboard-ae20f2645024c25f.d: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/common.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/mod.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/osx.rs
-
-/private/tmp/claude-501/-Users-quangtv-Library-CloudStorage-GoogleDrive-quangtv-huce-edu-vn-Shared-drives-SaoMaiV2-App-0--App-SoHoa-App-h--tr--S--ho---script-54-dema4/04ce1495-321c-400d-9fce-a12efe88d787/scratchpad/wt/sc/release/deps/libarboard-ae20f2645024c25f.rmeta: /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/lib.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/common.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/mod.rs /Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/osx.rs
-
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/lib.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/common.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/mod.rs:
-/Users/quangtv/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arboard-3.7.0/src/platform/osx.rs:

@@ -43,7 +43,7 @@ pub fn doc_tag(json: &str) -> Option<String> {
 /// Hỏi GitHub bản mới nhất (luồng nền, timeout 10 s). Chỉ gửi yêu cầu tới GitHub, không gửi dữ liệu người dùng.
 fn hoi_ban_moi() -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
-    let mut ph = agent.get(API_PHAT_HANH).header("User-Agent", "sm-dema4").header("Accept", "application/vnd.github+json").call().map_err(|e| e.to_string())?;
+    let mut ph = agent.get(API_PHAT_HANH).header("User-Agent", "sohoa-sm").header("Accept", "application/vnd.github+json").call().map_err(|e| e.to_string())?;
     let than = ph.body_mut().read_to_string().map_err(|e| e.to_string())?;
     doc_tag(&than).ok_or_else(|| "không đọc được phiên bản".into())
 }
@@ -93,7 +93,7 @@ impl HopTroGiup {
                 };
                 kh::hop(ctx, "hop_tro_giup", RONG_GON, "Kiểm tra cập nhật", |ui| {
                     kh::bang_gon(ui, &[("Đang dùng", PHIEN_BAN, true, 12.0), ("Mới nhất", &moi_nhat, true, 12.0)]);
-                    kh::ghi_gon(ui, "Tải từ trang phát hành của dema4-saomai (GitHub); không gửi dữ liệu nào khác.", CHU_PHU);
+                    kh::ghi_gon(ui, "Tải từ trang phát hành của sohoa-sm (GitHub); không gửi dữ liệu nào khác.", CHU_PHU);
                     kh::chan(ui, |ui| {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             if ui.add(kh::nut_chan("Đóng")).clicked() {
@@ -142,7 +142,7 @@ impl HopTroGiup {
                 kh::bang_gon(
                     ui,
                     &[
-                        ("Ứng dụng", "dema4-saomai", true, 12.0),
+                        ("Ứng dụng", "sohoa-sm", true, 12.0),
                         ("Phiên bản", PHIEN_BAN, true, 12.0),
                         ("Mã máy", &crate::chung::license::ma_may(), true, 12.0),
                         ("Chức năng", "Đếm trang A4 · Tách văn bản PDF", false, 12.0),
@@ -195,7 +195,7 @@ const HD_DEM: &[Khoi] = &[
         ("Hệ số quy A4", "A0–A7, mặc định 16 · 8 · 4 · 2 · 1 · 0,5 · 0,25 · 0,125."),
         ("Lớn hơn A0", "Cạnh dài > 1399 mm: ~theo diện tích ÷ A4~ (vd 1500×900 mm ≈ 21,64) hoặc ~hệ số cố định~ ≥ hệ số A0."),
         ("Ranh giới khổ", "Kéo vạch trên thước (mặc định ở giữa 2 khổ, vd A3|A4 = 358,5 mm). Gõ *Thử cạnh dài* để xem trang thuộc khổ nào."),
-        ("Lưu · Mặc định", "Áp cho lần Đếm sau (file `.dema4_saomai.cfg` trong thư mục dữ liệu của ứng dụng). Ranh giới khác mặc định được ghi trong `_dem.txt`."),
+        ("Lưu · Mặc định", "Áp cho lần Đếm sau (file `.sohoa-sm.cfg` trong thư mục dữ liệu của ứng dụng). Ranh giới khác mặc định được ghi trong `_dem.txt`."),
     ]),
     Khoi::Ghi("*Cấu hình* là trang thay màn đang làm: sidebar trái chọn chức năng (chấm cam = còn thay đổi chưa lưu), *Lưu* / *Huỷ thay đổi* / *Khôi phục mặc định* trên tiêu đề, *Quay lại* hoặc [Esc] về màn trước. [Ctrl+M] thu thành cửa sổ nhỏ, [Ctrl+B] thu sidebar; *Dữ liệu ứng dụng* có Xoá cache phân tích và Dọn dữ liệu cũ."),
     Khoi::Muc("Trang chủ › Làm tiếp gần đây"),
@@ -236,8 +236,8 @@ const HD_TACH: &[Khoi] = &[
         ("Hoàn tác", "[Ctrl+Z] hoàn tác · [Ctrl+Y] làm lại — riêng từng nhóm lọc"),
         ("Khác", "[Ctrl+S] lưu nhãn · [Ctrl] + cuộn hoặc nút − / + cỡ ảnh · [PgUp] [PgDn] văn bản trước/sau · [F1] hướng dẫn"),
     ]),
-    Khoi::Ghi("Nhãn, góc xoay, cờ duyệt và kết quả phân tích lưu trong kho dữ liệu của ứng dụng (Windows `%LOCALAPPDATA%\\sm-dema4`, macOS `~/Library/Application Support/sm-dema4`), **theo nội dung từng PDF** — đổi tên / di chuyển thư mục, mở thư mục cha hay con vẫn thấy lại, không phân tích lại; cùng 1 PDF ở nhiều chỗ dùng chung nhãn. Thư mục đầu vào và file PDF gốc không bị sửa. Trước khi Tách, file đã bị thay bản khác không tách theo nhãn cũ. *Phân tích lại* = làm lại từ đầu (cả các bản chép của cùng PDF)."),
-    Khoi::Ghi("*Làm tiếp trên máy khác*: *Tệp tin › Xuất phiên làm việc…* đóng gói nhãn, góc xoay, cache phân tích và kết quả bóc tách của thư mục đang mở thành `<tên>.sm-dema4.zip` (không có khoá API, license, cấu hình). Ở máy kia mở thư mục chứa các PDF đó (cấp nào, tên gì cũng được — khớp theo nội dung file) rồi *Nhập phiên làm việc…*: mỗi hồ sơ giữ bản sửa sau cùng — nên chia hồ sơ cho từng người, không đổi ngưỡng / Phân tích lại giữa chừng, để đồng hồ máy đúng giờ."),
+    Khoi::Ghi("Nhãn, góc xoay, cờ duyệt và kết quả phân tích lưu trong kho dữ liệu của ứng dụng (Windows `%LOCALAPPDATA%\\sohoa-sm`, macOS `~/Library/Application Support/sohoa-sm`), **theo nội dung từng PDF** — đổi tên / di chuyển thư mục, mở thư mục cha hay con vẫn thấy lại, không phân tích lại; cùng 1 PDF ở nhiều chỗ dùng chung nhãn. Thư mục đầu vào và file PDF gốc không bị sửa. Trước khi Tách, file đã bị thay bản khác không tách theo nhãn cũ. *Phân tích lại* = làm lại từ đầu (cả các bản chép của cùng PDF)."),
+    Khoi::Ghi("*Làm tiếp trên máy khác*: *Tệp tin › Xuất phiên làm việc…* đóng gói nhãn, góc xoay, cache phân tích và kết quả bóc tách của thư mục đang mở thành `<tên>.sohoa-sm.zip` (không có khoá API, license, cấu hình). Ở máy kia mở thư mục chứa các PDF đó (cấp nào, tên gì cũng được — khớp theo nội dung file) rồi *Nhập phiên làm việc…*: mỗi hồ sơ giữ bản sửa sau cùng — nên chia hồ sơ cho từng người, không đổi ngưỡng / Phân tích lại giữa chừng, để đồng hồ máy đúng giờ."),
 ];
 
 const HD_MUC_LUC: &[Khoi] = &[

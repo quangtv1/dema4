@@ -1,4 +1,4 @@
-name: Build dema4_rs
+name: Build sohoa-sm
 
 # Build bản Rust cho macOS và Windows.
 # - Chạy khi push lên main, khi tạo tag v*, hoặc bấm tay (workflow_dispatch).
@@ -32,12 +32,12 @@ jobs:
         include:
           - os: macos-latest
             ten: macOS-arm64
-            file_chay: dema4_saomai
-            artifact: dema4_saomai
+            file_chay: sohoa-sm
+            artifact: sohoa-sm-macos-arm64
           - os: windows-latest
             ten: Windows-x64
-            file_chay: dema4_saomai.exe
-            artifact: dema4_saomai.exe
+            file_chay: sohoa-sm.exe
+            artifact: sohoa-sm-windows-x64.exe
     steps:
       - uses: actions/checkout@v4
 

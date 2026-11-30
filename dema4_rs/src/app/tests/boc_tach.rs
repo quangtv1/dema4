@@ -128,7 +128,7 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
 }
 
 /// Chạy thật đầu-cuối: mô hình + trạm license thật, sao lưu lên Drive.
-/// DEMA4_E2E_THU_MUC=<thư mục PDF> DEMA4_E2E_CFG=<file .dema4_saomai.cfg> (dùng 1 lượt license của máy này).
+/// DEMA4_E2E_THU_MUC=<thư mục PDF> DEMA4_E2E_CFG=<file .sohoa-sm.cfg> (dùng 1 lượt license của máy này).
 #[test]
 #[ignore]
 fn boc_tach_that_dau_cuoi_sao_luu_len_tram() {

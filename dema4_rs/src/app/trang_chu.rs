@@ -42,7 +42,7 @@ pub enum ChonTrangChu {
     DoiThuTu(Vec<String>),
 }
 
-const TIEU_DE: &str = "Bộ công cụ SaoMai-SoHoa hỗ trợ nghiệp vụ số hóa";
+const TIEU_DE: &str = "Bộ công cụ Sohoa-sm hỗ trợ nghiệp vụ số hóa";
 const LOI_MOI: &str = "Chọn chức năng để bắt đầu";
 /// Cao dải đầu: logo 82 + đệm 2 × 23.
 const CAO_DAU: f32 = 84.0;
@@ -876,7 +876,7 @@ mod tests {
             h.run_steps(3);
             assert_eq!(chon.take(), None, "{ten}: đang phát triển, bấm không mở");
         }
-        h.get_by_role_and_label(egui::Role::Label, "Bộ công cụ SaoMai-SoHoa hỗ trợ nghiệp vụ số hóa");
+        h.get_by_role_and_label(egui::Role::Label, "Bộ công cụ Sohoa-sm hỗ trợ nghiệp vụ số hóa");
         assert!(h.query_by_label("Hỗ trợ nghiệp vụ số hóa tài liệu").is_none());
         assert!(h.query_by_label("Chuẩn hoá tên").is_none() && h.query_by_label("Ký văn bản").is_none() && h.query_by_label("Scan tài liệu").is_none() && h.query_by_label("Nghiệm thu DA").is_none());
         assert!(h.query_by_label("Xoá lịch sử").is_none(), "chưa có lịch sử → lưới 6 ô thông tin, không có khối gần đây");

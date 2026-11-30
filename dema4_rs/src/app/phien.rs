@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn ten_goi_va_tom_tat() {
-        assert_eq!(ten_goi(Path::new("/a/HS_2024")), "HS_2024.sm-dema4.zip");
+        assert_eq!(ten_goi(Path::new("/a/HS_2024")), "HS_2024.sohoa-sm.zip");
         let bc = BaoCaoGop { nhan: 3, giu: 2, boc_nhan: 1, bo_qua: vec!["x.pdf".into()], loai_moi: vec!["HĐ".into()], ..Default::default() };
         let s = tom_tat(&bc);
         assert!(s.contains("nhận 3 hồ sơ · giữ 2 của máy này · 0 trùng") && s.contains("Bóc tách: nhận 1") && s.contains("Bỏ qua 1") && s.contains("HĐ"), "{s}");

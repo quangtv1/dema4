@@ -67,13 +67,13 @@ impl DsmWindows {
         }
         // SAFETY: cấu trúc chỉ gồm số nguyên và mảng byte: toàn số 0 là giá trị hợp lệ.
         let mut ung_dung: Box<TwIdentity> = Box::new(unsafe { zeroed() });
-        ung_dung.version = TwVersion { major_num: 1, minor_num: 0, language: TWLG_ENGLISH_USA, country: TWCY_USA, info: str32("dema4") };
+        ung_dung.version = TwVersion { major_num: 1, minor_num: 0, language: TWLG_ENGLISH_USA, country: TWCY_USA, info: str32("sohoa-sm") };
         ung_dung.protocol_major = TWON_PROTOCOLMAJOR;
         ung_dung.protocol_minor = TWON_PROTOCOLMINOR;
         ung_dung.supported_groups = DF_APP2 | DG_CONTROL | DG_IMAGE;
         ung_dung.manufacturer = str32("Sao Mai");
-        ung_dung.product_family = str32("dema4");
-        ung_dung.product_name = str32("dema4 Scan");
+        ung_dung.product_family = str32("sohoa-sm");
+        ung_dung.product_name = str32("sohoa-sm Scan");
         // SAFETY: như trên.
         let ds: Box<TwIdentity> = Box::new(unsafe { zeroed() });
         Ok(Self { dll, entry, ung_dung, ds, ds_mo: false, danh_sach: Vec::new(), cua_so, diem_vao: None })

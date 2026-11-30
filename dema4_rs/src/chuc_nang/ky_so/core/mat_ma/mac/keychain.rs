@@ -5,11 +5,14 @@ use security_framework::item::{ItemClass, ItemSearchOptions, Limit, SearchResult
 use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 use zeroize::Zeroizing;
 
+use crate::chung::chuyen_khoa::doc_roi_chuyen;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::pin::{check_pin, chuan_hoa_thumbprint, KhoPin};
 
 /// Tên service của mục Keychain.
-pub(crate) const SERVICE: &str = "vn.saomai.dema4.ky-so.pin";
+pub(crate) const SERVICE: &str = "vn.saomai.sohoa-sm.ky-so.pin";
+/// Tên service trước khi ứng dụng đổi tên: đọc dự phòng, chuyển sang tên mới khi gặp.
+const SERVICE_CU: &str = "vn.saomai.dema4.ky-so.pin";
 
 /// `errSecItemNotFound`.
 const KHONG_THAY: i32 = -25300;
@@ -22,10 +25,20 @@ fn loi_kho(viec: &str, e: &security_framework::base::Error) -> LoiKy {
     LoiKy::new(ErrorCode::System, format!("Keychain không {viec} được mã PIN (mã {}).", e.code()))
 }
 
-/// Các account (thumbprint) đang có dưới service của app; không đọc nội dung PIN nên không hỏi quyền.
+/// Các account (thumbprint) đang có dưới cả service mới và cũ; không đọc nội dung PIN nên không hỏi quyền.
 fn liet_ke_account() -> Result<Vec<String>> {
+    let mut ds = liet_ke_account_cua(SERVICE)?;
+    for a in liet_ke_account_cua(SERVICE_CU)? {
+        if !ds.contains(&a) {
+            ds.push(a);
+        }
+    }
+    Ok(ds)
+}
+
+fn liet_ke_account_cua(service: &str) -> Result<Vec<String>> {
     let mut tim = ItemSearchOptions::new();
-    tim.class(ItemClass::generic_password()).service(SERVICE).load_attributes(true).limit(Limit::All);
+    tim.class(ItemClass::generic_password()).service(service).load_attributes(true).limit(Limit::All);
     match tim.search() {
         Ok(kq) => Ok(kq
             .iter()
@@ -40,7 +53,14 @@ fn liet_ke_account() -> Result<Vec<String>> {
 impl KhoPin for KhoKeychain {
     fn doc(&self, thumbprint: &str) -> Option<Zeroizing<String>> {
         let t = chuan_hoa_thumbprint(thumbprint);
-        let byte = Zeroizing::new(get_generic_password(SERVICE, &t).ok()?);
+        let byte = Zeroizing::new(doc_roi_chuyen(
+            || get_generic_password(SERVICE, &t).ok(),
+            || get_generic_password(SERVICE_CU, &t).ok(),
+            |b| set_generic_password(SERVICE, &t, b).is_ok(),
+            || {
+                let _ = delete_generic_password(SERVICE_CU, &t);
+            },
+        )?);
         match String::from_utf8(byte.to_vec()) {
             Ok(s) => Some(Zeroizing::new(s)),
             Err(_) => {
@@ -57,11 +77,15 @@ impl KhoPin for KhoKeychain {
         if t.is_empty() {
             return Err(LoiKy::new(ErrorCode::SignTokenInvalid, "Chưa chọn chứng thư để lưu mã PIN."));
         }
-        set_generic_password(SERVICE, &t, pin.as_bytes()).map_err(|e| loi_kho("lưu", &e))
+        set_generic_password(SERVICE, &t, pin.as_bytes()).map_err(|e| loi_kho("lưu", &e))?;
+        let _ = delete_generic_password(SERVICE_CU, &t); // bản dưới tên cũ (nếu có) đã lỗi thời
+        Ok(())
     }
 
     fn xoa(&self, thumbprint: &str) -> Result<()> {
-        match delete_generic_password(SERVICE, &chuan_hoa_thumbprint(thumbprint)) {
+        let t = chuan_hoa_thumbprint(thumbprint);
+        let _ = delete_generic_password(SERVICE_CU, &t);
+        match delete_generic_password(SERVICE, &t) {
             Err(e) if e.code() != KHONG_THAY => Err(loi_kho("xoá", &e)),
             _ => Ok(()),
         }
@@ -70,9 +94,10 @@ impl KhoPin for KhoKeychain {
     fn xoa_het(&self) -> Result<usize> {
         let mut dem = 0;
         for acct in liet_ke_account()? {
+            let cu_xoa = delete_generic_password(SERVICE_CU, &acct).is_ok();
             match delete_generic_password(SERVICE, &acct) {
                 Ok(()) => dem += 1,
-                Err(e) if e.code() == KHONG_THAY => {}
+                Err(e) if e.code() == KHONG_THAY => dem += usize::from(cu_xoa),
                 Err(e) => return Err(loi_kho("xoá", &e)),
             }
         }
@@ -91,7 +116,7 @@ mod tests {
     use super::*;
 
     /// Chạy tay: Keychain trên CI có thể hỏi quyền. Kiểm thêm bằng
-    /// `security find-generic-password -s vn.saomai.dema4.ky-so.pin`.
+    /// `security find-generic-password -s vn.saomai.sohoa-sm.ky-so.pin`.
     #[test]
     #[ignore = "đụng Keychain thật, có thể hỏi quyền"]
     fn keychain_luu_doc_xoa_va_xoa_het() {
