@@ -20,7 +20,7 @@ concurrency:
 
 defaults:
   run:
-    working-directory: dema4_rs # crate Rust nằm trong thư mục con
+    working-directory: sohoa-sm # crate Rust nằm trong thư mục con
 
 jobs:
   build:
@@ -47,7 +47,7 @@ jobs:
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: dema4_rs
+          workspaces: sohoa-sm
 
       # mupdf-sys dùng bindgen (cần libclang) và build MuPDF từ nguồn bằng MSVC trên Windows
       - name: Cài LLVM (Windows)
@@ -120,7 +120,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dema4_rs/target/release/${{ matrix.file_chay }}
+          path: sohoa-sm/target/release/${{ matrix.file_chay }}
           if-no-files-found: error
 
       # Khi push tag v* thì đính kèm file chạy vào Release
@@ -133,4 +133,4 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dema4_rs/${{ matrix.artifact }}
+          files: sohoa-sm/${{ matrix.artifact }}

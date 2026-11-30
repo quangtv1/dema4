@@ -1,8 +1,8 @@
-# Kiến trúc mã nguồn dema4_rs
+# Kiến trúc mã nguồn sohoa-sm
 
 Ứng dụng desktop Rust / egui. Mã nguồn chia theo **chức năng**, mỗi chức năng tự chứa phần xử lý và màn hình; phần dùng chung tách thành hai tầng riêng. Quy chuẩn đặt tên: `docs/code-standards.md`.
 
-## Cây thư mục `dema4_rs/src/`
+## Cây thư mục `sohoa-sm/src/`
 
 ```
 main.rs              khai báo module, mở app hoặc chuyển sang dòng lệnh

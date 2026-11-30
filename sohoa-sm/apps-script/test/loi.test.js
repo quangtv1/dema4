@@ -1,4 +1,4 @@
-// Test logic trạm license (hàm thuần trong loi.js) bằng Node: node --test dema4_rs/apps-script/test
+// Test logic trạm license (hàm thuần trong loi.js) bằng Node: node --test sohoa-sm/apps-script/test
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const L = require('../loi.js');

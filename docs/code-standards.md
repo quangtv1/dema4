@@ -1,4 +1,4 @@
-# Quy chuẩn mã nguồn dema4_rs
+# Quy chuẩn mã nguồn sohoa-sm
 
 ## Cấu trúc thư mục `src/`
 

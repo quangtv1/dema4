@@ -27,7 +27,7 @@ Giới hạn đã biết của v2.11.0:
 - Báo cáo **tuỳ chọn bị làm mờ theo khả năng của máy** (capability report) chưa nối vào màn Scan Canon.
 - Bước CI **Test TWAIN với DS mẫu** chưa chặn build (`continue-on-error`) cho tới khi ổn định.
 - **macOS (SANE) là thử nghiệm**, cần `sane-backends` và driver SANE hỗ trợ máy; chưa kiểm trên máy thật.
-- **Phải deploy trạm Apps Script có mã chức năng `scan_canon` trước** khi phát hành, nếu không các lượt Scan Canon không được xác nhận / tính lượt (xem `dema4_rs/apps-script/README.md`).
+- **Phải deploy trạm Apps Script có mã chức năng `scan_canon` trước** khi phát hành, nếu không các lượt Scan Canon không được xác nhận / tính lượt (xem `sohoa-sm/apps-script/README.md`).
 - Quay về bản cũ (2.10.x): không mất dữ liệu; cấu hình thêm các khoá `sc_*` mà bản cũ bỏ qua.
 
 **Nâng cấp lên v2.10.0**: chức năng **Ký số** (trước đây "đang phát triển"). Ký hàng loạt PDF bằng chứng thư trên USB token, chuẩn **PAdES B-T** (chữ ký CAdES + dấu thời gian của Ban Cơ yếu, TSA mặc định `http://tsa.ca.gov.vn/`, sửa ở Cấu hình › Ký số): chọn thư mục, chọn chứng thư, nhập PIN (tuỳ chọn **Nhớ mã PIN** bằng DPAPI trên Windows / Keychain trên macOS, nút **Xoá PIN đã lưu**), đặt vị trí chữ ký trên trang xem trước (kéo thả, góc dưới phải / trái, dưới chữ CHỦ TỊCH, áp cho mọi file hoặc riêng file), kết quả ghi vào `<nguồn>_DaKySo` (giữ thư mục con, file gốc không đổi). Có thêm **Kiểm tra chữ ký** (từng chữ ký: toàn vẹn, chứng thư, chuỗi tới Root G1/G2 Ban Cơ yếu, dấu thời gian, thu hồi, sửa sau khi ký) và xuất báo cáo PDF. Ký số tính lượt như chức năng khác (lô có ≥ 1 file ra = 1 lượt); **Kiểm tra chữ ký không tính lượt**. Hướng dẫn tin chứng thư gốc trong Adobe Reader: mục "Tin chứng thư gốc Ban Cơ yếu trong Adobe Reader" của `docs/huong-dan/`.
@@ -36,7 +36,7 @@ Giới hạn đã biết của v2.10.0:
 - **Chưa kiểm bằng token thật / Adobe Reader**: các hàng ký bằng token bit4id (Windows, macOS) và hiển thị "valid" trong Adobe chờ kiểm trên thiết bị; phần còn lại đã kiểm tự động (kể cả đối chiếu pyHanko).
 - **SafeNet chưa kiểm** (chưa có token); đường CNG/CAPI (Windows) và module PKCS#11 (macOS) có sẵn nhưng chưa chạy thật.
 - **macOS** ký qua PKCS#11 nên cần driver token bản **arm64** (Apple Silicon); không có thì màn Ký số chỉ **kiểm tra chữ ký**.
-- **Phải deploy trạm Apps Script có mã chức năng `ky_so` trước** khi phát hành, nếu không các lần chạy Ký số không được xác nhận / tính lượt (xem `dema4_rs/apps-script/README.md`).
+- **Phải deploy trạm Apps Script có mã chức năng `ky_so` trước** khi phát hành, nếu không các lần chạy Ký số không được xác nhận / tính lượt (xem `sohoa-sm/apps-script/README.md`).
 - Chỉ **B-T** (có dấu thời gian); chưa nhúng OCSP/CRL (B-LT). Chữ ký hiển thị dùng font Times New Roman của hệ điều hành (không kèm theo app); thiếu font thì báo trước khi chạy.
 - Quay về bản cũ (2.9.x): không mất dữ liệu; cấu hình thêm các khoá `ky_so.*` mà bản cũ bỏ qua.
 
@@ -108,7 +108,7 @@ Ví dụ **Mẫu 04 – Vĩnh Phúc** với file biên mục có đủ cột (S�
 2. **Mô hình đọc**: mô hình đã khai ở **Cấu hình › Bóc tách** — máy chủ nội bộ (vLLM / Ollama / LM Studio, địa chỉ chuẩn OpenAI `http://<máy>:<cổng>/v1`), Gemini (Vertex AI express mode hoặc AI Studio), Claude, GPT, OpenRouter. Dịch vụ đám mây có sẵn địa chỉ và danh sách model: chỉ cần dán khoá API (Gemini mặc định `gemini-3.7-flash` qua Vertex AI); địa chỉ sửa được khi đi qua proxy riêng (bắt buộc `https://`).
 3. **Loại tài liệu**: Văn bản hành chính, Hồ sơ đất đai, Hợp đồng hoặc loại riêng. Tab **Trường dữ liệu** xem các trường và câu lệnh gửi mô hình, sửa tên cột / mô tả / chuẩn hoá; **Thử đọc** file đang xem (không trừ lượt chạy).
 4. **Bắt đầu**: tab **Kết quả bóc** hiện từng file (PDF bên trái, các trường bên phải), sửa tay rồi **Lưu**; lọc `lỗi` / `5/6` rồi **Chạy lại (n)** chỉ đọc lại các file đang hiện. Tắt app giữa chừng (app hỏi trước khi tắt) → mở lại qua **Làm tiếp gần đây**: kết quả đã đọc còn nguyên, nút **Tiếp tục (n)** chỉ đọc n file còn lại.
-5. Kết quả: `<thư mục>_boc_tach.xlsx` cạnh thư mục nguồn — mỗi file 1 dòng, nạp thẳng vào **Sinh mục lục** làm file biên mục; bật **Google Sheet** để có tab bản sao kết quả (tab trống = tên thư mục nguồn): có thay đổi thì tự ghi lại cả tab, tối đa 1 lần mỗi phút (khoá service account hoặc Apps Script — script mẫu `dema4_rs/apps-script-mau/boc_tach.gs`; bản trước v2.1.2 cần dán lại script mới). Kết quả (cả phần sửa tay) còn được gửi về trạm Sao Mai để sao lưu, nâng chất lượng bóc tách — mỗi máy 1 thư mục theo mã máy.
+5. Kết quả: `<thư mục>_boc_tach.xlsx` cạnh thư mục nguồn — mỗi file 1 dòng, nạp thẳng vào **Sinh mục lục** làm file biên mục; bật **Google Sheet** để có tab bản sao kết quả (tab trống = tên thư mục nguồn): có thay đổi thì tự ghi lại cả tab, tối đa 1 lần mỗi phút (khoá service account hoặc Apps Script — script mẫu `sohoa-sm/apps-script-mau/boc_tach.gs`; bản trước v2.1.2 cần dán lại script mới). Kết quả (cả phần sửa tay) còn được gửi về trạm Sao Mai để sao lưu, nâng chất lượng bóc tách — mỗi máy 1 thư mục theo mã máy.
 
 Mỗi trang cần đọc được gửi tới mô hình đọc đã chọn: máy chủ nội bộ thì ảnh không ra khỏi mạng đơn vị; dịch vụ đám mây thì ảnh gửi tới máy chủ của hãng (không dùng cho tài liệu mật). Khoá API lưu mã hoá trên máy.
 
@@ -184,7 +184,7 @@ Sau mỗi lần chạy xong, app gửi số liệu thống kê (không gửi n�
 Cần Rust; Windows cần thêm Visual Studio Build Tools (C++) và LLVM.
 
 ```
-cd dema4_rs
+cd sohoa-sm
 cargo build --release
 ```
 
@@ -192,4 +192,4 @@ GitHub Actions tự build macOS (arm64) và Windows (x64); tag `vX.Y.Z` tạo Re
 
 ## Giấy phép thành phần
 
-MuPDF (AGPL) · zxing-cpp (Apache 2.0) · ONNX Runtime (MIT) · PP-LCNet_x1_0_doc_ori của PaddleOCR (Apache 2.0, `dema4_rs/assets/NOTICE-doc_ori.txt`) · egui (MIT / Apache 2.0) · rust_xlsxwriter, aes-gcm (MIT / Apache 2.0) · jpeg-encoder (MIT / Apache 2.0; *this software is based in part on the work of the Independent JPEG Group*).
+MuPDF (AGPL) · zxing-cpp (Apache 2.0) · ONNX Runtime (MIT) · PP-LCNet_x1_0_doc_ori của PaddleOCR (Apache 2.0, `sohoa-sm/assets/NOTICE-doc_ori.txt`) · egui (MIT / Apache 2.0) · rust_xlsxwriter, aes-gcm (MIT / Apache 2.0) · jpeg-encoder (MIT / Apache 2.0; *this software is based in part on the work of the Independent JPEG Group*).

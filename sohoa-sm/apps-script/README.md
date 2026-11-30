@@ -8,7 +8,7 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 | `loi.js` | Logic thuần (kiểm đầu vào, đếm lượt, soạn tin, chọn tin gửi). Dán vào Apps Script thành file `loi`. |
 | `license.gs` | Lớp nối Sheet / Drive / Cache / Lock / UrlFetch; `doPost`, `guiHangDoi`, `caiTrigger`, `caiSaoLuu`, `tuKiemKhoa`. |
 | `appsscript.json` | Múi giờ, quyền, web app Anyone. |
-| `test/` | Test Node: `node --test dema4_rs/apps-script/test/loi.test.js`. |
+| `test/` | Test Node: `node --test sohoa-sm/apps-script/test/loi.test.js`. |
 
 ## Triển khai (chủ Sheet)
 0. **Trước hết** đổi token bot Telegram (BotFather › `/revoke`) và vô hiệu khoá service account cũ (Google Cloud Console), gỡ email service account khỏi chia sẻ spreadsheet.

@@ -426,7 +426,7 @@ them(H2('6.5 Ghi Google Sheet'),
   P('Ở **Cấu hình › Bóc tách dữ liệu › Ghi kết quả**: dán link Google Sheet, tên tab (để trống = tên thư mục nguồn), cách ghi **Khoá service account** hoặc **Apps Script**; bấm **Ghi thử 1 dòng** để kiểm tra quyền. Bật ô **Google Sheet** ở màn chính để ghi.'),
   P('Tab trên Sheet là bản sao kết quả như file Excel. Có thay đổi (đọc xong file, Lưu, ReOCR) thì phần mềm tự ghi lại cả tab, **tối đa 1 lần mỗi phút**; mất mạng thì tự thử lại.'),
   ...hinh('06-cau-hinh-ghi.png', 'Cấu hình › Bóc tách dữ liệu › Ghi kết quả', 520),
-  ...hop('luuy', ['Nếu đơn vị đã dán script Apps Script mẫu từ bản trước 2.1.2, cần dán lại script mới (`dema4_rs/apps-script-mau/boc_tach.gs`) để tránh ghi trùng dòng.']),
+  ...hop('luuy', ['Nếu đơn vị đã dán script Apps Script mẫu từ bản trước 2.1.2, cần dán lại script mới (`sohoa-sm/apps-script-mau/boc_tach.gs`) để tránh ghi trùng dòng.']),
 );
 
 // ===== Chương 7: Xóa ghim =====
