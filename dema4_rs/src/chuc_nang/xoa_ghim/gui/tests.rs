@@ -2129,6 +2129,107 @@ fn frame_a4_doc_theo_chieu_hien_thi_khi_trang_xoay_90() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Dải cắt của mép `v` (vị trí lưu, theo trang gốc) trong vùng chung.
+fn dai_cat(man: &std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, v: ViTri) -> Vung {
+    man.borrow().bo.tm.vung.iter().find(|z| z.loai == LoaiVung::Cat && z.vi_tri == v).cloned().expect("dải cắt")
+}
+
+/// Màn Crop một trang đã bật dải cắt mép `v` (như đang thấy), trang xoay `xoay`; trả về phép biến hình của ô trang.
+fn man_dai_cat(ten: &str, v: ViTri, xoay: i16) -> (KhungThu, BienHinh) {
+    let (man, mut h, d) = man_goc_dich(ten, 1);
+    {
+        let mut m = man.borrow_mut();
+        if xoay != 0 {
+            m.bo.dat_thao_tac(LoaiThaoTac::Xoay, &Muc::Chung(ApTrang::TatCa), xoay, true);
+        }
+        m.chon_cong_cu(CongCu::Crop);
+        assert!(m.bo.bat_tat(v, true, &Muc::Chung(ApTrang::TatCa), 0));
+        m.bo.chon.clear();
+    }
+    cho_anh_trang(&man, &mut h, 0);
+    let bh = BienHinh::moi(o_trang_goc(&man, 0), xoay as u16, 0, true);
+    ((man, h, d), bh)
+}
+
+#[test]
+fn crop_keo_canh_tu_do_cua_dai_mep_doi_do_sau_giu_nguyen_chieu_dai() {
+    // (mép, điểm trên cạnh trong của dải theo toạ độ trang gốc ứng với độ sâu d, đọc độ sâu)
+    type Diem = fn(f32) -> egui::Pos2;
+    let ca: [(ViTri, Diem, fn(&Vung) -> f64); 4] = [
+        (ViTri::CanhPhai, |d| egui::pos2(1.0 - d, 0.5), |z| z.rong),
+        (ViTri::CanhTrai, |d| egui::pos2(d, 0.5), |z| z.rong),
+        (ViTri::CanhTren, |d| egui::pos2(0.5, d), |z| z.cao),
+        (ViTri::CanhDuoi, |d| egui::pos2(0.5, 1.0 - d), |z| z.cao),
+    ];
+    for (v, diem, sau) in ca {
+        let ((man, mut h, d), bh) = man_dai_cat(&format!("crop_dai_{v:?}"), v, 0);
+        let z0 = dai_cat(&man, v);
+        assert!((sau(&z0) - 0.03).abs() < 1e-9);
+        keo_chuot(&mut h, bh.ra_man(diem(0.03)), bh.ra_man(diem(0.10)));
+        let z = dai_cat(&man, v);
+        assert!((sau(&z) - 0.10).abs() < 0.01, "{v:?}: độ sâu theo cạnh tự do: {}", sau(&z));
+        let dai_dai = |z: &Vung| if matches!(v, ViTri::CanhTrai | ViTri::CanhPhai) { (z.y, z.cao) } else { (z.x, z.rong) };
+        assert_eq!(dai_dai(&z), dai_dai(&z0), "{v:?}: chiều dài gắn cạnh trang không đổi");
+        assert_eq!(man.borrow().bo.tm.vung.len(), 1);
+        // Kéo quá trang: độ sâu kẹp lại, chừa phần giữ ≥ khung tối thiểu
+        keo_chuot(&mut h, bh.ra_man(diem(0.10)), bh.ra_man(diem(1.5)));
+        let z = dai_cat(&man, v);
+        assert!(sau(&z) <= 1.0 - 0.02 + 1e-9 && sau(&z) > 0.5, "{v:?}: kẹp trong trang: {}", sau(&z));
+        // Kéo ngược về mép: độ sâu tối thiểu > 0
+        keo_chuot(&mut h, bh.ra_man(diem(sau(&z) as f32)), bh.ra_man(diem(0.0)));
+        let z = dai_cat(&man, v);
+        assert!(sau(&z) > 0.0 && sau(&z) < 0.02, "{v:?}: độ sâu tối thiểu: {}", sau(&z));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[test]
+fn crop_keo_than_va_mep_gan_trang_cua_dai_khong_doi_dai_cat() {
+    let ((man, mut h, d), bh) = man_dai_cat("crop_dai_than", ViTri::CanhPhai, 0);
+    // Dải đủ dày để thân tách khỏi cạnh tự do trên màn
+    man.borrow_mut().bo.tm.vung[0].rong = 0.2;
+    man.borrow_mut().bo.chon.clear();
+    h.run_steps(2);
+    let z0 = dai_cat(&man, ViTri::CanhPhai);
+    // Thân dải, mép gắn cạnh trang, hai đầu dài của dải
+    for (a, b) in [((0.9, 0.5), (0.5, 0.5)), ((0.999, 0.5), (0.5, 0.5)), ((0.9, 0.3), (0.9, 0.7)), ((0.9, 0.002), (0.5, 0.4))] {
+        keo_chuot(&mut h, bh.ra_man(egui::pos2(a.0, a.1)), bh.ra_man(egui::pos2(b.0, b.1)));
+        assert_eq!(dai_cat(&man, ViTri::CanhPhai), z0, "kéo từ {a:?} không đổi dải");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn crop_keo_canh_tu_do_cua_dai_dung_khi_trang_xoay_90() {
+    // Mép phải đang thấy ở trang xoay 90° là cạnh trên của trang gốc
+    let ((man, mut h, d), bh) = man_dai_cat("crop_dai_xoay", ViTri::CanhPhai, 90);
+    let z0 = dai_cat(&man, ViTri::CanhTren);
+    assert!((z0.cao - 0.03).abs() < 1e-9);
+    // Cạnh tự do đang thấy nằm bên trái dải: kéo trên màn sang trái 6 % chiều rộng đang thấy
+    let (a, b) = (bh.ra_man(egui::pos2(0.5, 0.03)), bh.ra_man(egui::pos2(0.5, 0.09)));
+    assert!(b.x < a.x && (a.y - b.y).abs() < 1.0, "cạnh tự do kéo ngang trên màn");
+    keo_chuot(&mut h, a, b);
+    let z = dai_cat(&man, ViTri::CanhTren);
+    assert!((z.cao - 0.09).abs() < 0.01, "{}", z.cao);
+    assert_eq!((z.x, z.rong), (z0.x, z0.rong), "chiều dài gắn cạnh không đổi");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn crop_keo_dai_mep_hoan_tac_va_bo_qua_khi_co_khung_giu() {
+    let ((man, mut h, d), bh) = man_dai_cat("crop_dai_hoan_tac", ViTri::CanhPhai, 0);
+    keo_chuot(&mut h, bh.ra_man(egui::pos2(0.97, 0.5)), bh.ra_man(egui::pos2(0.9, 0.5)));
+    assert!((dai_cat(&man, ViTri::CanhPhai).rong - 0.10).abs() < 0.01);
+    assert!(man.borrow_mut().bo.hoan_tac());
+    assert!((dai_cat(&man, ViTri::CanhPhai).rong - 0.03).abs() < 1e-9, "hoàn tác 1 lần trả độ sâu cũ");
+    // Có khung giữ thắng dải: không kéo dải nữa
+    assert!(man.borrow_mut().bo.them_ve((0.1, 0.1, 0.7, 0.7), LoaiVung::Giu, &Muc::Chung(ApTrang::TatCa)));
+    h.run_steps(2);
+    keo_chuot(&mut h, bh.ra_man(egui::pos2(0.97, 0.9)), bh.ra_man(egui::pos2(0.9, 0.9)));
+    assert!((dai_cat(&man, ViTri::CanhPhai).rong - 0.03).abs() < 1e-9);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn lop_phu_cat_chi_hien_o_crop_khong_hien_o_xoa_ghim() {
     let (man, mut h, d) = man_goc_dich("lop_cong_cu", 2);

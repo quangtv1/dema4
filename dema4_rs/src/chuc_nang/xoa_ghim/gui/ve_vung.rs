@@ -16,7 +16,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Shape, Stroke, StrokeKind};
 
 use super::bien_hinh::{self, caro_cheo, keo_khung, khung_ra_mm, luoi_o, phan_bi_cat, ten_kho_giay, ty_le_khung, ve_khung, BienHinh};
-use super::sua_vung::{canh_keo_duoc, hien_trong, keo_vung, Canh, ChonVung, CongCu, Muc};
+use super::sua_vung::{canh_keo_duoc, hien_trong, huong_sau_dai_cat, keo_dai_cat, keo_vung, Canh, ChonVung, CongCu, Muc};
 use super::thanh_tren::KhoCat;
 use super::thiet_ke as tk;
 use super::widget::font;
@@ -228,6 +228,17 @@ struct NhomKhung {
     nhom: Vec<(ChonVung, Vung, u32)>,
     tach: Vec<ChonVung>,
     chon: Vec<ChonVung>,
+}
+
+/// Mép đối diện của mép `v`.
+fn doi_canh(v: ViTri) -> Option<ViTri> {
+    match v {
+        ViTri::CanhTrai => Some(ViTri::CanhPhai),
+        ViTri::CanhPhai => Some(ViTri::CanhTrai),
+        ViTri::CanhTren => Some(ViTri::CanhDuoi),
+        ViTri::CanhDuoi => Some(ViTri::CanhTren),
+        _ => None,
+    }
 }
 
 /// Nhãn tên vùng (chữ đậm 10 trắng, cao 14, đệm 0 4, bo 2) góc trên trái ở `goc`.
@@ -729,6 +740,7 @@ impl ManXoaGhim {
                 tach_moi = tach;
                 goc.into_iter().map(|(c, v, _)| (c, v)).collect()
             }
+            Keo::Dai { chon, goc, .. } => vec![(chon, goc)],
             Keo::Moi { .. } | Keo::Quet { .. } => Vec::new(),
         };
         for (c, v) in tra {
@@ -825,6 +837,10 @@ impl ManXoaGhim {
             ph.on_hover_cursor(egui::CursorIcon::Crosshair);
             return;
         }
+        // ----- Kéo cạnh tự do của dải mép cắt (khi không có khung giữ thắng dải) -----
+        if hl.is_none() {
+            self.keo_dai_mep(ui, t, bh, &ph, &p);
+        }
         // ----- Sửa khung giữ hiệu lực -----
         if let (Some(r), Some(c)) = (hl_man, hl) {
             if let (Some(q), true) = (ph.hover_pos(), self.keo.is_none()) {
@@ -874,6 +890,88 @@ impl ManXoaGhim {
             }
         }
         self.chuot_phai(&ph, t, bh, (0, 0), 0.0);
+    }
+
+    /// Dải mép cắt đang hiệu lực ở trang `t`, mỗi mép một dải: dải sâu nhất của mép đó (đúng dải mà lõi dùng để cắt).
+    fn dai_cat_hieu_luc(&self, t: u32) -> Vec<(ChonVung, Vung)> {
+        let mut ds: Vec<(ChonVung, Vung)> = Vec::new();
+        for c in self.bo.tat_ca() {
+            let Some(z) = self.bo.lay(c).filter(|z| z.loai == LoaiVung::Cat && z.ap_trang.ap_dung(t) && huong_sau_dai_cat(z.vi_tri).is_some()) else { continue };
+            let sau = |z: &Vung| if matches!(z.vi_tri, ViTri::CanhTrai | ViTri::CanhPhai) { z.rong } else { z.cao };
+            match ds.iter_mut().find(|(_, g)| g.vi_tri == z.vi_tri) {
+                Some(cu) if sau(&cu.1) > sau(z) => {}
+                Some(cu) => *cu = (c, z.clone()),
+                None => ds.push((c, z.clone())),
+            }
+        }
+        ds
+    }
+
+    /// Kéo cạnh tự do (phía trong trang) của dải mép cắt ở trang `t`: chỉ đổi độ sâu, dải vẫn bám mép và suốt chiều dài
+    /// mép. Thân dải và cạnh gắn mép trang không kéo được. Hoạt động trên toạ độ trang gốc nên đúng cả khi trang xoay / nghiêng.
+    fn keo_dai_mep(&mut self, ui: &egui::Ui, t: u32, bh: &BienHinh, ph: &egui::Response, p: &egui::Painter) {
+        let ctx = ui.ctx();
+        let dai = self.dai_cat_hieu_luc(t);
+        // Đoạn cạnh trong của dải (toạ độ trang gốc 0–1) và hướng dời làm dải sâu thêm
+        let canh_trong = |z: &Vung| -> (Pos2, Pos2) {
+            match z.vi_tri {
+                ViTri::CanhTrai => (Pos2::new(z.rong as f32, 0.0), Pos2::new(z.rong as f32, 1.0)),
+                ViTri::CanhPhai => (Pos2::new((1.0 - z.rong) as f32, 0.0), Pos2::new((1.0 - z.rong) as f32, 1.0)),
+                ViTri::CanhTren => (Pos2::new(0.0, z.cao as f32), Pos2::new(1.0, z.cao as f32)),
+                _ => (Pos2::new(0.0, (1.0 - z.cao) as f32), Pos2::new(1.0, (1.0 - z.cao) as f32)),
+            }
+        };
+        let khoang_cach = |q: Pos2, (a, b): (Pos2, Pos2)| {
+            let (a, b) = (bh.ra_man(a), bh.ra_man(b));
+            let ab = b - a;
+            let u = if ab.length_sq() > 0.0 { ((q - a).dot(ab) / ab.length_sq()).clamp(0.0, 1.0) } else { 0.0 };
+            (q - (a + ab * u)).length()
+        };
+        let gan_nhat = |q: Pos2| dai.iter().map(|(c, z)| (*c, z, khoang_cach(q, canh_trong(z)))).filter(|x| x.2 <= BAT_CANH).min_by(|a, b| a.2.total_cmp(&b.2));
+        if self.keo.is_none() {
+            let nut = Stroke::new(1.0, DO_MEP_GIU);
+            for (_, z) in &dai {
+                let (a, b) = canh_trong(z);
+                let giua = bh.ra_man(Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0));
+                p.rect(Rect::from_center_size(giua, egui::vec2(NUT_KHUNG, NUT_KHUNG)), 0.0, Color32::WHITE, nut, StrokeKind::Inside);
+            }
+            if let Some((_, z, _)) = ph.hover_pos().and_then(gan_nhat) {
+                let (a, b) = canh_trong(z);
+                let giua = Pos2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                let (hx, hy) = huong_sau_dai_cat(z.vi_tri).unwrap_or_default();
+                let d = bh.ra_man(giua + egui::vec2(hx as f32, hy as f32) * 0.1) - bh.ra_man(giua);
+                ctx.set_cursor_icon(if d.x.abs() > d.y.abs() { egui::CursorIcon::ResizeHorizontal } else { egui::CursorIcon::ResizeVertical });
+            }
+        }
+        if ph.drag_started() {
+            let dau = ctx.input(|i| i.pointer.press_origin()).or(ph.interact_pointer_pos());
+            if let Some((q, (c, z, _))) = dau.and_then(|q| gan_nhat(q).map(|x| (q, x))) {
+                self.bo.ghi_buoc();
+                self.keo = Some(Keo::Dai { trang: t, chon: c, goc: z.clone(), dau: q });
+            }
+        }
+        if let (Some(Keo::Dai { trang, chon, goc, dau }), Some(q)) = (self.keo.clone(), ctx.pointer_latest_pos()) {
+            if trang == t {
+                if ph.dragged() {
+                    let (f, f0) = (bh.tu_man(q), bh.tu_man(dau));
+                    let doi_dien = self.dai_cat_hieu_luc(t).iter().find(|(_, z)| Some(z.vi_tri) == doi_canh(goc.vi_tri)).map_or(0.0, |(_, z)| if matches!(z.vi_tri, ViTri::CanhTrai | ViTri::CanhPhai) { z.rong } else { z.cao });
+                    let moi = keo_dai_cat(&goc, ((f.x - f0.x) as f64, (f.y - f0.y) as f64), doi_dien);
+                    if self.bo.lay(chon) != Some(&moi) {
+                        if let Some(v) = self.bo.lay_mut(chon) {
+                            *v = moi.clone();
+                        }
+                        self.bo.sua_vung(chon);
+                    }
+                    let sau = if matches!(moi.vi_tri, ViTri::CanhTrai | ViTri::CanhPhai) { moi.rong } else { moi.cao };
+                    self.goi_y_chu(ctx, q, &format!("Dải cắt sâu {:.1} %", sau * 100.0));
+                    // Cột trang thu nhỏ vẽ trước trang Gốc: xin khung hình kế để nó theo dải mới ngay
+                    ctx.request_repaint();
+                }
+                if ph.drag_stopped() {
+                    self.keo = None;
+                }
+            }
+        }
     }
 
     /// Bắt đầu kéo khung giữ `c` của trang `t` ở điểm màn `q`. Nhóm kéo cùng độ dời mm:

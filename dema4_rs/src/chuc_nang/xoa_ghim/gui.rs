@@ -189,6 +189,8 @@ enum Keo {
     /// kéo, trang) — khung chính đứng cuối; nhiều trang chọn có khung riêng thì kéo theo nhau.
     /// `tach` = khung riêng vừa tạo ở đầu lượt kéo (từ khung chung ở Trang chọn) — Esc bỏ chúng đi.
     Khung { trang: u32, canh: Canh, goc: Vec<(ChonVung, Vung, u32)>, dau: Pos2, tach: Vec<ChonVung> },
+    /// Kéo cạnh tự do của 1 dải mép cắt của Crop: dải, bản lúc bắt đầu kéo, điểm bắt đầu (màn hình).
+    Dai { trang: u32, chon: ChonVung, goc: Vung, dau: Pos2 },
 }
 
 /// Ảnh 1 trang đang hiện: gốc + đích (đích theo cấu hình mã `ma`).
