@@ -117,10 +117,16 @@ impl ManKySo {
             let dem = if n_thu_muc > 0 { format!("{} PDF · {} thư mục", self.ds.len(), n_thu_muc) } else { format!("{} PDF", self.ds.len()) };
             let g_dem = ui2.painter().layout_no_wrap(dem, font(11.5, false), kieu::CHU_PHU);
             let w_dem = g_dem.size().x;
-            ui2.painter().galley(egui::pos2(ro.right() - 8.0 - w_dem, ro.center().y - g_dem.size().y / 2.0), g_dem, kieu::CHU_PHU);
+            // Đuôi ô: nút ⓧ đóng đầu vào (như các chức năng khác), nhãn đếm nằm trước nút
+            let le_x = 26.0;
+            ui2.painter().galley(egui::pos2(ro.right() - le_x - w_dem, ro.center().y - g_dem.size().y / 2.0), g_dem, kieu::CHU_PHU);
             let duong = self.duong_dan_mo().map(|p| p.display().to_string()).unwrap_or_default();
-            let g = crate::app::trang_chu::cat(ui2.painter(), &duong, font(12.5, false), kieu::CHU, (ro.width() - 24.0 - w_dem).max(20.0), true);
+            let g = crate::app::trang_chu::cat(ui2.painter(), &duong, font(12.5, false), kieu::CHU, (ro.width() - 16.0 - le_x - 8.0 - w_dem).max(20.0), true);
             ui2.painter().galley(egui::pos2(ro.left() + 8.0, ro.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
+            if !khoa_ui && !self.dang_chay() && crate::giao_dien::widget::nut_xoa_trong_o(ui2, ro, "Đóng thư mục đang mở") {
+                self.dong();
+                ui2.ctx().request_repaint();
+            }
             ui2.add_enabled_ui(!khoa_ui, |ui| {
                 if kieu::nut_mau(ui, "thu_muc", kieu::VANG_THU_MUC, "Mở thư mục").clicked() {
                     self.chon_thu_muc();

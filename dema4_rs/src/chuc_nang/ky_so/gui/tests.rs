@@ -296,6 +296,21 @@ fn thu_muc_3_pdf_hien_3_dong_nhom_theo_thu_muc_con_va_chung_thu_het_han_mo() {
 }
 
 #[test]
+fn nut_x_cuoi_o_duong_dan_dong_dau_vao_ve_man_dau() {
+    let d = thu_muc("dong_x");
+    let goc = tao_goc(&d, 2);
+    let mut t = dung(NguonGia::moi(), 10);
+    t.mo(&goc, 2);
+    t.h.get_by_role_and_label(Role::Button, "Đóng thư mục đang mở").click();
+    t.h.run_steps(3);
+    assert!(t.man.borrow().duong_dan_mo().is_none(), "× đóng đầu vào");
+    assert!(t.man.borrow().ds.is_empty());
+    t.h.get_by_role_and_label(Role::Button, "Mở thư mục");
+    assert!(t.h.query_by_label("Đóng thư mục đang mở").is_none(), "màn đầu không có ×");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
 fn nut_ky_tat_khi_khong_co_chung_thu_ky_duoc_hoac_het_file_chon() {
     let d = thu_muc("tat");
     let goc = tao_goc(&d, 2);
