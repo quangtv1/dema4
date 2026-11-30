@@ -35,10 +35,10 @@ pub(crate) fn kieu(s: &mut egui::Style) {
     v.popup_shadow = egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(41) };
 }
 
-/// Mũi ⌄ rộng 8 cao 4 nét 2, dùng với `ComboBox::icon`.
+/// Mũi ⌄ của ô chọn: cùng icon `caret` 8×8 với ô chọn máy scan cho đồng bộ.
 fn mui_ten(ui: &Ui, r: Rect, _: &egui::style::WidgetVisuals, _: bool) {
-    let c = egui::pos2(r.right() + 1.5, r.center().y);
-    ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-4.0, -2.0), c + egui::vec2(0.0, 2.0), c + egui::vec2(4.0, -2.0)], Stroke::new(2.0, Color32::from_rgb(0x4b, 0x55, 0x63))));
+    let c = egui::pos2(r.right() - 2.0, r.center().y);
+    crate::giao_dien::icon_svg::ve(ui, Rect::from_center_size(c, egui::vec2(8.0, 8.0)), "caret", Some(Color32::from_rgb(0x4b, 0x55, 0x63)));
 }
 
 /// Ô chọn một trong `ds` (giá trị, chữ hiện); `ten` là nhãn truy cập. Trả `true` khi đổi giá trị.

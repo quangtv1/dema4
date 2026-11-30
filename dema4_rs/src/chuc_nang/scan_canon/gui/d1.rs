@@ -173,7 +173,7 @@ impl D1<'_> {
         let ph = ui.interact(chip, ui.scope_id().with("sc_chon_may"), if bat_ds { Sense::click() } else { Sense::hover() });
         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, bat_ds, "Máy quét"));
         let vien = if bat_ds && ph.hovered() { Color32::from_rgb(0x9a, 0xa0, 0xa6) } else { Color32::from_rgb(0xc9, 0xcc, 0xd1) };
-        p.rect(chip, CAO_HANG_MAY / 2.0, Color32::WHITE, Stroke::new(1.0, vien), StrokeKind::Inside);
+        p.rect(chip, 4.0, Color32::WHITE, Stroke::new(1.0, vien), StrokeKind::Inside);
         let tam = egui::pos2(chip.left() + 16.0, chip.center().y);
         p.circle_filled(tam, 7.0, cham.gamma_multiply(0.18));
         p.circle_filled(tam, 4.0, cham);
@@ -188,7 +188,7 @@ impl D1<'_> {
             icon_svg::ve(ui, Rect::from_center_size(egui::pos2(chip.right() - 18.0, chip.center().y), egui::vec2(8.0, 8.0)), "caret", Some(Color32::from_rgb(0x4b, 0x55, 0x63)));
         }
         if ph.has_focus() {
-            p.rect_stroke(chip, CAO_HANG_MAY / 2.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
+            p.rect_stroke(chip, 4.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
         }
         let ph = if bat_ds { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph };
         // Chi tiết kỹ thuật (trình điều khiển, mã máy, cách cài) chỉ hiện khi rê chuột vào ô máy
