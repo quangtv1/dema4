@@ -963,3 +963,22 @@ fn liet_ke_kiem_tra_de_quy_nhan_file_pdf_le_va_bao_loi_thu_muc_khong_co() {
     assert!(super::kiem_tra::liet_ke(&goc.join("x.txt")).is_err());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[test]
+fn sao_khung_vao_moi_trang_them_khung_o_trang_chua_co_va_khong_nhan_doi() {
+    let (t, d) = dung_vi_tri("vt_sao");
+    assert_eq!(khung_cua(&t).len(), 1);
+    {
+        let mut m = t.man.borrow_mut();
+        let f = m.ds[0].f.duong_dan.clone();
+        let cfg = t.cfg.borrow();
+        m.vt.sao_moi_trang(&cfg, &f, 0);
+        m.vt.sao_moi_trang(&cfg, &f, 0);
+    }
+    let k = khung_cua(&t);
+    assert_eq!(k.len(), 3, "mỗi trang đúng một khung, gọi lại không thêm");
+    let mut trang: Vec<u32> = k.iter().map(|p| p.page).collect();
+    trang.sort_unstable();
+    assert_eq!(trang, vec![1, 2, 3]);
+    let _ = std::fs::remove_dir_all(&d);
+}

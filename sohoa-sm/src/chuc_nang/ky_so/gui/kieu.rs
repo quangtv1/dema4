@@ -38,6 +38,23 @@ pub(super) const CAO_TAB: f32 = 40.0;
 pub(super) const CAO_DUOI: f32 = 44.0;
 pub(super) const RONG_DS: f32 = 292.0;
 pub(super) const RONG_PHAI: f32 = 372.0;
+/// Bề rộng tối thiểu của vùng xem trang ở giữa; danh sách bên trái không được kéo rộng quá mức này.
+pub(super) const RONG_GIUA_TOI_THIEU: f32 = 260.0;
+
+/// Cột phải theo bề rộng vùng làm việc: đủ rộng ở cửa sổ lớn, thu lại (không dưới 300) ở cửa sổ nhỏ.
+pub(super) fn rong_phai(tong: f32) -> f32 {
+    (tong * 0.3).clamp(300.0, RONG_PHAI)
+}
+
+/// Bề rộng mặc định của danh sách bên trái theo bề rộng vùng làm việc.
+pub(super) fn rong_ds_mac_dinh(tong: f32) -> f32 {
+    (tong * 0.24).clamp(220.0, RONG_DS)
+}
+
+/// Bề rộng lớn nhất danh sách được kéo tới: vẫn chừa chỗ cho cột phải và vùng giữa.
+pub(super) fn rong_ds_toi_da(tong: f32) -> f32 {
+    (tong - rong_phai(tong) - RONG_GIUA_TOI_THIEU).clamp(220.0, 520.0)
+}
 
 pub(super) fn font(co: f32, dam: bool) -> FontId {
     crate::chuc_nang::xoa_ghim::gui::font_xg(co, dam)

@@ -35,7 +35,11 @@ fn nguon_mau(co_chung_thu: bool) -> Arc<NguonGia> {
 
 /// Thư mục mẫu: 3 thư mục con, mỗi nơi vài PDF.
 fn thu_muc_mau() -> PathBuf {
-    let d = thu_muc("chup");
+    thu_muc_mau_ten("chup")
+}
+
+fn thu_muc_mau_ten(ten: &str) -> PathBuf {
+    let d = thu_muc(ten);
     let goc = d.join("VanBan_DaTach_T11");
     let ten = [("HS_011", ["CV_101_UBND.pdf", "CV_102_UBND.pdf", "QD_31_QD-UBND.pdf"]), ("HS_012", ["QD_45_QD-UBND.pdf", "CV_123_UBND.pdf", "To_trinh_45-TTr.pdf"]), ("HS_013", ["QD_47_QD-UBND.pdf", "CV_130_UBND.pdf", "TB_08_TB-UBND.pdf"])];
     for (i, (thu, ds)) in ten.iter().enumerate() {
@@ -61,6 +65,10 @@ fn gan_day_mau() -> Vec<MucGanDay> {
 }
 
 fn dung_app(n: Arc<NguonGia>, tuy: impl FnOnce(&mut CauHinhKySo) + 'static) -> egui_kittest::Harness<'static, UngDungChinh> {
+    dung_app_co(n, tuy, egui::vec2(1600.0, 900.0))
+}
+
+fn dung_app_co(n: Arc<NguonGia>, tuy: impl FnOnce(&mut CauHinhKySo) + 'static, co: egui::Vec2) -> egui_kittest::Harness<'static, UngDungChinh> {
     let kho = Arc::new(crate::chung::tram::KhoGia::moi(100));
     let kt = crate::chung::license::KiemTra::gia(kho);
     kt.mo_app();
@@ -69,7 +77,7 @@ fn dung_app(n: Arc<NguonGia>, tuy: impl FnOnce(&mut CauHinhKySo) + 'static) -> e
     cfg.ky_so = CauHinhKySo { hien_thi: SignatureMode::Hidden, tsa: String::new(), ly_do: "Ban hành văn bản".into(), noi_ky: "Tân Lập, Quảng Trị".into(), song_song: 2, ..CauHinhKySo::default() };
     tuy(&mut cfg.ky_so);
     let mut cho = Some((n, cfg, kt));
-    egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+    egui_kittest::Harness::builder().with_size(co).with_pixels_per_point(1.0).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         let (n, cfg, kt) = cho.take().expect("khởi tạo một lần");
         let mut ky_so = ManKySo::voi_nguon(n.clone(), Arc::new(KhoPinBoNho::default()), kt);
@@ -93,20 +101,8 @@ fn luu(h: &mut egui_kittest::Harness<'_, UngDungChinh>, anh: &std::path::Path, t
     h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
 }
 
-#[test]
-#[ignore = "cần GPU"]
-fn chup_ky_so() {
-    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
-    let anh = PathBuf::from(anh);
-    // D1
-    let mut h = dung_app(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text);
-    chay(&mut h, 8);
-    luu(&mut h, &anh, "ky-so");
-    // Màn làm việc
-    let goc = thu_muc_mau();
-    h.state_mut().ky_so.mo_duong_dan(goc.clone());
-    chay(&mut h, 30);
-    {
+/// File đang xem: 3 trang có nội dung để xem trước trang và khung chữ ký, vài file đã xong / lỗi.
+fn chuan_bi_file_xem(h: &mut egui_kittest::Harness<'_, UngDungChinh>) {
         // File đang xem: 3 trang có nội dung để xem trước trang và khung chữ ký
         let m = &mut h.state_mut().ky_so;
         let van_ban = vec![TrangThu {
@@ -134,7 +130,82 @@ fn chup_ky_so() {
         m.ds[1].chon = false;
         m.ds[4].tt = TrangThaiFile::Loi("File có mật khẩu chủ, không cho sửa — bỏ qua".into());
         m.ds[5].f.so_chu_ky = 1;
+}
+
+/// Màn làm việc đang xem một file, ở cỡ cửa sổ `co`.
+fn man_lam_viec_co(co: egui::Vec2) -> (egui_kittest::Harness<'static, UngDungChinh>, PathBuf) {
+    let mut h = dung_app_co(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text, co);
+    chay(&mut h, 8);
+    let goc = thu_muc_mau_ten(&format!("chup_{}x{}", co.x, co.y));
+    h.state_mut().ky_so.mo_duong_dan(goc.clone());
+    chay(&mut h, 30);
+    chuan_bi_file_xem(&mut h);
+    chay(&mut h, 25);
+    (h, goc)
+}
+
+#[test]
+#[ignore = "cần GPU"]
+fn chup_ky_so_cua_so_nho() {
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    for (w, c) in [(1100.0, 720.0), (1600.0, 900.0), (800.0, 600.0)] {
+        let (mut h, goc) = man_lam_viec_co(egui::vec2(w, c));
+        luu(&mut h, &anh, &format!("ky-so-lam-{w}x{c}"));
+        let _ = std::fs::remove_dir_all(goc.parent().unwrap());
     }
+}
+
+/// Mọi điều khiển của thanh vị trí và thẻ "Chứng thư số" đều hiện đủ, không đè lên nhau hay lên cột phải.
+fn kiem_bo_cuc(co: egui::Vec2) {
+    let (h, goc) = man_lam_viec_co(co);
+    let man = egui::Rect::from_min_size(egui::Pos2::ZERO, co);
+    let the = h.get_by_label("Chứng thư số").rect();
+    let le_phai = co.x - crate::chuc_nang::ky_so::gui::man_ky::rong_cot_phai(co.x);
+    assert!(the.left() >= le_phai, "thẻ Chứng thư số nằm trong cột phải (từ {le_phai}): {the:?}");
+    let xem = h.get_by_role_and_label(Role::Image, "Trang xem").rect();
+    assert!(xem.right() <= le_phai, "trang xem không đè lên cột phải (từ {le_phai}): {xem:?}");
+    // Không ô chọn nào của cột phải tràn quá mép cửa sổ (tràn làm cột bị đẩy lùi, vùng giữa đè lên thẻ)
+    for o in h.query_all_by_role(Role::ComboBox).filter(|o| o.rect().left() >= le_phai) {
+        assert!(o.rect().right() <= co.x - 12.0 + 0.5, "ô chọn tràn ra ngoài cột phải: {:?}", o.rect());
+    }
+    let cac: Vec<(&str, egui::Rect)> = ["Vị trí", "Trang", "Áp cho", "Về vị trí mẫu"].iter().map(|t| (*t, h.get_by_label(t).rect())).collect();
+    for (t, r) in &cac {
+        assert!(man.contains_rect(*r), "{t} nằm trong cửa sổ {co:?}: {r:?}");
+        assert!(r.right() <= le_phai, "{t} không đè lên cột phải (le_phai {le_phai}): {r:?}");
+    }
+    for (i, (ta, ra)) in cac.iter().enumerate() {
+        for (tb, rb) in &cac[i + 1..] {
+            assert!(!ra.intersects(*rb), "{ta} {ra:?} chồng lên {tb} {rb:?}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(goc.parent().unwrap());
+}
+
+#[test]
+fn bo_cuc_ky_so_o_cua_so_mac_dinh_khong_che_chung_thu_va_thanh_vi_tri() {
+    kiem_bo_cuc(egui::vec2(1100.0, 720.0));
+}
+
+#[test]
+fn bo_cuc_ky_so_o_cua_so_nho_khong_che_chung_thu_va_thanh_vi_tri() {
+    kiem_bo_cuc(egui::vec2(800.0, 600.0));
+}
+
+#[test]
+#[ignore = "cần GPU"]
+fn chup_ky_so() {
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    // D1
+    let mut h = dung_app(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text);
+    chay(&mut h, 8);
+    luu(&mut h, &anh, "ky-so");
+    // Màn làm việc
+    let goc = thu_muc_mau();
+    h.state_mut().ky_so.mo_duong_dan(goc.clone());
+    chay(&mut h, 30);
+    chuan_bi_file_xem(&mut h);
     chay(&mut h, 25);
     luu(&mut h, &anh, "ky-so-lam");
     // Hộp PIN rồi PIN sai

@@ -17,6 +17,16 @@ use crate::giao_dien::icon_svg;
 const CAO_DONG: f32 = 26.0;
 const CAO_DONG_NHOM: f32 = 22.0;
 const RONG_NHAN: f32 = 70.0;
+/// Ô chọn mẫu ở đầu thẻ "Hiển thị chữ ký": rộng nhất / nhỏ nhất, và chỗ cho nhãn "Mẫu" đứng cạnh.
+const RONG_O_MAU: f32 = 112.0;
+const RONG_O_MAU_NHO: f32 = 92.0;
+const RONG_NHAN_MAU: f32 = 28.0;
+
+/// Bề rộng cột phải ở vùng làm việc `tong` (cho kiểm thử bố cục).
+#[cfg(test)]
+pub(crate) fn rong_cot_phai(tong: f32) -> f32 {
+    kieu::rong_phai(tong)
+}
 
 /// Thông báo nhanh ở đáy cửa sổ.
 pub(super) fn toast(ctx: &egui::Context, chu: &str) {
@@ -50,8 +60,9 @@ impl ManKySo {
             ui.painter().hline(o.x_range(), o.top() - 0.5, Stroke::new(1.0, kieu::VIEN_KHUNG));
             self.thanh_duoi(ui, cfg, nguon);
         });
-        self.cot_danh_sach(ui);
-        egui::Panel::right("ks_phai").resizable(false).exact_size(kieu::RONG_PHAI).show_separator_line(false).frame(egui::Frame::new().fill(kieu::NEN_DAY).inner_margin(egui::Margin::symmetric(12, 12))).show(ui, |ui| {
+        let tong = ui.available_width();
+        self.cot_danh_sach(ui, tong);
+        egui::Panel::right("ks_phai").resizable(false).exact_size(kieu::rong_phai(tong)).show_separator_line(false).frame(egui::Frame::new().fill(kieu::NEN_DAY).inner_margin(egui::Margin::symmetric(12, 12))).show(ui, |ui| {
             ui.painter().vline(ui.max_rect().left() - 12.5, ui.max_rect().y_range().expand(12.0), Stroke::new(1.0, kieu::VIEN_KHUNG));
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 12.0;
@@ -166,8 +177,8 @@ impl ManKySo {
     }
 
     /// Cột trái "Danh sách".
-    fn cot_danh_sach(&mut self, ui: &mut egui::Ui) {
-        egui::Panel::left("ks_ds").resizable(true).default_size(kieu::RONG_DS).size_range(220.0..=520.0).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+    fn cot_danh_sach(&mut self, ui: &mut egui::Ui, tong: f32) {
+        egui::Panel::left("ks_ds").resizable(true).default_size(kieu::rong_ds_mac_dinh(tong)).size_range(220.0..=kieu::rong_ds_toi_da(tong)).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
             let o = ui.max_rect();
             ui.painter().vline(o.right() - 0.5, o.y_range(), Stroke::new(1.0, kieu::VIEN_KHUNG));
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -266,11 +277,18 @@ impl ManKySo {
             "khung_ky",
             "Hiển thị chữ ký",
             |ui| {
-                egui::ComboBox::from_id_salt("ks_mau").width(112.0).selected_text(ten_kieu_ky(kieu_ky)).show_ui(ui, |ui| {
+                // Chỗ còn lại sau tên thẻ: nhãn "Mẫu" chỉ hiện khi còn đủ chỗ, ô chọn co lại để đầu thẻ không tràn ra
+                // ngoài cột phải (tràn làm cột bị đẩy lùi và vùng giữa đè lên thẻ).
+                let con = ui.available_width();
+                let co_nhan = con >= RONG_O_MAU_NHO + 8.0 + RONG_NHAN_MAU;
+                let rong_o = (con - if co_nhan { 8.0 + RONG_NHAN_MAU } else { 0.0 }).clamp(RONG_O_MAU_NHO, RONG_O_MAU);
+                egui::ComboBox::from_id_salt("ks_mau").width(rong_o).selected_text(ten_kieu_ky(kieu_ky)).truncate().show_ui(ui, |ui| {
                     ui.selectable_value(&mut kieu_ky, SignKind::Main, "Chữ ký chính");
                     ui.selectable_value(&mut kieu_ky, SignKind::Initial, "Ký nháy");
                 });
-                ui.label(RichText::new("Mẫu").font(font(11.5, false)).color(kieu::CHU_PHU));
+                if co_nhan {
+                    ui.label(RichText::new("Mẫu").font(font(11.5, false)).color(kieu::CHU_PHU));
+                }
             },
             |ui| {
                 ui.add_enabled_ui(!khoa_ui, |ui| {
@@ -339,13 +357,15 @@ impl ManKySo {
                     });
                 });
                 // Font: thiếu thì đỏ và nút Ký tắt
+                // Dòng này xuống dòng trong bề rộng thẻ: để nguyên một hàng thì thẻ rộng hơn cột phải ở cửa sổ nhỏ.
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     ui.add_space(RONG_NHAN + 8.0);
-                    match &loi_font {
-                        None => ui.label(RichText::new(format!("✓ {} (font của máy)", cfg.font)).font(font(12.5, false)).color(kieu::XANH_LA)),
-                        Some(_) => ui.label(RichText::new(format!("Không tìm thấy font {} trên máy", cfg.font)).font(font(12.5, false)).color(kieu::DO)),
+                    let (chu, mau) = match &loi_font {
+                        None => (format!("✓ {} (font của máy)", cfg.font), kieu::XANH_LA),
+                        Some(_) => (format!("Không tìm thấy font {} trên máy", cfg.font), kieu::DO),
                     };
+                    ui.add(egui::Label::new(RichText::new(chu).font(font(12.5, false)).color(mau)).wrap());
                 });
             },
         );

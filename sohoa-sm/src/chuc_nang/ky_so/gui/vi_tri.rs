@@ -27,6 +27,8 @@ const CHU_MOC: &str = "CHỦ TỊCH";
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const CAO_DAU: f32 = 34.0;
 const RONG_NHO: f32 = 112.0;
+/// Cột ảnh nhỏ khi vùng giữa hẹp.
+const RONG_NHO_HEP: f32 = 92.0;
 /// Cạnh dài ảnh trang lớn (điểm ảnh).
 const CANH_TRANG: u32 = 1400;
 /// Số trang tối đa có ảnh nhỏ; file dài hơn vẫn chọn trang bằng ô số / phím mũi tên.
@@ -110,6 +112,41 @@ pub(crate) struct ViTri {
     diem_menu: Option<Pos2>,
     /// Mới mở file: nhảy tới trang có khung chữ ký đầu tiên khi đã biết số trang.
     chua_nhay: bool,
+}
+
+/// Mục của thanh đầu.
+#[derive(Clone, Copy)]
+enum Muc {
+    Ten,
+    ViTri,
+    Trang,
+    ApCho,
+    Mau,
+    TrangThai,
+}
+
+/// Vị trí các mục của thanh đầu: (mục, hàng, x trong hàng, bề rộng) và chiều cao tổng.
+struct BoTriDau {
+    muc: Vec<(Muc, usize, f32, f32)>,
+    cao: f32,
+    le: f32,
+    ten_ngan: String,
+    ten: String,
+}
+
+const CAO_HANG: f32 = 26.0;
+const KHOANG: f32 = 6.0;
+const KHOANG_MUC: f32 = 14.0;
+const RONG_O_VI_TRI: f32 = 172.0;
+const RONG_O_TRANG: f32 = 104.0;
+const RONG_O_AP: f32 = 104.0;
+
+fn ten_ngan(ten: &str) -> String {
+    if ten.chars().count() > 22 {
+        format!("{}…", ten.chars().take(21).collect::<String>())
+    } else {
+        ten.to_owned()
+    }
 }
 
 impl Default for ViTri {
@@ -259,6 +296,18 @@ impl ViTri {
         self.luu(file, ds);
         self.chon = None;
         None
+    }
+
+    /// Thêm khung giống khung `chi_so` vào mọi trang chưa có khung ở đúng chỗ đó.
+    pub(super) fn sao_moi_trang(&mut self, cfg: &CauHinhKySo, file: &Path, chi_so: usize) {
+        let mut ds = self.khung_hien(cfg, file);
+        let Some(mau) = ds.get(chi_so).copied() else { return };
+        for t in 1..=self.so_trang() {
+            if !ds.iter().any(|p| p.page == t && (p.x_ratio - mau.x_ratio).abs() < 1e-6 && (p.y_ratio - mau.y_ratio).abs() < 1e-6) {
+                ds.push(khung::ep_vao_trang(&Placement { page: t, ..mau }));
+            }
+        }
+        self.luu(file, ds);
     }
 
     fn them_khung(&mut self, cfg: &CauHinhKySo, file: &Path, tai: (f64, f64)) {
@@ -430,7 +479,9 @@ impl ViTri {
         }
         kq.toast = self.nhan_tim_chu(&ctx);
         let tong = ui.max_rect();
-        let (r_dau, r_duoi) = (Rect::from_min_max(tong.min, egui::pos2(tong.right(), tong.top() + CAO_DAU)), Rect::from_min_max(egui::pos2(tong.left(), tong.top() + CAO_DAU), tong.max));
+        let bo_tri = file.as_ref().map(|_| self.bo_tri_thanh_dau(ui, vao, tong.width()));
+        let cao_dau = bo_tri.as_ref().map_or(CAO_DAU, |b| b.cao);
+        let (r_dau, r_duoi) = (Rect::from_min_max(tong.min, egui::pos2(tong.right(), tong.top() + cao_dau)), Rect::from_min_max(egui::pos2(tong.left(), tong.top() + cao_dau), tong.max));
         ui.painter().rect_filled(r_dau, 0.0, Color32::WHITE);
         ui.painter().hline(r_dau.x_range(), r_dau.bottom() - 0.5, Stroke::new(1.0, kieu::VIEN_KHUNG));
         let Some(file) = file else {
@@ -442,7 +493,9 @@ impl ViTri {
             });
             return kq;
         };
-        self.thanh_dau(ui, r_dau, vao, &file, &mut kq);
+        if let Some(b) = &bo_tri {
+            self.thanh_dau(ui, r_dau, b, vao, &file, &mut kq);
+        }
         if let Some(l) = self.loi.clone().filter(|_| self.kich.is_empty()) {
             ui.scope_builder(egui::UiBuilder::new().max_rect(r_duoi), |ui| {
                 ui.vertical_centered(|ui| {
@@ -453,7 +506,8 @@ impl ViTri {
             });
             return kq;
         }
-        let r_nho = Rect::from_min_size(r_duoi.min, egui::vec2(RONG_NHO, r_duoi.height()));
+        let rong_nho = if r_duoi.width() < 420.0 { RONG_NHO_HEP } else { RONG_NHO };
+        let r_nho = Rect::from_min_size(r_duoi.min, egui::vec2(rong_nho, r_duoi.height()));
         let r_trang = Rect::from_min_max(egui::pos2(r_nho.right(), r_duoi.top()), r_duoi.max);
         self.cot_nho(ui, r_nho, vao, &file);
         self.vung_trang(ui, r_trang, vao, &file, &mut kq);
@@ -482,98 +536,163 @@ impl ViTri {
         }
     }
 
-    /// Thanh đầu: tên file · trang · Vị trí · Trang · Áp cho · Về vị trí mẫu.
-    fn thanh_dau(&mut self, ui: &mut egui::Ui, r: Rect, vao: &mut DauVao, file: &Path, kq: &mut KetQua) {
-        let ten = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    /// Xếp các mục của thanh đầu vào các hàng theo bề rộng có sẵn, rồi suy ra chiều cao thanh. Mục không vừa hàng
+    /// hiện tại xuống hàng mới nên không điều khiển nào bị cắt hay trượt ra ngoài vùng giữa.
+    fn bo_tri_thanh_dau(&self, ui: &egui::Ui, vao: &DauVao, rong: f32) -> BoTriDau {
+        let do_rong = |chu: &str, co: f32, dam: bool| ui.painter().layout_no_wrap(chu.to_owned(), font(co, dam), kieu::CHU).size().x;
+        let le = 8.0;
         let n = self.so_trang();
-        let mut con = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(egui::vec2(8.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        let ui = &mut con;
-        ui.spacing_mut().item_spacing.x = 6.0;
-        let hien = ten.chars().count() > 22;
-        let ten_ngan = if hien { format!("{}…", ten.chars().take(21).collect::<String>()) } else { ten.clone() };
-        let l = ui.label(RichText::new(ten_ngan).font(font(12.5, true)).color(kieu::CHU));
-        if hien {
-            l.on_hover_text(ten);
+        let ten = self.file.as_deref().and_then(Path::file_name).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+        let ten_ngan = ten_ngan(&ten);
+        let w_trang = do_rong(&format!("Trang {}/{}", self.trang.min(n.max(1)), n.max(1)), 12.0, false);
+        let khoang = KHOANG;
+        let (w_vt, w_t, w_ap) = (do_rong("Vị trí", 11.5, false), do_rong("Trang", 11.5, false), do_rong("Áp cho", 11.5, false));
+        let w_so = if matches!(self.trang_chon, ChonTrang::So(_)) { khoang + 56.0 } else { 0.0 };
+        let w_nut = 12.0 + do_rong("Về vị trí mẫu", 12.5, false) + 12.0;
+        let w_tt = if vao.cfg.hien_thi_hieu_luc() == SignatureMode::Hidden {
+            Some(do_rong("Kiểu hiển thị đang là Ẩn: không có khung chữ ký.", 12.0, false))
+        } else if self.tim_chu.is_some() {
+            Some(do_rong(&format!("Đang tìm chữ “{CHU_MOC}”…"), 12.0, false))
+        } else {
+            None
+        };
+        // Tên file nhường chỗ: tối đa nửa hàng
+        let w_ten = do_rong(&ten_ngan, 12.5, true).min((rong - 2.0 * le) * 0.5);
+        let rong_hang = (rong - 2.0 * le).max(100.0);
+        let mut muc = vec![
+            (Muc::Ten, w_ten + khoang + w_trang),
+            (Muc::ViTri, w_vt + khoang + RONG_O_VI_TRI),
+            (Muc::Trang, w_t + khoang + RONG_O_TRANG + w_so),
+            (Muc::ApCho, w_ap + khoang + RONG_O_AP),
+            (Muc::Mau, w_nut),
+        ];
+        if let Some(w) = w_tt {
+            muc.push((Muc::TrangThai, w.min(rong_hang)));
         }
-        ui.label(RichText::new(format!("Trang {}/{}", self.trang.min(n.max(1)), n.max(1))).font(font(12.0, false)).color(kieu::CHU_PHU));
+        let (mut x, mut hang) = (0.0_f32, 0_usize);
+        let mut vi_tri = Vec::with_capacity(muc.len());
+        for (m, w) in muc {
+            if x > 0.0 && x + w > rong_hang {
+                x = 0.0;
+                hang += 1;
+            }
+            vi_tri.push((m, hang, x, w));
+            x += w + KHOANG_MUC;
+        }
+        BoTriDau { muc: vi_tri, cao: (CAO_DAU).max((hang as f32 + 1.0) * CAO_HANG + 8.0), le, ten_ngan, ten }
+    }
+
+    /// Thanh đầu: tên file · trang · Vị trí · Trang · Áp cho · Về vị trí mẫu. Vẽ trong khung `r`, không tràn ra ngoài.
+    fn thanh_dau(&mut self, ui: &mut egui::Ui, r: Rect, b: &BoTriDau, vao: &mut DauVao, file: &Path, kq: &mut KetQua) {
+        let n = self.so_trang();
         let an = vao.cfg.hien_thi_hieu_luc() == SignatureMode::Hidden;
         let bat = !vao.khoa && !an && n > 0 && self.tim_chu.is_none();
-        ui.add_enabled_ui(bat, |ui| {
-            ui.label(RichText::new("Vị trí").font(font(11.5, false)).color(kieu::CHU_PHU));
-            let mau_ten = match vao.cfg.mau.first().map(|m| m.anchor) {
-                Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Bl) => "Theo mẫu (góc dưới trái)",
-                Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Br) => "Theo mẫu (góc dưới phải)",
-                _ => "Theo mẫu",
-            };
-            let hien_tai = match self.vi_tri_chon {
-                ViTriChon::TheoMau => mau_ten,
-                ViTriChon::GocPhai => "Góc dưới phải",
-                ViTriChon::GocTrai => "Góc dưới trái",
-                ViTriChon::DuoiChu => "Dưới chữ “CHỦ TỊCH”",
-                ViTriChon::TuyChinh => "Tùy chỉnh",
-            };
-            let mut chon_moi = None;
-            egui::ComboBox::from_id_salt("ks_vt_vitri").width(172.0).selected_text(hien_tai).show_ui(ui, |ui| {
-                for (v, t) in [(ViTriChon::GocPhai, "Góc dưới phải"), (ViTriChon::GocTrai, "Góc dưới trái"), (ViTriChon::DuoiChu, "Dưới chữ “CHỦ TỊCH”")] {
-                    if ui.selectable_label(self.vi_tri_chon == v, t).clicked() {
-                        chon_moi = Some(v);
+        let mut chon_moi = None;
+        let truoc = self.trang_chon;
+        let goc = egui::pos2(r.left() + b.le, r.top() + 4.0);
+        for &(muc, hang, x, w) in &b.muc {
+            let o = Rect::from_min_size(goc + egui::vec2(x, hang as f32 * CAO_HANG), egui::vec2(w, CAO_HANG));
+            let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::left_to_right(egui::Align::Center)));
+            con.set_clip_rect(con.clip_rect().intersect(r));
+            let ui = &mut con;
+            ui.spacing_mut().item_spacing.x = KHOANG;
+            let _ = match muc {
+                Muc::Ten => {
+                    let l = ui.add(egui::Label::new(RichText::new(&b.ten_ngan).font(font(12.5, true)).color(kieu::CHU)).truncate());
+                    if b.ten_ngan != b.ten {
+                        l.on_hover_text(&b.ten);
+                    }
+                    ui.label(RichText::new(format!("Trang {}/{}", self.trang.min(n.max(1)), n.max(1))).font(font(12.0, false)).color(kieu::CHU_PHU))
+                }
+                Muc::ViTri => ui.add_enabled_ui(bat, |ui| {
+                    ui.label(RichText::new("Vị trí").font(font(11.5, false)).color(kieu::CHU_PHU));
+                    let mau_ten = match vao.cfg.mau.first().map(|m| m.anchor) {
+                        Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Bl) => "Theo mẫu (góc dưới trái)",
+                        Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Br) => "Theo mẫu (góc dưới phải)",
+                        _ => "Theo mẫu",
+                    };
+                    let hien_tai = match self.vi_tri_chon {
+                        ViTriChon::TheoMau => mau_ten,
+                        ViTriChon::GocPhai => "Góc dưới phải",
+                        ViTriChon::GocTrai => "Góc dưới trái",
+                        ViTriChon::DuoiChu => "Dưới chữ “CHỦ TỊCH”",
+                        ViTriChon::TuyChinh => "Tùy chỉnh",
+                    };
+                    egui::ComboBox::from_id_salt("ks_vt_vitri").width(RONG_O_VI_TRI).selected_text(hien_tai).truncate().show_ui(ui, |ui| {
+                        for (v, t) in [(ViTriChon::GocPhai, "Góc dưới phải"), (ViTriChon::GocTrai, "Góc dưới trái"), (ViTriChon::DuoiChu, "Dưới chữ “CHỦ TỊCH”")] {
+                            if ui.selectable_label(self.vi_tri_chon == v, t).clicked() {
+                                chon_moi = Some(v);
+                            }
+                        }
+                    });
+                })
+                .response,
+                Muc::Trang => ui.add_enabled_ui(bat, |ui| {
+                    ui.label(RichText::new("Trang").font(font(11.5, false)).color(kieu::CHU_PHU));
+                    let ten_trang = match self.trang_chon {
+                        ChonTrang::Cuoi => "Trang cuối".to_owned(),
+                        ChonTrang::Dau => "Trang đầu".to_owned(),
+                        ChonTrang::Moi => "Mọi trang".to_owned(),
+                        ChonTrang::So(k) => format!("Trang số {k}"),
+                    };
+                    egui::ComboBox::from_id_salt("ks_vt_trang").width(RONG_O_TRANG).selected_text(ten_trang).truncate().show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.trang_chon, ChonTrang::Cuoi, "Trang cuối");
+                        ui.selectable_value(&mut self.trang_chon, ChonTrang::Moi, "Mọi trang");
+                        ui.selectable_value(&mut self.trang_chon, ChonTrang::Dau, "Trang đầu");
+                        if ui.selectable_label(matches!(self.trang_chon, ChonTrang::So(_)), "Trang số…").clicked() && !matches!(self.trang_chon, ChonTrang::So(_)) {
+                            self.trang_chon = ChonTrang::So(self.trang);
+                        }
+                    });
+                    if let ChonTrang::So(mut k) = self.trang_chon {
+                        if ui.add(egui::DragValue::new(&mut k).range(1..=n.max(1)).speed(0.2)).changed() {
+                            self.trang_chon = ChonTrang::So(k);
+                        }
+                    }
+                })
+                .response,
+                Muc::ApCho => ui.add_enabled_ui(bat, |ui| {
+                    ui.label(RichText::new("Áp cho").font(font(11.5, false)).color(kieu::CHU_PHU));
+                    egui::ComboBox::from_id_salt("ks_vt_ap").width(RONG_O_AP).selected_text(if self.ap_cho == ApCho::MoiFile { "Mọi file" } else { "Riêng file này" }).truncate().show_ui(ui, |ui| {
+                        ui.selectable_value(&mut self.ap_cho, ApCho::MoiFile, "Mọi file");
+                        ui.selectable_value(&mut self.ap_cho, ApCho::RiengFile, "Riêng file này");
+                    });
+                })
+                .response,
+                Muc::Mau => ui
+                    .add_enabled_ui(bat, |ui| {
+                        if kieu::nut(ui, None, "Về vị trí mẫu", kieu::KieuNut::Thuong, true).clicked() {
+                            self.ve_mau(file);
+                        }
+                    })
+                    .response,
+                Muc::TrangThai => {
+                    if an {
+                        ui.add(egui::Label::new(RichText::new("Kiểu hiển thị đang là Ẩn: không có khung chữ ký.").font(font(12.0, false)).color(kieu::CAM_CHU)).truncate())
+                    } else {
+                        ui.add(egui::Label::new(RichText::new(format!("Đang tìm chữ “{CHU_MOC}”…")).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate())
                     }
                 }
-            });
-            ui.label(RichText::new("Trang").font(font(11.5, false)).color(kieu::CHU_PHU));
-            let ten_trang = match self.trang_chon {
-                ChonTrang::Cuoi => "Trang cuối".to_owned(),
-                ChonTrang::Dau => "Trang đầu".to_owned(),
-                ChonTrang::Moi => "Mọi trang".to_owned(),
-                ChonTrang::So(k) => format!("Trang số {k}"),
             };
-            let truoc = self.trang_chon;
-            egui::ComboBox::from_id_salt("ks_vt_trang").width(104.0).selected_text(ten_trang).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.trang_chon, ChonTrang::Cuoi, "Trang cuối");
-                ui.selectable_value(&mut self.trang_chon, ChonTrang::Moi, "Mọi trang");
-                ui.selectable_value(&mut self.trang_chon, ChonTrang::Dau, "Trang đầu");
-                if ui.selectable_label(matches!(self.trang_chon, ChonTrang::So(_)), "Trang số…").clicked() && !matches!(self.trang_chon, ChonTrang::So(_)) {
-                    self.trang_chon = ChonTrang::So(self.trang);
-                }
-            });
-            if let ChonTrang::So(mut k) = self.trang_chon {
-                if ui.add(egui::DragValue::new(&mut k).range(1..=n.max(1)).speed(0.2)).changed() {
-                    self.trang_chon = ChonTrang::So(k);
-                }
+        }
+        if self.trang_chon != truoc && chon_moi.is_none() && !matches!(self.vi_tri_chon, ViTriChon::TheoMau | ViTriChon::TuyChinh) {
+            chon_moi = Some(self.vi_tri_chon);
+        } else if self.trang_chon != truoc && self.vi_tri_chon == ViTriChon::TheoMau && self.ap_cho == ApCho::MoiFile && !matches!(self.trang_chon, ChonTrang::So(_)) {
+            // Đổi trang khi đang theo mẫu: đổi trang của mẫu, giữ góc
+            let trang = match self.trang_chon {
+                ChonTrang::Dau => PagePick::First,
+                ChonTrang::Moi => PagePick::All,
+                _ => PagePick::Last,
+            };
+            for m in &mut vao.cfg.mau {
+                m.page = trang;
             }
-            if self.trang_chon != truoc && chon_moi.is_none() && !matches!(self.vi_tri_chon, ViTriChon::TheoMau | ViTriChon::TuyChinh) {
-                chon_moi = Some(self.vi_tri_chon);
-            } else if self.trang_chon != truoc && self.vi_tri_chon == ViTriChon::TheoMau && self.ap_cho == ApCho::MoiFile && !matches!(self.trang_chon, ChonTrang::So(_)) {
-                // Đổi trang khi đang theo mẫu: đổi trang của mẫu, giữ góc
-                let trang = match self.trang_chon {
-                    ChonTrang::Dau => PagePick::First,
-                    ChonTrang::Moi => PagePick::All,
-                    _ => PagePick::Last,
-                };
-                for m in &mut vao.cfg.mau {
-                    m.page = trang;
-                }
-                kq.cfg_doi = true;
-            }
-            ui.label(RichText::new("Áp cho").font(font(11.5, false)).color(kieu::CHU_PHU));
-            egui::ComboBox::from_id_salt("ks_vt_ap").width(104.0).selected_text(if self.ap_cho == ApCho::MoiFile { "Mọi file" } else { "Riêng file này" }).show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.ap_cho, ApCho::MoiFile, "Mọi file");
-                ui.selectable_value(&mut self.ap_cho, ApCho::RiengFile, "Riêng file này");
-            });
-            if kieu::nut(ui, None, "Về vị trí mẫu", kieu::KieuNut::Thuong, true).clicked() {
-                self.ve_mau(file);
-            }
-            match chon_moi {
-                Some(ViTriChon::GocPhai) => kq.cfg_doi |= self.ap_goc(vao, file, true),
-                Some(ViTriChon::GocTrai) => kq.cfg_doi |= self.ap_goc(vao, file, false),
-                Some(ViTriChon::DuoiChu) => self.bat_dau_tim_chu(vao, file),
-                _ => {}
-            }
-        });
-        if an {
-            ui.label(RichText::new("Kiểu hiển thị đang là Ẩn: không có khung chữ ký.").font(font(12.0, false)).color(kieu::CAM_CHU));
-        } else if self.tim_chu.is_some() {
-            ui.label(RichText::new(format!("Đang tìm chữ “{CHU_MOC}”…")).font(font(12.0, false)).color(kieu::CHU_PHU));
+            kq.cfg_doi = true;
+        }
+        match chon_moi {
+            Some(ViTriChon::GocPhai) => kq.cfg_doi |= self.ap_goc(vao, file, true),
+            Some(ViTriChon::GocTrai) => kq.cfg_doi |= self.ap_goc(vao, file, false),
+            Some(ViTriChon::DuoiChu) => self.bat_dau_tim_chu(vao, file),
+            _ => {}
         }
     }
 
@@ -592,7 +711,7 @@ impl ViTri {
             ui.spacing_mut().item_spacing.y = 8.0;
             for t in 1..=n {
                 let k = self.kich[t as usize - 1];
-                let rong = 84.0_f32;
+                let rong = (r.width() - 28.0).clamp(40.0, 84.0);
                 let cao = (rong * (k.1 / k.0) as f32).clamp(40.0, 150.0);
                 let rong = (cao * (k.0 / k.1) as f32).min(rong);
                 let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, cao + 14.0), Sense::click());
@@ -627,7 +746,14 @@ impl ViTri {
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "Đang mở file…", font(12.5, false), kieu::CHU_PHU);
             return;
         };
-        let vung = Rect::from_min_max(r.min + egui::vec2(16.0, 14.0), r.max - egui::vec2(16.0, 30.0));
+        // Dòng gợi ý xuống dòng trong bề rộng vùng giữa, vùng trang chừa chỗ cho nó
+        let hint = ui.painter().layout(
+            "Kéo khung để dời · kéo góc để đổi cỡ (giữ Shift giữ tỉ lệ) · ← → đổi trang · Delete xoá khung · chuột phải để thêm hoặc xoá".to_owned(),
+            font(11.5, false),
+            kieu::CHU_PHU,
+            (r.width() - 16.0).max(40.0),
+        );
+        let vung = Rect::from_min_max(r.min + egui::vec2(16.0, 14.0), egui::pos2(r.right() - 16.0, (r.bottom() - 16.0 - hint.size().y).max(r.top() + 60.0)));
         let ty_le = (kich.0 / kich.1) as f32;
         let (rong, cao) = if vung.width() / vung.height() > ty_le { (vung.height() * ty_le, vung.height()) } else { (vung.width(), vung.width() / ty_le) };
         let o_trang = Rect::from_center_size(vung.center(), egui::vec2(rong.max(40.0), cao.max(40.0)));
@@ -663,24 +789,22 @@ impl ViTri {
         let khung_hien = self.khung_hien(vao.cfg, file);
         let shift = ui.input(|i| i.modifiers.shift);
         let mut xoa: Option<usize> = None;
+        let mut sao: Option<usize> = None;
         let trang_so = self.trang;
         for (i, p) in khung_hien.iter().enumerate().filter(|(_, p)| p.page == trang_so) {
-            self.ve_khung(ui, vao, file, &trang, i, p, shift, &mut xoa, kq);
+            self.ve_khung(ui, vao, file, &trang, i, p, shift, (&mut xoa, &mut sao), kq);
         }
         if let Some(i) = xoa {
             kq.toast = self.xoa_khung(vao.cfg, file, i).or(kq.toast.take());
+        } else if let Some(i) = sao {
+            self.sao_moi_trang(vao.cfg, file, i);
         }
-        ui.painter().text(
-            egui::pos2(r.center().x, r.bottom() - 14.0),
-            egui::Align2::CENTER_CENTER,
-            "Kéo khung để dời · kéo góc để đổi cỡ (giữ Shift giữ tỉ lệ) · ← → đổi trang · Delete xoá khung · chuột phải để thêm hoặc xoá",
-            font(11.5, false),
-            kieu::CHU_PHU,
-        );
+        let g = hint.clone();
+        ui.painter().galley(egui::pos2(r.center().x - g.size().x / 2.0, r.bottom() - 8.0 - g.size().y), g, kieu::CHU_PHU);
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn ve_khung(&mut self, ui: &mut egui::Ui, vao: &DauVao, file: &Path, trang: &HinhChuNhat, i: usize, p: &Placement, shift: bool, xoa: &mut Option<usize>, kq: &mut KetQua) {
+    fn ve_khung(&mut self, ui: &mut egui::Ui, vao: &DauVao, file: &Path, trang: &HinhChuNhat, i: usize, p: &Placement, shift: bool, (xoa, sao): (&mut Option<usize>, &mut Option<usize>), kq: &mut KetQua) {
         let _ = kq;
         let o = rect_man(&khung::ti_le_sang_man(p, trang));
         let dang_chon = self.chon == Some(i);
@@ -707,6 +831,10 @@ impl ViTri {
         ph.context_menu(|ui| {
             if ui.button("Xoá").clicked() {
                 *xoa = Some(i);
+                ui.close();
+            }
+            if self.kich.len() > 1 && ui.button("Thêm khung giống thế này vào mọi trang").clicked() {
+                *sao = Some(i);
                 ui.close();
             }
         });
