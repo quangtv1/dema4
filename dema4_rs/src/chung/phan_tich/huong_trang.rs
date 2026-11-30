@@ -231,7 +231,7 @@ mod tests {
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn doan_chieu_trang_mau_1() {
         use mupdf::{Colorspace, Document, Matrix};
-        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let bo: std::collections::HashSet<i32> =
             nhan.lines().filter(|d| d.contains("L1_05_13.pdf;")).filter_map(|d| d.split(';').nth(1)?.trim().parse().ok()).collect();
@@ -274,7 +274,7 @@ mod tests {
         use mupdf::{Colorspace, Document, Matrix};
         let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_MAU2").expect("DEMA4_MAU2"));
         let nhan_tay = std::fs::read_to_string(std::env::var("DEMA4_MAU2_NHAN").expect("DEMA4_MAU2_NHAN")).unwrap();
-        let (bang, _) = crate::chuc_nang::tach_van_ban::loi::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
+        let (bang, _) = crate::chuc_nang::tach_van_ban::core::nhan::doc_file_nhan(&nhan_tay, &|_| None).unwrap();
         let (gui, _n) = std::sync::mpsc::channel();
         let pdf = crate::chung::pdf::dem::tim_file_pdf(&thu_muc.to_string_lossy(), &std::sync::atomic::AtomicBool::new(false), &gui);
         // Ứng viên: mọi trang không có nhãn (nội dung) của mọi hồ sơ

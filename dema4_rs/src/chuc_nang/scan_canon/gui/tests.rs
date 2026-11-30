@@ -8,13 +8,13 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use super::*;
-use crate::chuc_nang::scan_canon::loi::gia::{self, MayQuetGia};
-use crate::chuc_nang::scan_canon::loi::bi_mat::{self, KhoBoNho};
-use crate::chuc_nang::scan_canon::loi::giao_thuc;
-use crate::chuc_nang::scan_canon::loi::luu_tru::{CauHinhLuuTru, DichMay};
-use crate::chuc_nang::scan_canon::loi::s3::may_chu_gia::{KichBan, MayChuGia};
-use crate::chuc_nang::scan_canon::loi::lo::Nhan;
-use crate::chuc_nang::scan_canon::loi::may_quet::{CauHinhQuet, LenhCon, SuKienQuet};
+use crate::chuc_nang::scan_canon::core::gia::{self, MayQuetGia};
+use crate::chuc_nang::scan_canon::core::bi_mat::{self, KhoBoNho};
+use crate::chuc_nang::scan_canon::core::giao_thuc;
+use crate::chuc_nang::scan_canon::core::luu_tru::{CauHinhLuuTru, DichMay};
+use crate::chuc_nang::scan_canon::core::s3::may_chu_gia::{KichBan, MayChuGia};
+use crate::chuc_nang::scan_canon::core::lo::Nhan;
+use crate::chuc_nang::scan_canon::core::may_quet::{CauHinhQuet, LenhCon, SuKienQuet};
 
 struct Th {
     man: ManScanCanon,
@@ -488,8 +488,8 @@ pub(crate) fn dung_lo_san(goc: &Path, n: u32) -> PathBuf {
     let lo_moi = {
         let mut lo = Lo::moi_trong(goc, HoSoQuet::mac_dinh()).unwrap();
         for so in 1..=n {
-            std::fs::write(lo.thu_muc.join(crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang(so)), gia::sinh_jpeg(gia::kieu_trang(so), 100, Mau::Mau, 80).unwrap()).unwrap();
-            lo.them_trang(TrangLo::moi(crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang(so), if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, LoaiMay::NoiDung, 1));
+            std::fs::write(lo.thu_muc.join(crate::chuc_nang::scan_canon::core::may_quet::ten_tep_trang(so)), gia::sinh_jpeg(gia::kieu_trang(so), 100, Mau::Mau, 80).unwrap()).unwrap();
+            lo.them_trang(TrangLo::moi(crate::chuc_nang::scan_canon::core::may_quet::ten_tep_trang(so), if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, LoaiMay::NoiDung, 1));
         }
         lo.ghi().unwrap();
         lo.thu_muc.clone()
@@ -524,7 +524,7 @@ fn lo_chua_luu_hien_o_man_dau_mo_lai_du_trang_va_bo_thi_hoi_roi_xoa() {
 /// Lô 30 trang để duyệt: trang 2, 4, …, 16 máy chắc là trắng (8), 20 / 22 / 24 nghi (3), còn lại nội dung;
 /// trang 1–15 lần nạp 1, 16–30 lần nạp 2. Hồ sơ lưu vào `dich`.
 pub(crate) fn dung_lo_duyet(goc: &Path, dich: &Path, mo_boc_tach: bool) -> PathBuf {
-    use crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang;
+    use crate::chuc_nang::scan_canon::core::may_quet::ten_tep_trang;
     let mut ho_so = HoSoQuet::mac_dinh();
     (ho_so.dpi, ho_so.thu_muc_dich, ho_so.mo_boc_tach) = (150, dich.display().to_string(), mo_boc_tach);
     let mut lo = Lo::moi_trong(goc, ho_so).unwrap();
@@ -843,7 +843,7 @@ fn them_trang_xep_theo_so_file_du_den_lech_thu_tu() {
     let goc = goc_tam("lech");
     let mut man = ManScanCanon::moi(None, "", goc.clone(), KiemTra::mac_dinh());
     man.lo = Some(Lo::moi_trong(&goc, HoSoQuet::mac_dinh()).unwrap());
-    let anh = |so: u32| -> Result<crate::chuc_nang::scan_canon::loi::trang::KetQuaTrang, String> { Err(format!("không xử lý {so}")) };
+    let anh = |so: u32| -> Result<crate::chuc_nang::scan_canon::core::trang::KetQuaTrang, String> { Err(format!("không xử lý {so}")) };
     for so in [3u32, 1, 2] {
         man.them_trang(so, Path::new(&format!("/x/p{so:06}.jpg")), MatTrang::Truoc, anh(so));
     }
@@ -891,7 +891,7 @@ fn do_khung_hinh_luoi_1000_trang() {
     let mut h = dung(None, &goc);
     let mut lo = Lo::moi_trong(&goc, HoSoQuet::mac_dinh()).unwrap();
     for so in 1..=1000u32 {
-        lo.them_trang(TrangLo::moi(crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang(so), if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, LoaiMay::NoiDung, 1 + so / 300));
+        lo.them_trang(TrangLo::moi(crate::chuc_nang::scan_canon::core::may_quet::ten_tep_trang(so), if so % 2 == 1 { MatTrang::Truoc } else { MatTrang::Sau }, LoaiMay::NoiDung, 1 + so / 300));
     }
     for so in 1..=1000u32 {
         let mut du_lieu = vec![230u8; 117 * 165];

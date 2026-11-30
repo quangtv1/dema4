@@ -5,11 +5,11 @@
 //! (chỉ trang bị đổi + giá trị trước/sau), đặt cờ chưa lưu, cập nhật số đếm cộng dồn — không quét lại cả bảng.
 
 use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
-use crate::chuc_nang::tach_van_ban::loi::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
+use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
 use std::collections::BTreeMap;
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::{gan_nhan, NhanTuDong};
+use crate::chuc_nang::tach_van_ban::core::phan_tich::{gan_nhan, NhanTuDong};
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
-use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 
 /// Cờ của trang (3 bit đầu trùng `trang_thai` trong cache).
 pub const CO_GIU_NOI_DUNG: u8 = GIU_NOI_DUNG;

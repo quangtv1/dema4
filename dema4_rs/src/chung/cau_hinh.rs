@@ -4,10 +4,10 @@
 //! Đặt trong thư mục người dùng của app (`%LOCALAPPDATA%\sm-dema4\`, macOS `~/Library/Application Support/sm-dema4/`),
 //! không phụ thuộc chỗ đặt file chạy. Khoá thiếu / sai → giá trị mặc định, không báo lỗi.
 
-use crate::chuc_nang::boc_tach::loi::mo_hinh::NhaCungCap;
-use crate::chuc_nang::ky_so::loi::cau_hinh::CauHinhKySo;
+use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
+use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
 use crate::chung::pdf::dem::HE_SO_MAC_DINH;
-use crate::chuc_nang::tach_van_ban::loi::tach::MAU_TEN_MAC_DINH;
+use crate::chuc_nang::tach_van_ban::core::tach::MAU_TEN_MAC_DINH;
 use std::path::{Path, PathBuf};
 
 /// Cùng tên ứng dụng, ẩn: dấu chấm đầu (macOS / Linux) + thuộc tính Hidden khi ghi (Windows).
@@ -93,7 +93,7 @@ pub struct CauHinh {
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
     pub scan_canon: CauHinhScanCanon,
-    /// Khoá `ky_so.*`: phân tích / ghi ở `ky_so::loi::cau_hinh`.
+    /// Khoá `ky_so.*`: phân tích / ghi ở `ky_so::core::cau_hinh`.
     pub ky_so: CauHinhKySo,
 }
 
@@ -281,15 +281,15 @@ impl CauHinhBocTach {
         !m.model.trim().is_empty() && if n.la_dam_may() { !khoa.trim().is_empty() } else { !m.dia_chi.trim().is_empty() }
     }
 
-    pub fn anh(&self) -> crate::chuc_nang::boc_tach::loi::anh::CauHinhAnh {
-        crate::chuc_nang::boc_tach::loi::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
+    pub fn anh(&self) -> crate::chuc_nang::boc_tach::core::anh::CauHinhAnh {
+        crate::chuc_nang::boc_tach::core::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
     }
 
     /// Địa chỉ trống → mặc định của nhà cung cấp (Gemini: Vertex AI hoặc AI Studio theo kiểu khoá).
-    pub fn ket_noi(&self, n: NhaCungCap, khoa: &str) -> crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi {
+    pub fn ket_noi(&self, n: NhaCungCap, khoa: &str) -> crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi {
         let m = self.mo_hinh(n);
         let dia_chi = if dia_chi_hop_le(n, &m.dia_chi) { m.dia_chi.as_str() } else { "" };
-        let mut k = crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi::moi(n, dia_chi, khoa, &m.model);
+        let mut k = crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi::moi(n, dia_chi, khoa, &m.model);
         if n == NhaCungCap::Gemini && m.vertex {
             k = k.vertex();
         }
@@ -303,7 +303,7 @@ impl Default for CauHinhMucLuc {
     fn default() -> Self {
         Self {
             thu_muc_ra: String::new(),
-            mau_ten: crate::chuc_nang::muc_luc::loi::ten_file::MAU_MAC_DINH.into(),
+            mau_ten: crate::chuc_nang::muc_luc::core::ten_file::MAU_MAC_DINH.into(),
             ghi_de: true,
             rong_trai: 290.0,
             file: String::new(),
@@ -451,7 +451,7 @@ impl CauHinh {
         if !(TIN_CAY_KHOANG.0 - 1e-6..=TIN_CAY_KHOANG.1 + 1e-6).contains(&self.tin_cay_xoay) {
             loi.push(LoiCauHinh::TinCay);
         }
-        if crate::chuc_nang::tach_van_ban::loi::tach::kiem_mau_ten(&self.mau_ten).is_err() {
+        if crate::chuc_nang::tach_van_ban::core::tach::kiem_mau_ten(&self.mau_ten).is_err() {
             loi.push(LoiCauHinh::MauTen);
         }
         if self.muc_luc.mau_ten.trim().is_empty() {
@@ -561,7 +561,7 @@ impl CauHinh {
                 "ml_mau" => c.muc_luc.mau = v.to_string(),
                 "ml_bien" => c.muc_luc.bien = v.to_string(),
                 _ if k.starts_with("bt_") => doc_boc_tach(&mut c.boc_tach, &k[3..], v),
-                _ if k.starts_with(crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO) => c.ky_so.doc_khoa(&k[crate::chuc_nang::ky_so::loi::cau_hinh::TIEN_TO.len()..], v),
+                _ if k.starts_with(crate::chuc_nang::ky_so::core::cau_hinh::TIEN_TO) => c.ky_so.doc_khoa(&k[crate::chuc_nang::ky_so::core::cau_hinh::TIEN_TO.len()..], v),
                 _ => {}
             }
         }
@@ -845,7 +845,7 @@ mod tests {
                 sheet: "Sheet 2".into(),
                 dong_tieu_de: 4,
                 mau: r"D:\Mẫu riêng.docx".into(),
-                bien: crate::chuc_nang::muc_luc::loi::RangBuoc { cot_nhom: "Số HS".into(), bien: vec![("a".into(), crate::chuc_nang::muc_luc::loi::Nguon::Hang("x=y".into()))] }.json(),
+                bien: crate::chuc_nang::muc_luc::core::RangBuoc { cot_nhom: "Số HS".into(), bien: vec![("a".into(), crate::chuc_nang::muc_luc::core::Nguon::Hang("x=y".into()))] }.json(),
             },
             boc_tach: {
                 let mut b = CauHinhBocTach { mac_dinh: Some(NhaCungCap::Gemini), dpi: 150, canh_toi_da: 1600, jpeg: 85, ..Default::default() };
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn ky_so_ghi_doc_lai_va_json_mau_co_dau_bang() {
-        use crate::chuc_nang::ky_so::loi::cau_hinh::SignatureProfile;
+        use crate::chuc_nang::ky_so::core::cau_hinh::SignatureProfile;
         let mau = SignatureProfile { name: "Mẫu a=b".into(), scale: 90, ..Default::default() };
         let c = CauHinh { ky_so: CauHinhKySo { tsa: "https://tsa.example.vn/x".into(), mau: vec![mau], nho_pin: true, pkcs11_them: "/a.dylib;/b.dylib".into(), ..Default::default() }, ..Default::default() };
         let nd = c.noi_dung();
@@ -901,7 +901,7 @@ mod tests {
         // Giá trị sai bị làm sạch khi đọc
         let sai = CauHinh::phan_tich("ky_so.tsa=ftp://x\nky_so.mau=hong\nky_so.song_song=99\n").ky_so;
         assert_eq!(sai.tsa, "http://tsa.ca.gov.vn/");
-        assert_eq!(sai.mau, crate::chuc_nang::ky_so::loi::cau_hinh::default_profiles());
+        assert_eq!(sai.mau, crate::chuc_nang::ky_so::core::cau_hinh::default_profiles());
         assert_eq!(sai.song_song, 8);
     }
 
@@ -933,7 +933,7 @@ mod tests {
         assert_eq!(c.boc_tach.ket_noi(NhaCungCap::Claude, "k").dia_chi, "https://api.anthropic.com/v1", "http → bỏ, dùng mặc định");
         assert_eq!(c.boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, "https://proxy.example/v1/publishers/google/models");
         assert!(c.noi_dung().contains("bt_gemini_dia_chi=https://proxy.example"), "địa chỉ dịch vụ đám mây được lưu");
-        assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::chuc_nang::boc_tach::loi::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
+        assert_eq!(CauHinh::default().boc_tach.ket_noi(NhaCungCap::Gemini, "k").dia_chi, crate::chuc_nang::boc_tach::core::mo_hinh::DIA_CHI_VERTEX, "Gemini mặc định Vertex AI");
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Claude).model, "claude-haiku-4-5", "có sẵn model mặc định");
         assert_eq!(CauHinh::phan_tich("bt_gemini_model=\n").boc_tach.mo_hinh(NhaCungCap::Gemini).model, "gemini-3.7-flash", "model trống → mặc định");
     }

@@ -6,7 +6,7 @@ use eframe::egui::{self, Align, Color32, Rect, Sense};
 use super::thiet_ke as tk;
 use super::widget::{font, font_dam};
 use super::{ten_pham_vi, ManXoaGhim};
-use crate::chuc_nang::xoa_ghim::loi::vung::LoaiVung;
+use crate::chuc_nang::xoa_ghim::core::vung::LoaiVung;
 
 /// Bảng thao tác nhanh (phím / thao tác, việc).
 pub const THAO_TAC: &[(&str, &str)] = &[

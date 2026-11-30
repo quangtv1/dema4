@@ -18,9 +18,9 @@ use super::loc_trang::BoLoc;
 use super::thiet_ke::{self as tk, XANH_XONG};
 use super::widget::{font, font_dam};
 use super::ManXoaGhim;
-use crate::chuc_nang::xoa_ghim::loi::kho as kho_xg;
-use crate::chuc_nang::xoa_ghim::loi::lo;
-use crate::chuc_nang::xoa_ghim::loi::quet::{self, FileQuet, GiaiDoan, PhienQuet, TienDo};
+use crate::chuc_nang::xoa_ghim::core::kho as kho_xg;
+use crate::chuc_nang::xoa_ghim::core::lo;
+use crate::chuc_nang::xoa_ghim::core::quet::{self, FileQuet, GiaiDoan, PhienQuet, TienDo};
 use crate::chung::kho::Id;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -346,7 +346,7 @@ impl ManXoaGhim {
 impl ManXoaGhim {
     /// Hộp "AI layout" khi chưa có mô hình: tải ngay tại chỗ (không nhảy sang Cấu hình); có mô hình thì bật AI layout.
     pub(super) fn hop_ai_layout(&mut self, ctx: &egui::Context) {
-        use crate::chuc_nang::xoa_ghim::loi::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
+        use crate::chuc_nang::xoa_ghim::core::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
         if !self.loc_nghi.hop_ai {
             return;
         }

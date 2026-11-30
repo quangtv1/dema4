@@ -4,9 +4,9 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::nut::{self, Nut};
 use super::{font, DsMay, LoChuaLuu, ManScanCanon, NUT_QUET, XANH_NUT};
-use crate::chuc_nang::scan_canon::loi::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
-use crate::chuc_nang::scan_canon::loi::luu_tru::LoaiLuuTru;
-use crate::chuc_nang::scan_canon::loi::may_quet::{LoiQuet, Mat, Mau};
+use crate::chuc_nang::scan_canon::core::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
+use crate::chuc_nang::scan_canon::core::luu_tru::LoaiLuuTru;
+use crate::chuc_nang::scan_canon::core::may_quet::{LoiQuet, Mat, Mau};
 use crate::giao_dien::chu_de::{ChuDam, MD_CHU, MD_CHU_PHU, MD_NEN_RE, MD_VIEN, MD_XANH};
 use crate::giao_dien::icon_svg;
 use crate::giao_dien::khung_hop as kh;

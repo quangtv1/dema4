@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Align, Color32, Rect, Sense, Stroke};
 
-use crate::chuc_nang::muc_luc::loi::mo_phong::{Can, Doan, Khoi};
-use crate::chuc_nang::muc_luc::loi::token;
+use crate::chuc_nang::muc_luc::core::mo_phong::{Can, Doan, Khoi};
+use crate::chuc_nang::muc_luc::core::token;
 
 /// Bề rộng trang ở 100 % (như prototype: 420 px, tỷ lệ A4 dọc); 1 pt của DOCX = 420 / 595 px.
 const RONG_TRANG: f32 = 420.0;

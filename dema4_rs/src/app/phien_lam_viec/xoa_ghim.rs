@@ -12,7 +12,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use crate::chung::kho::{Id, Kho};
-use crate::chuc_nang::xoa_ghim::loi::kho::{self as xg, DuLieuThaoTac, DuyetFile, NhatKy, ThuMuc, VungFile};
+use crate::chuc_nang::xoa_ghim::core::kho::{self as xg, DuLieuThaoTac, DuyetFile, NhatKy, ThuMuc, VungFile};
 
 pub(super) const F_XOA_GHIM: &str = "xoa_ghim.bin";
 /// Khoá trong gói của vùng chung thư mục (máy nhận đổi sang khoá thư mục của mình).

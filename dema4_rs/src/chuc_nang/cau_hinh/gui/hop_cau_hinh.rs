@@ -100,7 +100,7 @@ pub struct HopCauHinh {
     /// Tab Xóa ghim: tuỳ chọn thư mục đang mở + việc tải mô hình AI (app nạp vào khi mở, lấy ra khi đóng).
     pub xg: crate::chuc_nang::xoa_ghim::gui::TabXoaGhim,
     /// Kho mã PIN đã lưu (nút "Xoá PIN đã lưu" của tab Ký số); test thay bằng kho trong bộ nhớ.
-    pub kho_pin: Box<dyn crate::chuc_nang::ky_so::loi::pin::KhoPin>,
+    pub kho_pin: Box<dyn crate::chuc_nang::ky_so::core::pin::KhoPin>,
     /// Tab Scan Canon: danh sách hồ sơ đang sửa, ô đổi tên, thanh ngưỡng, danh sách máy (app nạp khi mở).
     pub scan: than_scan::TrangThaiScan,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
@@ -206,7 +206,7 @@ impl HopCauHinh {
             bt: crate::chuc_nang::boc_tach::gui::cau_hinh::TabBocTach::moi(&cfg.boc_tach),
             khoa: Default::default(),
             xg: Default::default(),
-            kho_pin: crate::chuc_nang::ky_so::loi::pin::kho_pin(),
+            kho_pin: crate::chuc_nang::ky_so::core::pin::kho_pin(),
             scan: Default::default(),
             du_lieu: None,
             goc: cfg.clone(),
@@ -462,8 +462,8 @@ mod tests {
 
     #[test]
     fn than_ky_so_co_o_tsa_nut_mac_dinh_va_xoa_pin() {
-        use crate::chuc_nang::ky_so::loi::cau_hinh::TSA_MAC_DINH;
-        use crate::chuc_nang::ky_so::loi::pin::{KhoPin, KhoPinBoNho};
+        use crate::chuc_nang::ky_so::core::cau_hinh::TSA_MAC_DINH;
+        use crate::chuc_nang::ky_so::core::pin::{KhoPin, KhoPinBoNho};
         use egui_kittest::kittest::Queryable;
         let mut h = harness_than(TabCauHinh::KySo, 900.0);
         let kho = KhoPinBoNho::default();
@@ -623,7 +623,7 @@ mod tests {
     #[test]
     fn than_scan_tuy_chon_may_khong_ho_tro_hien_mo_kem_ghi_chu() {
         use egui_kittest::kittest::Queryable;
-        use crate::chuc_nang::scan_canon::loi::ho_so::KhaNangMay;
+        use crate::chuc_nang::scan_canon::core::ho_so::KhaNangMay;
         let mut h = harness_scan(CauHinh::default());
         h.run();
         assert!(h.query_by_label("Máy không hỗ trợ").is_none());
@@ -632,9 +632,9 @@ mod tests {
         h.get_by_label("Máy không hỗ trợ");
     }
 
-    use crate::chuc_nang::scan_canon::loi::bi_mat::{self, KhoBoNho};
-    use crate::chuc_nang::scan_canon::loi::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
-    use crate::chuc_nang::scan_canon::loi::s3::may_chu_gia::MayChuGia;
+    use crate::chuc_nang::scan_canon::core::bi_mat::{self, KhoBoNho};
+    use crate::chuc_nang::scan_canon::core::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
+    use crate::chuc_nang::scan_canon::core::s3::may_chu_gia::MayChuGia;
 
     fn chon_luu_vao(h: &mut egui_kittest::Harness<'static, HopCauHinh>, muc: &str) {
         use egui_kittest::kittest::Queryable;

@@ -5,8 +5,8 @@ use std::path::Path;
 use super::khung::HinhChuNhat;
 use super::trang::{tim_chu, ViTriChu};
 use super::{dat_duoi_chu, ApCho, ChonTrang, DauVao, ViTri, ViTriChon};
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, PagePick, SignatureMode};
-use crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Placement;
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, PagePick, SignatureMode};
+use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
 
 /// Một trang của PDF thử.
 pub(crate) struct TrangThu {
@@ -104,7 +104,7 @@ fn goc_duoi_phai_cho_moi_file_sua_mau_con_rieng_file_chi_ghi_khung() {
     // Mọi file + trang cuối: sửa mẫu (đổi cấu hình), không tạo khung
     v.ap_cho = ApCho::MoiFile;
     assert!(v.ap_goc(&mut vao(&mut cfg, &[]), f, false));
-    assert!(cfg.mau.iter().all(|m| m.anchor == crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Anchor::Bl && m.page == PagePick::Last));
+    assert!(cfg.mau.iter().all(|m| m.anchor == crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Bl && m.page == PagePick::Last));
     assert!(v.chung.is_none() && v.rieng.is_empty());
     assert_eq!(v.vi_tri_chon, ViTriChon::GocTrai);
     // Riêng file + mọi trang: mỗi trang một khung, chỉ cho file này
@@ -170,7 +170,7 @@ fn khung_hien_theo_mau_o_trang_cuoi_va_moi_trang_khi_ky_nhay() {
     assert_eq!(ds.len(), 1);
     assert_eq!(ds[0].page, 3);
     assert!(ds[0].x_ratio > 0.5 && ds[0].y_ratio > 0.8, "góc dưới phải: {:?}", ds[0]);
-    cfg.kieu = crate::chuc_nang::ky_so::loi::cau_hinh::SignKind::Initial;
+    cfg.kieu = crate::chuc_nang::ky_so::core::cau_hinh::SignKind::Initial;
     assert_eq!(v.khung_hien(&cfg, Path::new("a.pdf")).len(), 3, "ký nháy: mỗi trang một khung");
     cfg.hien_thi = SignatureMode::Hidden;
     assert!(v.khung_hien(&cfg, Path::new("a.pdf")).is_empty());
@@ -188,10 +188,10 @@ fn doi_toa_do_man_va_ti_le_khong_lech_tren_trang_ngang() {
 /// ngang và xoay.
 #[test]
 fn khung_dat_o_trang_2_goc_tren_trai_nam_dung_cho_trong_file_da_ky() {
-    use crate::chuc_nang::ky_so::loi::ky::sign_pdf;
-    use crate::chuc_nang::ky_so::loi::lo::bo_tri_file::dung_yeu_cau;
-    use crate::chuc_nang::ky_so::loi::mat_ma::thu_pki::TestPki;
-    use crate::chuc_nang::ky_so::loi::pdf::quet_chu_ky::scan;
+    use crate::chuc_nang::ky_so::core::ky::sign_pdf;
+    use crate::chuc_nang::ky_so::core::lo::bo_tri_file::dung_yeu_cau;
+    use crate::chuc_nang::ky_so::core::mat_ma::thu_pki::TestPki;
+    use crate::chuc_nang::ky_so::core::pdf::quet_chu_ky::scan;
 
     let cfg = CauHinhKySo { hien_thi: SignatureMode::Text, ..CauHinhKySo::default() };
     let pki = TestPki::new();

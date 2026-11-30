@@ -5,9 +5,9 @@ use eframe::egui;
 
 use super::super::{dong, goi_y, the};
 use super::HopCauHinh;
-use crate::chuc_nang::ky_so::loi::cau_hinh::{tsa_hop_le, SONG_SONG_KHOANG, TSA_MAC_DINH};
-use crate::chuc_nang::ky_so::loi::hang_so::appearance::FONT_FAMILIES;
-use crate::chuc_nang::ky_so::loi::pdf::khoi_chu_ky::font_co_tren_may;
+use crate::chuc_nang::ky_so::core::cau_hinh::{tsa_hop_le, SONG_SONG_KHOANG, TSA_MAC_DINH};
+use crate::chuc_nang::ky_so::core::hang_so::appearance::FONT_FAMILIES;
+use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::font_co_tren_may;
 use crate::giao_dien::chu_de::DO;
 use crate::giao_dien::khung_hop as kh;
 

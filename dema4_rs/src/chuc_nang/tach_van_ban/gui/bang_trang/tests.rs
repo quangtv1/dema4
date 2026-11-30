@@ -246,7 +246,7 @@ fn mo_lai_thu_muc_khoi_phuc_sua_tay_xoay_va_co_duyet() {
     use crate::chung::pdf::cache_trang::TrangCache;
     use crate::chung::phan_tich::chi_so_trang::ChiSoTrang;
     use crate::chung::phan_tich::phan_tich_trang::KetQuaTrang;
-    use crate::chuc_nang::tach_van_ban::loi::phien::HoSoPhanTich;
+    use crate::chuc_nang::tach_van_ban::core::phien::HoSoPhanTich;
     let kq = |v: f32| Some(KetQuaTrang { chi_so: Some(ChiSoTrang { dam: v, mau: 0.0 }), ..Default::default() });
     // 5 trang: Trắng, Nghi trắng, nội dung, nội dung, chưa phân tích
     let trang: Vec<TrangCache> = [kq(0.001), kq(0.02), kq(0.2), kq(0.2), None].into_iter().map(|ket_qua| TrangCache { ket_qua, ..Default::default() }).collect();

@@ -176,7 +176,7 @@ pub struct KetQuaThanh {
 /// giữa 1,5 × 14 `#9aa0a6`, vạch ±5° ±15° ±45° 1 × 8 `#cfd4da` (rãnh vẽ đè lên vạch); núm 14 trắng viền 2 xanh có bóng,
 /// chạy trong [trái + 7, phải − 7]. `goc` đơn vị 0,1°; kéo theo bước 0,1° (giữ Shift: 1°, Alt: 5°).
 pub fn thanh_nghieng(ui: &mut Ui, o: Rect, goc: i16, duoc: bool) -> KetQuaThanh {
-    use crate::chuc_nang::xoa_ghim::loi::thao_tac::{goc_tu_thanh, thanh_tu_goc, NGHIENG_TOI_DA};
+    use crate::chuc_nang::xoa_ghim::core::thao_tac::{goc_tu_thanh, thanh_tu_goc, NGHIENG_TOI_DA};
     let ph = ui.interact(o, ui.make_persistent_id("xg_thanh_nghieng"), if duoc { Sense::click_and_drag() } else { Sense::hover() });
     let (x0, x1) = (o.left() + 7.0, o.right() - 7.0);
     let mut ket_qua = KetQuaThanh { moi: None, bat_dau: ph.drag_started() || ph.clicked(), bam_dup: ph.double_clicked() };

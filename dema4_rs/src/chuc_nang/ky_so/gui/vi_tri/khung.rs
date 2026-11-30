@@ -1,7 +1,7 @@
 //! Hình học thuần của khung chữ ký trên trang (không dùng egui): đổi toạ độ màn ↔ tỉ lệ trang, kéo, đổi cỡ, các vị trí
 //! có sẵn. Mọi khung là [`Placement`] (tỉ lệ 0–1 so với khung nhìn của trang, gốc ở góc trên trái).
 
-use crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Placement;
+use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
 
 /// Cạnh nhỏ nhất của khung (tỉ lệ trang).
 pub const CO_TOI_THIEU: f64 = 0.04;
@@ -122,8 +122,8 @@ mod tests {
 
     #[test]
     fn toa_do_trang_xoay_khop_voi_hinh_hoc_loi() {
-        use crate::chuc_nang::ky_so::loi::pdf::doc::{PageInfo, Rect};
-        use crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::{frame, from_user_space, to_placement, to_user_space};
+        use crate::chuc_nang::ky_so::core::pdf::doc::{PageInfo, Rect};
+        use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::{frame, from_user_space, to_placement, to_user_space};
         // Trang 595 × 842 xoay 90: khung nhìn là 842 × 595; khung tỉ lệ → toạ độ trang → ngược lại không đổi
         let trang = PageInfo { media_box: Rect::new(0.0, 0.0, 595.0, 842.0), crop_box: Rect::new(0.0, 0.0, 595.0, 842.0), rotation: 90, number: 1, id: (1, 0) };
         let d = trang.display_box();

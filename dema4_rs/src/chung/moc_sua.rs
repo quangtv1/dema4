@@ -101,7 +101,7 @@ pub fn danh_dau_xoa_het(f: &Path, bay_gio: u64) -> std::io::Result<bool> {
 
 /// Chữ ký từng hồ sơ chỉ từ nhãn (dòng lệnh: chưa có góc xoay / cờ duyệt). Cùng cách viết với `BangTrang::chu_ky_ho_so`.
 #[allow(dead_code)] // chưa dùng
-pub fn chu_ky_tu_nhan(bang: &crate::chuc_nang::tach_van_ban::loi::nhan::BangNhan) -> BTreeMap<String, u64> {
+pub fn chu_ky_tu_nhan(bang: &crate::chuc_nang::tach_van_ban::core::nhan::BangNhan) -> BTreeMap<String, u64> {
     bang.iter()
         .map(|(k, trang)| (k.clone(), chu_ky(&trang.iter().filter_map(|(so, n)| n.chu().map(|c| format!("n{so}:{c};"))).collect::<String>())))
         .collect()

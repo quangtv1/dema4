@@ -8,7 +8,7 @@ use zeroize::Zeroizing;
 
 use super::chay_lo::TomTatChungThu;
 use super::kieu::{self, font, KieuNut};
-use crate::chuc_nang::ky_so::loi::pin::check_pin;
+use crate::chuc_nang::ky_so::core::pin::check_pin;
 use crate::giao_dien::icon_svg;
 use crate::giao_dien::khung_hop as kh;
 use crate::giao_dien::chu_de::NHAN_KY_SO;

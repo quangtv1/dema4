@@ -12,11 +12,11 @@ use eframe::egui;
 
 use super::{khop_loc, so_lieu_tu_bang, tao_dich_sheet, DangChay, TongKet, TrangThai};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
-use crate::chuc_nang::boc_tach::loi::chay::{chay_hang, SuKien};
-use crate::chuc_nang::boc_tach::loi::excel::{self, DongExcel};
-use crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet;
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::LoaiTaiLieu;
-use crate::chuc_nang::boc_tach::loi::luu::{self, BanGhi};
+use crate::chuc_nang::boc_tach::core::chay::{chay_hang, SuKien};
+use crate::chuc_nang::boc_tach::core::excel::{self, DongExcel};
+use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
+use crate::chuc_nang::boc_tach::core::luu::{self, BanGhi};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -119,7 +119,7 @@ impl ManBocTach {
                 }
                 SuKien::Xong(i, kq) => {
                     let b = BanGhi { id: self.files[i].id, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
-                    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(&goc, &b);
+                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &b);
                     c.xong += 1;
                     c.ok += 1;
                     c.truong_boc += kq.so_co();
@@ -127,7 +127,7 @@ impl ManBocTach {
                     self.danh_dau_sheet();
                 }
                 SuKien::Loi(i, e) => {
-                    let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
+                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
                     match c.truoc.remove(&i) {
@@ -221,7 +221,7 @@ impl ManBocTach {
         let (pdf, anh, ctx2) = (f.duong_dan.clone(), cfg.anh(), ctx.clone());
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
-            let kq = crate::chuc_nang::boc_tach::loi::chay::doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
+            let kq = crate::chuc_nang::boc_tach::core::chay::doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
             let _ = gui.send(kq);
             ctx2.request_repaint();
         });
@@ -260,7 +260,7 @@ impl ManBocTach {
             }
         };
         let b = BanGhi { id: self.files[i].id, ..b };
-        let _ = crate::chuc_nang::boc_tach::loi::theo_id::ghi(Path::new(self.thu_muc.trim()), &b);
+        let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(Path::new(self.thu_muc.trim()), &b);
         self.tt[i] = match &b.loi {
             Some(e) => TrangThai::Loi(e.clone()),
             None => TrangThai::Xong(b),

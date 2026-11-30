@@ -552,8 +552,8 @@ mod tests {
     use crate::chung::cau_hinh::CauHinh;
 
     use crate::chuc_nang::tach_van_ban::gui::bang_trang::{BangTrang, Sua, TrangMeta};
-    use crate::chuc_nang::tach_van_ban::loi::nhan::Nhan;
-    use crate::chuc_nang::tach_van_ban::loi::phan_tich::NhanTuDong;
+    use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
+    use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
 
     /// a: 5 trang — tr.2 Index, tr.4 Nghi trắng, tr.5 Nghi xoay 180 → văn bản [1] và [3,4,5].
     fn man() -> ManTach {

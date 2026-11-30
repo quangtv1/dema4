@@ -6,8 +6,8 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 
 use eframe::egui::{self, Color32, Margin, RichText};
 
-use crate::chuc_nang::scan_canon::loi::ho_so::{ChiaFile, HoSoQuet};
-use crate::chuc_nang::scan_canon::loi::xuat;
+use crate::chuc_nang::scan_canon::core::ho_so::{ChiaFile, HoSoQuet};
+use crate::chuc_nang::scan_canon::core::xuat;
 use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_XANH};
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::khung_hop as kh;
@@ -37,8 +37,8 @@ impl TomTatLuu {
     }
 }
 
-pub(crate) fn tom_tat(lo: &crate::chuc_nang::scan_canon::loi::lo::Lo) -> TomTatLuu {
-    use crate::chuc_nang::scan_canon::loi::lo::Nhan;
+pub(crate) fn tom_tat(lo: &crate::chuc_nang::scan_canon::core::lo::Lo) -> TomTatLuu {
+    use crate::chuc_nang::scan_canon::core::lo::Nhan;
     let theo = |chia| xuat::chia(lo, &HoSoQuet { chia, ..lo.ho_so.clone() }).len();
     let mut lan: Vec<u32> = lo.trang.iter().map(|t| t.lan_nap).collect();
     lan.sort_unstable();

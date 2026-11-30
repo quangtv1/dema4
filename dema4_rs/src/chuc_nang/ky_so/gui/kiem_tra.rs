@@ -11,8 +11,8 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
 use super::kieu::{self, font, KieuNut};
 use super::ManKySo;
-use crate::chuc_nang::ky_so::loi::bao_cao::{dung_bao_cao, nhom_cua, nhom_file, DauBaoCao, KetQuaFile, NhomKq};
-use crate::chuc_nang::ky_so::loi::kiem_tra::{now_vietnam, verify_pdf, CheckState, PdfReport, RevocationStatus, SignatureKind, SignatureReport, VerifyOptions};
+use crate::chuc_nang::ky_so::core::bao_cao::{dung_bao_cao, nhom_cua, nhom_file, DauBaoCao, KetQuaFile, NhomKq};
+use crate::chuc_nang::ky_so::core::kiem_tra::{now_vietnam, verify_pdf, CheckState, PdfReport, RevocationStatus, SignatureKind, SignatureReport, VerifyOptions};
 use crate::giao_dien::icon_svg;
 
 /// Độ sâu thư mục tối đa khi duyệt (chống vòng lặp liên kết).

@@ -3,8 +3,8 @@
 
 use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke};
 
-use crate::chuc_nang::boc_tach::loi::cau_lenh::cau_lenh;
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
+use crate::chuc_nang::boc_tach::core::cau_lenh::cau_lenh;
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
 
@@ -35,7 +35,7 @@ impl BanSua {
 
     /// Lỗi chặn Lưu: tên trống, chưa có trường, biến trống / sai ký tự / trùng, Danh sách chưa có giá trị.
     pub fn loi(&self) -> Option<String> {
-        crate::chuc_nang::boc_tach::loi::loai_tai_lieu::kiem(&self.ket_qua())
+        crate::chuc_nang::boc_tach::core::loai_tai_lieu::kiem(&self.ket_qua())
     }
 
     fn them(&mut self) {
@@ -382,7 +382,7 @@ fn tay_nam(p: &egui::Painter, c: egui::Pos2, mau: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::co_san;
+    use crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san;
 
     #[test]
     fn ban_sua_kiem_loi_va_doi_cho() {

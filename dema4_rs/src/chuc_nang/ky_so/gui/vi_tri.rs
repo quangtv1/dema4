@@ -17,10 +17,10 @@ use self::khung::{Goc, HinhChuNhat};
 use self::trang::{NenXem, Tin, ViTriChu, Yeu};
 use super::kieu::{self, font};
 use super::MucFile;
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, PagePick, SignKind, SignatureMode};
-use crate::chuc_nang::ky_so::loi::lo::bo_tri_file::{khoi_anh_pt, khung_theo_mau};
-use crate::chuc_nang::ky_so::loi::pdf::doc::Rect as RectPdf;
-use crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::{page_scale, to_placement, Placement};
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, PagePick, SignKind, SignatureMode};
+use crate::chuc_nang::ky_so::core::lo::bo_tri_file::{khoi_anh_pt, khung_theo_mau};
+use crate::chuc_nang::ky_so::core::pdf::doc::Rect as RectPdf;
+use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::{page_scale, to_placement, Placement};
 
 /// Dòng chữ làm mốc cho vị trí "Dưới chữ …".
 const CHU_MOC: &str = "CHỦ TỊCH";
@@ -154,7 +154,7 @@ fn co_ti_le(cfg: &CauHinhKySo, kich: (f64, f64)) -> (f64, f64) {
     let che_do = cfg.hien_thi_hieu_luc();
     let (bw, bh) = khoi_anh_pt(cfg, che_do);
     let d = khung_pdf(kich);
-    let he_so = cfg.mau_cho(crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::paper_of(&d), d.width > d.height).scale;
+    let he_so = cfg.mau_cho(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::paper_of(&d), d.width > d.height).scale;
     let s = page_scale(&d) * f64::from(he_so) / 100.0;
     (bw * s / kich.0, bh * s / kich.1)
 }
@@ -295,7 +295,7 @@ impl ViTri {
                 _ => PagePick::Last,
             };
             for m in &mut vao.cfg.mau {
-                m.anchor = if phai { crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Anchor::Br } else { crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Anchor::Bl };
+                m.anchor = if phai { crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Br } else { crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Bl };
                 m.page = trang;
             }
             self.chung = None;
@@ -308,7 +308,7 @@ impl ViTri {
             let k = self.kich[t as usize - 1];
             let (w, h) = co_ti_le(vao.cfg, k);
             let d = khung_pdf(k);
-            let mau = vao.cfg.mau_cho(crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::paper_of(&d), d.width > d.height);
+            let mau = vao.cfg.mau_cho(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::paper_of(&d), d.width > d.height);
             let le = (mau.margin_mm.x * PT_PER_MM / k.0, mau.margin_mm.y * PT_PER_MM / k.1);
             ds.push(khung::goc_duoi(t, w, h, phai, le));
         }
@@ -501,8 +501,8 @@ impl ViTri {
         ui.add_enabled_ui(bat, |ui| {
             ui.label(RichText::new("Vị trí").font(font(11.5, false)).color(kieu::CHU_PHU));
             let mau_ten = match vao.cfg.mau.first().map(|m| m.anchor) {
-                Some(crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Anchor::Bl) => "Theo mẫu (góc dưới trái)",
-                Some(crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Anchor::Br) => "Theo mẫu (góc dưới phải)",
+                Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Bl) => "Theo mẫu (góc dưới trái)",
+                Some(crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor::Br) => "Theo mẫu (góc dưới phải)",
                 _ => "Theo mẫu",
             };
             let hien_tai = match self.vi_tri_chon {

@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
 use super::kieu::{self, font, KieuNut};
 use super::ManKySo;
-use crate::chuc_nang::ky_so::loi::nguon_khoa::{CertEntry, CertScan, NguonKhoa};
+use crate::chuc_nang::ky_so::core::nguon_khoa::{CertEntry, CertScan, NguonKhoa};
 use crate::giao_dien::chu_de::NHAN_KY_SO;
 use crate::giao_dien::icon_svg;
 
@@ -51,7 +51,7 @@ fn quet_nen(nguon: &dyn NguonKhoa) -> CertScan {
     let mut quet = nguon.liet_ke();
     #[cfg(windows)]
     if quet.certificates.is_empty() {
-        let tt = crate::chuc_nang::ky_so::loi::mat_ma::win::driver::kiem_tra();
+        let tt = crate::chuc_nang::ky_so::core::mat_ma::win::driver::kiem_tra();
         if !tt.any_installed {
             quet.diagnostics.push(format!("Chưa thấy driver USB token (bit4id, SafeNet) trên máy. Tải driver: {}", tt.download_url));
         }

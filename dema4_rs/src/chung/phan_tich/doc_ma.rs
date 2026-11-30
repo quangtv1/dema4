@@ -96,7 +96,7 @@ mod tests {
     #[test]
     #[ignore = "cần DEMA4_MAU_TACH (thư mục mẫu 1)"]
     fn doc_du_ma_index_tren_mau_1() {
-        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
+        let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let chuan: std::collections::BTreeSet<(String, i32)> = nhan
             .lines()
@@ -147,7 +147,7 @@ mod chan_doan {
     #[test]
     #[ignore = "chẩn đoán tay"]
     fn do_ty_le_thu_nho_mau_1() {
-        let mau = crate::chuc_nang::tach_van_ban::loi::thu_muc_mau().unwrap();
+        let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().unwrap();
         let nhan = std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap();
         let chuan: std::collections::HashSet<(String, i32)> = nhan.lines().filter_map(|d| { let c: Vec<&str> = d.trim().split(';').collect(); (c.len() == 3 && c[2].trim() == "index").then(|| (c[0].rsplit('/').next().unwrap().to_string(), c[1].trim().parse().unwrap())) }).collect();
         let ty_le = [1.0f32, 0.9, 0.8, 0.75, 0.67, 0.5];

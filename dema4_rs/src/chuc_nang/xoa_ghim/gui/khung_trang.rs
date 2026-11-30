@@ -21,10 +21,10 @@ use super::thiet_ke as tk;
 use super::widget::{self, font};
 use super::xem_truoc::YeuCau;
 use super::{icon_svg, Keo, ManXoaGhim, TyLe};
-use crate::chuc_nang::xoa_ghim::loi::bien_doi::kho_ra;
-use crate::chuc_nang::xoa_ghim::loi::khung_giu::{noi_dung_bi_cat, MM_MOI_DIEM};
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
-use crate::chuc_nang::xoa_ghim::loi::vung::Vung;
+use crate::chuc_nang::xoa_ghim::core::bien_doi::kho_ra;
+use crate::chuc_nang::xoa_ghim::core::khung_giu::{noi_dung_bi_cat, MM_MOI_DIEM};
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{giai_trang, BienDoiTrang, ThaoTac};
+use crate::chuc_nang::xoa_ghim::core::vung::Vung;
 
 const GIU_QUANH: u32 = 4;
 /// Ảnh nhỏ (`.thumb`): viền thường, vòng ngoài khi trang đang xem cũng đang chọn, chữ số trang.
@@ -866,7 +866,7 @@ fn ve_anh_dich(p: &egui::Painter, o: Rect, anh: Option<&super::AnhTrang>, ma: u6
 /// khung) — vùng / thao tác của trang khác không làm trang này vẽ lại.
 pub(super) fn ma_trang(ch: &super::xem_truoc::CauHinhXem, t: u32, bd: &BienDoiTrang) -> u64 {
     let vung: Vec<Vung> = ch.vung.iter().filter(|v| v.ap_trang.ap_dung(t)).cloned().collect();
-    let ma = crate::chuc_nang::xoa_ghim::loi::kho::ma_cau_hinh(&vung, &[], &ch.tc, &crate::chuc_nang::xoa_ghim::loi::kho::CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+    let ma = crate::chuc_nang::xoa_ghim::core::kho::ma_cau_hinh(&vung, &[], &ch.tc, &crate::chuc_nang::xoa_ghim::core::kho::CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
     let khung = bd.khung.map_or([0.0; 4], |k| [k.x, k.y, k.rong, k.cao]);
     let them = [bd.xoay as u64, bd.nghieng as u16 as u64, bd.khung.is_some() as u64].into_iter().chain(khung.iter().map(|v| v.to_bits()));
     them.fold(ma, |h, b| (h ^ b).wrapping_mul(0x0100_0000_01b3))

@@ -16,14 +16,14 @@ use zeroize::Zeroizing;
 use super::{Loai, ManKySo, Tab};
 use crate::chung::license::KiemTra;
 use crate::chung::tram::KhoGia;
-use crate::chuc_nang::ky_so::loi::cau_hinh::{CauHinhKySo, SignatureMode};
-use crate::chuc_nang::ky_so::loi::loi_ky::{ErrorCode, LoiKy, Result};
-use crate::chuc_nang::ky_so::loi::mat_ma::chung_thu::Cert;
-use crate::chuc_nang::ky_so::loi::mat_ma::khoa::{software::SoftwareKey, SigAlg};
-use crate::chuc_nang::ky_so::loi::mat_ma::thu_pki::TestPki;
-use crate::chuc_nang::ky_so::loi::nguon_khoa::{CachNhapPin, CertEntry, CertScan, CertSource, NguonKhoa, SigningKey};
-use crate::chuc_nang::ky_so::loi::pdf::fixture;
-use crate::chuc_nang::ky_so::loi::pin::{KhoPin, KhoPinBoNho};
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, SignatureMode};
+use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
+use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
+use crate::chuc_nang::ky_so::core::mat_ma::khoa::{software::SoftwareKey, SigAlg};
+use crate::chuc_nang::ky_so::core::mat_ma::thu_pki::TestPki;
+use crate::chuc_nang::ky_so::core::nguon_khoa::{CachNhapPin, CertEntry, CertScan, CertSource, NguonKhoa, SigningKey};
+use crate::chuc_nang::ky_so::core::pdf::fixture;
+use crate::chuc_nang::ky_so::core::pin::{KhoPin, KhoPinBoNho};
 
 const FIXTURES: [&str; 3] = ["table-xref.pdf", "xref-stream.pdf", "word-hybrid-xref.pdf"];
 pub(crate) const PIN_DUNG: &str = "123456";
@@ -695,7 +695,7 @@ fn dung_vi_tri(ten: &str) -> (Th, PathBuf) {
     (t, d)
 }
 
-fn khung_cua(t: &Th) -> Vec<crate::chuc_nang::ky_so::loi::pdf::hinh_hoc::Placement> {
+fn khung_cua(t: &Th) -> Vec<crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement> {
     let m = t.man.borrow();
     let f = m.ds[0].f.duong_dan.clone();
     m.vt.khung_hien(&t.cfg.borrow(), &f)
@@ -828,7 +828,7 @@ fn phim_mui_ten_doi_trang_va_khung_di_vao_lo_ky_theo_tung_file() {
 
 // ---- kiểm tra chữ ký ----
 
-use crate::chuc_nang::ky_so::loi::bao_cao::NhomKq;
+use crate::chuc_nang::ky_so::core::bao_cao::NhomKq;
 
 /// Thư mục `Goc`: một file đã ký (khoá thử, không thuộc CA Ban Cơ yếu), một file ký rồi bị sửa 1 byte trong thư mục
 /// `*_DaKySo`, một file không có chữ ký.
@@ -889,7 +889,7 @@ fn file_sua_mot_byte_bao_khong_hop_le_file_khong_chu_ky_bao_khong_co_chu_ky() {
     let g = {
         let m = t.man.borrow();
         let i = m.kt.ds.iter().position(|x| x.ten.ends_with("b_bi_sua.pdf")).unwrap();
-        crate::chuc_nang::ky_so::loi::bao_cao::nhom_file(m.kt.ds[i].kq.as_ref().unwrap())
+        crate::chuc_nang::ky_so::core::bao_cao::nhom_file(m.kt.ds[i].kq.as_ref().unwrap())
     };
     assert_eq!(g, NhomKq::KhongHopLe);
     t.h.get_by_role_and_label(Role::Button, "c_khong_ky.pdf").click();

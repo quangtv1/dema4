@@ -6,8 +6,8 @@ use std::sync::mpsc::{channel, Receiver};
 use eframe::egui::{self, Color32};
 
 use super::font;
-use crate::chuc_nang::scan_canon::loi::may_quet::ten_tep_trang;
-use crate::chuc_nang::scan_canon::loi::trang::giai_jpeg;
+use crate::chuc_nang::scan_canon::core::may_quet::ten_tep_trang;
+use crate::chuc_nang::scan_canon::core::trang::giai_jpeg;
 
 /// Cạnh dài tối đa của ảnh phóng to (điểm ảnh).
 const CANH_TOI_DA: usize = 1800;

@@ -43,11 +43,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Pos2, TextureHandle};
 
 use crate::chung::cau_hinh::CauHinhXoaGhim;
-use crate::chuc_nang::xoa_ghim::loi::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
-use crate::chuc_nang::xoa_ghim::loi::khung_giu::KhungGiu;
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::{khung_ve_goc, BienDoiTrang, KhungCat};
-use crate::chuc_nang::xoa_ghim::loi::vung::{ApTrang, LoaiVung, ViTri, Vung};
-use crate::chuc_nang::xoa_ghim::loi::xuat;
+use crate::chuc_nang::xoa_ghim::core::kho::{self as kho_xg, CauHinhXuat, ThuMuc};
+use crate::chuc_nang::xoa_ghim::core::khung_giu::KhungGiu;
+use crate::chuc_nang::xoa_ghim::core::thao_tac::{khung_ve_goc, BienDoiTrang, KhungCat};
+use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, LoaiVung, ViTri, Vung};
+use crate::chuc_nang::xoa_ghim::core::xuat;
 use crate::giao_dien::bo_chon::PhimPhu;
 use sua_vung::{BoVung, Canh, ChonVung, CongCu, Muc};
 use thanh_tren::KhoCat;
@@ -199,7 +199,7 @@ struct AnhTrang {
     dpi: u16,
     co_anh: (usize, usize),
     /// Khung nhận diện layout (điểm ảnh của `co_anh`) — tô đỏ nhạt trên Gốc.
-    ai: Vec<crate::chuc_nang::xoa_ghim::loi::vung::Hcn>,
+    ai: Vec<crate::chuc_nang::xoa_ghim::core::vung::Hcn>,
     /// Khung bao nội dung (tỉ lệ trang đã xoay 90°) cho Frame "Theo nội dung trang".
     noi_dung: Option<KhungCat>,
 }
@@ -304,8 +304,8 @@ pub struct ManXoaGhim {
     can_ghi: Option<Instant>,
     pub license: std::sync::Arc<crate::chung::license::KiemTra>,
     /// Trạng thái từng file (theo `ds`); trống = đang đọc.
-    tinh_trang: Vec<crate::chuc_nang::xoa_ghim::loi::lo::TinhTrangFile>,
-    nhan_tt: Option<Receiver<Vec<crate::chuc_nang::xoa_ghim::loi::lo::TinhTrangFile>>>,
+    tinh_trang: Vec<crate::chuc_nang::xoa_ghim::core::lo::TinhTrangFile>,
+    nhan_tt: Option<Receiver<Vec<crate::chuc_nang::xoa_ghim::core::lo::TinhTrangFile>>>,
     chay: Option<chay::DangChay>,
     da_chay: Option<chay::DaChay>,
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
@@ -353,7 +353,7 @@ pub struct ManXoaGhim {
     cao_nc: f32,
     cfg_doi: bool,
     /// Việc tải / nhập mô hình AI đang chạy (nhận diện layout); `None` = không có việc.
-    pub mo_hinh: Option<crate::chuc_nang::xoa_ghim::loi::mo_hinh::TaiMoHinh>,
+    pub mo_hinh: Option<crate::chuc_nang::xoa_ghim::core::mo_hinh::TaiMoHinh>,
     /// Bấm "tải mô hình" → màn chính mở Cấu hình ở tab Xóa ghim.
     pub mo_cau_hinh: bool,
 }

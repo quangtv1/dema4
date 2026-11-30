@@ -19,12 +19,12 @@ use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
 use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
 use crate::giao_dien::widget::nut_mau;
-use crate::chuc_nang::tach_van_ban::loi::nhan::{Nhan, Xoay};
+use crate::chuc_nang::tach_van_ban::core::nhan::{Nhan, Xoay};
 use crate::chung::du_lieu_an::thu_muc_an;
-use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 use crate::chung::phan_tich::chi_so_trang::phan_loai;
-use crate::chuc_nang::tach_van_ban::loi::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
-use crate::chuc_nang::tach_van_ban::loi::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
+use crate::chuc_nang::tach_van_ban::core::tach::{self, HoSoTach, KetQuaTach, SuKienTach};
+use crate::chuc_nang::tach_van_ban::core::thong_ke_nguong::{self, MauTrang, MauXoay, ThongKeNguong};
 use crate::chung::telegram;
 
 /// Bộ đếm tiến độ tách, luồng nền ghi – giao diện đọc mỗi khung hình.

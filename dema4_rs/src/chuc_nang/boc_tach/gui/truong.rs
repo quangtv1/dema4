@@ -10,8 +10,8 @@ use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke};
 
 use super::xem_pdf::{XemPdf, NAC};
 use super::{hop_loai, FilePdf, Hop, ManBocTach};
-use crate::chuc_nang::boc_tach::loi::chay::{doc_file, KetQua};
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
+use crate::chuc_nang::boc_tach::core::chay::{doc_file, KetQua};
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, NUT_HOVER, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
@@ -103,7 +103,7 @@ impl TabTruong {
         }
     }
 
-    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, kn: crate::chuc_nang::boc_tach::loi::mo_hinh::KetNoi) {
+    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, kn: crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi) {
         let (gui, nhan) = mpsc::channel();
         let (pdf, loai, anh, ctx2) = (f.duong_dan.clone(), loai.clone(), cfg.anh(), ctx.clone());
         std::thread::spawn(move || {

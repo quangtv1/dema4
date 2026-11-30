@@ -7,7 +7,7 @@ use super::bang_bien::{self, Loai, VaoBang, Viec};
 use super::ManMucLuc;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TIEU_DE, VIEN_NHAT};
 use crate::giao_dien::khung_hop;
-use crate::chuc_nang::muc_luc::loi::{khop, Nguon};
+use crate::chuc_nang::muc_luc::core::{khop, Nguon};
 
 const CAO_DONG: f32 = 34.0;
 const RONG: [f32; 3] = [34.0, 190.0, 380.0];

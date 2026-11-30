@@ -10,8 +10,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Vec2};
 
 use super::sua_vung::Canh;
 use super::thanh_tren::KhoCat;
-use crate::chuc_nang::xoa_ghim::loi::thao_tac::KHUNG_TOI_THIEU;
-use crate::chuc_nang::xoa_ghim::loi::vung::ViTri;
+use crate::chuc_nang::xoa_ghim::core::thao_tac::KHUNG_TOI_THIEU;
+use crate::chuc_nang::xoa_ghim::core::vung::ViTri;
 
 /// 1 điểm PDF = 25,4 / 72 mm.
 const MM_MOI_DIEM: f32 = 25.4 / 72.0;
@@ -140,7 +140,7 @@ pub fn he_so_thu(rong: f32, cao: f32, rad: f32) -> f32 {
     (rong / a).min(cao / b).min(1.0)
 }
 
-pub use crate::chuc_nang::xoa_ghim::loi::thao_tac::xoay_khung;
+pub use crate::chuc_nang::xoa_ghim::core::thao_tac::xoay_khung;
 
 // ---------------- Vị trí gần mép (chuột phải) ----------------
 

@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
-use crate::chuc_nang::tach_van_ban::loi::nhan;
-use crate::chuc_nang::tach_van_ban::loi::phan_tich::gan_nhan;
+use crate::chuc_nang::tach_van_ban::core::nhan;
+use crate::chuc_nang::tach_van_ban::core::phan_tich::gan_nhan;
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
-use crate::chuc_nang::tach_van_ban::loi::phien::PhienPhanTich;
+use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 use crate::chung::cau_hinh::CauHinh;
 use crate::chung::du_lieu_an::thu_muc_an;
 use crate::giao_dien::dinh_dang::gio_phut_giay;
@@ -307,7 +307,7 @@ impl ManTach {
         }
         let x = &mut self.xem_truoc;
         if let Some(nhan) = &x.nhan {
-            use crate::chuc_nang::tach_van_ban::loi::phien::XemTruocSuKien;
+            use crate::chuc_nang::tach_van_ban::core::phien::XemTruocSuKien;
             let goc = PathBuf::from(&x.thu_muc);
             let mut moi = false;
             loop {

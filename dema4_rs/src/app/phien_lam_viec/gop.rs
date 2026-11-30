@@ -4,7 +4,7 @@
 //!   (luật đã chốt). Bằng mốc → giữ bản máy này. Bia mộ (chữ ký rỗng) cũng là 1 bản sửa: mới hơn thì xoá nhãn bên kia.
 //! - Bóc tách: theo (file, loại): bản lỗi không bao giờ thắng bản đọc được; còn lại `luc` lớn hơn thắng, bằng → giữ máy này.
 
-use crate::chuc_nang::boc_tach::loi::luu::BanGhi;
+use crate::chuc_nang::boc_tach::core::luu::BanGhi;
 use crate::chung::moc_sua::Moc;
 
 /// Mốc / thời điểm lớn hơn giờ máy nhận + 1 ngày coi là đồng hồ máy gửi sai: kẹp về giờ máy nhận.

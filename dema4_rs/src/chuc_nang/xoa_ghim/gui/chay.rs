@@ -20,8 +20,8 @@ use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::chu_de::{CHU_PHU, DO};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::chung::license::{ChucNang, LanChay};
-use crate::chuc_nang::xoa_ghim::loi::lo::{self, TinhTrangFile, DA_DUNG, DA_GHI_DE_TRUOC};
-use crate::chuc_nang::xoa_ghim::loi::xuat::{KetQuaFile, TrangThai};
+use crate::chuc_nang::xoa_ghim::core::lo::{self, TinhTrangFile, DA_DUNG, DA_GHI_DE_TRUOC};
+use crate::chuc_nang::xoa_ghim::core::xuat::{KetQuaFile, TrangThai};
 
 pub struct DangChay {
     nhan: Receiver<(usize, Result<KetQuaFile, String>)>,
@@ -157,7 +157,7 @@ impl ManXoaGhim {
         let viec = self.ds.clone();
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = gui.send(lo::doc_tinh_trang(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &viec));
+            let _ = gui.send(lo::doc_tinh_trang(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung(), &viec));
         });
         self.nhan_tt = Some(nhan);
     }
@@ -253,13 +253,13 @@ impl ManXoaGhim {
         let cap: Vec<(PathBuf, PathBuf)> = viec.iter().map(|&i| self.ds[i].clone()).collect();
         let (chung, tt_chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.thao_tac.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
         let luu = CheDoLuu::tu(self.bo.tm.ghi.kieu, self.bo.tm.ghi.ghi_de);
-        let chay_ch = crate::chuc_nang::xoa_ghim::loi::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
+        let chay_ch = crate::chuc_nang::xoa_ghim::core::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
         let (gui, nhan) = mpsc::channel();
         let dung = Arc::new(AtomicBool::new(false));
         let dung_nen = dung.clone();
         std::thread::spawn(move || {
             let gui = std::sync::Mutex::new(gui);
-            lo::chay_thao_tac(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::loi::kho::chung(), &cap, &chung, &tt_chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
+            lo::chay_thao_tac(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung(), &cap, &chung, &tt_chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
                 let _ = gui.lock().unwrap().send((i, kq));
             });
         });

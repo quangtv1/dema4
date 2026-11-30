@@ -4,8 +4,8 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
 use super::{TrangThai, CAO_DONG_BANG, NAU, NEN_DAU_BANG, XANH_DOC};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
-use crate::chuc_nang::boc_tach::loi::sheet::DongBoSheet;
-use crate::chuc_nang::boc_tach::loi::loai_tai_lieu::LoaiTaiLieu;
+use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, VIEN_NHAT};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
