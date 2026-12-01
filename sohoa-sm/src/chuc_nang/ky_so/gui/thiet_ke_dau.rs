@@ -474,7 +474,7 @@ impl ThietKe {
                         }
                     }
                 }
-                if so < 2 && kieu::link(ui, "＋ Thêm ảnh…", kieu::XANH_CHU).on_hover_text("Ảnh PNG / JPG, nền trong suốt càng tốt").clicked() {
+                if so < 2 && kieu::link(ui, "+ Thêm ảnh…", kieu::XANH_CHU).on_hover_text("Ảnh PNG / JPG, nền trong suốt càng tốt").clicked() {
                     if let Some(p) = chon_file() {
                         doi |= them_anh(cfg, &p);
                     }
@@ -541,7 +541,7 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
                 cfg.co_chu = c;
                 doi = true;
             }
-            ui.label(RichText::new(format!("≈ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM)).font(font(13.0, false)).color(kieu::CHU_PHU));
+            ui.label(RichText::new(format!("~ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM)).font(font(13.0, false)).color(kieu::CHU_PHU));
         });
         if loi_font.is_some() {
             ui.add(egui::Label::new(RichText::new(format!("Không tìm thấy font {} trên máy", cfg.font)).font(font(13.5, false)).color(kieu::DO)).wrap());

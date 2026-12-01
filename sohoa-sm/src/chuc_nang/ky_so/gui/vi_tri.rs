@@ -891,7 +891,7 @@ impl ViTri {
         } else if self.dang_dat {
             Some("Bấm vào trang để đặt dấu · Esc để thôi")
         } else if trang_dau.is_none() {
-            Some("File chưa có dấu · bấm ＋ Thêm trên thanh đầu, hoặc bấm đúp vào trang để đặt dấu")
+            Some("File chưa có dấu · bấm + Thêm trên thanh đầu, hoặc bấm đúp vào trang để đặt dấu")
         } else {
             None
         };

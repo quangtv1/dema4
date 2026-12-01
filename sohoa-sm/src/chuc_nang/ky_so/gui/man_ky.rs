@@ -648,7 +648,7 @@ impl ManKySo {
         } else if self.chung_thu.chung_thu_chon().is_none() {
             Some("Chọn một chứng thư ký được".to_owned())
         } else if n == 0 {
-            Some(if self.ds.iter().any(|m| m.chon && m.tt != TrangThaiFile::Xong) { "Chưa file nào có dấu — bấm ＋ Thêm".to_owned() } else { "Chưa có file nào để ký".to_owned() })
+            Some(if self.ds.iter().any(|m| m.chon && m.tt != TrangThaiFile::Xong) { "Chưa file nào có dấu — bấm + Thêm".to_owned() } else { "Chưa có file nào để ký".to_owned() })
         } else {
             loi_font
         };
