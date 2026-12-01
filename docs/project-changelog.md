@@ -2,6 +2,15 @@
 
 Ghi chú nâng cấp từng bản (chuyển từ README). Hướng dẫn thao tác: [huong-dan-su-dung-sohoa-sm.docx](huong-dan/huong-dan-su-dung-sohoa-sm.docx).
 
+**Nâng cấp lên v2.12.0**: **màn Ký số giao diện mới** (các tấm trắng bo góc; cột trái có tab, sắp xếp, lọc theo chữ ký đã có, thu gọn). **Mỗi file một dấu**: "1 mẫu cho tất cả" hoặc "Riêng từng file"; chọn Trang ký, Vị trí dấu (Tự do hoặc 4 góc, giữ khoảng cách mép trên mọi khổ giấy); kéo dấu, 8 tay nắm đổi cỡ, thanh X·Y·W·H theo mm, Ctrl+Z; file chưa có dấu thì không ký (trừ "Ẩn hết"); dòng file có ⚠ khi dấu đè lên chữ ký đã có. **Popup "Sửa dấu và kết nối…"**: bàn thiết kế dấu (bố cục Ngang / Dọc / Chồng, cỡ khung mm, kéo và đổi cỡ từng phần), tối đa 2 ảnh, chọn dòng hiện (Ký bởi, Chức vụ, Cơ quan, Ngày ký, Lý do), phông và cỡ chữ; dấu in ra đúng bằng khung và bố cục đã thiết kế. **Chứng thư**: chỉ hiện chứng thư do CA Việt Nam cấp, còn lại gom vào "Chứng thư khác (n)". **Kết nối token** bằng mã PIN ngay trong popup và giữ kết nối qua các lô (tới khi bấm Ngắt kết nối, đổi thư mục hoặc rút token); bấm Ký số khi chưa kết nối thì mở popup, kết nối xong ký luôn. **Ghi ra**: "Cạnh gốc" (mặc định, file `_signed` cạnh file gốc) hoặc "Ghi đè" (hỏi xác nhận lần đầu, không giữ bản sao); bỏ lựa chọn thư mục riêng, cấu hình cũ ghi thư mục `_DaKySo` được đọc thành "Cạnh gốc". Máy Mac không có USB token vẫn vào màn Ký số bình thường. **Lõi ký**: phần nối thêm giữ nguyên văn các đối tượng của file gốc (giảm nguy cơ phần mềm khác báo file bị sửa sau khi ký). Cấu hình › Ký số thêm Mặc định khi ký, Hiển thị, Cỡ chữ, Nhớ mã PIN. **Trang chủ**: lề trái, phải rộng hơn ở cửa sổ hẹp.
+
+Giới hạn đã biết của v2.12.0:
+- **Chưa kiểm bằng token thật trên Windows** với giao diện và lối dựng dấu mới; đã kiểm tự động bằng khoá thử.
+- Lỗi "file bị báo đã sửa đổi sau khi ký" chưa tái hiện được nên chưa xác nhận đã hết.
+- Xem trước dấu chưa áp độ đậm / màu mực của ảnh; chữ xem trước dùng phông của app nên bề rộng dòng chỉ gần đúng.
+- Chưa có "AI tự động" tìm vùng chữ ký. Tài liệu hướng dẫn (.docx) và ảnh minh hoạ chưa cập nhật theo màn Ký số mới.
+- Quay về bản cũ (2.11.x): cấu hình thêm vài khoá `ky_so.*` mà bản cũ bỏ qua; `ky_so.ra=ghi_de` bản cũ không hiểu nên dùng mặc định của nó.
+
 **Nâng cấp lên v2.11.2**: sửa **cột phải màn Ký số trên Windows**: chứng thư trong kho Windows có tên dài (mã khoá), tên nhà cung cấp khoá dài ("Microsoft Software Key Storage Provider") và lý do không ký được dài làm cột phải phình ra rồi bị vùng giữa đè mất tiêu đề "Chứng thư số" và phần đầu các dòng. Nay tên dài được cắt "…" (rê chuột xem đủ), tên nhà cung cấp xuống dòng riêng, lý do tự xuống hàng.
 
 **Nâng cấp lên v2.11.1**: sửa **màn Ký số** ở cửa sổ mặc định (1100×720) và cửa sổ nhỏ: thẻ **Chứng thư số** không còn bị che; ba cột tự co giãn theo bề rộng cửa sổ; thanh chỉnh vị trí chữ ký (Vị trí / Trang / Áp cho / Về vị trí mẫu) tự xuống hàng thay vì bị cắt. Menu chuột phải trên khung chữ ký có thêm **Thêm khung giống thế này vào mọi trang**.
