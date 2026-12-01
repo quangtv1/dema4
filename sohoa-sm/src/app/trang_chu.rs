@@ -48,6 +48,8 @@ const LOI_MOI: &str = "Chọn chức năng để bắt đầu";
 const CAO_DAU: f32 = 84.0;
 /// Bề rộng khối nội dung (dải đầu, lưới ô, Làm tiếp gần đây), căn giữa.
 const RONG_KHOI: f32 = 1100.0;
+/// Khoảng trống tối thiểu từ khối nội dung tới mép trái / phải cửa sổ.
+const LE_NGANG: f32 = 48.0;
 const RONG_LOGO: f32 = 64.0;
 const KHE_NGANG: f32 = 12.0;
 const KHE_DOC: f32 = 14.0;
@@ -234,7 +236,7 @@ impl TrangChu {
         let ctx = ui.ctx().clone();
         let chuan = chuan_thu_tu(thu_tu);
         let vung = ui.max_rect();
-        let rong = RONG_KHOI.min(vung.width() - 40.0).max(240.0);
+        let rong = RONG_KHOI.min(vung.width() - 2.0 * LE_NGANG).max(240.0);
         let x0 = vung.center().x - rong / 2.0;
         let top = ui.cursor().min.y;
         let mut y = top + 18.0;
@@ -435,7 +437,7 @@ fn dai_dau(ui: &egui::Ui, r: Rect) {
         y += 14.0;
     }
     p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN_DAI));
-    let rong = RONG_KHOI.min(r.width() - 40.0);
+    let rong = RONG_KHOI.min(r.width() - 2.0 * LE_NGANG);
     let x0 = r.center().x - rong / 2.0;
     let kich = crate::giao_dien::logo_sao_mai::kich(RONG_LOGO);
     let o_logo = Rect::from_center_size(egui::pos2(x0 + kich.x / 2.0, r.center().y), kich);
