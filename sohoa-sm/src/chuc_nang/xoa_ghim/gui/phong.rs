@@ -81,8 +81,51 @@ fn cai_ky_hieu(fonts: &mut FontDefinitions) -> Vec<String> {
         .collect()
 }
 
+/// Cỡ chữ từ mức này trở lên là tiêu đề: chữ đậm dùng Red Hat Display, nhỏ hơn dùng Red Hat Text.
+const CO_TIEU_DE_KS: f32 = 15.0;
+
+fn ten_ho_ks(dam: bool, i: usize) -> String {
+    format!("{}_{i}", if dam { "ky_so_dam" } else { "ky_so" })
+}
+
+/// Họ phông cho chữ cỡ `co` của màn Ký số: Red Hat Text / Display (nhúng trong app, giấy phép OFL), ký tự phông
+/// này không có (ơ, ư, các nguyên âm có dấu thanh, ký hiệu) lấy ở họ phông của màn Xóa ghim.
+pub fn ho_ks(co: f32, dam: bool) -> FontFamily {
+    static TEN: OnceLock<[Vec<Arc<str>>; 2]> = OnceLock::new();
+    let ten = TEN.get_or_init(|| [false, true].map(|d| (0..SO_NHOM).map(|i| Arc::from(ten_ho_ks(d, i))).collect()));
+    FontFamily::Name(ten[usize::from(dam)][nhom(co)].clone())
+}
+
+/// Đăng ký Red Hat và các họ phông của màn Ký số, đặt Red Hat trước họ phông tương ứng của Xóa ghim.
+fn cai_ky_so(fonts: &mut FontDefinitions) {
+    for (ten, du_lieu) in [
+        ("rh_text", &include_bytes!("../../../../assets/fonts/RedHatText-Regular.ttf")[..]),
+        ("rh_text_vua", &include_bytes!("../../../../assets/fonts/RedHatText-Medium.ttf")[..]),
+        ("rh_display_vua", &include_bytes!("../../../../assets/fonts/RedHatDisplay-Medium.ttf")[..]),
+    ] {
+        fonts.font_data.insert(ten.into(), Arc::new(FontData::from_static(du_lieu)));
+    }
+    for i in 0..SO_NHOM {
+        for dam in [false, true] {
+            let dau = match (dam, co_nhom(i) >= CO_TIEU_DE_KS) {
+                (false, _) => "rh_text",
+                (true, false) => "rh_text_vua",
+                (true, true) => "rh_display_vua",
+            };
+            let mut ds = fonts.families.get(&FontFamily::Name(ten_ho(dam, i).into())).cloned().unwrap_or_default();
+            ds.insert(0, dau.to_owned());
+            fonts.families.insert(FontFamily::Name(ten_ho_ks(dam, i).into()), ds);
+        }
+    }
+}
+
 /// Thêm họ phông của màn vào `fonts`; `thuong` / `dam` = danh sách phông dự phòng (thiếu ký tự thì lấy ở đây).
 pub(crate) fn cai(fonts: &mut FontDefinitions, thuong: &[String], dam: &[String]) {
+    cai_xoa_ghim(fonts, thuong, dam);
+    cai_ky_so(fonts);
+}
+
+fn cai_xoa_ghim(fonts: &mut FontDefinitions, thuong: &[String], dam: &[String]) {
     let ky_hieu = cai_ky_hieu(fonts);
     let thuong = &[ky_hieu.clone(), thuong.to_vec()].concat();
     let dam = &[ky_hieu, dam.to_vec()].concat();

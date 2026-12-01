@@ -89,7 +89,8 @@ impl ManKySo {
         let thu_tu = self.dong_hien();
         let mut kq = vi_tri::KetQua::default();
         let (r_phai, r_nho, r_xem) = {
-            let mut vao = vi_tri::DauVao { cfg, ds: &self.ds, xem: self.chay.xem, nguoi: &nguoi, tk: &self.tk, khoa, thu_tu: &thu_tu };
+            let chu_ky_chon = self.mo_chu_ky.filter(|(f, _)| Some(*f) == self.chay.xem).map(|(_, c)| c);
+            let mut vao = vi_tri::DauVao { cfg, ds: &self.ds, xem: self.chay.xem, nguoi: &nguoi, tk: &self.tk, khoa, chu_ky_chon, thu_tu: &thu_tu };
             self.vt.chuan_bi(ui.ctx(), &vao, &mut kq);
             let r_cong_cu = Rect::from_min_size(r_than.min, egui::vec2(r_than.width(), self.vt.cao_cong_cu(ui, r_than.width())));
             let r_duoi_cc = Rect::from_min_max(egui::pos2(r_than.left(), r_cong_cu.bottom()), r_than.max);
@@ -117,9 +118,9 @@ impl ManKySo {
             }
         }
         match self.vt.focus {
-            vi_tri::VungFocus::DanhSach => ui.painter().rect_stroke(r_trai, kieu::BO_TAM, Stroke::new(1.5, kieu::XANH.gamma_multiply(0.7)), StrokeKind::Inside),
-            vi_tri::VungFocus::Nho => ui.painter().rect_stroke(r_nho, 0.0, Stroke::new(1.5, kieu::XANH.gamma_multiply(0.7)), StrokeKind::Inside),
-            vi_tri::VungFocus::Xem => ui.painter().rect_stroke(r_xem, 0.0, Stroke::new(1.5, kieu::XANH.gamma_multiply(0.7)), StrokeKind::Inside),
+            vi_tri::VungFocus::DanhSach => ui.painter().rect_stroke(r_trai, kieu::BO_TAM, Stroke::new(1.0, Color32::from_rgb(0xA9, 0xD3, 0xF5)), StrokeKind::Inside),
+            vi_tri::VungFocus::Nho => ui.painter().rect_stroke(r_nho, 0.0, Stroke::new(1.0, Color32::from_rgb(0xA9, 0xD3, 0xF5)), StrokeKind::Inside),
+            vi_tri::VungFocus::Xem => ui.painter().rect_stroke(r_xem, 0.0, Stroke::new(1.0, Color32::from_rgb(0xA9, 0xD3, 0xF5)), StrokeKind::Inside),
         };
         let rong_nho = r_nho.width();
         vung(ui, r_phai, |ui| {
@@ -141,6 +142,9 @@ impl ManKySo {
         if let Some(t) = kq.toast {
             self.toast = Some((t, std::time::Instant::now()));
         }
+        if kq.bo_chon_chu_ky {
+            self.mo_chu_ky = None;
+        }
         if let (Some(f), Some(c)) = (self.chay.xem, kq.chon_chu_ky) {
             self.mo_chu_ky = Some((f, c));
         }
@@ -154,9 +158,7 @@ impl ManKySo {
                 self.da_tu_mo_chu_ky = Some(f);
                 if let Some((c, ck)) = m.chu_ky.iter().enumerate().next_back() {
                     self.mo_chu_ky = Some((f, c));
-                    if let Some(t) = ck.trang {
-                        self.vt.den_trang(i64::from(t));
-                    }
+                    self.vt.den_chu_ky(ck.trang, c);
                 }
             }
         }
@@ -455,8 +457,8 @@ impl ManKySo {
                     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         // Bấm để mở chi tiết và nhảy tới trang có chữ ký; bấm lần nữa thì thu lại
                         self.mo_chu_ky = if mo { None } else { xem.map(|f| (f, i)) };
-                        if let (false, Some(t)) = (mo, c.trang) {
-                            self.vt.den_trang(i64::from(t));
+                        if !mo {
+                            self.vt.den_chu_ky(c.trang, i);
                         }
                     }
                     if !mo {

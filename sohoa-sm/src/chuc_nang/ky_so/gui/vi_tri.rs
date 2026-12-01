@@ -34,6 +34,8 @@ const LON_TOI_DA: usize = 12;
 pub(crate) const LE_GOC_MM: f64 = 14.0;
 /// Cỡ dấu nhỏ nhất (mm).
 const CO_TOI_THIEU_MM: f64 = 10.0;
+/// Màu viền / nền số của trang đang xem ở cột trang thu nhỏ (như Xóa ghim).
+const XANH_ANH_NHO: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
 /// Điểm ảnh màn cho một pt của trang ở mức 100%.
 const TI_LE_GOC: f32 = 0.6;
 const MUC_ZOOM: [u32; 7] = [50, 75, 100, 125, 150, 200, 300];
@@ -102,6 +104,8 @@ pub(crate) struct DauVao<'a> {
     pub(crate) nguoi: &'a super::thiet_ke_dau::NguoiXem,
     pub(crate) tk: &'a super::thiet_ke_dau::ThietKe,
     pub(crate) khoa: bool,
+    /// Chữ ký đã có đang được chọn (chỉ số trong danh sách chữ ký của file đang xem): vùng của nó trên trang tô nền.
+    pub(crate) chu_ky_chon: Option<usize>,
     /// Thứ tự các dòng đang hiện ở danh sách (để ◀ ▶ đổi file).
     pub(crate) thu_tu: &'a [usize],
 }
@@ -124,6 +128,8 @@ pub(super) struct KetQua {
     pub den_file: Option<usize>,
     /// Vừa bấm vào vùng của chữ ký đã có thứ mấy (trong danh sách chữ ký của file đang xem).
     pub chon_chu_ky: Option<usize>,
+    /// Vừa bấm vào chỗ trống của trang: bỏ chọn chữ ký đang chọn.
+    pub bo_chon_chu_ky: bool,
 }
 
 /// Mọi thứ về dấu của thư mục đang mở (một bước hoàn tác là một bản sao của cấu trúc này).
@@ -262,6 +268,11 @@ pub(crate) struct ViTri {
     pub(crate) dang_dat: bool,
     /// Vùng đang nhận phím tắt.
     pub(crate) focus: VungFocus,
+    /// Trang đang xem vừa được chọn có chủ đích (bấm ảnh nhỏ, phím, bấm chữ ký): giữ nguyên cho tới khi người dùng
+    /// tự cuộn vùng xem, để ảnh nhỏ và vùng xem luôn chỉ cùng một trang.
+    khoa_trang: bool,
+    /// Lần vẽ tới cuộn vùng xem cho vùng của chữ ký thứ này nằm giữa.
+    cuon_chu_ky: Option<usize>,
     /// Vừa đổi tỉ lệ: lần vẽ tới cuộn cho trang đang xem nằm giữa vùng xem.
     giu_tam: bool,
     /// Trang mà cột ảnh nhỏ đã cuộn tới (đổi trang thì cuộn theo) và số cột của lưới ảnh nhỏ.
@@ -296,6 +307,8 @@ impl Default for ViTri {
             dang_dat: false,
             tha_tai: None,
             focus: VungFocus::Xem,
+            khoa_trang: false,
+            cuon_chu_ky: None,
             giu_tam: false,
             trang_nho_da_cuon: 0,
             cot_nho_so: 1,
@@ -363,6 +376,14 @@ impl ViTri {
         for d in self.bo.rieng.values_mut() {
             d.co_mm = co_mm;
         }
+    }
+
+    /// Tới trang `trang` rồi cuộn cho vùng của chữ ký đã có thứ `chi_so` nằm giữa vùng xem.
+    pub(crate) fn den_chu_ky(&mut self, trang: Option<u32>, chi_so: usize) {
+        if let Some(t) = trang {
+            self.den_trang(i64::from(t));
+        }
+        self.cuon_chu_ky = Some(chi_so);
     }
 
     /// Ghi nhận ô xem trước dấu vừa được thả ở `diem` (toạ độ màn); trang nằm dưới điểm đó sẽ nhận dấu.
@@ -564,6 +585,7 @@ impl ViTri {
         let n = i64::from(self.so_trang().max(1));
         self.trang = so.clamp(1, n) as u32;
         self.cuon_toi = Some(self.trang);
+        self.khoa_trang = true;
     }
 
     fn dat_zoom(&mut self, z: f32) {
@@ -839,7 +861,9 @@ impl ViTri {
         self.trang_nho_da_cuon = self.trang;
         egui::ScrollArea::vertical().id_salt("ks_vt_nho").auto_shrink([false, false]).show(ui, |ui| {
             let le = ((ui.available_width() - cot as f32 * (rong_o + 12.0) + 12.0) / 2.0).max(0.0);
-            ui.spacing_mut().item_spacing = egui::vec2(12.0, 8.0);
+            // Như cột trang thu nhỏ của Xóa ghim: đệm trên 12, các hàng cách 14; ô = ảnh + 5 + số trang 14
+            ui.spacing_mut().item_spacing = egui::vec2(12.0, 14.0);
+            ui.add_space(12.0);
             for hang in 0..n.div_ceil(cot) {
                 ui.horizontal_top(|ui| {
                     ui.add_space(le);
@@ -847,7 +871,7 @@ impl ViTri {
                         let k = self.kich[t as usize - 1];
                         let cao = (rong_o * (k.1 / k.0) as f32).clamp(40.0, 130.0);
                         let rong = (cao * (k.0 / k.1) as f32).min(rong_o);
-                        let (o, ph) = ui.allocate_exact_size(egui::vec2(rong_o, 130.0_f32.min(rong_o * 1.45) + 18.0), Sense::click());
+                        let (o, ph) = ui.allocate_exact_size(egui::vec2(rong_o, cao + 5.0 + 14.0), Sense::click());
                         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Trang {t}")));
                         let anh = Rect::from_min_size(egui::pos2(o.center().x - rong / 2.0, o.top()), egui::vec2(rong, cao));
                         let (dang, co) = (t == self.trang, trang_dau == Some(t));
@@ -858,13 +882,21 @@ impl ViTri {
                         if let Some(tex) = self.nho.get(&t) {
                             ui.painter().image(tex.id(), anh, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                         }
-                        let vien = if co { Stroke::new(2.0, kieu::XANH) } else if dang { Stroke::new(2.0, Color32::from_rgb(0x73, 0xBC, 0xF7)) } else { Stroke::new(1.0, Color32::from_rgb(0xD2, 0xD2, 0xD2)) };
+                        // Viền 1 px #CFD3D8; trang đang xem viền vuông 2 px #2563EB
+                        let vien = if dang { Stroke::new(2.0, XANH_ANH_NHO) } else { Stroke::new(1.0, Color32::from_rgb(0xCF, 0xD3, 0xD8)) };
                         ui.painter().rect_stroke(anh, 0.0, vien, StrokeKind::Outside);
-                        let tam = egui::pos2(o.center().x, anh.bottom() + 11.0);
                         if co {
-                            ui.painter().rect_filled(Rect::from_center_size(tam, egui::vec2(24.0, 16.0)), 8.0, kieu::XANH);
+                            // Trang đặt dấu: chấm xanh ở góc trên phải ảnh
+                            ui.painter().circle(anh.right_top() + egui::vec2(-1.0, 1.0), 5.0, kieu::XANH, Stroke::new(1.5, Color32::WHITE));
                         }
-                        ui.painter().text(tam, egui::Align2::CENTER_CENTER, t.to_string(), font(12.0, false), if co { Color32::WHITE } else { kieu::CHU_PHU });
+                        // Số trang 11 px #666 cách ảnh 5; đang xem: nền #2563EB chữ trắng, đệm ngang 6, bo 2
+                        let g = ui.painter().layout_no_wrap(t.to_string(), font(11.0, false), if dang { Color32::WHITE } else { Color32::from_rgb(0x66, 0x66, 0x66) });
+                        let o_so = Rect::from_center_size(egui::pos2(o.center().x, anh.bottom() + 5.0 + 7.0), egui::vec2(g.size().x + 12.0, 14.0));
+                        if dang {
+                            ui.painter().rect_filled(o_so, 2.0, XANH_ANH_NHO);
+                        }
+                        ui.painter().galley(o_so.center() - g.size() / 2.0, g, Color32::PLACEHOLDER);
+                        let ph = if co { ph.on_hover_text("Trang đặt dấu") } else { ph };
                         if ph.double_clicked() && !vao.khoa && !vao.an() {
                             self.ghi_buoc();
                             kq.toast = self.bo.dat_trang(&file, t, n).or(kq.toast.take());
@@ -873,11 +905,12 @@ impl ViTri {
                             self.den_trang(i64::from(t));
                         }
                         if dang && cuon_theo {
-                            ui.scroll_to_rect(ph.rect, None);
+                            ui.scroll_to_rect(o.expand2(egui::vec2(0.0, 12.0)), None);
                         }
                     }
                 });
             }
+            ui.add_space(12.0);
         });
     }
 
@@ -904,7 +937,7 @@ impl ViTri {
                     y += cao_hang + CAO_NHAN_TRANG + HO_TRANG;
                     cao_hang = 0.0;
                 }
-                out.push((t, Rect::from_min_size(egui::pos2(LE_XEM + x, y + CAO_NHAN_TRANG), c)));
+                out.push((t, Rect::from_min_size(egui::pos2(LE_XEM + x, y), c)));
                 x += c.x + HO_TRANG;
                 rong_max = rong_max.max(x - HO_TRANG);
                 cao_hang = cao_hang.max(c.y);
@@ -921,7 +954,7 @@ impl ViTri {
         let mut y = 10.0;
         for t in cac {
             let c = self.co_trang(t);
-            out.push((t, Rect::from_min_size(egui::pos2((rong - c.x) / 2.0, y + CAO_NHAN_TRANG), c)));
+            out.push((t, Rect::from_min_size(egui::pos2((rong - c.x) / 2.0, y), c)));
             y += CAO_NHAN_TRANG + c.y + HO_TRANG;
         }
         (out, egui::vec2(rong, y + 6.0))
@@ -987,7 +1020,7 @@ impl ViTri {
             for (t, o) in &xep {
                 let (t, o) = (*t, o.translate(goc));
                 if cuon_toi == Some(t) && self.che_do != CheDoXem::TungTrang {
-                    ui.scroll_to_rect(o.expand2(egui::vec2(0.0, CAO_NHAN_TRANG)), Some(egui::Align::TOP));
+                    ui.scroll_to_rect(Rect::from_min_max(o.min - egui::vec2(0.0, 10.0), o.max + egui::vec2(0.0, CAO_NHAN_TRANG)), Some(egui::Align::TOP));
                 }
                 if giu_tam && t == self.trang {
                     ui.scroll_to_rect(o, Some(egui::Align::Center));
@@ -995,7 +1028,7 @@ impl ViTri {
                 if !ui.is_rect_visible(o.expand(CAO_NHAN_TRANG)) {
                     continue;
                 }
-                if o.top() - CAO_NHAN_TRANG <= giua_xem && trang_giua.is_none_or(|_| o.top() <= giua_xem) {
+                if o.top() - HO_TRANG <= giua_xem && trang_giua.is_none_or(|_| o.top() <= giua_xem) {
                     trang_giua = Some(t);
                 }
                 self.ve_trang(ui, vao, kq, &file, &ten, t, o, trang_dau == Some(t), &chu_ky_cu);
@@ -1014,7 +1047,11 @@ impl ViTri {
                 ui.ctx().request_repaint();
             }
         }
-        if self.che_do != CheDoXem::TungTrang && cuon_toi.is_none() && !giu_tam {
+        // Người dùng tự cuộn (lăn chuột, kéo thanh cuộn) thì trang đang xem lại theo vị trí cuộn
+        if self.khoa_trang && ui.rect_contains_pointer(r) && ui.input(|i| i.smooth_scroll_delta() != Vec2::ZERO || i.pointer.primary_down()) {
+            self.khoa_trang = false;
+        }
+        if self.che_do != CheDoXem::TungTrang && cuon_toi.is_none() && !giu_tam && !self.khoa_trang {
             if let Some(t) = trang_giua {
                 self.trang = t;
             }
@@ -1046,9 +1083,9 @@ impl ViTri {
         self.can_anh_lon(t);
         self.can_anh_nho(t);
         if self.che_do != CheDoXem::Luoi {
-            ui.painter().text(egui::pos2(o.left(), o.top() - CAO_NHAN_TRANG / 2.0), egui::Align2::LEFT_CENTER, format!("{ten} · trang {t}/{n}"), font(12.5, false), kieu::CHU_PHU);
+            ui.painter().text(egui::pos2(o.center().x, o.bottom() + CAO_NHAN_TRANG / 2.0 + 1.0), egui::Align2::CENTER_CENTER, format!("{ten} · trang {t}/{n}"), font(12.5, false), kieu::CHU_PHU);
         } else {
-            ui.painter().text(egui::pos2(o.center().x, o.top() - CAO_NHAN_TRANG / 2.0), egui::Align2::CENTER_CENTER, t.to_string(), font(12.5, false), kieu::CHU_PHU);
+            ui.painter().text(egui::pos2(o.center().x, o.bottom() + CAO_NHAN_TRANG / 2.0 + 1.0), egui::Align2::CENTER_CENTER, t.to_string(), font(12.5, false), kieu::CHU_PHU);
         }
         ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.0)).expand(1.0), 0.0, Color32::from_black_alpha(34));
         ui.painter().rect_filled(o, 0.0, Color32::WHITE);
@@ -1084,6 +1121,8 @@ impl ViTri {
                 None => {
                     self.chon = false;
                     self.trang = t;
+                    self.khoa_trang = true;
+                    kq.bo_chon_chu_ky = true;
                 }
             }
         }
@@ -1113,10 +1152,20 @@ impl ViTri {
             let k = Rect::from_min_size(o.min + egui::vec2(o.width() * p.x_ratio as f32, o.height() * p.y_ratio as f32), egui::vec2(o.width() * p.width_ratio as f32, o.height() * p.height_ratio as f32));
             let mau = mau_nhom(c.nhom);
             let ph = ui.interact(k, ui.scope_id().with(("ks_vt_ck_cu", t, i)), Sense::click());
-            ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Chữ ký đã có của {}", c.ten)));
-            ui.painter().rect(k, 0.0, if ph.hovered() { mau.gamma_multiply(0.12) } else { Color32::TRANSPARENT }, Stroke::new(1.2, mau), StrokeKind::Outside);
+            let chon = vao.chu_ky_chon == Some(i);
+            ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chon, format!("Chữ ký đã có của {}", c.ten)));
+            // Đang chọn: nền nhạt theo màu kết luận + viền đậm; rê chuột: nền rất nhạt
+            let (nen, vien) = if chon { (mau.gamma_multiply(0.22), Stroke::new(2.0, mau)) } else if ph.hovered() { (mau.gamma_multiply(0.10), Stroke::new(1.2, mau)) } else { (Color32::TRANSPARENT, Stroke::new(1.2, mau)) };
+            ui.painter().rect(k, 0.0, nen, vien, StrokeKind::Outside);
+            if self.cuon_chu_ky == Some(i) {
+                self.cuon_chu_ky = None;
+                ui.scroll_to_rect(k.expand(80.0), Some(egui::Align::Center));
+            }
             if ph.clicked() {
                 kq.chon_chu_ky = Some(i);
+                kq.bo_chon_chu_ky = false;
+                self.trang = t;
+                self.khoa_trang = true;
             }
             ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(format!("{} · {} · bấm để xem thông tin", c.ten, c.ket_luan));
         }

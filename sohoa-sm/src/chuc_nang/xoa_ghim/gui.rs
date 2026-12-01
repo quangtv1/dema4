@@ -73,6 +73,11 @@ pub(crate) fn font_xg(co: f32, dam: bool) -> egui::FontId {
     egui::FontId::new(co, phong::ho(co, dam))
 }
 
+/// Phông của màn Ký số (Red Hat Text / Display, thiếu ký tự thì về phông của Xóa ghim).
+pub(crate) fn font_ks(co: f32, dam: bool) -> egui::FontId {
+    egui::FontId::new(co, phong::ho_ks(co, dam))
+}
+
 /// Thư mục chưa chỉnh lần nào: chưa có vùng nào (góc / cạnh / Tùy biến đều tắt) — người dùng tự chọn.
 pub fn thu_muc_mac_dinh() -> ThuMuc {
     ThuMuc::default()

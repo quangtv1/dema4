@@ -683,7 +683,8 @@ fn doi_sang_tab_kiem_tra_hien_man_kiem_tra_khong_tinh_luot() {
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().tab, Tab::KiemTra);
     t.man.borrow_mut().kt.thu_hoi = false;
-    t.h.get_by_label_contains("Kiểm tra không tính lượt");
+    // Thanh đáy của tab Kiểm tra (đang kiểm thì có nút Dừng, xong thì Kiểm tra lại; ô thu hồi luôn có)
+    t.h.get_by_role_and_label(Role::CheckBox, "Kiểm tra thu hồi (cần mạng)");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -882,6 +883,14 @@ fn chu_ky_da_co_bam_dong_mo_chi_tiet_va_nhay_trang_bam_vung_tren_trang_mo_dong_t
     t.h.get_by_role_and_label(Role::Button, "Chữ ký của Người ký cũ").click();
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().mo_chu_ky, None, "bấm lần nữa thì thu lại");
+    // Chọn lại ở danh sách: vùng chữ ký trên trang được chọn theo; bấm chỗ trống của trang thì bỏ chọn
+    t.h.get_by_role_and_label(Role::Button, "Chữ ký của Người ký cũ").click();
+    t.h.run_steps(6);
+    assert_eq!(t.man.borrow().mo_chu_ky, Some((0, 0)));
+    t.h.get_by_role_and_label(Role::Button, "Chữ ký đã có của Người ký cũ");
+    t.h.get_by_role_and_label(Role::Image, "Trang xem").click();
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().mo_chu_ky, None, "bấm chỗ trống của trang thì bỏ chọn");
     assert!(t.h.query_by_label("UBND xã Tân Lập").is_none());
     // Bấm vùng chữ ký trên trang 1
     t.h.get_by_role_and_label(Role::Button, "Chữ ký đã có của Người ký cũ").click();
@@ -931,6 +940,20 @@ fn mac_dinh_tu_chon_rieng_tung_file_va_phim_doi_trang_doi_file() {
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().chay.xem, Some(0));
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Tab Kiểm tra: khoảng cách giữa hai lần ký và giờ kiểu PDF đọc được.
+#[test]
+fn kiem_tra_khoang_cach_giua_hai_lan_ky_va_gio_pdf() {
+    use super::kiem_tra::{cach_nhau, gio_pdf_de_doc};
+    assert_eq!(cach_nhau(5 * 3600 + 34 * 60 + 52), "5 giờ 34 phút");
+    assert_eq!(cach_nhau(86_400 + 17 * 3600 + 10), "1 ngày 17 giờ");
+    assert_eq!(cach_nhau(35 * 60 + 25), "35 phút");
+    assert_eq!(cach_nhau(12), "12 giây");
+    assert_eq!(cach_nhau(-5), "0 giây", "giờ tự khai lệch ngược không ra số âm");
+    assert_eq!(gio_pdf_de_doc("D:20261201174001+07'00'"), "01/12/2026 17:40:01 (+07:00)");
+    assert_eq!(gio_pdf_de_doc("D:20261201104001Z"), "01/12/2026 10:40:01 (UTC)");
+    assert_eq!(gio_pdf_de_doc("hôm qua"), "hôm qua");
 }
 
 /// Cùng một chứng thư do hai nguồn báo chỉ còn một dòng, ưu tiên dòng ký được.
@@ -1089,7 +1112,7 @@ fn kiem_tra_thu_muc_di_vao_ca_thu_muc_ket_qua_va_khong_tinh_luot() {
     assert_eq!(m.kt.dem(NhomKq::KhongCoChuKy), 1);
     drop(m);
     assert_eq!(t.kho_gia.da_dung(), 0, "kiểm tra không tính lượt");
-    t.h.get_by_label_contains("Kiểm tra không tính lượt");
+    t.h.get_by_role_and_label(Role::Button, "Kiểm tra lại");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -1166,7 +1189,7 @@ fn xuat_bao_cao_ra_pdf_mo_duoc_chi_co_duong_dan_tuong_doi() {
 #[test]
 fn kiem_tra_lai_va_nut_xuat_bao_cao_theo_trang_thai() {
     let (mut t, d) = kiem_tra_xong(10, "kt_nut");
-    assert!(!t.h.get_by_role_and_label(Role::Button, "Xuất báo cáo PDF…").accesskit_node().is_disabled(), "kiểm xong thì xuất được");
+    assert!(t.h.query_by_role_and_label(Role::Button, "Xuất báo cáo PDF…").is_none(), "tab Kiểm tra không còn nút xuất báo cáo");
     t.h.get_by_role_and_label(Role::Button, "Kiểm tra lại").click();
     t.cho(|m| m.kt.da_kiem && !m.kt.dang_chay());
     assert_eq!(t.man.borrow().kt.ds.len(), 3);

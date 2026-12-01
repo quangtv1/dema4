@@ -87,7 +87,7 @@ pub(super) fn che_goc(ui: &Ui, r: Rect, ban_kinh: f32, nen: Color32, goc: [bool;
 }
 
 pub(super) fn font(co: f32, dam: bool) -> FontId {
-    crate::chuc_nang::xoa_ghim::gui::font_xg(co, dam)
+    crate::chuc_nang::xoa_ghim::gui::font_ks(co, dam)
 }
 
 /// Kiểu chữ, ô nhập và ô chọn của màn (con thừa hưởng).

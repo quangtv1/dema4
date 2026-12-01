@@ -35,7 +35,9 @@ fn nguon_mau(co_chung_thu: bool) -> Arc<NguonGia> {
 
 /// Thư mục mẫu: 3 thư mục con, mỗi nơi vài PDF.
 fn thu_muc_mau() -> PathBuf {
-    thu_muc_mau_ten("chup")
+    // Mỗi lần gọi một thư mục riêng: các test chạy song song không xoá / ghi đè file của nhau
+    static SO: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    thu_muc_mau_ten(&format!("chup{}", SO.fetch_add(1, Ordering::SeqCst)))
 }
 
 fn thu_muc_mau_ten(ten: &str) -> PathBuf {
@@ -103,6 +105,8 @@ fn luu(h: &mut egui_kittest::Harness<'_, UngDungChinh>, anh: &std::path::Path, t
 
 /// File đang xem: 3 trang có nội dung để xem trước trang và khung chữ ký, vài file đã xong / lỗi.
 fn chuan_bi_file_xem(h: &mut egui_kittest::Harness<'_, UngDungChinh>) {
+        // Danh sách đọc ở luồng nền: chờ đủ 9 file của thư mục mẫu rồi mới sửa từng dòng
+        cho(h, |a| a.ky_so.ds.len() >= 9);
         // File đang xem: 3 trang có nội dung để xem trước trang và khung chữ ký
         let m = &mut h.state_mut().ky_so;
         let van_ban = vec![TrangThu {
