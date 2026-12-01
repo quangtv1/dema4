@@ -16,6 +16,8 @@ pub struct FileNguon {
     pub kich_thuoc: u64,
     /// Số chữ ký đã có.
     pub so_chu_ky: usize,
+    /// Số trang (0 khi không đọc được).
+    pub so_trang: usize,
     /// Không đọc được như PDF.
     pub khong_doc_duoc: bool,
     /// Thư mục đã chọn mà file nằm trong (kể cả thư mục con); `None` khi chọn từng file.
@@ -119,12 +121,12 @@ pub fn liet_ke_pdf(nguon: &[PathBuf]) -> Result<Vec<FileNguon>> {
                 continue;
             }
             let kich_thuoc = std::fs::metadata(&day_du).map(|m| m.len()).unwrap_or(0);
-            let (so_chu_ky, khong_doc_duoc) = match std::fs::read(&day_du) {
-                Ok(b) => match quet_chu_ky::scan(&b) {
-                    Ok(s) => (s.len(), false),
-                    Err(_) => (0, true),
+            let (so_chu_ky, so_trang, khong_doc_duoc) = match std::fs::read(&day_du) {
+                Ok(b) => match quet_chu_ky::scan_va_so_trang(&b) {
+                    Ok((s, n)) => (s.len(), n, false),
+                    Err(_) => (0, 0, true),
                 },
-                Err(_) => (0, true),
+                Err(_) => (0, 0, true),
             };
             let ten = goc
                 .as_deref()
@@ -132,7 +134,7 @@ pub fn liet_ke_pdf(nguon: &[PathBuf]) -> Result<Vec<FileNguon>> {
                 .map(|rel| rel.display().to_string())
                 .filter(|rel| !rel.is_empty())
                 .unwrap_or_else(|| day_du.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-            out.push(FileNguon { ten, duong_dan: day_du, kich_thuoc, so_chu_ky, khong_doc_duoc, goc: goc.clone() });
+            out.push(FileNguon { ten, duong_dan: day_du, kich_thuoc, so_chu_ky, so_trang, khong_doc_duoc, goc: goc.clone() });
         }
     }
     Ok(out)

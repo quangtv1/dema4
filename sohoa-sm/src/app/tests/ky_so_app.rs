@@ -184,23 +184,23 @@ fn chup_ky_so_cua_so_nho() {
     }
 }
 
-/// Mọi điều khiển của thanh vị trí và thẻ "Chứng thư số" đều hiện đủ, không đè lên nhau hay lên cột phải.
+/// Mọi điều khiển của thanh công cụ và thẻ "Dấu và thông tin" đều hiện đủ, không đè lên nhau; trang xem không đè
+/// lên cột phải.
 fn kiem_bo_cuc(co: egui::Vec2) {
     let (h, goc) = man_lam_viec_co(co);
     let man = egui::Rect::from_min_size(egui::Pos2::ZERO, co);
-    let the = h.get_by_label("Chứng thư số").rect();
+    let the = h.get_by_label("Dấu và thông tin").rect();
     let le_phai = co.x - crate::chuc_nang::ky_so::gui::man_ky::rong_cot_phai(co.x);
-    assert!(the.left() >= le_phai, "thẻ Chứng thư số nằm trong cột phải (từ {le_phai}): {the:?}");
+    assert!(the.left() >= le_phai, "thẻ Dấu và thông tin nằm trong cột phải (từ {le_phai}): {the:?}");
     let xem = h.get_by_role_and_label(Role::Image, "Trang xem").rect();
     assert!(xem.right() <= le_phai, "trang xem không đè lên cột phải (từ {le_phai}): {xem:?}");
     // Không ô chọn nào của cột phải tràn quá mép cửa sổ (tràn làm cột bị đẩy lùi, vùng giữa đè lên thẻ)
     for o in h.query_all_by_role(Role::ComboBox).filter(|o| o.rect().left() >= le_phai) {
         assert!(o.rect().right() <= co.x - 12.0 + 0.5, "ô chọn tràn ra ngoài cột phải: {:?}", o.rect());
     }
-    let cac: Vec<(&str, egui::Rect)> = ["Vị trí", "Trang", "Áp cho", "Về vị trí mẫu"].iter().map(|t| (*t, h.get_by_label(t).rect())).collect();
+    let cac: Vec<(&str, egui::Rect)> = ["Trang ký", "Vị trí dấu", "Áp dụng", "Thêm", "Reset"].iter().map(|t| (*t, h.get_by_label(t).rect())).collect();
     for (t, r) in &cac {
         assert!(man.contains_rect(*r), "{t} nằm trong cửa sổ {co:?}: {r:?}");
-        assert!(r.right() <= le_phai, "{t} không đè lên cột phải (le_phai {le_phai}): {r:?}");
     }
     for (i, (ta, ra)) in cac.iter().enumerate() {
         for (tb, rb) in &cac[i + 1..] {
@@ -210,16 +210,17 @@ fn kiem_bo_cuc(co: egui::Vec2) {
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());
 }
 
-/// Chữ dài trong thẻ chứng thư (mã khoá, tên nhà cung cấp, lý do) phải xuống hàng / cắt bớt trong cột phải,
-/// không làm cột phải phình ra rồi bị vùng giữa đè mất tiêu đề và phần đầu các dòng.
+/// Chữ dài trong thẻ chứng thư (mã khoá, tên nhà cung cấp, lý do) phải xuống hàng / cắt bớt trong popup "Sửa dấu
+/// và kết nối", không tràn ra ngoài cửa sổ.
 fn kiem_cot_phai_chu_dai(co: egui::Vec2) {
-    let (h, goc) = man_lam_viec_voi(nguon_chung_thu_dai(), co);
-    let le_phai = co.x - crate::chuc_nang::ky_so::gui::man_ky::rong_cot_phai(co.x);
+    let (mut h, goc) = man_lam_viec_voi(nguon_chung_thu_dai(), co);
+    h.get_by_role_and_label(Role::Button, "Sửa dấu và kết nối…").click();
+    chay(&mut h, 6);
     let the = h.get_by_label("Chứng thư số").rect();
-    assert!(the.left() >= le_phai, "tiêu đề Chứng thư số nằm trong cột phải (từ {le_phai}): {the:?}");
+    assert!(the.left() >= 0.0 && the.right() <= co.x, "tiêu đề Chứng thư số nằm trong cửa sổ: {the:?}");
     for ten in ["te-8f3c2a1d-5e6b-4bc-b0ac-69725e167149", "NGUYỄN VĂN AN"] {
         let r = h.get_by_role_and_label(Role::RadioButton, ten).rect();
-        assert!(r.left() >= le_phai && r.right() <= co.x + 0.5, "thẻ {ten} nằm gọn trong cột phải [{le_phai}, {}]: {r:?}", co.x);
+        assert!(r.left() >= the.left() - 24.0 && r.right() <= co.x - 16.0, "thẻ {ten} nằm gọn trong popup (cửa sổ rộng {}): {r:?}", co.x);
     }
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());
 }
@@ -261,6 +262,8 @@ fn chup_ky_so() {
     chay(&mut h, 25);
     luu(&mut h, &anh, "ky-so-lam");
     // Hộp PIN rồi PIN sai
+    h.state_mut().ky_so.them_dau_moi_file();
+    chay(&mut h, 2);
     h.get_by_role_and_label(Role::Button, "Ký số (7)").click();
     chay(&mut h, 12);
     luu(&mut h, &anh, "ky-so-pin");
@@ -287,6 +290,8 @@ fn chup_ky_so() {
     chay(&mut h, 6);
     h.state_mut().ky_so.mo_duong_dan(goc2.clone());
     chay(&mut h, 30);
+    h.state_mut().ky_so.them_dau_moi_file();
+    chay(&mut h, 2);
     h.get_by_role_and_label(Role::Button, "Ký số (9)").click();
     chay(&mut h, 12);
     h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").focus();
@@ -315,6 +320,58 @@ fn chup_ky_so() {
     let mut h = dung_app(nguon_mau(false), |_| {});
     chay(&mut h, 15);
     luu(&mut h, &anh, "ky-so-mac-chua-ho-tro");
+}
+
+/// Chụp popup "Sửa dấu và kết nối" với dấu có ảnh: một ảnh xếp ngang, rồi hai ảnh và đang chọn phần chữ.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_ky_so_thiet_ke_dau() {
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    let d = thu_muc("chup_tk");
+    std::fs::create_dir_all(&d).unwrap();
+    // Ảnh thử: dấu tròn đỏ và nét chữ ký xanh, nền trong suốt
+    let dau = d.join("dau_tron.png");
+    image::RgbaImage::from_fn(200, 200, |x, y| {
+        let r = ((x as f32 - 100.0).powi(2) + (y as f32 - 100.0).powi(2)).sqrt();
+        image::Rgba(if (84.0..96.0).contains(&r) || (40.0..44.0).contains(&r) { [200, 20, 20, 255] } else { [0, 0, 0, 0] })
+    })
+    .save(&dau)
+    .unwrap();
+    let chu_ky = d.join("chu_ky.png");
+    image::RgbaImage::from_fn(300, 120, |x, y| {
+        let y0 = 60.0 + 40.0 * (x as f32 / 22.0).sin() * (1.0 - x as f32 / 400.0);
+        image::Rgba(if (y as f32 - y0).abs() < 3.0 { [20, 40, 160, 255] } else { [0, 0, 0, 0] })
+    })
+    .save(&chu_ky)
+    .unwrap();
+    let duong_dau = dau.display().to_string();
+    let mut h = dung_app(nguon_mau(true), move |c| {
+        c.hien_thi = SignatureMode::ImageAndText;
+        c.anh = duong_dau.clone();
+        c.dong.co_quan = true;
+    });
+    chay(&mut h, 8);
+    let goc = thu_muc_mau();
+    h.state_mut().ky_so.mo_duong_dan(goc.clone());
+    chay(&mut h, 30);
+    chuan_bi_file_xem(&mut h);
+    h.state_mut().ky_so.them_dau_moi_file();
+    chay(&mut h, 25);
+    luu(&mut h, &anh, "ky-so-lam-co-dau");
+    h.get_by_role_and_label(Role::Button, "Sửa dấu và kết nối…").click();
+    chay(&mut h, 8);
+    luu(&mut h, &anh, "ky-so-thiet-ke");
+    assert!(crate::chuc_nang::ky_so::gui::thiet_ke_dau::them_anh(&mut h.state_mut().cfg.ky_so, &chu_ky.display().to_string()));
+    chay(&mut h, 4);
+    h.get_by_role_and_label(Role::Button, "Phần chữ").click();
+    chay(&mut h, 6);
+    luu(&mut h, &anh, "ky-so-thiet-ke-2-anh");
+    h.get_by_role_and_label(Role::Button, "Chồng").click();
+    chay(&mut h, 6);
+    luu(&mut h, &anh, "ky-so-thiet-ke-chong");
+    let _ = std::fs::remove_dir_all(goc.parent().unwrap());
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 fn cho(h: &mut egui_kittest::Harness<'_, UngDungChinh>, f: impl Fn(&UngDungChinh) -> bool) {
@@ -361,16 +418,24 @@ fn ky_so_dang_chay_khoa_menu_va_hoi_khi_dong_app() {
     cho(&mut h, |a| a.ky_so.ds.len() == 9 && a.ky_so.dang_mo());
     cho(&mut h, |a| !a.ky_so.dang_chay());
     assert!(!h.state().dang_chay());
+    h.state_mut().ky_so.them_dau_moi_file();
+    chay(&mut h, 2);
     h.get_by_role_and_label(Role::Button, "Ký số (9)").click();
-    // Đang hỏi PIN / mở khoá: coi là đang chạy
+    // Chưa kết nối: popup kết nối mở, chưa coi là đang chạy
+    cho(&mut h, |a| a.ky_so.hop_dau);
+    assert!(!h.state().dang_chay());
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").focus();
+    h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").type_text(crate::chuc_nang::ky_so::gui::tests::PIN_DUNG);
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    // Kết nối xong thì ký luôn: đang chạy
     cho(&mut h, |a| a.ky_so.dang_chay());
     let viec = h.state().viec_dang_chay();
     assert!(viec.ky_so, "cờ ký số của việc đang chạy nối vào màn Ký số");
     assert_eq!(viec.mo_ta().as_deref(), Some("ký số — file đang ký dở không ghi"));
     assert!(h.state().dang_chay(), "khoá menu chuyển màn");
-    // Huỷ ở hộp PIN: hết chạy
-    h.run_steps(4);
-    h.key_press(egui::Key::Escape);
+    // Lô xong: hết chạy
     cho(&mut h, |a| !a.ky_so.dang_chay());
     assert!(!h.state().viec_dang_chay().ky_so);
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());

@@ -46,6 +46,11 @@ fn sha(p: &Path) -> String {
     bam(&std::fs::read(p).unwrap())
 }
 
+/// Ghi ra thư mục `<nguồn>_DaKySo` (chế độ lõi vẫn hỗ trợ; mặc định mới là cạnh file gốc).
+fn ra_thu_muc() -> TuyChonRa {
+    TuyChonRa { che_do: OutputMode::Folder, ..TuyChonRa::default() }
+}
+
 fn cau_hinh_an() -> CauHinhKySo {
     CauHinhKySo { hien_thi: SignatureMode::Hidden, song_song: 4, ..CauHinhKySo::default() }
 }
@@ -101,13 +106,13 @@ fn thu_muc_ket_qua_song_song_giu_cau_truc_va_khong_ghi_vao_nguon() {
     let d = thu_muc("duong_ra");
     let goc = std::path::absolute(d.join("HoSo")).unwrap();
     let files = [goc.join("a.pdf"), goc.join("PhongA").join("b.pdf")];
-    let opt = TuyChonRa { thu_muc_goc: vec![goc.clone()], ..TuyChonRa::default() };
+    let opt = TuyChonRa { thu_muc_goc: vec![goc.clone()], ..ra_thu_muc() };
     let song_song = d.join("HoSo_DaKySo");
     let kh = ke_hoach(&files, &opt);
     assert_eq!(kh[0].ra, std::path::absolute(&song_song).unwrap().join("a.pdf"));
     assert_eq!(kh[1].ra, std::path::absolute(&song_song).unwrap().join("PhongA").join("b.pdf"));
     // Chọn từng file: thư mục `<thư mục chứa>_DaKySo` cùng cấp.
-    let le = ke_hoach(&files[..1], &TuyChonRa::default());
+    let le = ke_hoach(&files[..1], &ra_thu_muc());
     assert_eq!(le[0].ra, goc.parent().unwrap().join("HoSo_DaKySo").join("a.pdf"));
     // Cạnh file gốc: có hậu tố, không trùng tên nguồn.
     let canh = ke_hoach(&files[..1], &TuyChonRa { che_do: OutputMode::Beside, ..TuyChonRa::default() });
@@ -120,7 +125,7 @@ fn trung_ten_giu_ca_hai_hoac_ghi_de_va_khong_bao_gio_la_file_nguon() {
     let nguon = d.join("src").join("a.pdf");
     tao_pdf(&nguon, 0);
     let files = vec![nguon.clone()];
-    let opt = TuyChonRa::default();
+    let opt = ra_thu_muc();
     let ra = d.join("src_DaKySo").join("a.pdf");
     std::fs::create_dir_all(ra.parent().unwrap()).unwrap();
     std::fs::write(&ra, b"cu").unwrap();
@@ -129,7 +134,7 @@ fn trung_ten_giu_ca_hai_hoac_ghi_de_va_khong_bao_gio_la_file_nguon() {
     let p1 = giu.giu(&nguon).unwrap();
     assert_eq!(p1.file_name().unwrap(), "a (1).pdf");
     assert_eq!(giu.giu(&nguon).unwrap().file_name().unwrap(), "a (2).pdf", "hai file cùng tên trong lô không đè nhau");
-    let de = TuyChonRa { trung: XuLyTrung::GhiDe, ..TuyChonRa::default() };
+    let de = TuyChonRa { trung: XuLyTrung::GhiDe, ..ra_thu_muc() };
     assert_eq!(GiuCho::moi(&de, &files).giu(&nguon).unwrap(), ra);
     // Chế độ cạnh file: kết quả `a_signed.pdf` trùng một file nguồn khác của lô thì né sang tên khác.
     let khac = d.join("src").join("a_signed.pdf");
@@ -139,6 +144,34 @@ fn trung_ten_giu_ca_hai_hoac_ghi_de_va_khong_bao_gio_la_file_nguon() {
     let p = GiuCho::moi(&canh, &hai).giu(&nguon).unwrap();
     assert_ne!(p, khac);
     assert_eq!(sha(&khac), bam(&fixture(FIXTURES[1])));
+}
+
+#[test]
+fn ghi_de_thay_file_goc_bang_ban_da_ky_giu_nguyen_phan_goc_va_khong_de_lai_file_nao_khac() {
+    let d = thu_muc("ghi_de");
+    let goc = std::path::absolute(d.join("HoSo")).unwrap();
+    let files: Vec<PathBuf> = (0..4).map(|i| goc.join(format!("f{i}.pdf"))).collect();
+    for (i, p) in files.iter().enumerate() {
+        tao_pdf(p, i);
+    }
+    let truoc: Vec<Vec<u8>> = files.iter().map(|p| std::fs::read(p).unwrap()).collect();
+    let ra = TuyChonRa { che_do: OutputMode::Overwrite, thu_muc_goc: vec![goc.clone()], ..TuyChonRa::default() };
+    // Kế hoạch: kết quả chính là file nguồn, không coi là trùng tên
+    assert!(ke_hoach(&files, &ra).iter().all(|k| k.ra == k.nguon && !k.da_co));
+    let bo = Bo::moi();
+    let (_kho, kt) = kho_va_license();
+    let yc = YeuCauLo { yeu_cau_tin_cay: false, chu_ky_kiem_token: Duration::from_millis(50), ..YeuCauLo::moi(files.clone(), cau_hinh_an(), ra) };
+    let lo = khoi_chay(yc, bo.khoa(0, Duration::ZERO), &bo, &kt, None);
+    let (su_kien, tk) = doi_ket_thuc(&lo);
+    assert_eq!((tk.tong, tk.ok, tk.loi, tk.chua_ky), (4, 4, 0, 0), "{su_kien:?}");
+    for (p, cu) in files.iter().zip(&truoc) {
+        let moi = std::fs::read(p).unwrap();
+        assert!(moi.len() > cu.len() && moi.starts_with(cu), "{}: bản đã ký là file gốc nối thêm chữ ký", p.display());
+        assert_eq!(crate::chuc_nang::ky_so::core::pdf::quet_chu_ky::scan(&moi).unwrap().len(), 1);
+    }
+    let con: Vec<_> = std::fs::read_dir(&goc).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(con.len(), 4, "không có file tạm hay bản _signed: {con:?}");
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -226,7 +259,7 @@ fn kho_va_license() -> (Arc<KhoGia>, Arc<KiemTra>) {
 }
 
 fn yeu_cau(files: Vec<PathBuf>, goc: Option<&Path>) -> YeuCauLo {
-    let ra = TuyChonRa { thu_muc_goc: goc.map(|g| vec![g.to_path_buf()]).unwrap_or_default(), ..TuyChonRa::default() };
+    let ra = TuyChonRa { thu_muc_goc: goc.map(|g| vec![g.to_path_buf()]).unwrap_or_default(), ..ra_thu_muc() };
     YeuCauLo {
         yeu_cau_tin_cay: false,
         chu_ky_kiem_token: Duration::from_millis(50),

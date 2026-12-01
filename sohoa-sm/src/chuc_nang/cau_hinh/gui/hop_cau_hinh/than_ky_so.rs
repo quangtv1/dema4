@@ -1,11 +1,13 @@
-//! Thân chức năng Ký số trong trang Cấu hình: dấu thời gian, font và nội dung chữ ký, số file chuẩn bị song song,
-//! module PKCS#11 thêm (macOS) và nút "Xoá PIN đã lưu".
+//! Thân chức năng Ký số trong trang Cấu hình: mặc định khi ký (ghi ra, trang ký, vị trí dấu, áp dụng), dấu và thông
+//! tin hiển thị, dấu thời gian, số file chuẩn bị song song, module PKCS#11 thêm (macOS) và mã PIN.
 
 use eframe::egui;
 
 use super::super::{dong, goi_y, the};
 use super::HopCauHinh;
-use crate::chuc_nang::ky_so::core::cau_hinh::{tsa_hop_le, SONG_SONG_KHOANG, TSA_MAC_DINH};
+use crate::chuc_nang::ky_so::core::cau_hinh::{tsa_hop_le, OutputMode, SignatureMode, SONG_SONG_KHOANG, TSA_MAC_DINH};
+use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
+use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor;
 use crate::chuc_nang::ky_so::core::hang_so::appearance::FONT_FAMILIES;
 use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::font_co_tren_may;
 use crate::giao_dien::chu_de::DO;
@@ -13,14 +15,55 @@ use crate::giao_dien::khung_hop as kh;
 
 /// Nơi lưu mã PIN theo hệ điều hành, để giải thích cho người dùng.
 const NOI_LUU_PIN: &str = if cfg!(windows) {
-    "Mã PIN chỉ được lưu khi bật \"Nhớ mã PIN\" ở màn Ký số, mã hoá bằng DPAPI: chỉ tài khoản Windows này trên máy này đọc được."
+    "Mã PIN chỉ được lưu khi bật \"Nhớ mã PIN\", mã hoá bằng DPAPI: chỉ tài khoản Windows này trên máy này đọc được."
 } else {
-    "Mã PIN chỉ được lưu khi bật \"Nhớ mã PIN\" ở màn Ký số, trong Keychain của tài khoản macOS này."
+    "Mã PIN chỉ được lưu khi bật \"Nhớ mã PIN\", trong Keychain của tài khoản macOS này."
 };
 
 impl HopCauHinh {
     pub(super) fn tab_ky_so(&mut self, ui: &mut egui::Ui) {
         let ks = &mut self.nhap.ky_so;
+        the(ui, "Mặc định khi ký", Some("Áp cho mỗi lần mở thư mục ở màn Ký số; vẫn đổi được ngay trên màn."), None, |ui| {
+            /// Một dòng "nhãn + ô chọn" của thẻ.
+            fn chon<T: PartialEq + Copy>(ui: &mut egui::Ui, nhan: &str, gia_tri: &mut T, cac: &[(T, &str)]) {
+                dong(
+                    ui,
+                    true,
+                    |ui| {
+                        ui.label(nhan);
+                    },
+                    |ui| {
+                        let hien = cac.iter().find(|(v, _)| v == gia_tri).map_or("", |(_, t)| *t);
+                        egui::ComboBox::from_id_salt(("ks_mac_dinh", nhan))
+                            .selected_text(hien)
+                            .width(220.0)
+                            .show_ui(ui, |ui| {
+                                for (v, t) in cac {
+                                    ui.selectable_value(gia_tri, *v, *t);
+                                }
+                            })
+                            .response
+                            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, nhan));
+                    },
+                );
+            }
+            if ks.ra == OutputMode::Folder {
+                ks.ra = OutputMode::Beside;
+            }
+            chon(ui, "Ghi ra", &mut ks.ra, &[(OutputMode::Beside, "Cạnh gốc (thêm _signed)"), (OutputMode::Overwrite, "Ghi đè file gốc")]);
+            if ks.ra == OutputMode::Overwrite {
+                goi_y(ui, "Ghi đè thay file gốc bằng bản đã ký và không giữ bản sao; màn Ký số hỏi lại trước lần ghi đè đầu tiên.", Some(DO));
+            }
+            chon(ui, "Trang ký", &mut ks.dau_trang_dau, &[(false, "Trang cuối"), (true, "Trang đầu")]);
+            chon(
+                ui,
+                "Vị trí dấu",
+                &mut ks.dau_goc,
+                &[(None, "Tự do"), (Some(Anchor::Tl), "Trên trái"), (Some(Anchor::Tr), "Trên phải"), (Some(Anchor::Bl), "Dưới trái"), (Some(Anchor::Br), "Dưới phải")],
+            );
+            chon(ui, "Áp dụng", &mut ks.dau_rieng, &[(false, "1 mẫu cho tất cả"), (true, "Riêng từng file")]);
+        });
+
         the(ui, "Dấu thời gian", Some("Máy chủ dấu thời gian (RFC 3161) cấp thời điểm ký có giá trị pháp lý cho từng chữ ký."), None, |ui| {
             dong(
                 ui,
@@ -44,7 +87,43 @@ impl HopCauHinh {
             }
         });
 
-        the(ui, "Chữ ký hiển thị", None, None, |ui| {
+        the(ui, "Dấu và thông tin", None, None, |ui| {
+            dong(
+                ui,
+                true,
+                |ui| {
+                    ui.label("Hiển thị");
+                },
+                |ui| {
+                    let ten = |k: SignatureMode| match k {
+                        SignatureMode::ImageAndText => "Dấu và thông tin",
+                        SignatureMode::Image => "Chỉ dấu",
+                        SignatureMode::Text => "Chỉ thông tin",
+                        SignatureMode::Hidden => "Ẩn hết",
+                    };
+                    egui::ComboBox::from_id_salt("ks_cau_hinh_hien_thi")
+                        .selected_text(ten(ks.hien_thi))
+                        .width(220.0)
+                        .show_ui(ui, |ui| {
+                            for k in [SignatureMode::ImageAndText, SignatureMode::Image, SignatureMode::Text, SignatureMode::Hidden] {
+                                ui.selectable_value(&mut ks.hien_thi, k, ten(k));
+                            }
+                        })
+                        .response
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Hiển thị"));
+                },
+            );
+            dong(
+                ui,
+                true,
+                |ui| {
+                    ui.label("Cỡ chữ (pt)");
+                },
+                |ui| {
+                    let r = ui.add(egui::DragValue::new(&mut ks.co_chu).range(ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT).speed(0.1).max_decimals(1));
+                    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Cỡ chữ"));
+                },
+            );
             dong(
                 ui,
                 true,
@@ -91,6 +170,21 @@ impl HopCauHinh {
             );
         });
 
+        the(ui, "Chứng thư số", None, None, |ui| {
+            dong(
+                ui,
+                true,
+                |ui| {
+                    ui.label("Danh sách");
+                },
+                |ui| {
+                    ui.checkbox(&mut ks.chi_ca_viet_nam, "Chỉ hiện chứng thư do CA Việt Nam cấp")
+                        .widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, ks.chi_ca_viet_nam, "Chỉ hiện CA Việt Nam"));
+                },
+            );
+            goi_y(ui, "Chứng thư khác vẫn nằm trong mục \"Chứng thư khác\" của popup Sửa dấu và kết nối.", None);
+        });
+
         the(ui, "Hiệu năng", None, None, |ui| {
             dong(
                 ui,
@@ -123,12 +217,22 @@ impl HopCauHinh {
         }
 
         let mut xoa_pin = false;
-        the(ui, "Mã PIN đã lưu", None, None, |ui| {
+        the(ui, "Mã PIN", None, None, |ui| {
             dong(
                 ui,
                 true,
                 |ui| {
-                    ui.label("Mã PIN");
+                    ui.label("Nhớ mã PIN");
+                },
+                |ui| {
+                    ui.checkbox(&mut ks.nho_pin, "Lưu mã PIN sau khi ký được").widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, ks.nho_pin, "Nhớ mã PIN"));
+                },
+            );
+            dong(
+                ui,
+                true,
+                |ui| {
+                    ui.label("Mã PIN đã lưu");
                 },
                 |ui| {
                     xoa_pin = ui.add(kh::nut_chan("Xoá PIN đã lưu")).on_hover_text("Xoá mọi mã PIN đã lưu; lần ký sau sẽ hỏi lại").clicked();

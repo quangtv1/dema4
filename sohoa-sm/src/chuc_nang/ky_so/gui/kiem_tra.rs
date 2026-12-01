@@ -310,31 +310,30 @@ fn the_chu_ky(ui: &mut egui::Ui, i: usize, n: usize, s: &SignatureReport) {
 }
 
 impl ManKySo {
-    /// Màn của tab Kiểm tra chữ ký: danh sách + tóm tắt bên trái, chi tiết ở giữa, thanh dưới.
-    pub(super) fn ve_kiem_tra(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
+    /// Việc nền của tab Kiểm tra chữ ký: bắt đầu kiểm khi vừa vào tab, nhận kết quả.
+    pub(super) fn kt_chuan_bi(&mut self, ctx: &egui::Context) {
         if self.kt.muc_tieu.is_none() && !self.kt.dang_chay() {
             if let Some(p) = self.duong_dan_mo().map(Path::to_owned) {
-                self.kt.bat_dau(p, &ctx);
+                self.kt.bat_dau(p, ctx);
             }
         }
         self.kt.nhan_tin();
-        self.nhan_bao_cao(&ctx);
+        self.nhan_bao_cao(ctx);
         if self.kt.dang_chay() || self.kt.hop_luu.is_some() || self.kt.ghi.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(80));
         }
+    }
+
+    /// Tấm phải của tab Kiểm tra chữ ký: chi tiết file đang chọn, thanh dưới. Danh sách nằm ở cột trái của màn.
+    pub(super) fn ve_kt_phai(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         let mut viec: Option<Viec> = None;
-        egui::Panel::bottom("ks_kt_duoi").exact_size(kieu::CAO_DUOI).show_separator_line(false).frame(egui::Frame::new().fill(kieu::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
-            let o = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
+        egui::Panel::bottom("ks_kt_duoi").exact_size(kieu::CAO_DUOI).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin { left: 16, right: 16, top: 1, bottom: 0 })).show(ui, |ui| {
+            let o = ui.max_rect().expand2(egui::vec2(16.0, 0.0));
             ui.painter().hline(o.x_range(), o.top() - 0.5, Stroke::new(1.0, kieu::VIEN_KHUNG));
             viec = self.thanh_duoi_kt(ui);
         });
-        egui::Panel::left("ks_kt_ds").resizable(false).exact_size(kieu::RONG_DS).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            let o = ui.max_rect();
-            ui.painter().vline(o.right() - 0.5, o.y_range(), Stroke::new(1.0, kieu::VIEN_KHUNG));
-            self.cot_danh_sach_kt(ui);
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(kieu::NEN_DAY).inner_margin(egui::Margin::symmetric(16, 14))).show(ui, |ui| {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin::symmetric(20, 16))).show(ui, |ui| {
             self.chi_tiet_kt(ui);
         });
         match viec {
@@ -387,14 +386,14 @@ impl ManKySo {
         viec
     }
 
-    fn cot_danh_sach_kt(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn cot_danh_sach_kt(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
         let dang = self.kt.dang_chay();
         let tong = self.kt.ds.len();
         let (rt, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::hover());
         ui.painter().hline(rt.x_range(), rt.bottom() - 0.5, Stroke::new(1.0, kieu::VIEN_NHAT));
         let tieu_de = if dang { format!("Đang kiểm tra {}/{tong}…", self.kt.so_xong()) } else { format!("Kết quả ({tong} file)") };
-        ui.painter().text(egui::pos2(rt.left() + 12.0, rt.center().y), egui::Align2::LEFT_CENTER, tieu_de, font(12.5, true), kieu::CHU);
+        ui.painter().text(egui::pos2(rt.left() + 12.0, rt.center().y), egui::Align2::LEFT_CENTER, tieu_de, font(13.5, true), kieu::CHU);
         // Bốn nhãn tóm tắt, bấm để lọc
         ui.add_space(8.0);
         let rong = ui.available_width() - 16.0;
@@ -437,7 +436,7 @@ impl ManKySo {
                     Some(g) => icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 20.0, r.center().y), egui::vec2(15.0, 15.0)), icon_nhom(g), Some(mau_nhom(g)), 1.6),
                     None => icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 20.0, r.center().y), egui::vec2(14.0, 14.0)), "tt_chua", Some(kieu::CHU_MO), 1.5),
                 }
-                let gl = crate::app::trang_chu::cat(ui.painter(), &m.ten, font(12.5, false), if dang_chon { kieu::XANH_CHU } else { kieu::CHU }, r.width() - 44.0, true);
+                let gl = crate::app::trang_chu::cat(ui.painter(), &m.ten, font(13.5, false), if dang_chon { kieu::XANH_CHU } else { kieu::CHU }, r.width() - 44.0, true);
                 ui.painter().galley(egui::pos2(r.left() + 36.0, r.center().y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
                 if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                     self.kt.chon = i;
@@ -452,12 +451,12 @@ impl ManKySo {
             return;
         }
         if self.kt.muc_tieu.is_none() {
-            ui.label(RichText::new("Mở một thư mục hoặc file PDF để kiểm tra chữ ký.").font(font(12.5, false)).color(kieu::CHU_PHU));
+            ui.label(RichText::new("Mở một thư mục hoặc file PDF để kiểm tra chữ ký.").font(font(13.5, false)).color(kieu::CHU_PHU));
             return;
         }
         if self.kt.ds.is_empty() {
             let chu = if self.kt.dang_chay() { "Đang liệt kê file PDF…" } else { "Không có file PDF nào để kiểm tra." };
-            ui.label(RichText::new(chu).font(font(12.5, false)).color(kieu::CHU_PHU));
+            ui.label(RichText::new(chu).font(font(13.5, false)).color(kieu::CHU_PHU));
             return;
         }
         let i = self.kt.chon.min(self.kt.ds.len() - 1);
@@ -474,7 +473,7 @@ impl ManKySo {
             });
             match &m.kq {
                 None => {
-                    ui.label(RichText::new("Đang kiểm tra…").font(font(12.5, false)).color(kieu::CHU_PHU));
+                    ui.label(RichText::new("Đang kiểm tra…").font(font(13.5, false)).color(kieu::CHU_PHU));
                 }
                 Some(Err(e)) => kieu::hop_bao(ui, "khien_x", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[("Không đọc được file: ", true), (e.as_str(), false)], kieu::DO_DAM)),
                 Some(Ok(r)) => {

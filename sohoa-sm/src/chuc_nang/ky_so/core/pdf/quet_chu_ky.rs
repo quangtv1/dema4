@@ -74,8 +74,18 @@ fn text_of(file: &PdfFile, dict: &Dictionary, key: &[u8]) -> Option<String> {
 
 /// Mọi chữ ký trong file, theo thứ tự `/ByteRange` (chữ ký cũ trước).
 pub fn scan(bytes: &[u8]) -> Result<Vec<SignatureField>> {
+    scan_va_so_trang(bytes).map(|(ds, _)| ds)
+}
+
+/// Như [`scan`], kèm số trang của file (0 khi không đọc được cây trang) để khỏi phải mở file lần nữa.
+pub fn scan_va_so_trang(bytes: &[u8]) -> Result<(Vec<SignatureField>, usize)> {
     let file = PdfFile::open(bytes)?;
     let pages = file.pages().unwrap_or_default();
+    let so_trang = pages.len();
+    scan_file(&file, &pages, bytes.len()).map(|ds| (ds, so_trang))
+}
+
+fn scan_file(file: &PdfFile, pages: &[super::doc::PageInfo], do_dai: usize) -> Result<Vec<SignatureField>> {
     let page_number = |id: ObjectId| pages.iter().find(|p| p.id == id).map(|p| p.number);
     let mut out = Vec::new();
     let Ok(catalog) = file.catalog() else {
@@ -102,7 +112,7 @@ pub fn scan(bytes: &[u8]) -> Result<Vec<SignatureField>> {
         let Object::Dictionary(dict) = file.resolve(&node) else {
             continue;
         };
-        let own = text_of(&file, dict, b"T").unwrap_or_default();
+        let own = text_of(file, dict, b"T").unwrap_or_default();
         let full_name = match (parent_name.is_empty(), own.is_empty()) {
             (true, _) => own.clone(),
             (false, true) => parent_name.clone(),
@@ -114,13 +124,13 @@ pub fn scan(bytes: &[u8]) -> Result<Vec<SignatureField>> {
             .map_or(parent_is_sig, |n| n == b"Sig");
         let signature = match dict.get(b"V").ok().map(|o| file.resolve(o)) {
             Some(Object::Dictionary(value)) if is_sig => {
-                read_signature(&file, bytes.len(), value, &full_name)
+                read_signature(file, do_dai, value, &full_name)
             }
             _ => None,
         };
         if let Some(sig) = signature {
             let own_id = node.as_reference().ok();
-            let (page, rect) = widget_info(&file, dict, own_id, &page_number, &pages);
+            let (page, rect) = widget_info(file, dict, own_id, &page_number, pages);
             let placement = page.zip(rect).and_then(|(n, r)| {
                 let info = pages.iter().find(|p| p.number == n)?;
                 let display = info.display_box();

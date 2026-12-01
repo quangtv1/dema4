@@ -174,6 +174,8 @@ fn list_certificates(trusted: &dyn Fn(&Cert) -> bool) -> CertScan {
             entries.push(CertEntry {
                 thumbprint: cert.thumbprint(),
                 common_name: cert.common_name(),
+                title: cert.title(),
+                organization: cert.organization(),
                 subject: cert.subject(),
                 issuer: cert.issuer(),
                 issuer_common_name: cert.issuer_common_name(),
@@ -484,6 +486,8 @@ mod tests {
         CertEntry {
             thumbprint: thumbprint.to_owned(),
             common_name: name.to_owned(),
+            title: String::new(),
+            organization: String::new(),
             subject: String::new(),
             issuer: String::new(),
             issuer_common_name: String::new(),

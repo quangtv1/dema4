@@ -4,16 +4,15 @@
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
+use eframe::egui::{self, Color32, RichText, Sense, Stroke};
 
-use super::kieu::{self, font, KieuNut};
+use super::kieu::{self, font};
 use super::ManKySo;
-use crate::chuc_nang::ky_so::core::nguon_khoa::{CertEntry, CertScan, NguonKhoa};
+use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
+use crate::chuc_nang::ky_so::core::nguon_khoa::{CachNhapPin, CertEntry, CertScan, NguonKhoa};
 use crate::giao_dien::chu_de::NHAN_KY_SO;
 use crate::giao_dien::icon_svg;
 
-/// Chiều cao ô vàng "chưa hỗ trợ token" ở màn đầu.
-pub(super) const CAO_KHOI_CHI_KIEM_TRA: f32 = 124.0;
 /// Số dòng chẩn đoán tối đa hiện trong ô vàng / thẻ chứng thư.
 const TOI_DA_CHAN_DOAN: usize = 3;
 
@@ -25,11 +24,13 @@ pub(crate) struct TrangThai {
     pub chon: Option<String>,
     /// Cần liệt kê lại (lần đầu, hoặc bấm Làm mới / Tìm lại).
     pub can_quet: bool,
+    /// Đang mở mục "Chứng thư khác (n)".
+    pub mo_khac: bool,
 }
 
 impl Default for TrangThai {
     fn default() -> Self {
-        Self { nhan: None, quet: None, chon: None, can_quet: true }
+        Self { nhan: None, quet: None, chon: None, can_quet: true, mo_khac: false }
     }
 }
 
@@ -97,50 +98,6 @@ pub(super) fn dong_phu(subject: &str) -> String {
     }
 }
 
-/// Máy chủ của URL TSA (`http://tsa.ca.gov.vn/` → `tsa.ca.gov.vn`).
-pub(super) fn may_chu_tsa(url: &str) -> String {
-    let sau = url.trim().split_once("://").map_or(url.trim(), |(_, s)| s);
-    sau.split(['/', ':']).next().unwrap_or("").to_owned()
-}
-
-/// Việc người dùng bấm trong ô vàng của màn đầu.
-pub(super) enum ViecChiKiemTra {
-    TimLai,
-    HuongDan,
-}
-
-/// Ô vàng "chưa hỗ trợ token": tiêu đề, lý do kỹ thuật (từ chẩn đoán của nguồn khoá), hai nút.
-pub(super) fn khoi_chi_kiem_tra(ui: &mut egui::Ui, r: Rect, chan_doan: &[String]) -> Option<ViecChiKiemTra> {
-    let mut viec = None;
-    let p = ui.painter().clone();
-    p.rect(r, 6.0, kieu::VANG_NEN, Stroke::new(1.0, kieu::VANG_VIEN), egui::StrokeKind::Inside);
-    icon_svg::ve(ui, Rect::from_center_size(egui::pos2(r.left() + 28.0, r.top() + 30.0), egui::vec2(20.0, 20.0)), "canh_bao", None);
-    let trong = Rect::from_min_max(egui::pos2(r.left() + 52.0, r.top() + 12.0), egui::pos2(r.right() - 14.0, r.bottom() - 8.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(trong), |ui| {
-        ui.spacing_mut().item_spacing.y = 5.0;
-        let he_dieu_hanh = if cfg!(target_os = "macos") { "macOS" } else { "hệ điều hành này" };
-        ui.label(RichText::new(format!("Ký số trên {he_dieu_hanh} chưa hỗ trợ token này; vẫn kiểm tra chữ ký được.")).font(font(13.0, true)).color(kieu::CHU));
-        let ly_do: Vec<&str> = chan_doan.iter().map(String::as_str).filter(|d| !d.starts_with("Chưa ký được trên máy này")).take(TOI_DA_CHAN_DOAN).collect();
-        let mut chu = ly_do.join(" ");
-        if !chu.is_empty() {
-            chu.push(' ');
-        }
-        chu.push_str("Mở thư mục / file PDF ở trên sẽ vào thẳng tab Kiểm tra chữ ký (không tính lượt).");
-        ui.add(egui::Label::new(RichText::new(chu).font(font(12.5, false)).color(Color32::from_rgb(0x5B, 0x62, 0x6B))).wrap());
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            if kieu::nut(ui, Some("lam_moi"), "Tìm lại token", KieuNut::Thuong, true).clicked() {
-                viec = Some(ViecChiKiemTra::TimLai);
-            }
-            if kieu::nut(ui, Some("menu_tro_giup"), "Cách cài driver token", KieuNut::Thuong, true).clicked() {
-                viec = Some(ViecChiKiemTra::HuongDan);
-            }
-            ui.label(RichText::new("Ký được trên Windows với cùng token.").font(font(12.0, false)).color(kieu::CHU_PHU));
-        });
-    });
-    viec
-}
-
 impl ManKySo {
     /// Nhận kết quả liệt kê; bắt đầu liệt kê mới khi cần. Tự chọn chứng thư ký được đầu tiên nếu chưa chọn (hoặc lựa
     /// chọn cũ không còn dùng được).
@@ -170,11 +127,12 @@ impl ManKySo {
     }
 
     /// Thẻ "Chứng thư số" của cột phải.
-    pub(super) fn the_chung_thu(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn the_chung_thu(&mut self, ui: &mut egui::Ui, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
         let mut lam_moi = false;
         let nhan_nguon = if cfg!(windows) { "Kho Windows · token" } else { "PKCS#11 · token" };
         let dang_tai = self.chung_thu.dang_tai();
         let mut chon_moi = None;
+        let mut doi_mo_khac = false;
         kieu::the(
             ui,
             "chung_thu",
@@ -200,21 +158,131 @@ impl ManKySo {
                     }
                     return;
                 }
-                for c in &quet.certificates {
+                // Chứng thư do CA Việt Nam cấp hiện trước; còn lại gom vào "Chứng thư khác (n)"
+                let (chinh, khac): (Vec<&CertEntry>, Vec<&CertEntry>) = quet.certificates.iter().partition(|c| !cfg.chi_ca_viet_nam || la_ca_viet_nam(c));
+                for c in &chinh {
                     let chon = self.chung_thu.chon.as_deref() == Some(c.thumbprint.as_str());
                     if the_mot_chung_thu(ui, c, chon) {
                         chon_moi = Some(c.thumbprint.clone());
                     }
                 }
+                if chinh.is_empty() {
+                    ui.label(RichText::new("Không có chứng thư nào do CA Việt Nam cấp.").color(kieu::CHU_PHU));
+                }
+                if !khac.is_empty() {
+                    let nhan = format!("{} Chứng thư khác ({})", if self.chung_thu.mo_khac { "▾" } else { "▸" }, khac.len());
+                    if kieu::link(ui, &nhan, kieu::XANH_CHU).clicked() {
+                        doi_mo_khac = true;
+                    }
+                    if self.chung_thu.mo_khac {
+                        for c in &khac {
+                            let chon = self.chung_thu.chon.as_deref() == Some(c.thumbprint.as_str());
+                            if the_mot_chung_thu(ui, c, chon) {
+                                chon_moi = Some(c.thumbprint.clone());
+                            }
+                        }
+                    }
+                }
             },
         );
+        if doi_mo_khac {
+            self.chung_thu.mo_khac = !self.chung_thu.mo_khac;
+        }
         if let Some(tp) = chon_moi {
             self.chung_thu.chon = Some(tp);
+            self.chay.loi_ket_noi = None;
+            self.pin_nhap.clear();
         }
+        self.khoi_ket_noi(ui, cfg, nguon);
         if lam_moi {
             self.chung_thu.can_quet = true;
         }
     }
+}
+
+impl ManKySo {
+    /// Khối kết nối dưới danh sách chứng thư: ô mã PIN + Kết nối, hoặc trạng thái đã kết nối + Ngắt kết nối.
+    fn khoi_ket_noi(&mut self, ui: &mut egui::Ui, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
+        let Some(tp) = self.chung_thu.chung_thu_chon().map(|c| c.thumbprint.clone()) else { return };
+        let khoa_ui = self.dang_chay() || self.chay.co_hop();
+        let (da, dang) = (self.da_ket_noi(), self.dang_ket_noi());
+        let app_hoi = nguon.cach_nhap_pin(&tp) == CachNhapPin::App;
+        let co_pin_luu = app_hoi && self.kho_pin.doc(&tp).is_some();
+        let mut ket_noi = false;
+        let mut ngat = false;
+        egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 0, bottom: 18 }).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 8.0;
+            if da {
+                ui.horizontal(|ui| {
+                    let (c, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
+                    ui.painter().circle_filled(c.center(), 4.0, kieu::XANH_LA);
+                    ui.label(RichText::new("Đã kết nối token").font(font(13.5, true)).color(Color32::from_rgb(0x1E, 0x4F, 0x18)));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if kieu::nut(ui, None, "Ngắt kết nối", kieu::KieuNut::Thuong, !khoa_ui).clicked() {
+                            ngat = true;
+                        }
+                    });
+                });
+                return;
+            }
+            ui.add_enabled_ui(!khoa_ui && !dang, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 8.0;
+                    if app_hoi && !co_pin_luu {
+                        ui.label(RichText::new("Mã PIN").font(font(13.5, true)).color(kieu::CHU));
+                        let rong = (ui.available_width() - kieu::rong_nut(ui, false, "Kết nối") - 8.0).max(60.0);
+                        let r = ui.add(egui::TextEdit::singleline(&mut *self.pin_nhap).password(true).id(egui::Id::NULL.with("ks_pin_ket_noi")).font(font(14.0, false)).margin(egui::Margin::symmetric(8, 6)).min_size(egui::vec2(0.0, kieu::CAO_NUT)).desired_width(rong));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, "Mã PIN"));
+                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            ket_noi = true;
+                        }
+                    } else {
+                        let chu = if co_pin_luu { "Dùng mã PIN đã lưu." } else { "Token tự hỏi mã PIN khi kết nối." };
+                        ui.label(RichText::new(chu).font(font(13.0, false)).color(kieu::CHU_PHU));
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if kieu::nut(ui, None, "Kết nối", kieu::KieuNut::Chinh, true).clicked() {
+                            ket_noi = true;
+                        }
+                    });
+                });
+            });
+            if dang {
+                ui.horizontal(|ui| {
+                    ui.add(egui::Spinner::new().size(14.0));
+                    ui.label(RichText::new("Đang kết nối token…").font(font(13.0, false)).color(kieu::CHU_PHU));
+                });
+            } else if let Some(l) = &self.chay.loi_ket_noi {
+                kieu::hop_bao(ui, "canh_bao", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[(l.as_str(), true)], kieu::DO_DAM));
+            } else if let Some(yc) = &self.chay.ky_sau_ket_noi {
+                ui.label(RichText::new(format!("Kết nối xong sẽ ký {} file.", yc.files.len())).font(font(12.5, false)).color(kieu::CHU_PHU));
+            } else {
+                ui.label(RichText::new("Token bị khoá khi nhập sai mã PIN nhiều lần; mã PIN không ghi vào log.").font(font(12.0, false)).color(kieu::CHU_PHU));
+            }
+        });
+        if ngat {
+            self.ngat_ket_noi();
+        }
+        if ket_noi {
+            let pin = (app_hoi && !co_pin_luu).then(|| std::mem::take(&mut self.pin_nhap));
+            match pin.as_ref().map(|p| crate::chuc_nang::ky_so::core::pin::check_pin(p)) {
+                Some(Err(e)) => self.chay.loi_ket_noi = Some(e.message),
+                _ => self.ket_noi(pin, cfg, nguon),
+            }
+            // Bộ đệm và lịch sử hoàn tác của ô nhập không giữ lại mã PIN
+            let id = egui::Id::NULL.with("ks_pin_ket_noi");
+            if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), id) {
+                st.clear_undoer();
+                egui::TextEdit::store_state(ui.ctx(), id, st);
+            }
+        }
+    }
+}
+
+/// Chứng thư do một CA Việt Nam cấp (tên nhà cấp có nước `C=VN`).
+pub(super) fn la_ca_viet_nam(c: &CertEntry) -> bool {
+    c.issuer.split(',').filter_map(|p| p.trim().split_once('=')).any(|(k, v)| k.trim().eq_ignore_ascii_case("C") && v.trim().eq_ignore_ascii_case("VN"))
 }
 
 /// Thẻ một chứng thư; trả `true` khi được bấm chọn.
@@ -280,17 +348,24 @@ mod tests {
     }
 
     #[test]
+    fn ca_viet_nam_nhan_theo_nuoc_cua_nha_cap() {
+        let mut c = crate::chuc_nang::ky_so::gui::tests::muc("A", "01", true);
+        c.issuer = "CN=CA Nhà nước G2, O=Ban Cơ yếu Chính phủ, C=VN".into();
+        assert!(la_ca_viet_nam(&c));
+        c.issuer = "cn=VNPT-CA SHA-256, c = vn".into();
+        assert!(la_ca_viet_nam(&c));
+        c.issuer = "CN=DigiCert Global G2, O=DigiCert Inc, C=US".into();
+        assert!(!la_ca_viet_nam(&c));
+        c.issuer = "CN=Tự ký, O=VN".into();
+        assert!(!la_ca_viet_nam(&c), "O=VN không phải nước");
+    }
+
+    #[test]
     fn dong_phu_bo_cn_va_nuoc_noi_cac_phan_con_lai() {
         assert_eq!(dong_phu("CN=Nguyễn Văn An, T=Chủ tịch, O=UBND xã Tân Lập, L=Quảng Trị, C=VN"), "Chủ tịch · UBND xã Tân Lập · Quảng Trị");
         assert_eq!(dong_phu("CN=Chỉ tên"), "");
         assert_eq!(dong_phu("không phải DN"), "");
         let dai = format!("CN=A, O={}", "x".repeat(200));
         assert_eq!(dong_phu(&dai).chars().count(), 90);
-    }
-
-    #[test]
-    fn may_chu_tsa_bo_giao_thuc_cong_va_duong_dan() {
-        assert_eq!(may_chu_tsa("http://tsa.ca.gov.vn/"), "tsa.ca.gov.vn");
-        assert_eq!(may_chu_tsa("https://tsa.example.vn:8443/tsa/x"), "tsa.example.vn");
     }
 }

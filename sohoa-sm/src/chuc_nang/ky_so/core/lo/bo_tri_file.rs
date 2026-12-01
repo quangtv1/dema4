@@ -9,7 +9,7 @@ use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::pdf::doc::{PageInfo, PdfFile, Rect};
 use crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::{SignRequest, Widget, WidgetContent};
 use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::{self, page_scale, Anchor, Placement};
-use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, FontData, ImageSplit, StampImage, TextStyle};
+use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, FontData, ImagePart, ImageSplit, StampImage, TextPart, TextStyle};
 
 /// Điểm trên milimét.
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -32,8 +32,32 @@ pub fn kiem_cau_hinh(cfg: &CauHinhKySo) -> Result<Option<AnhChuKy>> {
     nap_anh(cfg)
 }
 
+/// Người ký lấy từ chứng thư: họ tên, chức vụ, cơ quan (hai mục sau có thể rỗng).
+#[derive(Debug, Clone, Default)]
+pub struct NguoiKy {
+    pub ten: String,
+    pub chuc_vu: String,
+    pub co_quan: String,
+}
+
+/// Hai ảnh của dấu đã đọc một lần cho cả lô.
+#[derive(Debug, Clone, Default)]
+pub struct BoAnh {
+    pub chinh: Option<AnhChuKy>,
+    pub phu: Option<AnhChuKy>,
+}
+
+/// Như [`kiem_cau_hinh`], đọc thêm ảnh thứ hai của dấu.
+pub fn nap_bo_anh(cfg: &CauHinhKySo) -> Result<BoAnh> {
+    Ok(BoAnh { chinh: kiem_cau_hinh(cfg)?, phu: nap_anh_o(cfg, &cfg.anh2)? })
+}
+
 fn nap_anh(cfg: &CauHinhKySo) -> Result<Option<AnhChuKy>> {
-    let duong = cfg.anh.trim();
+    nap_anh_o(cfg, &cfg.anh)
+}
+
+fn nap_anh_o(cfg: &CauHinhKySo, duong: &str) -> Result<Option<AnhChuKy>> {
+    let duong = duong.trim();
     if duong.is_empty() {
         return Ok(None);
     }
@@ -210,6 +234,125 @@ pub fn khung_theo_mau(cfg: &CauHinhKySo, trang_dau: &Rect, display: &Rect, trang
     hinh_hoc::anchor_rect(display, mau.anchor, le, w * s, h * s).ok()
 }
 
+/// Trang đặt dấu neo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrangNeo {
+    Cuoi,
+    Dau,
+    /// Trang số n (từ 1); vượt số trang thì về trang cuối.
+    So(u32),
+}
+
+impl TrangNeo {
+    /// Số trang thật (từ 1) trong file có `so_trang` trang.
+    pub fn trong(self, so_trang: u32) -> u32 {
+        let n = so_trang.max(1);
+        match self {
+            TrangNeo::Cuoi => n,
+            TrangNeo::Dau => 1,
+            TrangNeo::So(k) => k.clamp(1, n),
+        }
+    }
+}
+
+/// Một dấu neo theo góc trang: cách hai mép của góc `goc` một khoảng `le_mm`, cỡ `co_mm`. Cùng một dấu neo đặt lên
+/// các file khổ giấy khác nhau vẫn giữ đúng khoảng cách tới mép.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DauNeo {
+    pub goc: Anchor,
+    pub le_mm: (f64, f64),
+    pub co_mm: (f64, f64),
+    pub trang: TrangNeo,
+}
+
+/// Hộp (x, y, rộng, cao) tính bằng pt, gốc ở góc trên trái, của dấu neo trên trang cỡ `kich` pt; ép gọn trong trang.
+pub fn hop_neo(kich: (f64, f64), neo: &DauNeo) -> (f64, f64, f64, f64) {
+    let (w, h) = ((neo.co_mm.0 * PT_PER_MM).clamp(1.0, kich.0.max(1.0)), (neo.co_mm.1 * PT_PER_MM).clamp(1.0, kich.1.max(1.0)));
+    let (lx, ly) = (neo.le_mm.0 * PT_PER_MM, neo.le_mm.1 * PT_PER_MM);
+    let x = match neo.goc.column() {
+        0 => lx,
+        1 => (kich.0 - w) / 2.0 + lx,
+        _ => kich.0 - w - lx,
+    };
+    let y = if neo.goc.is_bottom() { kich.1 - h - ly } else { ly };
+    (x.clamp(0.0, (kich.0 - w).max(0.0)), y.clamp(0.0, (kich.1 - h).max(0.0)), w, h)
+}
+
+/// Dấu neo ứng với hộp (x, y, rộng, cao) pt, gốc trên trái, trên trang cỡ `kich` pt. `goc` = `None` thì neo vào góc
+/// trang gần tâm hộp nhất (dấu kéo tự do giữ khoảng cách tới góc gần nó trên mọi khổ giấy).
+pub fn neo_tu_hop(kich: (f64, f64), hop: (f64, f64, f64, f64), goc: Option<Anchor>, trang: TrangNeo) -> DauNeo {
+    let (x, y, w, h) = hop;
+    let (trai, tren) = (x + w / 2.0 <= kich.0 / 2.0, y + h / 2.0 <= kich.1 / 2.0);
+    let goc = goc.unwrap_or(match (tren, trai) {
+        (true, true) => Anchor::Tl,
+        (true, false) => Anchor::Tr,
+        (false, true) => Anchor::Bl,
+        (false, false) => Anchor::Br,
+    });
+    let lx = match goc.column() {
+        0 => x,
+        1 => x - (kich.0 - w) / 2.0,
+        _ => kich.0 - w - x,
+    };
+    let ly = if goc.is_bottom() { kich.1 - h - y } else { y };
+    DauNeo { goc, le_mm: (lx / PT_PER_MM, ly / PT_PER_MM), co_mm: (w / PT_PER_MM, h / PT_PER_MM), trang }
+}
+
+/// Khung (tỉ lệ trang) của dấu neo trong file có các trang `pages`.
+pub fn vi_tri_neo(pages: &[PageInfo], neo: &DauNeo) -> Result<Placement> {
+    let so_trang = pages.len() as u32;
+    if so_trang == 0 {
+        return Err(LoiKy::new(ErrorCode::SignPdfStructureUnsupported, "File PDF không có trang nào."));
+    }
+    let trang = neo.trang.trong(so_trang);
+    let d = pages[(trang - 1) as usize].display_box();
+    let (x, y, w, h) = hop_neo((d.width, d.height), neo);
+    Ok(Placement { page: trang, x_ratio: x / d.width, y_ratio: y / d.height, width_ratio: w / d.width, height_ratio: h / d.height })
+}
+
+/// Dựng yêu cầu ký với một dấu neo theo góc trang: khối hiển thị đúng bằng khung dấu, từng phần (ảnh, ảnh thứ hai,
+/// chữ) nằm ở ô của nó trong khung ([`CauHinhKySo::o_dau`]); cỡ chữ tính theo pt thật, không vừa ô thì thu nhỏ.
+pub fn dung_yeu_cau_neo(bytes: &[u8], nguoi: &NguoiKy, cfg: &CauHinhKySo, anh: &BoAnh, neo: &DauNeo, gio_ky: i64, gio_chu: &str) -> Result<SignRequest> {
+    let file = PdfFile::open(bytes)?;
+    file.check_signable()?;
+    let pages = file.pages()?;
+    let o = cfg.o_dau();
+    let mut widgets = Vec::new();
+    if o.anh.is_some() || o.chu.is_some() {
+        let cho = vi_tri_neo(&pages, neo)?;
+        let khung = hinh_hoc::frame(&pages[(cho.page - 1) as usize].display_box(), &cho)?;
+        let mut images = Vec::new();
+        for (area, a) in [(o.anh, &anh.chinh), (o.anh2, &anh.phu)] {
+            let Some(area) = area else { continue };
+            let a = a.as_ref().ok_or_else(|| LoiKy::new(ErrorCode::StampImageInvalid, "Kiểu hiển thị có ảnh nhưng chưa nạp được ảnh chữ ký."))?;
+            images.push(ImagePart { image: a.anh.clone(), stroke: a.net, area });
+        }
+        let text = match o.chu {
+            Some(area) => {
+                let lines = cfg.dong_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, gio_chu);
+                let (font, _) = FontData::for_lines(&cfg.font, &lines)?;
+                let style = TextStyle { font, size: cfg.co_chu.clamp(ap::MIN_FONT_SIZE_PT, ap::MAX_FONT_SIZE_PT), color: parse_color(&cfg.mau_chu).unwrap_or([0.0; 3]) };
+                Some(TextPart { lines, style, area, center: o.chu_giua })
+            }
+            None => None,
+        };
+        widgets.push(Widget { page: cho.page, rect: khung, content: WidgetContent::Parts { images, text } });
+    }
+    Ok(yeu_cau(&nguoi.ten, cfg, gio_ky, widgets))
+}
+
+fn yeu_cau(nguoi_ky: &str, cfg: &CauHinhKySo, gio_ky: i64, widgets: Vec<Widget>) -> SignRequest {
+    let hoac = |s: &str, mac_dinh: &str| if s.trim().is_empty() { mac_dinh.to_owned() } else { s.to_owned() };
+    SignRequest {
+        signer_name: nguoi_ky.to_owned(),
+        reason: hoac(&cfg.ly_do, k::DEFAULT_REASON),
+        location: hoac(&cfg.noi_ky, k::DEFAULT_LOCATION),
+        signed_at: gio_ky,
+        widgets,
+        stamps: Vec::new(),
+    }
+}
+
 /// Dựng yêu cầu ký cho một file. `gio_chu`: giờ ký đã định dạng (dòng "Ngày ký").
 pub fn dung_yeu_cau(
     bytes: &[u8],
@@ -246,13 +389,5 @@ pub fn dung_yeu_cau(
             widgets.push(Widget { page: v.trang, rect: v.khung, content: noi_dung });
         }
     }
-    let hoac = |s: &str, mac_dinh: &str| if s.trim().is_empty() { mac_dinh.to_owned() } else { s.to_owned() };
-    Ok(SignRequest {
-        signer_name: nguoi_ky.to_owned(),
-        reason: hoac(&cfg.ly_do, k::DEFAULT_REASON),
-        location: hoac(&cfg.noi_ky, k::DEFAULT_LOCATION),
-        signed_at: gio_ky,
-        widgets,
-        stamps: Vec::new(),
-    })
+    Ok(yeu_cau(nguoi_ky, cfg, gio_ky, widgets))
 }

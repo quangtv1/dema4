@@ -59,7 +59,7 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
                     });
                 });
             });
-            ui.label(RichText::new("Mã PIN").font(font(12.5, false)).color(kieu::CHU));
+            ui.label(RichText::new("Mã PIN").font(font(13.5, false)).color(kieu::CHU));
             let co_focus = ui.memory(|m| m.has_focus(id_o));
             let vien = if sai { kieu::DO } else if co_focus { kieu::XANH } else { kieu::VIEN };
             egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(if sai || co_focus { 1.5 } else { 1.0 }, vien)).corner_radius(4).show(ui, |ui| {

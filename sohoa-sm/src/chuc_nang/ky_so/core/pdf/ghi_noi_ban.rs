@@ -18,6 +18,7 @@ use sha2_011::{Digest, Sha256};
 use super::doc::{self, pdf_date_vietnam, text};
 use super::doc::{PageInfo, PdfFile, Rect};
 use super::hinh_hoc::to_user_space;
+use super::va_nguyen_ban;
 use super::khoi_chu_ky::{self, Alloc, Built, ImageLayout, ImageSplit, NewObject, StampImage, TextStyle};
 use crate::chuc_nang::ky_so::core::hang_so::signing as k;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
@@ -50,6 +51,11 @@ pub enum WidgetContent {
         layout: ImageLayout,
         /// Phần ảnh và khoảng cách ảnh – chữ.
         split: ImageSplit,
+    },
+    /// Các phần đặt tự do trong khung: tối đa hai ảnh và một khối chữ.
+    Parts {
+        images: Vec<khoi_chu_ky::ImagePart>,
+        text: Option<khoi_chu_ky::TextPart>,
     },
 }
 
@@ -133,6 +139,19 @@ impl Writer {
         self.out.extend_from_slice(b"\nendobj\n");
     }
 
+    /// Ghi đè đối tượng cũ `id` của `file`: giữ nguyên byte phần không đổi của văn bản gốc, để giá trị không
+    /// liên quan (kích thước trang, tài nguyên…) không bị viết lại khác đi. Không vá được thì ghi lại cả đối tượng.
+    fn override_object(&mut self, file: &PdfFile, original: &[u8], id: ObjectId, value: &Object) {
+        let Some(raw) = va_nguyen_ban::patched_object(file, original, id, value) else {
+            return self.object(id, value);
+        };
+        self.offsets.insert(id.0, (self.out.len(), id.1));
+        self.out
+            .extend_from_slice(format!("{} {} obj\n", id.0, id.1).as_bytes());
+        self.out.extend_from_slice(&raw);
+        self.out.extend_from_slice(b"\nendobj\n");
+    }
+
     fn new_object(&mut self, obj: &NewObject) {
         self.offsets.insert(obj.number, (self.out.len(), 0));
         self.out.extend_from_slice(&obj.bytes);
@@ -186,6 +205,9 @@ fn build_widget(
             style,
             (*layout, *split),
         ),
+        WidgetContent::Parts { images, text } => {
+            khoi_chu_ky::build_parts(alloc, (rect.width, rect.height), rotation, images, text.as_ref())
+        }
     }
 }
 
@@ -340,7 +362,7 @@ pub fn prepare(original: &[u8], request: &SignRequest) -> Result<Prepared> {
         w.out.push(b'\n');
     }
     for (id, value) in &overrides {
-        w.object(*id, value);
+        w.override_object(&file, original, *id, value);
     }
 
     let field_name = text(&format!("{}{}", k::SIGNATURE_FIELD_NAME_PREFIX, field_id));
@@ -606,12 +628,12 @@ pub fn append_dss(original: &[u8], data: &DssData) -> Result<Vec<u8>> {
     }
     dss.set("Type", name("DSS"));
     match existing.and_then(|(id, _)| id) {
-        Some(id) => w.object(id, &Object::Dictionary(dss)),
+        Some(id) => w.override_object(&file, original, id, &Object::Dictionary(dss)),
         None => {
             let id = alloc.bump();
             w.object((id, 0), &Object::Dictionary(dss));
             catalog.set("DSS", Object::Reference((id, 0)));
-            w.object(root_id, &Object::Dictionary(catalog));
+            w.override_object(&file, original, root_id, &Object::Dictionary(catalog));
         }
     }
     write_xref(&mut w, &file, root_id, &mut alloc)?;
@@ -941,5 +963,94 @@ mod tests {
             super::super::doi_ban::ChangeLevel::Other,
             "{changes:?}"
         );
+    }
+    /// PDF một trang tự dựng, trang chứa các giá trị mà ghi lại qua `lopdf` sẽ làm đổi (số thực quá độ chính
+    /// xác `f32`, chuỗi viết kiểu literal). `nen`: trang và Catalog nằm trong object stream.
+    fn pdf_gia_tri_kho(nen: bool) -> Vec<u8> {
+        const TRANG: &str = "<</Type/Page/Parent 2 0 R/MediaBox[0 0 1117.44 595.275574]/Resources<</ExtGState<</G0<</CA 0.30000001>>>>>>/Contents 4 0 R/PieceInfo<</Ghi(a\\)b)>>>>";
+        const CATALOG: &str = "<</Type/Catalog/Pages 2 0 R/OpenAction[3 0 R/XYZ 0 841.889771 1.25]>>";
+        let mut out = b"%PDF-1.7\n".to_vec();
+        let mut at = std::collections::BTreeMap::new();
+        let mut put = |out: &mut Vec<u8>, n: u32, body: &str| {
+            at.insert(n, out.len());
+            out.extend_from_slice(format!("{n} 0 obj\n{body}\nendobj\n").as_bytes());
+        };
+        put(&mut out, 2, "<</Type/Pages/Kids[3 0 R]/Count 1>>");
+        put(&mut out, 4, "<</Length 0>>\nstream\n\nendstream");
+        if !nen {
+            put(&mut out, 1, CATALOG);
+            put(&mut out, 3, TRANG);
+            let xref = out.len();
+            out.extend_from_slice(b"xref\n0 5\n0000000000 65535 f\r\n");
+            for n in 1..5 {
+                out.extend_from_slice(format!("{:010} 00000 n\r\n", at[&n]).as_bytes());
+            }
+            out.extend_from_slice(format!("trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+            return out;
+        }
+        // Đối tượng 1 và 3 nằm trong object stream 5; xref là stream 6.
+        let dau = format!("1 0 3 {} ", CATALOG.len() + 1);
+        let than = format!("{dau}{CATALOG}\n{TRANG}");
+        put(&mut out, 5, &format!("<</Type/ObjStm/N 2/First {}/Length {}>>\nstream\n{than}\nendstream", dau.len(), than.len()));
+        let xref = out.len();
+        let mut hang = Vec::new();
+        for n in 0..7u32 {
+            let (kieu, a, b): (u8, u32, u16) = match n {
+                0 => (0, 0, 65535),
+                1 => (2, 5, 0),
+                3 => (2, 5, 1),
+                6 => (1, xref as u32, 0),
+                _ => (1, at[&n] as u32, 0),
+            };
+            hang.push(kieu);
+            hang.extend_from_slice(&a.to_be_bytes());
+            hang.extend_from_slice(&b.to_be_bytes());
+        }
+        out.extend_from_slice(format!("6 0 obj\n<</Type/XRef/Size 7/W[1 4 2]/Root 1 0 R/Length {}>>\nstream\n", hang.len()).as_bytes());
+        out.extend_from_slice(&hang);
+        out.extend_from_slice(format!("\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n").as_bytes());
+        out
+    }
+
+    /// Thêm chữ ký phải ghi lại trang (thêm `/Annots`) và Catalog (thêm `/AcroForm`): các giá trị sẵn có của
+    /// hai đối tượng này giữ nguyên từng byte, nếu không trình xem sẽ coi là trang bị sửa.
+    #[test]
+    fn ghi_lai_trang_va_catalog_giu_nguyen_gia_tri_san_co() {
+        for nen in [false, true] {
+            let goc = pdf_gia_tri_kho(nen);
+            let yeu_cau = SignRequest {
+                signer_name: "Người Ký".into(),
+                reason: String::new(),
+                location: String::new(),
+                signed_at: 1_795_057_200,
+                // Chữ ký ẩn vẫn đặt một widget ở trang 1 nên trang và Catalog đều bị ghi lại.
+                widgets: vec![],
+                stamps: vec![],
+            };
+            let ky = prepare(&goc, &yeu_cau).unwrap().finish(&[0x30, 0x00]).unwrap();
+            assert!(ky.starts_with(&goc), "nen={nen}: chỉ nối thêm");
+            let noi = String::from_utf8_lossy(&ky[goc.len()..]).into_owned();
+            for giu in [
+                "/MediaBox[0 0 1117.44 595.275574]",
+                "/Resources<</ExtGState<</G0<</CA 0.30000001>>>>>>",
+                "/PieceInfo<</Ghi(a\\)b)>>",
+                "/OpenAction[3 0 R/XYZ 0 841.889771 1.25]",
+            ] {
+                assert!(noi.contains(giu), "nen={nen}: phần nối phải giữ nguyên `{giu}`");
+            }
+            // Vẫn là PDF đọc được, trang có khối chữ ký và Catalog có biểu mẫu.
+            let file = PdfFile::open(&ky).unwrap();
+            let trang = file.doc.get_dictionary(file.pages().unwrap()[0].id).unwrap();
+            assert_eq!(trang.get(b"Annots").unwrap().as_array().unwrap().len(), 1, "nen={nen}");
+            assert!(file.catalog().unwrap().has(b"AcroForm"), "nen={nen}");
+        }
+    }
+
+    /// Số thực của đối tượng buộc phải ghi lại cả (không vá được) vẫn ra đúng số đã đọc, không lệch do nới `f32`.
+    #[test]
+    fn so_thuc_ghi_lai_khong_lech() {
+        let mut out = Vec::new();
+        doc::write(&mut out, &Object::Array(vec![Object::Real(1117.44), Object::Real(0.5), Object::Real(-12.0), Object::Real(f32::NAN)]));
+        assert_eq!(String::from_utf8_lossy(&out), "[1117.44 0.5 -12 0]");
     }
 }

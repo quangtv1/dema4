@@ -465,14 +465,15 @@ mod tests {
         use crate::chuc_nang::ky_so::core::cau_hinh::TSA_MAC_DINH;
         use crate::chuc_nang::ky_so::core::pin::{KhoPin, KhoPinBoNho};
         use egui_kittest::kittest::Queryable;
-        let mut h = harness_than(TabCauHinh::KySo, 900.0);
+        // Đủ cao để thẻ cuối trang (Mã PIN) nằm trong khung nhìn
+        let mut h = harness_than(TabCauHinh::KySo, 1700.0);
         let kho = KhoPinBoNho::default();
         kho.luu("AB12", "123456").unwrap();
         kho.luu("CD34", "654321").unwrap();
         h.state_mut().kho_pin = Box::new(kho);
         h.state_mut().nhap.ky_so.tsa = "http://khac.example.vn/".into();
         h.run();
-        for nhan in ["Máy chủ TSA", "Font", "Lý do ký", "Nơi ký", "Số file song song", "Xoá PIN đã lưu"] {
+        for nhan in ["Ghi ra", "Trang ký", "Vị trí dấu", "Áp dụng", "Hiển thị", "Cỡ chữ", "Máy chủ TSA", "Font", "Lý do ký", "Nơi ký", "Số file song song", "Nhớ mã PIN", "Xoá PIN đã lưu"] {
             assert!(h.get_all_by_label(nhan).next().is_some(), "thiếu {nhan}");
         }
         h.get_by_label("Mặc định").click();
@@ -492,14 +493,20 @@ mod tests {
     fn tab_ky_so_chi_bao_doi_khi_sua_truong_cua_trang() {
         let mut h = HopCauHinh::moi(&CauHinh::default(), TabCauHinh::KySo);
         assert!(h.ds_doi().is_empty());
-        // Trường do màn Ký số ghi (nhớ PIN) không làm tab báo thay đổi.
-        h.nhap.ky_so.nho_pin = true;
+        // Trường do màn Ký số ghi (ảnh dấu) không làm tab báo thay đổi.
+        h.nhap.ky_so.anh = "/a.png".into();
         assert!(h.ds_doi().is_empty());
         h.nhap.ky_so.ly_do = "Phê duyệt".into();
         assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
         h.mac_dinh_tab();
         assert!(h.ds_doi().is_empty());
-        assert!(h.nhap.ky_so.nho_pin, "Mặc định không đụng phần màn Ký số tự ghi");
+        assert_eq!(h.nhap.ky_so.anh, "/a.png", "Mặc định không đụng phần màn Ký số tự ghi");
+        // Nhớ mã PIN và các mặc định khi ký thuộc trang này
+        h.nhap.ky_so.nho_pin = true;
+        assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
+        h.mac_dinh_tab();
+        h.nhap.ky_so.dau_rieng = true;
+        assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
     }
 
     /// Chụp 3 thân tab ra PNG để so với prototype: `DEMA4_ANH=<thư mục> cargo test --release chup_than_cau_hinh -- --ignored`.

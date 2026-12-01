@@ -34,6 +34,9 @@ pub enum CertSource {
 pub struct CertEntry {
     pub thumbprint: String,
     pub common_name: String,
+    /// Chức vụ và cơ quan của chủ thể (rỗng nếu chứng thư không ghi).
+    pub title: String,
+    pub organization: String,
     pub subject: String,
     pub issuer: String,
     pub issuer_common_name: String,

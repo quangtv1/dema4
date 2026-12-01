@@ -36,6 +36,8 @@ pub struct YeuCauLo {
     pub ra: TuyChonRa,
     /// Khung chữ ký riêng từng file (ghi đè mẫu theo khổ giấy).
     pub vi_tri: HashMap<PathBuf, Vec<Placement>>,
+    /// Dấu neo theo góc trang của từng file; có thì dùng thay cho `vi_tri`.
+    pub neo: HashMap<PathBuf, bo_tri_file::DauNeo>,
     /// Chỉ nhận kết quả "Hợp lệ" khi kiểm lại; tắt khi thử bằng CA thử.
     pub yeu_cau_tin_cay: bool,
     /// Máy chủ dấu thời gian không trả lời thì vẫn ký theo giờ máy tính, không có dấu thời gian. Mặc định không:
@@ -54,6 +56,7 @@ impl YeuCauLo {
             cau_hinh,
             ra,
             vi_tri: HashMap::new(),
+            neo: HashMap::new(),
             yeu_cau_tin_cay: true,
             cho_phep_khong_tsa: false,
             han_ky: Duration::from_secs(k::SIGN_TIMEOUT_SECONDS),

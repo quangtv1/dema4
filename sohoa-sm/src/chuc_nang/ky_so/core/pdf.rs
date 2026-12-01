@@ -6,6 +6,7 @@ pub(crate) mod ghi_noi_ban;
 pub(crate) mod hinh_hoc;
 pub(crate) mod khoi_chu_ky;
 pub(crate) mod quet_chu_ky;
+pub(crate) mod va_nguyen_ban;
 
 /// Đọc file mẫu trong `ky_so/tests/fixtures`.
 #[cfg(test)]

@@ -12,6 +12,7 @@ use x509_cert::ext::pkix::{ExtendedKeyUsage, KeyUsage, KeyUsages};
 const OID_CN: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.3");
 const OID_O: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.10");
 const OID_OU: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.11");
+const OID_TITLE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.12");
 /// `rsaEncryption`.
 pub const OID_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
 /// `id-ecPublicKey`.
@@ -88,6 +89,11 @@ impl Cert {
         let mut parts = attribute(name, OID_OU);
         parts.extend(attribute(name, OID_O));
         parts.join(", ")
+    }
+
+    /// Chức vụ của chủ thể (thuộc tính `title`); rỗng nếu không có.
+    pub fn title(&self) -> String {
+        attribute(self.parsed.tbs_certificate().subject(), OID_TITLE).join(", ")
     }
 
     /// Số serial dạng hex in hoa (như `X509Certificate2.SerialNumber`).

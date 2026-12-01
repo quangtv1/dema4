@@ -636,13 +636,25 @@ fn text_lines(
     x: f64,
     top: f64,
 ) {
+    text_lines_at(content, font, size, color, &|_| x, top);
+}
+
+/// Như [`text_lines`] nhưng mỗi dòng có lề trái riêng (`x(i)` của dòng thứ `i`).
+fn text_lines_at(
+    content: &mut Content,
+    font: &EmbeddedFont,
+    size: f64,
+    color: [f64; 3],
+    x: &dyn Fn(usize) -> f64,
+    top: f64,
+) {
     content.save_state();
     content.set_fill_rgb(color[0] as f32, color[1] as f32, color[2] as f32);
     content.begin_text();
     content.set_font(Name(b"F1"), size as f32);
     let mut baseline = top - font.ascent;
-    for bytes in &font.encoded {
-        content.set_text_matrix([1.0, 0.0, 0.0, 1.0, x as f32, baseline as f32]);
+    for (i, bytes) in font.encoded.iter().enumerate() {
+        content.set_text_matrix([1.0, 0.0, 0.0, 1.0, x(i) as f32, baseline as f32]);
         content.show(Str(bytes));
         baseline -= font.line_height;
     }
@@ -889,9 +901,102 @@ pub fn build_image_and_text(
     Ok(Built { form, objects })
 }
 
+/// Một ảnh đặt trong ô `area` của khối.
+#[derive(Debug, Clone)]
+pub struct ImagePart {
+    pub image: StampImage,
+    pub stroke: i32,
+    pub area: PartBox,
+}
+
+/// Phần chữ đặt trong ô `area` của khối: giữa theo chiều dọc, căn trái hoặc giữa theo chiều ngang, không vừa ô thì
+/// thu nhỏ.
+#[derive(Debug, Clone)]
+pub struct TextPart {
+    pub lines: Vec<String>,
+    pub style: TextStyle,
+    pub area: PartBox,
+    pub center: bool,
+}
+
+/// Chỗ của phần chữ trong khối `width × height` pt (gốc dưới trái): cỡ chữ sau khi thu cho vừa ô, lề trái của ô,
+/// bề rộng ô và đường trên của dòng đầu.
+pub fn text_part_box((width, height): (f64, f64), area: PartBox, (measured, line_height, lines): (f64, f64, usize), base_size: f64) -> (f64, f64, f64, f64) {
+    let b = area.clean().unwrap_or_default();
+    let (x, y, w, h) = (b.x * width, height - (b.y + b.h) * height, b.w * width, b.h * height);
+    let total = line_height * lines as f64;
+    let fit_w = if measured > w && measured > 0.0 { w / measured } else { 1.0 };
+    let fit_h = if total > h && total > 0.0 { h / total } else { 1.0 };
+    let fit = fit_w.min(fit_h);
+    (
+        (base_size * fit).max(1.0),
+        x,
+        w,
+        y + h - (h - total * fit).max(0.0) / 2.0,
+    )
+}
+
+/// Khối ghép từ các phần đặt tự do: ảnh vẽ trước (theo thứ tự), chữ vẽ sau cùng nên nằm trên ảnh.
+pub fn build_parts(
+    alloc: &mut Alloc,
+    (width, height): (f64, f64),
+    rotation: i32,
+    images: &[ImagePart],
+    text: Option<&TextPart>,
+) -> Result<Built> {
+    if images.is_empty() && text.is_none() {
+        return Err(fail("Khối chữ ký không có phần nào để hiện."));
+    }
+    let form = alloc.bump();
+    let mut content = Content::new();
+    let mut objects = Vec::new();
+    let mut names = Vec::new();
+    for (i, part) in images.iter().enumerate() {
+        let name = format!("Im{}", i + 1).into_bytes();
+        let (n, objs) = part.image.write(alloc);
+        let b = part.area.clean().unwrap_or_default();
+        let area = (b.x * width, height - (b.y + b.h) * height, b.w * width, b.h * height);
+        draw_image(&mut content, &name, &part.image, area, part.stroke);
+        names.push((name, n));
+        objects.extend(objs);
+    }
+    let mut fonts = Vec::new();
+    if let Some(t) = text {
+        let (measured, line_height) = t.style.font.measure(&t.lines, t.style.size)?;
+        let (size, x, w, top) = text_part_box((width, height), t.area, (measured, line_height, t.lines.len()), t.style.size);
+        let font = embed_font(&t.style.font, &t.lines, size, alloc)?;
+        let mut left = vec![x; t.lines.len()];
+        if t.center {
+            for (i, line) in t.lines.iter().enumerate() {
+                let (lw, _) = t.style.font.measure(std::slice::from_ref(line), size)?;
+                left[i] = x + (w - lw).max(0.0) / 2.0;
+            }
+        }
+        text_lines_at(&mut content, &font, size, t.style.color, &|i| left[i], top);
+        fonts.push((b"F1".to_vec(), font.type0));
+        objects.extend(font.objects);
+    }
+    let content = content.finish();
+    objects.insert(0, write_form(form, width, height, rotation, content.as_slice(), &fonts, &names));
+    Ok(Built { form, objects })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ô chữ nửa phải của khối 200 × 80 pt: chữ vừa ô thì giữ cỡ và nằm giữa ô theo chiều dọc; chữ rộng gấp đôi ô
+    /// thì cỡ còn một nửa.
+    #[test]
+    fn text_part_fits_its_area() {
+        let area = PartBox { x: 0.5, y: 0.25, w: 0.5, h: 0.5 };
+        let (size, x, w, top) = text_part_box((200.0, 80.0), area, (60.0, 12.0, 2), 10.0);
+        assert_eq!((size, x, w), (10.0, 100.0, 100.0));
+        assert!((top - (60.0 - (40.0 - 24.0) / 2.0)).abs() < 1e-9, "{top}");
+        let (size, _, _, top) = text_part_box((200.0, 80.0), area, (200.0, 12.0, 2), 10.0);
+        assert_eq!(size, 5.0);
+        assert!((top - (60.0 - (40.0 - 12.0) / 2.0)).abs() < 1e-9, "{top}");
+    }
 
     /// Chia khối 170 × 30 pt (trái / phải) và 130 × 66 pt (trên / dưới) với ảnh tỉ lệ 2:1, chữ rộng 80 pt, 2 dòng
     /// cao 11,5 pt, cỡ 10.

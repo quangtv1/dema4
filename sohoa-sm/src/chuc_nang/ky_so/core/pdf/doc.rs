@@ -325,7 +325,7 @@ pub fn hex_upper(bytes: &[u8]) -> String {
     out
 }
 
-fn name(out: &mut Vec<u8>, bytes: &[u8]) {
+pub(super) fn name(out: &mut Vec<u8>, bytes: &[u8]) {
     out.push(b'/');
     for byte in bytes {
         if (0x21..0x7F).contains(byte) && !b"()<>[]{}/%#".contains(byte) {
@@ -342,7 +342,10 @@ pub fn write(out: &mut Vec<u8>, object: &Object) {
         Object::Null => out.extend_from_slice(b"null"),
         Object::Boolean(value) => out.extend_from_slice(if *value { b"true" } else { b"false" }),
         Object::Integer(value) => out.extend_from_slice(value.to_string().as_bytes()),
-        Object::Real(value) => out.extend_from_slice(real(f64::from(*value)).as_bytes()),
+        // `lopdf` giữ số thực ở `f32`: viết dạng ngắn nhất đọc lại ra đúng số đó (`1117.44`, không phải
+        // `1117.4399` khi nới lên `f64`).
+        Object::Real(value) if value.is_finite() => out.extend_from_slice(value.to_string().as_bytes()),
+        Object::Real(_) => out.push(b'0'),
         Object::Name(bytes) => name(out, bytes),
         Object::String(bytes, _) => {
             out.push(b'<');

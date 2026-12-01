@@ -20,7 +20,7 @@ use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
 use crate::chuc_nang::ky_so::core::lo::chay::{chay_nen, LoNen};
 use crate::chuc_nang::ky_so::core::lo::duong_ra::{ke_hoach, RaDuKien, XuLyTrung};
-use crate::chuc_nang::ky_so::core::lo::mo_khoa::{mo_khoa, YeuCauMoKhoa};
+use crate::chuc_nang::ky_so::core::lo::mo_khoa::{mo_khoa, KhoaDaMo, YeuCauMoKhoa};
 use crate::chuc_nang::ky_so::core::lo::{DieuKhien, LyDoTamDung, SuKien, TongKet, YeuCauLo};
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy};
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
@@ -72,6 +72,12 @@ struct DangMo {
     tom_tat: TomTatChungThu,
 }
 
+/// Luồng nền đang kết nối token theo yêu cầu từ popup "Sửa dấu và kết nối".
+struct DangKetNoi {
+    nhan: Receiver<Result<KhoaDaMo, LoiKy>>,
+    thumbprint: String,
+}
+
 /// Lô đang chạy hoặc vừa xong (hộp tiến độ / kết quả còn mở).
 pub(super) struct DangChay {
     nhan: Receiver<SuKien>,
@@ -102,6 +108,13 @@ pub(crate) struct ChayLo {
     pin: Option<HopPin>,
     lo: Option<DangChay>,
     khoa: Option<Arc<dyn SigningKey>>,
+    /// Thumbprint chứng thư của `khoa` (đổi chứng thư thì coi như chưa kết nối).
+    tp_khoa: Option<String>,
+    ket_noi: Option<DangKetNoi>,
+    /// Lý do lần kết nối gần nhất không được (hiện trong popup).
+    pub(super) loi_ket_noi: Option<String>,
+    /// Lô đang chờ: bấm Ký số khi chưa kết nối, kết nối xong thì ký luôn.
+    pub(super) ky_sau_ket_noi: Option<YeuCauLo>,
     hop_license: Option<HopLicense>,
     loi: Option<String>,
     /// Lý do PIN trước đó không đúng, hiện ở hộp PIN lần sau.
@@ -126,7 +139,7 @@ impl ChayLo {
     }
 
     pub(super) fn can_ve_lai(&self) -> bool {
-        self.dang_chay()
+        self.dang_chay() || self.ket_noi.is_some()
     }
 
     pub(super) fn thu_muc_ra(&self) -> Option<PathBuf> {
@@ -233,10 +246,10 @@ impl ManKySo {
         if self.dang_chay() || self.co_hop() || self.chung_thu.chung_thu_chon().is_none() {
             return;
         }
-        let (map, files): (Vec<usize>, Vec<PathBuf>) = self.ds.iter().enumerate().filter(|(_, m)| m.chon && m.tt != TrangThaiFile::Xong && !m.f.khong_doc_duoc).map(|(i, m)| (i, m.f.duong_dan.clone())).unzip();
+        let (map, files): (Vec<usize>, Vec<PathBuf>) = self.ds.iter().enumerate().filter(|(_, m)| self.se_ky(m)).map(|(i, m)| (i, m.f.duong_dan.clone())).unzip();
         #[allow(unused_mut)]
         let mut yc = YeuCauLo::moi(files, cfg.clone(), self.tuy_chon_ra(cfg.ra, XuLyTrung::GiuCaHai));
-        yc.vi_tri = self.vt.yeu_cau_cho(&yc.files);
+        yc.neo = self.vt.neo_cho(&yc.files);
         #[cfg(test)]
         {
             yc.yeu_cau_tin_cay = !self.chay.thu_khong_tin_cay;
@@ -287,7 +300,69 @@ impl ManKySo {
         Nen { nguon: nguon.clone(), kho_pin: self.kho_pin.clone(), license: self.license.clone(), thumbprint: thumbprint.to_owned(), nho_pin, chuoi_them }
     }
 
-    /// Khởi động lô với khoá đã mở (ký lại không dấu thời gian).
+    /// Token của chứng thư đang chọn đã được mở khoá (kết nối từ popup, hoặc từ lần ký trước).
+    pub(crate) fn da_ket_noi(&self) -> bool {
+        self.chay.khoa.is_some() && self.chay.tp_khoa.is_some() && self.chay.tp_khoa.as_deref() == self.chung_thu.chung_thu_chon().map(|c| c.thumbprint.as_str())
+    }
+
+    pub(crate) fn dang_ket_noi(&self) -> bool {
+        self.chay.ket_noi.is_some()
+    }
+
+    /// Mở khoá token của chứng thư đang chọn ở luồng nền. `pin`: mã vừa nhập trong popup (token tự hỏi PIN thì
+    /// không cần). PIN sai thì báo lỗi trong popup, không tự hỏi lại.
+    pub(super) fn ket_noi(&mut self, pin: Option<Zeroizing<String>>, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
+        let Some(ct) = self.chung_thu.chung_thu_chon().cloned() else {
+            self.chay.loi_ket_noi = Some("Chưa chọn chứng thư ký được.".to_owned());
+            return;
+        };
+        if self.dang_ket_noi() {
+            return;
+        }
+        let nen = self.nen(nguon, &ct.thumbprint, cfg.nho_pin);
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let da_hoi = std::cell::Cell::new(false);
+            let hoi = || if da_hoi.replace(true) { None } else { pin.clone() };
+            let _ = tx.send(mo_khoa(&YeuCauMoKhoa { nguon: nen.nguon.as_ref(), kho_pin: nen.kho_pin.as_ref(), thumbprint: &nen.thumbprint, nho_pin: nen.nho_pin, hoi_pin: &hoi }));
+        });
+        self.chay.loi_ket_noi = None;
+        self.chay.ket_noi = Some(DangKetNoi { nhan: rx, thumbprint: ct.thumbprint });
+    }
+
+    /// Bỏ khoá đang giữ: lần ký sau phải kết nối lại.
+    pub(super) fn ngat_ket_noi(&mut self) {
+        self.chay.khoa = None;
+        self.chay.tp_khoa = None;
+        self.chay.ket_noi = None;
+    }
+
+    fn nhan_ket_noi(&mut self, nguon: &Arc<dyn NguonKhoa>) {
+        let Some(k) = &self.chay.ket_noi else { return };
+        let kq = match k.nhan.try_recv() {
+            Ok(kq) => kq,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(LoiKy::new(ErrorCode::SignFailed, "Việc kết nối token bị gián đoạn. Thử lại.")),
+        };
+        let Some(k) = self.chay.ket_noi.take() else { return };
+        match kq {
+            Ok(da_mo) => {
+                self.chay.khoa = Some(da_mo.khoa.clone());
+                self.chay.tp_khoa = Some(k.thumbprint);
+                self.bao(da_mo.canh_bao.unwrap_or_else(|| "Đã kết nối token".to_owned()));
+                if let Some(yc) = self.chay.ky_sau_ket_noi.take() {
+                    self.hop_dau = false;
+                    self.khoi_dong_lo_voi_khoa(yc, da_mo.khoa, nguon);
+                }
+            }
+            Err(e) if e.code == ErrorCode::PinIncorrect => {
+                self.chay.loi_ket_noi = Some(format!("{}. Hết số lần thử thì token bị khoá, phải nhờ nơi cấp mở khoá.", e.message.trim_end_matches('.')));
+            }
+            Err(e) => self.chay.loi_ket_noi = Some(e.message),
+        }
+    }
+
+    /// Khởi động lô với khoá đã mở (đã kết nối từ trước, hoặc ký lại không dấu thời gian).
     fn khoi_dong_lo_voi_khoa(&mut self, yc: YeuCauLo, khoa: Arc<dyn SigningKey>, nguon: &Arc<dyn NguonKhoa>) {
         let Some(ct) = self.chung_thu.chung_thu_chon().cloned() else { return };
         let (tx, rx) = mpsc::channel();
@@ -302,9 +377,22 @@ impl ManKySo {
         let _ = ctx;
         if std::mem::take(&mut self.chay.mo_khoa_cho) {
             if let Some(yc) = self.chay.yc_cho.take() {
-                self.khoi_dong_mo(Some(yc), false, cfg, nguon);
+                let tp = self.chung_thu.chon.clone().unwrap_or_default();
+                match self.chay.khoa.clone().filter(|_| self.da_ket_noi()) {
+                    // Đã kết nối: ký luôn bằng khoá đang giữ
+                    Some(khoa) => self.khoi_dong_lo_voi_khoa(yc, khoa, nguon),
+                    // App phải hỏi PIN mà chưa có PIN đã lưu: mở popup để nhập PIN và kết nối, xong thì ký tiếp
+                    None if nguon.cach_nhap_pin(&tp) == CachNhapPin::App && self.kho_pin.doc(&tp).is_none() => {
+                        self.chay.ky_sau_ket_noi = Some(yc);
+                        self.chay.loi_ket_noi = None;
+                        self.hop_dau = true;
+                    }
+                    // Token tự hỏi PIN, hoặc đã có PIN lưu: mở khoá rồi chạy
+                    None => self.khoi_dong_mo(Some(yc), false, cfg, nguon),
+                }
             }
         }
+        self.nhan_ket_noi(nguon);
         self.nhan_tin_mo(nguon, cfg);
         self.nhan_su_kien();
     }
@@ -335,6 +423,7 @@ impl ManKySo {
                 }
                 Tin::DaMo { khoa, canh_bao } => {
                     self.chay.khoa = Some(khoa.clone());
+                    self.chay.tp_khoa = self.chay.mo.as_ref().map(|m| m.thumbprint.clone());
                     if let Some(c) = canh_bao {
                         self.bao(c);
                     }
@@ -556,7 +645,7 @@ impl ManKySo {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new());
-                    ui.add(egui::Label::new(RichText::new("Đang mở khoá token và ký thử. Nếu token hiện hộp nhập mã PIN riêng, hãy nhập ở đó.").font(font(12.5, false)).color(kieu::CHU)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Đang mở khoá token và ký thử. Nếu token hiện hộp nhập mã PIN riêng, hãy nhập ở đó.").font(font(13.5, false)).color(kieu::CHU)).wrap());
                 });
             });
         });
@@ -592,9 +681,9 @@ impl ManKySo {
                             (None, _) => "Đang ký…".to_owned(),
                             (Some(t), _) => format!("Mất {} giây", t.thoi_gian.as_secs().max(1)),
                         };
-                        ui.add(egui::Label::new(RichText::new(chu).font(font(12.5, false)).color(kieu::CHU)).truncate());
+                        ui.add(egui::Label::new(RichText::new(chu).font(font(13.5, false)).color(kieu::CHU)).truncate());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new(format!("{:.0}%", ty_le * 100.0)).font(font(12.5, false)).color(kieu::CHU_PHU));
+                            ui.label(RichText::new(format!("{:.0}%", ty_le * 100.0)).font(font(13.5, false)).color(kieu::CHU_PHU));
                         });
                     });
                     o_dem(ui, lo.ok, lo.loi, con_lai, lo.co_tsa);
@@ -704,8 +793,13 @@ impl ManKySo {
                 }
             }
             ViecTienDo::Dong => {
+                // Lô xong bình thường thì giữ kết nối cho lần ký sau (tới khi Ngắt kết nối hoặc đổi thư mục); lô
+                // hỏng cả loạt hay mất token thì bỏ khoá để lần sau kết nối lại.
+                let hong = self.chay.lo.as_ref().is_some_and(|l| l.tam_dung == Some(LyDoTamDung::RutToken) || l.ket_thuc.as_ref().is_none_or(|t| t.loi_chung.is_some()));
                 self.chay.lo = None;
-                self.chay.khoa = None;
+                if hong {
+                    self.ngat_ket_noi();
+                }
             }
             ViecTienDo::KyKhongTsa => {
                 let yc = self.chay.lo.take().map(|l| l.yc);
@@ -775,7 +869,7 @@ fn bang_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
                     ui.painter().circle_filled(o.center(), 6.0, kieu::DO);
                     ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "!", font(9.0, true), Color32::WHITE);
                 }
-                ui.label(RichText::new(ten).font(font(12.5, true)).color(kieu::CHU));
+                ui.label(RichText::new(ten).font(font(13.5, true)).color(kieu::CHU));
                 ui.add(egui::Label::new(RichText::new(chu).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());
             });
         }

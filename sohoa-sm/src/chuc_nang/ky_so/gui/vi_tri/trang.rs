@@ -116,34 +116,3 @@ fn chay(duong_dan: &Path, nhan_yeu: &Receiver<Yeu>, gui: &Sender<Tin>, ctx: &egu
         ctx.request_repaint();
     }
 }
-
-/// Vị trí dòng chữ tìm được: số trang, kích thước trang (pt) và hộp chữ (pt, gốc trên trái: x0, y0, x1, y1).
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct ViTriChu {
-    pub trang: u32,
-    pub kich: (f64, f64),
-    pub hop: (f64, f64, f64, f64),
-}
-
-/// Tìm `chu` (không phân biệt hoa thường) từ trang cuối lên; lấy lần xuất hiện thấp nhất của trang đầu tiên có chữ.
-pub(crate) fn tim_chu(duong_dan: &Path, chu: &str) -> Result<Option<ViTriChu>, String> {
-    let (tl, kich) = mo_tai_lieu(duong_dan)?;
-    for so in (1..=kich.len() as u32).rev() {
-        let trang = tl.load_page(so as i32 - 1).map_err(|e| e.to_string())?;
-        let b = trang.bounds().map_err(|e| e.to_string())?;
-        let quads = trang.search(chu, 32).map_err(|e| e.to_string())?;
-        let hop = quads
-            .iter()
-            .map(|q| {
-                let xs = [q.ul.x, q.ur.x, q.ll.x, q.lr.x];
-                let ys = [q.ul.y, q.ur.y, q.ll.y, q.lr.y];
-                let cuc = |v: [f32; 4], max: bool| v.into_iter().fold(if max { f32::MIN } else { f32::MAX }, |a, x| if max { a.max(x) } else { a.min(x) });
-                (f64::from(cuc(xs, false) - b.x0), f64::from(cuc(ys, false) - b.y0), f64::from(cuc(xs, true) - b.x0), f64::from(cuc(ys, true) - b.y0))
-            })
-            .max_by(|a, c| a.3.total_cmp(&c.3));
-        if let Some(hop) = hop {
-            return Ok(Some(ViTriChu { trang: so, kich: kich[so as usize - 1], hop }));
-        }
-    }
-    Ok(None)
-}

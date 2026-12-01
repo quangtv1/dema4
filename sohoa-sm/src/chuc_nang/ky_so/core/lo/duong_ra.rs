@@ -57,7 +57,7 @@ fn thu_muc_song_song(goc: &Path) -> PathBuf {
 /// Thư mục chứa file kết quả của `nguon`.
 pub fn thu_muc_ra(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
     let cha = nguon.parent().unwrap_or(Path::new("."));
-    if opt.che_do == OutputMode::Beside {
+    if opt.che_do != OutputMode::Folder {
         return cha.to_path_buf();
     }
     match goc_chua(nguon, opt) {
@@ -80,7 +80,7 @@ pub fn thu_muc_ra_tren_cung(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
 fn ten_ra(nguon: &Path, opt: &TuyChonRa) -> String {
     let stem = nguon.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "van-ban".into());
     match opt.che_do {
-        OutputMode::Folder => stem,
+        OutputMode::Folder | OutputMode::Overwrite => stem,
         OutputMode::Beside => format!("{stem}{}", output::SIGNED_FILE_SUFFIX),
     }
 }
@@ -97,6 +97,9 @@ pub fn ke_hoach(files: &[PathBuf], opt: &TuyChonRa) -> Vec<RaDuKien> {
     files
         .iter()
         .map(|nguon| {
+            if opt.che_do == OutputMode::Overwrite {
+                return RaDuKien { nguon: nguon.clone(), ra: nguon.clone(), da_co: false };
+            }
             let ra = thu_muc_ra(nguon, opt).join(format!("{}.pdf", ten_ra(nguon, opt)));
             RaDuKien { nguon: nguon.clone(), da_co: ra.is_file() && !cung_duong_dan(&ra, nguon), ra }
         })
@@ -104,7 +107,8 @@ pub fn ke_hoach(files: &[PathBuf], opt: &TuyChonRa) -> Vec<RaDuKien> {
 }
 
 /// Chọn đường dẫn kết quả cho cả lô, an toàn khi nhiều luồng gọi: không trùng file đã có (trừ khi ghi đè), không
-/// trùng kết quả khác trong lô, không bao giờ là một file nguồn.
+/// trùng kết quả khác trong lô, và không là một file nguồn — trừ chế độ [`OutputMode::Overwrite`], khi kết quả thay
+/// chính file nguồn.
 pub struct GiuCho<'a> {
     opt: &'a TuyChonRa,
     nguon: HashSet<String>,
@@ -121,6 +125,10 @@ impl<'a> GiuCho<'a> {
     }
 
     pub fn giu(&self, nguon: &Path) -> Result<PathBuf> {
+        if self.opt.che_do == OutputMode::Overwrite {
+            // Ghi đè: kết quả thay chính file nguồn (ghi qua file tạm rồi đổi tên, xem `ghi_nguyen_tu`)
+            return Ok(nguon.to_path_buf());
+        }
         let dir = thu_muc_ra(nguon, self.opt);
         std::fs::create_dir_all(&dir).map_err(|e| {
             LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không tạo được thư mục lưu {}: {e}", dir.display()))

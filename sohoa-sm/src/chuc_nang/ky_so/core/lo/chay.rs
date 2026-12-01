@@ -15,7 +15,7 @@ use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
 use crate::chuc_nang::ky_so::core::mat_ma::tsa::TsaClient;
 use crate::chuc_nang::ky_so::core::nguon_khoa::SigningKey;
 
-use super::bo_tri_file::{dung_yeu_cau, kiem_cau_hinh, AnhChuKy};
+use super::bo_tri_file::{dung_yeu_cau, dung_yeu_cau_neo, nap_bo_anh, BoAnh, NguoiKy};
 use super::duong_ra::{ghi_nguyen_tu, thu_muc_ra_tren_cung, GiuCho};
 use super::mo_khoa::KhoaCoHan;
 use super::{DieuKhien, KetQuaFile, LyDoTamDung, SuKien, TongKet, YeuCauLo};
@@ -113,7 +113,7 @@ pub fn chay_lo(
     let cac_thu_muc: HashSet<PathBuf> = yc.files.iter().map(|f| thu_muc_ra_tren_cung(f, &yc.ra)).collect();
     let thu_muc_ra = if cac_thu_muc.len() == 1 { cac_thu_muc.into_iter().next() } else { None };
 
-    let anh: Option<AnhChuKy> = match kiem_cau_hinh(&yc.cau_hinh) {
+    let anh: BoAnh = match nap_bo_anh(&yc.cau_hinh) {
         Ok(a) => a,
         Err(e) => return ket_thuc_som(yc, thu_muc_ra, e.message, false, bat_dau, phat),
     };
@@ -129,7 +129,10 @@ pub fn chay_lo(
     let tsa = tsa.filter(|_| gio.co_tsa);
     phat(SuKien::BatDau { tong, thu_muc_ra: thu_muc_ra.clone(), co_tsa: gio.co_tsa, ghi_chu_gio: gio.ghi_chu.clone() });
 
-    let nguoi_ky = khoa.certificate().common_name();
+    let nguoi_ky = {
+        let c = khoa.certificate();
+        NguoiKy { ten: c.common_name(), chuc_vu: c.title(), co_quan: c.organization() }
+    };
     let khoa = KhoaCoHan::moi(khoa, yc.han_ky);
     let giu = GiuCho::moi(&yc.ra, &yc.files);
     // Hàng chờ: file ký dở khi rút token được đưa lại đầu hàng.
@@ -191,7 +194,7 @@ pub fn chay_lo(
                             }
                         }
                     };
-                    let kq = ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh.as_ref(), nguoi_ky, giu);
+                    let kq = ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh, nguoi_ky, giu);
                     // Lỗi vì rút token: không phải lỗi của file, đưa lại hàng chờ và tạm dừng lô.
                     if kq.is_err() && (dk.da_rut_token() || con_cam.is_some_and(|c| !c())) {
                         dk.bao_rut_token();
@@ -295,16 +298,19 @@ fn ky_mot_file(
     chuoi: &[Cert],
     tsa: Option<&TsaClient>,
     gio: &GioLo,
-    anh: Option<&AnhChuKy>,
-    nguoi_ky: &str,
+    anh: &BoAnh,
+    nguoi_ky: &NguoiKy,
     giu: &GiuCho,
 ) -> Result<(PathBuf, KetQuaFile)> {
     let bytes = std::fs::read(nguon).map_err(|e| LoiKy::new(ErrorCode::SignFailed, format!("Không đọc được file: {e}")))?;
     // Giờ ký (dòng "Ngày ký" và `/M`): giờ máy chủ dấu thời gian, hoặc giờ máy tính khi không có.
     let bay_gio = clock_now() + gio.lech;
     let chu_gio = vietnam_text(bay_gio);
-    let tay = yc.vi_tri.get(nguon).map_or(&[][..], Vec::as_slice);
-    let yeu_cau = dung_yeu_cau(&bytes, nguoi_ky, &yc.cau_hinh, anh, tay, bay_gio, chu_gio.get(..16).unwrap_or(&chu_gio))?;
+    let gio_chu = chu_gio.get(..16).unwrap_or(&chu_gio);
+    let yeu_cau = match yc.neo.get(nguon) {
+        Some(neo) => dung_yeu_cau_neo(&bytes, nguoi_ky, &yc.cau_hinh, anh, neo, bay_gio, gio_chu)?,
+        None => dung_yeu_cau(&bytes, &nguoi_ky.ten, &yc.cau_hinh, anh.chinh.as_ref(), yc.vi_tri.get(nguon).map_or(&[][..], Vec::as_slice), bay_gio, gio_chu)?,
+    };
     let da_ky = sign_pdf(&bytes, &yeu_cau, khoa, chuoi, tsa)?;
     let phan_quyet = da_ky.check.verdict;
     // Ký theo giờ máy tính: chữ ký hợp lệ nhưng "Không có dấu thời gian" là đúng ý.
