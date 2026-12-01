@@ -152,7 +152,8 @@ impl<'a> GiuCho<'a> {
     }
 }
 
-/// Ghi qua file tạm cùng thư mục rồi đổi tên; lỗi thì không để lại file tạm.
+/// Ghi qua file tạm cùng thư mục rồi đổi tên (thử lại trong khoảng 1 giây nếu file đích đang bận); lỗi thì không để
+/// lại file tạm.
 pub fn ghi_nguyen_tu(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tam = path.as_os_str().to_owned();
     tam.push(output::TEMP_EXTENSION);
@@ -162,8 +163,20 @@ pub fn ghi_nguyen_tu(path: &Path, bytes: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tam);
         loi(e)
     })?;
-    std::fs::rename(&tam, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tam);
-        loi(e)
-    })
+    // File đích có thể đang bị nơi khác mở trong chốc lát (luồng kiểm chữ ký, phần mềm diệt virus): trên Windows lúc
+    // đó không thay được, nên thử lại vài lần trước khi báo lỗi.
+    let mut lan = 0;
+    loop {
+        match std::fs::rename(&tam, path) {
+            Ok(()) => return Ok(()),
+            Err(_) if lan < 5 => {
+                lan += 1;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tam);
+                return Err(loi(e));
+            }
+        }
+    }
 }

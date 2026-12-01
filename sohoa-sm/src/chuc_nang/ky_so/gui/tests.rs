@@ -704,6 +704,9 @@ fn khong_co_token_van_hien_man_ky_so_binh_thuong_va_nut_ky_tat() {
     t.h.get_by_role_and_label(Role::Tab, "Kiểm tra");
     t.h.get_by_label("Dấu và thông tin");
     t.h.get_by_label("Chưa có chứng thư");
+    // Trang mở ở luồng nền: chờ có số trang rồi mới tìm vùng xem
+    t.cho(|m| m.vt.so_trang() > 0);
+    t.h.run_steps(3);
     t.h.get_by_role_and_label(Role::Image, "Trang xem");
     assert!(t.h.get_by_role_and_label(Role::Button, "Ký số (1)").accesskit_node().is_disabled());
     t.mo_hop_dau();

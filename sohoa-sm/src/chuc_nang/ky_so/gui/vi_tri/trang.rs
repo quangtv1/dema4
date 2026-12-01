@@ -47,8 +47,18 @@ impl NenXem {
     }
 }
 
+/// File tới cỡ này được đọc hẳn vào bộ nhớ để xem; lớn hơn thì mở theo đường dẫn.
+const XEM_TU_BO_NHO_TOI_DA: u64 = 300 * 1024 * 1024;
+
 fn mo_tai_lieu(duong_dan: &Path) -> Result<(mupdf::Document, Vec<(f64, f64)>), String> {
-    let tl = mupdf::Document::open(duong_dan.to_string_lossy().as_ref()).map_err(|e| e.to_string())?;
+    // Xem từ bản sao trong bộ nhớ để không giữ file mở: trên Windows, file đang mở thì không ghi đè / đổi tên được,
+    // nên chế độ "Ghi đè" sẽ lỗi với chính file đang xem.
+    let nho = std::fs::metadata(duong_dan).is_ok_and(|m| m.len() <= XEM_TU_BO_NHO_TOI_DA);
+    let tl = match nho.then(|| std::fs::read(duong_dan)) {
+        Some(Ok(du_lieu)) => mupdf::Document::from_bytes(&du_lieu, "application/pdf"),
+        _ => mupdf::Document::open(duong_dan.to_string_lossy().as_ref()),
+    }
+    .map_err(|e| e.to_string())?;
     let n = tl.page_count().map_err(|e| e.to_string())?;
     let mut cac = Vec::with_capacity(n.max(0) as usize);
     for i in 0..n {
