@@ -163,7 +163,8 @@ struct Th {
 
 /// Cấu hình thử: không có máy chủ dấu thời gian, chữ ký ẩn (không cần font).
 fn cau_hinh_thu() -> CauHinhKySo {
-    CauHinhKySo { hien_thi: SignatureMode::Hidden, tsa: String::new(), song_song: 2, ..CauHinhKySo::default() }
+    // Các test cũ viết theo: dấu ở trang cuối, một mẫu cho tất cả, không nhớ PIN; mặc định mới có test riêng
+    CauHinhKySo { hien_thi: SignatureMode::Hidden, tsa: String::new(), song_song: 2, nho_pin: false, dau_trang: crate::chuc_nang::ky_so::core::cau_hinh::TrangMacDinh::Cuoi, dau_rieng: false, ..CauHinhKySo::default() }
 }
 
 fn dung(nguon: NguonGia, han_luot: u32) -> Th {
@@ -298,8 +299,7 @@ fn thu_muc_3_pdf_hien_3_dong_nhom_theo_thu_muc_con_va_chung_thu_het_han_mo() {
     for ten in ["f0.pdf", "f1.pdf", "f2.pdf"] {
         t.h.get_by_role_and_label(Role::CheckBox, ten);
     }
-    t.h.get_by_label("Phong1");
-    t.h.get_by_label("Phong2");
+    assert!(t.h.query_by_label("Phong1").is_none(), "danh sách chỉ hiện tên file, không có dòng thư mục");
     assert_eq!(t.man.borrow().dong_hien().len(), 3);
     // Chứng thư (trong popup): dùng được chọn sẵn, hết hạn mờ kèm lý do và không chọn được
     t.h.get_by_role_and_label(Role::Button, "Ký số (3)");
@@ -679,7 +679,7 @@ fn doi_sang_tab_kiem_tra_hien_man_kiem_tra_khong_tinh_luot() {
     let mut t = dung(NguonGia::moi(), 10);
     t.mo(&goc, 1);
     t.h.get_by_role_and_label(Role::Tab, "Ký số");
-    t.h.get_by_role_and_label(Role::Tab, "Kiểm tra chữ ký").click();
+    t.h.get_by_role_and_label(Role::Tab, "Kiểm tra").click();
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().tab, Tab::KiemTra);
     t.man.borrow_mut().kt.thu_hoi = false;
@@ -701,7 +701,7 @@ fn khong_co_token_van_hien_man_ky_so_binh_thuong_va_nut_ky_tat() {
     t.mo(&goc, 1);
     assert_eq!(t.man.borrow().tab, Tab::Ky);
     t.h.get_by_role_and_label(Role::Tab, "Ký số");
-    t.h.get_by_role_and_label(Role::Tab, "Kiểm tra chữ ký");
+    t.h.get_by_role_and_label(Role::Tab, "Kiểm tra");
     t.h.get_by_label("Dấu và thông tin");
     t.h.get_by_label("Chưa có chứng thư");
     t.h.get_by_role_and_label(Role::Image, "Trang xem");
@@ -815,6 +815,10 @@ fn dung_vi_tri(ten: &str) -> (Th, PathBuf) {
     assert!(t.man.borrow_mut().mo_duong_dan(goc));
     t.cho(|m| m.ds.len() == 1 && m.chung_thu.quet.is_some() && m.vt.so_trang() == 3);
     t.h.run_steps(3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 1, "chọn file thì mở ở trang 1");
+    // Các test đặt dấu làm việc ở trang ký (trang cuối)
+    t.man.borrow_mut().vt.den_trang(3);
+    t.h.run_steps(12);
     (t, d)
 }
 
@@ -841,7 +845,7 @@ fn dau_de_len_chu_ky_cu_thi_dong_file_co_canh_bao() {
         let mut m = t.man.borrow_mut();
         m.them_dau_moi_file();
         // Chữ ký cũ ở góc dưới phải trang 3, đúng chỗ dấu mặc định (góc dưới phải, cách mép 14 mm)
-        m.ds[0].chu_ky = vec![super::ChuKyCu { ten: "Người ký cũ".into(), thoi_gian: String::new(), nhom: NhomKq::HopLe, ket_luan: "Hợp lệ", trang: Some(3), khung: Some(Placement { page: 3, x_ratio: 0.6, y_ratio: 0.88, width_ratio: 0.2, height_ratio: 0.05 }), kich_trang: Some((595.0, 842.0)) }];
+        m.ds[0].chu_ky = vec![super::ChuKyCu { ten: "Người ký cũ".into(), thoi_gian: String::new(), nhom: NhomKq::HopLe, ket_luan: "Hợp lệ", trang: Some(3), khung: Some(Placement { page: 3, x_ratio: 0.6, y_ratio: 0.88, width_ratio: 0.2, height_ratio: 0.05 }), kich_trang: Some((595.0, 842.0)), don_vi: "UBND xã Tân Lập".into(), noi_cap: "CA thử".into(), nguon_gio: "Giờ tự khai".into(), toan_ven: true }];
     }
     t.h.run_steps(3);
     assert_eq!(t.man.borrow().dau_de_chu_ky(&t.man.borrow().ds[0]), Some(3));
@@ -857,11 +861,111 @@ fn dau_de_len_chu_ky_cu_thi_dong_file_co_canh_bao() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Chữ ký đã có: bấm dòng ở cột phải thì mở chi tiết và nhảy tới trang có chữ ký, bấm lần nữa thì thu lại; bấm vùng
+/// chữ ký trên trang cũng mở đúng dòng đó.
+#[test]
+fn chu_ky_da_co_bam_dong_mo_chi_tiet_va_nhay_trang_bam_vung_tren_trang_mo_dong_tuong_ung() {
+    use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
+    let (mut t, d) = dung_vi_tri("vt_ck_cu");
+    t.man.borrow_mut().ds[0].chu_ky = vec![super::ChuKyCu { ten: "Người ký cũ".into(), thoi_gian: "12/11/2026 09:14:05".into(), nhom: NhomKq::HopLe, ket_luan: "Hợp lệ", trang: Some(1), khung: Some(Placement { page: 1, x_ratio: 0.5, y_ratio: 0.1, width_ratio: 0.3, height_ratio: 0.08 }), kich_trang: Some((595.0, 842.0)), don_vi: "UBND xã Tân Lập".into(), noi_cap: "CA thử".into(), nguon_gio: "Giờ tự khai".into(), toan_ven: true }];
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3);
+    t.h.get_by_role_and_label(Role::Button, "Chữ ký của Người ký cũ").click();
+    t.h.run_steps(4);
+    assert_eq!(t.man.borrow().mo_chu_ky, Some((0, 0)));
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 1, "nhảy tới trang có chữ ký");
+    t.h.get_by_label("UBND xã Tân Lập");
+    t.h.get_by_label("Không đổi kể từ khi ký");
+    t.h.get_by_role_and_label(Role::Button, "Chữ ký của Người ký cũ").click();
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().mo_chu_ky, None, "bấm lần nữa thì thu lại");
+    assert!(t.h.query_by_label("UBND xã Tân Lập").is_none());
+    // Bấm vùng chữ ký trên trang 1
+    t.h.get_by_role_and_label(Role::Button, "Chữ ký đã có của Người ký cũ").click();
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().mo_chu_ky, Some((0, 0)));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Mặc định của app: Trang ký Tự chọn, Vị trí Tự do, Riêng từng file. Phím: ở vùng xem / trang thu nhỏ thì đổi trang,
+/// thêm Ctrl (hoặc khi đang ở danh sách file) thì đổi file.
+#[test]
+fn mac_dinh_tu_chon_rieng_tung_file_va_phim_doi_trang_doi_file() {
+    use super::vi_tri::{TrangKy, VungFocus};
+    let d = thu_muc("vt_phim");
+    let goc = d.join("Goc");
+    std::fs::create_dir_all(&goc).unwrap();
+    for ten in ["a.pdf", "b.pdf"] {
+        std::fs::write(goc.join(ten), pdf_thu(&[TrangThu::a4(), TrangThu::a4(), TrangThu::a4()])).unwrap();
+    }
+    let mut t = dung(NguonGia::moi(), 10);
+    *t.cfg.borrow_mut() = CauHinhKySo { hien_thi: SignatureMode::Text, tsa: String::new(), ..CauHinhKySo::default() };
+    assert!(t.man.borrow_mut().mo_duong_dan(std::path::absolute(&goc).unwrap()));
+    t.cho(|m| m.ds.len() == 2 && m.vt.so_trang() == 3);
+    t.h.run_steps(3);
+    {
+        let m = t.man.borrow();
+        assert_eq!((m.vt.bo.trang_ky, m.vt.bo.vi_tri, m.vt.bo.ap_dung), (TrangKy::TuChon, ViTriDau::TuDo, ApDung::Rieng));
+        assert_eq!((m.chay.xem, m.vt.trang_dang_xem()), (Some(0), 1));
+    }
+    t.man.borrow_mut().vt.focus = VungFocus::Xem;
+    t.h.key_press(egui::Key::PageDown);
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 2);
+    t.h.key_press(egui::Key::End);
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3);
+    t.h.key_press(egui::Key::Home);
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 1);
+    // Ctrl + ↓: sang file sau, mở ở trang 1
+    t.h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::ArrowDown);
+    t.cho(|m| m.chay.xem == Some(1) && m.vt.so_trang() == 3);
+    assert_eq!(t.man.borrow().vt.trang_dang_xem(), 1);
+    // Đang ở danh sách file: phím không cần Ctrl cũng đổi file
+    t.man.borrow_mut().vt.focus = VungFocus::DanhSach;
+    t.h.key_press(egui::Key::ArrowUp);
+    t.h.run_steps(3);
+    assert_eq!(t.man.borrow().chay.xem, Some(0));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Cùng một chứng thư do hai nguồn báo chỉ còn một dòng, ưu tiên dòng ký được.
+#[test]
+fn chung_thu_trung_thumbprint_chi_giu_mot_dong() {
+    let mut ds = vec![muc("AN", "T1", false), muc("AN", "T1", true), muc("BINH", "T2", true), muc("AN", "T1", true)];
+    super::chon_chung_thu::bo_chung_thu_trung(&mut ds);
+    assert_eq!(ds.iter().map(|c| (c.thumbprint.as_str(), c.can_sign)).collect::<Vec<_>>(), [("T1", true), ("T2", true)]);
+}
+
+/// Thả ô xem trước dấu vào trang thì trang đó nhận dấu ở chỗ thả; kéo khe cạnh cột trái thì cột rộng ra.
+#[test]
+fn tha_dau_vao_trang_thi_dat_dau_va_keo_khe_doi_be_rong_cot() {
+    let (mut t, d) = dung_vi_tri("vt_tha");
+    let file = t.man.borrow().ds[0].f.duong_dan.clone();
+    assert!(!t.man.borrow().vt.co_dau(&file));
+    let trang = t.h.get_by_role_and_label(Role::Image, "Trang xem").rect();
+    t.man.borrow_mut().vt.tha_dau(Some(trang.center()));
+    t.h.run_steps(3);
+    assert!(t.man.borrow().vt.co_dau(&file), "thả vào trang thì file có dấu");
+    // Thả ra ngoài trang: không có gì xảy ra ở các khung hình sau
+    t.man.borrow_mut().vt.tha_dau(Some(egui::pos2(2.0, 2.0)));
+    t.h.run_steps(3);
+    let khe = t.h.get_by_role_and_label(Role::Splitter, "Kéo đổi bề rộng danh sách").rect();
+    keo(&mut t, khe.center(), khe.center() + egui::vec2(60.0, 0.0));
+    let rong = t.man.borrow().rong_trai.expect("kéo khe thì nhớ bề rộng mới");
+    assert!(rong > 330.0, "cột trái rộng ra: {rong}");
+    let khe = t.h.get_by_role_and_label(Role::Splitter, "Kéo đổi bề rộng cột phải").rect();
+    keo(&mut t, khe.center(), khe.center() + egui::vec2(-50.0, 0.0));
+    assert!(t.man.borrow().rong_phai.is_some_and(|r| r > 360.0), "cột phải rộng ra khi kéo mép sang trái");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn file_moi_mo_chua_co_dau_nut_ky_tat_bam_them_roi_bam_trang_thi_dat_dau() {
     let (mut t, d) = dung_vi_tri("vt_them");
     assert_eq!(t.man.borrow().vt.trang_dang_xem(), 3, "mở file thì tới trang ký (trang cuối)");
-    assert!(t.h.get_by_role_and_label(Role::Button, "Ký số (0)").accesskit_node().is_disabled());
+    assert_eq!(t.man.borrow().thieu_dau(), Some((0, 1)), "file đã tick nhưng chưa có dấu");
     assert!(t.h.query_by_role_and_label(Role::Button, "Dấu ký").is_none());
     t.h.get_by_role_and_label(Role::Button, "Thêm").click();
     t.h.run_steps(2);
@@ -930,9 +1034,16 @@ fn rieng_tung_file_chi_them_dau_cho_file_dang_xem_va_lo_ky_nhan_dau_neo_theo_fil
     let neo = m.vt.neo_cho(&files);
     assert_eq!(neo.len(), 1, "chỉ file đang xem có dấu");
     assert_eq!(neo[&files[0]].goc, Anchor::Tr);
-    assert_eq!(m.so_se_ky(), 1);
+    assert_eq!(m.thieu_dau(), Some((1, 2)), "hai file còn lại chưa có dấu");
     drop(m);
-    t.h.get_by_role_and_label(Role::Button, "Ký số (1)");
+    // Bấm Ký số khi còn file chưa có dấu: không ký, nhảy tới file đó và bật sẵn chế độ đặt dấu
+    t.h.get_by_role_and_label(Role::Button, "Ký số (3)").click();
+    t.h.run_steps(3);
+    let m = t.man.borrow();
+    assert_eq!(m.chay.xem, Some(1));
+    assert!(m.vt.dang_dat && !m.dang_chay() && !m.hop_dau);
+    drop(m);
+    t.h.get_by_label_contains("chưa có vùng ký");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -975,8 +1086,6 @@ fn kiem_tra_thu_muc_di_vao_ca_thu_muc_ket_qua_va_khong_tinh_luot() {
     assert_eq!(m.kt.dem(NhomKq::KhongCoChuKy), 1);
     drop(m);
     assert_eq!(t.kho_gia.da_dung(), 0, "kiểm tra không tính lượt");
-    t.h.get_by_label_contains("Không hợp lệ 2");
-    t.h.get_by_label_contains("Không có chữ ký 1");
     t.h.get_by_label_contains("Kiểm tra không tính lượt");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -992,8 +1101,8 @@ fn het_luot_van_kiem_tra_duoc() {
 #[test]
 fn file_sua_mot_byte_bao_khong_hop_le_file_khong_chu_ky_bao_khong_co_chu_ky() {
     let (mut t, d) = kiem_tra_xong(10, "kt_chi_tiet");
-    // Danh sách theo tên tương đối: a_da_ky, c_khong_ky, Phong_DaKySo/b_bi_sua
-    t.h.get_by_role_and_label(Role::Button, "Phong_DaKySo/b_bi_sua.pdf").click();
+    // Tab Kiểm tra dùng chung danh sách file với tab Ký số: bấm dòng file để xem kết quả của file đó
+    t.h.get_by_role_and_label(Role::Button, "Xem a_da_ky.pdf").click();
     t.h.run_steps(3);
     t.h.get_by_label_contains("Chữ ký 1/1");
     let g = {
@@ -1002,14 +1111,15 @@ fn file_sua_mot_byte_bao_khong_hop_le_file_khong_chu_ky_bao_khong_co_chu_ky() {
         crate::chuc_nang::ky_so::core::bao_cao::nhom_file(m.kt.ds[i].kq.as_ref().unwrap())
     };
     assert_eq!(g, NhomKq::KhongHopLe);
-    t.h.get_by_role_and_label(Role::Button, "c_khong_ky.pdf").click();
+    t.h.get_by_role_and_label(Role::Button, "Xem c_khong_ky.pdf").click();
     t.h.run_steps(3);
     t.h.get_by_label_contains("Văn bản này chưa có chữ ký số nào.");
-    // Lọc theo nhóm: chỉ còn file không có chữ ký trong danh sách
-    t.h.get_by_role_and_label(Role::Button, "Không có chữ ký 1").click();
+    // Bộ lọc chữ ký ở cuối cột trái giữ nguyên như tab Ký số: chỉ còn file không có chữ ký trong danh sách
+    t.cho(|m| m.ds.iter().all(|x| x.nhom_ck.is_some()));
+    t.h.get_by_role_and_label(Role::Button, "Lọc Không có").click();
     t.h.run_steps(3);
-    assert!(t.h.query_by_role_and_label(Role::Button, "a_da_ky.pdf").is_none());
-    t.h.get_by_role_and_label(Role::Button, "c_khong_ky.pdf");
+    assert!(t.h.query_by_role_and_label(Role::Button, "Xem a_da_ky.pdf").is_none());
+    t.h.get_by_role_and_label(Role::Button, "Xem c_khong_ky.pdf");
     let _ = std::fs::remove_dir_all(&d);
 }
 

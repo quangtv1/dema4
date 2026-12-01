@@ -157,6 +157,18 @@ fn font_file(family: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
+/// Tên file bản đậm của font: (Windows, macOS).
+fn bold_font_file(family: &str) -> Option<(&'static str, &'static str)> {
+    Some(match family {
+        "Times New Roman" => ("timesbd.ttf", "Times New Roman Bold.ttf"),
+        "Arial" => ("arialbd.ttf", "Arial Bold.ttf"),
+        "Verdana" => ("verdanab.ttf", "Verdana Bold.ttf"),
+        "Georgia" => ("georgiab.ttf", "Georgia Bold.ttf"),
+        "Courier New" => ("courbd.ttf", "Courier New Bold.ttf"),
+        _ => return None,
+    })
+}
+
 /// Thư mục font của hệ điều hành đang chạy, theo thứ tự tìm.
 fn fonts_dirs() -> Vec<std::path::PathBuf> {
     use std::path::PathBuf;
@@ -231,6 +243,16 @@ impl FontData {
             .iter()
             .flat_map(|l| l.chars())
             .all(|c| c.is_control() || face.glyph_index(c).is_some())
+    }
+
+    /// Bản đậm của font `family` nếu máy có và đủ glyph cho `lines`; không thì `None` (nơi gọi dùng bản thường).
+    pub fn bold_for_lines(family: &str, lines: &[String]) -> Option<Self> {
+        let (win, mac) = bold_font_file(family)?;
+        let path = find_font_file(&fonts_dirs(), if cfg!(windows) { win } else { mac })?;
+        let data = std::fs::read(path).ok()?;
+        Face::parse(&data, 0).ok()?;
+        let font = Self { family: family.to_owned(), data };
+        font.covers(lines).then_some(font)
     }
 
     /// Chọn font theo tên; thiếu glyph thì đổi sang Times New Roman. Trả kèm cờ đã đổi font.
@@ -909,8 +931,8 @@ pub struct ImagePart {
     pub area: PartBox,
 }
 
-/// Phần chữ đặt trong ô `area` của khối: giữa theo chiều dọc, căn trái hoặc giữa theo chiều ngang, không vừa ô thì
-/// thu nhỏ.
+/// Phần chữ đặt trong ô `area` của khối: giữa theo chiều dọc, căn trái hoặc giữa theo chiều ngang; dòng dài hơn ô
+/// thì xuống dòng (giữ nguyên cỡ chữ).
 #[derive(Debug, Clone)]
 pub struct TextPart {
     pub lines: Vec<String>,
@@ -919,21 +941,37 @@ pub struct TextPart {
     pub center: bool,
 }
 
-/// Chỗ của phần chữ trong khối `width × height` pt (gốc dưới trái): cỡ chữ sau khi thu cho vừa ô, lề trái của ô,
-/// bề rộng ô và đường trên của dòng đầu.
-pub fn text_part_box((width, height): (f64, f64), area: PartBox, (measured, line_height, lines): (f64, f64, usize), base_size: f64) -> (f64, f64, f64, f64) {
+/// Chỗ của phần chữ trong khối `width × height` pt (gốc dưới trái): lề trái của ô, bề rộng ô và đường trên của dòng
+/// đầu. Khối chữ cao `total` nằm giữa ô theo chiều dọc; cao hơn ô thì bắt đầu từ mép trên của ô.
+pub fn text_part_box((width, height): (f64, f64), area: PartBox, total: f64) -> (f64, f64, f64) {
     let b = area.clean().unwrap_or_default();
     let (x, y, w, h) = (b.x * width, height - (b.y + b.h) * height, b.w * width, b.h * height);
-    let total = line_height * lines as f64;
-    let fit_w = if measured > w && measured > 0.0 { w / measured } else { 1.0 };
-    let fit_h = if total > h && total > 0.0 { h / total } else { 1.0 };
-    let fit = fit_w.min(fit_h);
-    (
-        (base_size * fit).max(1.0),
-        x,
-        w,
-        y + h - (h - total * fit).max(0.0) / 2.0,
-    )
+    (x, w, y + h - (h - total).max(0.0) / 2.0)
+}
+
+/// Ngắt các dòng dài hơn `width` pt ở cỡ `size` thành nhiều dòng tại khoảng trắng (một từ dài hơn cả ô thì để nguyên).
+pub fn wrap_lines(font: &FontData, lines: &[String], size: f64, width: f64) -> Result<Vec<String>> {
+    let rong = |s: &str| -> Result<f64> { Ok(font.measure(&[s.to_owned()], size)?.0) };
+    let mut out = Vec::new();
+    for line in lines {
+        if rong(line)? <= width {
+            out.push(line.clone());
+            continue;
+        }
+        let mut cur = String::new();
+        for word in line.split_whitespace() {
+            let thu = if cur.is_empty() { word.to_owned() } else { format!("{cur} {word}") };
+            if !cur.is_empty() && rong(&thu)? > width {
+                out.push(std::mem::replace(&mut cur, word.to_owned()));
+            } else {
+                cur = thu;
+            }
+        }
+        if !cur.is_empty() {
+            out.push(cur);
+        }
+    }
+    Ok(out)
 }
 
 /// Khối ghép từ các phần đặt tự do: ảnh vẽ trước (theo thứ tự), chữ vẽ sau cùng nên nằm trên ảnh.
@@ -962,12 +1000,16 @@ pub fn build_parts(
     }
     let mut fonts = Vec::new();
     if let Some(t) = text {
-        let (measured, line_height) = t.style.font.measure(&t.lines, t.style.size)?;
-        let (size, x, w, top) = text_part_box((width, height), t.area, (measured, line_height, t.lines.len()), t.style.size);
-        let font = embed_font(&t.style.font, &t.lines, size, alloc)?;
-        let mut left = vec![x; t.lines.len()];
+        // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng
+        let size = t.style.size;
+        let area = t.area.clean().unwrap_or_default();
+        let lines = wrap_lines(&t.style.font, &t.lines, size, area.w * width)?;
+        let (_, line_height) = t.style.font.measure(&lines, size)?;
+        let (x, w, top) = text_part_box((width, height), t.area, line_height * lines.len() as f64);
+        let font = embed_font(&t.style.font, &lines, size, alloc)?;
+        let mut left = vec![x; lines.len()];
         if t.center {
-            for (i, line) in t.lines.iter().enumerate() {
+            for (i, line) in lines.iter().enumerate() {
                 let (lw, _) = t.style.font.measure(std::slice::from_ref(line), size)?;
                 left[i] = x + (w - lw).max(0.0) / 2.0;
             }
@@ -985,17 +1027,15 @@ pub fn build_parts(
 mod tests {
     use super::*;
 
-    /// Ô chữ nửa phải của khối 200 × 80 pt: chữ vừa ô thì giữ cỡ và nằm giữa ô theo chiều dọc; chữ rộng gấp đôi ô
-    /// thì cỡ còn một nửa.
+    /// Ô chữ nửa phải của khối 200 × 80 pt: khối chữ thấp hơn ô thì nằm giữa ô theo chiều dọc, cao hơn ô thì bắt đầu
+    /// từ mép trên của ô.
     #[test]
-    fn text_part_fits_its_area() {
+    fn text_part_sits_in_its_area() {
         let area = PartBox { x: 0.5, y: 0.25, w: 0.5, h: 0.5 };
-        let (size, x, w, top) = text_part_box((200.0, 80.0), area, (60.0, 12.0, 2), 10.0);
-        assert_eq!((size, x, w), (10.0, 100.0, 100.0));
+        let (x, w, top) = text_part_box((200.0, 80.0), area, 24.0);
+        assert_eq!((x, w), (100.0, 100.0));
         assert!((top - (60.0 - (40.0 - 24.0) / 2.0)).abs() < 1e-9, "{top}");
-        let (size, _, _, top) = text_part_box((200.0, 80.0), area, (200.0, 12.0, 2), 10.0);
-        assert_eq!(size, 5.0);
-        assert!((top - (60.0 - (40.0 - 12.0) / 2.0)).abs() < 1e-9, "{top}");
+        assert_eq!(text_part_box((200.0, 80.0), area, 90.0).2, 60.0);
     }
 
     /// Chia khối 170 × 30 pt (trái / phải) và 130 × 66 pt (trên / dưới) với ảnh tỉ lệ 2:1, chữ rộng 80 pt, 2 dòng

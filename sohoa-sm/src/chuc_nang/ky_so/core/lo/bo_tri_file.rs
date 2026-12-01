@@ -330,7 +330,9 @@ pub fn dung_yeu_cau_neo(bytes: &[u8], nguoi: &NguoiKy, cfg: &CauHinhKySo, anh: &
         let text = match o.chu {
             Some(area) => {
                 let lines = cfg.dong_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, gio_chu);
-                let (font, _) = FontData::for_lines(&cfg.font, &lines)?;
+                let (thuong, _) = FontData::for_lines(&cfg.font, &lines)?;
+                // Chữ đậm: dùng bản đậm của font nếu máy có, không thì giữ bản thường
+                let font = cfg.chu_dam.then(|| FontData::bold_for_lines(&cfg.font, &lines)).flatten().unwrap_or(thuong);
                 let style = TextStyle { font, size: cfg.co_chu.clamp(ap::MIN_FONT_SIZE_PT, ap::MAX_FONT_SIZE_PT), color: parse_color(&cfg.mau_chu).unwrap_or([0.0; 3]) };
                 Some(TextPart { lines, style, area, center: o.chu_giua })
             }

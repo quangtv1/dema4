@@ -502,10 +502,10 @@ mod tests {
         assert!(h.ds_doi().is_empty());
         assert_eq!(h.nhap.ky_so.anh, "/a.png", "Mặc định không đụng phần màn Ký số tự ghi");
         // Nhớ mã PIN và các mặc định khi ký thuộc trang này
-        h.nhap.ky_so.nho_pin = true;
+        h.nhap.ky_so.nho_pin = false;
         assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
         h.mac_dinh_tab();
-        h.nhap.ky_so.dau_rieng = true;
+        h.nhap.ky_so.dau_rieng = false;
         assert_eq!(h.ds_doi(), [TabCauHinh::KySo]);
     }
 

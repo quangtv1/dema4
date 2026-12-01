@@ -5,7 +5,7 @@ use eframe::egui;
 
 use super::super::{dong, goi_y, the};
 use super::HopCauHinh;
-use crate::chuc_nang::ky_so::core::cau_hinh::{tsa_hop_le, OutputMode, SignatureMode, SONG_SONG_KHOANG, TSA_MAC_DINH};
+use crate::chuc_nang::ky_so::core::cau_hinh::{tsa_hop_le, OutputMode, SignatureMode, TrangMacDinh, SONG_SONG_KHOANG, TSA_MAC_DINH};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
 use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor;
 use crate::chuc_nang::ky_so::core::hang_so::appearance::FONT_FAMILIES;
@@ -54,14 +54,14 @@ impl HopCauHinh {
             if ks.ra == OutputMode::Overwrite {
                 goi_y(ui, "Ghi đè thay file gốc bằng bản đã ký và không giữ bản sao; màn Ký số hỏi lại trước lần ghi đè đầu tiên.", Some(DO));
             }
-            chon(ui, "Trang ký", &mut ks.dau_trang_dau, &[(false, "Trang cuối"), (true, "Trang đầu")]);
+            chon(ui, "Trang ký", &mut ks.dau_trang, &[(TrangMacDinh::TuChon, "Tự chọn"), (TrangMacDinh::Cuoi, "Trang cuối"), (TrangMacDinh::Dau, "Trang đầu")]);
             chon(
                 ui,
                 "Vị trí dấu",
                 &mut ks.dau_goc,
                 &[(None, "Tự do"), (Some(Anchor::Tl), "Trên trái"), (Some(Anchor::Tr), "Trên phải"), (Some(Anchor::Bl), "Dưới trái"), (Some(Anchor::Br), "Dưới phải")],
             );
-            chon(ui, "Áp dụng", &mut ks.dau_rieng, &[(false, "1 mẫu cho tất cả"), (true, "Riêng từng file")]);
+            chon(ui, "Áp dụng", &mut ks.dau_rieng, &[(true, "Riêng từng file"), (false, "1 mẫu cho tất cả")]);
         });
 
         the(ui, "Dấu thời gian", Some("Máy chủ dấu thời gian (RFC 3161) cấp thời điểm ký có giá trị pháp lý cho từng chữ ký."), None, |ui| {

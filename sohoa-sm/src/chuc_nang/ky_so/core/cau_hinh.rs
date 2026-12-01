@@ -256,6 +256,16 @@ pub fn is_hex_color(s: &str) -> bool {
     s.len() == 7 && s.starts_with('#') && s[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
+/// Trang đặt dấu mặc định khi mở thư mục.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrangMacDinh {
+    /// Người dùng tự chọn trang khi đặt dấu (bấm vào trang nào thì dấu ở trang đó).
+    #[default]
+    TuChon,
+    Cuoi,
+    Dau,
+}
+
 /// Cỡ khung dấu mặc định và khoảng cho phép (mm).
 pub const DAU_CO_MAC_DINH_MM: (f64, f64) = (86.0, 30.0);
 pub const DAU_CO_KHOANG_MM: (f64, f64) = (10.0, 300.0);
@@ -367,6 +377,8 @@ pub struct CauHinhKySo {
     pub khoang: Option<u8>,
     pub font: String,
     pub co_chu: f64,
+    /// Chữ thông tin trong dấu in đậm.
+    pub chu_dam: bool,
     pub mau_chu: String,
     /// Độ đậm ảnh 40–250.
     pub anh_dam: i32,
@@ -379,12 +391,13 @@ pub struct CauHinhKySo {
     pub ra: OutputMode,
     pub tsa: String,
     pub song_song: usize,
-    /// Trạng thái ô "Nhớ mã PIN"; PIN không bao giờ vào cấu hình.
+    /// Trạng thái ô "Nhớ mã PIN" (mặc định bật: PIN nhập lần đầu được lưu vào kho mật khẩu của hệ điều hành, lần
+    /// sau không hỏi lại cho tới khi PIN đổi); PIN không bao giờ vào cấu hình.
     pub nho_pin: bool,
     /// (macOS) đường dẫn module PKCS#11 thêm, ngăn bằng `;`.
     pub pkcs11_them: String,
     /// Mặc định khi mở thư mục: đặt dấu ở trang đầu (không thì trang cuối).
-    pub dau_trang_dau: bool,
+    pub dau_trang: TrangMacDinh,
     /// Mặc định khi mở thư mục: góc đặt dấu; `None` = Tự do.
     pub dau_goc: Option<Anchor>,
     /// Mặc định khi mở thư mục: mỗi file một dấu riêng (không thì một mẫu cho tất cả).
@@ -409,6 +422,7 @@ impl Default for CauHinhKySo {
             khoang: None,
             font: ap::DEFAULT_FONT_FAMILY.into(),
             co_chu: ap::DEFAULT_FONT_SIZE_PT,
+            chu_dam: false,
             mau_chu: ap::DEFAULT_TEXT_COLOR.into(),
             anh_dam: si::DARKNESS_DEFAULT,
             anh_net: si::STROKE_DEFAULT,
@@ -418,10 +432,10 @@ impl Default for CauHinhKySo {
             ra: OutputMode::default(),
             tsa: TSA_MAC_DINH.into(),
             song_song: song_song_mac_dinh(),
-            nho_pin: false,
-            dau_trang_dau: false,
+            nho_pin: true,
+            dau_trang: TrangMacDinh::TuChon,
             dau_goc: None,
-            dau_rieng: false,
+            dau_rieng: true,
             chi_ca_viet_nam: true,
             pkcs11_them: String::new(),
         }
@@ -498,7 +512,7 @@ impl CauHinhKySo {
             hien_thi: self.hien_thi,
             co_chu: self.co_chu,
             nho_pin: self.nho_pin,
-            dau_trang_dau: self.dau_trang_dau,
+            dau_trang: self.dau_trang,
             dau_goc: self.dau_goc,
             dau_rieng: self.dau_rieng,
             chi_ca_viet_nam: self.chi_ca_viet_nam,
@@ -512,7 +526,7 @@ impl CauHinhKySo {
         (self.tsa, self.font, self.ly_do, self.noi_ky, self.song_song, self.pkcs11_them) =
             (p.tsa, p.font, p.ly_do, p.noi_ky, p.song_song, p.pkcs11_them);
         (self.ra, self.hien_thi, self.co_chu, self.nho_pin) = (p.ra, p.hien_thi, p.co_chu, p.nho_pin);
-        (self.dau_trang_dau, self.dau_goc, self.dau_rieng, self.chi_ca_viet_nam) = (p.dau_trang_dau, p.dau_goc, p.dau_rieng, p.chi_ca_viet_nam);
+        (self.dau_trang, self.dau_goc, self.dau_rieng, self.chi_ca_viet_nam) = (p.dau_trang, p.dau_goc, p.dau_rieng, p.chi_ca_viet_nam);
         self.lam_sach();
     }
 
@@ -632,6 +646,7 @@ impl CauHinhKySo {
             "khoang" => self.khoang = so().map(|x| x as u8).or(self.khoang),
             "font" => self.font = v.to_owned(),
             "co_chu" => self.co_chu = so().unwrap_or(self.co_chu),
+            "chu_dam" => self.chu_dam = bool_().unwrap_or(self.chu_dam),
             "mau_chu" => self.mau_chu = v.to_owned(),
             "anh_dam" => self.anh_dam = so().map_or(self.anh_dam, |x| x as i32),
             "anh_net" => self.anh_net = so().map_or(self.anh_net, |x| x as i32),
@@ -654,7 +669,20 @@ impl CauHinhKySo {
             "tsa" => self.tsa = v.to_owned(),
             "song_song" => self.song_song = so().map_or(self.song_song, |x| x.max(0.0) as usize),
             "nho_pin" => self.nho_pin = bool_().unwrap_or(self.nho_pin),
-            "dau_trang_dau" => self.dau_trang_dau = bool_().unwrap_or(self.dau_trang_dau),
+            // Khoá của bản trước: chỉ có "trang đầu" (1) hoặc không
+            "dau_trang_dau" => {
+                if bool_() == Some(true) {
+                    self.dau_trang = TrangMacDinh::Dau;
+                }
+            }
+            "dau_trang" => {
+                self.dau_trang = match v {
+                    "tu_chon" => TrangMacDinh::TuChon,
+                    "cuoi" => TrangMacDinh::Cuoi,
+                    "dau" => TrangMacDinh::Dau,
+                    _ => self.dau_trang,
+                }
+            }
             "dau_rieng" => self.dau_rieng = bool_().unwrap_or(self.dau_rieng),
             "chi_ca_viet_nam" => self.chi_ca_viet_nam = bool_().unwrap_or(self.chi_ca_viet_nam),
             "dau_goc" => {
@@ -704,6 +732,7 @@ impl CauHinhKySo {
         them("khoang", c.khoang.unwrap_or(0).to_string(), c.khoang.is_some());
         them("font", c.font.clone(), c.font != md.font);
         them("co_chu", c.co_chu.to_string(), c.co_chu != md.co_chu);
+        them("chu_dam", "1".into(), c.chu_dam);
         them("mau_chu", c.mau_chu.clone(), c.mau_chu != md.mau_chu);
         them("anh_dam", c.anh_dam.to_string(), c.anh_dam != md.anh_dam);
         them("anh_net", c.anh_net.to_string(), c.anh_net != md.anh_net);
@@ -713,9 +742,9 @@ impl CauHinhKySo {
         them("ra", c.ra.khoa().into(), c.ra != md.ra);
         them("tsa", c.tsa.clone(), c.tsa != md.tsa);
         them("song_song", c.song_song.to_string(), c.song_song != md.song_song);
-        them("nho_pin", "1".into(), c.nho_pin);
-        them("dau_trang_dau", "1".into(), c.dau_trang_dau);
-        them("dau_rieng", "1".into(), c.dau_rieng);
+        them("nho_pin", "0".into(), !c.nho_pin);
+        them("dau_trang", if c.dau_trang == TrangMacDinh::Dau { "dau" } else { "cuoi" }.into(), c.dau_trang != md.dau_trang);
+        them("dau_rieng", "0".into(), !c.dau_rieng);
         them("chi_ca_viet_nam", "0".into(), !c.chi_ca_viet_nam);
         let goc = match c.dau_goc {
             Some(Anchor::Tl) => "tren_trai",
@@ -851,6 +880,7 @@ mod tests {
             khoang: Some(5),
             font: "Arial".into(),
             co_chu: 11.5,
+            chu_dam: true,
             mau_chu: "#112233".into(),
             anh_dam: 180,
             anh_net: 60,
@@ -860,11 +890,11 @@ mod tests {
             ra: OutputMode::Beside,
             tsa: "https://tsa.example.vn/ts".into(),
             song_song: if song_song_mac_dinh() == 3 { 4 } else { 3 },
-            nho_pin: true,
+            nho_pin: false,
             pkcs11_them: "/opt/a.dylib;/opt/b.dylib".into(),
-            dau_trang_dau: true,
+            dau_trang: TrangMacDinh::Dau,
             dau_goc: Some(Anchor::Tl),
-            dau_rieng: true,
+            dau_rieng: false,
             chi_ca_viet_nam: false,
         };
         let ghi = c.ghi_khoa();
@@ -914,7 +944,7 @@ mod tests {
         assert_eq!((c.anh_dam, c.anh_net, c.anh_muc), (si::DARKNESS_MIN, si::STROKE_MAX, None));
         assert_eq!((c.ty_le_anh, c.khoang), (Some(IMAGE_SHARE_MIN), Some(IMAGE_GAP_MAX)));
         assert_eq!(c.song_song, SONG_SONG_KHOANG.1);
-        assert_eq!((c.hien_thi, c.kieu, c.ra, c.bo_cuc, c.nho_pin), (md.hien_thi, md.kieu, md.ra, md.bo_cuc, false));
+        assert_eq!((c.hien_thi, c.kieu, c.ra, c.bo_cuc, c.nho_pin), (md.hien_thi, md.kieu, md.ra, md.bo_cuc, true));
         assert_eq!(doc("ky_so.song_song=0\n").song_song, SONG_SONG_KHOANG.0);
     }
 
@@ -1065,9 +1095,9 @@ mod tests {
 
     #[test]
     fn mac_dinh_dat_dau_va_ghi_ra_doc_ghi_duoc_file_cu_thu_muc_thanh_canh_goc() {
-        let c = CauHinhKySo { dau_trang_dau: true, dau_goc: Some(Anchor::Bl), dau_rieng: true, ra: OutputMode::Overwrite, ..Default::default() };
+        let c = CauHinhKySo { dau_trang: TrangMacDinh::Dau, dau_goc: Some(Anchor::Bl), dau_rieng: false, ra: OutputMode::Overwrite, ..Default::default() };
         let khoa = c.ghi_khoa();
-        for can in ["ky_so.dau_trang_dau=1", "ky_so.dau_goc=duoi_trai", "ky_so.dau_rieng=1", "ky_so.ra=ghi_de"] {
+        for can in ["ky_so.dau_trang=dau", "ky_so.dau_goc=duoi_trai", "ky_so.dau_rieng=0", "ky_so.ra=ghi_de"] {
             assert!(khoa.contains(can), "{can} trong {khoa}");
         }
         let mut d = CauHinhKySo::default();
@@ -1075,7 +1105,11 @@ mod tests {
             let (k, v) = dong.split_once('=').unwrap();
             d.doc_khoa(k.trim_start_matches("ky_so."), v);
         }
-        assert_eq!((d.dau_trang_dau, d.dau_goc, d.dau_rieng, d.ra), (true, Some(Anchor::Bl), true, OutputMode::Overwrite));
+        assert_eq!((d.dau_trang, d.dau_goc, d.dau_rieng, d.ra), (TrangMacDinh::Dau, Some(Anchor::Bl), false, OutputMode::Overwrite));
+        // Khoá của bản trước vẫn đọc được
+        assert_eq!(doc("ky_so.dau_trang_dau=1\nky_so.dau_rieng=1\n").dau_trang, TrangMacDinh::Dau);
+        let md = CauHinhKySo::default();
+        assert_eq!((md.dau_trang, md.dau_goc, md.dau_rieng), (TrangMacDinh::TuChon, None, true), "mặc định: Tự chọn, Tự do, Riêng từng file");
         // File cấu hình cũ ghi thư mục _DaKySo: đọc thành cạnh file gốc
         d.doc_khoa("ra", "thu_muc");
         assert_eq!(d.ra, OutputMode::Beside);
@@ -1083,7 +1117,7 @@ mod tests {
 
     #[test]
     fn cau_hinh_khong_chua_pin() {
-        let c = CauHinhKySo { nho_pin: true, ..Default::default() };
-        assert_eq!(c.ghi_khoa(), "ky_so.nho_pin=1\n");
+        let c = CauHinhKySo { nho_pin: false, ..Default::default() };
+        assert_eq!(c.ghi_khoa(), "ky_so.nho_pin=0\n");
     }
 }

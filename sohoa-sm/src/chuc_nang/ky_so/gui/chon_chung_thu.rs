@@ -46,10 +46,24 @@ impl TrangThai {
     }
 }
 
+/// Một chứng thư được nhiều nguồn cùng báo (hai module PKCS#11, hoặc vừa kho Windows vừa token) chỉ giữ một dòng:
+/// ưu tiên dòng ký được, rồi tới dòng gặp trước.
+pub(super) fn bo_chung_thu_trung(ds: &mut Vec<CertEntry>) {
+    let mut giu: Vec<CertEntry> = Vec::with_capacity(ds.len());
+    for c in ds.drain(..) {
+        match giu.iter_mut().find(|g| g.thumbprint == c.thumbprint) {
+            Some(g) if c.can_sign && !g.can_sign => *g = c,
+            Some(_) => {}
+            None => giu.push(c),
+        }
+    }
+    *ds = giu;
+}
+
 /// Liệt kê chứng thư; thêm chẩn đoán driver trên Windows khi không thấy chứng thư nào.
 fn quet_nen(nguon: &dyn NguonKhoa) -> CertScan {
-    #[allow(unused_mut)]
     let mut quet = nguon.liet_ke();
+    bo_chung_thu_trung(&mut quet.certificates);
     #[cfg(windows)]
     if quet.certificates.is_empty() {
         let tt = crate::chuc_nang::ky_so::core::mat_ma::win::driver::kiem_tra();

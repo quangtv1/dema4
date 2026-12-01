@@ -322,6 +322,42 @@ fn chup_ky_so() {
     luu(&mut h, &anh, "ky-so-mac-chua-ho-tro");
 }
 
+/// Chụp màn Ký số với một thư mục / file PDF thật của máy (để soi lỗi hiển thị trên bản scan thật).
+/// Chạy: DEMA4_KS_THAT=<thư mục hoặc file PDF> DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_ky_so_du_lieu_that
+#[test]
+#[ignore = "cần GPU và dữ liệu thật"]
+fn chup_ky_so_du_lieu_that() {
+    let (Some(that), Some(anh)) = (std::env::var_os("DEMA4_KS_THAT"), std::env::var_os("DEMA4_ANH")) else { return };
+    let anh = PathBuf::from(anh);
+    let mut h = dung_app(nguon_mau(true), |c| c.hien_thi = SignatureMode::Text);
+    chay(&mut h, 8);
+    h.state_mut().ky_so.mo_duong_dan(PathBuf::from(that));
+    chay(&mut h, 150);
+    luu(&mut h, &anh, "ky-so-that");
+    h.state_mut().ky_so.vt.den_trang_thu(1);
+    chay(&mut h, 80);
+    luu(&mut h, &anh, "ky-so-that-trang-1");
+    // File cuối danh sách (thường là bản đã ký): trang ký và danh sách chữ ký đã có
+    let cuoi = h.state().ky_so.ds.len().saturating_sub(1);
+    h.state_mut().ky_so.chay.xem = Some(cuoi);
+    chay(&mut h, 200);
+    luu(&mut h, &anh, "ky-so-that-file-cuoi");
+    h.get_by_role_and_label(Role::Button, "Sửa dấu và kết nối…");
+    if let Some(n) = h.query_by_label_contains("Chữ ký của ") {
+        n.click();
+    }
+    chay(&mut h, 120);
+    luu(&mut h, &anh, "ky-so-that-chu-ky-mo");
+    // Cột trang thu nhỏ kéo rộng thành lưới
+    h.state_mut().ky_so.rong_nho = Some(330.0);
+    chay(&mut h, 120);
+    luu(&mut h, &anh, "ky-so-that-luoi-nho");
+    h.state_mut().ky_so.rong_nho = None;
+    h.state_mut().ky_so.tab = crate::chuc_nang::ky_so::gui::Tab::KiemTra;
+    chay(&mut h, 200);
+    luu(&mut h, &anh, "ky-so-that-kiem-tra");
+}
+
 /// Chụp popup "Sửa dấu và kết nối" với dấu có ảnh: một ảnh xếp ngang, rồi hai ảnh và đang chọn phần chữ.
 #[test]
 #[ignore = "cần GPU"]

@@ -20,7 +20,6 @@ const PT_MOI_MM: f32 = 72.0 / 25.4;
 const O_NHO: f64 = 0.08;
 /// Điểm ảnh màn tối đa cho một mm ở bàn thiết kế.
 const PX_MOI_MM_TOI_DA: f32 = 7.6;
-const CO_CHU_PT: [f64; 8] = [6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0, 14.0];
 const NEN_BAN: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF2);
 const CARO: Color32 = Color32::from_rgb(0xE3, 0xE6, 0xEA);
 
@@ -239,22 +238,13 @@ impl ThietKe {
         let ten = if nguoi.ten.is_empty() { "…" } else { nguoi.ten.as_str() };
         let dong = cfg.dong_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, "(khi ký)");
         let mau = parse_color(&cfg.mau_chu).map_or(kieu::CHU, |c| Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8));
-        let xep = |co: f32| dong.iter().map(|x| p.layout_no_wrap(x.clone(), font(co, false), mau)).collect::<Vec<_>>();
+        // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng (như khi ký)
         let co = (cfg.co_chu as f32 * s).max(1.0);
-        let mut g = xep(co);
-        let kich = |g: &[std::sync::Arc<egui::Galley>]| (g.iter().map(|x| x.size().x).fold(0.0_f32, f32::max), g.iter().map(|x| x.size().y).sum::<f32>());
-        let (rong, cao) = kich(&g);
-        let vua = (r.width() / rong.max(0.1)).min(r.height() / cao.max(0.1));
-        if vua < 1.0 {
-            g = xep((co * vua).max(1.0));
-        }
-        let mut y = r.center().y - kich(&g).1 / 2.0;
-        for x in g {
-            let trai = if o.chu_giua { r.center().x - x.size().x / 2.0 } else { r.left() };
-            let cao_dong = x.size().y;
-            p.galley(egui::pos2(trai, y), x, mau);
-            y += cao_dong;
-        }
+        let mut job = egui::text::LayoutJob::simple(dong.join("\n"), font(co, cfg.chu_dam), mau, r.width());
+        job.halign = if o.chu_giua { egui::Align::Center } else { egui::Align::LEFT };
+        let g = p.layout_job(job);
+        let tren = if g.size().y < r.height() { r.center().y - g.size().y / 2.0 } else { r.top() };
+        p.with_clip_rect(d.intersect(ui.clip_rect())).galley(egui::pos2(if o.chu_giua { r.center().x } else { r.left() }, tren), g, mau);
     }
 
     /// Bàn thiết kế cao `cao`: thanh bố cục + cỡ khung (`co_mm`), khung dấu có các phần kéo / đổi cỡ được, dòng chú
@@ -531,16 +521,10 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
             }
         });
         dong(ui, "Cỡ chữ", &mut |ui| {
-            let mut c = cfg.co_chu;
-            egui::ComboBox::from_id_salt("ks_tk_co_chu").width(84.0).selected_text(format!("{c} pt")).show_ui(ui, |ui| {
-                for z in CO_CHU_PT {
-                    ui.selectable_value(&mut c, z, format!("{z} pt"));
-                }
-            });
-            if c != cfg.co_chu {
-                cfg.co_chu = c;
-                doi = true;
-            }
+            let ph = ui.add_sized([64.0, 26.0], egui::DragValue::new(&mut cfg.co_chu).speed(0.25).max_decimals(1).range(ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT).suffix(" pt"));
+            ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Cỡ chữ (pt)"));
+            doi |= ph.changed();
+            doi |= kieu::tick_chu(ui, &mut cfg.chu_dam, "Chữ đậm").changed();
             ui.label(RichText::new(format!("~ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM)).font(font(13.0, false)).color(kieu::CHU_PHU));
         });
         if loi_font.is_some() {

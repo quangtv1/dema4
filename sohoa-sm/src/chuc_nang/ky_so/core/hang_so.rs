@@ -126,7 +126,7 @@ pub mod appearance {
     ];
     pub const DEFAULT_FONT_SIZE_PT: f64 = 10.0;
     pub const MIN_FONT_SIZE_PT: f64 = 6.0;
-    pub const MAX_FONT_SIZE_PT: f64 = 24.0;
+    pub const MAX_FONT_SIZE_PT: f64 = 72.0;
     pub const DEFAULT_TEXT_COLOR: &str = "#000000";
 }
 

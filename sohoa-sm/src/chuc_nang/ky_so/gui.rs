@@ -91,6 +91,13 @@ pub(crate) struct ChuKyCu {
     pub khung: Option<Placement>,
     /// Cỡ hiển thị (pt) của trang có chữ ký, để so với chỗ của dấu sắp đặt.
     pub kich_trang: Option<(f64, f64)>,
+    /// Đơn vị của người ký và nơi cấp chứng thư (rỗng nếu chứng thư không ghi).
+    pub don_vi: String,
+    pub noi_cap: String,
+    /// "Dấu thời gian · <máy chủ>" hoặc "Giờ tự khai".
+    pub nguon_gio: String,
+    /// Nội dung không đổi kể từ khi ký.
+    pub toan_ven: bool,
 }
 
 impl MucFile {
@@ -156,6 +163,17 @@ pub struct ManKySo {
     pub(crate) hop_dau: bool,
     /// Mã PIN đang gõ ở popup (xoá trắng khi gửi đi hoặc đóng popup).
     pin_nhap: zeroize::Zeroizing<String>,
+    /// Bề rộng cột trái / cột phải do người dùng kéo (`None` = theo bề rộng cửa sổ).
+    pub(crate) rong_trai: Option<f32>,
+    pub(crate) rong_phai: Option<f32>,
+    /// Bề rộng cột trang thu nhỏ do người dùng kéo; đủ rộng thì xếp thành lưới.
+    pub(crate) rong_nho: Option<f32>,
+    /// File đã được tự nhảy tới chữ ký mới nhất (mỗi lần chọn file làm một lần).
+    da_tu_mo_chu_ky: Option<usize>,
+    /// Lần vẽ tới cuộn danh sách file tới file đang xem (sau khi đổi file bằng phím).
+    cuon_ds: bool,
+    /// Chữ ký đã có đang mở chi tiết ở cột phải: (chỉ số file, chỉ số chữ ký).
+    pub(crate) mo_chu_ky: Option<(usize, usize)>,
     /// Bàn thiết kế dấu và ảnh xem trước của dấu.
     pub(crate) tk: thiet_ke_dau::ThietKe,
     /// Đang hỏi xác nhận ghi đè file gốc; đã đồng ý một lần trong phiên mở thư mục này thì không hỏi lại.
@@ -194,6 +212,12 @@ impl Default for ManKySo {
             mo_huong_dan: false,
             cfg_doi: false,
             hop_dau: false,
+            rong_trai: None,
+            rong_phai: None,
+            rong_nho: None,
+            da_tu_mo_chu_ky: None,
+            cuon_ds: false,
+            mo_chu_ky: None,
             tk: Default::default(),
             pin_nhap: zeroize::Zeroizing::new(String::with_capacity(64)),
             hoi_ghi_de: false,
@@ -366,9 +390,18 @@ impl ManKySo {
         self.ds.iter().filter(|m| self.se_ky(m)).count()
     }
 
-    /// File sẽ được ký khi bấm Ký số: đã tick, chưa ký xong, đọc được, và đã có dấu (trừ kiểu hiển thị Ẩn).
+    /// File sẽ được ký khi bấm Ký số: đã tick, chưa ký xong, đọc được.
     pub(crate) fn se_ky(&self, m: &MucFile) -> bool {
-        m.chon && m.tt != TrangThaiFile::Xong && !m.f.khong_doc_duoc && (self.an_dau || self.vt.co_dau(&m.f.duong_dan))
+        m.chon && m.tt != TrangThaiFile::Xong && !m.f.khong_doc_duoc
+    }
+
+    /// File đầu tiên (theo danh sách) sẽ ký mà chưa có dấu, kèm số file như vậy; `None` khi đủ dấu hoặc đang "Ẩn hết".
+    pub(crate) fn thieu_dau(&self) -> Option<(usize, usize)> {
+        if self.an_dau {
+            return None;
+        }
+        let thieu: Vec<usize> = self.ds.iter().enumerate().filter(|(_, m)| self.se_ky(m) && !self.vt.co_dau(&m.f.duong_dan)).map(|(i, _)| i).collect();
+        thieu.first().map(|&i| (i, thieu.len()))
     }
 
     pub(crate) fn dem(&self, loai: Loai) -> usize {
@@ -401,6 +434,10 @@ impl ManKySo {
                                 trang: c.page,
                                 khung: c.placement,
                                 kich_trang: c.page.and_then(|t| kich.get(t.checked_sub(1)? as usize).copied()),
+                                don_vi: c.organization.clone().unwrap_or_default(),
+                                noi_cap: c.issuer.clone().unwrap_or_default(),
+                                nguon_gio: if c.has_timestamp { format!("Dấu thời gian · {}", c.timestamp_authority.as_deref().unwrap_or("máy chủ không rõ")) } else { "Giờ tự khai".to_owned() },
+                                toan_ven: !matches!(c.verdict, crate::chuc_nang::ky_so::core::kiem_tra::Verdict::ModifiedAfterSigning | crate::chuc_nang::ky_so::core::kiem_tra::Verdict::InvalidSignature),
                             })
                             .collect()
                     });

@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
-use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
+use eframe::egui::{self, Color32, RichText, Sense, Stroke};
 
 use super::kieu::{self, font, KieuNut};
 use super::ManKySo;
@@ -21,6 +21,7 @@ const DO_SAU_TOI_DA: usize = 32;
 /// Một file trong danh sách kiểm tra; `kq = None` là chưa kiểm xong.
 pub(crate) struct MucKt {
     pub ten: String,
+    pub duong: PathBuf,
     pub kq: Option<Result<PdfReport, String>>,
 }
 
@@ -39,8 +40,6 @@ pub(crate) struct TrangThaiKt {
     /// Kiểm thu hồi chứng thư qua mạng (CRL / OCSP).
     pub(crate) thu_hoi: bool,
     pub(crate) mo_sau_khi_luu: bool,
-    loc: Option<NhomKq>,
-    chon: usize,
     thoi_diem: String,
     loi: Option<String>,
     /// Đã có một lần kiểm chạy hết (để ghi Gần đây).
@@ -51,7 +50,7 @@ pub(crate) struct TrangThaiKt {
 
 impl Default for TrangThaiKt {
     fn default() -> Self {
-        Self { muc_tieu: None, ds: Vec::new(), nhan: None, dung: Arc::new(AtomicBool::new(false)), thu_hoi: true, mo_sau_khi_luu: true, loc: None, chon: 0, thoi_diem: String::new(), loi: None, da_kiem: false, hop_luu: None, ghi: None }
+        Self { muc_tieu: None, ds: Vec::new(), nhan: None, dung: Arc::new(AtomicBool::new(false)), thu_hoi: true, mo_sau_khi_luu: true, thoi_diem: String::new(), loi: None, da_kiem: false, hop_luu: None, ghi: None }
     }
 }
 
@@ -133,7 +132,7 @@ impl TrangThaiKt {
         let Some(rx) = &self.nhan else { return };
         loop {
             match rx.try_recv() {
-                Ok(Tin::DanhSach(Ok(ds))) => self.ds = ds.into_iter().map(|(ten, _)| MucKt { ten, kq: None }).collect(),
+                Ok(Tin::DanhSach(Ok(ds))) => self.ds = ds.into_iter().map(|(ten, duong)| MucKt { ten, duong, kq: None }).collect(),
                 Ok(Tin::DanhSach(Err(e))) => self.loi = Some(e),
                 Ok(Tin::Xong(i, kq)) => {
                     if let Some(m) = self.ds.get_mut(i) {
@@ -186,14 +185,6 @@ fn mau_nhom(g: NhomKq) -> Color32 {
         NhomKq::KhongHopLe => kieu::DO,
         NhomKq::ChuaXacDinh => kieu::CAM,
         NhomKq::KhongCoChuKy => kieu::CHU_MO,
-    }
-}
-
-fn icon_nhom(g: NhomKq) -> &'static str {
-    match g {
-        NhomKq::HopLe | NhomKq::KhongCoChuKy => "khien_dung",
-        NhomKq::KhongHopLe => "khien_x",
-        NhomKq::ChuaXacDinh => "khien_hoi",
     }
 }
 
@@ -386,65 +377,7 @@ impl ManKySo {
         viec
     }
 
-    pub(super) fn cot_danh_sach_kt(&mut self, ui: &mut egui::Ui) {
-        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-        let dang = self.kt.dang_chay();
-        let tong = self.kt.ds.len();
-        let (rt, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::hover());
-        ui.painter().hline(rt.x_range(), rt.bottom() - 0.5, Stroke::new(1.0, kieu::VIEN_NHAT));
-        let tieu_de = if dang { format!("Đang kiểm tra {}/{tong}…", self.kt.so_xong()) } else { format!("Kết quả ({tong} file)") };
-        ui.painter().text(egui::pos2(rt.left() + 12.0, rt.center().y), egui::Align2::LEFT_CENTER, tieu_de, font(13.5, true), kieu::CHU);
-        // Bốn nhãn tóm tắt, bấm để lọc
-        ui.add_space(8.0);
-        let rong = ui.available_width() - 16.0;
-        for hang in NhomKq::TAT_CA.chunks(2) {
-            ui.horizontal(|ui| {
-                ui.add_space(8.0);
-                ui.spacing_mut().item_spacing.x = 6.0;
-                for &g in hang {
-                    let n = self.kt.dem(g);
-                    let (r, ph) = ui.allocate_exact_size(egui::vec2((rong - 6.0) / 2.0, 28.0), Sense::click());
-                    let chon = self.kt.loc == Some(g);
-                    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chon, format!("{} {n}", g.ten())));
-                    let mau = mau_nhom(g);
-                    ui.painter().rect(r, 4.0, if chon { mau.gamma_multiply(0.16) } else if ph.hovered() { kieu::NEN_NUT_RE } else { kieu::NEN_NUT }, Stroke::new(1.0, if chon { mau } else { kieu::VIEN_KHUNG }), egui::StrokeKind::Inside);
-                    ui.painter().circle_filled(egui::pos2(r.left() + 11.0, r.center().y), 4.0, mau);
-                    ui.painter().text(egui::pos2(r.left() + 22.0, r.center().y), egui::Align2::LEFT_CENTER, g.ten(), font(11.5, false), kieu::CHU);
-                    ui.painter().text(egui::pos2(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, n.to_string(), font(12.0, true), mau);
-                    if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                        self.kt.loc = if chon { None } else { Some(g) };
-                    }
-                }
-            });
-            ui.add_space(6.0);
-        }
-        ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() - 0.5, Stroke::new(1.0, kieu::VIEN_NHAT));
-        let hien: Vec<usize> = (0..tong).filter(|&i| self.kt.loc.is_none_or(|g| self.kt.ds[i].kq.as_ref().is_some_and(|k| nhom_file(k) == g))).collect();
-        egui::ScrollArea::vertical().id_salt("ks_kt_cuon").auto_shrink([false, false]).show_rows(ui, 26.0, hien.len(), |ui, khoang| {
-            for &i in &hien[khoang] {
-                let m = &self.kt.ds[i];
-                let g = m.kq.as_ref().map(nhom_file);
-                let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 26.0), Sense::click());
-                ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, m.ten.clone()));
-                let dang_chon = self.kt.chon == i;
-                if dang_chon {
-                    ui.painter().rect_filled(r, 0.0, kieu::NEN_DONG_CHON);
-                } else if ph.hovered() {
-                    ui.painter().rect_filled(r, 0.0, kieu::NEN_DONG_RE);
-                }
-                match g {
-                    Some(g) => icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 20.0, r.center().y), egui::vec2(15.0, 15.0)), icon_nhom(g), Some(mau_nhom(g)), 1.6),
-                    None => icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 20.0, r.center().y), egui::vec2(14.0, 14.0)), "tt_chua", Some(kieu::CHU_MO), 1.5),
-                }
-                let gl = crate::app::trang_chu::cat(ui.painter(), &m.ten, font(13.5, false), if dang_chon { kieu::XANH_CHU } else { kieu::CHU }, r.width() - 44.0, true);
-                ui.painter().galley(egui::pos2(r.left() + 36.0, r.center().y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
-                if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    self.kt.chon = i;
-                }
-            }
-        });
-    }
-
+    /// Chi tiết kiểm tra của file đang chọn ở danh sách bên trái (danh sách và bộ lọc dùng chung với tab Ký số).
     fn chi_tiet_kt(&mut self, ui: &mut egui::Ui) {
         if let Some(e) = &self.kt.loi {
             kieu::hop_bao(ui, "khien_x", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[("Không kiểm tra được: ", true), (e.as_str(), false)], kieu::DO_DAM));
@@ -459,8 +392,14 @@ impl ManKySo {
             ui.label(RichText::new(chu).font(font(13.5, false)).color(kieu::CHU_PHU));
             return;
         }
-        let i = self.kt.chon.min(self.kt.ds.len() - 1);
-        let m = &self.kt.ds[i];
+        let Some(dang_xem) = self.chay.xem.and_then(|i| self.ds.get(i)).map(|m| m.f.duong_dan.clone()) else {
+            ui.label(RichText::new("Chọn một file ở danh sách để xem kết quả kiểm tra.").font(font(13.5, false)).color(kieu::CHU_PHU));
+            return;
+        };
+        let Some(m) = self.kt.ds.iter().find(|m| m.duong == dang_xem) else {
+            ui.label(RichText::new("File này không nằm trong lần kiểm tra vừa chạy. Bấm Kiểm tra lại.").font(font(13.5, false)).color(kieu::CHU_PHU));
+            return;
+        };
         egui::ScrollArea::vertical().id_salt("ks_kt_chi_tiet").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.horizontal(|ui| {

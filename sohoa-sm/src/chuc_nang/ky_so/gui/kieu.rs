@@ -19,7 +19,6 @@ pub(super) const VIEN_NHAT: Color32 = Color32::from_rgb(0xEC, 0xEC, 0xEC);
 /// Nền trang giữa các tấm.
 pub(super) const NEN: Color32 = Color32::from_rgb(0xF2, 0xF2, 0xF2);
 pub(super) const NEN_NUT: Color32 = Color32::WHITE;
-pub(super) const NEN_NUT_RE: Color32 = Color32::from_rgb(0xF2, 0xF2, 0xF2);
 pub(super) const NEN_DAY: Color32 = Color32::WHITE;
 pub(super) const NEN_DS_TIEU_DE: Color32 = Color32::from_rgb(0xF5, 0xF5, 0xF5);
 pub(super) const NEN_XEM: Color32 = Color32::from_rgb(0xE8, 0xE8, 0xE8);
@@ -100,6 +99,22 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
     s.interaction.selectable_labels = false;
     s.spacing.interact_size.y = CAO_NUT;
     s.spacing.button_padding = egui::vec2(10.0, 5.0);
+    // Thanh cuộn mảnh nổi trên nội dung; rê chuột vào chỉ dày lên chút và đổi sang xanh nhạt
+    s.spacing.scroll = egui::style::ScrollStyle {
+        bar_width: 7.0,
+        floating_width: 4.0,
+        floating_allocated_width: 0.0,
+        handle_min_length: 28.0,
+        bar_inner_margin: 2.0,
+        bar_outer_margin: 0.0,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        dormant_handle_opacity: 0.7,
+        active_handle_opacity: 1.0,
+        interact_handle_opacity: 1.0,
+        ..egui::style::ScrollStyle::thin()
+    };
     let v = &mut s.visuals;
     v.selection.bg_fill = XANH;
     v.selection.stroke = Stroke::new(1.0, XANH);
@@ -109,7 +124,10 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
     }
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, VIEN);
     v.widgets.inactive.weak_bg_fill = Color32::WHITE;
-    v.widgets.inactive.bg_fill = Color32::WHITE;
+    // `bg_fill` là màu tay nắm thanh cuộn: xám nhạt khi nghỉ, xanh nhạt khi rê / kéo
+    v.widgets.inactive.bg_fill = Color32::from_rgb(0xD5, 0xD8, 0xDC);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0xA9, 0xD3, 0xF5);
+    v.widgets.active.bg_fill = Color32::from_rgb(0x73, 0xBC, 0xF7);
     v.widgets.hovered.weak_bg_fill = Color32::WHITE;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x70, 0x70, 0x70));
     v.widgets.open.weak_bg_fill = Color32::WHITE;

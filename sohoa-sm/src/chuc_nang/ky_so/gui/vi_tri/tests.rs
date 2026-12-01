@@ -237,3 +237,19 @@ fn dau_tu_do_hai_anh_va_chu_ky_duoc_va_co_du_cac_phan() {
     assert!(matches!(&yc.widgets[0].content, WidgetContent::Parts { images, text: Some(_) } if images.is_empty()));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Dòng dài hơn ô chữ thì xuống dòng tại khoảng trắng, giữ nguyên cỡ chữ; dòng vừa ô thì để nguyên.
+#[test]
+fn chu_dai_hon_o_thi_xuong_dong_khong_thu_nho() {
+    use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{wrap_lines, FontData};
+    let Ok(font) = FontData::load("Times New Roman") else { return };
+    let dong = vec!["Ký bởi: Nguyễn Văn Thử".to_owned(), "Cơ quan: Ủy ban nhân dân xã Tân Lập huyện Hướng Hóa tỉnh Quảng Trị".to_owned()];
+    let (rong_ngan, _) = font.measure(&dong[..1], 10.0).unwrap();
+    let ra = wrap_lines(&font, &dong, 10.0, rong_ngan + 1.0).unwrap();
+    assert_eq!(ra[0], dong[0]);
+    assert!(ra.len() > 2, "dòng dài được ngắt: {ra:?}");
+    assert_eq!(ra[1..].join(" "), dong[1], "không mất chữ nào");
+    for d in &ra {
+        assert!(font.measure(std::slice::from_ref(d), 10.0).unwrap().0 <= rong_ngan + 1.0, "{d}");
+    }
+}

@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, ColorImage};
 
-use crate::chung::pdf::render::render_rgb;
+use crate::chung::pdf::render::render_rgb_kem_chu_thich;
 
 /// Yêu cầu gửi cho luồng render.
 pub(super) enum Yeu {
@@ -23,6 +23,8 @@ pub(super) enum Tin {
     Trang { so: u32, anh: ColorImage },
     Nho { so: u32, anh: ColorImage },
     Loi { so: u32, loi: String },
+    /// Yêu cầu trang lớn `so` bị bỏ vì có quá nhiều yêu cầu mới hơn; trang còn hiện thì giao diện xin lại.
+    Bo { so: u32 },
 }
 
 /// Luồng render của một file đang xem. Thả đối tượng này thì luồng tự dừng.
@@ -32,7 +34,9 @@ pub(super) struct NenXem {
 }
 
 /// Cạnh dài ảnh nhỏ (điểm ảnh).
-pub(super) const CANH_NHO: u32 = 160;
+pub(super) const CANH_NHO: u32 = 200;
+/// Số yêu cầu trang lớn giữ trong hàng chờ (các trang đang hiện cùng lúc ở chế độ liên tiếp / lưới).
+const TRANG_CHO_TOI_DA: usize = 6;
 
 impl NenXem {
     pub(super) fn mo(duong_dan: PathBuf, ctx: egui::Context) -> Self {
@@ -57,10 +61,16 @@ fn mo_tai_lieu(duong_dan: &Path) -> Result<(mupdf::Document, Vec<(f64, f64)>), S
     Ok((tl, cac))
 }
 
-fn ve_trang(tl: &mupdf::Document, so: u32, kich: (f64, f64), canh_dai: u32) -> Result<ColorImage, String> {
+fn ve_trang(tl: &mupdf::Document, so: u32, kich: (f64, f64), canh_dai: u32, nho: bool) -> Result<ColorImage, String> {
     let trang = tl.load_page(so as i32 - 1).map_err(|e| e.to_string())?;
     let dpi = (f64::from(canh_dai) * 72.0 / kich.0.max(kich.1).max(1.0)).clamp(10.0, 400.0) as f32;
-    let anh = render_rgb(&trang, dpi)?;
+    let mut anh = render_rgb_kem_chu_thich(&trang, dpi)?;
+    if nho {
+        // Ảnh nhỏ của bản scan: nét chữ mảnh bị nhạt khi thu nhỏ, làm đậm lại (gamma 2) cho dễ nhận trang
+        for v in &mut anh.du_lieu {
+            *v = ((u16::from(*v) * u16::from(*v)) / 255) as u8;
+        }
+    }
     Ok(ColorImage::from_rgb([anh.rong, anh.cao], &anh.du_lieu))
 }
 
@@ -94,18 +104,22 @@ fn chay(duong_dan: &Path, nhan_yeu: &Receiver<Yeu>, gui: &Sender<Tin>, ctx: &egu
             }
             continue;
         }
-        // Trang lớn đi trước ảnh nhỏ; trang lớn mới nhất thay các yêu cầu trang lớn cũ
-        let vi_tri = cho.iter().rposition(|y| matches!(y, Yeu::Trang { .. })).or(Some(0));
-        let Some(y) = vi_tri.and_then(|i| cho.remove(i)) else { continue };
-        if matches!(y, Yeu::Trang { .. }) {
-            cho.retain(|k| !matches!(k, Yeu::Trang { .. }));
+        // Trang lớn đi trước ảnh nhỏ, cái mới nhất làm trước. Hàng chờ trang lớn quá dài (cuộn nhanh) thì bỏ các
+        // yêu cầu cũ nhất và báo lại, để trang nào còn hiện được xin lại chứ không kẹt ở ảnh nhỏ phóng to.
+        let lon: Vec<usize> = cho.iter().enumerate().filter(|(_, y)| matches!(y, Yeu::Trang { .. })).map(|(i, _)| i).collect();
+        for &i in lon.iter().rev().skip(TRANG_CHO_TOI_DA) {
+            if let Some(Yeu::Trang { so, .. }) = cho.remove(i) {
+                let _ = gui.send(Tin::Bo { so });
+            }
         }
+        let vi_tri = cho.iter().rposition(|y| matches!(y, Yeu::Trang { .. })).or(cho.len().checked_sub(1));
+        let Some(y) = vi_tri.and_then(|i| cho.remove(i)) else { continue };
         let (so, canh, nho) = match y {
             Yeu::Trang { so, canh_dai } => (so, canh_dai, false),
             Yeu::Nho { so } => (so, CANH_NHO, true),
         };
         let Some(k) = kich.get((so as usize).wrapping_sub(1)).copied() else { continue };
-        let tin = match ve_trang(&tl, so, k, canh) {
+        let tin = match ve_trang(&tl, so, k, canh, nho) {
             Ok(anh) if nho => Tin::Nho { so, anh },
             Ok(anh) => Tin::Trang { so, anh },
             Err(loi) => Tin::Loi { so, loi },
