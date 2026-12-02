@@ -467,7 +467,7 @@ fn chup_hop() {
         _ => {
             let (gui, nhan) = mpsc::channel();
             gui.send(Ok("v9.9.9".to_string())).unwrap();
-            HopTroGiup::CapNhat { nhan, kq: None }
+            HopTroGiup::CapNhat { nhan, kq: None, tu_kiem: true }
         }
     };
     for ten in ["hd_dem", "hd_tach", "thong_tin", "cap_nhat"] {

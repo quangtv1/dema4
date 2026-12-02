@@ -221,7 +221,7 @@ impl UngDungChinh {
                 let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Trợ giúp", "menu_tro_giup")).ui(ui, |ui| {
                     use crate::app::tro_giup::HopTroGiup;
                     if muc(ui, "Kiểm tra cập nhật…", None, false).clicked() {
-                        self.tro_giup = Some(HopTroGiup::cap_nhat());
+                        self.tro_giup = Some(HopTroGiup::cap_nhat(self.cfg.tu_kiem_cap_nhat));
                         ui.close();
                     }
                     if muc(ui, "Hướng dẫn sử dụng", Some("F1"), false).clicked() {

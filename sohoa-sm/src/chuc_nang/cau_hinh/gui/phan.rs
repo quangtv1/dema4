@@ -104,6 +104,8 @@ mod tests {
             ch_thu_ds: _,
             // Thứ tự ô Trang chủ: sửa ngay ở Trang chủ, không nằm trong hộp Cấu hình
             tc_thu_tu: _,
+            // Ô tick ở hộp Kiểm tra cập nhật, không nằm ở trang Cấu hình
+            tu_kiem_cap_nhat: _,
         } = CauHinh::default();
     }
 }

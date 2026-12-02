@@ -40,6 +40,15 @@ pub fn doc_tag(json: &str) -> Option<String> {
     Some(sau[..sau.find('"')?].to_string())
 }
 
+/// Hỏi GitHub bản mới nhất ở luồng nền; kết quả về qua kênh trả lại.
+pub fn hoi_ban_moi_nen() -> Receiver<Result<String, String>> {
+    let (gui, nhan) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = gui.send(hoi_ban_moi());
+    });
+    nhan
+}
+
 /// Hỏi GitHub bản mới nhất (luồng nền, timeout 10 s). Chỉ gửi yêu cầu tới GitHub, không gửi dữ liệu người dùng.
 fn hoi_ban_moi() -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
@@ -60,25 +69,35 @@ pub enum TabHuongDan {
 }
 
 pub enum HopTroGiup {
-    CapNhat { nhan: Receiver<Result<String, String>>, kq: Option<Result<String, String>> },
+    /// `tu_kiem`: ô tick "Tự kiểm tra bản mới khi mở app" (nơi gọi lưu vào cấu hình khi đổi).
+    CapNhat { nhan: Receiver<Result<String, String>>, kq: Option<Result<String, String>>, tu_kiem: bool },
     HuongDan(TabHuongDan),
     ThongTin,
 }
 
 impl HopTroGiup {
-    pub fn cap_nhat() -> Self {
-        let (gui, nhan) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = gui.send(hoi_ban_moi());
-        });
-        HopTroGiup::CapNhat { nhan, kq: None }
+    pub fn cap_nhat(tu_kiem: bool) -> Self {
+        HopTroGiup::CapNhat { nhan: hoi_ban_moi_nen(), kq: None, tu_kiem }
+    }
+
+    /// Hộp cập nhật mở sẵn với kết quả đã có (lần tự kiểm lúc mở app thấy bản `tag` mới hơn).
+    pub fn co_ban_moi(tag: String) -> Self {
+        HopTroGiup::CapNhat { nhan: std::sync::mpsc::channel().1, kq: Some(Ok(tag)), tu_kiem: true }
+    }
+
+    /// Trạng thái ô tick tự kiểm tra của hộp cập nhật (hộp khác thì `None`).
+    pub fn tu_kiem(&self) -> Option<bool> {
+        match self {
+            HopTroGiup::CapNhat { tu_kiem, .. } => Some(*tu_kiem),
+            _ => None,
+        }
     }
 
     /// Vẽ hộp; trả true khi đóng.
     pub fn ve(&mut self, ctx: &egui::Context) -> bool {
         let mut dong = false;
         let ph = match self {
-            HopTroGiup::CapNhat { nhan, kq } => {
+            HopTroGiup::CapNhat { nhan, kq, tu_kiem } => {
                 if kq.is_none() {
                     *kq = nhan.try_recv().ok();
                     ctx.request_repaint_after(Duration::from_millis(200));
@@ -93,7 +112,10 @@ impl HopTroGiup {
                 };
                 kh::hop(ctx, "hop_tro_giup", RONG_GON, "Kiểm tra cập nhật", |ui| {
                     kh::bang_gon(ui, &[("Đang dùng", PHIEN_BAN, true, 12.0), ("Mới nhất", &moi_nhat, true, 12.0)]);
-                    kh::ghi_gon(ui, "Tải từ trang phát hành của sohoa-sm (GitHub); không gửi dữ liệu nào khác.", CHU_PHU);
+                    egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 6 }).show(ui, |ui| {
+                        kh::o_tick(ui, tu_kiem, "Tự kiểm tra bản mới khi mở app");
+                    });
+                    kh::ghi_gon(ui, "Có bản mới thì app báo ở hộp này; việc tải và cài vẫn do bạn bấm. Chỉ hỏi trang phát hành của sohoa-sm (GitHub), không gửi dữ liệu nào khác.", CHU_PHU);
                     kh::chan(ui, |ui| {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             if ui.add(kh::nut_chan("Đóng")).clicked() {
