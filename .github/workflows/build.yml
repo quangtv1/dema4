@@ -1,8 +1,9 @@
 name: Build sohoa-sm
 
 # Build bản Rust cho macOS và Windows.
-# - Chạy khi push lên main, khi tạo tag v*, hoặc bấm tay (workflow_dispatch).
-# - Mỗi lần chạy tải lên artifact chứa file chạy; khi push tag v* thì tạo Release kèm file.
+# - Push lên main (hoặc bấm tay): dựng trên hai hệ điều hành, tải lên artifact chứa file chạy.
+# - Push tag v*: KHÔNG dựng lại. Lấy artifact của lượt dựng thành công trên main của đúng commit đó rồi tạo Release
+#   (khoảng 1 phút). Vì vậy phải chờ lượt main xanh rồi mới gắn tag.
 # - Workflow này KHÔNG có bước test. Test nằm ở workflow riêng "Test sohoa-sm" (test.yml), chỉ chạy khi bấm tay.
 
 on:
@@ -13,6 +14,7 @@ on:
 
 permissions:
   contents: write # cần để tạo Release khi push tag
+  actions: read # lượt tag tải artifact của lượt main
 
 # Mỗi nhánh/tag một nhóm riêng: push mới vào CÙNG ref mới huỷ run cũ; tag không bị nhánh cắt nhầm
 concurrency:
@@ -26,6 +28,7 @@ defaults:
 jobs:
   build:
     name: Build ${{ matrix.ten }}
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -71,14 +74,34 @@ jobs:
           path: sohoa-sm/target/release/${{ matrix.file_chay }}
           if-no-files-found: error
 
-      # Khi push tag v* thì đính kèm file chạy vào Release
-      - name: Đổi tên file cho Release
-        if: startsWith(github.ref, 'refs/tags/v')
+  # Tag v*: phát hành đúng file đã dựng (và đã xanh) ở lượt main của cùng commit, không dựng lần hai
+  phat-hanh:
+    name: Phát hành từ bản dựng của main
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+    steps:
+      - name: Lấy file đã dựng ở lượt main của cùng commit
         shell: bash
-        run: cp "target/release/${{ matrix.file_chay }}" "${{ matrix.artifact }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --branch main --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
+            echo "::error::Chưa có lượt dựng thành công trên main cho commit $GITHUB_SHA. Chờ lượt main xanh rồi gắn lại tag."
+            exit 1
+          fi
+          echo "Lấy artifact của lượt $run_id"
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --dir tai
+          # Mỗi artifact về một thư mục cùng tên: tai/sohoa-sm/sohoa-sm, tai/sohoa-sm.exe/sohoa-sm.exe
+          test -s tai/sohoa-sm/sohoa-sm && test -s tai/sohoa-sm.exe/sohoa-sm.exe
+          ls -l tai/*
 
       - name: Tạo/cập nhật Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: sohoa-sm/${{ matrix.artifact }}
+          files: |
+            tai/sohoa-sm/sohoa-sm
+            tai/sohoa-sm.exe/sohoa-sm.exe
