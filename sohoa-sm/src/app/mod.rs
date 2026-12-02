@@ -23,7 +23,7 @@ use wgpu::cau_hinh_wgpu;
 use crate::giao_dien::chu_de::cai_giao_dien;
 
 pub fn chay() -> eframe::Result {
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(TIEU_DE);
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(Man::TrangChu.tieu_de());
     // macOS: chữ tiêu đề hệ thống in đậm → ẩn đi, nội dung tràn lên dưới thanh tiêu đề trong suốt, app tự vẽ dải tiêu
     // đề chữ thường (giữ 3 nút cửa sổ của hệ thống)
     if TIEU_DE_RIENG {
@@ -94,7 +94,7 @@ impl Man {
 
     fn tieu_de(self) -> &'static str {
         match self {
-            Man::TrangChu => "sohoa-sm (Giải pháp số Sao Mai)",
+            Man::TrangChu => "sohoa-sm (Sao Mai)",
             Man::Dem => TIEU_DE,
             Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
             Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
@@ -484,7 +484,7 @@ impl eframe::App for UngDungChinh {
         }
         #[cfg(not(windows))]
         let _ = frame;
-        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Giải pháp số Sao Mai)" } else { self.man.tieu_de() };
+        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Sao Mai)" } else { self.man.tieu_de() };
         if self.tieu_de_da_dat != tieu_de {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(tieu_de.into()));
             self.tieu_de_da_dat = tieu_de;
