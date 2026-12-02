@@ -255,7 +255,7 @@ fn man_dau_co_may_ho_so_quet_cach_lam_va_thanh_dau() {
     h.get_by_label("Máy scan:");
     h.get_by_label("Tùy chỉnh:");
     h.get_by_label("Lưu vào:");
-    h.get_by_label("Cách làm");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
     h.get_by_label_contains("Máy quét giả");
     h.get_by_role_and_label(Role::ComboBox, "Độ phân giải");
     h.get_by_role_and_label(Role::CheckBox, "2 mặt");
@@ -268,7 +268,7 @@ fn man_dau_co_may_ho_so_quet_cach_lam_va_thanh_dau() {
     h.get_by_role_and_label(Role::Link, "Hướng dẫn");
     h.get_by_role_and_label(Role::Link, "Trang chủ");
     h.get_by_label_contains("Đã lưu gần đây");
-    assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon không có hàng Đầu vào");
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "Scan Canon không có hàng Đầu vào");
     assert!(h.query_by_label("Hồ sơ:").is_none() && h.query_by_label("Máy:").is_none(), "không còn thẻ hồ sơ, nhãn cũ đã đổi");
     assert!(h.query_by_role_and_label(Role::Button, "Tìm lại").is_none(), "nút Tìm lại đã đổi thành Cập nhật");
     assert!(h.query_by_label("Xám").is_none() && h.query_by_label_contains("Xám").is_none(), "Xám bị ẩn");

@@ -144,6 +144,23 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "khien_x",
     "khung_ky",
     "token",
+    // Bộ nét tròn của Trang chủ và màn đầu (nét 1,8 khi vẽ)
+    "rh_dem",
+    "rh_tach",
+    "rh_muc_luc",
+    "rh_boc",
+    "rh_ghim",
+    "rh_ten",
+    "rh_ky",
+    "rh_goi",
+    "rh_scan",
+    "rh_web",
+    "rh_thu_muc",
+    "rh_file",
+    "rh_hoi",
+    "rh_cau_hinh",
+    "rh_luoi",
+    "rh_quet",
 );
 
 fn svg_cua(khoa: &str) -> &'static str {

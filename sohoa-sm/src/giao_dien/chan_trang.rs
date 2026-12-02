@@ -6,15 +6,15 @@
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use crate::app::trang_chu::ChonChucNang;
-use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAY};
+use crate::giao_dien::rh;
 
 /// Cao thanh đáy.
-pub const CAO: f32 = 28.0;
-const VIEN_TREN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
-const VACH: Color32 = Color32::from_rgb(0xd5, 0xd8, 0xdc);
-const NEN_DANG_O: Color32 = Color32::from_rgb(0xe8, 0xea, 0xed);
-const CO_CHU: f32 = 11.5;
-const KHE: f32 = 25.0;
+pub const CAO: f32 = 34.0;
+const VACH: Color32 = rh::VIEN;
+const NEN_DANG_O: Color32 = rh::VIEN_NHAT;
+const CO_CHU: f32 = 12.5;
+/// Mỗi mục đệm 14 hai bên, vạch ngăn ở giữa.
+const KHE: f32 = 29.0;
 
 /// Thông tin máy hiện ở nửa phải thanh đáy.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -29,6 +29,8 @@ pub struct ThongTinMay {
 pub enum ViecChung {
     VeTrangChu,
     HuongDan,
+    /// Mở hộp Cấu hình (nút ở tấm đầu Trang chủ).
+    CauHinh,
     MoChucNang(ChonChucNang),
 }
 
@@ -56,19 +58,18 @@ pub fn lay_viec(ctx: &egui::Context) -> Option<ViecChung> {
 
 /// Chữ chân trang: cỡ thường, không đậm.
 fn font() -> egui::FontId {
-    egui::FontId::proportional(CO_CHU)
+    rh::chu(CO_CHU)
 }
 
 /// Vẽ thanh đáy ở đáy `ui` (tạo panel; phải gọi trước panel giữa). `dang_o` = đang ở Trang chủ.
 pub fn ve(ui: &mut egui::Ui, dang_o: bool) {
     let tt = ui.ctx().data(|d| d.get_temp::<ThongTinMay>(id_thong_tin())).unwrap_or_default();
-    egui::Panel::bottom("chan_trang").exact_size(CAO).frame(egui::Frame::new().fill(MD_NEN_DAY)).show(ui, |ui| ve_noi_dung(ui, dang_o, &tt));
+    egui::Panel::bottom("chan_trang").exact_size(CAO).show_separator_line(false).frame(egui::Frame::new().fill(rh::NEN)).show(ui, |ui| ve_noi_dung(ui, dang_o, &tt));
 }
 
 fn ve_noi_dung(ui: &mut egui::Ui, dang_o: bool, tt: &ThongTinMay) {
     let r = ui.max_rect();
-    ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, VIEN_TREN));
-    let mut x = r.left() + 14.0;
+    let mut x = r.left() + 18.0;
     x = nut_trang_chu(ui, r, x, dang_o);
     // Các mục ngăn bằng vạch dọc mảnh: trái = liên hệ (bấm mở web / thư), phải = thông tin máy
     let web = crate::giao_dien::logo_sao_mai::WEBSITE;
@@ -80,48 +81,46 @@ fn ve_noi_dung(ui: &mut egui::Ui, dang_o: bool, tt: &ThongTinMay) {
 /// Dấu Sao Mai + "Trang chủ"; trả về x của mục kế tiếp (đã gồm vạch ngăn).
 fn nut_trang_chu(ui: &egui::Ui, r: Rect, x: f32, dang_o: bool) -> f32 {
     let p = ui.painter();
-    let chu = p.layout_no_wrap("Trang chủ".into(), font(), MD_CHU_PHU);
-    let dau = crate::giao_dien::logo_sao_mai::kich_dau(14.0);
-    let rong = 6.0 + dau.x + 6.0 + chu.size().x + 8.0;
-    let o = Rect::from_min_size(egui::pos2(x - 6.0, r.center().y - 10.0), egui::vec2(rong, 20.0));
+    let chu = p.layout_no_wrap("Trang chủ".into(), font(), rh::CHU);
+    let dau = crate::giao_dien::logo_sao_mai::kich_dau(16.0);
+    let rong = 8.0 + dau.x + 7.0 + chu.size().x + 12.0;
+    let o = Rect::from_min_size(egui::pos2(x - 8.0, r.center().y - 12.0), egui::vec2(rong, 24.0));
     let ph = ui.interact(o, ui.scope_id().with("cc_trang_chu"), if dang_o { Sense::hover() } else { Sense::click() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, !dang_o, "Trang chủ"));
     if dang_o || ph.hovered() {
-        p.rect_filled(o, 3.0, NEN_DANG_O);
+        p.rect_filled(o, 12.0, NEN_DANG_O);
     }
     crate::giao_dien::logo_sao_mai::ve_dau(p, Rect::from_min_size(egui::pos2(x, r.center().y - dau.y / 2.0), dau));
-    let mau = if dang_o { MD_CHU } else { MD_CHU_PHU };
-    p.galley(egui::pos2(x + dau.x + 6.0, r.center().y - chu.size().y / 2.0), chu.clone(), mau);
+    p.galley(egui::pos2(x + dau.x + 7.0, r.center().y - chu.size().y / 2.0), chu.clone(), rh::CHU);
     if !dang_o && ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         dat_viec(ui.ctx(), ViecChung::VeTrangChu);
     }
-    let x_het = x - 6.0 + rong;
-    p.vline(x_het + 12.0, egui::Rangef::new(r.center().y - 6.0, r.center().y + 6.0), Stroke::new(1.0, VACH));
-    x_het + KHE
+    // Không có vạch ngăn sau nút; mục kế tiếp cách 18
+    x - 8.0 + rong + 18.0
 }
 
 /// Cụm mục "nhãn giá trị" ngăn bằng vạch; `tu_phai` = căn mép phải thanh, không thì bắt đầu ở `x_dau`.
 fn ve_cum(ui: &egui::Ui, r: Rect, x_dau: f32, tu_phai: bool, muc: &[(&str, String, Option<String>)]) {
     let p = ui.painter();
-    let mut gal: Vec<_> = muc.iter().map(|(nhan, gt, _)| (p.layout_no_wrap(format!("{nhan} "), font(), MD_CHU_PHU), p.layout_no_wrap(gt.clone(), font(), MD_CHU))).collect();
+    let mut gal: Vec<_> = muc.iter().map(|(nhan, gt, lk)| (p.layout_no_wrap(format!("{nhan} "), font(), rh::CHU_PHU), p.layout_no_wrap(gt.clone(), font(), if lk.is_some() { rh::XANH } else { rh::CHU }))).collect();
     let rong: Vec<f32> = gal.iter().map(|(a, b)| a.size().x + b.size().x).collect();
     let tong = rong.iter().sum::<f32>() + KHE * (muc.len() as f32 - 1.0);
-    let mut x = if tu_phai { r.right() - 28.0 - tong } else { x_dau };
+    let mut x = if tu_phai { r.right() - 24.0 - tong } else { x_dau };
     for (i, ((a, b), w)) in gal.drain(..).zip(&rong).enumerate() {
         if i > 0 {
-            p.vline(x + 12.0, egui::Rangef::new(r.center().y - 6.0, r.center().y + 6.0), Stroke::new(1.0, VACH));
+            p.vline(x + 14.0, egui::Rangef::new(r.center().y - 8.0, r.center().y + 8.0), Stroke::new(1.0, VACH));
             x += KHE;
         }
         let y = r.center().y - a.size().y / 2.0;
         let wa = a.size().x;
         let o_gt = Rect::from_min_size(egui::pos2(x + wa, y), b.size());
-        p.galley(egui::pos2(x, y), a, MD_CHU_PHU);
-        p.galley(o_gt.min, b, MD_CHU);
+        p.galley(egui::pos2(x, y), a, rh::CHU_PHU);
+        p.galley(o_gt.min, b, Color32::PLACEHOLDER);
         if let Some(url) = &muc[i].2 {
             let ph = ui.interact(o_gt, ui.scope_id().with(("cc_lk", i)), Sense::click());
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, &muc[i].1));
             if ph.hovered() {
-                p.hline(o_gt.x_range(), o_gt.bottom() - 1.0, Stroke::new(1.0, MD_LINK));
+                p.hline(o_gt.x_range(), o_gt.bottom() - 1.0, Stroke::new(1.0, rh::XANH));
             }
             if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(url));

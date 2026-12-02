@@ -587,7 +587,14 @@ impl ManMucLuc {
         self.nhan_nen(&ctx);
         if self.man_dau() {
             use crate::giao_dien::man_dau::{self, BamManDau};
-            match man_dau::ve(ui, &man_dau::MUC_LUC) {
+            // Danh sách mẫu nhúng sẵn trong app (mẫu riêng của đơn vị chọn sau khi mở file biên mục)
+            let cot = man_dau::CotPhu {
+                tieu_de: "Mẫu mục lục",
+                nut: None,
+                dong: crate::chuc_nang::muc_luc::core::mau::MAU_CO_SAN.iter().map(|(ten, _)| man_dau::DongPhu { ten: (*ten).to_string(), phu: vec!["Mẫu DOCX có sẵn trong app".to_string()], trang_thai: "Sẵn sàng".to_string(), tot: true }).collect(),
+                trong: String::new(),
+            };
+            match man_dau::ve_day_du(ui, &man_dau::MUC_LUC, None, None, Some(&cot)) {
                 Some(BamManDau::MoFile) if self.chon_file.is_none() => self.chon_file = Some(chon_file_nen(&self.file, &ctx, "Chọn file biên mục", DUOI_BIEN_MUC)),
                 Some(BamManDau::Dan(p)) => {
                     self.mo_duong_dan(p, &ctx);

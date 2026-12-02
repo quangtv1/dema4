@@ -260,10 +260,10 @@ impl Th {
 fn man_dau_ky_so_co_dau_vao_cach_lam_va_khong_dang_phat_trien() {
     let mut t = dung(NguonGia::moi(), 10);
     t.h.run_steps(3);
-    t.h.get_by_label("Đầu vào:");
+    t.h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     t.h.get_by_role_and_label(Role::Button, "Mở thư mục");
     t.h.get_by_role_and_label(Role::Button, "Mở file PDF");
-    t.h.get_by_label("Cách làm");
+    t.h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
     t.h.get_by_role_and_label(Role::Link, "Trang chủ");
     assert!(t.h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
     assert!(t.h.query_by_label_contains("vẫn kiểm tra chữ ký được").is_none(), "có chứng thư thì không có ô vàng");

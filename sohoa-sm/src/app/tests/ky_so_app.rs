@@ -431,7 +431,7 @@ fn trang_chu_o_ky_so_mo_man_that_va_menu_gan_day_co_ky_so() {
     h.get_by_label("Ký số").click();
     h.run_steps(4);
     assert_eq!(h.state().man, Man::Ky);
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
     // Mở thư mục rồi về Trang chủ: dòng Ký số vào Gần đây; bấm lại từ Gần đây mở đúng màn + thư mục
     let goc = thu_muc_mau();

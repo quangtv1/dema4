@@ -654,6 +654,12 @@ impl eframe::App for UngDungChinh {
                 }
             }
             Some(crate::giao_dien::chan_trang::ViecChung::HuongDan) => self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(self.tab_huong_dan())),
+            Some(crate::giao_dien::chan_trang::ViecChung::CauHinh) => {
+                use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+                if self.hop_cau_hinh.is_none() && !self.dang_chay() {
+                    self.mo_cau_hinh(&ctx, HopCauHinh::moi(&self.cfg, TabCauHinh::Dem));
+                }
+            }
             Some(crate::giao_dien::chan_trang::ViecChung::MoChucNang(cn)) => self.chon_trang_chu(crate::app::trang_chu::ChonTrangChu::ChucNang(cn), &ctx),
             None => {}
         }

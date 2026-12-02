@@ -3,6 +3,10 @@
 Các file `*.svg` ở đây chép nguyên văn từ prototype đã chốt
 `plans/261126-0727-prototype-man-xoa-ghim/prototype-xoa-ghim.html` (chỉ bỏ thuộc tính width / height / style của thẻ `<svg>`).
 
+## Bộ nét tròn của Trang chủ và trang chính chức năng (tự vẽ)
+
+Các file `rh_*.svg` tự vẽ cho prototype `plans/261203-0010-prototype-trang-chu-red-hat/` (nét tròn, lưới 24, vẽ ở nét 1,7–1,8), không chép từ bộ icon nào.
+
 ## Lucide (giấy phép ISC)
 
 Bộ "Lucide mảnh" (Lucide, nét 1,25) của prototype, gồm cả hình ghép từ icon Lucide:

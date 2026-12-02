@@ -45,33 +45,16 @@ impl MauNhan {
     pub fn nen_16(self) -> Color32 {
         Color32::from_rgba_unmultiplied(self.net.r(), self.net.g(), self.net.b(), 0x29)
     }
-
-    /// Viền ô icon: màu nhấn ~28 % (alpha 0x47).
-    pub fn vien_28(self) -> Color32 {
-        Color32::from_rgba_unmultiplied(self.net.r(), self.net.g(), self.net.b(), 0x47)
-    }
 }
 
-pub(crate) const NHAN_DEM: MauNhan = MauNhan::moi(0x0e7490, 0x0b5c71);
-pub(crate) const NHAN_TACH: MauNhan = MauNhan::moi(0x5b4bc4, 0x45379f);
-pub(crate) const NHAN_MUC_LUC: MauNhan = MauNhan::moi(0x15803d, 0x11652f);
-pub(crate) const NHAN_BOC_TACH: MauNhan = MauNhan::moi(0xb45309, 0x8a4006);
-pub(crate) const NHAN_XOA_GHIM: MauNhan = MauNhan::moi(0x1f5fbf, 0x174a96);
-pub(crate) const NHAN_SCAN_CANON: MauNhan = MauNhan::moi(0xa21caf, 0x86198f);
 pub(crate) const NHAN_KY_SO: MauNhan = MauNhan::moi(0xbe123c, 0x9f1239);
-pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280);
 
 // Token chữ / viền / nền của Trang chủ và màn đầu (prototype đã duyệt)
 pub(crate) const MD_CHU: Color32 = Color32::from_rgb(0x1f, 0x23, 0x28);
 pub(crate) const MD_CHU_PHU: Color32 = Color32::from_rgb(0x6b, 0x72, 0x80);
 pub(crate) const MD_VIEN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
-pub(crate) const MD_VIEN_NHAT: Color32 = Color32::from_rgb(0xe3, 0xe6, 0xea);
 pub(crate) const MD_XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
 pub(crate) const MD_LINK: Color32 = Color32::from_rgb(0x1f, 0x5f, 0xbf);
-pub(crate) const MD_NEN_RE: Color32 = Color32::from_rgb(0xee, 0xf4, 0xfc);
-pub(crate) const MD_NEN_DAI: Color32 = Color32::from_rgb(0xf3, 0xf7, 0xfe);
-pub(crate) const MD_CHAM_DAI: Color32 = Color32::from_rgb(0xd6, 0xe2, 0xf6);
-pub(crate) const MD_NEN_DAY: Color32 = Color32::from_rgb(0xf7, 0xf7, 0xf7);
 
 /// Tên họ font đậm (egui không có chữ đậm sẵn, strong() chỉ đổi màu)
 pub(crate) const HO_FONT_DAM: &str = "dam";
@@ -191,19 +174,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn mau_nhan_nen_16_va_vien_28_dung_alpha() {
-        let n = NHAN_XOA_GHIM;
-        assert_eq!((n.net, n.dam), (Color32::from_rgb(0x1f, 0x5f, 0xbf), Color32::from_rgb(0x17, 0x4a, 0x96)));
-        assert_eq!(n.nen_16(), Color32::from_rgba_unmultiplied(0x1f, 0x5f, 0xbf, 0x29));
-        assert_eq!(n.vien_28(), Color32::from_rgba_unmultiplied(0x1f, 0x5f, 0xbf, 0x47));
-        assert_eq!((NHAN_DANG_PHAT_TRIEN.net, NHAN_DANG_PHAT_TRIEN.dam), (Color32::from_rgb(0x6b, 0x72, 0x80), Color32::from_rgb(0x6b, 0x72, 0x80)));
-        assert_ne!(NHAN_DEM, NHAN_TACH);
-        assert_eq!((NHAN_SCAN_CANON.net, NHAN_SCAN_CANON.dam), (Color32::from_rgb(0xa2, 0x1c, 0xaf), Color32::from_rgb(0x86, 0x19, 0x8f)), "magenta theo thiết kế đã duyệt");
-        for khac in [NHAN_DEM, NHAN_TACH, NHAN_MUC_LUC, NHAN_BOC_TACH, NHAN_XOA_GHIM, NHAN_KY_SO, NHAN_DANG_PHAT_TRIEN] {
-            assert_ne!(NHAN_SCAN_CANON, khac);
-        }
-        for khac in [NHAN_DEM, NHAN_TACH, NHAN_MUC_LUC, NHAN_BOC_TACH, NHAN_XOA_GHIM, NHAN_SCAN_CANON, NHAN_DANG_PHAT_TRIEN] {
-            assert_ne!(NHAN_KY_SO, khac, "màu nhấn Ký số khác các màu còn lại");
-        }
+    fn mau_nhan_ky_so_nen_16_dung_alpha() {
+        let n = NHAN_KY_SO;
+        assert_eq!((n.net, n.dam), (Color32::from_rgb(0xbe, 0x12, 0x3c), Color32::from_rgb(0x9f, 0x12, 0x39)));
+        assert_eq!(n.nen_16(), Color32::from_rgba_unmultiplied(0xbe, 0x12, 0x3c, 0x29));
     }
 }

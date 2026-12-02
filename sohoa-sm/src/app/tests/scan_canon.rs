@@ -11,8 +11,8 @@ fn bam_o_scan_canon_o_trang_chu_mo_man_dau_khong_con_dang_phat_trien() {
     h.run_steps(3);
     assert_eq!(h.state().man, Man::ScanCanon);
     h.get_by_label("Tùy chỉnh:");
-    assert!(h.query_by_label("Đầu vào:").is_none(), "Scan Canon thay hàng Đầu vào bằng hàng Máy scan và Tùy chỉnh");
-    h.get_by_label("Cách làm");
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "Scan Canon thay hàng Đầu vào bằng hàng Máy scan và Tùy chỉnh");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Quét");
     assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
     assert!(h.query_by_label_contains("để dán đường dẫn").is_none(), "Scan Canon không nhận đường dẫn");

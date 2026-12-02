@@ -895,14 +895,45 @@ impl ManKySo {
 
     /// Màn đầu D1.
     fn ve_man_dau(&mut self, ui: &mut egui::Ui) {
-        match man_dau::ve_voi(ui, &man_dau::KY_SO, None, None) {
+        let cot = self.cot_chung_thu();
+        match man_dau::ve_day_du(ui, &man_dau::KY_SO, None, None, Some(&cot)) {
             Some(BamManDau::MoThuMuc) => self.chon_thu_muc(),
             Some(BamManDau::MoFile) => self.chon_file_pdf(),
             Some(BamManDau::Dan(p)) => {
                 self.mo_duong_dan(p);
             }
+            // "Quét lại": liệt kê lại chứng thư trên token
+            Some(BamManDau::Lenh(l)) if l == man_dau::NUT_QUET_LAI => self.chung_thu.can_quet = true,
+            // "Kiểm tra": chọn thư mục rồi vào thẳng tab Kiểm tra
+            Some(BamManDau::Lenh(l)) if l == man_dau::NUT_KIEM_TRA => {
+                self.tab = Tab::KiemTra;
+                self.chon_thu_muc();
+            }
             Some(BamManDau::Lenh(_)) | None => {}
         }
+    }
+
+    /// Danh sách chứng thư cho trang chính: mỗi chứng thư 3 dòng (tên · cơ quan · nguồn khoá và hạn dùng) kèm nhãn
+    /// "Ký được" hoặc lý do không ký được.
+    fn cot_chung_thu(&self) -> man_dau::CotPhu {
+        let dong = self
+            .chung_thu
+            .quet
+            .as_ref()
+            .map(|q| {
+                q.certificates
+                    .iter()
+                    .map(|c| {
+                        let co_quan = if c.organization.is_empty() { c.issuer_common_name.clone() } else { c.organization.clone() };
+                        let han = chon_chung_thu::ngay_tu_unix(c.valid_to);
+                        let nguon = c.key_provider.clone().unwrap_or_else(|| "Chứng thư".to_owned());
+                        man_dau::DongPhu { ten: c.common_name.clone(), phu: vec![co_quan, format!("{nguon} · hạn dùng tới {han}")], trang_thai: if c.can_sign { "Ký được".to_owned() } else { "Không ký được".to_owned() }, tot: c.can_sign }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let trong = if self.chung_thu.dang_tai() || self.chung_thu.quet.is_none() { "Đang tìm chứng thư trên USB token…" } else { "Chưa thấy chứng thư nào. Cắm USB token rồi bấm Quét lại." };
+        man_dau::CotPhu { tieu_de: "Danh sách chứng thư", nut: Some(man_dau::NUT_QUET_LAI), dong, trong: trong.to_owned() }
     }
 
     /// Đường dẫn đang mở để hiện ở ô "Đầu vào:".
