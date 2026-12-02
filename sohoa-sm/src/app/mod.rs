@@ -57,6 +57,7 @@ enum Man {
     Aip,
     XoaGhim,
     ScanCanon,
+    NhapLieu,
 }
 
 /// Màn của chức năng bấm ở Trang chủ / menu Chức năng.
@@ -72,6 +73,7 @@ fn man_cua(cn: crate::app::trang_chu::ChonChucNang) -> Man {
         ChonChucNang::Aip => Man::Aip,
         ChonChucNang::XoaGhim => Man::XoaGhim,
         ChonChucNang::ScanCanon => Man::ScanCanon,
+        ChonChucNang::NhapLieu => Man::NhapLieu,
     }
 }
 
@@ -89,6 +91,7 @@ impl Man {
             Man::Ky => "Ký số",
             Man::Aip => "Đóng gói AIP",
             Man::ScanCanon => "Scan Canon",
+            Man::NhapLieu => "Nhaplieu.com",
         }
     }
 
@@ -104,6 +107,7 @@ impl Man {
             Man::Aip => "Đóng gói AIP (Giải pháp số Sao Mai)",
             Man::XoaGhim => crate::chuc_nang::xoa_ghim::gui::TIEU_DE,
             Man::ScanCanon => crate::chuc_nang::scan_canon::gui::TIEU_DE,
+            Man::NhapLieu => crate::chuc_nang::nhap_lieu::gui::TIEU_DE,
         }
     }
 }
@@ -119,6 +123,7 @@ struct UngDungChinh {
     xoa_ghim: crate::chuc_nang::xoa_ghim::gui::ManXoaGhim,
     scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon,
     ky_so: crate::chuc_nang::ky_so::gui::ManKySo,
+    nhap_lieu: crate::chuc_nang::nhap_lieu::gui::ManNhapLieu,
     /// Đã đặt cửa sổ chính làm cha cho hộp PIN của middleware token (Windows).
     #[cfg(windows)]
     da_dat_cua_so_cha: bool,
@@ -167,7 +172,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, nhap_lieu: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
     }
 }
 
@@ -296,6 +301,9 @@ impl UngDungChinh {
         }
         if man == Man::MucLuc && self.man != Man::MucLuc {
             self.muc_luc.dat_lai();
+        }
+        if man != Man::NhapLieu {
+            self.nhap_lieu.an();
         }
         if man == Man::BocTach && self.man != Man::BocTach {
             self.boc_tach.dat_lai();
@@ -603,12 +611,20 @@ impl eframe::App for UngDungChinh {
                     self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::KySo));
                 }
             }
+            Man::NhapLieu => {
+                // Khung web là cửa sổ con của hệ điều hành, nằm trên mọi thứ egui vẽ: ẩn khi menu / hộp thoại mở
+                let hien = self.hop_cau_hinh.is_none() && self.tro_giup.is_none() && !self.hop_phien.dang_mo() && !self.hoi_dong && !self.hoi_dong_chay && !self.bao_goc_tam && !egui::Popup::is_any_open(&ctx);
+                self.nhap_lieu.ve(ui, Some(&*frame), hien);
+            }
             // Chức năng đang phát triển: màn đầu ở trạng thái đang phát triển (Đầu vào tắt, ô ghi chú)
             Man::ChuanTen | Man::Aip => {
                 let md = if self.man == Man::ChuanTen { &crate::giao_dien::man_dau::DOI_TEN } else { &crate::giao_dien::man_dau::AIP };
                 crate::giao_dien::man_dau::ve(ui, md);
             }
         }
+        }
+        if !ve_man || self.man != Man::NhapLieu {
+            self.nhap_lieu.an();
         }
         match crate::giao_dien::lich_su_mo::lay_viec(&ctx) {
             Some(crate::giao_dien::lich_su_mo::Viec::Mo(i)) => self.mo_gan_day(i, &ctx),

@@ -33,6 +33,9 @@ chuc_nang/
                      tải PDF đã ghi lên nền với thử lại, khoá truy cập trong Keychain / DPAPI)
                      + gui/ (màn Scan Canon: hồ sơ quét, lưới trang, tab Nghi trắng, Lưu, mở Bóc tách).
                      Quét chạy trong tiến trình con để driver hỏng hoặc treo không kéo sập app (app gửi `dung`, quá hạn thì kill)
+  nhap_lieu/         core/ (địa chỉ trang, đổi khung sang điểm ảnh thật; khung_web: WebView con của cửa sổ chính qua `wry`,
+                     dữ liệu web ở `<dữ liệu app>/nhap_lieu/web`) + gui (thanh công cụ + khung web). Khung web là cửa sổ con
+                     của hệ điều hành, luôn nằm trên phần egui vẽ: app ẩn nó khi rời màn, khi menu / hộp thoại / Cấu hình mở
   cau_hinh/gui/      màn Cấu hình (hop_cau_hinh: thân từng chức năng)
 giao_dien/           UI dùng chung: chu_de (màu, phông), widget, bang, cot_trai, khung_hop,
                      bieu_tuong, dinh_dang, doan_van, gan_day, gioi_thieu, logo_*, hop_license,

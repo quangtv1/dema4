@@ -25,6 +25,7 @@ pub enum ChonChucNang {
     Aip,
     XoaGhim,
     ScanCanon,
+    NhapLieu,
 }
 
 /// Việc người dùng bấm trên Trang chủ.
@@ -91,7 +92,7 @@ const CAC_O: [O; 10] = [
     O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), icon: "ky", mau: chu_de::NHAN_KY_SO, ten: "Ký số", tom: "Ký PDF bằng USB token, kiểm tra chữ ký", dang_phat_trien: false },
     O { khoa: "aip", cn: Some(ChonChucNang::Aip), icon: "goi", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đóng gói AIP", tom: "Gói hồ sơ nộp lưu, kèm mã toàn vẹn", dang_phat_trien: true },
     O { khoa: "scan_canon", cn: Some(ChonChucNang::ScanCanon), icon: "may_quet", mau: chu_de::NHAN_SCAN_CANON, ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: false },
-    O { khoa: "nhaplieu", cn: None, icon: "web", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Nhaplieu.com", tom: "Kết nối nền tảng nhập liệu Nhaplieu.com", dang_phat_trien: true },
+    O { khoa: "nhaplieu", cn: Some(ChonChucNang::NhapLieu), icon: "web", mau: chu_de::NHAN_NHAP_LIEU, ten: "Nhaplieu.com", tom: "Nền tảng nhập liệu Nhaplieu.com ngay trong app", dang_phat_trien: false },
 ];
 
 /// Thứ tự ô (chỉ số trong `CAC_O`) từ khoá đã lưu: khoá lạ / trùng bỏ, khoá thiếu thêm cuối theo thứ tự gốc.
@@ -868,15 +869,11 @@ mod tests {
             ("Đóng gói AIP", ChonChucNang::Aip),
             ("Xóa ghim", ChonChucNang::XoaGhim),
             ("Scan Canon", ChonChucNang::ScanCanon),
+            ("Nhaplieu.com", ChonChucNang::NhapLieu),
         ] {
             h.get_by_label(ten).click();
             h.run_steps(3);
             assert_eq!(chon.take(), Some(ChonTrangChu::ChucNang(cn)), "{ten}");
-        }
-        for ten in ["Nhaplieu.com"] {
-            h.get_by_label(ten).click();
-            h.run_steps(3);
-            assert_eq!(chon.take(), None, "{ten}: đang phát triển, bấm không mở");
         }
         h.get_by_role_and_label(egui::Role::Label, "Bộ công cụ Sohoa-sm hỗ trợ nghiệp vụ số hóa");
         assert!(h.query_by_label("Hỗ trợ nghiệp vụ số hóa tài liệu").is_none());
@@ -979,7 +976,7 @@ mod tests {
         assert_eq!(h.get_by_label("Xóa ghim").rect(), truoc, "Esc huỷ lần kéo");
         assert!(chon.tat_ca().is_empty(), "huỷ: không gửi thứ tự mới");
         assert!(h.query_by_label("Mặc định").is_some(), "Esc khi đang kéo vẫn ở chế độ sửa");
-        // Ô đang phát triển kéo được như ô khác
+        // Ô cuối kéo lên trước ô đầu
         let (tu, den) = (tam(&h, "Nhaplieu.com"), tam(&h, "Đếm trang A4"));
         h.drag_at(tu);
         h.run_steps(2);
@@ -1073,9 +1070,8 @@ mod tests {
     fn ds_menu_theo_thu_tu_o_va_bo_o_khong_co_man() {
         let ten = |luu_: &[&str]| ds_menu(&luu(luu_)).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
         let mac_dinh = ten(&[]);
-        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon"]);
+        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon", "Nhaplieu.com"]);
         assert_eq!(ten(&["xoa_ghim"])[..2], ["Xóa ghim", "Đếm trang A4"]);
-        assert_eq!(ten(&["scan_canon", "nhaplieu"])[0], "Scan Canon");
-        assert!(!ten(&["scan_canon", "nhaplieu"]).iter().any(|t| *t == "Nhaplieu.com"));
+        assert_eq!(ten(&["scan_canon", "nhaplieu"])[..2], ["Scan Canon", "Nhaplieu.com"]);
     }
 }

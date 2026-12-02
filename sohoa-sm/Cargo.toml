@@ -78,6 +78,8 @@ subsetter = "0.2"
 ttf-parser = "0.25"
 miniz_oxide = "0.8"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# Nhaplieu.com: nhúng trang web vào cửa sổ app bằng WebView của hệ điều hành (WebView2 trên Windows, WKWebView trên macOS)
+wry = "0.57"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }

@@ -477,12 +477,11 @@ fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
 #[test]
 fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     use egui_kittest::kittest::Queryable;
-    const MUC: [&str; 10] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon"];
+    const MUC: [&str; 11] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon", "Nhaplieu.com"];
     fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
         h.get_by_label("Chức năng").click();
         h.run_steps(4);
         let mut ds: Vec<(f32, &'static str)> = MUC.iter().map(|t| (h.get_by_role_and_label(egui::Role::MenuItem, t).rect().top(), *t)).collect();
-        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Nhaplieu.com").is_none());
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
         ds.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -505,7 +504,7 @@ fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     h.run_steps(4);
     let ds = thu_tu_menu(&mut h);
     assert_eq!(ds[..3], ["Trang chủ", "Xóa ghim", "Đếm trang A4"]);
-    assert_eq!(ds.len(), 10);
+    assert_eq!(ds.len(), 11);
 }
 
 /// Thư mục tạm có 1 PDF và 1 file CSV biên mục, dùng làm đầu vào thật cho các màn đầu.

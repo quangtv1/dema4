@@ -5,6 +5,7 @@ pub(crate) mod cau_hinh;
 pub(crate) mod dem_a4;
 pub(crate) mod ky_so;
 pub(crate) mod muc_luc;
+pub(crate) mod nhap_lieu;
 pub(crate) mod scan_canon;
 pub(crate) mod tach_van_ban;
 pub(crate) mod xoa_ghim;

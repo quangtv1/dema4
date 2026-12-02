@@ -188,6 +188,7 @@ impl UngDungChinh {
                             ChonChucNang::Ky => Logo::Ky,
                             ChonChucNang::Aip => Logo::Aip,
                             ChonChucNang::ScanCanon => Logo::ScanCanon,
+                            ChonChucNang::NhapLieu => Logo::NhapLieu,
                         };
                         let mut ds = vec![(Man::TrangChu, IconMuc::TrangChu, "Trang chủ")];
                         ds.extend(crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu).into_iter().map(|(ten, cn)| (super::man_cua(cn), IconMuc::Logo(logo(cn)), ten)));

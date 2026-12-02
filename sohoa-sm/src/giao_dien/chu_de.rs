@@ -59,6 +59,7 @@ pub(crate) const NHAN_BOC_TACH: MauNhan = MauNhan::moi(0xb45309, 0x8a4006);
 pub(crate) const NHAN_XOA_GHIM: MauNhan = MauNhan::moi(0x1f5fbf, 0x174a96);
 pub(crate) const NHAN_SCAN_CANON: MauNhan = MauNhan::moi(0xa21caf, 0x86198f);
 pub(crate) const NHAN_KY_SO: MauNhan = MauNhan::moi(0xbe123c, 0x9f1239);
+pub(crate) const NHAN_NHAP_LIEU: MauNhan = MauNhan::moi(0x0f766e, 0x115e59);
 pub(crate) const NHAN_DANG_PHAT_TRIEN: MauNhan = MauNhan::moi(0x6b7280, 0x6b7280);
 
 // Token chữ / viền / nền của Trang chủ và màn đầu (prototype đã duyệt)

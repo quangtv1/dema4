@@ -17,6 +17,7 @@ pub enum Logo {
     Aip,
     XoaGhim,
     ScanCanon,
+    NhapLieu,
 }
 
 /// Màu nét chung của mọi logo.
@@ -173,6 +174,17 @@ pub fn ve_mau(p: &egui::Painter, o: Rect, logo: Logo, mau: Color32) {
             for (y, x1) in [(0.24, 0.56), (0.33, 0.56), (0.42, 0.46)] {
                 p.line_segment([q(0.38, y), q(x1, y)], net_manh);
             }
+        }
+        Logo::NhapLieu => {
+            // Cửa sổ trình duyệt: dải tiêu đề có 3 chấm, bên trong 2 ô nhập (ô dưới có con trỏ gõ chữ)
+            p.rect_stroke(hcn(0.10, 0.16, 0.90, 0.84), s * 0.05, net, egui::StrokeKind::Middle);
+            p.line_segment([q(0.10, 0.30), q(0.90, 0.30)], net_manh);
+            for x in [0.18, 0.25, 0.32] {
+                p.circle_filled(q(x, 0.23), s * 0.022, mau);
+            }
+            p.rect_stroke(hcn(0.22, 0.42, 0.78, 0.54), 1.5, net_manh, egui::StrokeKind::Middle);
+            p.rect_stroke(hcn(0.22, 0.62, 0.78, 0.74), 1.5, net_manh, egui::StrokeKind::Middle);
+            p.line_segment([q(0.30, 0.645), q(0.30, 0.715)], net_manh);
         }
     }
 }
