@@ -374,7 +374,7 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
         let mau = mau_nhom(g);
         let mo = if loc.is_some_and(|l| l != g) { 0.35 } else { 1.0 };
         let ten = ten_nguoi_ky(s);
-        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 118.0), Sense::click());
+        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 104.0), Sense::click());
         ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == chon, format!("Chữ ký {}: {ten}", i + 1)));
         let dang = i == chon;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
@@ -397,10 +397,21 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
         let o_nhan = Rect::from_min_size(egui::pos2(x, r.top() + 77.0), egui::vec2((gl.size().x + 20.0).min(rong_chu - 56.0), 20.0));
         p.rect(o_nhan, 10.0, nen_nhan, Stroke::new(1.0, vien_nhan.gamma_multiply(mo)), StrokeKind::Inside);
         p.with_clip_rect(o_nhan.shrink2(egui::vec2(8.0, 0.0))).galley(egui::pos2(o_nhan.left() + 10.0, o_nhan.center().y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
+        let mut mep_phai = r.right() - 14.0;
         if let Some(t) = s.page {
-            p.text(egui::pos2(r.right() - 14.0, o_nhan.center().y), egui::Align2::RIGHT_CENTER, format!("Trang {t}"), font(12.5, false), kieu::CHU_PHU.gamma_multiply(mo));
+            let o_trang = p.text(egui::pos2(mep_phai, o_nhan.center().y), egui::Align2::RIGHT_CENTER, format!("Trang {t}"), font(12.5, false), kieu::CHU_PHU.gamma_multiply(mo));
+            mep_phai = o_trang.left() - 8.0;
         }
-        dong(106.0, if s.has_timestamp { "Có dấu thời gian" } else { "Giờ tự khai" }, font(12.0, false), if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU });
+        // Nguồn thời gian đứng cùng dòng, ngay sau nhãn kết luận; thiếu chỗ thì cắt đuôi bằng "…" (rê chuột hiện đủ)
+        let nguon = if s.has_timestamp { "Có dấu thời gian" } else { "Giờ tự khai" };
+        let x_nguon = o_nhan.right() + 8.0;
+        let rong_nguon = mep_phai - x_nguon;
+        if rong_nguon > 14.0 {
+            let gl = crate::app::trang_chu::cat(&p, nguon, font(12.0, false), if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU }.gamma_multiply(mo), rong_nguon, false);
+            let o_nguon = Rect::from_min_size(egui::pos2(x_nguon, o_nhan.center().y - gl.size().y / 2.0), gl.size());
+            p.galley(o_nguon.min, gl, Color32::PLACEHOLDER);
+            ui.interact(o_nguon, ui.scope_id().with(("ks_kt_nguon_gio", i)), Sense::hover()).on_hover_text(nguon_gio(s));
+        }
         if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             bam = Some(i);
         }

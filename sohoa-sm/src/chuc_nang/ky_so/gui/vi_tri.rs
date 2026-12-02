@@ -492,6 +492,12 @@ impl ViTri {
         self.file.as_deref().map_or(1, |f| self.bo.trang_neo(f).trong(self.so_trang()))
     }
 
+    /// Quên file đang mở: lần vẽ tới mở lại từ đĩa (file vừa được ký ghi đè, hoặc danh sách vừa nạp lại).
+    pub(super) fn quen_file(&mut self) {
+        self.file = None;
+        self.nen = None;
+    }
+
     fn chon_file(&mut self, ctx: &egui::Context, file: Option<&Path>) {
         if self.file.as_deref() == file {
             return;

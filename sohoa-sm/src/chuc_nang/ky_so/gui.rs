@@ -133,6 +133,8 @@ pub struct ManKySo {
     mot_file: Option<PathBuf>,
     pub(crate) ds: Vec<MucFile>,
     nhan_ds: Option<Receiver<Result<Vec<FileNguon>, String>>>,
+    /// Danh sách đang được liệt kê lại sau khi ký xong.
+    nhan_lam_moi: Option<Receiver<Result<Vec<FileNguon>, String>>>,
     loi_mo: Option<String>,
     pub(crate) tab: Tab,
     /// Lọc danh sách theo kết luận chữ ký đã có (chọn một).
@@ -217,6 +219,7 @@ impl Default for ManKySo {
             rong_nho: None,
             da_tu_mo_chu_ky: None,
             cuon_ds: false,
+            nhan_lam_moi: None,
             mo_chu_ky: None,
             tk: Default::default(),
             pin_nhap: zeroize::Zeroizing::new(String::with_capacity(64)),
@@ -315,6 +318,7 @@ impl ManKySo {
             let _ = tx.send(liet_ke_pdf(std::slice::from_ref(&nguon)).map_err(|e| e.message));
         });
         self.nhan_ds = Some(rx);
+        self.nhan_lam_moi = None;
         (self.goc, self.mot_file) = if la_pdf { (None, Some(p)) } else { (Some(std::path::absolute(&p).unwrap_or(p)), None) };
         self.ds.clear();
         self.loi_mo = None;
@@ -377,6 +381,77 @@ impl ManKySo {
             Err(TryRecvError::Disconnected) => self.nhan_ds = None,
             Err(TryRecvError::Empty) => {}
         }
+    }
+
+    /// Ký xong: liệt kê lại nguồn đang mở ở luồng nền, để file kết quả nằm trong thư mục đang mở (`*_signed.pdf` cạnh
+    /// file gốc) hiện ra trong danh sách và file ghi đè được đọc lại.
+    pub(super) fn lam_moi_sau_ky(&mut self) {
+        if !self.chay.ra_moi.is_empty() {
+            self.lam_moi_danh_sach();
+        }
+    }
+
+    /// Đang liệt kê lại danh sách (sau khi ký, hoặc do bấm nút làm mới ở đầu cột).
+    pub(super) fn dang_lam_moi(&self) -> bool {
+        self.nhan_lam_moi.is_some()
+    }
+
+    /// Quét lại nguồn đang mở ở luồng nền: file mới thêm vào danh sách, file đã mất bỏ khỏi danh sách, mọi file được
+    /// đọc lại số trang và kiểm lại chữ ký. Tick, trạng thái và dấu đã đặt của các file còn lại giữ nguyên.
+    pub(super) fn lam_moi_danh_sach(&mut self) {
+        if self.nhan_lam_moi.is_some() || self.nhan_ds.is_some() {
+            return;
+        }
+        let Some(nguon) = self.goc.clone().or_else(|| self.mot_file.clone()) else { return };
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(liet_ke_pdf(std::slice::from_ref(&nguon)).map_err(|e| e.message));
+        });
+        self.nhan_lam_moi = Some(rx);
+    }
+
+    /// Nhận danh sách liệt kê lại sau khi ký: dòng cũ giữ nguyên tick / trạng thái / dấu, file mới thêm vào không
+    /// tick (để lần ký sau không ký chồng lên bản đã ký), kiểm lại chữ ký của mọi file, rồi chuyển sang xem bản đã ký
+    /// của file đang xem lúc bấm ký (không có thì file đầu tiên vừa ký). File kết quả nằm ngoài nguồn đang mở thì
+    /// không có trong danh sách: giữ nguyên file đang xem.
+    fn nhan_lam_moi(&mut self) {
+        let Some(rx) = &self.nhan_lam_moi else { return };
+        let ds_moi = match rx.try_recv() {
+            Ok(Ok(ds)) => ds,
+            Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
+                self.nhan_lam_moi = None;
+                return;
+            }
+            Err(TryRecvError::Empty) => return,
+        };
+        self.nhan_lam_moi = None;
+        let duong_cu: Vec<PathBuf> = self.ds.iter().map(|m| m.f.duong_dan.clone()).collect();
+        let mut cu: std::collections::HashMap<PathBuf, MucFile> = std::mem::take(&mut self.ds).into_iter().map(|m| (m.f.duong_dan.clone(), m)).collect();
+        self.ds = ds_moi
+            .into_iter()
+            .map(|f| {
+                let hong = f.khong_doc_duoc;
+                match cu.remove(&f.duong_dan) {
+                    Some(m) => MucFile { f, ..m },
+                    None => MucFile { chon: false, nhom_ck: None, chu_ky: Vec::new(), tt: if hong { TrangThaiFile::Loi("Không đọc được như một file PDF.".into()) } else { TrangThaiFile::Chua }, f },
+                }
+            })
+            .collect();
+        let ds = &self.ds;
+        let vi_tri_moi = |p: &PathBuf| ds.iter().position(|m| &m.f.duong_dan == p);
+        // Các chỉ số đang giữ (bảng file của lô, file đang xem) trỏ theo danh sách cũ: đổi sang vị trí mới
+        let map_moi: Vec<usize> = self.chay.map.iter().map(|i| duong_cu.get(*i).and_then(&vi_tri_moi).unwrap_or(usize::MAX)).collect();
+        let ra_moi = std::mem::take(&mut self.chay.ra_moi);
+        let dich = self.chay.xem_luc_ky.as_ref().and_then(|nguon| ra_moi.iter().find(|(s, _)| s == nguon)).or(ra_moi.first()).map(|(_, ra)| ra.clone());
+        let xem_cu = self.chay.xem.and_then(|i| duong_cu.get(i).cloned());
+        let xem_moi = dich.as_ref().and_then(&vi_tri_moi).or_else(|| xem_cu.as_ref().and_then(&vi_tri_moi));
+        self.chay.map = map_moi;
+        self.chay.xem = xem_moi;
+        // Mở lại file từ đĩa và để màn tự nhảy tới chữ ký mới nhất của file đó khi kiểm xong
+        (self.mo_chu_ky, self.da_tu_mo_chu_ky) = (None, None);
+        self.vt.quen_file();
+        self.cuon_ds = true;
+        self.bat_dau_phan_nhom();
     }
 
     /// Thêm dấu mặc định cho mọi file đọc được (test không bàn tới việc đặt dấu).
@@ -583,6 +658,7 @@ impl ManKySo {
             self.vt.ap_mac_dinh(cfg);
         }
         self.nhan_danh_sach();
+        self.nhan_lam_moi();
         self.nhan_phan_nhom();
         self.nhan_chung_thu(&ctx, &nguon);
         self.nhan_chay(&ctx, &nguon, cfg);

@@ -238,6 +238,10 @@ impl KhoPkcs11 {
         let mut quet = CertScan::default();
         let mut vi_tri = HashMap::new();
         let mut thay_module = false;
+        // Driver (bit4id) chỉ đọc danh sách đầu đọc lúc `C_Initialize`: token cắm sau khi app đã quét một lần sẽ không
+        // bao giờ hiện ra. Mỗi lần quét, bỏ các module không còn ai dùng (không có khoá đang mở) để nạp và khởi tạo lại.
+        khoa(&self.vi_tri).clear();
+        khoa(&self.da_nap).retain(|_, m| Arc::strong_count(m) > 1);
         for u in &self.ung_vien {
             if !u.duong_dan.exists() {
                 continue;
@@ -721,6 +725,19 @@ mod tests {
         let g = LUOT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let h = softhsm();
         (g, &h.kho, h)
+    }
+
+    /// Chẩn đoán trên máy có cắm USB token thật: quét hai lần liền (lần hai phải khởi tạo lại driver mà vẫn thấy token).
+    /// Chỉ in số chứng thư và lý do, không in thông tin người ký.
+    #[test]
+    #[ignore = "cần USB token thật đang cắm"]
+    fn token_that_quet_hai_lan_deu_thay_chung_thu() {
+        let kho = KhoPkcs11::moi(&[]);
+        for lan in 1..=2 {
+            let quet = kho.liet_ke();
+            eprintln!("lần {lan}: {} chứng thư, ký được: {:?}, chẩn đoán: {:?}", quet.certificates.len(), quet.certificates.iter().map(|c| (c.can_sign, c.reason.clone())).collect::<Vec<_>>(), quet.diagnostics);
+            assert!(!quet.certificates.is_empty(), "{:?}", quet.diagnostics);
+        }
     }
 
     #[test]

@@ -2,6 +2,15 @@
 
 Ghi chú nâng cấp từng bản (chuyển từ README). Hướng dẫn thao tác: [huong-dan-su-dung-sohoa-sm.docx](huong-dan/huong-dan-su-dung-sohoa-sm.docx).
 
+**Nâng cấp lên v2.13.0**: màn **Ký số**. **Popup "Thiết kế dấu" làm lại**: trái là vùng xem dấu (cỡ khung và nút thu phóng nằm trong vùng) và khung **Chứng thư số** (mỗi chứng thư một dòng: đang dùng, ô PIN + Kết nối, "Đã lưu PIN" rê chuột hiện **Dùng** / Quên PIN, lý do không ký được); phải là khung **Mẫu**; vạch giữa kéo được. **Mẫu dấu**: chọn nhanh ở popup và ở cột phải (Phê duyệt, Ký ban hành, Ký nháy, Sao y bản chính, Chỉ thông tin), lưu mẫu mới, cập nhật, xoá có hỏi lại, lấy lại mẫu đặt sẵn; nút **Đóng** thay Huỷ / Lưu và chỉ bấm được khi thiết kế đã nằm trong một mẫu (nút × đóng và bỏ thay đổi). **Kiểu chữ từng đoạn**: thanh A · B · I neo trên ô thông tin; bấm đúp ô thông tin rồi bấm hoặc bôi đen tiêu đề / thông tin của từng dòng để đổi thường, đậm, nghiêng; chữ in lên PDF theo đúng kiểu từng đoạn. Lý do luôn hiện, chỉ nhập được khi tick; cỡ chữ và cỡ khung có nút tăng giảm. Khung dấu mặc định 86×33 mm, ảnh xếp ngang mặc định 33 mm. **Hộp tiến độ ký gọn**: một thanh tiến độ thẳng, ba con số, chỉ nêu tên file lỗi; **Ký lại file lỗi** chạy tiếp trong cùng lần ký, không tính thêm lượt. **Ký xong** file `*_signed.pdf` nằm trong thư mục đang mở hiện luôn trong danh sách và được chọn; nút **quét lại** sau tiêu đề "Tên file". Tab Kiểm tra: nguồn thời gian cùng dòng với nhãn kết luận. Sửa lỗi macOS: cắm USB token sau khi app đã quét thì bấm làm mới vẫn nhận. Đổi tên "Đóng gói AIP" thành **Đóng gói SIP**. Trạm license: thêm `apps-script/kiem-tra-tram-da-trien-khai.sh` để kiểm trạm đang chạy trước khi phát hành.
+
+Giới hạn đã biết của v2.13.0:
+- **Phát hành không qua bộ test** (trên máy lẫn trên CI); bộ test vẫn biên dịch được nhưng các test giao diện của popup cũ chưa viết lại. Mới kiểm bằng mắt trên macOS, chưa chạy trên Windows.
+- Phần **in chữ nhiều kiểu lên PDF** và **Ký lại file lỗi** là mã mới trong lõi ký, chưa ký thử với token thật.
+- Mẫu đặt sẵn không kèm ảnh dấu (giữ ảnh đang dùng). Máy đang dùng bản cũ sẽ thấy mẫu "Phê duyệt · đã sửa" nếu thiết kế khác mặc định: bấm Cập nhật hoặc Lưu mẫu mới.
+- Tab Kiểm tra chưa tự thêm file vừa ký vào danh sách của nó.
+- Các giới hạn của v2.12.x vẫn còn.
+
 **Nâng cấp lên v2.12.2**: **tab Kiểm tra của màn Ký số**: thẻ chi tiết chữ ký chia 2 : 1 ngay dưới tên người ký. Bên trái là dải Thời điểm ký | Kết luận và ba mục thông tin (lưới 2 cột, thẳng hàng với dải trên); bên phải là **trang thu nhỏ có chữ ký**, khung chữ ký được viền và tô nền theo màu kết luận. **Bấm vào trang thu nhỏ** để sang tab Ký số, tới đúng trang và chọn đúng chữ ký đó. Chữ ký không hiện trên trang thì thông tin chiếm hết bề ngang. Quy trình: CI trên GitHub mặc định chỉ dựng bản chạy, **không chạy test** khi push hay tạo tag; bộ test nằm ở workflow riêng "Test sohoa-sm", chỉ chạy khi bấm tay "Run workflow".
 
 Giới hạn đã biết của v2.12.2:

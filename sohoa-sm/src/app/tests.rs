@@ -477,7 +477,7 @@ fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
 #[test]
 fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     use egui_kittest::kittest::Queryable;
-    const MUC: [&str; 10] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon"];
+    const MUC: [&str; 10] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói SIP", "Scan Canon"];
     fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
         h.get_by_label("Chức năng").click();
         h.run_steps(4);

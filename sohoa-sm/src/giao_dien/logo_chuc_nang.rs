@@ -1,7 +1,7 @@
 //! Logo lớn của từng chức năng (màn giới thiệu): nét mảnh một màu kiểu cổ điển, không nền —
 //! Đếm trang A4 (chồng trang + "A4"), Tách văn bản (một văn bản rẽ nhánh thành hai),
 //! Sinh mục lục (trang danh sách đánh số), Bóc tách dữ liệu (văn bản → bảng), Đổi tên (Bàn giao) (văn bản + ô tên có con trỏ),
-//! Ký số (trang có chữ ký + bút), Đóng gói AIP (hộp gói), Xóa ghim (trang + kẹp ghim + dấu ✕), Scan Canon (máy quét nạp tờ giấy).
+//! Ký số (trang có chữ ký + bút), Đóng gói SIP (hộp gói), Xóa ghim (trang + kẹp ghim + dấu ✕), Scan Canon (máy quét nạp tờ giấy).
 //! Các nét không chồng lên nhau nên không cần tô nền che (đặt được trên nền trắng hay xám).
 
 use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke};

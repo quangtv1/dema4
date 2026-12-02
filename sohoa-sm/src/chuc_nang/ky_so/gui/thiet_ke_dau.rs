@@ -1,6 +1,6 @@
 //! Thiết kế dấu: vẽ xem trước nội dung dấu (dùng chung cho trang PDF, cột phải và popup) và bàn thiết kế trong popup
-//! "Sửa dấu và kết nối": bố cục có sẵn, cỡ khung, kéo / đổi cỡ từng phần, ảnh trong dấu, các dòng thông tin, phông
-//! và cỡ chữ. Ô của từng phần lấy từ [`CauHinhKySo::o_dau`], cũng là nguồn của khối hiển thị khi ký, nên thứ thấy ở
+//! "Thiết kế dấu": vùng xem dấu (cỡ khung, thu phóng, kéo / đổi cỡ từng phần), ảnh trong dấu, các dòng thông tin,
+//! phông, cỡ và kiểu chữ. Ô của từng phần lấy từ [`CauHinhKySo::o_dau`], cũng là nguồn của khối hiển thị khi ký, nên thứ thấy ở
 //! đây là thứ in lên trang (chữ dùng phông của app nên bề rộng dòng chỉ gần đúng).
 
 use std::cell::RefCell;
@@ -8,18 +8,20 @@ use std::collections::HashMap;
 
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Vec2};
 
-use super::kieu::{self, font, KieuNut};
+use super::kieu::{self, font};
 use super::vi_tri::BoDau;
-use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
+use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
-use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, ImageLayout, PartBox};
+use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, PartBox};
+use crate::giao_dien::khung_hop::ke_ngang;
 use crate::giao_dien::icon_svg;
 
 const PT_MOI_MM: f32 = 72.0 / 25.4;
 /// Cạnh nhỏ nhất của một phần khi đổi cỡ (tỉ lệ khung dấu).
 const O_NHO: f64 = 0.08;
-/// Điểm ảnh màn tối đa cho một mm ở bàn thiết kế.
-const PX_MOI_MM_TOI_DA: f32 = 7.6;
+/// Khoảng thu phóng vùng xem dấu (1 = khung dấu vừa vùng xem) và bước mỗi lần bấm.
+const ZOOM_KHOANG: (f32, f32) = (0.25, 4.0);
+const ZOOM_BUOC: f32 = 0.25;
 const NEN_BAN: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF2);
 const CARO: Color32 = Color32::from_rgb(0xE3, 0xE6, 0xEA);
 
@@ -49,7 +51,7 @@ impl Phan {
     }
 }
 
-/// Bố cục có sẵn ở thanh "Bố cục".
+/// Các kiểu xếp ảnh và chữ có sẵn (dấu chưa kéo thả thì đang theo một trong các kiểu này).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KieuXep {
     Ngang,
@@ -72,8 +74,72 @@ pub(crate) struct ThietKe {
     /// Phần đang chọn trên bàn thiết kế.
     pub(crate) chon: Option<Phan>,
     keo: Option<KeoPhan>,
-    /// Cấu hình và bộ dấu lúc mở popup, để "Huỷ" trả lại.
+    /// Cấu hình và bộ dấu lúc mở popup, để nút ✕ trả lại.
     pub(super) goc: Option<(CauHinhKySo, BoDau)>,
+    /// Mức thu phóng vùng xem dấu; `None` = 1 (khung dấu vừa vùng xem).
+    zoom: Option<f32>,
+    /// Bề rộng cột phải của popup sau khi người dùng kéo vạch giữa (giữ trong phiên).
+    pub(super) rong_phai: Option<f32>,
+    /// Đang đặt tên cho mẫu mới: nội dung ô tên.
+    pub(super) ten_moi: Option<String>,
+    /// Đang hỏi xác nhận xoá mẫu đang chọn.
+    pub(super) hoi_xoa: bool,
+    /// Ô thông tin đang ở chế độ đổi kiểu chữ từng đoạn (vào bằng bấm đúp): bấm / bôi đen để chọn đoạn, không kéo ô.
+    pub(super) sua_chu: bool,
+    /// Các đoạn đang chọn: (dòng, 0 = tiêu đề / 1 = thông tin).
+    pub(super) doan_chon: Vec<(usize, usize)>,
+    /// Vị trí ký tự nơi bắt đầu bôi đen.
+    keo_chon: Option<usize>,
+}
+
+/// Nền của đoạn đang chọn trong ô thông tin.
+const NEN_DOAN_CHON: Color32 = Color32::from_rgb(0xBF, 0xDD, 0xF9);
+
+/// Một đoạn của cụm thông tin: (dòng, phần) và khoảng ký tự của nó trong chữ đã dàn.
+type ViTriDoan = ((usize, usize), std::ops::Range<usize>);
+
+/// Chữ của cụm thông tin sau khi vẽ, để dò đoạn nằm dưới con trỏ.
+struct ChuDaVe {
+    galley: std::sync::Arc<egui::Galley>,
+    /// Điểm đã đặt chữ trên màn.
+    goc: egui::Pos2,
+    doan: Vec<ViTriDoan>,
+}
+
+impl ChuDaVe {
+    /// Vị trí ký tự tại điểm `p` trên màn.
+    fn ky_tu_tai(&self, p: egui::Pos2) -> usize {
+        self.galley.cursor_from_pos(p - self.goc).index.into()
+    }
+}
+
+/// Một mục trong khung "Mẫu": tiêu đề (kèm chữ mờ bên phải) rồi nội dung.
+fn muc(ui: &mut egui::Ui, tieu_de: &str, phai: Option<String>, noi_dung: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tieu_de).font(font(13.5, false)).color(kieu::CHU));
+            if let Some(p) = phai {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(p).font(font(13.0, false)).color(kieu::CHU_PHU));
+                });
+            }
+        });
+        noi_dung(ui);
+    });
+}
+
+/// Nút nhỏ nền trắng của cụm thu phóng; `bo` = (bo tròn đầu trái, bo tròn đầu phải) để cả cụm thành một viên thuốc.
+fn nut_zoom(ui: &mut egui::Ui, chu: &str, rong: f32, bat: bool, ten: &str, bo: (bool, bool)) -> egui::Response {
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 26.0), if bat { Sense::click() } else { Sense::hover() });
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, ten));
+    let re = bat && ph.hovered();
+    let (trai, phai) = (if bo.0 { 13 } else { 0 }, if bo.1 { 13 } else { 0 });
+    let goc = egui::CornerRadius { nw: trai, sw: trai, ne: phai, se: phai };
+    ui.painter().rect(r, goc, if re { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, kieu::VIEN), StrokeKind::Inside);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font(if rong > 40.0 { 12.0 } else { 15.0 }, false), if !bat { kieu::CHU_MO } else if re { kieu::XANH_CHU } else { kieu::CHU });
+    if bat { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph }
 }
 
 fn hop(d: Rect, b: PartBox) -> Rect {
@@ -89,15 +155,6 @@ pub(crate) fn bo_cuc_san(kieu: KieuXep, hai_anh: bool) -> Option<BoCucTuDo> {
         (_, false) => None,
         (KieuXep::Ngang, true) => Some(BoCucTuDo { anh: o(0.0, 0.0, 0.25, 1.0), anh2: o(0.27, 0.0, 0.25, 1.0), chu: o(0.55, 0.0, 0.45, 1.0), chu_giua: false }),
         (KieuXep::Doc, true) => Some(BoCucTuDo { anh: o(0.0, 0.0, 0.49, 0.55), anh2: o(0.51, 0.0, 0.49, 0.55), chu: o(0.0, 0.58, 1.0, 0.42), chu_giua: true }),
-    }
-}
-
-/// Đưa dấu về bố cục có sẵn `kieu`.
-pub(crate) fn dat_kieu(cfg: &mut CauHinhKySo, kieu: KieuXep) {
-    cfg.dau_o = bo_cuc_san(kieu, !cfg.anh2.trim().is_empty());
-    if kieu != KieuXep::Chong {
-        cfg.bo_cuc = if kieu == KieuXep::Doc { ImageLayout::Top } else { ImageLayout::Left };
-        (cfg.ty_le_anh, cfg.khoang) = (None, None);
     }
 }
 
@@ -214,6 +271,11 @@ impl ThietKe {
 
     /// Vẽ nội dung dấu vào khung `d`; `s` là số điểm ảnh màn cho một pt của trang.
     pub(crate) fn ve_mau(&self, ui: &egui::Ui, d: Rect, s: f32, cfg: &CauHinhKySo, nguoi: &NguoiXem) {
+        self.ve_mau_chon(ui, d, s, cfg, nguoi, &[]);
+    }
+
+    /// Như [`Self::ve_mau`], tô nền các đoạn `chon` của cụm thông tin; trả chữ đã vẽ (nếu dấu có phần chữ).
+    fn ve_mau_chon(&self, ui: &egui::Ui, d: Rect, s: f32, cfg: &CauHinhKySo, nguoi: &NguoiXem, chon: &[(usize, usize)]) -> Option<ChuDaVe> {
         let o = cfg.o_dau();
         let p = ui.painter().with_clip_rect(d.intersect(ui.clip_rect()));
         for (o_anh, duong) in [(o.anh, &cfg.anh), (o.anh2, &cfg.anh2)] {
@@ -233,82 +295,114 @@ impl ThietKe {
                 }
             }
         }
-        let Some(b) = o.chu else { return };
+        let b = o.chu?;
         let r = hop(d, b);
         let ten = if nguoi.ten.is_empty() { "…" } else { nguoi.ten.as_str() };
-        let dong = cfg.dong_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, "(khi ký)");
         let mau = parse_color(&cfg.mau_chu).map_or(kieu::CHU, |c| Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8));
-        // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng (như khi ký)
+        // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng (như khi ký). Mỗi dòng hai đoạn (tiêu đề, thông tin),
+        // mỗi đoạn một kiểu chữ.
         let co = (cfg.co_chu as f32 * s).max(1.0);
-        let mut job = egui::text::LayoutJob::simple(dong.join("\n"), font(co, cfg.chu_dam), mau, r.width());
+        let cac_dong = cfg.doan_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, "(khi ký)");
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = r.width();
         job.halign = if o.chu_giua { egui::Align::Center } else { egui::Align::LEFT };
+        let mut doan: Vec<ViTriDoan> = Vec::new();
+        let mut so_ky_tu = 0;
+        let so_dong = cac_dong.len();
+        for (thu, (dong, nhan, gia_tri)) in cac_dong.into_iter().enumerate() {
+            let gia_tri = if thu + 1 < so_dong { gia_tri + "\n" } else { gia_tri };
+            for (phan, chu) in [nhan, gia_tri].into_iter().enumerate() {
+                let k = cfg.kieu_cua(dong, phan);
+                let dai = chu.chars().count();
+                let nen = if chon.contains(&(dong, phan)) { NEN_DOAN_CHON } else { Color32::TRANSPARENT };
+                job.append(&chu, 0.0, egui::TextFormat { font_id: font(co, k.dam), color: mau, italics: k.nghieng, background: nen, ..Default::default() });
+                doan.push(((dong, phan), so_ky_tu..so_ky_tu + dai));
+                so_ky_tu += dai;
+            }
+        }
         let g = p.layout_job(job);
         let tren = if g.size().y < r.height() { r.center().y - g.size().y / 2.0 } else { r.top() };
-        p.with_clip_rect(d.intersect(ui.clip_rect())).galley(egui::pos2(if o.chu_giua { r.center().x } else { r.left() }, tren), g, mau);
+        let goc = egui::pos2(if o.chu_giua { r.center().x } else { r.left() }, tren);
+        p.with_clip_rect(d.intersect(ui.clip_rect())).galley(goc, g.clone(), mau);
+        Some(ChuDaVe { galley: g, goc, doan })
     }
 
-    /// Bàn thiết kế cao `cao`: thanh bố cục + cỡ khung (`co_mm`), khung dấu có các phần kéo / đổi cỡ được, dòng chú
-    /// thích. Trả `true` khi có thay đổi.
+    /// Vùng xem dấu cao `cao`: hàng "Cỡ khung" (`co_mm`, trái) và cụm thu phóng (phải) nằm trong vùng, bên dưới là
+    /// khung dấu có các phần kéo / đổi cỡ được (phóng to quá vùng thì cuộn), rồi dòng chú thích. Trả `true` khi có
+    /// thay đổi.
     pub(super) fn ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, co_mm: &mut (f64, f64), nguoi: &NguoiXem, cao: f32) -> bool {
         let mut doi = false;
-        let nhan = |ui: &mut egui::Ui, chu: &str| {
-            ui.label(RichText::new(chu).font(font(13.5, false)).color(kieu::CHU_PHU));
-        };
-        let dang = kieu_dang_dung(cfg);
-        let thanh_bo_cuc = |ui: &mut egui::Ui, cfg: &mut CauHinhKySo, doi: &mut bool| {
-            nhan(ui, "Bố cục");
-            for (k, ten, goi_y) in [(KieuXep::Ngang, "Ngang", "Ảnh trái, chữ phải"), (KieuXep::Doc, "Dọc", "Ảnh trên, chữ dưới"), (KieuXep::Chong, "Chồng", "Chữ đè lên ảnh")] {
-                let bat = dang == Some(k);
-                if kieu::nut(ui, None, ten, if bat { KieuNut::Chinh } else { KieuNut::Thuong }, true).on_hover_text(goi_y).clicked() && !bat {
-                    dat_kieu(cfg, k);
-                    *doi = true;
-                }
-            }
-        };
-        let o_co_khung = |ui: &mut egui::Ui, co_mm: &mut (f64, f64), doi: &mut bool| {
+        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
+        ui.painter().rect(r, 12.0, NEN_BAN, Stroke::new(1.0, kieu::VIEN_KHUNG), StrokeKind::Inside);
+        let mut zoom = self.zoom.unwrap_or(1.0).clamp(ZOOM_KHOANG.0, ZOOM_KHOANG.1);
+        let hang = Rect::from_min_max(r.min + egui::vec2(12.0, 9.0), egui::pos2(r.right() - 12.0, r.top() + 37.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(hang).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let nhan = |ui: &mut egui::Ui, chu: &str| {
+                ui.label(RichText::new(chu).font(font(13.5, false)).color(kieu::CHU_PHU));
+            };
             nhan(ui, "Cỡ khung");
             for (i, ten) in ["Khung rộng (mm)", "Khung cao (mm)"].into_iter().enumerate() {
                 if i == 1 {
                     nhan(ui, "×");
                 }
                 let v = if i == 0 { &mut co_mm.0 } else { &mut co_mm.1 };
-                let ph = ui.add_sized([52.0, 26.0], egui::DragValue::new(v).speed(0.25).max_decimals(0).range(DAU_CO_KHOANG_MM.0..=DAU_CO_KHOANG_MM.1));
-                ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, ten));
-                *doi |= ph.changed();
+                doi |= kieu::o_so(ui, ten, v, DAU_CO_KHOANG_MM.0..=DAU_CO_KHOANG_MM.1, 1.0, 0, 64.0, ten);
             }
             nhan(ui, "mm");
-        };
-        let hep = ui.available_width() < 470.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            thanh_bo_cuc(ui, cfg, &mut doi);
-            if !hep {
-                // Cụm "Cỡ khung" rộng khoảng 216 px, dồn sát mép phải
-                ui.add_space((ui.available_width() - 216.0).max(0.0));
-                o_co_khung(ui, co_mm, &mut doi);
-            }
-        });
-        if hep {
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                o_co_khung(ui, co_mm, &mut doi);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.spacing_mut().item_spacing.x = -1.0;
+                if nut_zoom(ui, "+", 30.0, zoom < ZOOM_KHOANG.1 - 0.01, "Phóng to", (false, true)).clicked() {
+                    zoom += ZOOM_BUOC;
+                }
+                if nut_zoom(ui, &format!("{:.0}%", zoom * 100.0), 50.0, true, "Về vừa vùng xem", (false, false)).on_hover_text("Về vừa vùng xem (100%)").clicked() {
+                    zoom = 1.0;
+                }
+                if nut_zoom(ui, "–", 30.0, zoom > ZOOM_KHOANG.0 + 0.01, "Thu nhỏ", (true, false)).clicked() {
+                    zoom -= ZOOM_BUOC;
+                }
             });
-        }
-        ui.add_space(10.0);
+        });
+        zoom = ((zoom / ZOOM_BUOC).round() * ZOOM_BUOC).clamp(ZOOM_KHOANG.0, ZOOM_KHOANG.1);
+        self.zoom = Some(zoom);
 
-        // Bàn và khung dấu
-        let cao_ban = (cao - if hep { 34.0 } else { 0.0 }).max(120.0);
-        let (r, nen) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_ban), Sense::click());
-        ui.painter().rect(r, 6.0, NEN_BAN, Stroke::new(1.0, kieu::VIEN_KHUNG), StrokeKind::Inside);
-        let ks = PX_MOI_MM_TOI_DA.min((r.width() - 56.0) / co_mm.0 as f32).min((r.height() - 56.0) / co_mm.1 as f32).max(0.5);
-        let d = Rect::from_center_size(r.center(), egui::vec2(co_mm.0 as f32 * ks, co_mm.1 as f32 * ks));
+        // Vùng chứa khung dấu, dưới hàng trên. 100% = khung vừa vùng (hết bề ngang, hoặc hết chiều cao nếu khung cao)
+        let vung = Rect::from_min_max(egui::pos2(r.left() + 6.0, hang.bottom() + 6.0), egui::pos2(r.right() - 6.0, r.bottom() - 6.0));
+        let le = 14.0;
+        let ks = ((vung.width() - 2.0 * le) / co_mm.0 as f32).min((vung.height() - 2.0 * le) / co_mm.1 as f32).max(0.5) * zoom;
+        let co_khung = egui::vec2(co_mm.0 as f32 * ks, co_mm.1 as f32 * ks);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(vung), |ui| {
+            egui::ScrollArea::both().id_salt("ks_tk_ban").auto_shrink([false, false]).show(ui, |ui| {
+                let kich = egui::vec2((vung.width() - 2.0).max(co_khung.x + 2.0 * le), (vung.height() - 2.0).max(co_khung.y + 2.0 * le));
+                let (rr, nen) = ui.allocate_exact_size(kich, Sense::click());
+                let d = Rect::from_center_size(rr.center(), co_khung);
+                doi |= self.khung_dau(ui, cfg, nguoi, d, ks, &nen);
+            });
+        });
+
+        ui.add_space(8.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(14.0, 2.0);
+            let chu = |ui: &mut egui::Ui, t: &str| {
+                ui.label(RichText::new(t).font(font(12.0, false)).color(kieu::CHU_PHU));
+            };
+            chu(ui, "Ô caro = nền trong suốt, dấu in đè lên trang");
+            chu(ui, if self.sua_chu { "Đang đổi kiểu chữ: bấm một đoạn hoặc bôi đen nhiều đoạn rồi bấm A · B · I · bấm ra ngoài để thoát" } else { "Kéo để dời · kéo ô góc để đổi cỡ · bấm đúp ô thông tin để đổi kiểu từng đoạn" });
+        });
+        doi
+    }
+
+    /// Khung dấu `d` (`ks` điểm ảnh màn cho một mm) trên nền `nen`: vẽ dấu và nhận kéo / đổi cỡ từng phần.
+    fn khung_dau(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, nguoi: &NguoiXem, d: Rect, ks: f32, nen: &egui::Response) -> bool {
+        let mut doi = false;
         ui.painter().rect_filled(d.translate(egui::vec2(0.0, 2.0)).expand(1.0), 0.0, Color32::from_black_alpha(22));
         ve_caro(ui, d);
         ui.painter().rect_stroke(d, 0.0, Stroke::new(1.0, Color32::from_rgb(0xC9, 0xCC, 0xD1)), StrokeKind::Outside);
-        self.ve_mau(ui, d, ks / PT_MOI_MM, cfg, nguoi);
+        let doan_chon = if self.sua_chu { self.doan_chon.clone() } else { Vec::new() };
+        let chu_ve = self.ve_mau_chon(ui, d, ks / PT_MOI_MM, cfg, nguoi, &doan_chon);
         if nen.clicked() {
             self.chon = None;
+            self.thoi_sua_chu();
         }
 
         let hien = cfg.o_dau();
@@ -317,7 +411,7 @@ impl ThietKe {
             self.chon = None;
         }
         if ds.is_empty() {
-            ui.painter().text(egui::pos2(r.center().x, d.bottom() + 16.0), egui::Align2::CENTER_CENTER, "Đang chọn \"Ẩn hết\": vẫn ký số, không in gì lên trang", font(12.5, false), kieu::CHU_PHU);
+            ui.painter().text(egui::pos2(d.center().x, d.bottom() + 16.0), egui::Align2::CENTER_CENTER, "Đang chọn \"Ẩn hết\": vẫn ký số, không in gì lên trang", font(12.5, false), kieu::CHU_PHU);
         }
         // Phần đang chọn nhận chuột sau cùng nên nằm trên các phần khác (kể cả khi bị phần khác phủ kín)
         ds.sort_by_key(|(p, _)| self.chon == Some(*p));
@@ -328,6 +422,49 @@ impl ThietKe {
             let ph = ui.interact(rr, ui.scope_id().with(("ks_tk_phan", phan as u8)), Sense::click_and_drag());
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, phan.ten()));
             let chon = self.chon == Some(phan);
+            // Ô thông tin đang đổi kiểu chữ: bấm để chọn một đoạn (giữ Shift để chọn thêm), kéo để bôi đen nhiều
+            // đoạn; ô không dời, không đổi cỡ. Nội dung không sửa được.
+            if phan == Phan::Chu && self.sua_chu {
+                ui.painter().rect_stroke(rr, 0.0, Stroke::new(2.0, kieu::XANH), StrokeKind::Outside);
+                if let Some(c) = &chu_ve {
+                    let tai = ph.interact_pointer_pos().map(|p| c.ky_tu_tai(p));
+                    let trong = |lo: usize, hi: usize| -> Vec<(usize, usize)> { c.doan.iter().filter(|(_, r)| r.start < hi && r.end > lo).map(|(k, _)| *k).collect() };
+                    if ph.drag_started() {
+                        self.keo_chon = tai;
+                    }
+                    if let (true, Some(a), Some(b)) = (ph.dragged(), self.keo_chon, tai) {
+                        self.doan_chon = trong(a.min(b), a.max(b).max(a.min(b) + 1));
+                    }
+                    if ph.drag_stopped() {
+                        self.keo_chon = None;
+                    }
+                    if let (true, Some(i)) = (ph.clicked(), tai) {
+                        let moi = trong(i, i + 1);
+                        if ui.input(|x| x.modifiers.shift || x.modifiers.command) {
+                            for k in moi {
+                                match self.doan_chon.iter().position(|x| *x == k) {
+                                    Some(vt) => {
+                                        self.doan_chon.remove(vt);
+                                    }
+                                    None => self.doan_chon.push(k),
+                                }
+                            }
+                        } else {
+                            self.doan_chon = moi;
+                        }
+                    }
+                }
+                ph.on_hover_cursor(egui::CursorIcon::Text);
+                continue;
+            }
+            if phan == Phan::Chu && ph.double_clicked() {
+                self.sua_chu = true;
+                self.chon = Some(Phan::Chu);
+                self.doan_chon = chu_ve.as_ref().zip(ph.interact_pointer_pos()).map(|(c, p)| { let i = c.ky_tu_tai(p); c.doan.iter().filter(|(_, r)| r.contains(&i)).map(|(k, _)| *k).collect() }).unwrap_or_default();
+            }
+            if (ph.clicked() || ph.drag_started()) && phan != Phan::Chu {
+                self.thoi_sua_chu();
+            }
             if chon {
                 ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.5, kieu::XANH), StrokeKind::Inside);
             } else if ph.hovered() {
@@ -391,33 +528,92 @@ impl ThietKe {
             *o_tu_do(cfg, phan) = b;
             doi = true;
         }
-
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(14.0, 2.0);
-            let chu = |ui: &mut egui::Ui, t: &str| {
-                ui.label(RichText::new(t).font(font(12.0, false)).color(kieu::CHU_PHU));
-            };
-            chu(ui, "Ô caro = nền trong suốt, dấu in đè lên trang");
-            chu(ui, "Kéo để dời · kéo ô góc để đổi cỡ · mũi tên dời 1%");
-        });
+        // Thanh kiểu chữ neo vào ô thông tin đang chọn
+        if let (Some(Phan::Chu), Some(b)) = (self.chon, hien.chu) {
+            doi |= self.thanh_kieu_chu(ui, cfg, hop(d, b));
+        }
         doi
+    }
+
+    /// Thoát chế độ đổi kiểu chữ từng đoạn.
+    pub(super) fn thoi_sua_chu(&mut self) {
+        self.sua_chu = false;
+        self.doan_chon.clear();
+        self.keo_chon = None;
+    }
+
+    /// Thanh A · B · I (thường, đậm, nghiêng) neo ngay phía trên ô thông tin `rr`. Thanh nằm ở một lớp nổi riêng nên
+    /// không bị vùng xem dấu cắt mất khi ô nằm sát mép trên. Đang đổi kiểu và có đoạn được chọn: tác động lên các đoạn
+    /// đó; không thì lên cả cụm thông tin. Trả `true` khi đổi.
+    fn thanh_kieu_chu(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, rr: Rect) -> bool {
+        const CANH: f32 = 28.0;
+        let rieng = self.sua_chu && !self.doan_chon.is_empty();
+        let kieu_dang: Vec<KieuChu> = if rieng {
+            self.doan_chon.iter().map(|(d, p)| cfg.kieu_cua(*d, *p)).collect()
+        } else {
+            (0..cfg.kieu_doan.0.len()).flat_map(|d| [cfg.kieu_cua(d, 0), cfg.kieu_cua(d, 1)]).collect()
+        };
+        let (deu_dam, deu_nghieng) = (kieu_dang.iter().all(|k| k.dam), kieu_dang.iter().all(|k| k.nghieng));
+        let deu_thuong = kieu_dang.iter().all(|k| !k.dam && !k.nghieng);
+        let mut moi: Option<Box<dyn Fn(KieuChu) -> KieuChu>> = None;
+        let pham_vi = if rieng { format!("{} đoạn đang chọn", self.doan_chon.len()) } else { "cả cụm thông tin".to_owned() };
+        // Ô thông tin bị cuộn khuất khỏi vùng xem thì không hiện thanh
+        let trong_vung = ui.clip_rect().expand(2.0);
+        if !trong_vung.intersects(rr) {
+            return false;
+        }
+        let goc = egui::pos2(rr.left().max(trong_vung.left()), (rr.top() - CANH - 6.0).max(ui.ctx().content_rect().top() + 2.0));
+        egui::Area::new(egui::Id::NULL.with("ks_tk_thanh_kieu_chu")).order(egui::Order::Tooltip).fixed_pos(goc).constrain(false).show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                for (i, (ky, bat, goi_y)) in [("A", deu_thuong, "Thường"), ("B", deu_dam, "Đậm"), ("I", deu_nghieng, "Nghiêng")].into_iter().enumerate() {
+                    let (o, ph) = ui.allocate_exact_size(Vec2::splat(CANH), Sense::click());
+                    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, bat, goi_y));
+                    let (nen, mau) = if bat { (kieu::XANH, Color32::WHITE) } else if ph.hovered() { (kieu::XANH_NHAT, kieu::XANH_CHU) } else { (Color32::WHITE, kieu::CHU) };
+                    ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.5)), 6.0, Color32::from_black_alpha(34));
+                    ui.painter().rect(o, 6.0, nen, Stroke::new(1.0, if bat { kieu::XANH } else { kieu::VIEN }), StrokeKind::Inside);
+                    let mut job = egui::text::LayoutJob::simple_singleline(ky.to_owned(), font(14.5, i == 1), mau);
+                    if let Some(doan) = job.sections.first_mut() {
+                        doan.format.italics = i == 2;
+                    }
+                    let g = ui.painter().layout_job(job);
+                    ui.painter().galley(o.center() - g.size() / 2.0, g, mau);
+                    if ph.on_hover_text(format!("{goi_y} · áp cho {pham_vi}")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        moi = Some(match i {
+                            0 => Box::new(|_| KieuChu::default()),
+                            1 => Box::new(move |k| KieuChu { dam: !deu_dam, ..k }),
+                            _ => Box::new(move |k| KieuChu { nghieng: !deu_nghieng, ..k }),
+                        });
+                    }
+                }
+            });
+        });
+        let Some(doi_kieu) = moi else { return false };
+        if rieng {
+            for (d, p) in self.doan_chon.clone() {
+                let k = doi_kieu(cfg.kieu_cua(d, p));
+                if let Some(o) = cfg.kieu_doan.0.get_mut(d).and_then(|x| x.get_mut(p)) {
+                    *o = Some(k);
+                }
+            }
+        } else {
+            // Cả cụm: mọi đoạn về cùng một kiểu
+            let k = doi_kieu(KieuChu { dam: deu_dam, nghieng: deu_nghieng });
+            (cfg.chu_dam, cfg.chu_nghieng) = (k.dam, k.nghieng);
+            cfg.kieu_doan = KieuDoan::default();
+        }
+        true
     }
 
     /// Phần "Ảnh trong dấu": tối đa hai ảnh, mỗi dòng có ảnh nhỏ, tên file, "Đổi…" và nút bỏ. Bấm dòng để chọn phần
     /// đó trên bàn thiết kế (cần khi phần bị chữ phủ kín). Trả `true` khi có thay đổi.
-    pub(super) fn the_anh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo) -> bool {
+    pub(super) fn the_anh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, co_mm: (f64, f64)) -> bool {
         let mut doi = false;
         let so = [&cfg.anh, &cfg.anh2].iter().filter(|a| !a.trim().is_empty()).count();
         let chon_file = || rfd::FileDialog::new().set_title("Chọn ảnh chữ ký / dấu").add_filter("Ảnh", &["png", "jpg", "jpeg"]).pick_file().map(|p| p.display().to_string());
-        kieu::the(
-            ui,
-            "",
-            "Ảnh trong dấu",
-            |ui| {
-                ui.label(RichText::new(format!("{so}/2")).font(font(13.0, false)).color(kieu::CHU_PHU));
-            },
-            |ui| {
+        let o_hien = cfg.o_dau();
+        muc(ui, "Ảnh trong dấu", Some(format!("{so}/2")), |ui| {
+            {
                 for phan in [Phan::Anh, Phan::Anh2] {
                     let duong = if phan == Phan::Anh { cfg.anh.clone() } else { cfg.anh2.clone() };
                     if duong.trim().is_empty() {
@@ -426,7 +622,9 @@ impl ThietKe {
                     let ten = std::path::Path::new(duong.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                     let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), Sense::click());
                     let chon = self.chon == Some(phan);
-                    ui.painter().rect(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, if chon { kieu::XANH } else { kieu::VIEN_KHUNG }), StrokeKind::Inside);
+                    if chon || ph.hovered() {
+                        ui.painter().rect_filled(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
+                    }
                     let o_nho = Rect::from_min_size(r.min + egui::vec2(6.0, 4.0), Vec2::splat(28.0));
                     match self.anh_xem(ui.ctx(), &duong) {
                         Some(t) => {
@@ -436,7 +634,12 @@ impl ThietKe {
                         }
                         None => icon_svg::ve_net(ui, o_nho.shrink(6.0), "anh", Some(kieu::CHU_MO), 1.4),
                     }
-                    let g = crate::app::trang_chu::cat(ui.painter(), &ten, font(13.5, false), kieu::CHU, (r.width() - 44.0 - 86.0).max(20.0), true);
+                    // Cỡ in của ô ảnh trên trang (mm), đứng trước "Đổi…"
+                    let co_o = (if phan == Phan::Anh { o_hien.anh } else { o_hien.anh2 }).map(|b| format!("{:.0}×{:.0} mm", b.w * co_mm.0, b.h * co_mm.1)).unwrap_or_default();
+                    let g_co = ui.painter().layout_no_wrap(co_o, font(13.0, false), kieu::CHU_PHU);
+                    let rong_co = g_co.size().x;
+                    ui.painter().galley(egui::pos2(r.right() - 86.0 - rong_co, r.center().y - g_co.size().y / 2.0), g_co, kieu::CHU_PHU);
+                    let g = crate::app::trang_chu::cat(ui.painter(), &ten, font(13.5, false), kieu::CHU, (r.width() - 44.0 - 96.0 - rong_co).max(20.0), true);
                     ui.painter().galley(egui::pos2(r.left() + 42.0, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
                     let so_anh = if phan == Phan::Anh { "" } else { " 2" };
                     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Chọn ảnh{so_anh}")));
@@ -469,17 +672,17 @@ impl ThietKe {
                         doi |= them_anh(cfg, &p);
                     }
                 }
-            },
-        );
+            }
+        });
         doi
     }
 }
 
-/// Phần "Thông tin hiển thị": các dòng hiện trong dấu, lý do ký, phông và cỡ chữ. `loi_font`: phông đang chọn không
-/// có trên máy. Trả `true` khi có thay đổi.
+/// Phần "Thông tin hiển thị": các dòng hiện trong dấu, lý do ký (luôn hiện, chỉ nhập được khi đã tick "Lý do"), phông,
+/// và cỡ chữ (kiểu đậm / nghiêng đổi bằng thanh neo vào ô thông tin trong khung dấu). `loi_font`: phông đang chọn không có trên máy. Trả `true` khi có thay đổi.
 pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: Option<&str>) -> bool {
     let mut doi = false;
-    kieu::the(ui, "khung_ky", "Thông tin hiển thị", |_| {}, |ui| {
+    muc(ui, "Thông tin hiển thị", None, |ui| {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(16.0, 6.0);
             let truoc = cfg.dong;
@@ -492,6 +695,16 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
                 cfg.dong = truoc;
             }
         });
+        let co_ly_do = cfg.dong.ly_do;
+        ui.add_enabled_ui(co_ly_do, |ui| {
+            let r = ui.add(kieu::o_nhap(&mut cfg.ly_do).char_limit(LY_DO_TOI_DA).hint_text("Lý do ký").desired_width(ui.available_width()));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, co_ly_do, "Lý do"));
+            if r.lost_focus() {
+                cfg.lam_sach();
+            }
+            doi |= r.changed() || r.lost_focus();
+            r.on_disabled_hover_text("Tick ô Lý do để nhập");
+        });
         let dong = |ui: &mut egui::Ui, nhan: &str, noi_dung: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -500,14 +713,6 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
                 noi_dung(ui);
             });
         };
-        dong(ui, "Lý do", &mut |ui| {
-            let r = ui.add(kieu::o_nhap(&mut cfg.ly_do).char_limit(LY_DO_TOI_DA).hint_text("Lý do ký").desired_width(ui.available_width()));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Lý do"));
-            if r.lost_focus() {
-                cfg.lam_sach();
-            }
-            doi |= r.changed() || r.lost_focus();
-        });
         dong(ui, "Phông chữ", &mut |ui| {
             let mut f = cfg.font.clone();
             egui::ComboBox::from_id_salt("ks_tk_font").width(ui.available_width()).selected_text(f.clone()).show_ui(ui, |ui| {
@@ -521,12 +726,10 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
             }
         });
         dong(ui, "Cỡ chữ", &mut |ui| {
-            let ph = ui.add_sized([64.0, 26.0], egui::DragValue::new(&mut cfg.co_chu).speed(0.25).max_decimals(1).range(ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT).suffix(" pt"));
-            ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Cỡ chữ (pt)"));
-            doi |= ph.changed();
-            doi |= kieu::tick_chu(ui, &mut cfg.chu_dam, "Chữ đậm").changed();
-            ui.label(RichText::new(format!("~ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM)).font(font(13.0, false)).color(kieu::CHU_PHU));
+            doi |= kieu::o_so(ui, "co_chu", &mut cfg.co_chu, ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT, 1.0, 1, 64.0, "Cỡ chữ (pt)");
+            ui.label(RichText::new("pt").font(font(13.0, false)).color(kieu::CHU_PHU)).on_hover_text(format!("~ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM));
         });
+        ui.add(egui::Label::new(RichText::new("Chữ dài hơn ô thông tin sẽ tự xuống dòng. Đậm / nghiêng: chọn ô thông tin trong khung dấu rồi dùng thanh A · B · I.").font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
         if loi_font.is_some() {
             ui.add(egui::Label::new(RichText::new(format!("Không tìm thấy font {} trên máy", cfg.font)).font(font(13.5, false)).color(kieu::DO)).wrap());
         }
@@ -534,9 +737,15 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
     doi
 }
 
+/// Kẻ ngang mờ giữa các mục trong khung "Mẫu".
+pub(super) fn ke_muc(ui: &mut egui::Ui) {
+    ke_ngang(ui, kieu::VIEN_NHAT);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::ImageLayout;
 
     fn o(x: f64, y: f64, w: f64, h: f64) -> PartBox {
         PartBox { x, y, w, h }
@@ -557,7 +766,7 @@ mod tests {
         assert_eq!(kieu_dang_dung(&c), Some(KieuXep::Ngang));
         assert!(them_anh(&mut c, "/a.png"));
         assert_eq!((c.hien_thi, c.dau_o), (SignatureMode::ImageAndText, None), "ảnh đầu bật kiểu có ảnh, vẫn xếp theo bố cục có sẵn");
-        dat_kieu(&mut c, KieuXep::Doc);
+        c.bo_cuc = ImageLayout::Top;
         assert_eq!((kieu_dang_dung(&c), c.bo_cuc), (Some(KieuXep::Doc), ImageLayout::Top));
         // Ảnh thứ hai: bố cục Dọc chuyển sang bản hai ảnh, cả ba phần đều có ô
         assert!(them_anh(&mut c, "/b.png"));
@@ -570,8 +779,6 @@ mod tests {
         bo_anh(&mut c, Phan::Anh);
         assert_eq!((c.anh.as_str(), c.anh2.as_str()), ("/b.png", ""));
         assert_eq!(c.dau_o.unwrap().anh, o_anh2);
-        dat_kieu(&mut c, KieuXep::Chong);
-        assert_eq!(c.dau_o, Some(BoCucTuDo::CHONG));
     }
 
     #[test]

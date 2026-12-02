@@ -407,9 +407,6 @@ fn chup_ky_so_thiet_ke_dau() {
     h.get_by_role_and_label(Role::Button, "Phần chữ").click();
     chay(&mut h, 6);
     luu(&mut h, &anh, "ky-so-thiet-ke-2-anh");
-    h.get_by_role_and_label(Role::Button, "Chồng").click();
-    chay(&mut h, 6);
-    luu(&mut h, &anh, "ky-so-thiet-ke-chong");
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());
     let _ = std::fs::remove_dir_all(&d);
 }

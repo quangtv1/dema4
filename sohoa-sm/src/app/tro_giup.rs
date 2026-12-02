@@ -299,14 +299,14 @@ const HD_XOA_GHIM: &[Khoi] = &[
 const HD_KY_SO: &[Khoi] = &[
     Khoi::Muc("Các bước"),
     Khoi::Buoc(&[
-        "*Mở thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ). Thư mục con được ký luôn; thư mục kết quả `*_DaKySo` bên trong bị bỏ qua. Bỏ tick file không muốn ký.",
+        "*Mở thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ). Thư mục con được ký luôn. Bỏ tick file không muốn ký.",
         "Cắm *USB token*, chọn *chứng thư* ở cột phải (bấm *Làm mới* nếu chưa thấy). Chứng thư hết hạn hoặc không dùng được hiện mờ kèm lý do.",
         "Chỉnh *Hiển thị chữ ký* (kiểu, lý do, nơi ký, ảnh / logo), rồi bấm *Ký số*. Nhập mã PIN một lần cho cả lô; bật *Nhớ mã PIN* nếu máy này chỉ mình bạn dùng.",
         "Mỗi file được lấy dấu thời gian của máy chủ Ban Cơ yếu rồi tự kiểm lại chữ ký; file không đạt không được ghi ra. Token chỉ ký một file một lúc — đừng rút token khi đang ký.",
     ]),
     Khoi::Muc("Lưu ý"),
     Khoi::Bang(&[
-        ("Kết quả", "Ghi vào thư mục `<tên nguồn>_DaKySo` cạnh nguồn, giữ thư mục con; file gốc không bị sửa. Chọn *Cạnh file gốc* ở ô *Ghi ra* thì thêm hậu tố `_signed`. Mỗi lô có ít nhất một file ra tính 1 lượt."),
+        ("Kết quả", "Mặc định ghi cạnh file gốc với hậu tố `_signed` (`a.pdf` thành `a_signed.pdf`), file gốc không bị sửa; ký xong file mới hiện luôn trong danh sách. Chọn *Ghi đè* ở ô *Ghi ra* thì thay chính file gốc. Mỗi lần ký có ít nhất một file ra tính 1 lượt; *Ký lại file lỗi* không tính thêm."),
         ("Mã PIN", "Chỉ lưu khi bật *Nhớ mã PIN*, trong kho bảo mật của hệ điều hành, gắn với từng chứng thư. PIN sai thì PIN đã lưu bị xoá và app không tự thử lại. *Xoá PIN đã lưu* xoá hết."),
         ("Rút token", "Rút token giữa lô thì lô tạm dừng, file đang ký dở không bị ghi. Cắm lại token rồi bấm *Ký tiếp* để ký các file còn lại."),
         ("Dấu thời gian", "Máy chủ dấu thời gian không trả lời thì app hỏi có ký không dấu thời gian; mặc định không ký. Đổi máy chủ ở Cấu hình › Ký số."),

@@ -157,16 +157,24 @@ fn font_file(family: &str) -> Option<(&'static str, &'static str)> {
     })
 }
 
-/// Tên file bản đậm của font: (Windows, macOS).
-fn bold_font_file(family: &str) -> Option<(&'static str, &'static str)> {
-    Some(match family {
-        "Times New Roman" => ("timesbd.ttf", "Times New Roman Bold.ttf"),
-        "Arial" => ("arialbd.ttf", "Arial Bold.ttf"),
-        "Verdana" => ("verdanab.ttf", "Verdana Bold.ttf"),
-        "Georgia" => ("georgiab.ttf", "Georgia Bold.ttf"),
-        "Courier New" => ("courbd.ttf", "Courier New Bold.ttf"),
+/// Tên file của font theo kiểu đậm / nghiêng: (Windows, macOS). `None`: font lạ, hoặc kiểu thường.
+fn styled_font_file(family: &str, bold: bool, italic: bool) -> Option<(String, String)> {
+    // (gốc tên file Windows, hậu tố đậm, nghiêng, đậm nghiêng)
+    let (goc, dam, nghieng, ca_hai) = match family {
+        "Times New Roman" => ("times", "bd", "i", "bi"),
+        "Arial" => ("arial", "bd", "i", "bi"),
+        "Verdana" => ("verdana", "b", "i", "z"),
+        "Georgia" => ("georgia", "b", "i", "z"),
+        "Courier New" => ("cour", "bd", "i", "bi"),
         _ => return None,
-    })
+    };
+    let (hau_to, ten_mac) = match (bold, italic) {
+        (true, true) => (ca_hai, "Bold Italic"),
+        (true, false) => (dam, "Bold"),
+        (false, true) => (nghieng, "Italic"),
+        (false, false) => return None,
+    };
+    Some((format!("{goc}{hau_to}.ttf"), format!("{family} {ten_mac}.ttf")))
 }
 
 /// Thư mục font của hệ điều hành đang chạy, theo thứ tự tìm.
@@ -247,8 +255,13 @@ impl FontData {
 
     /// Bản đậm của font `family` nếu máy có và đủ glyph cho `lines`; không thì `None` (nơi gọi dùng bản thường).
     pub fn bold_for_lines(family: &str, lines: &[String]) -> Option<Self> {
-        let (win, mac) = bold_font_file(family)?;
-        let path = find_font_file(&fonts_dirs(), if cfg!(windows) { win } else { mac })?;
+        Self::styled_for_lines(family, true, false, lines)
+    }
+
+    /// Bản đậm / nghiêng / đậm nghiêng của font `family` nếu máy có và đủ glyph cho `lines`; không thì `None`.
+    pub fn styled_for_lines(family: &str, bold: bool, italic: bool, lines: &[String]) -> Option<Self> {
+        let (win, mac) = styled_font_file(family, bold, italic)?;
+        let path = find_font_file(&fonts_dirs(), if cfg!(windows) { &win } else { &mac })?;
         let data = std::fs::read(path).ok()?;
         Face::parse(&data, 0).ok()?;
         let font = Self { family: family.to_owned(), data };
@@ -939,6 +952,111 @@ pub struct TextPart {
     pub style: TextStyle,
     pub area: PartBox,
     pub center: bool,
+    /// Chữ nhiều kiểu (đậm / nghiêng theo từng đoạn). Có thì vẽ theo đây, `lines` và font của `style` không dùng
+    /// (cỡ và màu vẫn lấy ở `style`).
+    pub runs: Option<StyledText>,
+}
+
+/// Chữ mà mỗi dòng gồm nhiều đoạn, mỗi đoạn một font: `(chỉ số trong `fonts`, chữ)`.
+#[derive(Debug, Clone)]
+pub struct StyledText {
+    pub fonts: Vec<FontData>,
+    pub lines: Vec<Vec<(usize, String)>>,
+}
+
+/// Ngắt các dòng nhiều đoạn dài hơn `width` pt ở cỡ `size` tại khoảng trắng (như [`wrap_lines`]); các từ liền nhau
+/// cùng font được gộp lại thành một đoạn, khoảng trắng đi cùng từ đứng sau.
+pub fn wrap_runs(text: &StyledText, size: f64, width: f64) -> Result<Vec<Vec<(usize, String)>>> {
+    let rong = |f: usize, s: &str| -> Result<f64> {
+        let font = text.fonts.get(f).ok_or_else(|| fail("Đoạn chữ dùng font không có trong danh sách."))?;
+        Ok(font.measure(&[s.to_owned()], size)?.0)
+    };
+    let mut out = Vec::new();
+    for line in &text.lines {
+        // Tách thành từ: (font, từ, có khoảng trắng đứng trước)
+        let mut tu: Vec<(usize, &str, bool)> = Vec::new();
+        let mut cach = false;
+        for (f, chu) in line {
+            let mut dau = true;
+            for w in chu.split_whitespace() {
+                tu.push((*f, w, if dau { cach || chu.starts_with(char::is_whitespace) } else { true }));
+                dau = false;
+            }
+            cach = chu.ends_with(char::is_whitespace) || (dau && cach);
+        }
+        let mut cur: Vec<(usize, String)> = Vec::new();
+        let mut cur_w = 0.0;
+        for (f, w, co_cach) in tu {
+            let dau_dong = cur.is_empty();
+            let chu = if co_cach && !dau_dong { format!(" {w}") } else { w.to_owned() };
+            let ww = rong(f, &chu)?;
+            if !dau_dong && cur_w + ww > width {
+                out.push(std::mem::take(&mut cur));
+                cur_w = rong(f, w)?;
+                cur.push((f, w.to_owned()));
+                continue;
+            }
+            match cur.last_mut() {
+                Some((font_truoc, s)) if *font_truoc == f => s.push_str(&chu),
+                _ => cur.push((f, chu)),
+            }
+            cur_w += ww;
+        }
+        out.push(cur);
+    }
+    Ok(out)
+}
+
+/// Vẽ chữ nhiều kiểu của phần `t` vào `content`; trả tên và số đối tượng của các font đã nhúng, kèm các đối tượng đó.
+fn draw_runs(content: &mut Content, alloc: &mut Alloc, (width, height): (f64, f64), t: &TextPart, text: &StyledText) -> Result<(Vec<(Vec<u8>, u32)>, Vec<NewObject>)> {
+    let size = t.style.size;
+    let area = t.area.clean().unwrap_or_default();
+    let lines = wrap_runs(text, size, area.w * width)?;
+    // Mỗi font nhúng một lần với đúng các đoạn dùng nó, theo thứ tự vẽ
+    let mut nhung: Vec<Option<EmbeddedFont>> = Vec::new();
+    for (i, font) in text.fonts.iter().enumerate() {
+        let doan: Vec<String> = lines.iter().flatten().filter(|(f, _)| *f == i).map(|(_, s)| s.clone()).collect();
+        nhung.push(if doan.is_empty() { None } else { Some(embed_font(font, &doan, size, alloc)?) });
+    }
+    // Các font khác nhau dùng chung một chiều cao dòng và một đường chân chữ (lấy giá trị lớn nhất) để dòng thẳng hàng
+    let line_height = nhung.iter().flatten().map(|e| e.line_height).fold(0.0, f64::max);
+    let ascent = nhung.iter().flatten().map(|e| e.ascent).fold(0.0, f64::max);
+    let (x, w, top) = text_part_box((width, height), t.area, line_height * lines.len() as f64);
+    let ten_font = |i: usize| format!("F{}", i + 1).into_bytes();
+    let color = t.style.color;
+    content.save_state();
+    content.set_fill_rgb(color[0] as f32, color[1] as f32, color[2] as f32);
+    content.begin_text();
+    let mut ke_tiep = vec![0usize; text.fonts.len()];
+    let mut baseline = top - ascent;
+    for line in &lines {
+        let mut rong_doan = Vec::with_capacity(line.len());
+        for (f, s) in line {
+            rong_doan.push(text.fonts[*f].measure(std::slice::from_ref(s), size)?.0);
+        }
+        let tong: f64 = rong_doan.iter().sum();
+        let mut cx = if t.center { x + (w - tong).max(0.0) / 2.0 } else { x };
+        for ((f, _), rong) in line.iter().zip(&rong_doan) {
+            let Some(e) = nhung[*f].as_ref() else { continue };
+            let ten = ten_font(*f);
+            content.set_font(Name(&ten), size as f32);
+            content.set_text_matrix([1.0, 0.0, 0.0, 1.0, cx as f32, baseline as f32]);
+            content.show(Str(&e.encoded[ke_tiep[*f]]));
+            ke_tiep[*f] += 1;
+            cx += rong;
+        }
+        baseline -= line_height;
+    }
+    content.end_text();
+    content.restore_state();
+    let (mut fonts, mut objects) = (Vec::new(), Vec::new());
+    for (i, e) in nhung.into_iter().enumerate() {
+        if let Some(e) = e {
+            fonts.push((ten_font(i), e.type0));
+            objects.extend(e.objects);
+        }
+    }
+    Ok((fonts, objects))
 }
 
 /// Chỗ của phần chữ trong khối `width × height` pt (gốc dưới trái): lề trái của ô, bề rộng ô và đường trên của dòng
@@ -999,7 +1117,11 @@ pub fn build_parts(
         objects.extend(objs);
     }
     let mut fonts = Vec::new();
-    if let Some(t) = text {
+    if let Some((t, nhieu_kieu)) = text.and_then(|t| Some((t, t.runs.as_ref()?))) {
+        let (f, o) = draw_runs(&mut content, alloc, (width, height), t, nhieu_kieu)?;
+        fonts.extend(f);
+        objects.extend(o);
+    } else if let Some(t) = text {
         // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng
         let size = t.style.size;
         let area = t.area.clean().unwrap_or_default();

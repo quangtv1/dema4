@@ -87,7 +87,7 @@ impl Man {
             Man::XoaGhim => "Xóa ghim",
             Man::ChuanTen => "Đổi tên (Bàn giao)",
             Man::Ky => "Ký số",
-            Man::Aip => "Đóng gói AIP",
+            Man::Aip => "Đóng gói SIP",
             Man::ScanCanon => "Scan Canon",
         }
     }
@@ -101,7 +101,7 @@ impl Man {
             Man::BocTach => crate::chuc_nang::boc_tach::gui::TIEU_DE,
             Man::ChuanTen => "Đổi tên (Bàn giao) — Giải pháp số Sao Mai",
             Man::Ky => "Ký số (Giải pháp số Sao Mai)",
-            Man::Aip => "Đóng gói AIP (Giải pháp số Sao Mai)",
+            Man::Aip => "Đóng gói SIP (Giải pháp số Sao Mai)",
             Man::XoaGhim => crate::chuc_nang::xoa_ghim::gui::TIEU_DE,
             Man::ScanCanon => crate::chuc_nang::scan_canon::gui::TIEU_DE,
         }

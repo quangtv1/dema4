@@ -230,12 +230,12 @@ pub const DOI_TEN: ManDau = ManDau {
         BuocDau { icon: "chay_net", ten: "Xem trước, đổi tên", goi_y: "Tên cũ → tên mới; có log để hoàn tác." },
     ],
     dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Đóng gói AIP", ChonChucNang::Aip)],
+    cung_dang_phat_trien: &[("Đóng gói SIP", ChonChucNang::Aip)],
 };
 
 pub const KY_SO: ManDau = ManDau {
     ten: "Ký số",
-    mo_ta: "Ký số văn bản PDF bằng USB token của đơn vị (chuẩn PAdES, có dấu thời gian của Ban Cơ yếu); khung chữ ký hiện trên trang, ký cả thư mục con một lần nhập PIN. Ghi ra <nguồn>_DaKySo — file gốc giữ nguyên.",
+    mo_ta: "Ký số văn bản PDF bằng USB token của đơn vị (chuẩn PAdES, có dấu thời gian của Ban Cơ yếu); khung chữ ký hiện trên trang, ký cả thư mục con một lần nhập PIN. Ghi ra <tên file>_signed.pdf cạnh file gốc — file gốc giữ nguyên.",
     icon: "ky",
     mau: NHAN_KY_SO,
     cn: Some(ChucNang::KySo),
@@ -252,8 +252,8 @@ pub const KY_SO: ManDau = ManDau {
 };
 
 pub const AIP: ManDau = ManDau {
-    ten: "Đóng gói AIP",
-    mo_ta: "Đóng gói hồ sơ lưu trữ thông tin số (AIP) để nộp lưu: gom văn bản PDF, siêu dữ liệu và mục lục thành gói chuẩn, kèm mã kiểm tra toàn vẹn.",
+    ten: "Đóng gói SIP",
+    mo_ta: "Đóng gói hồ sơ thành gói tin nộp lưu (SIP): gom văn bản PDF, siêu dữ liệu và mục lục thành gói chuẩn, kèm mã kiểm tra toàn vẹn.",
     icon: "goi",
     mau: NHAN_DANG_PHAT_TRIEN,
     cn: None,
@@ -263,7 +263,7 @@ pub const AIP: ManDau = ManDau {
     buoc: [
         BuocDau { icon: "thu_muc", ten: "Chọn hồ sơ", goi_y: "Văn bản đã tách và file biên mục." },
         BuocDau { icon: "duyet", ten: "Kiểm tra", goi_y: "Đủ văn bản, siêu dữ liệu, PDF/A, chữ ký số." },
-        BuocDau { icon: "chay_net", ten: "Đóng gói", goi_y: "Gói AIP từng hồ sơ, kèm mã kiểm tra." },
+        BuocDau { icon: "chay_net", ten: "Đóng gói", goi_y: "Gói SIP từng hồ sơ, kèm mã kiểm tra." },
     ],
     dang_phat_trien: true,
     cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen)],
@@ -967,7 +967,7 @@ mod tests {
         t.h.get_by_label("ĐANG PHÁT TRIỂN");
         t.h.get_by_label("Chưa mở được — chức năng đang phát triển");
         assert!(t.h.query_by_label_contains("để dán đường dẫn").is_none(), "không nhận dán");
-        t.h.get_by_role_and_label(Role::Link, "Đóng gói AIP").click();
+        t.h.get_by_role_and_label(Role::Link, "Đóng gói SIP").click();
         t.h.run();
         assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::Aip)));
         assert!(t.h.query_by_role_and_label(Role::Link, "Ký số").is_none(), "Ký số đã có màn thật, không còn trong danh sách đang phát triển");

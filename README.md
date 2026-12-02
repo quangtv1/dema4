@@ -13,7 +13,7 @@
 - **Xóa ghim** — xoá vết ghim, kẹp, lỗ bấm, bóng mép; Crop, xoay, bỏ trang trắng.
 - **Ký số** — ký hàng loạt PDF bằng chứng thư trên USB token (PAdES B-T), kiểm tra chữ ký.
 - **Scan Canon** — quét từ máy Canon DR-G1130 / DR-G1100 ra PDF, duyệt trang trắng.
-- Đang phát triển: **Đổi tên (Bàn giao)**, **Đóng gói AIP**, **Nhaplieu.com**.
+- Đang phát triển: **Đổi tên (Bàn giao)**, **Đóng gói SIP**, **Nhaplieu.com**.
 
 ## Tải về
 

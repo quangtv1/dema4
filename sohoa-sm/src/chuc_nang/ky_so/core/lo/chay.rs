@@ -355,7 +355,7 @@ pub fn chay_nen(
     tsa: Option<TsaClient>,
     con_cam: Option<Arc<dyn Fn() -> bool + Send + Sync>>,
     license: Arc<KiemTra>,
-    lan: LanChay,
+    lan: Option<LanChay>,
 ) -> LoNen {
     let (gui, nhan) = mpsc::channel();
     let dieu_khien = Arc::new(DieuKhien::moi());
@@ -363,7 +363,10 @@ pub fn chay_nen(
     std::thread::spawn(move || {
         let mut phat = |s: SuKien| {
             if let SuKien::KetThuc(tk) = &s {
-                license.ket_thuc(&lan, tk.ok > 0);
+                // `lan` rỗng: lô ký lại các file lỗi của một lần ký đã tính lượt, không đặt thêm lượt nên không có gì để chốt
+                if let Some(lan) = &lan {
+                    license.ket_thuc(lan, tk.ok > 0);
+                }
                 if tk.ok > 0 {
                     let (tong, ok, loi, chua_ky, co_tsa, tg) = (tk.tong, tk.ok, tk.loi, tk.chua_ky, tk.co_tsa, tk.thoi_gian);
                     license.thong_ke("thong_ke_ky_so", move |_| {
