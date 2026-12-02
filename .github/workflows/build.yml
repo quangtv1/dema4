@@ -88,7 +88,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --branch main --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          # Lọc bằng jq: gh run list trả rỗng khi ghép --branch, --commit và --status trong cùng một lệnh
+          run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --commit "$GITHUB_SHA" --limit 20 --json databaseId,conclusion,headBranch --jq '[.[] | select(.conclusion == "success" and .headBranch == "main")][0].databaseId')
           if [ -z "$run_id" ] || [ "$run_id" = "null" ]; then
             echo "::error::Chưa có lượt dựng thành công trên main cho commit $GITHUB_SHA. Chờ lượt main xanh rồi gắn lại tag."
             exit 1
