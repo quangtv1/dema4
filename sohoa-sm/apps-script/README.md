@@ -7,6 +7,7 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 |---|---|
 | `loi.js` | Logic thuần (kiểm đầu vào, đếm lượt, soạn tin, chọn tin gửi). Dán vào Apps Script thành file `loi`. |
 | `license.gs` | Lớp nối Sheet / Drive / Cache / Lock / UrlFetch; `doPost`, `guiHangDoi`, `caiTrigger`, `caiSaoLuu`, `tuKiemKhoa`. |
+| `nhip.gs` | Nhịp "app đang mở": hành động `nhip`, tab `nhip`, hàm cài `nhipCaiDat`. Dán thành file `nhip`. Xem `docs/tram-nhip.md`. |
 | `appsscript.json` | Múi giờ, quyền, web app Anyone. |
 | `test/` | Test Node: `node --test sohoa-sm/apps-script/test/loi.test.js`. |
 

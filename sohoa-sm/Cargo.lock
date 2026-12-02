@@ -5183,7 +5183,7 @@ dependencies = [
 
 [[package]]
 name = "sohoa-sm"
-version = "2.13.1"
+version = "2.14.0"
 dependencies = [
  "aes-gcm",
  "base64 0.22.1",

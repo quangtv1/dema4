@@ -566,6 +566,9 @@ pub struct CauHinhKySo {
     pub anh: String,
     /// Ảnh thứ hai trong dấu (chỉ hiện ở bố cục tự do); rỗng = không có.
     pub anh2: String,
+    /// Số lần xoay 90° theo chiều kim đồng hồ (0–3) của ảnh thứ nhất và ảnh thứ hai.
+    pub anh_xoay: u8,
+    pub anh2_xoay: u8,
     /// Bố cục tự do của dấu; `None` = xếp theo `bo_cuc`.
     pub dau_o: Option<BoCucTuDo>,
     /// Cỡ khung dấu khi thêm dấu mới (mm).
@@ -624,6 +627,8 @@ impl Default for CauHinhKySo {
             noi_ky: String::new(),
             anh: String::new(),
             anh2: String::new(),
+            anh_xoay: 0,
+            anh2_xoay: 0,
             dau_o: None,
             dau_co_mm: DAU_CO_MAC_DINH_MM,
             dong: DongHien::default(),
@@ -679,7 +684,9 @@ impl CauHinhKySo {
         self.anh2 = bo_dieu_khien(&self.anh2, 1000);
         if self.anh.trim().is_empty() {
             self.anh = std::mem::take(&mut self.anh2);
+            self.anh_xoay = std::mem::take(&mut self.anh2_xoay);
         }
+        (self.anh_xoay, self.anh2_xoay) = (self.anh_xoay % 4, self.anh2_xoay % 4);
         let co = |v: f64, md: f64| if v.is_finite() { v.clamp(DAU_CO_KHOANG_MM.0, DAU_CO_KHOANG_MM.1) } else { md };
         self.dau_co_mm = (co(self.dau_co_mm.0, md.dau_co_mm.0), co(self.dau_co_mm.1, md.dau_co_mm.1));
         self.dau_o = self.dau_o.and_then(|o| {
@@ -872,6 +879,8 @@ impl CauHinhKySo {
             "noi_ky" => self.noi_ky = v.to_owned(),
             "anh" => self.anh = v.to_owned(),
             "anh2" => self.anh2 = v.to_owned(),
+            "anh_xoay" => self.anh_xoay = so().map_or(self.anh_xoay, |x| (x as i64).rem_euclid(4) as u8),
+            "anh2_xoay" => self.anh2_xoay = so().map_or(self.anh2_xoay, |x| (x as i64).rem_euclid(4) as u8),
             "dau_o" => self.dau_o = dau_o_tu_chu(v).or(self.dau_o),
             "dau_co" => {
                 if let Some((w, h)) = v.split_once('x').and_then(|(w, h)| Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))) {
@@ -962,6 +971,8 @@ impl CauHinhKySo {
         them("noi_ky", c.noi_ky.clone(), c.noi_ky != md.noi_ky);
         them("anh", c.anh.clone(), c.anh != md.anh);
         them("anh2", c.anh2.clone(), c.anh2 != md.anh2);
+        them("anh_xoay", c.anh_xoay.to_string(), c.anh_xoay != md.anh_xoay);
+        them("anh2_xoay", c.anh2_xoay.to_string(), c.anh2_xoay != md.anh2_xoay);
         if let Some(o) = c.dau_o {
             them("dau_o", dau_o_ra_chu(o), true);
         }
@@ -1179,6 +1190,8 @@ mod tests {
             noi_ky: "Hà Nội".into(),
             anh: "/tmp/chu ky=1.png".into(),
             anh2: "/tmp/dau.png".into(),
+            anh_xoay: 1,
+            anh2_xoay: 3,
             dau_o: Some(BoCucTuDo { anh: PartBox { x: 0.0, y: 0.0, w: 0.25, h: 1.0 }, anh2: PartBox { x: 0.5, y: 0.125, w: 0.5, h: 0.75 }, chu: PartBox { x: 0.25, y: 0.0, w: 0.75, h: 0.5 }, chu_giua: true }),
             dau_co_mm: (70.0, 42.5),
             dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: false, ngay: false, ly_do: true },

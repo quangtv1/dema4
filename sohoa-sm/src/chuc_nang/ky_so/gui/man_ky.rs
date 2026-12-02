@@ -764,9 +764,6 @@ impl ManKySo {
             self.tk.ten_moi = None;
             self.tk.hoi_xoa = false;
             self.tk.thoi_sua_chu();
-            // Đóng popup khi chưa kết nối: bỏ lô đang chờ và mã PIN đang gõ dở
-            self.chay.ky_sau_ket_noi = None;
-            self.pin_nhap.clear();
         }
     }
 

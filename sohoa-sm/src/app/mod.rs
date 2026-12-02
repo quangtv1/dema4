@@ -40,6 +40,7 @@ pub fn chay() -> eframe::Result {
             cai_giao_dien(&cc.egui_ctx);
             let app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, ..Default::default() };
             app.dem.license.mo_app();
+            crate::chung::nhip::bat_dau(app.dem.license.ma_may(), app.dem.license.ten_pc());
             Ok(Box::new(app))
         }),
     )
@@ -474,6 +475,10 @@ impl UngDungChinh {
 }
 
 impl eframe::App for UngDungChinh {
+    fn on_exit(&mut self) {
+        crate::chung::nhip::bao_tat();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(windows)]

@@ -1,5 +1,5 @@
 //! Khung "Chứng thư số" của popup Thiết kế dấu: liệt kê chứng thư từ nguồn khoá ở luồng nền (có thể chậm), mỗi
-//! chứng thư một dòng (ngăn nhau bằng vạch mờ) kèm trạng thái ở cuối dòng: đang dùng, ô PIN + Kết nối, "Đã lưu PIN"
+//! chứng thư một dòng (ngăn nhau bằng vạch mờ) kèm trạng thái ở cuối dòng: đang dùng, nút Kết nối (mở hộp nhập PIN), "Đã lưu PIN"
 //! (rê chuột hiện nút Dùng), hoặc lý do không ký được. Kèm ô vàng của màn đầu khi máy chỉ kiểm tra chữ ký được.
 
 use std::collections::HashMap;
@@ -47,6 +47,11 @@ impl Default for TrangThai {
 }
 
 impl TrangThai {
+    /// Bỏ kết quả đã nhớ về PIN lưu trong kho: lần vẽ tới hỏi lại kho.
+    pub(super) fn quen_pin_luu(&mut self) {
+        self.pin_luu.clear();
+    }
+
     pub(crate) fn dang_tai(&self) -> bool {
         self.nhan.is_some()
     }
@@ -354,22 +359,7 @@ impl ManKySo {
                             if kieu::nut(con, None, "Kết nối", kieu::KieuNut::Chinh, true).clicked() {
                                 viec = Some(Viec::KetNoi);
                             }
-                            if app_hoi {
-                                let rp = con.add(
-                                    egui::TextEdit::singleline(&mut *self.pin_nhap)
-                                        .password(true)
-                                        .id(egui::Id::NULL.with("ks_pin_ket_noi"))
-                                        .font(font(14.0, false))
-                                        .hint_text("PIN token")
-                                        .margin(egui::Margin::symmetric(8, 6))
-                                        .min_size(egui::vec2(0.0, kieu::CAO_NUT))
-                                        .desired_width(con.available_width()),
-                                );
-                                rp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, "Mã PIN"));
-                                if rp.lost_focus() && con.input(|i| i.key_pressed(egui::Key::Enter)) {
-                                    viec = Some(Viec::KetNoi);
-                                }
-                            } else {
+                            if !app_hoi {
                                 con.label(RichText::new("Token tự hỏi mã PIN").font(font(12.5, false)).color(kieu::CHU_PHU));
                             }
                         });
@@ -378,19 +368,6 @@ impl ManKySo {
                     }
                     if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         viec = Some(Viec::Chon(tp.to_owned()));
-                    }
-                    // Dưới dòng đang chọn: lỗi kết nối, hoặc lời nhắc lô đang chờ ký
-                    if chon && !dung {
-                        let nhac = match (&self.chay.loi_ket_noi, &self.chay.ky_sau_ket_noi) {
-                            (Some(l), _) => Some((l.clone(), kieu::DO_DAM)),
-                            (None, Some(yc)) => Some((format!("Kết nối xong sẽ ký {} file.", yc.files.len()), kieu::CHU_PHU)),
-                            _ => None,
-                        };
-                        if let Some((chu, mau)) = nhac {
-                            egui::Frame::new().inner_margin(egui::Margin { left: 36, right: 12, top: 0, bottom: 8 }).show(ui, |ui| {
-                                ui.add(egui::Label::new(RichText::new(chu).font(font(12.5, false)).color(mau)).wrap());
-                            });
-                        }
                     }
                 }
             });
@@ -413,25 +390,10 @@ impl ManKySo {
             }
             Some(Viec::Dung(tp)) => {
                 self.chon_chung_thu(tp);
-                self.ket_noi(None, cfg, nguon);
+                self.ket_noi(cfg, nguon);
             }
-            Some(Viec::KetNoi) => {
-                let Some(tp) = self.chung_thu.chung_thu_chon().map(|c| c.thumbprint.clone()) else { return };
-                let app_hoi = nguon.cach_nhap_pin(&tp) == CachNhapPin::App;
-                let pin = app_hoi.then(|| std::mem::take(&mut self.pin_nhap));
-                match pin.as_ref().map(|p| crate::chuc_nang::ky_so::core::pin::check_pin(p)) {
-                    Some(Err(e)) => self.chay.loi_ket_noi = Some(e.message),
-                    _ => self.ket_noi(pin, cfg, nguon),
-                }
-                // Kết nối xong PIN có thể vừa được lưu: hỏi lại kho ở lần vẽ tới
-                self.chung_thu.pin_luu.remove(&tp);
-                // Bộ đệm và lịch sử hoàn tác của ô nhập không giữ lại mã PIN
-                let id = egui::Id::NULL.with("ks_pin_ket_noi");
-                if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), id) {
-                    st.clear_undoer();
-                    egui::TextEdit::store_state(ui.ctx(), id, st);
-                }
-            }
+            // Hộp nhập PIN (như lúc bấm Ký số khi chưa kết nối) lo phần hỏi PIN, báo sai và hỏi lại
+            Some(Viec::KetNoi) => self.ket_noi(cfg, nguon),
         }
     }
 
@@ -441,8 +403,6 @@ impl ManKySo {
             self.ngat_ket_noi();
             self.chung_thu.chon = Some(tp);
         }
-        self.chay.loi_ket_noi = None;
-        self.pin_nhap.clear();
     }
 }
 

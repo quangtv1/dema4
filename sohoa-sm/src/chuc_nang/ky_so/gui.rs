@@ -164,7 +164,6 @@ pub struct ManKySo {
     /// Popup "Sửa dấu và kết nối" đang mở.
     pub(crate) hop_dau: bool,
     /// Mã PIN đang gõ ở popup (xoá trắng khi gửi đi hoặc đóng popup).
-    pin_nhap: zeroize::Zeroizing<String>,
     /// Bề rộng cột trái / cột phải do người dùng kéo (`None` = theo bề rộng cửa sổ).
     pub(crate) rong_trai: Option<f32>,
     pub(crate) rong_phai: Option<f32>,
@@ -222,7 +221,6 @@ impl Default for ManKySo {
             nhan_lam_moi: None,
             mo_chu_ky: None,
             tk: Default::default(),
-            pin_nhap: zeroize::Zeroizing::new(String::with_capacity(64)),
             hoi_ghi_de: false,
             can_ap_mac_dinh: false,
             da_dong_y_ghi_de: false,

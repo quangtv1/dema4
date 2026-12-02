@@ -49,14 +49,14 @@ pub struct BoAnh {
 
 /// Như [`kiem_cau_hinh`], đọc thêm ảnh thứ hai của dấu.
 pub fn nap_bo_anh(cfg: &CauHinhKySo) -> Result<BoAnh> {
-    Ok(BoAnh { chinh: kiem_cau_hinh(cfg)?, phu: nap_anh_o(cfg, &cfg.anh2)? })
+    Ok(BoAnh { chinh: kiem_cau_hinh(cfg)?, phu: nap_anh_o(cfg, &cfg.anh2, cfg.anh2_xoay)? })
 }
 
 fn nap_anh(cfg: &CauHinhKySo) -> Result<Option<AnhChuKy>> {
-    nap_anh_o(cfg, &cfg.anh)
+    nap_anh_o(cfg, &cfg.anh, cfg.anh_xoay)
 }
 
-fn nap_anh_o(cfg: &CauHinhKySo, duong: &str) -> Result<Option<AnhChuKy>> {
+fn nap_anh_o(cfg: &CauHinhKySo, duong: &str, xoay: u8) -> Result<Option<AnhChuKy>> {
     let duong = duong.trim();
     if duong.is_empty() {
         return Ok(None);
@@ -74,7 +74,7 @@ fn nap_anh_o(cfg: &CauHinhKySo, duong: &str) -> Result<Option<AnhChuKy>> {
         None => None,
     };
     Ok(Some(AnhChuKy {
-        anh: StampImage::prepare(&bytes, cfg.anh_dam, muc, 1200)?,
+        anh: StampImage::prepare_xoay(&bytes, cfg.anh_dam, muc, 1200, xoay)?,
         net: cfg.anh_net.clamp(si::STROKE_MIN, si::STROKE_MAX),
     }))
 }

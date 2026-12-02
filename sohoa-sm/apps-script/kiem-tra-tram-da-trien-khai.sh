@@ -14,6 +14,8 @@ goc=$(cd "$(dirname "$0")/.." && pwd)
 url=$(sed -n 's/^pub const URL_TRAM: &str = "\(.*\)";$/\1/p' "$goc/src/chung/tram.rs")
 [ -n "$url" ] || { echo "Không đọc được URL_TRAM trong src/chung/tram.rs" >&2; exit 2; }
 ds=$(grep -o "'thong_ke_[a-z][a-z_]*'" "$goc/apps-script/loi.js" | tr -d "'" | sort -u)
+# Nhịp app đang mở (nhip.gs) đi đường riêng trong doPost: dò cùng cách
+ds="$ds nhip"
 [ -n "$ds" ] || { echo "Không đọc được danh sách hành động trong apps-script/loi.js" >&2; exit 2; }
 thieu=0
 for hd in $ds; do

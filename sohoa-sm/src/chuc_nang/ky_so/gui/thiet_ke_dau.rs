@@ -252,19 +252,27 @@ pub(crate) fn ve_caro(ui: &egui::Ui, d: Rect) {
 }
 
 impl ThietKe {
-    /// Ảnh xem trước của file `duong` (thu nhỏ còn tối đa 600 px); `None` khi chưa chọn hoặc không đọc được.
-    fn anh_xem(&self, ctx: &egui::Context, duong: &str) -> Option<TextureHandle> {
+    /// Ảnh xem trước của file `duong` (thu nhỏ còn tối đa 600 px), đã xoay `xoay` lần 90° theo chiều kim đồng hồ;
+    /// `None` khi chưa chọn hoặc không đọc được.
+    fn anh_xem(&self, ctx: &egui::Context, duong: &str, xoay: u8) -> Option<TextureHandle> {
         let duong = duong.trim();
         if duong.is_empty() {
             return None;
         }
         self.anh
             .borrow_mut()
-            .entry(duong.to_owned())
+            .entry(format!("{}|{duong}", xoay % 4))
             .or_insert_with(|| {
-                let a = image::open(duong).ok()?.thumbnail(600, 600).to_rgba8();
+                let a = image::open(duong).ok()?.thumbnail(600, 600);
+                let a = match xoay % 4 {
+                    1 => a.rotate90(),
+                    2 => a.rotate180(),
+                    3 => a.rotate270(),
+                    _ => a,
+                }
+                .to_rgba8();
                 let co = [a.width() as usize, a.height() as usize];
-                Some(ctx.load_texture(format!("ks_anh_dau_{duong}"), egui::ColorImage::from_rgba_unmultiplied(co, &a), TextureOptions::LINEAR))
+                Some(ctx.load_texture(format!("ks_anh_dau_{}_{duong}", xoay % 4), egui::ColorImage::from_rgba_unmultiplied(co, &a), TextureOptions::LINEAR))
             })
             .clone()
     }
@@ -278,10 +286,10 @@ impl ThietKe {
     fn ve_mau_chon(&self, ui: &egui::Ui, d: Rect, s: f32, cfg: &CauHinhKySo, nguoi: &NguoiXem, chon: &[(usize, usize)]) -> Option<ChuDaVe> {
         let o = cfg.o_dau();
         let p = ui.painter().with_clip_rect(d.intersect(ui.clip_rect()));
-        for (o_anh, duong) in [(o.anh, &cfg.anh), (o.anh2, &cfg.anh2)] {
+        for (o_anh, duong, xoay) in [(o.anh, &cfg.anh, cfg.anh_xoay), (o.anh2, &cfg.anh2, cfg.anh2_xoay)] {
             let Some(b) = o_anh else { continue };
             let r = hop(d, b);
-            match self.anh_xem(ui.ctx(), duong) {
+            match self.anh_xem(ui.ctx(), duong, xoay) {
                 Some(t) => {
                     let co = t.size_vec2();
                     let k = (r.width() / co.x).min(r.height() / co.y);
@@ -416,6 +424,7 @@ impl ThietKe {
         // Phần đang chọn nhận chuột sau cùng nên nằm trên các phần khác (kể cả khi bị phần khác phủ kín)
         ds.sort_by_key(|(p, _)| self.chon == Some(*p));
         let mut moi: Option<(Phan, PartBox)> = None;
+        let mut da_xoay = false;
         let ti_le = |v: Vec2| (f64::from(v.x / d.width()), f64::from(v.y / d.height()));
         for (phan, b) in ds {
             let rr = hop(d, b);
@@ -470,6 +479,12 @@ impl ThietKe {
             } else if ph.hovered() {
                 ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.0, kieu::XANH.gamma_multiply(0.5)), StrokeKind::Inside);
             }
+            // Bấm vào ảnh đang chọn: xoay ảnh 90° theo chiều kim đồng hồ (kéo thì vẫn là dời chỗ)
+            if chon && ph.clicked() && phan != Phan::Chu {
+                let x = if phan == Phan::Anh { &mut cfg.anh_xoay } else { &mut cfg.anh2_xoay };
+                *x = (*x + 1) % 4;
+                da_xoay = true;
+            }
             if ph.clicked() || ph.drag_started() {
                 self.chon = Some(phan);
             }
@@ -485,7 +500,10 @@ impl ThietKe {
             if ph.drag_stopped() {
                 self.keo = None;
             }
-            ph.on_hover_cursor(egui::CursorIcon::Grab);
+            let ph = ph.on_hover_cursor(egui::CursorIcon::Grab);
+            if chon && phan != Phan::Chu {
+                ph.on_hover_text("Bấm để xoay ảnh 90° · kéo để dời");
+            }
             if !chon {
                 continue;
             }
@@ -528,6 +546,7 @@ impl ThietKe {
             *o_tu_do(cfg, phan) = b;
             doi = true;
         }
+        doi |= da_xoay;
         // Thanh kiểu chữ neo vào ô thông tin đang chọn
         if let (Some(Phan::Chu), Some(b)) = (self.chon, hien.chu) {
             doi |= self.thanh_kieu_chu(ui, cfg, hop(d, b));
@@ -626,7 +645,7 @@ impl ThietKe {
                         ui.painter().rect_filled(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
                     }
                     let o_nho = Rect::from_min_size(r.min + egui::vec2(6.0, 4.0), Vec2::splat(28.0));
-                    match self.anh_xem(ui.ctx(), &duong) {
+                    match self.anh_xem(ui.ctx(), &duong, if phan == Phan::Anh { cfg.anh_xoay } else { cfg.anh2_xoay }) {
                         Some(t) => {
                             let co = t.size_vec2();
                             let k = (o_nho.width() / co.x).min(o_nho.height() / co.y);

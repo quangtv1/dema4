@@ -22,6 +22,8 @@ pub(super) struct HopPin {
     loi: Option<(String, bool)>,
     tom_tat: TomTatChungThu,
     so_file: usize,
+    /// Hộp mở từ nút "Kết nối" (không kèm lô ký): nút chính ghi "Kết nối" thay cho "Ký".
+    chi_ket_noi: bool,
 }
 
 pub(super) enum KetQuaPin {
@@ -31,8 +33,8 @@ pub(super) enum KetQuaPin {
 }
 
 impl HopPin {
-    pub(super) fn moi(tra_loi: Sender<Option<Zeroizing<String>>>, tom_tat: TomTatChungThu, so_file: usize, nho: bool, loi: Option<String>) -> Self {
-        Self { tra_loi, buf: Zeroizing::new(String::with_capacity(64)), nho, loi: loi.map(|l| (l, true)), tom_tat, so_file }
+    pub(super) fn moi(tra_loi: Sender<Option<Zeroizing<String>>>, tom_tat: TomTatChungThu, so_file: usize, nho: bool, loi: Option<String>, chi_ket_noi: bool) -> Self {
+        Self { tra_loi, buf: Zeroizing::new(String::with_capacity(64)), nho, loi: loi.map(|l| (l, true)), tom_tat, so_file, chi_ket_noi }
     }
 }
 
@@ -79,10 +81,10 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
             ui.add(egui::Label::new(RichText::new("Chỉ bật trên máy riêng. Xoá ở Cấu hình › Ký số hoặc nút Xoá PIN đã lưu.").font(font(11.5, false)).color(kieu::CHU_PHU)).wrap());
         });
         kh::chan(ui, |ui| {
-            ui.label(RichText::new("Enter = Ký · Esc = Huỷ").font(font(11.5, false)).color(kieu::CHU_PHU));
+            ui.label(RichText::new(if h.chi_ket_noi { "Enter = Kết nối · Esc = Huỷ" } else { "Enter = Ký · Esc = Huỷ" }).font(font(11.5, false)).color(kieu::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let nhan = if h.so_file > 0 { format!("Ký {} file", h.so_file) } else { "Ký".to_owned() };
-                if kieu::nut(ui, Some("ky"), &nhan, KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                let nhan = if h.chi_ket_noi { "Kết nối".to_owned() } else if h.so_file > 0 { format!("Ký {} file", h.so_file) } else { "Ký".to_owned() };
+                if kieu::nut(ui, if h.chi_ket_noi { None } else { Some("ky") }, &nhan, KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     kq = KetQuaPin::Ky;
                 }
                 if kieu::nut(ui, None, "Huỷ", KieuNut::Thuong, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {

@@ -403,10 +403,10 @@ fn pin_sai_khong_luu_bao_loi_roi_hoi_lai_pin_dung_thi_ky_va_nho_pin_luu() {
     t.cfg.borrow_mut().nho_pin = true;
     t.ky();
     t.go_pin("999999");
-    // PIN sai: popup ở lại, báo lỗi ngay dưới ô PIN, PIN không được lưu, không tốn lượt
-    t.cho(|m| m.chay.loi_ket_noi.is_some());
+    // PIN sai: hộp PIN mở lại kèm lý do, PIN không được lưu, không tốn lượt
+    t.cho(|m| m.chay.hop_pin_dang_mo());
     t.h.run_steps(3);
-    assert!(t.man.borrow().hop_dau && !t.man.borrow().da_ket_noi());
+    assert!(!t.man.borrow().da_ket_noi());
     t.h.get_by_label_contains("Mã PIN không đúng");
     assert!(t.h.query_by_label_contains("Hết số lần thử thì token bị khoá").is_some());
     assert!(!t.kho_pin.co(&t.nguon.thumbprint()), "PIN sai không được lưu");
@@ -644,11 +644,11 @@ fn ky_so_dang_chay_khi_mo_khoa_hoac_dang_ky() {
     t.mo(&goc, 2);
     assert!(!t.man.borrow().dang_chay() && !t.man.borrow().co_hop());
     t.ky();
-    t.cho(|m| m.hop_dau);
-    assert!(t.man.borrow().co_hop() && !t.man.borrow().dang_chay(), "popup kết nối đang mở: không nhận kéo thả, chưa chạy lô");
+    t.cho(|m| m.chay.hop_pin_dang_mo());
+    assert!(t.man.borrow().co_hop(), "hộp PIN đang mở: không nhận kéo thả");
     t.go_pin(PIN_DUNG);
-    t.cho(|m| m.dang_chay());
-    assert!(t.man.borrow().da_ket_noi() && !t.man.borrow().hop_dau, "kết nối xong thì đóng popup và ký luôn");
+    t.cho(|m| m.da_ket_noi());
+    assert!(!t.man.borrow().hop_dau, "nhập PIN xong thì ký luôn, không mở popup thiết kế dấu");
     t.cho(|m| m.chay.da_ket_thuc());
     assert!(!t.man.borrow().dang_chay());
     // Lô thứ hai: đã kết nối nên ký luôn, không mở khoá lại
