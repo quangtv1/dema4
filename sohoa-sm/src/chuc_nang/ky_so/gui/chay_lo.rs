@@ -125,6 +125,9 @@ pub(crate) struct ChayLo {
     khoa: Option<Arc<dyn SigningKey>>,
     /// Thumbprint chứng thư của `khoa` (đổi chứng thư thì coi như chưa kết nối).
     tp_khoa: Option<String>,
+    /// Lúc kết nối, token này có mã PIN lưu trong kho. Sau đó PIN bị xoá (nút Quên PIN, hoặc Xoá PIN đã lưu ở Cấu
+    /// hình) thì phải ngắt kết nối, nếu không khoá đang giữ vẫn ký được mà không hỏi lại PIN.
+    co_pin_luc_ket_noi: bool,
     hop_license: Option<HopLicense>,
     loi: Option<String>,
     /// Lý do PIN trước đó không đúng, hiện ở hộp PIN lần sau.
@@ -258,12 +261,16 @@ impl ManKySo {
         if self.dang_chay() || self.co_hop() || self.chung_thu.chung_thu_chon().is_none() {
             return;
         }
+        self.ngat_neu_pin_da_bi_xoa();
         let (map, files): (Vec<usize>, Vec<PathBuf>) = self.ds.iter().enumerate().filter(|(_, m)| self.se_ky(m)).map(|(i, m)| (i, m.f.duong_dan.clone())).unzip();
         self.chay.xem_luc_ky = self.chay.xem.and_then(|i| self.ds.get(i)).map(|m| m.f.duong_dan.clone());
         self.chay.ra_moi.clear();
+        // Thư mục đích lấy thẳng từ cấu hình lúc bấm ký (không dựa vào bản sao cập nhật theo khung hình)
+        self.thu_muc_dich = super::thu_muc_dich_cua(cfg);
         #[allow(unused_mut)]
         let mut yc = YeuCauLo::moi(files, cfg.clone(), self.tuy_chon_ra(cfg.ra, XuLyTrung::GiuCaHai));
         yc.neo = self.vt.neo_cho(&yc.files);
+        yc.sua_trang = self.vt.sua_trang.iter().filter(|(p, _)| yc.files.contains(p)).map(|(p, s)| (p.clone(), s.clone())).collect();
         #[cfg(test)]
         {
             yc.yeu_cau_tin_cay = !self.chay.thu_khong_tin_cay;
@@ -335,10 +342,18 @@ impl ManKySo {
         self.khoi_dong_mo(None, false, cfg, nguon);
     }
 
+    /// Mã PIN đã lưu của token đang kết nối vừa bị xoá: bỏ khoá đang giữ để lần ký tới phải nhập lại PIN.
+    pub(super) fn ngat_neu_pin_da_bi_xoa(&mut self) {
+        if self.chay.co_pin_luc_ket_noi && self.chay.tp_khoa.as_deref().is_some_and(|tp| !self.kho_pin.co(tp)) {
+            self.ngat_ket_noi();
+        }
+    }
+
     /// Bỏ khoá đang giữ: lần ký sau phải kết nối lại.
     pub(super) fn ngat_ket_noi(&mut self) {
         self.chay.khoa = None;
         self.chay.tp_khoa = None;
+        self.chay.co_pin_luc_ket_noi = false;
     }
 
     /// Khởi động lô với khoá đã mở (đã kết nối từ trước, hoặc ký lại không dấu thời gian).
@@ -395,6 +410,7 @@ impl ManKySo {
                 Tin::DaMo { khoa, canh_bao } => {
                     self.chay.khoa = Some(khoa.clone());
                     self.chay.tp_khoa = self.chay.mo.as_ref().map(|m| m.thumbprint.clone());
+                    self.chay.co_pin_luc_ket_noi = self.chay.tp_khoa.as_deref().is_some_and(|tp| self.kho_pin.co(tp));
                     let co_canh_bao = canh_bao.is_some();
                     if let Some(c) = canh_bao {
                         self.bao(c);

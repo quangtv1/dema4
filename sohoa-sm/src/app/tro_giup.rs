@@ -328,7 +328,7 @@ const HD_KY_SO: &[Khoi] = &[
     ]),
     Khoi::Muc("Lưu ý"),
     Khoi::Bang(&[
-        ("Kết quả", "Mặc định ghi cạnh file gốc với hậu tố `_signed` (`a.pdf` thành `a_signed.pdf`), file gốc không bị sửa; ký xong file mới hiện luôn trong danh sách. Chọn *Ghi đè* ở ô *Ghi ra* thì thay chính file gốc. Mỗi lần ký có ít nhất một file ra tính 1 lượt; *Ký lại file lỗi* không tính thêm."),
+        ("Kết quả", "Mặc định ghi cạnh file gốc với hậu tố `_signed` (`a.pdf` thành `a_signed.pdf`), file gốc không bị sửa; ký xong file mới hiện luôn trong danh sách. Chọn *Ghi đè* ở ô *Ghi ra* thì thay chính file gốc. Chọn *Thư mục…* thì chọn một thư mục lưu: app tạo `<tên thư mục gốc>_signed` trong đó, giữ nguyên cấu trúc thư mục con và tên file; bấm chữ *path* cạnh ô để mở thư mục đang lưu. Mỗi lần ký có ít nhất một file ra tính 1 lượt; *Ký lại file lỗi* không tính thêm."),
         ("Mã PIN", "Chỉ lưu khi bật *Nhớ mã PIN*, trong kho bảo mật của hệ điều hành, gắn với từng chứng thư. PIN sai thì PIN đã lưu bị xoá và app không tự thử lại. *Xoá PIN đã lưu* xoá hết."),
         ("Rút token", "Rút token giữa lô thì lô tạm dừng, file đang ký dở không bị ghi. Cắm lại token rồi bấm *Ký tiếp* để ký các file còn lại."),
         ("Dấu thời gian", "Máy chủ dấu thời gian không trả lời thì app hỏi có ký không dấu thời gian; mặc định không ký. Đổi máy chủ ở Cấu hình › Ký số."),

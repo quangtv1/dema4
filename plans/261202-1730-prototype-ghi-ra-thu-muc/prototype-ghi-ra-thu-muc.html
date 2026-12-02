@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype · Ký số › Ghi ra thư mục</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:'Segoe UI',Inter,system-ui,-apple-system,sans-serif;font-size:12.5px;color:#1f2328;background:#e9ecf0}
+.trang{max-width:1120px;margin:0 auto;padding:18px 18px 40px}
+h1{font-size:17px;margin:0 0 4px}
+.mo-ta{color:#4b5563;margin:0 0 14px;line-height:1.5}
+.pa{display:inline-flex;border:1px solid #cfd4da;border-radius:7px;overflow:hidden;background:#fff;margin-bottom:12px}
+.pa button{border:0;background:#fff;padding:7px 14px;font:inherit;cursor:pointer;color:#374151}
+.pa button.on{background:#2563eb;color:#fff;font-weight:600}
+.win{background:#fff;border:1px solid #c9ccd1;border-radius:8px;box-shadow:0 6px 22px rgba(0,0,0,.12);overflow:visible}
+.titlebar{height:30px;display:flex;align-items:center;gap:8px;padding:0 12px;background:#f3f4f6;border-bottom:1px solid #dde0e4;border-radius:8px 8px 0 0;color:#374151}
+.vao{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid #e5e7eb}
+.lbl{font-weight:600;white-space:nowrap}
+.fld{height:30px;border:1px solid #cfd4da;border-radius:6px;background:#fff;padding:0 10px;display:flex;align-items:center;font:inherit;color:#1f2328}
+.duong{flex:0 1 420px;min-width:120px;overflow:hidden;white-space:nowrap}
+.btn{height:30px;border:1px solid #cfd4da;border-radius:6px;background:#fff;padding:0 12px;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{background:#f3f6fb}
+.btn.chinh{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:600}
+.cach{flex:1}
+/* Ô Ghi ra: rộng cố định 150px như hiện tại */
+.ghi{position:relative;width:150px;flex:none}
+.ghi .o{width:100%;cursor:pointer;justify-content:space-between;gap:6px}
+.ghi .o:hover{border-color:#9aa3ad}
+.ghi .o .chu{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0;display:flex;align-items:center;gap:6px}
+.ghi .o .chu span{overflow:hidden;text-overflow:ellipsis}
+.menu{position:absolute;right:0;top:34px;width:300px;background:#fff;border:1px solid #cfd4da;border-radius:8px;box-shadow:0 10px 28px rgba(0,0,0,.16);padding:5px;z-index:20}
+.muc{display:flex;gap:9px;padding:7px 9px;border-radius:6px;cursor:pointer;align-items:flex-start}
+.muc:hover{background:#f1f5fb}
+.muc.chon{background:#dcebfa}
+.muc b{display:block;font-weight:600}
+.muc small{display:block;color:#6b7280;font-size:11.5px;line-height:1.4;margin-top:1px;word-break:break-all}
+.muc .tick{width:14px;flex:none;color:#2563eb;font-weight:700;margin-top:1px}
+.duong-mo{display:flex;gap:6px;align-items:flex-start;margin-top:5px;color:#1d4ed8;font-size:11.5px;line-height:1.4;word-break:break-all;text-decoration:underline;text-decoration-color:#9db8e8;cursor:pointer}.duong-mo:hover{color:#1e40af;text-decoration-color:#1e40af}.duong-mo svg{margin-top:1px}
+.ghi .o .chu{flex:1}.path{margin-left:auto;color:#1d4ed8;text-decoration:underline;font-size:11.5px;cursor:pointer;flex:none;padding:2px 3px;border-radius:4px}.path:hover{background:#e6effd}
+.vach{height:1px;background:#e5e7eb;margin:4px 6px}
+.chip{height:30px;max-width:190px;border:1px dashed #9db8e8;background:#f3f7fe;color:#1d4ed8;border-radius:6px;padding:0 9px;display:none;align-items:center;gap:6px;cursor:pointer;white-space:nowrap;overflow:hidden}
+.chip span{overflow:hidden;text-overflow:ellipsis}
+.chip:hover{background:#e6effd}
+.than{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px}
+.the{border:1px solid #e1e4e8;border-radius:8px;padding:12px 14px;background:#fbfcfd}
+.the h3{margin:0 0 8px;font-size:13px}
+.cay{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px;line-height:1.7;white-space:pre;color:#374151;overflow:auto}
+.cay .moi{color:#15803d;font-weight:600}
+.cay .mo{color:#9ca3af}
+.ghi-chu{color:#6b7280;margin-top:8px;line-height:1.5}
+.tt{position:absolute;right:0;top:34px;background:#1f2937;color:#fff;border-radius:6px;padding:6px 9px;font-size:11.5px;white-space:nowrap;z-index:15;display:none}
+.ghi:hover .tt.co{display:block}
+.ghi.mo .tt{display:none!important}
+/* Hộp chọn thư mục (giả lập hộp của hệ điều hành) */
+.phu{position:fixed;inset:0;background:rgba(15,23,42,.38);display:none;align-items:center;justify-content:center;z-index:50}
+.phu.mo{display:flex}
+.hop{width:470px;background:#fff;border-radius:10px;box-shadow:0 18px 50px rgba(0,0,0,.3);overflow:hidden}
+.hop .dau{padding:12px 16px;font-weight:600;font-size:14px;border-bottom:1px solid #e5e7eb;background:#f8fafc}
+.hop .giua{padding:10px 12px;max-height:250px;overflow:auto}
+.tm{padding:6px 9px;border-radius:6px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.tm:hover{background:#f1f5fb}.tm.chon{background:#dcebfa;color:#1f5fbf;font-weight:600}
+.hop .chan{display:flex;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid #e5e7eb;background:#f8fafc;align-items:center}
+.hop .chan .duong-chon{flex:1;color:#4b5563;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+ul.diem{margin:6px 0 0;padding-left:18px;line-height:1.6;color:#374151}
+ul.diem b{color:#111827}
+.hoi{border:1px solid #fde68a;background:#fffbeb;border-radius:8px;padding:10px 14px;margin-top:14px;line-height:1.55}
+</style>
+</head>
+<body>
+<div class="trang">
+  <h1>Ký số › Ghi ra › thêm lựa chọn “Thư mục…”</h1>
+  <p class="mo-ta">Bấm ô <b>Ghi ra</b> rồi chọn <b>Thư mục…</b>: hộp chọn thư mục (Explorer / Finder) mở ra, chọn xong là lưu. Ô chỉ ghi <b>Thư mục</b> kèm chữ <b>path</b> ở cuối; bấm <b>path</b> để mở thư mục đang lưu ra xem. Không có đường dẫn nào hiện trong ô hay trong danh sách. Ô vẫn rộng 150 px.</p>
+  <div class="pa" id="vao"><button data-v="tm" class="on">Đầu vào: thư mục</button><button data-v="file">Đầu vào: một file PDF</button></div>
+
+  <div class="win">
+    <div class="titlebar"><svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1" width="12" height="12" rx="2" fill="#2563eb"/><path d="M4 7h6" stroke="#fff" stroke-width="1.6"/></svg><span>sohoa-sm (Sao Mai) — Ký số</span></div>
+    <div class="vao">
+      <span class="lbl">Đầu vào</span>
+      <div class="fld duong" id="duongVao"></div>
+      <button class="btn">Mở thư mục</button><button class="btn">Mở file PDF</button>
+      <span class="cach"></span>
+      <span class="lbl">Ghi ra</span>
+      <div class="ghi" id="ghi">
+        <div class="fld o" id="o"><div class="chu" id="oChu"></div><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 3.5l3 3 3-3" stroke="#4b5563" stroke-width="1.5" fill="none"/></svg></div>
+        <div class="tt" id="tt"></div>
+        <div class="menu" id="menu" hidden></div>
+      </div>
+    </div>
+    <div class="than">
+      <div class="the"><h3>Thư mục gốc đang mở</h3><div class="cay" id="cayGoc"></div></div>
+      <div class="the"><h3 id="tdKq">Kết quả sau khi ký</h3><div class="cay" id="cayKq"></div><div class="ghi-chu" id="ghiChu"></div></div>
+    </div>
+  </div>
+
+  <div class="hoi">
+    <b>Cách hoạt động đề xuất</b>
+    <ul class="diem">
+      <li>Bấm <b>Thư mục…</b> khi <b>chưa có thư mục</b>: hộp chọn thư mục của hệ điều hành (Finder / Explorer) mở ra; chọn xong là lưu. Bấm Huỷ thì giữ nguyên như trước.</li>
+      <li>Đã có thư mục từ trước: chọn <b>Thư mục…</b> dùng lại thư mục đó, không hỏi lại. Muốn đổi thì bấm <b>Thư mục…</b> thêm lần nữa khi đang ở kiểu này.</li>
+      <li>App tạo thư mục con <b>&lt;tên thư mục gốc&gt;_signed</b> trong thư mục đã chọn, giữ nguyên cấu trúc thư mục con và <b>tên file như gốc</b> (không thêm <code>_signed</code> vào tên file).</li>
+      <li>Thư mục đã chọn được nhớ cho lần sau. Ô Ghi ra ghi <b>Thư mục</b> và chữ <b>path</b>; bấm <b>path</b> thì Explorer / Finder mở tại thư mục đang lưu (chưa có thư mục kết quả thì mở thư mục đã chọn). Rê chuột vào <b>path</b> hiện đường dẫn đầy đủ dạng chú thích.</li>
+      <li>File gốc không bị sửa. File kết quả đã có sẵn thì hỏi “Giữ cả hai / Ghi đè” như hiện nay.</li>
+    </ul>
+    <b style="display:block;margin-top:8px">Đã chốt</b>
+    <ul class="diem">
+      <li>Mở <b>một file PDF</b>: ghi thẳng file cùng tên vào thư mục đã chọn, không tạo thư mục <code>_signed</code> (bấm “Đầu vào: một file PDF” ở trên để xem).</li>
+      <li>File kết quả nằm <b>ngoài</b> thư mục đang mở thì không thêm vào danh sách.</li>
+      <li>Thư mục đã chọn nằm <b>trong</b> thư mục gốc: app không bỏ qua gì, vẫn nạp toàn bộ như đang làm (thử chọn thư mục <code>…\09\Ket_qua</code>). Hệ quả: lần mở sau, các file trong <code>09_signed</code> cũng hiện trong danh sách và được tick sẵn như mọi file khác.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="phu" id="phu"><div class="hop">
+  <div class="dau">Chọn thư mục lưu file đã ký</div>
+  <div class="giua" id="dsTm"></div>
+  <div class="chan"><div class="duong-chon" id="duongChon"></div><button class="btn" id="huy">Huỷ</button><button class="btn chinh" id="ok">Chọn thư mục</button></div>
+</div></div>
+
+<script>
+const GOC='C:\\Users\\Admin\\Documents\\09', TEN_GOC='09';
+const TM=['D:\\KetQuaKySo','D:\\HoSo\\2026\\Da_ky','C:\\Users\\Admin\\Desktop\\Ban_giao_thang_12','C:\\Users\\Admin\\Documents\\09\\Ket_qua','\\\\may-chu\\luu-tru\\ky-so'];
+const FILE_DON='02-To-trinh.pdf';
+const S={vao:'tm',che:'canh',tm:null,tam:TM[0]};
+const $=id=>document.getElementById(id);
+const ic='<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" style="flex:none"><path d="M1.5 4.5v8h13v-7h-6l-1.5-2h-5.5z"/></svg>';
+const ten=p=>p.split('\\').filter(Boolean).pop();
+// Mở thư mục: kết quả nằm trong <thư mục đã chọn>\<tên gốc>_signed. Mở một file: ghi thẳng vào thư mục đã chọn.
+const dich=()=>S.vao==='file'?S.tm:S.tm+'\\'+TEN_GOC+'_signed';
+function ve(){
+  const o=$('oChu'),tt=$('tt');
+  if(S.che==='tm'){
+    // A: tên thư mục nằm ngay trong ô (cắt bằng …), rê chuột hiện đủ đường dẫn. B: ô chỉ ghi "Thư mục", thẻ bên cạnh ghi tên.
+    // Ô chỉ ghi "Thư mục" kèm chữ path; không hiện đường dẫn. Bấm path: mở thư mục đang lưu trong Explorer / Finder.
+    o.innerHTML='<span>Thư mục</span><a class="path" id="path">path</a>';
+    tt.classList.remove('co'); $('path').title=dich(); $('path').onclick=e=>{e.stopPropagation();alertNhe('Mở Explorer / Finder tại '+dich())};
+  }else{
+    o.innerHTML='<span>'+(S.che==='canh'?'Cạnh gốc':'Ghi đè')+'</span>'; tt.classList.remove('co');
+  }
+  const m=(k,t,phu)=>`<div class="muc ${S.che===k?'chon':''}" data-k="${k}"><span class="tick">${S.che===k?'✓':''}</span><div><b>${t}</b><small>${phu}</small></div></div>`;
+  $('menu').innerHTML=m('canh','Cạnh gốc','Thêm file *_signed.pdf cạnh file gốc')+m('de','Ghi đè','Thay file gốc bằng bản đã ký')
+    +m('tm','Thư mục…',S.tm?(S.che==='tm'?'Bấm lần nữa để chọn thư mục khác':'Dùng thư mục đã chọn lần trước'):'Chọn thư mục lưu; giữ nguyên cấu trúc và tên file');
+  veCay();
+}
+function veCay(){
+  const k=$('cayKq'),g=$('ghiChu'),M=t=>`<span class="moi">${t}</span>`;
+  $('duongVao').textContent=S.vao==='file'?GOC+'\\'+FILE_DON:GOC;
+  const td={canh:'Kết quả · Cạnh gốc',de:'Kết quả · Ghi đè',tm:'Kết quả · Thư mục'}[S.che]; $('tdKq').textContent=td;
+  if(S.vao==='file'){
+    $('cayGoc').innerHTML=`${GOC}\\\n├─ 01-QD-thanh-lap.pdf   <span class="mo">(không mở)</span>\n└─ 02-To-trinh.pdf       ← file đang mở`;
+    if(S.che==='canh'){k.innerHTML=`${GOC}\\\n├─ 02-To-trinh.pdf\n└─ ${M('02-To-trinh_signed.pdf')}`;g.textContent='Ký xong, file mới hiện thêm trong danh sách.'}
+    else if(S.che==='de'){k.innerHTML=`${GOC}\\\n└─ ${M('02-To-trinh.pdf')}`;g.textContent='File gốc bị thay bằng bản đã ký.'}
+    else{k.innerHTML=`<span class="mo">${S.tm}\\</span>\n└─ ${M('02-To-trinh.pdf')}`;g.textContent='Mở một file: ghi thẳng file cùng tên vào thư mục đã chọn, không tạo thư mục _signed. File kết quả không thêm vào danh sách.'}
+    return;
+  }
+  $('cayGoc').innerHTML=`${GOC}\\\n├─ 01-QD-thanh-lap.pdf\n├─ 02-To-trinh.pdf\n├─ PhongA\\\n│  ├─ a1.pdf\n│  └─ a2.pdf\n└─ PhongB\\\n   └─ Nam2025\\\n      └─ b1.pdf`;
+  if(S.che==='canh'){
+    k.innerHTML=`${GOC}\\\n├─ 01-QD-thanh-lap.pdf\n├─ ${M('01-QD-thanh-lap_signed.pdf')}\n├─ 02-To-trinh.pdf\n├─ ${M('02-To-trinh_signed.pdf')}\n├─ PhongA\\\n│  ├─ a1.pdf\n│  ├─ ${M('a1_signed.pdf')}\n│  ├─ a2.pdf\n│  └─ ${M('a2_signed.pdf')}\n└─ PhongB\\Nam2025\\\n   ├─ b1.pdf\n   └─ ${M('b1_signed.pdf')}`;
+    g.textContent='File đã ký nằm lẫn với file gốc, tên thêm _signed. Ký xong, file mới hiện thêm trong danh sách.';}
+  else if(S.che==='de'){
+    k.innerHTML=`${GOC}\\\n├─ ${M('01-QD-thanh-lap.pdf')}\n├─ ${M('02-To-trinh.pdf')}\n├─ PhongA\\\n│  ├─ ${M('a1.pdf')}\n│  └─ ${M('a2.pdf')}\n└─ PhongB\\Nam2025\\\n   └─ ${M('b1.pdf')}`;
+    g.textContent='File gốc bị thay bằng bản đã ký; không còn bản chưa ký.';}
+  else{
+    const trong=S.tm.startsWith(GOC);
+    k.innerHTML=`<span class="mo">${S.tm}\\</span>\n└─ ${M(TEN_GOC+'_signed\\')}\n   ├─ ${M('01-QD-thanh-lap.pdf')}\n   ├─ ${M('02-To-trinh.pdf')}\n   ├─ ${M('PhongA\\')}\n   │  ├─ ${M('a1.pdf')}\n   │  └─ ${M('a2.pdf')}\n   └─ ${M('PhongB\\Nam2025\\')}\n      └─ ${M('b1.pdf')}`;
+    g.textContent='Thư mục gốc không đổi. Cấu trúc và tên file giống hệt gốc, nằm trong '+TEN_GOC+'_signed.'+(trong?' Thư mục này nằm trong thư mục gốc: file kết quả hiện thêm trong danh sách sau khi ký, và lần mở sau vẫn được nạp như mọi file khác (không bỏ qua).':' File kết quả nằm ngoài thư mục đang mở nên không thêm vào danh sách.');}
+}
+// Hộp chọn thư mục thật của hệ điều hành (Finder / Explorer) khi trình duyệt cho phép; không thì dùng hộp giả lập.
+// Trình duyệt chỉ trả về tên thư mục, không trả đường dẫn đầy đủ, nên prototype ghép tên đó vào một đường dẫn mẫu.
+async function chonThuMuc(){
+  if(window.showDirectoryPicker){
+    try{const h=await window.showDirectoryPicker();S.tm='D:\\'+h.name;S.che='tm';ve();return}
+    catch(e){if(e&&e.name==='AbortError')return}
+  }
+  moHop();
+}
+function moHop(){S.tam=S.tm||TM[0];$('dsTm').innerHTML=TM.map(p=>`<div class="tm ${p===S.tam?'chon':''}" data-p="${p.replace(/\\/g,'\\\\')}">${ic}<span>${p}</span></div>`).join('');$('duongChon').textContent=S.tam;$('phu').classList.add('mo')}
+$('o').onclick=e=>{const m=$('menu');m.hidden=!m.hidden;$('ghi').classList.toggle('mo',!m.hidden);e.stopPropagation()};
+document.addEventListener('click',()=>{$('menu').hidden=true;$('ghi').classList.remove('mo')});
+$('menu').onclick=e=>{const x=e.target.closest('.muc');if(!x)return;const k=x.dataset.k;
+  // Bấm mục Thư mục…: luôn mở hộp chọn thư mục của hệ điều hành.
+  // Chưa có thư mục: mở hộp chọn. Đã có thư mục và đang ở kiểu khác: dùng lại thư mục đã nhớ. Đang ở Thư mục mà bấm lại: mở hộp để đổi.
+  if(k==='tm'){if(!S.tm||S.che==='tm')chonThuMuc();else{S.che='tm';ve()}}
+  else{S.che=k;ve()}};
+$('dsTm').onclick=e=>{const x=e.target.closest('.tm');if(!x)return;S.tam=x.dataset.p.replace(/\\\\/g,'\\');document.querySelectorAll('.tm').forEach(t=>t.classList.toggle('chon',t===x));$('duongChon').textContent=S.tam};
+$('huy').onclick=()=>{$('phu').classList.remove('mo')};
+$('ok').onclick=()=>{S.tm=S.tam;S.che='tm';$('phu').classList.remove('mo');ve()};
+$('vao').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.vao=b.dataset.v;document.querySelectorAll('#vao button').forEach(x=>x.classList.toggle('on',x===b));ve()};
+function alertNhe(t){const d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:8px 14px;border-radius:8px;z-index:60';document.body.appendChild(d);setTimeout(()=>d.remove(),1800)}
+ve();
+</script>
+</body>
+</html>

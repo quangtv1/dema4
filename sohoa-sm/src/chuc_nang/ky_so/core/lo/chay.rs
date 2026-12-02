@@ -303,6 +303,11 @@ fn ky_mot_file(
     giu: &GiuCho,
 ) -> Result<(PathBuf, KetQuaFile)> {
     let bytes = std::fs::read(nguon).map_err(|e| LoiKy::new(ErrorCode::SignFailed, format!("Không đọc được file: {e}")))?;
+    // Xoay / bỏ trang người dùng đã chọn: nối vào văn bản trước, rồi ký trên văn bản đã sửa
+    let bytes = match yc.sua_trang.get(nguon) {
+        Some(sua) => crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::sua_trang(&bytes, sua)?,
+        None => bytes,
+    };
     // Giờ ký (dòng "Ngày ký" và `/M`): giờ máy chủ dấu thời gian, hoặc giờ máy tính khi không có.
     let bay_gio = clock_now() + gio.lech;
     let chu_gio = vietnam_text(bay_gio);

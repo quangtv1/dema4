@@ -78,8 +78,9 @@ pub enum SignKind {
 /// Nơi ghi file đã ký.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OutputMode {
-    /// Thư mục `<nguồn>_DaKySo` cùng cấp với thư mục nguồn, giữ cấu trúc thư mục con. Giao diện không còn cho chọn;
-    /// file cấu hình cũ ghi chế độ này được đọc thành [`OutputMode::Beside`].
+    /// Thư mục `<tên thư mục nguồn>_signed` bên trong thư mục người dùng đã chọn (`CauHinhKySo::thu_muc_dich`), giữ
+    /// cấu trúc thư mục con và tên file như gốc. Chưa chọn thư mục đích (kể cả file cấu hình cũ ghi kiểu thư mục
+    /// `_DaKySo`) thì coi như [`OutputMode::Beside`].
     Folder,
     /// Cạnh file gốc, tên có hậu tố.
     #[default]
@@ -569,6 +570,9 @@ pub struct CauHinhKySo {
     /// Số lần xoay 90° theo chiều kim đồng hồ (0–3) của ảnh thứ nhất và ảnh thứ hai.
     pub anh_xoay: u8,
     pub anh2_xoay: u8,
+    /// Lật gương trái–phải ảnh thứ nhất / thứ hai, áp trước khi xoay. Lật trên–dưới là lật này cộng xoay 180°.
+    pub anh_lat: bool,
+    pub anh2_lat: bool,
     /// Bố cục tự do của dấu; `None` = xếp theo `bo_cuc`.
     pub dau_o: Option<BoCucTuDo>,
     /// Cỡ khung dấu khi thêm dấu mới (mm).
@@ -602,6 +606,8 @@ pub struct CauHinhKySo {
     pub kieu: SignKind,
     pub mau: Vec<SignatureProfile>,
     pub ra: OutputMode,
+    /// Thư mục đích của kiểu ghi ra [`OutputMode::Folder`]; trống = chưa chọn.
+    pub thu_muc_dich: String,
     pub tsa: String,
     pub song_song: usize,
     /// Trạng thái ô "Nhớ mã PIN" (mặc định bật: PIN nhập lần đầu được lưu vào kho mật khẩu của hệ điều hành, lần
@@ -629,6 +635,8 @@ impl Default for CauHinhKySo {
             anh2: String::new(),
             anh_xoay: 0,
             anh2_xoay: 0,
+            anh_lat: false,
+            anh2_lat: false,
             dau_o: None,
             dau_co_mm: DAU_CO_MAC_DINH_MM,
             dong: DongHien::default(),
@@ -649,6 +657,7 @@ impl Default for CauHinhKySo {
             kieu: SignKind::Main,
             mau: default_profiles(),
             ra: OutputMode::default(),
+            thu_muc_dich: String::new(),
             tsa: TSA_MAC_DINH.into(),
             song_song: song_song_mac_dinh(),
             nho_pin: true,
@@ -674,9 +683,58 @@ pub fn tsa_hop_le(url: &str) -> bool {
         && !t.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// Hướng của một ảnh trong dấu: lật gương trái–phải (`lat`) rồi xoay `xoay` lần 90° theo chiều kim đồng hồ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HuongAnh {
+    pub xoay: u8,
+    pub lat: bool,
+}
+
+impl HuongAnh {
+    /// Xoay thêm 90° theo chiều kim đồng hồ.
+    pub fn xoay_phai(self) -> Self {
+        Self { xoay: (self.xoay + 1) % 4, ..self }
+    }
+
+    /// Lật gương trái–phải ảnh đang thấy (lật sau khi đã xoay tương đương lật trước rồi xoay ngược lại).
+    pub fn lat_ngang(self) -> Self {
+        Self { xoay: (4 - self.xoay % 4) % 4, lat: !self.lat }
+    }
+
+    /// Lật trên–dưới ảnh đang thấy: lật trái–phải rồi xoay 180°.
+    pub fn lat_doc(self) -> Self {
+        let h = self.lat_ngang();
+        Self { xoay: (h.xoay + 2) % 4, ..h }
+    }
+
+    /// Áp hướng này lên ảnh đã giải mã.
+    pub fn ap(self, anh: image::DynamicImage) -> image::DynamicImage {
+        let anh = if self.lat { anh.fliph() } else { anh };
+        match self.xoay % 4 {
+            1 => anh.rotate90(),
+            2 => anh.rotate180(),
+            3 => anh.rotate270(),
+            _ => anh,
+        }
+    }
+}
+
 impl CauHinhKySo {
+    /// Hướng của ảnh thứ nhất (`thu_hai` = false) hoặc ảnh thứ hai.
+    pub fn huong_anh(&self, thu_hai: bool) -> HuongAnh {
+        if thu_hai { HuongAnh { xoay: self.anh2_xoay, lat: self.anh2_lat } } else { HuongAnh { xoay: self.anh_xoay, lat: self.anh_lat } }
+    }
+
+    pub fn dat_huong_anh(&mut self, thu_hai: bool, h: HuongAnh) {
+        if thu_hai { (self.anh2_xoay, self.anh2_lat) = (h.xoay % 4, h.lat) } else { (self.anh_xoay, self.anh_lat) = (h.xoay % 4, h.lat) }
+    }
+
     /// Đưa mọi giá trị về khoảng hợp lệ; giá trị hỏng về mặc định.
     pub fn lam_sach(&mut self) {
+        self.thu_muc_dich = bo_dieu_khien(&self.thu_muc_dich, 1000).trim().to_owned();
+        if self.ra == OutputMode::Folder && self.thu_muc_dich.is_empty() {
+            self.ra = OutputMode::Beside;
+        }
         let md = Self::default();
         self.ly_do = bo_dieu_khien(&self.ly_do, LY_DO_TOI_DA);
         self.noi_ky = bo_dieu_khien(&self.noi_ky, LY_DO_TOI_DA);
@@ -685,6 +743,7 @@ impl CauHinhKySo {
         if self.anh.trim().is_empty() {
             self.anh = std::mem::take(&mut self.anh2);
             self.anh_xoay = std::mem::take(&mut self.anh2_xoay);
+            self.anh_lat = std::mem::take(&mut self.anh2_lat);
         }
         (self.anh_xoay, self.anh2_xoay) = (self.anh_xoay % 4, self.anh2_xoay % 4);
         let co = |v: f64, md: f64| if v.is_finite() { v.clamp(DAU_CO_KHOANG_MM.0, DAU_CO_KHOANG_MM.1) } else { md };
@@ -880,6 +939,8 @@ impl CauHinhKySo {
             "anh" => self.anh = v.to_owned(),
             "anh2" => self.anh2 = v.to_owned(),
             "anh_xoay" => self.anh_xoay = so().map_or(self.anh_xoay, |x| (x as i64).rem_euclid(4) as u8),
+            "anh_lat" => self.anh_lat = v.trim() == "1",
+            "anh2_lat" => self.anh2_lat = v.trim() == "1",
             "anh2_xoay" => self.anh2_xoay = so().map_or(self.anh2_xoay, |x| (x as i64).rem_euclid(4) as u8),
             "dau_o" => self.dau_o = dau_o_tu_chu(v).or(self.dau_o),
             "dau_co" => {
@@ -916,11 +977,14 @@ impl CauHinhKySo {
             "mau" => self.mau = mau_tu_json(v),
             "ra" => {
                 self.ra = match v {
-                    "thu_muc" | "canh_file" => OutputMode::Beside,
+                    // Chỉ còn là kiểu thư mục khi có thư mục đích (xem `lam_sach`)
+                    "thu_muc" => OutputMode::Folder,
+                    "canh_file" => OutputMode::Beside,
                     "ghi_de" => OutputMode::Overwrite,
                     _ => self.ra,
                 }
             }
+            "thu_muc_dich" => self.thu_muc_dich = v.to_owned(),
             "tsa" => self.tsa = v.to_owned(),
             "song_song" => self.song_song = so().map_or(self.song_song, |x| x.max(0.0) as usize),
             "nho_pin" => self.nho_pin = bool_().unwrap_or(self.nho_pin),
@@ -973,6 +1037,8 @@ impl CauHinhKySo {
         them("anh2", c.anh2.clone(), c.anh2 != md.anh2);
         them("anh_xoay", c.anh_xoay.to_string(), c.anh_xoay != md.anh_xoay);
         them("anh2_xoay", c.anh2_xoay.to_string(), c.anh2_xoay != md.anh2_xoay);
+        them("anh_lat", "1".into(), c.anh_lat);
+        them("anh2_lat", "1".into(), c.anh2_lat);
         if let Some(o) = c.dau_o {
             them("dau_o", dau_o_ra_chu(o), true);
         }
@@ -996,6 +1062,7 @@ impl CauHinhKySo {
         them("kieu", if c.kieu == SignKind::Main { "chinh" } else { "nhay" }.into(), c.kieu != md.kieu);
         them("mau", mau_ra_json(&c.mau), c.mau != md.mau);
         them("ra", c.ra.khoa().into(), c.ra != md.ra);
+        them("thu_muc_dich", c.thu_muc_dich.clone(), !c.thu_muc_dich.is_empty());
         them("tsa", c.tsa.clone(), c.tsa != md.tsa);
         them("song_song", c.song_song.to_string(), c.song_song != md.song_song);
         them("nho_pin", "0".into(), !c.nho_pin);
@@ -1192,6 +1259,8 @@ mod tests {
             anh2: "/tmp/dau.png".into(),
             anh_xoay: 1,
             anh2_xoay: 3,
+            anh_lat: true,
+            anh2_lat: false,
             dau_o: Some(BoCucTuDo { anh: PartBox { x: 0.0, y: 0.0, w: 0.25, h: 1.0 }, anh2: PartBox { x: 0.5, y: 0.125, w: 0.5, h: 0.75 }, chu: PartBox { x: 0.25, y: 0.0, w: 0.75, h: 0.5 }, chu_giua: true }),
             dau_co_mm: (70.0, 42.5),
             dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: false, ngay: false, ly_do: true },
@@ -1220,7 +1289,8 @@ mod tests {
             anh_muc: Some("#0a0a0a".into()),
             kieu: SignKind::Initial,
             mau: vec![SignatureProfile { id: "x".into(), name: "Mẫu riêng".into(), scale: 80, anchor: Anchor::Tl, page: PagePick::All, ..SignatureProfile::default() }],
-            ra: OutputMode::Beside,
+            ra: OutputMode::Folder,
+            thu_muc_dich: "/tmp/ket qua".into(),
             tsa: "https://tsa.example.vn/ts".into(),
             song_song: if song_song_mac_dinh() == 3 { 4 } else { 3 },
             nho_pin: false,
@@ -1445,7 +1515,13 @@ mod tests {
         assert_eq!((md.dau_trang, md.dau_goc, md.dau_rieng), (TrangMacDinh::TuChon, None, true), "mặc định: Tự chọn, Tự do, Riêng từng file");
         // File cấu hình cũ ghi thư mục _DaKySo: đọc thành cạnh file gốc
         d.doc_khoa("ra", "thu_muc");
+        d.lam_sach();
         assert_eq!(d.ra, OutputMode::Beside);
+        // Có thư mục đích thì là kiểu ghi ra thư mục
+        d.doc_khoa("thu_muc_dich", "/tmp/ket-qua");
+        d.doc_khoa("ra", "thu_muc");
+        d.lam_sach();
+        assert_eq!((d.ra, d.thu_muc_dich.as_str()), (OutputMode::Folder, "/tmp/ket-qua"));
     }
 
     #[test]

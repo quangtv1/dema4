@@ -47,10 +47,12 @@ impl HopCauHinh {
                     },
                 );
             }
-            if ks.ra == OutputMode::Folder {
-                ks.ra = OutputMode::Beside;
+            // Kiểu Thư mục chọn ở màn Ký số (cần hộp chọn thư mục); ở đây chỉ hiện khi đã chọn thư mục đích
+            if ks.thu_muc_dich.trim().is_empty() {
+                chon(ui, "Ghi ra", &mut ks.ra, &[(OutputMode::Beside, "Cạnh gốc (thêm _signed)"), (OutputMode::Overwrite, "Ghi đè file gốc")]);
+            } else {
+                chon(ui, "Ghi ra", &mut ks.ra, &[(OutputMode::Beside, "Cạnh gốc (thêm _signed)"), (OutputMode::Overwrite, "Ghi đè file gốc"), (OutputMode::Folder, "Thư mục đã chọn")]);
             }
-            chon(ui, "Ghi ra", &mut ks.ra, &[(OutputMode::Beside, "Cạnh gốc (thêm _signed)"), (OutputMode::Overwrite, "Ghi đè file gốc")]);
             if ks.ra == OutputMode::Overwrite {
                 goi_y(ui, "Ghi đè thay file gốc bằng bản đã ký và không giữ bản sao; màn Ký số hỏi lại trước lần ghi đè đầu tiên.", Some(DO));
             }
@@ -61,7 +63,7 @@ impl HopCauHinh {
                 &mut ks.dau_goc,
                 &[(None, "Tự do"), (Some(Anchor::Tl), "Trên trái"), (Some(Anchor::Tr), "Trên phải"), (Some(Anchor::Bl), "Dưới trái"), (Some(Anchor::Br), "Dưới phải")],
             );
-            chon(ui, "Áp dụng", &mut ks.dau_rieng, &[(true, "Riêng từng file"), (false, "1 mẫu cho tất cả")]);
+            chon(ui, "Áp dụng", &mut ks.dau_rieng, &[(true, "Riêng từng file"), (false, "Tất cả danh sách file")]);
         });
 
         the(ui, "Dấu thời gian", Some("Máy chủ dấu thời gian (RFC 3161) cấp thời điểm ký có giá trị pháp lý cho từng chữ ký."), None, |ui| {

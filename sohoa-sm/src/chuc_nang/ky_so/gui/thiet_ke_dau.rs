@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, Tex
 
 use super::kieu::{self, font};
 use super::vi_tri::BoDau;
-use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
+use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, HuongAnh, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
 use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, PartBox};
 use crate::giao_dien::khung_hop::ke_ngang;
@@ -252,27 +252,21 @@ pub(crate) fn ve_caro(ui: &egui::Ui, d: Rect) {
 }
 
 impl ThietKe {
-    /// Ảnh xem trước của file `duong` (thu nhỏ còn tối đa 600 px), đã xoay `xoay` lần 90° theo chiều kim đồng hồ;
-    /// `None` khi chưa chọn hoặc không đọc được.
-    fn anh_xem(&self, ctx: &egui::Context, duong: &str, xoay: u8) -> Option<TextureHandle> {
+    /// Ảnh xem trước của file `duong` (thu nhỏ còn tối đa 600 px), đã lật / xoay theo `huong`; `None` khi chưa chọn
+    /// hoặc không đọc được.
+    fn anh_xem(&self, ctx: &egui::Context, duong: &str, huong: HuongAnh) -> Option<TextureHandle> {
         let duong = duong.trim();
         if duong.is_empty() {
             return None;
         }
+        let khoa = format!("{}{}|{duong}", huong.xoay % 4, u8::from(huong.lat));
         self.anh
             .borrow_mut()
-            .entry(format!("{}|{duong}", xoay % 4))
+            .entry(khoa.clone())
             .or_insert_with(|| {
-                let a = image::open(duong).ok()?.thumbnail(600, 600);
-                let a = match xoay % 4 {
-                    1 => a.rotate90(),
-                    2 => a.rotate180(),
-                    3 => a.rotate270(),
-                    _ => a,
-                }
-                .to_rgba8();
+                let a = huong.ap(image::open(duong).ok()?.thumbnail(600, 600)).to_rgba8();
                 let co = [a.width() as usize, a.height() as usize];
-                Some(ctx.load_texture(format!("ks_anh_dau_{}_{duong}", xoay % 4), egui::ColorImage::from_rgba_unmultiplied(co, &a), TextureOptions::LINEAR))
+                Some(ctx.load_texture(format!("ks_anh_dau_{khoa}"), egui::ColorImage::from_rgba_unmultiplied(co, &a), TextureOptions::LINEAR))
             })
             .clone()
     }
@@ -286,10 +280,10 @@ impl ThietKe {
     fn ve_mau_chon(&self, ui: &egui::Ui, d: Rect, s: f32, cfg: &CauHinhKySo, nguoi: &NguoiXem, chon: &[(usize, usize)]) -> Option<ChuDaVe> {
         let o = cfg.o_dau();
         let p = ui.painter().with_clip_rect(d.intersect(ui.clip_rect()));
-        for (o_anh, duong, xoay) in [(o.anh, &cfg.anh, cfg.anh_xoay), (o.anh2, &cfg.anh2, cfg.anh2_xoay)] {
+        for (o_anh, duong, huong) in [(o.anh, &cfg.anh, cfg.huong_anh(false)), (o.anh2, &cfg.anh2, cfg.huong_anh(true))] {
             let Some(b) = o_anh else { continue };
             let r = hop(d, b);
-            match self.anh_xem(ui.ctx(), duong, xoay) {
+            match self.anh_xem(ui.ctx(), duong, huong) {
                 Some(t) => {
                     let co = t.size_vec2();
                     let k = (r.width() / co.x).min(r.height() / co.y);
@@ -388,15 +382,6 @@ impl ThietKe {
             });
         });
 
-        ui.add_space(8.0);
-        ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(14.0, 2.0);
-            let chu = |ui: &mut egui::Ui, t: &str| {
-                ui.label(RichText::new(t).font(font(12.0, false)).color(kieu::CHU_PHU));
-            };
-            chu(ui, "Ô caro = nền trong suốt, dấu in đè lên trang");
-            chu(ui, if self.sua_chu { "Đang đổi kiểu chữ: bấm một đoạn hoặc bôi đen nhiều đoạn rồi bấm A · B · I · bấm ra ngoài để thoát" } else { "Kéo để dời · kéo ô góc để đổi cỡ · bấm đúp ô thông tin để đổi kiểu từng đoạn" });
-        });
         doi
     }
 
@@ -424,7 +409,6 @@ impl ThietKe {
         // Phần đang chọn nhận chuột sau cùng nên nằm trên các phần khác (kể cả khi bị phần khác phủ kín)
         ds.sort_by_key(|(p, _)| self.chon == Some(*p));
         let mut moi: Option<(Phan, PartBox)> = None;
-        let mut da_xoay = false;
         let ti_le = |v: Vec2| (f64::from(v.x / d.width()), f64::from(v.y / d.height()));
         for (phan, b) in ds {
             let rr = hop(d, b);
@@ -479,12 +463,6 @@ impl ThietKe {
             } else if ph.hovered() {
                 ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.0, kieu::XANH.gamma_multiply(0.5)), StrokeKind::Inside);
             }
-            // Bấm vào ảnh đang chọn: xoay ảnh 90° theo chiều kim đồng hồ (kéo thì vẫn là dời chỗ)
-            if chon && ph.clicked() && phan != Phan::Chu {
-                let x = if phan == Phan::Anh { &mut cfg.anh_xoay } else { &mut cfg.anh2_xoay };
-                *x = (*x + 1) % 4;
-                da_xoay = true;
-            }
             if ph.clicked() || ph.drag_started() {
                 self.chon = Some(phan);
             }
@@ -500,10 +478,7 @@ impl ThietKe {
             if ph.drag_stopped() {
                 self.keo = None;
             }
-            let ph = ph.on_hover_cursor(egui::CursorIcon::Grab);
-            if chon && phan != Phan::Chu {
-                ph.on_hover_text("Bấm để xoay ảnh 90° · kéo để dời");
-            }
+            ph.on_hover_cursor(egui::CursorIcon::Grab);
             if !chon {
                 continue;
             }
@@ -546,7 +521,10 @@ impl ThietKe {
             *o_tu_do(cfg, phan) = b;
             doi = true;
         }
-        doi |= da_xoay;
+        // Thanh xoay / lật neo vào ảnh đang chọn
+        if let Some((phan, b)) = [(Phan::Anh, hien.anh), (Phan::Anh2, hien.anh2)].into_iter().find_map(|(p, o)| Some((p, o?)).filter(|(p, _)| self.chon == Some(*p))) {
+            doi |= self.thanh_huong_anh(ui, cfg, phan == Phan::Anh2, hop(d, b));
+        }
         // Thanh kiểu chữ neo vào ô thông tin đang chọn
         if let (Some(Phan::Chu), Some(b)) = (self.chon, hien.chu) {
             doi |= self.thanh_kieu_chu(ui, cfg, hop(d, b));
@@ -624,6 +602,60 @@ impl ThietKe {
         true
     }
 
+    /// Thanh ba nút (xoay 90°, lật trên–dưới, lật trái–phải) neo ngay phía trên ảnh đang chọn `rr`, cùng kiểu và
+    /// cùng lớp nổi với thanh A · B · I của ô thông tin. Trả `true` khi đổi hướng ảnh.
+    fn thanh_huong_anh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, thu_hai: bool, rr: Rect) -> bool {
+        const CANH: f32 = 28.0;
+        let trong_vung = ui.clip_rect().expand(2.0);
+        if !trong_vung.intersects(rr) {
+            return false;
+        }
+        let huong = cfg.huong_anh(thu_hai);
+        let mut moi = None;
+        let goc = egui::pos2(rr.left().max(trong_vung.left()), (rr.top() - CANH - 6.0).max(ui.ctx().content_rect().top() + 2.0));
+        egui::Area::new(egui::Id::NULL.with("ks_tk_thanh_huong_anh")).order(egui::Order::Tooltip).fixed_pos(goc).constrain(false).show(ui.ctx(), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                for (i, goi_y) in ["Xoay 90° theo chiều kim đồng hồ", "Lật trên – dưới", "Lật trái – phải"].into_iter().enumerate() {
+                    let (o, ph) = ui.allocate_exact_size(Vec2::splat(CANH), Sense::click());
+                    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, goi_y));
+                    let (nen, mau) = if ph.hovered() { (kieu::XANH_NHAT, kieu::XANH_CHU) } else { (Color32::WHITE, kieu::CHU) };
+                    let p = ui.painter();
+                    p.rect_filled(o.translate(egui::vec2(0.0, 1.5)), 6.0, Color32::from_black_alpha(34));
+                    p.rect(o, 6.0, nen, Stroke::new(1.0, kieu::VIEN), StrokeKind::Inside);
+                    let c = o.center();
+                    if i == 0 {
+                        icon_svg::ve_net(ui, Rect::from_center_size(c, Vec2::splat(16.0)), "xoay_phai", Some(mau), 1.6);
+                    } else {
+                        // Mũi tên hai đầu: dọc (↕) cho lật trên–dưới, ngang (↔) cho lật trái–phải
+                        let quay = |v: Vec2| if i == 1 { egui::vec2(v.y, v.x) } else { v };
+                        let net = Stroke::new(1.6, mau);
+                        p.line_segment([c + quay(egui::vec2(-7.0, 0.0)), c + quay(egui::vec2(7.0, 0.0))], net);
+                        for dau in [-1.0_f32, 1.0] {
+                            let mui = c + quay(egui::vec2(dau * 7.0, 0.0));
+                            p.line_segment([mui, c + quay(egui::vec2(dau * 3.5, -3.5))], net);
+                            p.line_segment([mui, c + quay(egui::vec2(dau * 3.5, 3.5))], net);
+                        }
+                    }
+                    if ph.on_hover_text(goi_y).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        moi = Some(match i {
+                            0 => huong.xoay_phai(),
+                            1 => huong.lat_doc(),
+                            _ => huong.lat_ngang(),
+                        });
+                    }
+                }
+            });
+        });
+        match moi {
+            Some(h) => {
+                cfg.dat_huong_anh(thu_hai, h);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Phần "Ảnh trong dấu": tối đa hai ảnh, mỗi dòng có ảnh nhỏ, tên file, "Đổi…" và nút bỏ. Bấm dòng để chọn phần
     /// đó trên bàn thiết kế (cần khi phần bị chữ phủ kín). Trả `true` khi có thay đổi.
     pub(super) fn the_anh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, co_mm: (f64, f64)) -> bool {
@@ -645,7 +677,7 @@ impl ThietKe {
                         ui.painter().rect_filled(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
                     }
                     let o_nho = Rect::from_min_size(r.min + egui::vec2(6.0, 4.0), Vec2::splat(28.0));
-                    match self.anh_xem(ui.ctx(), &duong, if phan == Phan::Anh { cfg.anh_xoay } else { cfg.anh2_xoay }) {
+                    match self.anh_xem(ui.ctx(), &duong, cfg.huong_anh(phan == Phan::Anh2)) {
                         Some(t) => {
                             let co = t.size_vec2();
                             let k = (o_nho.width() / co.x).min(o_nho.height() / co.y);

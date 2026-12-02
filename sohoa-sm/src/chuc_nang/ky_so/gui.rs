@@ -29,7 +29,7 @@ use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
 use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, OutputMode};
 use crate::chuc_nang::ky_so::core::kiem_tra::{verify_pdf, VerifyOptions};
 use crate::chuc_nang::ky_so::core::lo::duong_ra::{thu_muc_ra_tren_cung, TuyChonRa, XuLyTrung};
-use crate::chuc_nang::ky_so::core::lo::liet_ke::{liet_ke_pdf, FileNguon};
+use crate::chuc_nang::ky_so::core::lo::liet_ke::{doc_thong_tin, liet_ke_pdf, liet_ke_ten, FileNguon};
 use crate::chuc_nang::ky_so::core::nguon_khoa::{NguonKhoa};
 use crate::chuc_nang::ky_so::core::pin::{kho_pin, KhoPin};
 use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
@@ -78,6 +78,27 @@ pub(crate) struct MucFile {
     pub nhom_ck: Option<NhomKq>,
     /// Các chữ ký đã có trong file (để vẽ khung trên trang và liệt kê ở cột phải).
     pub chu_ky: Vec<ChuKyCu>,
+}
+
+/// Một việc sửa trang trên file đang xem; số trang là trang đang hiện (từ 1).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ViecTrang {
+    Xoay(u32),
+    Xoa(u32),
+}
+
+/// Thư mục đích của kiểu ghi ra thư mục trong cấu hình; `None` khi chưa chọn.
+pub(crate) fn thu_muc_dich_cua(cfg: &CauHinhKySo) -> Option<PathBuf> {
+    let d = cfg.thu_muc_dich.trim();
+    (!d.is_empty()).then(|| PathBuf::from(d))
+}
+
+/// Tin của luồng nền mở nguồn: danh sách tên trước, rồi thông tin từng file theo chỉ số dòng, cuối cùng là `Xong`.
+enum TinDanhSach {
+    Ten(Vec<FileNguon>),
+    ThongTin { i: usize, so_chu_ky: usize, so_trang: usize, hong: bool },
+    Xong,
+    Loi(String),
 }
 
 /// Tóm tắt một chữ ký đã có trong file.
@@ -132,9 +153,16 @@ pub struct ManKySo {
     /// File PDF lẻ đã mở.
     mot_file: Option<PathBuf>,
     pub(crate) ds: Vec<MucFile>,
-    nhan_ds: Option<Receiver<Result<Vec<FileNguon>, String>>>,
+    /// Nguồn đang được mở ở luồng nền: tên file về trước (danh sách hiện ngay), rồi thông tin từng file.
+    nhan_ds: Option<Receiver<TinDanhSach>>,
+    /// Số file đã đọc xong thông tin trong lần mở đang chạy.
+    da_doc: usize,
     /// Danh sách đang được liệt kê lại sau khi ký xong.
     nhan_lam_moi: Option<Receiver<Result<Vec<FileNguon>, String>>>,
+    /// File kết quả của các lần ký từ lúc mở nguồn này: nút Reset không tick chúng (tránh ký chồng lên bản đã ký).
+    vua_ky: std::collections::HashSet<PathBuf>,
+    /// Việc sửa trang đang chờ người dùng đồng ý (file đã có chữ ký).
+    pub(crate) hoi_sua_trang: Option<ViecTrang>,
     loi_mo: Option<String>,
     pub(crate) tab: Tab,
     /// Lọc danh sách theo kết luận chữ ký đã có (chọn một).
@@ -143,6 +171,8 @@ pub struct ManKySo {
     pub(crate) sap_xep: (CotSapXep, bool),
     /// Cột trái đang thu gọn thành dải hẹp.
     pub(crate) thu_gon: bool,
+    /// Khối "Lọc chữ ký" đang mở ra (mặc định thu lại chỉ còn dòng tiêu đề).
+    pub(crate) loc_mo: bool,
     nhan_nhom: Option<Receiver<(PathBuf, NhomKq, Vec<ChuKyCu>)>>,
     /// Kiểu hiển thị đang là Ẩn: ký không cần dấu trên trang.
     an_dau: bool,
@@ -156,6 +186,8 @@ pub struct ManKySo {
     font_da_kiem: Option<(String, Option<String>)>,
     /// Chế độ ra của cấu hình (để biết thư mục kết quả cho menu).
     che_do_ra: OutputMode,
+    /// Thư mục đích của kiểu ghi ra thư mục (theo cấu hình, cập nhật mỗi lần vẽ).
+    thu_muc_dich: Option<PathBuf>,
     /// Màn Cấu hình › Ký số được yêu cầu mở (nút "Đổi…").
     pub mo_cau_hinh: bool,
     /// Hướng dẫn Ký số được yêu cầu mở (nút "Cách cài driver token").
@@ -196,11 +228,13 @@ impl Default for ManKySo {
             mot_file: None,
             ds: Vec::new(),
             nhan_ds: None,
+            da_doc: 0,
             loi_mo: None,
             tab: Tab::Ky,
             loc_ck: None,
             sap_xep: (CotSapXep::Ten, true),
             thu_gon: false,
+            loc_mo: false,
             nhan_nhom: None,
             an_dau: false,
             chung_thu: Default::default(),
@@ -209,6 +243,7 @@ impl Default for ManKySo {
             kt: Default::default(),
             font_da_kiem: None,
             che_do_ra: OutputMode::default(),
+            thu_muc_dich: None,
             mo_cau_hinh: false,
             mo_huong_dan: false,
             cfg_doi: false,
@@ -219,6 +254,8 @@ impl Default for ManKySo {
             da_tu_mo_chu_ky: None,
             cuon_ds: false,
             nhan_lam_moi: None,
+            vua_ky: std::collections::HashSet::new(),
+            hoi_sua_trang: None,
             mo_chu_ky: None,
             tk: Default::default(),
             hoi_ghi_de: false,
@@ -280,7 +317,7 @@ impl ManKySo {
 
     /// Có hộp thoại đang mở (không nhận kéo thả).
     pub fn co_hop(&self) -> bool {
-        self.chay.co_hop() || self.hop_dau || self.hoi_ghi_de
+        self.chay.co_hop() || self.hop_dau || self.hoi_ghi_de || self.hoi_sua_trang.is_some()
     }
 
     pub(crate) fn bao(&mut self, chu: impl Into<String>) {
@@ -312,11 +349,39 @@ impl ManKySo {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let nguon = p.clone();
+        // Tên file gửi về trước để danh sách hiện ngay; số trang và số chữ ký phải đọc cả file (chậm với file scan lớn
+        // hoặc ổ mạng) nên đọc song song ở nền và điền dần vào từng dòng.
         std::thread::spawn(move || {
-            let _ = tx.send(liet_ke_pdf(std::slice::from_ref(&nguon)).map_err(|e| e.message));
+            use rayon::prelude::*;
+            let ds = match liet_ke_ten(std::slice::from_ref(&nguon)) {
+                Ok(ds) => ds,
+                Err(e) => {
+                    let _ = tx.send(TinDanhSach::Loi(e.message));
+                    return;
+                }
+            };
+            let duong: Vec<PathBuf> = ds.iter().map(|f| f.duong_dan.clone()).collect();
+            if tx.send(TinDanhSach::Ten(ds)).is_err() {
+                return;
+            }
+            // Kênh đóng (người dùng đã mở nguồn khác) thì các file còn lại bỏ qua, không đọc nữa
+            let dung = std::sync::atomic::AtomicBool::new(false);
+            duong.par_iter().enumerate().for_each_with(tx.clone(), |tx, (i, p)| {
+                if dung.load(std::sync::atomic::Ordering::Relaxed) {
+                    return;
+                }
+                let (so_chu_ky, so_trang, hong) = doc_thong_tin(p);
+                if tx.send(TinDanhSach::ThongTin { i, so_chu_ky, so_trang, hong }).is_err() {
+                    dung.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+            let _ = tx.send(TinDanhSach::Xong);
         });
         self.nhan_ds = Some(rx);
+        self.da_doc = 0;
         self.nhan_lam_moi = None;
+        self.vua_ky.clear();
+        self.bo_sua_trang();
         (self.goc, self.mot_file) = if la_pdf { (None, Some(p)) } else { (Some(std::path::absolute(&p).unwrap_or(p)), None) };
         self.ds.clear();
         self.loi_mo = None;
@@ -358,27 +423,122 @@ impl ManKySo {
     }
 
     fn nhan_danh_sach(&mut self) {
-        let Some(rx) = &self.nhan_ds else { return };
-        match rx.try_recv() {
-            Ok(Ok(ds)) => {
-                self.ds = ds
-                    .into_iter()
-                    .map(|f| {
-                        let hong = f.khong_doc_duoc;
-                        MucFile { chon: !hong, nhom_ck: None, chu_ky: Vec::new(), tt: if hong { TrangThaiFile::Loi("Không đọc được như một file PDF.".into()) } else { TrangThaiFile::Chua }, f }
-                    })
-                    .collect();
-                self.nhan_ds = None;
-                self.chay.xem = self.ds.iter().position(|m| !m.f.khong_doc_duoc);
-                self.bat_dau_phan_nhom();
+        const LOI_DOC: &str = "Không đọc được như một file PDF.";
+        loop {
+            let Some(rx) = &self.nhan_ds else { return };
+            match rx.try_recv() {
+                Ok(TinDanhSach::Ten(ds)) => {
+                    self.ds = ds.into_iter().map(|f| MucFile { chon: true, nhom_ck: None, chu_ky: Vec::new(), tt: TrangThaiFile::Chua, f }).collect();
+                    self.chay.xem = (!self.ds.is_empty()).then_some(0);
+                }
+                Ok(TinDanhSach::ThongTin { i, so_chu_ky, so_trang, hong }) => {
+                    self.da_doc += 1;
+                    let Some(m) = self.ds.get_mut(i) else { continue };
+                    (m.f.so_chu_ky, m.f.so_trang, m.f.khong_doc_duoc) = (so_chu_ky, so_trang, hong);
+                    if hong {
+                        (m.chon, m.tt) = (false, TrangThaiFile::Loi(LOI_DOC.into()));
+                        // File đang xem hoá ra không đọc được: chuyển sang file đầu tiên chưa bị loại
+                        if self.chay.xem == Some(i) {
+                            self.chay.xem = self.ds.iter().position(|m| !m.f.khong_doc_duoc);
+                        }
+                    }
+                }
+                Ok(TinDanhSach::Xong) => {
+                    self.nhan_ds = None;
+                    self.bat_dau_phan_nhom();
+                }
+                Ok(TinDanhSach::Loi(e)) => {
+                    self.loi_mo = Some(e);
+                    self.nhan_ds = None;
+                }
+                Err(TryRecvError::Disconnected) => self.nhan_ds = None,
+                Err(TryRecvError::Empty) => return,
             }
-            Ok(Err(e)) => {
-                self.loi_mo = Some(e);
-                self.nhan_ds = None;
-            }
-            Err(TryRecvError::Disconnected) => self.nhan_ds = None,
-            Err(TryRecvError::Empty) => {}
         }
+    }
+
+    /// (đã đọc, tổng) khi đang đọc số trang / số chữ ký của các file vừa mở.
+    pub(crate) fn tien_do_doc(&self) -> Option<(usize, usize)> {
+        (self.nhan_ds.is_some() && !self.ds.is_empty()).then_some((self.da_doc.min(self.ds.len()), self.ds.len()))
+    }
+
+    /// Người dùng vừa bấm xoay / nhấn Delete trên trang thu nhỏ. File đã có chữ ký thì hỏi lại trước lần sửa đầu tiên
+    /// (sửa trang làm các chữ ký đó bị báo là văn bản đã sửa sau khi ký); còn lại làm luôn.
+    pub(crate) fn yeu_cau_sua_trang(&mut self, viec: ViecTrang) {
+        if self.dang_chay() || self.co_hop() {
+            return;
+        }
+        let Some(m) = self.chay.xem.and_then(|i| self.ds.get(i)) else { return };
+        if m.f.so_chu_ky > 0 && !self.vt.sua_trang.contains_key(&m.f.duong_dan) {
+            self.hoi_sua_trang = Some(viec);
+        } else {
+            self.ap_sua_trang(viec);
+        }
+    }
+
+    /// Ghi nhận việc sửa trang cho file đang xem; vùng xem tự sắp lại trang (xoay thì chỉ dựng lại ảnh của trang đó).
+    /// File gốc trên đĩa không bị sửa: thay đổi được áp vào văn bản lúc ký.
+    pub(crate) fn ap_sua_trang(&mut self, viec: ViecTrang) {
+        let Some(m) = self.chay.xem.and_then(|i| self.ds.get(i)) else { return };
+        let (p, tong) = (m.f.duong_dan.clone(), self.vt.so_trang_goc());
+        let mut moi = self.vt.sua_trang.get(&p).cloned().unwrap_or_default();
+        let (xoay_lai, bao) = match viec {
+            ViecTrang::Xoay(t) => {
+                let Some(goc) = moi.trang_goc(t, tong) else { return };
+                let x = (moi.xoay.get(&goc).copied().unwrap_or(0) + 1) % 4;
+                if x == 0 {
+                    moi.xoay.remove(&goc);
+                } else {
+                    moi.xoay.insert(goc, x);
+                }
+                (Some(goc), format!("Đã xoay trang {t} · áp vào file khi ký, file gốc không đổi"))
+            }
+            ViecTrang::Xoa(t) => {
+                let Some(goc) = moi.trang_goc(t, tong) else { return };
+                if tong as usize <= moi.xoa.len() + 1 {
+                    self.bao("Không thể bỏ trang cuối cùng của văn bản");
+                    return;
+                }
+                moi.xoa.insert(goc);
+                moi.xoay.remove(&goc);
+                (None, format!("Đã bỏ trang {t} · áp vào file khi ký, file gốc không đổi · Reset để khôi phục"))
+            }
+        };
+        self.vt.dat_sua_trang(&p, moi, xoay_lai);
+        self.bao(bao);
+    }
+
+    /// Bỏ mọi việc xoay / bỏ trang đã làm; trả số file vừa được khôi phục.
+    pub(crate) fn bo_sua_trang(&mut self) -> usize {
+        let n = self.vt.sua_trang.len();
+        self.vt.sua_trang.clear();
+        self.hoi_sua_trang = None;
+        if n > 0 {
+            self.vt.quen_file();
+        }
+        n
+    }
+
+    /// Nút Reset của khối "Lọc chữ ký": bỏ lọc, tick lại mọi file đọc được (trừ các file vừa ký ra trong lần mở này),
+    /// và xoá mọi dấu tạm đã đặt trên các file (khung dấu chưa ký; chữ ký đã có trong PDF không bị đụng tới). Các
+    /// thiết lập đặt dấu khác giữ nguyên, không tự đặt lại dấu mặc định. Hoàn tác việc xoá dấu bằng Ctrl+Z.
+    pub(super) fn reset_loc_va_dau(&mut self) {
+        self.loc_ck = None;
+        for m in &mut self.ds {
+            m.chon = !m.f.khong_doc_duoc && !self.vua_ky.contains(&m.f.duong_dan);
+        }
+        let n = self.vt.so_file_co_dau();
+        if n > 0 {
+            self.vt.reset();
+        }
+        // Xoay / bỏ trang cũng là thay đổi tạm chưa ký: trả các file về như gốc
+        let so_sua = self.bo_sua_trang();
+        self.bao(match (n, so_sua) {
+            (0, 0) => "Đã bỏ lọc và chọn lại các file · chưa có dấu tạm nào để xoá".to_owned(),
+            (n, 0) => format!("Đã xoá dấu tạm đã đặt trên {n} file · Ctrl+Z để hoàn tác"),
+            (0, k) => format!("Đã khôi phục các trang đã xoay / bỏ của {k} file"),
+            (n, k) => format!("Đã xoá dấu tạm trên {n} file và khôi phục trang của {k} file"),
+        });
     }
 
     /// Ký xong: liệt kê lại nguồn đang mở ở luồng nền, để file kết quả nằm trong thư mục đang mở (`*_signed.pdf` cạnh
@@ -400,10 +560,28 @@ impl ManKySo {
         if self.nhan_lam_moi.is_some() || self.nhan_ds.is_some() {
             return;
         }
-        let Some(nguon) = self.goc.clone().or_else(|| self.mot_file.clone()) else { return };
+        // Mở thư mục: quét lại cả thư mục. Mở một file: không quét thư mục chứa nó (các PDF khác ở đó không liên quan),
+        // chỉ giữ các file đang có trong danh sách và thêm đúng các file vừa ký ra.
+        let nguon: Vec<PathBuf> = match (&self.goc, &self.mot_file) {
+            (Some(goc), _) => vec![goc.clone()],
+            (None, Some(_)) => {
+                let mut v: Vec<PathBuf> = self.ds.iter().map(|m| m.f.duong_dan.clone()).collect();
+                for (_, ra) in &self.chay.ra_moi {
+                    if !v.contains(ra) {
+                        v.push(ra.clone());
+                    }
+                }
+                v.retain(|p| p.is_file());
+                v
+            }
+            (None, None) => return,
+        };
+        if nguon.is_empty() {
+            return;
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(liet_ke_pdf(std::slice::from_ref(&nguon)).map_err(|e| e.message));
+            let _ = tx.send(liet_ke_pdf(&nguon).map_err(|e| e.message));
         });
         self.nhan_lam_moi = Some(rx);
     }
@@ -440,6 +618,7 @@ impl ManKySo {
         // Các chỉ số đang giữ (bảng file của lô, file đang xem) trỏ theo danh sách cũ: đổi sang vị trí mới
         let map_moi: Vec<usize> = self.chay.map.iter().map(|i| duong_cu.get(*i).and_then(&vi_tri_moi).unwrap_or(usize::MAX)).collect();
         let ra_moi = std::mem::take(&mut self.chay.ra_moi);
+        self.vua_ky.extend(ra_moi.iter().map(|(_, ra)| ra.clone()));
         let dich = self.chay.xem_luc_ky.as_ref().and_then(|nguon| ra_moi.iter().find(|(s, _)| s == nguon)).or(ra_moi.first()).map(|(_, ra)| ra.clone());
         let xem_cu = self.chay.xem.and_then(|i| duong_cu.get(i).cloned());
         let xem_moi = dich.as_ref().and_then(&vi_tri_moi).or_else(|| xem_cu.as_ref().and_then(&vi_tri_moi));
@@ -463,9 +642,20 @@ impl ManKySo {
         self.ds.iter().filter(|m| self.se_ky(m)).count()
     }
 
-    /// File sẽ được ký khi bấm Ký số: đã tick, chưa ký xong, đọc được.
+    /// File sẽ được ký khi bấm Ký số: đã tick và đọc được. File vừa ký xong được bỏ tick sẵn (không ký lại ngoài ý
+    /// muốn); người dùng tick lại, hoặc sửa dấu của nó, thì nó được ký thêm lần nữa.
     pub(crate) fn se_ky(&self, m: &MucFile) -> bool {
-        m.chon && m.tt != TrangThaiFile::Xong && !m.f.khong_doc_duoc
+        m.chon && !m.f.khong_doc_duoc
+    }
+
+    /// Dấu của file đang xem vừa được sửa: nếu file này đã ký xong và đang bỏ tick thì chọn lại nó để ký lần nữa với
+    /// vị trí dấu mới.
+    pub(crate) fn chon_lai_file_da_ky_dang_xem(&mut self) {
+        let Some(m) = self.chay.xem.and_then(|i| self.ds.get_mut(i)) else { return };
+        if m.tt == TrangThaiFile::Xong && !m.chon && !m.f.khong_doc_duoc {
+            (m.chon, m.tt) = (true, TrangThaiFile::Chua);
+            self.bao("File này đã ký: đã chọn lại để ký thêm lần nữa với dấu vừa sửa");
+        }
     }
 
     /// File đầu tiên (theo danh sách) sẽ ký mà chưa có dấu, kèm số file như vậy; `None` khi đủ dấu hoặc đang "Ẩn hết".
@@ -588,7 +778,7 @@ impl ManKySo {
                 goc.push(g);
             }
         }
-        TuyChonRa { che_do, trung, thu_muc_goc: goc }
+        TuyChonRa { che_do, trung, thu_muc_goc: goc, thu_muc_dich: self.thu_muc_dich.clone() }
     }
 
     /// Thư mục kết quả của lần ký gần nhất hoặc dự kiến (menu Tệp tin, nút "Mở thư mục kết quả").
@@ -650,6 +840,7 @@ impl ManKySo {
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo) -> bool {
         let ctx = ui.ctx().clone();
         self.che_do_ra = cfg.ra;
+        self.thu_muc_dich = thu_muc_dich_cua(cfg);
         self.an_dau = cfg.hien_thi_hieu_luc() == crate::chuc_nang::ky_so::core::cau_hinh::SignatureMode::Hidden;
         let nguon = self.nguon_hien_tai(cfg);
         if std::mem::take(&mut self.can_ap_mac_dinh) {
@@ -685,6 +876,7 @@ impl ManKySo {
         }
         self.hop_sua_dau(&ctx, cfg, &nguon);
         self.hop_ghi_de(&ctx, cfg);
+        self.hop_sua_trang(&ctx);
         self.cac_hop(&ctx, cfg, &nguon);
         if let Some((chu, t)) = &self.toast {
             if t.elapsed() < THOI_TOAST {

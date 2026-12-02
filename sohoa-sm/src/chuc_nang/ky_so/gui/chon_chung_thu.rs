@@ -386,7 +386,12 @@ impl ManKySo {
             Some(Viec::QuenPin(tp)) => {
                 let _ = self.kho_pin.xoa(&tp);
                 self.chung_thu.pin_luu.remove(&tp);
-                self.bao("Đã xoá mã PIN đã lưu của token này");
+                // Token này đang kết nối thì ngắt luôn: khoá đã mở còn giữ trong phiên thì lần ký sau vẫn không hỏi PIN
+                let dang_dung = self.chung_thu.chon.as_deref() == Some(tp.as_str()) && self.da_ket_noi();
+                if dang_dung {
+                    self.ngat_ket_noi();
+                }
+                self.bao(if dang_dung { "Đã xoá mã PIN đã lưu và ngắt kết nối: lần ký sau phải nhập lại mã PIN" } else { "Đã xoá mã PIN đã lưu của token này: lần ký sau phải nhập lại mã PIN" });
             }
             Some(Viec::Dung(tp)) => {
                 self.chon_chung_thu(tp);

@@ -483,16 +483,16 @@ impl StampImage {
         ink: Option<[f64; 3]>,
         max_px: u32,
     ) -> Result<Self> {
-        Self::prepare_xoay(bytes, darkness, ink, max_px, 0)
+        Self::prepare_huong(bytes, darkness, ink, max_px, Default::default())
     }
 
-    /// Như [`Self::prepare`], thêm xoay ảnh `xoay` lần 90° theo chiều kim đồng hồ trước khi đưa vào dấu.
-    pub fn prepare_xoay(
+    /// Như [`Self::prepare`], thêm lật / xoay ảnh theo `huong` trước khi đưa vào dấu.
+    pub fn prepare_huong(
         bytes: &[u8],
         darkness: i32,
         ink: Option<[f64; 3]>,
         max_px: u32,
-        xoay: u8,
+        huong: crate::chuc_nang::ky_so::core::cau_hinh::HuongAnh,
     ) -> Result<Self> {
         if bytes.len() as u64 > si::MAX_BYTES {
             return Err(LoiKy::new(
@@ -506,12 +506,7 @@ impl StampImage {
                 format!("Không đọc được ảnh (chỉ nhận PNG, JPG): {e}"),
             )
         })?;
-        let img = match xoay % 4 {
-            1 => img.rotate90(),
-            2 => img.rotate180(),
-            3 => img.rotate270(),
-            _ => img,
-        };
+        let img = huong.ap(img);
         let (w, h) = img.dimensions();
         if w == 0 || h == 0 {
             return Err(LoiKy::new(ErrorCode::StampImageInvalid, "Ảnh rỗng."));

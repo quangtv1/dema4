@@ -1,5 +1,5 @@
 //! Vùng xem trang và dấu ký của màn làm việc. Mỗi file có nhiều nhất một dấu; dấu là một "dấu neo" (góc trang + khoảng
-//! cách mép + cỡ, tính bằng mm) nên cùng một dấu đặt lên các khổ giấy khác nhau vẫn đúng chỗ. "1 mẫu cho tất cả": kéo
+//! cách mép + cỡ, tính bằng mm) nên cùng một dấu đặt lên các khổ giấy khác nhau vẫn đúng chỗ. "Tất cả danh sách file": kéo
 //! ở file nào thì mọi file dời theo; "Riêng từng file": chỉ file đang xem đổi. Dấu chỉ giữ trong bộ nhớ của thư mục
 //! đang mở.
 //!
@@ -21,6 +21,7 @@ use super::MucFile;
 use crate::chuc_nang::ky_so::core::bao_cao::NhomKq;
 use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, SignatureMode};
 use crate::chuc_nang::ky_so::core::lo::bo_tri_file::{hop_neo, neo_tu_hop, DauNeo, TrangNeo};
+use crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::SuaTrang;
 use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Anchor;
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -30,8 +31,8 @@ const CANH_TRANG: u32 = 1400;
 const NHO_TOI_DA: usize = 400;
 /// Số ảnh trang lớn giữ cùng lúc.
 const LON_TOI_DA: usize = 12;
-/// Khoảng cách mép của bốn vị trí góc (mm).
-pub(crate) const LE_GOC_MM: f64 = 14.0;
+/// Khoảng cách mép của bốn vị trí góc (mm): 0 = dấu nằm sát hai mép của góc đã chọn.
+pub(crate) const LE_GOC_MM: f64 = 0.0;
 /// Cỡ dấu nhỏ nhất (mm).
 const CO_TOI_THIEU_MM: f64 = 10.0;
 /// Màu viền / nền số của trang đang xem ở cột trang thu nhỏ (như Xóa ghim).
@@ -130,6 +131,10 @@ pub(super) struct KetQua {
     pub chon_chu_ky: Option<usize>,
     /// Vừa bấm vào chỗ trống của trang: bỏ chọn chữ ký đang chọn.
     pub bo_chon_chu_ky: bool,
+    /// Vừa bấm nút xoay trên trang thu nhỏ thứ mấy (số trang đang hiện, từ 1).
+    pub xoay_trang: Option<u32>,
+    /// Vừa nhấn Delete ở cột trang thu nhỏ: bỏ trang đang xem.
+    pub xoa_trang: Option<u32>,
 }
 
 /// Mọi thứ về dấu của thư mục đang mở (một bước hoàn tác là một bản sao của cấu trúc này).
@@ -261,6 +266,15 @@ pub(crate) struct ViTri {
     nho_da_yeu_cau: HashSet<u32>,
     pub(crate) bo: BoDau,
     lich_su: Vec<BoDau>,
+    /// Xoay / bỏ trang người dùng đã làm trên từng file (áp vào văn bản lúc ký; file gốc trên đĩa không bị sửa).
+    pub(super) sua_trang: HashMap<PathBuf, SuaTrang>,
+    /// Cỡ các trang của file gốc đang mở (pt), theo thứ tự gốc.
+    kich_goc: Vec<(f64, f64)>,
+    /// Trang đang hiện thứ i ứng với (trang gốc, số lần xoay 90°). Ảnh trang được dựng từ file gốc và nhớ theo số
+    /// trang gốc, nên xoay một trang chỉ phải dựng lại đúng trang đó, bỏ trang thì không phải dựng lại gì.
+    anh_xa: Vec<(u32, u8)>,
+    /// Tăng mỗi lần dấu được sửa (một bước hoàn tác mới): màn dựa vào đây để biết người dùng vừa động tới dấu.
+    lan_sua: u64,
     /// Dấu của file đang xem đang được chọn.
     pub(crate) chon: bool,
     keo: Option<Keo>,
@@ -302,6 +316,10 @@ impl Default for ViTri {
             nho_da_yeu_cau: HashSet::new(),
             bo: BoDau::default(),
             lich_su: Vec::new(),
+            sua_trang: HashMap::new(),
+            kich_goc: Vec::new(),
+            anh_xa: Vec::new(),
+            lan_sua: 0,
             chon: false,
             keo: None,
             dang_dat: false,
@@ -394,7 +412,7 @@ impl ViTri {
         let kich = *self.kich.get((trang as usize).checked_sub(1)?)?;
         self.can_anh_lon(trang);
         self.can_anh_nho(trang);
-        self.lon.get(&trang).or(self.nho.get(&trang)).map(|t| (t.clone(), kich))
+        self.anh_cua(trang).map(|t| (t.clone(), kich))
     }
 
     /// Ghi nhận ô xem trước dấu vừa được thả ở `diem` (toạ độ màn); trang nằm dưới điểm đó sẽ nhận dấu.
@@ -426,8 +444,14 @@ impl ViTri {
     }
 
     /// Lưu trạng thái dấu hiện tại làm một bước hoàn tác.
+    /// Số lần dấu đã được sửa từ lúc mở nguồn.
+    pub(super) fn lan_sua(&self) -> u64 {
+        self.lan_sua
+    }
+
     pub(crate) fn ghi_buoc(&mut self) {
         if self.lich_su.last() != Some(&self.bo) {
+            self.lan_sua += 1;
             self.lich_su.push(self.bo.clone());
             if self.lich_su.len() > SO_BUOC_TOI_DA {
                 self.lich_su.remove(0);
@@ -446,7 +470,7 @@ impl ViTri {
         }
     }
 
-    /// Các file sẽ nhận dấu khi bấm Thêm: mọi file đã tick chưa có dấu (1 mẫu cho tất cả) hoặc file đang xem.
+    /// Các file sẽ nhận dấu khi bấm Thêm: mọi file đã tick chưa có dấu (Tất cả danh sách file) hoặc file đang xem.
     fn dich_them(&self, vao: &DauVao) -> Vec<PathBuf> {
         match self.bo.ap_dung {
             ApDung::Chung => vao.ds.iter().filter(|m| m.chon && !m.f.khong_doc_duoc && !self.co_dau(&m.f.duong_dan)).map(|m| m.f.duong_dan.clone()).collect(),
@@ -465,6 +489,11 @@ impl ViTri {
         self.bo.co_dau.extend(dich);
         self.chon = true;
         format!("Đã thêm dấu vào {n} file — kéo để chỉnh")
+    }
+
+    /// Số file đang có dấu tạm (khung dấu đã đặt, chưa ký).
+    pub(super) fn so_file_co_dau(&self) -> usize {
+        self.bo.co_dau.len()
     }
 
     /// Xoá dấu của mọi file.
@@ -505,6 +534,8 @@ impl ViTri {
         self.file = file.map(Path::to_owned);
         self.nen = file.map(|f| NenXem::mo(f.to_owned(), ctx.clone()));
         self.kich.clear();
+        self.kich_goc.clear();
+        self.anh_xa.clear();
         self.loi = None;
         self.trang = 0;
         self.lon.clear();
@@ -517,22 +548,25 @@ impl ViTri {
 
     fn nhan_tin(&mut self, ctx: &egui::Context) {
         let Some(nen) = &self.nen else { return };
-        while let Ok(t) = nen.nhan.try_recv() {
+        let tin: Vec<Tin> = std::iter::from_fn(|| nen.nhan.try_recv().ok()).collect();
+        for t in tin {
             match t {
                 Tin::Mo(Ok(k)) => {
-                    self.kich = k;
+                    self.kich_goc = k;
+                    self.dung_anh_xa();
                 }
                 Tin::Mo(Err(e)) => self.loi = Some(e),
+                // Ảnh về theo hướng của file gốc: xoay theo số lần người dùng đã xoay trang đó rồi mới giữ
                 Tin::Trang { so, anh } => {
-                    self.lon.insert(so, ctx.load_texture(format!("ks_trang_{so}"), anh, TextureOptions::LINEAR));
+                    self.lon.insert(so, ctx.load_texture(format!("ks_trang_{so}"), xoay_anh(anh, self.xoay_cua(so)), TextureOptions::LINEAR));
                 }
                 Tin::Nho { so, anh } => {
-                    self.nho.insert(so, ctx.load_texture(format!("ks_nho_{so}"), anh, TextureOptions::LINEAR));
+                    self.nho.insert(so, ctx.load_texture(format!("ks_nho_{so}"), xoay_anh(anh, self.xoay_cua(so)), TextureOptions::LINEAR));
                 }
                 Tin::Bo { so } => {
                     self.lon_da_yeu_cau.remove(&so);
                 }
-                Tin::Loi { so, loi } if so == self.trang => self.loi = Some(loi),
+                Tin::Loi { so, loi } if so == self.goc(self.trang) => self.loi = Some(loi),
                 Tin::Loi { .. } => {}
             }
         }
@@ -543,9 +577,60 @@ impl ViTri {
         }
     }
 
+    /// Trang gốc ứng với trang đang hiện thứ `trang` (từ 1).
+    fn goc(&self, trang: u32) -> u32 {
+        (trang as usize).checked_sub(1).and_then(|i| self.anh_xa.get(i)).map_or(trang, |a| a.0)
+    }
+
+    /// Số lần người dùng đã xoay 90° trang gốc `goc`.
+    fn xoay_cua(&self, goc: u32) -> u8 {
+        self.anh_xa.iter().find(|a| a.0 == goc).map_or(0, |a| a.1)
+    }
+
+    /// Ảnh nét (chưa có thì ảnh nhỏ) của trang đang hiện thứ `trang`.
+    fn anh_cua(&self, trang: u32) -> Option<&TextureHandle> {
+        let so = self.goc(trang);
+        self.lon.get(&so).or(self.nho.get(&so))
+    }
+
+    /// Số trang của file gốc đang mở (0 khi chưa mở xong).
+    pub(super) fn so_trang_goc(&self) -> u32 {
+        self.kich_goc.len() as u32
+    }
+
+    /// Dựng lại danh sách trang đang hiện và cỡ của chúng theo việc xoay / bỏ trang của file đang mở.
+    fn dung_anh_xa(&mut self) {
+        let sua = self.file.as_ref().and_then(|f| self.sua_trang.get(f));
+        self.anh_xa = (1..=self.kich_goc.len() as u32).filter(|t| sua.is_none_or(|s| !s.xoa.contains(t))).map(|t| (t, sua.and_then(|s| s.xoay.get(&t)).copied().unwrap_or(0) % 4)).collect();
+        self.kich = self.anh_xa.iter().map(|&(t, x)| { let k = self.kich_goc[t as usize - 1]; if x % 2 == 1 { (k.1, k.0) } else { k } }).collect();
+        if !self.kich.is_empty() {
+            self.trang = self.trang.clamp(1, self.kich.len() as u32);
+        }
+    }
+
+    /// Ghi nhận việc xoay / bỏ trang `sua` cho `file` (rỗng thì bỏ ghi nhận). `xoay_lai` = trang gốc vừa đổi hướng:
+    /// chỉ ảnh của trang đó bị bỏ để dựng lại; các trang khác giữ nguyên ảnh đang có.
+    pub(super) fn dat_sua_trang(&mut self, file: &Path, sua: SuaTrang, xoay_lai: Option<u32>) {
+        if sua.rong() {
+            self.sua_trang.remove(file);
+        } else {
+            self.sua_trang.insert(file.to_owned(), sua);
+        }
+        if self.file.as_deref() == Some(file) {
+            if let Some(so) = xoay_lai {
+                self.lon.remove(&so);
+                self.nho.remove(&so);
+                self.lon_da_yeu_cau.remove(&so);
+                self.nho_da_yeu_cau.remove(&so);
+            }
+            self.dung_anh_xa();
+        }
+    }
+
     /// Xin ảnh nhỏ của trang `so` nếu chưa có (chỉ gọi cho trang đang hiện, nên file nghìn trang cũng không dựng
     /// thừa); giữ quá nhiều thì bỏ ảnh của trang ở xa nhất.
-    fn can_anh_nho(&mut self, so: u32) {
+    fn can_anh_nho(&mut self, trang: u32) {
+        let so = self.goc(trang);
         if self.nho.contains_key(&so) || !self.nho_da_yeu_cau.insert(so) {
             return;
         }
@@ -561,7 +646,8 @@ impl ViTri {
     }
 
     /// Xin ảnh lớn của trang `so` nếu chưa có; bỏ bớt ảnh của trang ở xa khi giữ quá nhiều.
-    fn can_anh_lon(&mut self, so: u32) {
+    fn can_anh_lon(&mut self, trang: u32) {
+        let so = self.goc(trang);
         if self.lon.contains_key(&so) || self.lon_da_yeu_cau.contains(&so) {
             return;
         }
@@ -665,8 +751,18 @@ impl ViTri {
                     }
                 }
             }
-            if nhan(egui::Key::Delete) || nhan(egui::Key::Backspace) {
+            // Đang thao tác ở cột trang thu nhỏ thì Delete là bỏ trang (xử lý bên dưới), không phải xoá dấu
+            if self.focus != VungFocus::Nho && (nhan(egui::Key::Delete) || nhan(egui::Key::Backspace)) {
                 self.xoa_dau(&file);
+            }
+        }
+        // Ở cột trang thu nhỏ: R xoay trang đang chọn, Delete bỏ trang đang chọn (trang kế tiếp thế chỗ nên nhấn tiếp
+        // là làm tiếp với trang sau)
+        if self.focus == VungFocus::Nho && self.trang >= 1 {
+            if nhan(egui::Key::Delete) || nhan(egui::Key::Backspace) {
+                kq.xoa_trang = Some(self.trang);
+            } else if nhan(egui::Key::R) {
+                kq.xoay_trang = Some(self.trang);
             }
         }
         // Đổi trang: mũi tên (khi không có dấu đang chọn), PgUp / PgDn, Home / End. Ở lưới ảnh nhỏ, ↑ ↓ đi theo hàng.
@@ -804,7 +900,7 @@ impl ViTri {
                             }
                         })
                         .response
-                        .on_hover_text("Tự do: kéo dấu tới đâu giữ đó · 4 góc: cách mép 14 mm");
+                        .on_hover_text("Tự do: kéo dấu tới đâu giữ đó · 4 góc: sát hai mép của góc trang");
                         match chon {
                             Some(ViTriDau::Goc(g)) => self.bo.dat_goc(g),
                             Some(v) => self.bo.vi_tri = v,
@@ -815,7 +911,7 @@ impl ViTri {
                 3 => {
                     nhan(ui, "Áp dụng");
                     ui.add_enabled_ui(bat, |ui| {
-                        let ten = |a: ApDung| if a == ApDung::Chung { "1 mẫu cho tất cả" } else { "Riêng từng file" };
+                        let ten = |a: ApDung| if a == ApDung::Chung { "Tất cả danh sách file" } else { "Riêng từng file" };
                         egui::ComboBox::from_id_salt("ks_ap_dung").width(164.0).selected_text(ten(self.bo.ap_dung)).truncate().show_ui(ui, |ui| {
                             for a in [ApDung::Chung, ApDung::Rieng] {
                                 ui.selectable_value(&mut self.bo.ap_dung, a, ten(a));
@@ -848,7 +944,7 @@ impl ViTri {
                 self.lich_su.push(truoc.clone());
             }
             if self.bo.ap_dung != truoc.ap_dung {
-                kq.toast = Some(if self.bo.ap_dung == ApDung::Chung { "1 mẫu cho tất cả: mọi dấu theo cùng vị trí".into() } else { "Riêng từng file: kéo từng dấu để chỉnh riêng".into() });
+                kq.toast = Some(if self.bo.ap_dung == ApDung::Chung { "Tất cả danh sách file: mọi dấu theo cùng vị trí".into() } else { "Riêng từng file: kéo từng dấu để chỉnh riêng".into() });
             }
             if self.bo.trang_ky != truoc.trang_ky || self.bo.so_ky != truoc.so_ky {
                 self.den_trang(i64::from(self.trang_ky_dang_xem()));
@@ -896,7 +992,7 @@ impl ViTri {
                         if ui.is_rect_visible(anh) {
                             self.can_anh_nho(t);
                         }
-                        if let Some(tex) = self.nho.get(&t) {
+                        if let Some(tex) = self.nho.get(&self.goc(t)) {
                             ui.painter().image(tex.id(), anh, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
                         }
                         // Viền 1 px #CFD3D8; trang đang xem viền vuông 2 px #2563EB
@@ -914,6 +1010,17 @@ impl ViTri {
                         }
                         ui.painter().galley(o_so.center() - g.size() / 2.0, g, Color32::PLACEHOLDER);
                         let ph = if co { ph.on_hover_text("Trang đặt dấu") } else { ph };
+                        // Rê chuột vào trang thu nhỏ: nút xoay 90° ở góc trên trái ảnh (góc phải dành cho chấm "trang đặt dấu")
+                        if !vao.khoa && ui.rect_contains_pointer(o) {
+                            let nut = Rect::from_min_size(anh.left_top() + egui::vec2(3.0, 3.0), egui::vec2(22.0, 22.0));
+                            let ph_xoay = ui.interact(nut, ui.scope_id().with(("ks_vt_xoay_trang", t)), Sense::click());
+                            ph_xoay.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Xoay trang {t}")));
+                            ui.painter().rect(nut, 5.0, if ph_xoay.hovered() { kieu::XANH } else { Color32::from_black_alpha(150) }, Stroke::NONE, StrokeKind::Inside);
+                            crate::giao_dien::icon_svg::ve_net(ui, Rect::from_center_size(nut.center(), egui::vec2(14.0, 14.0)), "xoay_phai", Some(Color32::WHITE), 1.6);
+                            if ph_xoay.on_hover_text("Xoay trang 90° theo chiều kim đồng hồ (phím R) · Delete: bỏ trang đang chọn").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                                kq.xoay_trang = Some(t);
+                            }
+                        }
                         if ph.double_clicked() && !vao.khoa && !vao.an() {
                             self.ghi_buoc();
                             kq.toast = self.bo.dat_trang(&file, t, n).or(kq.toast.take());
@@ -1106,7 +1213,7 @@ impl ViTri {
         }
         ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.0)).expand(1.0), 0.0, Color32::from_black_alpha(34));
         ui.painter().rect_filled(o, 0.0, Color32::WHITE);
-        if let Some(tex) = self.lon.get(&t).or(self.nho.get(&t)) {
+        if let Some(tex) = self.anh_cua(t) {
             ui.painter().image(tex.id(), o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
         }
         let dang = t == self.trang;
@@ -1404,6 +1511,23 @@ fn nut_tron(ui: &mut egui::Ui, ten: &str, bat: bool, trai: bool) -> bool {
 }
 
 /// Ép hộp (pt) nằm gọn trong trang cỡ `kich`, giữ cỡ.
+/// Xoay ảnh `lan` lần 90° theo chiều kim đồng hồ.
+fn xoay_anh(anh: egui::ColorImage, lan: u8) -> egui::ColorImage {
+    let mut anh = anh;
+    for _ in 0..lan % 4 {
+        let [w, h] = anh.size;
+        let mut moi = Vec::with_capacity(anh.pixels.len());
+        // Ảnh mới rộng h, cao w: điểm (x', y') lấy từ điểm (y', h - 1 - x') của ảnh cũ
+        for y in 0..w {
+            for x in 0..h {
+                moi.push(anh.pixels[(h - 1 - x) * w + y]);
+            }
+        }
+        anh = egui::ColorImage::new([h, w], moi);
+    }
+    anh
+}
+
 pub(crate) fn ep_hop(kich: (f64, f64), hop: (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
     let (w, h) = (hop.2.min(kich.0), hop.3.min(kich.1));
     (hop.0.clamp(0.0, kich.0 - w), hop.1.clamp(0.0, kich.1 - h), w, h)

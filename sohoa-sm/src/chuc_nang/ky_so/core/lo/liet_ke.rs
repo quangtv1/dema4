@@ -93,8 +93,30 @@ fn di_thu_muc(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Liệt kê file PDF từ các nguồn (file, hoặc thư mục kể cả thư mục con); file trùng chỉ giữ một.
+/// Số chữ ký đã có, số trang, và "không đọc được như PDF" của một file. Phải đọc cả file nên chậm với file lớn / ổ
+/// mạng: nơi cần hiện danh sách ngay thì gọi [`liet_ke_ten`] trước rồi đọc phần này ở nền.
+pub fn doc_thong_tin(p: &Path) -> (usize, usize, bool) {
+    match std::fs::read(p) {
+        Ok(b) => match quet_chu_ky::scan_va_so_trang(&b) {
+            Ok((s, n)) => (s.len(), n, false),
+            Err(_) => (0, 0, true),
+        },
+        Err(_) => (0, 0, true),
+    }
+}
+
+/// Liệt kê file PDF từ các nguồn (file, hoặc thư mục kể cả thư mục con); file trùng chỉ giữ một. Các file được đọc
+/// song song để lấy số chữ ký và số trang.
 pub fn liet_ke_pdf(nguon: &[PathBuf]) -> Result<Vec<FileNguon>> {
+    use rayon::prelude::*;
+    let mut ds = liet_ke_ten(nguon)?;
+    ds.par_iter_mut().for_each(|f| (f.so_chu_ky, f.so_trang, f.khong_doc_duoc) = doc_thong_tin(&f.duong_dan));
+    Ok(ds)
+}
+
+/// Như [`liet_ke_pdf`] nhưng chỉ duyệt thư mục, không mở file nào: số chữ ký và số trang để 0, chờ
+/// [`doc_thong_tin`]. Nhanh kể cả với thư mục nhiều file lớn.
+pub fn liet_ke_ten(nguon: &[PathBuf]) -> Result<Vec<FileNguon>> {
     let mut da_thay = HashSet::new();
     let mut out = Vec::new();
     for n in nguon {
@@ -121,13 +143,7 @@ pub fn liet_ke_pdf(nguon: &[PathBuf]) -> Result<Vec<FileNguon>> {
                 continue;
             }
             let kich_thuoc = std::fs::metadata(&day_du).map(|m| m.len()).unwrap_or(0);
-            let (so_chu_ky, so_trang, khong_doc_duoc) = match std::fs::read(&day_du) {
-                Ok(b) => match quet_chu_ky::scan_va_so_trang(&b) {
-                    Ok((s, n)) => (s.len(), n, false),
-                    Err(_) => (0, 0, true),
-                },
-                Err(_) => (0, 0, true),
-            };
+            let (so_chu_ky, so_trang, khong_doc_duoc) = (0, 0, false);
             let ten = goc
                 .as_deref()
                 .and_then(|r| day_du.strip_prefix(r).ok())
