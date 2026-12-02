@@ -162,7 +162,7 @@ fn nguon_chung_thu_dai() -> Arc<NguonGia> {
 fn man_lam_viec_voi(nguon: Arc<NguonGia>, co: egui::Vec2) -> (egui_kittest::Harness<'static, UngDungChinh>, PathBuf) {
     let mut h = dung_app_co(nguon, |c| c.hien_thi = SignatureMode::Text, co);
     chay(&mut h, 8);
-    let goc = thu_muc_mau_ten(&format!("chup_{}x{}", co.x, co.y));
+    let goc = thu_muc_mau();
     h.state_mut().ky_so.mo_duong_dan(goc.clone());
     chay(&mut h, 30);
     chuan_bi_file_xem(&mut h);

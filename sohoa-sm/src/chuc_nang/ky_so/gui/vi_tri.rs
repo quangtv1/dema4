@@ -386,6 +386,17 @@ impl ViTri {
         self.cuon_chu_ky = Some(chi_so);
     }
 
+    /// Ảnh và cỡ (pt) của trang `trang` trong `file`, cho nơi khác của màn (tab Kiểm tra) vẽ trang thu nhỏ: mở file
+    /// nếu chưa mở, xin ảnh nét của trang đó; chưa có ảnh nét thì tạm trả ảnh nhỏ. `None` khi file chưa mở xong.
+    pub(crate) fn anh_trang_cho(&mut self, ctx: &egui::Context, file: &Path, trang: u32) -> Option<(TextureHandle, (f64, f64))> {
+        self.chon_file(ctx, Some(file));
+        self.nhan_tin(ctx);
+        let kich = *self.kich.get((trang as usize).checked_sub(1)?)?;
+        self.can_anh_lon(trang);
+        self.can_anh_nho(trang);
+        self.lon.get(&trang).or(self.nho.get(&trang)).map(|t| (t.clone(), kich))
+    }
+
     /// Ghi nhận ô xem trước dấu vừa được thả ở `diem` (toạ độ màn); trang nằm dưới điểm đó sẽ nhận dấu.
     pub(crate) fn tha_dau(&mut self, diem: Option<Pos2>) {
         self.tha_tai = diem.map(|d| (d, 1));

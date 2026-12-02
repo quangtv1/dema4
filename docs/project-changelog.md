@@ -2,6 +2,12 @@
 
 Ghi chú nâng cấp từng bản (chuyển từ README). Hướng dẫn thao tác: [huong-dan-su-dung-sohoa-sm.docx](huong-dan/huong-dan-su-dung-sohoa-sm.docx).
 
+**Nâng cấp lên v2.12.2**: **tab Kiểm tra của màn Ký số**: thẻ chi tiết chữ ký chia 2 : 1 ngay dưới tên người ký. Bên trái là dải Thời điểm ký | Kết luận và ba mục thông tin (lưới 2 cột, thẳng hàng với dải trên); bên phải là **trang thu nhỏ có chữ ký**, khung chữ ký được viền và tô nền theo màu kết luận. **Bấm vào trang thu nhỏ** để sang tab Ký số, tới đúng trang và chọn đúng chữ ký đó. Chữ ký không hiện trên trang thì thông tin chiếm hết bề ngang. Quy trình: CI trên GitHub mặc định chỉ dựng bản chạy, **không chạy test** khi push hay tạo tag; muốn chạy test thì bấm tay "Run workflow" và tick "Chạy test".
+
+Giới hạn đã biết của v2.12.2:
+- Các giới hạn của v2.12.1 vẫn còn.
+- **Bản này phát hành không qua bộ test tự động** (cả trên máy lẫn trên CI); mới kiểm bằng mắt trên macOS, chưa chạy trên Windows.
+
 **Nâng cấp lên v2.12.1**: hoàn thiện màn **Ký số**. **Tab Kiểm tra làm lại**: hàng nút tổng hợp các chữ ký của file theo kết luận (bấm để lọc); bên trái là **trình tự ký** từ trên xuống như các bước của một quy trình (tên, đơn vị, thời điểm ký, kết luận, trang; giữa hai bước ghi cách nhau bao lâu); bên phải là **chi tiết đầy đủ** của chữ ký đang chọn (đơn vị cấp, số serial, hiệu lực chứng thư, CA gốc, máy chủ dấu thời gian, giờ khai, vị trí, lý do và nơi ký, phạm vi bản, kiểu PAdES, thuật toán băm, lưu trữ dài hạn, từng mục kiểm). Thanh đáy của tab chỉ còn "Kiểm tra thu hồi" và "Kiểm tra lại"; **bỏ nút Xuất báo cáo PDF**. **Phông Red Hat Text / Display** (nhúng trong app, giấy phép OFL) cho màn Ký số; chữ tiếng Việt phông này không có (ơ, ư, nguyên âm có dấu thanh) lấy từ phông của máy. **Chọn chữ ký đã có** ở danh sách bên phải (hoặc mở file đã ký): vùng xem cuộn tới đúng chỗ và khung chữ ký được tô nền; bấm chỗ trống của trang để bỏ chọn. **Trang thu nhỏ**: trang đang xem có viền vuông xanh và số trang nền xanh, luôn đi cùng vùng xem chính; dòng đầu không còn bị che. Nhãn "tên file · trang x/y" nằm dưới đáy từng trang. Viền báo vùng đang nhận phím nhẹ lại.
 
 Giới hạn đã biết của v2.12.1:

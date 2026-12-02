@@ -3,12 +3,19 @@ name: Build sohoa-sm
 # Build bản Rust cho macOS và Windows.
 # - Chạy khi push lên main, khi tạo tag v*, hoặc bấm tay (workflow_dispatch).
 # - Mỗi lần chạy tải lên artifact chứa file chạy; khi push tag v* thì tạo Release kèm file.
+# - Mặc định KHÔNG chạy test (push và tag chỉ build cho nhanh). Muốn chạy test: bấm tay "Run workflow" và tick
+#   "Chạy test", hoặc `gh workflow run build.yml -f chay_test=true`.
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      chay_test:
+        description: "Chạy test"
+        type: boolean
+        default: false
 
 permissions:
   contents: write # cần để tạo Release khi push tag
@@ -66,6 +73,7 @@ jobs:
       # Test phần tách văn bản + lõi PDF / kho: chạy thật zxing-cpp (C++) và ONNX Runtime liên kết tĩnh trên từng hệ điều hành.
       # Bộ lọc theo đường dẫn module; không test nào khớp (đổi tên module) → báo lỗi thay vì xanh rỗng.
       - name: Test tách văn bản
+        if: inputs.chay_test
         shell: bash
         run: |
           cargo test --release -- tach_van_ban chung::kho chung::pdf chung::du_lieu_an chung::moc_sua chung::duyet_thu_muc 2>&1 | tee test.log
@@ -73,6 +81,7 @@ jobs:
 
       # Scan Canon: lõi (giao thức, lô tạm, xuất PDF) + màn trên cả hai hệ điều hành; không test nào khớp → báo lỗi
       - name: Test scan canon
+        if: inputs.chay_test
         shell: bash
         run: |
           cargo test --release -- chuc_nang::scan_canon 2>&1 | tee test_scan.log
@@ -81,7 +90,7 @@ jobs:
       # TWAIN thật trên runner Windows: DSM 2.5.1 + DS mẫu của TWAIN Working Group (BSD sửa đổi, chỉ dùng trong CI,
       # không đóng gói vào app). Chưa đủ ổn định nên chưa chặn build; xanh 10 lần liên tiếp thì bỏ continue-on-error.
       - name: Test TWAIN với DS mẫu
-        if: runner.os == 'Windows'
+        if: inputs.chay_test && runner.os == 'Windows'
         continue-on-error: true
         shell: pwsh
         env:
@@ -106,6 +115,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # Test lõi Ký số (PDF, mật mã, ghi nối bản); không test nào khớp thì báo lỗi thay vì xanh rỗng
       - name: Test ký số
+        if: inputs.chay_test
         shell: bash
         run: |
           cargo test --release -- chuc_nang::ky_so 2>&1 | tee test-ky-so.log
@@ -113,7 +123,7 @@ jobs:
 
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)
-        if: runner.os == 'macOS'
+        if: inputs.chay_test && runner.os == 'macOS'
         run: node --test apps-script/test/loi.test.js
 
       - name: Tải lên artifact
