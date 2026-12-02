@@ -2,7 +2,7 @@
 
 Ghi chú nâng cấp từng bản (chuyển từ README). Hướng dẫn thao tác: [huong-dan-su-dung-sohoa-sm.docx](huong-dan/huong-dan-su-dung-sohoa-sm.docx).
 
-**Nâng cấp lên v2.12.2**: **tab Kiểm tra của màn Ký số**: thẻ chi tiết chữ ký chia 2 : 1 ngay dưới tên người ký. Bên trái là dải Thời điểm ký | Kết luận và ba mục thông tin (lưới 2 cột, thẳng hàng với dải trên); bên phải là **trang thu nhỏ có chữ ký**, khung chữ ký được viền và tô nền theo màu kết luận. **Bấm vào trang thu nhỏ** để sang tab Ký số, tới đúng trang và chọn đúng chữ ký đó. Chữ ký không hiện trên trang thì thông tin chiếm hết bề ngang. Quy trình: CI trên GitHub mặc định chỉ dựng bản chạy, **không chạy test** khi push hay tạo tag; muốn chạy test thì bấm tay "Run workflow" và tick "Chạy test".
+**Nâng cấp lên v2.12.2**: **tab Kiểm tra của màn Ký số**: thẻ chi tiết chữ ký chia 2 : 1 ngay dưới tên người ký. Bên trái là dải Thời điểm ký | Kết luận và ba mục thông tin (lưới 2 cột, thẳng hàng với dải trên); bên phải là **trang thu nhỏ có chữ ký**, khung chữ ký được viền và tô nền theo màu kết luận. **Bấm vào trang thu nhỏ** để sang tab Ký số, tới đúng trang và chọn đúng chữ ký đó. Chữ ký không hiện trên trang thì thông tin chiếm hết bề ngang. Quy trình: CI trên GitHub mặc định chỉ dựng bản chạy, **không chạy test** khi push hay tạo tag; bộ test nằm ở workflow riêng "Test sohoa-sm", chỉ chạy khi bấm tay "Run workflow".
 
 Giới hạn đã biết của v2.12.2:
 - Các giới hạn của v2.12.1 vẫn còn.
