@@ -640,6 +640,86 @@ pub fn append_dss(original: &[u8], data: &DssData) -> Result<Vec<u8>> {
     Ok(w.out)
 }
 
+/// Sửa trang trước khi ký. Số trang tính theo thứ tự của file gốc, từ 1.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SuaTrang {
+    /// Trang → số lần xoay thêm 90° theo chiều kim đồng hồ (1–3).
+    pub xoay: BTreeMap<u32, u8>,
+    /// Các trang bị bỏ khỏi văn bản.
+    pub xoa: std::collections::BTreeSet<u32>,
+}
+
+impl SuaTrang {
+    pub fn rong(&self) -> bool {
+        self.xoa.is_empty() && self.xoay.values().all(|x| x % 4 == 0)
+    }
+
+    /// Trang gốc ứng với trang thứ `hien` (từ 1) của văn bản sau khi bỏ các trang đã xoá; `tong` = số trang gốc.
+    pub fn trang_goc(&self, hien: u32, tong: u32) -> Option<u32> {
+        (1..=tong).filter(|t| !self.xoa.contains(t)).nth(hien.checked_sub(1)? as usize)
+    }
+}
+
+/// Nối vào `original` một bản cập nhật xoay / bỏ trang theo `sua` (không sửa byte cũ nào). Trang bị bỏ được gỡ khỏi
+/// cây trang và số trang của các nút cha giảm theo; nội dung của nó vẫn nằm trong file nhưng không còn hiển thị.
+/// Chữ ký đã có trong file sẽ bị trình kiểm báo là văn bản đã sửa sau khi ký.
+pub fn sua_trang(original: &[u8], sua: &SuaTrang) -> Result<Vec<u8>> {
+    if sua.rong() {
+        return Ok(original.to_vec());
+    }
+    let file = PdfFile::open(original)?;
+    let root_id = file.root_id()?;
+    let pages = file.pages()?;
+    if pages.iter().all(|p| sua.xoa.contains(&p.number)) {
+        return Err(fail("Không thể xoá hết các trang của văn bản."));
+    }
+    let lay = |id: ObjectId| file.doc.get_dictionary(id).cloned().map_err(|_| unsupported("Không đọc được cây trang của file PDF."));
+    // Các đối tượng sẽ ghi đè (trang được xoay, nút cây trang có trang con bị bỏ)
+    let mut doi: BTreeMap<ObjectId, Dictionary> = BTreeMap::new();
+    for p in &pages {
+        if sua.xoa.contains(&p.number) {
+            // Gỡ trang khỏi nút cha, giảm /Count của mọi nút tổ tiên; nút cha hết trang con thì gỡ luôn nút đó
+            let (mut con, mut go_con) = (p.id, true);
+            for _ in 0..64 {
+                let Some(cha_id) = doi.get(&con).cloned().map_or_else(|| lay(con).ok(), Some).and_then(|d| d.get(b"Parent").ok()?.as_reference().ok()) else { break };
+                if !doi.contains_key(&cha_id) {
+                    doi.insert(cha_id, lay(cha_id)?);
+                }
+                let Some(cha) = doi.get_mut(&cha_id) else { break };
+                let kids: Vec<Object> = match cha.get(b"Kids").ok().map(|o| file.resolve(o)) {
+                    Some(Object::Array(a)) => a.clone(),
+                    _ => return Err(unsupported("Cây trang của file PDF không đọc được.")),
+                };
+                let kids: Vec<Object> = if go_con { kids.into_iter().filter(|k| k.as_reference().ok() != Some(con)).collect() } else { kids };
+                go_con = kids.is_empty();
+                let dem = cha.get(b"Count").ok().and_then(|o| file.resolve(o).as_i64().ok()).unwrap_or(1);
+                cha.set("Kids", Object::Array(kids));
+                cha.set("Count", Object::Integer((dem - 1).max(0)));
+                con = cha_id;
+            }
+            doi.remove(&p.id);
+            continue;
+        }
+        let them = i64::from(sua.xoay.get(&p.number).copied().unwrap_or(0) % 4) * 90;
+        if them != 0 {
+            let mut trang = lay(p.id)?;
+            // `rotation` đã tính cả giá trị kế thừa từ nút cha
+            trang.set("Rotate", Object::Integer((i64::from(p.rotation) + them).rem_euclid(360)));
+            doi.insert(p.id, trang);
+        }
+    }
+    let mut alloc = Alloc(file.next_object_number());
+    let mut w = Writer { out: original.to_vec(), offsets: BTreeMap::new() };
+    if !matches!(w.out.last(), Some(b'\n' | b'\r')) {
+        w.out.push(b'\n');
+    }
+    for (id, d) in &doi {
+        w.override_object(&file, original, *id, &Object::Dictionary(d.clone()));
+    }
+    write_xref(&mut w, &file, root_id, &mut alloc)?;
+    Ok(w.out)
+}
+
 /// Nhóm các số object liên tiếp thành từng đoạn của xref.
 fn runs(offsets: &BTreeMap<u32, (usize, u16)>) -> Vec<(u32, Vec<(usize, u16)>)> {
     let mut out: Vec<(u32, Vec<(usize, u16)>)> = Vec::new();

@@ -109,8 +109,9 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
         ..egui::style::ScrollStyle::thin()
     };
     let v = &mut s.visuals;
-    v.selection.bg_fill = XANH;
-    v.selection.stroke = Stroke::new(1.0, XANH);
+    // Vùng bôi đen trong ô nhập và mục đang chọn: nền xanh nhạt, chữ vẫn đậm màu để đọc rõ (như Ký số)
+    v.selection.bg_fill = Color32::from_rgb(0xBF, 0xDD, 0xF9);
+    v.selection.stroke = Stroke::new(1.0, XANH_DAM);
     v.extreme_bg_color = Color32::WHITE;
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
         w.corner_radius = egui::CornerRadius::same(6);

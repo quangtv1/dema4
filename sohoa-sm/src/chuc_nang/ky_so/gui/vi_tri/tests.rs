@@ -90,7 +90,7 @@ fn dat_trang_chung_doi_trang_ky_cua_moi_file_rieng_thi_nho_theo_file() {
     assert!(b.co_dau.contains(&f("a")));
     assert!(b.dat_trang(&f("a"), 2, 3).unwrap().contains("trang 2"));
     assert_eq!((b.trang_ky, b.so_ky), (TrangKy::So, 2));
-    assert_eq!(b.trang_neo(&f("b")), TrangNeo::So(2), "1 mẫu cho tất cả: file khác cùng trang");
+    assert_eq!(b.trang_neo(&f("b")), TrangNeo::So(2), "Tất cả danh sách file: file khác cùng trang");
     b.dat_trang(&f("a"), 1, 3);
     assert_eq!(b.trang_ky, TrangKy::Dau);
     b.ap_dung = ApDung::Rieng;

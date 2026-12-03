@@ -10,7 +10,7 @@ use std::sync::Arc;
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::kieu::{self, font, KieuNut};
-use super::ManKySo;
+use super::{ManKySo, Tab};
 use crate::chuc_nang::ky_so::core::bao_cao::{dung_bao_cao, nhom_cua, nhom_file, DauBaoCao, KetQuaFile, NhomKq};
 use crate::chuc_nang::ky_so::core::kiem_tra::{now_vietnam, verify_pdf, CheckState, PdfReport, RevocationStatus, SignatureKind, SignatureReport, VerifyOptions};
 
@@ -374,7 +374,7 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
         let mau = mau_nhom(g);
         let mo = if loc.is_some_and(|l| l != g) { 0.35 } else { 1.0 };
         let ten = ten_nguoi_ky(s);
-        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 118.0), Sense::click());
+        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 104.0), Sense::click());
         ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == chon, format!("Chữ ký {}: {ten}", i + 1)));
         let dang = i == chon;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
@@ -397,10 +397,21 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
         let o_nhan = Rect::from_min_size(egui::pos2(x, r.top() + 77.0), egui::vec2((gl.size().x + 20.0).min(rong_chu - 56.0), 20.0));
         p.rect(o_nhan, 10.0, nen_nhan, Stroke::new(1.0, vien_nhan.gamma_multiply(mo)), StrokeKind::Inside);
         p.with_clip_rect(o_nhan.shrink2(egui::vec2(8.0, 0.0))).galley(egui::pos2(o_nhan.left() + 10.0, o_nhan.center().y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
+        let mut mep_phai = r.right() - 14.0;
         if let Some(t) = s.page {
-            p.text(egui::pos2(r.right() - 14.0, o_nhan.center().y), egui::Align2::RIGHT_CENTER, format!("Trang {t}"), font(12.5, false), kieu::CHU_PHU.gamma_multiply(mo));
+            let o_trang = p.text(egui::pos2(mep_phai, o_nhan.center().y), egui::Align2::RIGHT_CENTER, format!("Trang {t}"), font(12.5, false), kieu::CHU_PHU.gamma_multiply(mo));
+            mep_phai = o_trang.left() - 8.0;
         }
-        dong(106.0, if s.has_timestamp { "Có dấu thời gian" } else { "Giờ tự khai" }, font(12.0, false), if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU });
+        // Nguồn thời gian đứng cùng dòng, ngay sau nhãn kết luận; thiếu chỗ thì cắt đuôi bằng "…" (rê chuột hiện đủ)
+        let nguon = if s.has_timestamp { "Có dấu thời gian" } else { "Giờ tự khai" };
+        let x_nguon = o_nhan.right() + 8.0;
+        let rong_nguon = mep_phai - x_nguon;
+        if rong_nguon > 14.0 {
+            let gl = crate::app::trang_chu::cat(&p, nguon, font(12.0, false), if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU }.gamma_multiply(mo), rong_nguon, false);
+            let o_nguon = Rect::from_min_size(egui::pos2(x_nguon, o_nhan.center().y - gl.size().y / 2.0), gl.size());
+            p.galley(o_nguon.min, gl, Color32::PLACEHOLDER);
+            ui.interact(o_nguon, ui.scope_id().with(("ks_kt_nguon_gio", i)), Sense::hover()).on_hover_text(nguon_gio(s));
+        }
         if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             bam = Some(i);
         }
@@ -408,11 +419,11 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
     bam
 }
 
-/// Lưới ba cột "nhãn nhỏ ở trên, giá trị ở dưới"; mục không có giá trị thì bỏ.
-fn luoi_thong_tin(ui: &mut egui::Ui, muc: &[(&str, Option<String>)]) {
+/// Lưới `so_cot` cột "nhãn nhỏ ở trên, giá trị ở dưới"; mục không có giá trị thì bỏ.
+fn luoi_thong_tin(ui: &mut egui::Ui, so_cot: usize, muc: &[(&str, Option<String>)]) {
     let co: Vec<(&str, &str)> = muc.iter().filter_map(|(k, v)| Some((*k, v.as_deref().filter(|x| !x.trim().is_empty())?))).collect();
-    for hang in co.chunks(3) {
-        ui.columns(3, |cot| {
+    for hang in co.chunks(so_cot) {
+        ui.columns(so_cot, |cot| {
             for (c, (k, v)) in cot.iter_mut().zip(hang) {
                 c.spacing_mut().item_spacing.y = 1.0;
                 c.label(RichText::new(*k).font(font(12.0, false)).color(kieu::CHU_PHU));
@@ -434,14 +445,13 @@ fn tieu_de_muc(ui: &mut egui::Ui, chu: &str) {
     ui.add_space(4.0);
 }
 
-/// Thẻ chi tiết đầy đủ của một chữ ký: đầu thẻ (tên, đơn vị, kết luận), dải thời điểm ký | kết luận, các cảnh báo,
-/// rồi ba mục Người ký và chứng thư · Chữ ký · Kết quả kiểm tra.
-fn the_chu_ky(ui: &mut egui::Ui, i: usize, n: usize, s: &SignatureReport) {
+/// Thẻ chi tiết đầy đủ của một chữ ký: đầu thẻ (tên, đơn vị, kết luận), bên dưới chia 2 : 1 giữa thông tin và trang
+/// thu nhỏ có khung chữ ký. Trả `true` khi trang thu nhỏ được bấm.
+fn the_chu_ky(ui: &mut egui::Ui, i: usize, n: usize, s: &SignatureReport, anh: Option<&(egui::TextureHandle, (f64, f64))>, tong_trang: usize) -> bool {
+    let mut bam_trang = false;
     let g = nhom_cua(s.verdict);
     let mau = mau_nhom(g);
     let ten = ten_nguoi_ky(s);
-    let (thu_hoi_tt, thu_hoi) = thu_hoi_chu(s);
-    let dat = s.checks.iter().filter(|c| c.state == CheckState::Ok).count() + usize::from(thu_hoi_tt == CheckState::Ok);
     egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, if g == NhomKq::KhongHopLe { kieu::DO_VIEN } else { kieu::VIEN })).corner_radius(12).inner_margin(egui::Margin::symmetric(18, 12)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 3.0;
@@ -472,74 +482,137 @@ fn the_chu_ky(ui: &mut egui::Ui, i: usize, n: usize, s: &SignatureReport) {
                 ui.label(RichText::new(thu_tu).font(font(12.5, false)).color(kieu::CHU_PHU));
             });
         });
-        // Dải nổi: thời điểm ký | kết luận
+        // Dưới đầu thẻ chia 2 : 1: trái là dải thời điểm ký | kết luận và ba mục thông tin, phải là trang thu nhỏ có
+        // khung chữ ký tô nền. Chữ ký không hiện trên trang thì thông tin chiếm hết bề ngang.
         ui.add_space(6.0);
-        egui::Frame::new().fill(Color32::from_rgb(0xFA, 0xFA, 0xFA)).stroke(Stroke::new(1.0, kieu::VIEN_KHUNG)).corner_radius(8).inner_margin(egui::Margin::symmetric(16, 7)).show(ui, |ui| {
-            ui.columns(2, |cot| {
-                for c in cot.iter_mut() {
-                    c.spacing_mut().item_spacing.y = 2.0;
-                }
-                cot[0].label(RichText::new("Thời điểm ký").font(font(12.5, false)).color(kieu::CHU_PHU));
-                cot[0].label(RichText::new(s.display_time.as_deref().unwrap_or("Không rõ")).font(font(16.0, true)).color(kieu::CHU));
-                cot[0].add(egui::Label::new(RichText::new(nguon_gio(s)).font(font(12.5, false)).color(if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU })).wrap());
-                cot[1].label(RichText::new("Kết luận").font(font(12.5, false)).color(kieu::CHU_PHU));
-                cot[1].add(egui::Label::new(RichText::new(s.verdict.label()).font(font(16.0, true)).color(mau_nhan(g).2)).wrap());
-                cot[1].label(RichText::new(format!("Đạt {dat}/{} mục kiểm", s.checks.len() + 1)).font(font(12.5, false)).color(kieu::CHU_PHU));
-            });
-        });
-        if let Some(r) = &s.reason {
-            ui.add_space(8.0);
-            kieu::hop_bao(ui, "khien_x", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[(r.as_str(), false)], kieu::DO_DAM));
-        }
-        for w in &s.warnings {
-            ui.add_space(6.0);
-            kieu::hop_bao(ui, "khien_hoi", kieu::VANG_NEN, kieu::VANG_VIEN, kieu::CAM, kieu::doan(&[(w.as_str(), false)], kieu::CAM_CHU));
-        }
-        let co = |v: &Option<String>| v.clone().filter(|x| !x.trim().is_empty());
-        tieu_de_muc(ui, "Người ký và chứng thư");
-        luoi_thong_tin(
-            ui,
-            &[
-                ("Đơn vị cấp chứng thư", co(&s.issuer)),
-                ("Số serial chứng thư", co(&s.signer_serial)),
-                ("Hiệu lực chứng thư", s.cert_valid_from.as_ref().zip(s.cert_valid_to.as_ref()).map(|(a, b)| format!("{a} – {b}"))),
-                ("CA gốc", Some(s.signer_root.clone().unwrap_or_else(|| "Không thuộc CA Ban Cơ yếu Chính phủ".into()))),
-            ],
-        );
-        tieu_de_muc(ui, "Chữ ký");
-        luoi_thong_tin(
-            ui,
-            &[
-                ("Máy chủ dấu thời gian", Some(co(&s.timestamp_authority).unwrap_or_else(|| "Không có".into()))),
-                ("Giờ khai trong chữ ký", co(&s.signing_time).or_else(|| co(&s.pdf_time).map(|t| gio_pdf_de_doc(&t)))),
-                ("Vị trí trên văn bản", Some(match (s.page, s.visible) {
-                    (Some(t), true) => format!("Trang {t} · có hình chữ ký"),
-                    (Some(t), false) => format!("Trang {t} · không hiện hình"),
-                    (None, _) => "Không hiện trên trang".to_owned(),
-                })),
-                ("Lý do ký", co(&s.sign_reason)),
-                ("Nơi ký", co(&s.location)),
-                ("Phạm vi bản", Some(if s.covers_whole_file { "Phủ toàn bộ file" } else { "File có bản cập nhật sau chữ ký này" }.to_owned())),
-                ("Kiểu PAdES", Some(s.sub_filter.clone())),
-                ("Thuật toán băm", co(&s.digest_algorithm)),
-                ("Lưu trữ dài hạn", Some(if s.long_term { "Có dữ liệu kiểm tra nhúng kèm" } else { "Không nhúng dữ liệu kiểm tra" }.to_owned())),
-            ],
-        );
-        tieu_de_muc(ui, "Kết quả kiểm tra");
-        let mut muc: Vec<(CheckState, String, String)> = s.checks.iter().map(|c| (c.state, c.label.to_owned(), c.detail.clone())).collect();
-        muc.push((thu_hoi_tt, "Thu hồi chứng thư".to_owned(), thu_hoi));
-        if let Some(r) = &s.signer_root {
-            muc.push((CheckState::Ok, "Chuỗi chứng thực".to_owned(), format!("Đến {r}")));
-        }
-        for hang in muc.chunks(2) {
-            ui.columns(2, |cot| {
-                for (c, (tt, nhan, chi_tiet)) in cot.iter_mut().zip(hang) {
-                    dong_kiem(c, *tt, nhan, chi_tiet);
-                }
-            });
-            ui.add_space(3.0);
+        match s.page.filter(|_| s.visible && s.placement.is_some()) {
+            Some(trang) => {
+                let rong = ui.available_width();
+                let rong_phai = ((rong - 16.0) / 3.0).floor();
+                let rong_trai = rong - 16.0 - rong_phai;
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    ui.allocate_ui_with_layout(egui::vec2(rong_trai, 10.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(rong_trai);
+                        than_chu_ky(ui, s, 2);
+                    });
+                    ui.allocate_ui_with_layout(egui::vec2(rong_phai, 10.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(rong_phai);
+                        bam_trang = trang_thu_nho(ui, s, anh, trang, tong_trang);
+                    });
+                });
+            }
+            None => than_chu_ky(ui, s, 3),
         }
     });
+    bam_trang
+}
+
+/// Trang thu nhỏ có chữ ký: cả trang, khung chữ ký viền và tô nền theo màu kết luận (như khung đang chọn ở vùng xem
+/// của tab Ký số). Trả `true` khi được bấm (màn chuyển sang tab Ký số, tới trang đó và chọn chữ ký này).
+fn trang_thu_nho(ui: &mut egui::Ui, s: &SignatureReport, anh: Option<&(egui::TextureHandle, (f64, f64))>, trang: u32, tong_trang: usize) -> bool {
+    let rong = ui.available_width();
+    let ti_le = anh.map_or(297.0 / 210.0, |(_, k)| (k.1 / k.0.max(1.0)) as f32);
+    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, rong * ti_le), Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Xem chữ ký ở tab Ký số"));
+    let p = ui.painter();
+    p.rect_filled(o.translate(egui::vec2(0.0, 1.5)).expand(1.0), 0.0, Color32::from_black_alpha(28));
+    p.rect_filled(o, 0.0, Color32::WHITE);
+    match anh {
+        Some((t, _)) => {
+            p.image(t.id(), o, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        None => {
+            p.text(o.center(), egui::Align2::CENTER_CENTER, "Đang tải trang…", font(12.5, false), kieu::CHU_PHU);
+        }
+    }
+    p.rect_stroke(o, 0.0, Stroke::new(1.0, if ph.hovered() { kieu::XANH } else { kieu::VIEN }), StrokeKind::Outside);
+    if let Some(k) = &s.placement {
+        let mau = mau_nhom(nhom_cua(s.verdict));
+        let khung = Rect::from_min_size(o.min + egui::vec2(o.width() * k.x_ratio as f32, o.height() * k.y_ratio as f32), egui::vec2(o.width() * k.width_ratio as f32, o.height() * k.height_ratio as f32));
+        p.rect(khung, 0.0, mau.gamma_multiply(0.22), Stroke::new(2.0, mau), StrokeKind::Outside);
+    }
+    ui.add_space(6.0);
+    ui.vertical_centered(|ui| {
+        ui.add(egui::Label::new(RichText::new(format!("Trang {trang}/{tong_trang} · bấm để xem ở tab Ký số")).font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
+    });
+    ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+/// Thân thẻ chi tiết: dải thời điểm ký | kết luận, các cảnh báo, rồi ba mục thông tin (lưới `so_cot` cột).
+fn than_chu_ky(ui: &mut egui::Ui, s: &SignatureReport, so_cot: usize) {
+    let g = nhom_cua(s.verdict);
+    let (thu_hoi_tt, thu_hoi) = thu_hoi_chu(s);
+    let dat = s.checks.iter().filter(|c| c.state == CheckState::Ok).count() + usize::from(thu_hoi_tt == CheckState::Ok);
+    ui.spacing_mut().item_spacing.y = 3.0;
+    // Dải nổi: thời điểm ký | kết luận (hai ô thẳng hàng với hai cột thông tin bên dưới)
+    egui::Frame::new().fill(Color32::from_rgb(0xFA, 0xFA, 0xFA)).stroke(Stroke::new(1.0, kieu::VIEN_KHUNG)).corner_radius(8).inner_margin(egui::Margin::symmetric(16, 7)).show(ui, |ui| {
+        ui.columns(2, |cot| {
+            for c in cot.iter_mut() {
+                c.spacing_mut().item_spacing.y = 2.0;
+            }
+            cot[0].label(RichText::new("Thời điểm ký").font(font(12.5, false)).color(kieu::CHU_PHU));
+            cot[0].label(RichText::new(s.display_time.as_deref().unwrap_or("Không rõ")).font(font(16.0, true)).color(kieu::CHU));
+            cot[0].add(egui::Label::new(RichText::new(nguon_gio(s)).font(font(12.5, false)).color(if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU })).wrap());
+            cot[1].label(RichText::new("Kết luận").font(font(12.5, false)).color(kieu::CHU_PHU));
+            cot[1].add(egui::Label::new(RichText::new(s.verdict.label()).font(font(16.0, true)).color(mau_nhan(g).2)).wrap());
+            cot[1].label(RichText::new(format!("Đạt {dat}/{} mục kiểm", s.checks.len() + 1)).font(font(12.5, false)).color(kieu::CHU_PHU));
+        });
+    });
+    if let Some(r) = &s.reason {
+        ui.add_space(8.0);
+        kieu::hop_bao(ui, "khien_x", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[(r.as_str(), false)], kieu::DO_DAM));
+    }
+    for w in &s.warnings {
+        ui.add_space(6.0);
+        kieu::hop_bao(ui, "khien_hoi", kieu::VANG_NEN, kieu::VANG_VIEN, kieu::CAM, kieu::doan(&[(w.as_str(), false)], kieu::CAM_CHU));
+    }
+    let co = |v: &Option<String>| v.clone().filter(|x| !x.trim().is_empty());
+    tieu_de_muc(ui, "Người ký và chứng thư");
+    luoi_thong_tin(
+        ui,
+        so_cot,
+        &[
+            ("Đơn vị cấp chứng thư", co(&s.issuer)),
+            ("Số serial chứng thư", co(&s.signer_serial)),
+            ("Hiệu lực chứng thư", s.cert_valid_from.as_ref().zip(s.cert_valid_to.as_ref()).map(|(a, b)| format!("{a} – {b}"))),
+            ("CA gốc", Some(s.signer_root.clone().unwrap_or_else(|| "Không thuộc CA Ban Cơ yếu Chính phủ".into()))),
+        ],
+    );
+    tieu_de_muc(ui, "Chữ ký");
+    luoi_thong_tin(
+        ui,
+        so_cot,
+        &[
+            ("Máy chủ dấu thời gian", Some(co(&s.timestamp_authority).unwrap_or_else(|| "Không có".into()))),
+            ("Giờ khai trong chữ ký", co(&s.signing_time).or_else(|| co(&s.pdf_time).map(|t| gio_pdf_de_doc(&t)))),
+            ("Vị trí trên văn bản", Some(match (s.page, s.visible) {
+                (Some(t), true) => format!("Trang {t} · có hình chữ ký"),
+                (Some(t), false) => format!("Trang {t} · không hiện hình"),
+                (None, _) => "Không hiện trên trang".to_owned(),
+            })),
+            ("Lý do ký", co(&s.sign_reason)),
+            ("Nơi ký", co(&s.location)),
+            ("Phạm vi bản", Some(if s.covers_whole_file { "Phủ toàn bộ file" } else { "File có bản cập nhật sau chữ ký này" }.to_owned())),
+            ("Kiểu PAdES", Some(s.sub_filter.clone())),
+            ("Thuật toán băm", co(&s.digest_algorithm)),
+            ("Lưu trữ dài hạn", Some(if s.long_term { "Có dữ liệu kiểm tra nhúng kèm" } else { "Không nhúng dữ liệu kiểm tra" }.to_owned())),
+        ],
+    );
+    tieu_de_muc(ui, "Kết quả kiểm tra");
+    let mut muc: Vec<(CheckState, String, String)> = s.checks.iter().map(|c| (c.state, c.label.to_owned(), c.detail.clone())).collect();
+    muc.push((thu_hoi_tt, "Thu hồi chứng thư".to_owned(), thu_hoi));
+    if let Some(r) = &s.signer_root {
+        muc.push((CheckState::Ok, "Chuỗi chứng thực".to_owned(), format!("Đến {r}")));
+    }
+    for hang in muc.chunks(2) {
+        ui.columns(2, |cot| {
+            for (c, (tt, nhan, chi_tiet)) in cot.iter_mut().zip(hang) {
+                dong_kiem(c, *tt, nhan, chi_tiet);
+            }
+        });
+        ui.add_space(3.0);
+    }
 }
 
 impl ManKySo {
@@ -633,6 +706,8 @@ impl ManKySo {
             return;
         };
         // Chữ ký đang xem chi tiết: mặc định là chữ ký cuối (mới nhất) của file
+        let tong_trang = self.chay.xem.and_then(|i| self.ds.get(i)).map_or(0, |m| m.f.so_trang);
+        let mut sang_ky: Option<(usize, Option<u32>)> = None;
         let mut loc = self.kt.loc_ck;
         let mut buoc = self.kt.buoc.as_ref().filter(|(f, _)| *f == dang_xem).map_or(usize::MAX, |(_, b)| *b);
         if self.kt.buoc.as_ref().is_none_or(|(f, _)| *f != dang_xem) {
@@ -680,7 +755,11 @@ impl ManKySo {
                                 }
                             });
                             ui.allocate_ui_with_layout(egui::vec2((rong - rong_trai - 20.0).max(200.0), 10.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                                the_chu_ky(ui, buoc, n, &r.signatures[buoc]);
+                                let ck = &r.signatures[buoc];
+                                let anh = ck.page.and_then(|t| self.vt.anh_trang_cho(ui.ctx(), &dang_xem, t));
+                                if the_chu_ky(ui, buoc, n, ck, anh.as_ref(), tong_trang) {
+                                    sang_ky = Some((buoc, ck.page));
+                                }
                             });
                         });
                     }
@@ -690,6 +769,12 @@ impl ManKySo {
         self.kt.loc_ck = loc;
         if buoc != usize::MAX {
             self.kt.buoc = Some((dang_xem, buoc));
+        }
+        // Bấm trang thu nhỏ: sang tab Ký số, tới trang có chữ ký và chọn đúng chữ ký đó
+        if let Some((c, trang)) = sang_ky {
+            self.tab = Tab::Ky;
+            self.mo_chu_ky = self.chay.xem.map(|f| (f, c));
+            self.vt.den_chu_ky(trang, c);
         }
     }
 

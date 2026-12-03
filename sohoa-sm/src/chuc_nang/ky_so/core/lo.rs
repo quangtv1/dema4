@@ -38,6 +38,8 @@ pub struct YeuCauLo {
     pub vi_tri: HashMap<PathBuf, Vec<Placement>>,
     /// Dấu neo theo góc trang của từng file; có thì dùng thay cho `vi_tri`.
     pub neo: HashMap<PathBuf, bo_tri_file::DauNeo>,
+    /// Xoay / bỏ trang của từng file, áp vào văn bản ngay trước khi ký (file gốc trên đĩa không bị sửa).
+    pub sua_trang: HashMap<PathBuf, crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::SuaTrang>,
     /// Chỉ nhận kết quả "Hợp lệ" khi kiểm lại; tắt khi thử bằng CA thử.
     pub yeu_cau_tin_cay: bool,
     /// Máy chủ dấu thời gian không trả lời thì vẫn ký theo giờ máy tính, không có dấu thời gian. Mặc định không:
@@ -57,6 +59,7 @@ impl YeuCauLo {
             ra,
             vi_tri: HashMap::new(),
             neo: HashMap::new(),
+            sua_trang: HashMap::new(),
             yeu_cau_tin_cay: true,
             cho_phep_khong_tsa: false,
             han_ky: Duration::from_secs(k::SIGN_TIMEOUT_SECONDS),

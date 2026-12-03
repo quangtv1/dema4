@@ -18,7 +18,7 @@ use super::core::chuan::LoaiGoi;
 use super::core::goi::{self, CachDatTen, KetQuaGoi, LoiGoi, ThongTinGoi};
 use super::core::kiem_tra::{self, HoSo, KetQuaQuet, MucDo, TienDoQuet};
 use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
-use crate::giao_dien::man_dau::{self, BamManDau, KhoiPhu};
+use crate::giao_dien::man_dau::{self, BamManDau};
 
 const THOI_TOAST: Duration = Duration::from_millis(3200);
 const TEN_FILE_CAI_DAT: &str = "dong_goi_sip.json";
@@ -492,40 +492,41 @@ impl ManDongGoi {
     }
 
     fn ve_man_dau(&mut self, ui: &mut egui::Ui) {
-        let mut tai_mau = false;
-        let mut ve = |ui: &mut egui::Ui, r: egui::Rect| ghi_chu_man_dau(ui, r, &mut tai_mau);
-        let khoi = KhoiPhu { cao: 64.0, ve: &mut ve };
-        match man_dau::ve_voi(ui, &man_dau::AIP, None, Some(khoi)) {
+        let cot = cot_bien_muc(self.cd.loai);
+        match man_dau::ve_day_du(ui, &man_dau::AIP, None, None, Some(&cot)) {
             Some(BamManDau::MoThuMuc) => self.chon_thu_muc(),
             Some(BamManDau::Dan(p)) => {
                 self.mo_duong_dan(p);
             }
+            Some(BamManDau::Lenh(l)) if l == man_dau::NUT_EXCEL_MAU => self.luu_excel_mau(),
             Some(BamManDau::MoFile) | Some(BamManDau::Lenh(_)) | None => {}
-        }
-        if tai_mau {
-            self.luu_excel_mau();
         }
     }
 }
 
-/// Ô ghi chú ở màn đầu: cần gì để đóng gói + link tải Excel mẫu.
-fn ghi_chu_man_dau(ui: &mut egui::Ui, r: egui::Rect, tai_mau: &mut bool) {
-    use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK};
-    let p = ui.painter().clone();
-    p.rect(r, 6.0, egui::Color32::from_rgb(0xF5, 0xF8, 0xFF), egui::Stroke::new(1.0, egui::Color32::from_rgb(0xDC, 0xE5, 0xF5)), egui::StrokeKind::Inside);
-    crate::giao_dien::icon_svg::ve(ui, egui::Rect::from_center_size(egui::pos2(r.left() + 24.0, r.center().y), egui::vec2(18.0, 18.0)), "bang_tinh", Some(MD_LINK));
-    let trong = egui::Rect::from_min_max(egui::pos2(r.left() + 44.0, r.top() + 10.0), egui::pos2(r.right() - 12.0, r.bottom() - 6.0));
-    ui.scope_builder(egui::UiBuilder::new().max_rect(trong), |ui| {
-        ui.spacing_mut().item_spacing.y = 3.0;
-        ui.label(egui::RichText::new("Thư mục cần có file PDF (tên file = mã định danh văn bản) và file Excel biên mục gồm sheet \"Hồ sơ\" + \"Văn bản\" (TT 05/2025).").size(12.5).color(MD_CHU));
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.label(egui::RichText::new("Chưa có file biên mục? ").size(12.0).color(MD_CHU_PHU));
-            if ui.add(egui::Link::new(egui::RichText::new("Tải file Excel mẫu").size(12.0).color(MD_LINK))).clicked() {
-                *tai_mau = true;
-            }
-        });
-    });
+/// Danh sách phụ ở màn đầu: các sheet file Excel biên mục cần có, theo loại gói đang chọn.
+fn cot_bien_muc(loai: LoaiGoi) -> man_dau::CotPhu {
+    use super::core::chuan::{SHEET_DANH_MUC, SHEET_VAN_BAN, TRUONG_VAN_BAN};
+    let sheet = |ten: &str, phu: String, bat_buoc: bool| man_dau::DongPhu {
+        ten: format!("Sheet “{ten}”"),
+        phu: vec![phu],
+        trang_thai: if bat_buoc { "Bắt buộc".to_owned() } else { "Tuỳ chọn".to_owned() },
+        tot: bat_buoc,
+    };
+    let goi = match loai {
+        LoaiGoi::HoSo => format!("{} trường của hồ sơ: mã hồ sơ, tiêu đề, thời gian, thời hạn bảo quản…", loai.truong().len()),
+        LoaiGoi::TaiLieuRoiLe => format!("{} trường của nhóm tài liệu rời lẻ", loai.truong().len()),
+    };
+    man_dau::CotPhu {
+        tieu_de: "File Excel biên mục",
+        nut: None,
+        dong: vec![
+            sheet(loai.ten_sheet(), goi, true),
+            sheet(SHEET_VAN_BAN, format!("{} trường mỗi văn bản; mã định danh trùng tên file PDF", TRUONG_VAN_BAN.len()), true),
+            sheet(SHEET_DANH_MUC, "Bảng mã tra cứu; file mẫu có sẵn".to_owned(), false),
+        ],
+        trong: String::new(),
+    }
 }
 
 /// Rút gọn dung lượng byte → "12,3 MB".

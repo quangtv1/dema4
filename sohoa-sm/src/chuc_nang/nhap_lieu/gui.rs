@@ -7,7 +7,7 @@ use wry::raw_window_handle::HasWindowHandle;
 
 use super::core::khung_web::KhungWeb;
 use super::core::{sang_diem_anh, thu_muc_web, TRANG_DAU};
-use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_NEN_DAY, MD_VIEN};
+use crate::giao_dien::rh::{CHU as MD_CHU, CHU_PHU as MD_CHU_PHU, VIEN as MD_VIEN, XAM as MD_NEN_DAY};
 use crate::giao_dien::widget::nut;
 
 pub(crate) const TIEU_DE: &str = "Nhaplieu.com (Giải pháp số Sao Mai)";

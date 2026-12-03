@@ -270,7 +270,7 @@ fn yeu_cau(files: Vec<PathBuf>, goc: Option<&Path>) -> YeuCauLo {
 fn khoi_chay(yc: YeuCauLo, khoa: Arc<dyn SigningKey>, bo: &Bo, kt: &Arc<KiemTra>, tsa: Option<TsaClient>) -> LoNen {
     let lan = kt.bat_dau(ChucNang::KySo).unwrap();
     let con_cam = bo.cam.clone();
-    chay_nen(yc, khoa, vec![bo.pki.ca.clone()], tsa, Some(Arc::new(move || con_cam.load(Ordering::SeqCst))), kt.clone(), lan)
+    chay_nen(yc, khoa, vec![bo.pki.ca.clone()], tsa, Some(Arc::new(move || con_cam.load(Ordering::SeqCst))), kt.clone(), Some(lan))
 }
 
 fn doi_ket_thuc(lo: &LoNen) -> (Vec<SuKien>, TongKet) {

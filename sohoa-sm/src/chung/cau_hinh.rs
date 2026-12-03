@@ -87,6 +87,8 @@ pub struct CauHinh {
     pub ch_cua_so_nho: bool,
     /// Sidebar trang Cấu hình thu thành dải biểu tượng.
     pub ch_thu_ds: bool,
+    /// Mở app thì tự hỏi GitHub có bản mới không (ô tick ở hộp Kiểm tra cập nhật). Chỉ báo, không tự tải.
+    pub tu_kiem_cap_nhat: bool,
     /// Thứ tự ô chức năng ở Trang chủ (khoá ô); rỗng = thứ tự gốc. Mô-đun này không kiểm khoá nào hợp lệ.
     pub tc_thu_tu: Vec<String>,
     pub muc_luc: CauHinhMucLuc,
@@ -343,6 +345,7 @@ impl Default for CauHinh {
             an_dong_thu_muc: false,
             ch_cua_so_nho: false,
             ch_thu_ds: false,
+            tu_kiem_cap_nhat: true,
             tc_thu_tu: Vec::new(),
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
@@ -525,6 +528,7 @@ impl CauHinh {
                 "an_dong_thu_muc" => c.an_dong_thu_muc = bool_().unwrap_or(c.an_dong_thu_muc),
                 "ch_cua_so_nho" => c.ch_cua_so_nho = bool_().unwrap_or(c.ch_cua_so_nho),
                 "ch_thu_ds" => c.ch_thu_ds = bool_().unwrap_or(c.ch_thu_ds),
+                "tu_kiem_cap_nhat" => c.tu_kiem_cap_nhat = bool_().unwrap_or(c.tu_kiem_cap_nhat),
                 "tc_thu_tu" => c.tc_thu_tu = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "xg_lo_10" => c.xoa_ghim.lo_10 = bool_().unwrap_or(c.xoa_ghim.lo_10),
                 "xg_tu_luu" => c.xoa_ghim.tu_luu_phut = so().map_or(c.xoa_ghim.tu_luu_phut, |x| (x as u16).min(120)),
@@ -622,6 +626,9 @@ impl CauHinh {
         );
         s += &format!("an_dong_thu_muc={}\n", bool_(self.an_dong_thu_muc));
         s += &format!("ch_cua_so_nho={}\nch_thu_ds={}\n", bool_(self.ch_cua_so_nho), bool_(self.ch_thu_ds));
+        if !self.tu_kiem_cap_nhat {
+            s += "tu_kiem_cap_nhat=0\n";
+        }
         if !self.tc_thu_tu.is_empty() {
             s += &format!("tc_thu_tu={}\n", self.tc_thu_tu.join(","));
         }
@@ -835,6 +842,7 @@ mod tests {
             an_dong_thu_muc: true,
             ch_cua_so_nho: true,
             ch_thu_ds: true,
+            tu_kiem_cap_nhat: false,
             tc_thu_tu: vec!["xoa_ghim".into(), "dem".into()],
             muc_luc: CauHinhMucLuc {
                 thu_muc_ra: r"E:\Mục lục".into(),

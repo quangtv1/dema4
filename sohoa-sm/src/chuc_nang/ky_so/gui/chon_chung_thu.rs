@@ -1,10 +1,13 @@
-//! Thẻ "Chứng thư số": liệt kê chứng thư từ nguồn khoá ở luồng nền (có thể chậm), mỗi chứng thư một thẻ chọn;
-//! chứng thư không ký được hiện mờ kèm lý do. Kèm ô vàng của màn đầu khi máy chỉ kiểm tra chữ ký được.
+//! Khung "Chứng thư số" của popup Thiết kế dấu: liệt kê chứng thư từ nguồn khoá ở luồng nền (có thể chậm), mỗi
+//! chứng thư một dòng (ngăn nhau bằng vạch mờ) kèm trạng thái ở cuối dòng: đang dùng, nút Kết nối (mở hộp nhập PIN), "Đã lưu PIN"
+//! (rê chuột hiện nút Dùng), hoặc lý do không ký được. Kèm ô vàng của màn đầu khi máy chỉ kiểm tra chữ ký được.
 
+use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, RichText, Sense, Stroke};
+use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::kieu::{self, font};
 use super::ManKySo;
@@ -15,6 +18,12 @@ use crate::giao_dien::icon_svg;
 
 /// Số dòng chẩn đoán tối đa hiện trong ô vàng / thẻ chứng thư.
 const TOI_DA_CHAN_DOAN: usize = 3;
+/// Thời gian tin kết quả "chứng thư này đã lưu PIN" trước khi hỏi lại kho.
+const TUOI_PIN_LUU: Duration = Duration::from_secs(2);
+/// Chiều cao một dòng chứng thư.
+const CAO_DONG: f32 = 74.0;
+const VIEN_KHUNG_CT: Color32 = Color32::from_rgb(0xCF, 0xD6, 0xDE);
+const VACH_MO: Color32 = Color32::from_rgb(0xED, 0xF0, 0xF3);
 
 /// Trạng thái liệt kê và lựa chọn chứng thư.
 pub(crate) struct TrangThai {
@@ -26,15 +35,23 @@ pub(crate) struct TrangThai {
     pub can_quet: bool,
     /// Đang mở mục "Chứng thư khác (n)".
     pub mo_khac: bool,
+    /// Chứng thư nào đã có PIN lưu trong kho của hệ điều hành, kèm lúc hỏi: hỏi kho mỗi khung hình thì chậm nên
+    /// chỉ hỏi lại sau [`TUOI_PIN_LUU`].
+    pin_luu: HashMap<String, (Instant, bool)>,
 }
 
 impl Default for TrangThai {
     fn default() -> Self {
-        Self { nhan: None, quet: None, chon: None, can_quet: true, mo_khac: false }
+        Self { nhan: None, quet: None, chon: None, can_quet: true, mo_khac: false, pin_luu: HashMap::new() }
     }
 }
 
 impl TrangThai {
+    /// Bỏ kết quả đã nhớ về PIN lưu trong kho: lần vẽ tới hỏi lại kho.
+    pub(super) fn quen_pin_luu(&mut self) {
+        self.pin_luu.clear();
+    }
+
     pub(crate) fn dang_tai(&self) -> bool {
         self.nhan.is_some()
     }
@@ -140,156 +157,256 @@ impl ManKySo {
         self.chung_thu.quet = Some(quet);
     }
 
-    /// Thẻ "Chứng thư số" của cột phải.
-    pub(super) fn the_chung_thu(&mut self, ui: &mut egui::Ui, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
-        let mut lam_moi = false;
-        let nhan_nguon = if cfg!(windows) { "Kho Windows · token" } else { "PKCS#11 · token" };
-        let dang_tai = self.chung_thu.dang_tai();
-        let mut chon_moi = None;
-        let mut doi_mo_khac = false;
-        kieu::the(
-            ui,
-            "chung_thu",
-            "Chứng thư số",
-            |ui| {
-                let r = ui.add_enabled(!dang_tai, egui::Button::image(icon_svg::anh(ui.ctx(), "lam_moi", Some(kieu::CHU_PHU), egui::vec2(14.0, 14.0))).frame(false));
-                r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !dang_tai, "Làm mới chứng thư"));
-                if r.on_hover_text("Làm mới").clicked() {
-                    lam_moi = true;
-                }
-                ui.label(RichText::new(nhan_nguon).font(font(11.0, false)).color(kieu::CHU_PHU));
-            },
-            |ui| {
-                if dang_tai {
-                    ui.label(RichText::new("Đang tìm chứng thư…").color(kieu::CHU_PHU));
-                    return;
-                }
-                let Some(quet) = &self.chung_thu.quet else { return };
-                if quet.certificates.is_empty() {
-                    ui.label(RichText::new("Không thấy chứng thư nào. Cắm USB token rồi bấm Làm mới.").color(kieu::CHU));
-                    for d in quet.diagnostics.iter().take(TOI_DA_CHAN_DOAN) {
-                        ui.add(egui::Label::new(RichText::new(d).font(font(11.5, false)).color(kieu::CHU_PHU)).wrap());
-                    }
-                    return;
-                }
-                // Chứng thư do CA Việt Nam cấp hiện trước; còn lại gom vào "Chứng thư khác (n)"
-                let (chinh, khac): (Vec<&CertEntry>, Vec<&CertEntry>) = quet.certificates.iter().partition(|c| !cfg.chi_ca_viet_nam || la_ca_viet_nam(c));
-                for c in &chinh {
-                    let chon = self.chung_thu.chon.as_deref() == Some(c.thumbprint.as_str());
-                    if the_mot_chung_thu(ui, c, chon) {
-                        chon_moi = Some(c.thumbprint.clone());
-                    }
-                }
-                if chinh.is_empty() {
-                    ui.label(RichText::new("Không có chứng thư nào do CA Việt Nam cấp.").color(kieu::CHU_PHU));
-                }
-                if !khac.is_empty() {
-                    let nhan = format!("{} Chứng thư khác ({})", if self.chung_thu.mo_khac { "▾" } else { "▸" }, khac.len());
-                    if kieu::link(ui, &nhan, kieu::XANH_CHU).clicked() {
-                        doi_mo_khac = true;
-                    }
-                    if self.chung_thu.mo_khac {
-                        for c in &khac {
-                            let chon = self.chung_thu.chon.as_deref() == Some(c.thumbprint.as_str());
-                            if the_mot_chung_thu(ui, c, chon) {
-                                chon_moi = Some(c.thumbprint.clone());
-                            }
-                        }
-                    }
-                }
-            },
-        );
-        if doi_mo_khac {
-            self.chung_thu.mo_khac = !self.chung_thu.mo_khac;
+    /// Chứng thư `tp` đã có PIN lưu trong kho (và PIN do app hỏi). Kết quả giữ [`TUOI_PIN_LUU`].
+    fn co_pin_luu(&mut self, tp: &str, nguon: &Arc<dyn NguonKhoa>) -> bool {
+        if let Some((luc, co)) = self.chung_thu.pin_luu.get(tp) {
+            if luc.elapsed() < TUOI_PIN_LUU {
+                return *co;
+            }
         }
-        if let Some(tp) = chon_moi {
-            self.chung_thu.chon = Some(tp);
-            self.chay.loi_ket_noi = None;
-            self.pin_nhap.clear();
-        }
-        self.khoi_ket_noi(ui, cfg, nguon);
-        if lam_moi {
-            self.chung_thu.can_quet = true;
-        }
+        let co = nguon.cach_nhap_pin(tp) == CachNhapPin::App && self.kho_pin.co(tp);
+        self.chung_thu.pin_luu.insert(tp.to_owned(), (Instant::now(), co));
+        co
     }
-}
 
-impl ManKySo {
-    /// Khối kết nối dưới danh sách chứng thư: ô mã PIN + Kết nối, hoặc trạng thái đã kết nối + Ngắt kết nối.
-    fn khoi_ket_noi(&mut self, ui: &mut egui::Ui, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
-        let Some(tp) = self.chung_thu.chung_thu_chon().map(|c| c.thumbprint.clone()) else { return };
+    /// Khung "Chứng thư số" cao `cao` (dưới vùng xem dấu): mỗi chứng thư một dòng; danh sách dài thì cuộn trong khung.
+    pub(super) fn the_chung_thu(&mut self, ui: &mut egui::Ui, cfg: &CauHinhKySo, nguon: &Arc<dyn NguonKhoa>, cao: f32) {
+        enum Viec {
+            Chon(String),
+            KetNoi,
+            Dung(String),
+            QuenPin(String),
+            Ngat,
+        }
+        let dang_tai = self.chung_thu.dang_tai();
         let khoa_ui = self.dang_chay() || self.chay.co_hop();
         let (da, dang) = (self.da_ket_noi(), self.dang_ket_noi());
-        let app_hoi = nguon.cach_nhap_pin(&tp) == CachNhapPin::App;
-        let co_pin_luu = app_hoi && self.kho_pin.doc(&tp).is_some();
-        let mut ket_noi = false;
-        let mut ngat = false;
-        egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 0, bottom: 18 }).show(ui, |ui| {
+        let chon_tp = self.chung_thu.chon.clone();
+        // Dùng được để ký (và do CA Việt Nam cấp, nếu cấu hình yêu cầu) hiện trước; còn lại gom vào "Chứng thư khác"
+        let (chinh, khac): (Vec<CertEntry>, Vec<CertEntry>) =
+            self.chung_thu.quet.as_ref().map(|q| q.certificates.clone()).unwrap_or_default().into_iter().partition(|c| c.can_sign && (!cfg.chi_ca_viet_nam || la_ca_viet_nam(c)));
+        let chan_doan: Vec<String> = self.chung_thu.quet.as_ref().map(|q| q.diagnostics.iter().take(TOI_DA_CHAN_DOAN).cloned().collect()).unwrap_or_default();
+        let co_quet = self.chung_thu.quet.is_some();
+        let mo_khac = self.chung_thu.mo_khac;
+        let mut viec: Option<Viec> = None;
+        let (mut lam_moi, mut doi_mo_khac) = (false, false);
+        egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN_KHUNG_CT)).corner_radius(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 8.0;
-            if da {
+            ui.set_height((cao - 2.0).max(60.0));
+            ui.spacing_mut().item_spacing.y = 0.0;
+            // Đầu khung
+            egui::Frame::new().fill(Color32::from_rgb(0xEE, 0xF4, 0xFB)).corner_radius(egui::CornerRadius { nw: 11, ne: 11, sw: 0, se: 0 }).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
-                    let (c, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
-                    ui.painter().circle_filled(c.center(), 4.0, kieu::XANH_LA);
-                    ui.label(RichText::new("Đã kết nối token").font(font(13.5, true)).color(Color32::from_rgb(0x1E, 0x4F, 0x18)));
+                    ui.spacing_mut().item_spacing.x = 10.0;
+                    ui.label(RichText::new("Chứng thư số").font(font(13.5, true)).color(kieu::CHU));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if kieu::nut(ui, None, "Ngắt kết nối", kieu::KieuNut::Thuong, !khoa_ui).clicked() {
-                            ngat = true;
+                        let r = ui.add_enabled(!dang_tai, egui::Button::image(icon_svg::anh(ui.ctx(), "lam_moi", Some(kieu::CHU_PHU), egui::vec2(14.0, 14.0))).frame(false));
+                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !dang_tai, "Làm mới chứng thư"));
+                        if r.on_hover_text("Tìm lại chứng thư trên các USB token đang cắm").clicked() {
+                            lam_moi = true;
                         }
-                    });
-                });
-                return;
-            }
-            ui.add_enabled_ui(!khoa_ui && !dang, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
-                    if app_hoi && !co_pin_luu {
-                        ui.label(RichText::new("Mã PIN").font(font(13.5, true)).color(kieu::CHU));
-                        let rong = (ui.available_width() - kieu::rong_nut(ui, false, "Kết nối") - 8.0).max(60.0);
-                        let r = ui.add(egui::TextEdit::singleline(&mut *self.pin_nhap).password(true).id(egui::Id::NULL.with("ks_pin_ket_noi")).font(font(14.0, false)).margin(egui::Margin::symmetric(8, 6)).min_size(egui::vec2(0.0, kieu::CAO_NUT)).desired_width(rong));
-                        r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, "Mã PIN"));
-                        if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                            ket_noi = true;
-                        }
-                    } else {
-                        let chu = if co_pin_luu { "Dùng mã PIN đã lưu." } else { "Token tự hỏi mã PIN khi kết nối." };
-                        ui.label(RichText::new(chu).font(font(13.0, false)).color(kieu::CHU_PHU));
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if kieu::nut(ui, None, "Kết nối", kieu::KieuNut::Chinh, true).clicked() {
-                            ket_noi = true;
+                        if !khac.is_empty() {
+                            let nhan = if mo_khac { "Ẩn chứng thư khác".to_owned() } else { format!("Chứng thư khác ({})", khac.len()) };
+                            if kieu::link(ui, &nhan, kieu::XANH_CHU).clicked() {
+                                doi_mo_khac = true;
+                            }
                         }
                     });
                 });
             });
-            if dang {
-                ui.horizontal(|ui| {
-                    ui.add(egui::Spinner::new().size(14.0));
-                    ui.label(RichText::new("Đang kết nối token…").font(font(13.0, false)).color(kieu::CHU_PHU));
-                });
-            } else if let Some(l) = &self.chay.loi_ket_noi {
-                kieu::hop_bao(ui, "canh_bao", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[(l.as_str(), true)], kieu::DO_DAM));
-            } else if let Some(yc) = &self.chay.ky_sau_ket_noi {
-                ui.label(RichText::new(format!("Kết nối xong sẽ ký {} file.", yc.files.len())).font(font(12.5, false)).color(kieu::CHU_PHU));
-            } else {
-                ui.label(RichText::new("Token bị khoá khi nhập sai mã PIN nhiều lần; mã PIN không ghi vào log.").font(font(12.0, false)).color(kieu::CHU_PHU));
-            }
+            crate::giao_dien::khung_hop::ke_ngang(ui, VIEN_KHUNG_CT);
+            egui::ScrollArea::vertical().id_salt("ks_ds_chung_thu").auto_shrink([false, false]).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                let chu_mo = |ui: &mut egui::Ui, t: &str| {
+                    egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
+                        ui.add(egui::Label::new(RichText::new(t).font(font(13.0, false)).color(kieu::CHU_PHU)).wrap());
+                    });
+                };
+                if dang_tai {
+                    chu_mo(ui, "Đang tìm chứng thư…");
+                    return;
+                }
+                if !co_quet {
+                    return;
+                }
+                if chinh.is_empty() && khac.is_empty() {
+                    chu_mo(ui, "Không thấy chứng thư nào. Cắm USB token rồi bấm nút làm mới ở góc trên.");
+                    for d in &chan_doan {
+                        chu_mo(ui, d);
+                    }
+                    return;
+                }
+                if chinh.is_empty() {
+                    chu_mo(ui, "Không có chứng thư nào dùng được để ký. Xem lý do ở \"Chứng thư khác\".");
+                }
+                let hien_khac = if mo_khac { khac.as_slice() } else { &[] };
+                for (thu, c) in chinh.iter().chain(hien_khac).enumerate() {
+                    let tp = c.thumbprint.as_str();
+                    let chon = chon_tp.as_deref() == Some(tp);
+                    let dung = chon && da;
+                    let luu = c.can_sign && self.co_pin_luu(tp, nguon);
+                    let app_hoi = nguon.cach_nhap_pin(tp) == CachNhapPin::App;
+                    let bam_duoc = c.can_sign && !khoa_ui;
+                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_DONG), if bam_duoc && !chon { Sense::click() } else { Sense::hover() });
+                    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, bam_duoc, chon, &c.common_name));
+                    let re = ui.rect_contains_pointer(r);
+                    let nen = if dung { Some(Color32::from_rgb(0xF1, 0xF8, 0xF0)) } else if chon { Some(Color32::from_rgb(0xF3, 0xF8, 0xFE)) } else if re && bam_duoc { Some(Color32::from_rgb(0xF7, 0xF9, 0xFC)) } else { None };
+                    if let Some(n) = nen {
+                        ui.painter().rect_filled(r, 0.0, n);
+                    }
+                    if thu > 0 {
+                        ui.painter().hline(r.x_range(), r.top(), Stroke::new(1.0, VACH_MO));
+                    }
+                    let mo = if c.can_sign { 1.0 } else { 0.55 };
+                    // Nút tròn chọn
+                    let tam = egui::pos2(r.left() + 19.0, r.center().y);
+                    if c.can_sign {
+                        if chon {
+                            ui.painter().circle_filled(tam, 6.5, if dung { kieu::XANH_LA } else { kieu::XANH });
+                            ui.painter().circle_filled(tam, 2.5, Color32::WHITE);
+                        } else {
+                            ui.painter().circle(tam, 6.0, Color32::WHITE, Stroke::new(1.3, kieu::CHU_MO));
+                        }
+                    }
+                    // Phần cuối dòng: bề rộng theo trạng thái
+                    let ly_do = c.reason.clone().unwrap_or_else(|| "Không dùng được để ký".to_owned());
+                    let rong_phai = if !c.can_sign {
+                        (ui.painter().layout_no_wrap(ly_do.clone(), font(12.0, false), kieu::CAM_CHU).size().x + 22.0).min(r.width() * 0.5)
+                    } else if dung {
+                        176.0
+                    } else if chon && !luu && !(dang && chon) {
+                        if app_hoi { 250.0 } else { 220.0 }
+                    } else if luu || (dang && chon) {
+                        160.0
+                    } else {
+                        92.0
+                    };
+                    let phai = Rect::from_min_max(egui::pos2(r.right() - 12.0 - rong_phai, r.top()), egui::pos2(r.right() - 12.0, r.bottom()));
+                    // Tên, nhãn đơn vị cấp và "Đang dùng" sát ngay bên phải tên; dòng phụ bên dưới
+                    let (x0, x1) = (r.left() + 36.0, phai.left() - 10.0);
+                    let rong_chu = (x1 - x0).max(40.0);
+                    // Các nhãn xếp lần lượt sau tên. Nhãn "Đang dùng" được giữ chỗ trước, nhãn đơn vị cấp (có thể dài) chỉ
+                    // dùng phần còn lại và bị cắt đuôi nếu thiếu chỗ, nên hai nhãn không bao giờ đè lên nhau.
+                    let rong_dang_dung = if dung { ui.painter().layout_no_wrap("Đang dùng".to_owned(), font(11.0, true), kieu::CHU).size().x + 14.0 + 6.0 } else { 0.0 };
+                    let g_ten = crate::app::trang_chu::cat(ui.painter(), &c.common_name, font(13.0, true), kieu::CHU.gamma_multiply(mo), (rong_chu - rong_dang_dung) * 0.6, false);
+                    let y1 = r.top() + 11.0;
+                    let mut x = x0 + g_ten.size().x + 6.0;
+                    ui.painter().galley(egui::pos2(x0, y1), g_ten, Color32::PLACEHOLDER);
+                    let mut nhan = |ui: &egui::Ui, chu: &str, nen: Color32, vien: Option<Color32>, mau: Color32, dam: bool, chua_cho: f32| {
+                        let con = (x1 - x - 14.0 - chua_cho).max(0.0);
+                        if con < 24.0 {
+                            return;
+                        }
+                        let g = crate::app::trang_chu::cat(ui.painter(), chu, font(11.0, dam), mau, con, false);
+                        let o = Rect::from_min_size(egui::pos2(x, y1), egui::vec2(g.size().x + 14.0, 17.0));
+                        ui.painter().rect(o, 8.5, nen, Stroke::new(if vien.is_some() { 1.0 } else { 0.0 }, vien.unwrap_or(Color32::TRANSPARENT)), StrokeKind::Inside);
+                        ui.painter().galley(egui::pos2(o.left() + 7.0, o.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
+                        x = o.right() + 6.0;
+                    };
+                    if !c.issuer_common_name.is_empty() {
+                        nhan(ui, &c.issuer_common_name, NHAN_KY_SO.nen_16(), None, NHAN_KY_SO.dam.gamma_multiply(mo), false, rong_dang_dung);
+                    }
+                    if dung {
+                        nhan(ui, "Đang dùng", Color32::from_rgb(0xDF, 0xF3, 0xDC), Some(Color32::from_rgb(0x9B, 0xD3, 0x97)), Color32::from_rgb(0x1E, 0x4F, 0x18), true, 0.0);
+                    }
+                    // Dòng hai: chức vụ · cơ quan của chủ thể; dòng ba: token giữ khoá · hạn dùng
+                    let chu_the = dong_phu(&c.subject);
+                    let mut token: Vec<String> = c.key_provider.iter().cloned().collect();
+                    token.push(format!("hạn {}", ngay_tu_unix(c.valid_to)));
+                    for (thu_dong, chu) in [chu_the, token.join(" · ")].into_iter().filter(|t| !t.is_empty()).enumerate() {
+                        let g = crate::app::trang_chu::cat(ui.painter(), &chu, font(12.0, false), kieu::CHU_PHU.gamma_multiply(mo), rong_chu, false);
+                        ui.painter().galley(egui::pos2(x0, y1 + 22.0 + thu_dong as f32 * 18.0), g, Color32::PLACEHOLDER);
+                    }
+
+                    if !c.can_sign {
+                        // Lý do không chọn được, rõ nét trên nền vàng
+                        let g = crate::app::trang_chu::cat(ui.painter(), &ly_do, font(12.0, false), kieu::CAM_CHU, phai.width() - 20.0, false);
+                        let o = Rect::from_center_size(egui::pos2(phai.right() - (g.size().x + 20.0) / 2.0, phai.center().y), egui::vec2(g.size().x + 20.0, 22.0));
+                        ui.painter().rect(o, 11.0, kieu::VANG_NEN, Stroke::new(1.0, kieu::VANG_VIEN), StrokeKind::Inside);
+                        ui.painter().galley(egui::pos2(o.left() + 10.0, o.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
+                        ph.on_hover_text(format!("Không chọn được: {ly_do}")).on_hover_cursor(egui::CursorIcon::NotAllowed);
+                        continue;
+                    }
+                    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(phai).layout(egui::Layout::right_to_left(egui::Align::Center)));
+                    con.spacing_mut().item_spacing.x = 8.0;
+                    if dung {
+                        if kieu::nut(&mut con, None, "Ngắt", kieu::KieuNut::Thuong, !khoa_ui).clicked() {
+                            viec = Some(Viec::Ngat);
+                        }
+                        con.label(RichText::new("Đã kết nối").font(font(13.0, false)).color(Color32::from_rgb(0x1E, 0x4F, 0x18)));
+                        let (cham, _) = con.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
+                        con.painter().circle_filled(cham.center(), 4.0, kieu::XANH_LA);
+                    } else if dang && chon {
+                        con.label(RichText::new("Đang kết nối…").font(font(13.0, false)).color(kieu::CHU_PHU));
+                        con.add(egui::Spinner::new().size(14.0));
+                    } else if luu {
+                        // PIN đã lưu: bình thường ghi "Đã lưu PIN"; rê chuột vào dòng thì hiện nút Dùng và "Quên PIN"
+                        if re && !khoa_ui && !dang {
+                            if kieu::nut(&mut con, None, "Dùng", kieu::KieuNut::Chinh, true).on_hover_text("Kết nối bằng mã PIN đã lưu, không phải nhập lại").clicked() {
+                                viec = Some(Viec::Dung(tp.to_owned()));
+                            }
+                            if kieu::link(&mut con, "Quên PIN", kieu::XANH_CHU).on_hover_text("Xoá mã PIN đã lưu của token này").clicked() {
+                                viec = Some(Viec::QuenPin(tp.to_owned()));
+                            }
+                        } else {
+                            con.label(RichText::new("Đã lưu PIN").font(font(12.5, false)).color(kieu::CHU_VUA));
+                            let (o, _) = con.allocate_exact_size(egui::vec2(13.0, 13.0), Sense::hover());
+                            icon_svg::ve_net(&con, o, "chia_khoa", Some(kieu::CHU_VUA), 1.4);
+                        }
+                    } else if chon {
+                        con.add_enabled_ui(!khoa_ui, |con| {
+                            if kieu::nut(con, None, "Kết nối", kieu::KieuNut::Chinh, true).clicked() {
+                                viec = Some(Viec::KetNoi);
+                            }
+                            if !app_hoi {
+                                con.label(RichText::new("Token tự hỏi mã PIN").font(font(12.5, false)).color(kieu::CHU_PHU));
+                            }
+                        });
+                    } else {
+                        con.label(RichText::new(if da { "Chuyển sang" } else { "Chọn" }).font(font(12.5, false)).color(kieu::CHU_PHU));
+                    }
+                    if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                        viec = Some(Viec::Chon(tp.to_owned()));
+                    }
+                }
+            });
         });
-        if ngat {
-            self.ngat_ket_noi();
+        if doi_mo_khac {
+            self.chung_thu.mo_khac = !self.chung_thu.mo_khac;
         }
-        if ket_noi {
-            let pin = (app_hoi && !co_pin_luu).then(|| std::mem::take(&mut self.pin_nhap));
-            match pin.as_ref().map(|p| crate::chuc_nang::ky_so::core::pin::check_pin(p)) {
-                Some(Err(e)) => self.chay.loi_ket_noi = Some(e.message),
-                _ => self.ket_noi(pin, cfg, nguon),
+        if lam_moi {
+            self.chung_thu.can_quet = true;
+            self.chung_thu.pin_luu.clear();
+        }
+        match viec {
+            None => {}
+            Some(Viec::Ngat) => self.ngat_ket_noi(),
+            Some(Viec::Chon(tp)) => self.chon_chung_thu(tp),
+            Some(Viec::QuenPin(tp)) => {
+                let _ = self.kho_pin.xoa(&tp);
+                self.chung_thu.pin_luu.remove(&tp);
+                // Token này đang kết nối thì ngắt luôn: khoá đã mở còn giữ trong phiên thì lần ký sau vẫn không hỏi PIN
+                let dang_dung = self.chung_thu.chon.as_deref() == Some(tp.as_str()) && self.da_ket_noi();
+                if dang_dung {
+                    self.ngat_ket_noi();
+                }
+                self.bao(if dang_dung { "Đã xoá mã PIN đã lưu và ngắt kết nối: lần ký sau phải nhập lại mã PIN" } else { "Đã xoá mã PIN đã lưu của token này: lần ký sau phải nhập lại mã PIN" });
             }
-            // Bộ đệm và lịch sử hoàn tác của ô nhập không giữ lại mã PIN
-            let id = egui::Id::NULL.with("ks_pin_ket_noi");
-            if let Some(mut st) = egui::TextEdit::load_state(ui.ctx(), id) {
-                st.clear_undoer();
-                egui::TextEdit::store_state(ui.ctx(), id, st);
+            Some(Viec::Dung(tp)) => {
+                self.chon_chung_thu(tp);
+                self.ket_noi(cfg, nguon);
             }
+            // Hộp nhập PIN (như lúc bấm Ký số khi chưa kết nối) lo phần hỏi PIN, báo sai và hỏi lại
+            Some(Viec::KetNoi) => self.ket_noi(cfg, nguon),
+        }
+    }
+
+    /// Chọn chứng thư `tp`; đang kết nối chứng thư khác thì ngắt, chờ kết nối bằng token mới.
+    fn chon_chung_thu(&mut self, tp: String) {
+        if self.chung_thu.chon.as_deref() != Some(tp.as_str()) {
+            self.ngat_ket_noi();
+            self.chung_thu.chon = Some(tp);
         }
     }
 }
@@ -297,54 +414,6 @@ impl ManKySo {
 /// Chứng thư do một CA Việt Nam cấp (tên nhà cấp có nước `C=VN`).
 pub(super) fn la_ca_viet_nam(c: &CertEntry) -> bool {
     c.issuer.split(',').filter_map(|p| p.trim().split_once('=')).any(|(k, v)| k.trim().eq_ignore_ascii_case("C") && v.trim().eq_ignore_ascii_case("VN"))
-}
-
-/// Thẻ một chứng thư; trả `true` khi được bấm chọn.
-fn the_mot_chung_thu(ui: &mut egui::Ui, c: &CertEntry, chon: bool) -> bool {
-    let (nen, vien) = if chon { (kieu::NEN_DONG_CHON.gamma_multiply(0.55), kieu::XANH) } else { (Color32::WHITE, kieu::VIEN_KHUNG) };
-    let mo = if c.can_sign { 1.0 } else { 0.6 };
-    let kq = egui::Frame::new().fill(nen).stroke(Stroke::new(1.0, vien)).corner_radius(6).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.spacing_mut().item_spacing.y = 2.0;
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 18.0), Sense::hover());
-            let tam = egui::pos2(o.center().x, o.top() + 9.0);
-            let p = ui.painter();
-            p.circle_filled(tam, 6.5, Color32::WHITE);
-            if chon {
-                p.circle_stroke(tam, 6.0, Stroke::new(1.5, kieu::XANH));
-                p.circle_filled(tam, 3.5, kieu::XANH);
-            } else {
-                p.circle_stroke(tam, 6.0, Stroke::new(1.0, Color32::from_rgb(0x76, 0x76, 0x76).gamma_multiply(mo)));
-            }
-            // Cột chữ không được rộng hơn phần còn lại của thẻ: chữ dài (mã khoá, tên nhà cung cấp khoá, lý do) mà
-            // đẩy bề rộng ra thì cả cột phải phình theo và bị vùng giữa đè mất phần đầu.
-            let rong = ui.available_width().max(40.0);
-            ui.vertical(|ui| {
-                ui.set_max_width(rong);
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(egui::Label::new(RichText::new(&c.common_name).font(font(13.0, true)).color(kieu::CHU.gamma_multiply(mo))).truncate()).on_hover_text(&c.common_name);
-                if let Some(ncc) = &c.key_provider {
-                    ui.add(egui::Label::new(RichText::new(ncc).font(font(10.5, false)).color(NHAN_KY_SO.dam.gamma_multiply(mo)).background_color(NHAN_KY_SO.nen_16())).truncate()).on_hover_text(ncc);
-                }
-                let phu = dong_phu(&c.subject);
-                if !phu.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(phu).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());
-                }
-                if c.can_sign {
-                    ui.add(egui::Label::new(RichText::new(format!("{} · hạn {}", c.issuer_common_name, ngay_tu_unix(c.valid_to))).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());
-                } else {
-                    let ly_do = c.reason.clone().unwrap_or_else(|| "Không dùng được để ký.".to_owned());
-                    ui.add(egui::Label::new(RichText::new(ly_do).font(font(12.0, false)).color(kieu::DO)).wrap());
-                }
-            });
-        });
-    });
-    let r = kq.response.rect;
-    let ph = ui.interact(r, ui.scope_id().with(("ks_the_ct", &c.thumbprint)), if c.can_sign { Sense::click() } else { Sense::hover() });
-    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, c.can_sign, chon, &c.common_name));
-    c.can_sign && ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
 }
 
 #[cfg(test)]

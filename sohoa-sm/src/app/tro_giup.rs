@@ -40,6 +40,15 @@ pub fn doc_tag(json: &str) -> Option<String> {
     Some(sau[..sau.find('"')?].to_string())
 }
 
+/// Hỏi GitHub bản mới nhất ở luồng nền; kết quả về qua kênh trả lại.
+pub fn hoi_ban_moi_nen() -> Receiver<Result<String, String>> {
+    let (gui, nhan) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = gui.send(hoi_ban_moi());
+    });
+    nhan
+}
+
 /// Hỏi GitHub bản mới nhất (luồng nền, timeout 10 s). Chỉ gửi yêu cầu tới GitHub, không gửi dữ liệu người dùng.
 fn hoi_ban_moi() -> Result<String, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
@@ -61,25 +70,35 @@ pub enum TabHuongDan {
 }
 
 pub enum HopTroGiup {
-    CapNhat { nhan: Receiver<Result<String, String>>, kq: Option<Result<String, String>> },
+    /// `tu_kiem`: ô tick "Tự kiểm tra bản mới khi mở app" (nơi gọi lưu vào cấu hình khi đổi).
+    CapNhat { nhan: Receiver<Result<String, String>>, kq: Option<Result<String, String>>, tu_kiem: bool },
     HuongDan(TabHuongDan),
     ThongTin,
 }
 
 impl HopTroGiup {
-    pub fn cap_nhat() -> Self {
-        let (gui, nhan) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = gui.send(hoi_ban_moi());
-        });
-        HopTroGiup::CapNhat { nhan, kq: None }
+    pub fn cap_nhat(tu_kiem: bool) -> Self {
+        HopTroGiup::CapNhat { nhan: hoi_ban_moi_nen(), kq: None, tu_kiem }
+    }
+
+    /// Hộp cập nhật mở sẵn với kết quả đã có (lần tự kiểm lúc mở app thấy bản `tag` mới hơn).
+    pub fn co_ban_moi(tag: String) -> Self {
+        HopTroGiup::CapNhat { nhan: std::sync::mpsc::channel().1, kq: Some(Ok(tag)), tu_kiem: true }
+    }
+
+    /// Trạng thái ô tick tự kiểm tra của hộp cập nhật (hộp khác thì `None`).
+    pub fn tu_kiem(&self) -> Option<bool> {
+        match self {
+            HopTroGiup::CapNhat { tu_kiem, .. } => Some(*tu_kiem),
+            _ => None,
+        }
     }
 
     /// Vẽ hộp; trả true khi đóng.
     pub fn ve(&mut self, ctx: &egui::Context) -> bool {
         let mut dong = false;
         let ph = match self {
-            HopTroGiup::CapNhat { nhan, kq } => {
+            HopTroGiup::CapNhat { nhan, kq, tu_kiem } => {
                 if kq.is_none() {
                     *kq = nhan.try_recv().ok();
                     ctx.request_repaint_after(Duration::from_millis(200));
@@ -94,7 +113,10 @@ impl HopTroGiup {
                 };
                 kh::hop(ctx, "hop_tro_giup", RONG_GON, "Kiểm tra cập nhật", |ui| {
                     kh::bang_gon(ui, &[("Đang dùng", PHIEN_BAN, true, 12.0), ("Mới nhất", &moi_nhat, true, 12.0)]);
-                    kh::ghi_gon(ui, "Tải từ trang phát hành của sohoa-sm (GitHub); không gửi dữ liệu nào khác.", CHU_PHU);
+                    egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 6 }).show(ui, |ui| {
+                        kh::o_tick(ui, tu_kiem, "Tự kiểm tra bản mới khi mở app");
+                    });
+                    kh::ghi_gon(ui, "Có bản mới thì app báo ở hộp này; việc tải và cài vẫn do bạn bấm. Chỉ hỏi trang phát hành của sohoa-sm (GitHub), không gửi dữ liệu nào khác.", CHU_PHU);
                     kh::chan(ui, |ui| {
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                             if ui.add(kh::nut_chan("Đóng")).clicked() {
@@ -301,14 +323,14 @@ const HD_XOA_GHIM: &[Khoi] = &[
 const HD_KY_SO: &[Khoi] = &[
     Khoi::Muc("Các bước"),
     Khoi::Buoc(&[
-        "*Mở thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ). Thư mục con được ký luôn; thư mục kết quả `*_DaKySo` bên trong bị bỏ qua. Bỏ tick file không muốn ký.",
+        "*Mở thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ). Thư mục con được ký luôn. Bỏ tick file không muốn ký.",
         "Cắm *USB token*, chọn *chứng thư* ở cột phải (bấm *Làm mới* nếu chưa thấy). Chứng thư hết hạn hoặc không dùng được hiện mờ kèm lý do.",
         "Chỉnh *Hiển thị chữ ký* (kiểu, lý do, nơi ký, ảnh / logo), rồi bấm *Ký số*. Nhập mã PIN một lần cho cả lô; bật *Nhớ mã PIN* nếu máy này chỉ mình bạn dùng.",
         "Mỗi file được lấy dấu thời gian của máy chủ Ban Cơ yếu rồi tự kiểm lại chữ ký; file không đạt không được ghi ra. Token chỉ ký một file một lúc — đừng rút token khi đang ký.",
     ]),
     Khoi::Muc("Lưu ý"),
     Khoi::Bang(&[
-        ("Kết quả", "Ghi vào thư mục `<tên nguồn>_DaKySo` cạnh nguồn, giữ thư mục con; file gốc không bị sửa. Chọn *Cạnh file gốc* ở ô *Ghi ra* thì thêm hậu tố `_signed`. Mỗi lô có ít nhất một file ra tính 1 lượt."),
+        ("Kết quả", "Mặc định ghi cạnh file gốc với hậu tố `_signed` (`a.pdf` thành `a_signed.pdf`), file gốc không bị sửa; ký xong file mới hiện luôn trong danh sách. Chọn *Ghi đè* ở ô *Ghi ra* thì thay chính file gốc. Chọn *Thư mục…* thì chọn một thư mục lưu: app tạo `<tên thư mục gốc>_signed` trong đó, giữ nguyên cấu trúc thư mục con và tên file; bấm chữ *path* cạnh ô để mở thư mục đang lưu. Mỗi lần ký có ít nhất một file ra tính 1 lượt; *Ký lại file lỗi* không tính thêm."),
         ("Mã PIN", "Chỉ lưu khi bật *Nhớ mã PIN*, trong kho bảo mật của hệ điều hành, gắn với từng chứng thư. PIN sai thì PIN đã lưu bị xoá và app không tự thử lại. *Xoá PIN đã lưu* xoá hết."),
         ("Rút token", "Rút token giữa lô thì lô tạm dừng, file đang ký dở không bị ghi. Cắm lại token rồi bấm *Ký tiếp* để ký các file còn lại."),
         ("Dấu thời gian", "Máy chủ dấu thời gian không trả lời thì app hỏi có ký không dấu thời gian; mặc định không ký. Đổi máy chủ ở Cấu hình › Ký số."),

@@ -2311,7 +2311,7 @@ fn dau_x_o_tieu_de_goc_dong_dau_vao_ve_man_dau_co_goi_y_dong() {
     // Màn đầu: nút mở thư mục / file PDF, cách làm; không còn thanh công cụ
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Mở thư mục");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Mở file PDF");
-    h.get_by_label("Cách làm");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
     assert!(h.query_by_label("Crop").is_none(), "màn đầu không có thanh công cụ");
     assert!(h.query_by_label("Đóng thư mục đang mở").is_none(), "chưa mở gì thì không có ×");
     let _ = std::fs::remove_dir_all(&d);
@@ -4623,7 +4623,7 @@ fn man_dau_khong_thanh_cong_cu_danh_sach_va_thanh_day_rieng() {
     use egui_kittest::kittest::Queryable;
     let (_, mut h) = khung_thu(ManXoaGhim::default(), 1600.0, 900.0);
     h.run_steps(3);
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     h.get_by_role_and_label(egui::accesskit::Role::Link, "Trang chủ");
     assert!(h.query_by_label("Crop").is_none());
     assert!(h.query_by_label("Thực hiện (0)").is_none());

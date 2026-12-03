@@ -1,4 +1,5 @@
-//! Đường dẫn file đã ký: thư mục `<nguồn>_DaKySo` giữ cấu trúc thư mục con (hoặc cạnh file gốc), xử lý trùng tên,
+//! Đường dẫn file đã ký: cạnh file gốc, hoặc thư mục `<nguồn>_signed` trong thư mục đích đã chọn (giữ cấu trúc thư mục
+//! con, tên file như gốc), xử lý trùng tên,
 //! ghi nguyên tử. Không bao giờ ghi vào file gốc.
 
 use std::collections::HashSet;
@@ -25,6 +26,9 @@ pub struct TuyChonRa {
     pub trung: XuLyTrung,
     /// Thư mục người dùng đã chọn để ký cả thư mục (`FileNguon::goc`).
     pub thu_muc_goc: Vec<PathBuf>,
+    /// Thư mục người dùng chọn để ghi kết quả (kiểu [`OutputMode::Folder`]). `None`: thư mục `_DaKySo` cạnh nguồn
+    /// như bản cũ.
+    pub thu_muc_dich: Option<PathBuf>,
 }
 
 /// Một dòng của bảng "nơi lưu dự kiến", để hỏi người dùng khi đã có file trùng tên.
@@ -54,11 +58,26 @@ fn thu_muc_song_song(goc: &Path) -> PathBuf {
     }
 }
 
+/// Thư mục kết quả trên cùng khi ghi vào thư mục đích `dich`: `<dich>/<tên thư mục nguồn>_signed` với file thuộc một
+/// thư mục đã mở; file mở lẻ thì ghi thẳng vào `dich`.
+fn goc_trong_dich(dich: &Path, goc: Option<&Path>) -> PathBuf {
+    match goc.and_then(Path::file_name) {
+        Some(ten) => dich.join(format!("{}{}", ten.to_string_lossy(), output::SIGNED_FILE_SUFFIX)),
+        None => dich.to_path_buf(),
+    }
+}
+
 /// Thư mục chứa file kết quả của `nguon`.
 pub fn thu_muc_ra(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
     let cha = nguon.parent().unwrap_or(Path::new("."));
     if opt.che_do != OutputMode::Folder {
         return cha.to_path_buf();
+    }
+    if let Some(dich) = &opt.thu_muc_dich {
+        return match goc_chua(nguon, opt) {
+            Some((goc, rel)) => goc_trong_dich(dich, Some(&goc)).join(rel),
+            None => goc_trong_dich(dich, None),
+        };
     }
     match goc_chua(nguon, opt) {
         Some((goc, rel)) => thu_muc_song_song(&goc).join(rel),
@@ -69,7 +88,11 @@ pub fn thu_muc_ra(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
 /// Thư mục kết quả trên cùng, để giao diện mở.
 pub fn thu_muc_ra_tren_cung(nguon: &Path, opt: &TuyChonRa) -> PathBuf {
     if opt.che_do == OutputMode::Folder {
-        if let Some((goc, _)) = goc_chua(nguon, opt) {
+        let goc = goc_chua(nguon, opt).map(|(g, _)| g);
+        if let Some(dich) = &opt.thu_muc_dich {
+            return goc_trong_dich(dich, goc.as_deref());
+        }
+        if let Some(goc) = goc {
             return thu_muc_song_song(&goc);
         }
     }

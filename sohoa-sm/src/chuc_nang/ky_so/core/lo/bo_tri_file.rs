@@ -3,13 +3,13 @@
 
 use std::path::Path;
 
-use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, PagePick, SignKind, SignatureMode, SignatureProfile};
+use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, KieuChu, PagePick, SignKind, SignatureMode, SignatureProfile};
 use crate::chuc_nang::ky_so::core::hang_so::{appearance as ap, signing as k, stamp_image as si};
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::pdf::doc::{PageInfo, PdfFile, Rect};
 use crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::{SignRequest, Widget, WidgetContent};
 use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::{self, page_scale, Anchor, Placement};
-use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, FontData, ImagePart, ImageSplit, StampImage, TextPart, TextStyle};
+use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, FontData, ImagePart, ImageSplit, StampImage, StyledText, TextPart, TextStyle};
 
 /// Điểm trên milimét.
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -49,14 +49,14 @@ pub struct BoAnh {
 
 /// Như [`kiem_cau_hinh`], đọc thêm ảnh thứ hai của dấu.
 pub fn nap_bo_anh(cfg: &CauHinhKySo) -> Result<BoAnh> {
-    Ok(BoAnh { chinh: kiem_cau_hinh(cfg)?, phu: nap_anh_o(cfg, &cfg.anh2)? })
+    Ok(BoAnh { chinh: kiem_cau_hinh(cfg)?, phu: nap_anh_o(cfg, &cfg.anh2, cfg.huong_anh(true))? })
 }
 
 fn nap_anh(cfg: &CauHinhKySo) -> Result<Option<AnhChuKy>> {
-    nap_anh_o(cfg, &cfg.anh)
+    nap_anh_o(cfg, &cfg.anh, cfg.huong_anh(false))
 }
 
-fn nap_anh_o(cfg: &CauHinhKySo, duong: &str) -> Result<Option<AnhChuKy>> {
+fn nap_anh_o(cfg: &CauHinhKySo, duong: &str, huong: crate::chuc_nang::ky_so::core::cau_hinh::HuongAnh) -> Result<Option<AnhChuKy>> {
     let duong = duong.trim();
     if duong.is_empty() {
         return Ok(None);
@@ -74,7 +74,7 @@ fn nap_anh_o(cfg: &CauHinhKySo, duong: &str) -> Result<Option<AnhChuKy>> {
         None => None,
     };
     Ok(Some(AnhChuKy {
-        anh: StampImage::prepare(&bytes, cfg.anh_dam, muc, 1200)?,
+        anh: StampImage::prepare_huong(&bytes, cfg.anh_dam, muc, 1200, huong)?,
         net: cfg.anh_net.clamp(si::STROKE_MIN, si::STROKE_MAX),
     }))
 }
@@ -329,12 +329,34 @@ pub fn dung_yeu_cau_neo(bytes: &[u8], nguoi: &NguoiKy, cfg: &CauHinhKySo, anh: &
         }
         let text = match o.chu {
             Some(area) => {
-                let lines = cfg.dong_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, gio_chu);
+let doan = cfg.doan_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, gio_chu);
+                let lines: Vec<String> = doan.iter().map(|(_, nhan, gia_tri)| format!("{nhan}{gia_tri}")).collect();
                 let (thuong, _) = FontData::for_lines(&cfg.font, &lines)?;
-                // Chữ đậm: dùng bản đậm của font nếu máy có, không thì giữ bản thường
-                let font = cfg.chu_dam.then(|| FontData::bold_for_lines(&cfg.font, &lines)).flatten().unwrap_or(thuong);
+                // Chữ đậm / nghiêng: dùng đúng bản đó của font nếu máy có; thiếu bản đậm nghiêng thì lùi về bản đậm,
+                // rồi bản thường
+                let font_cua = |k: KieuChu| {
+                    FontData::styled_for_lines(&cfg.font, k.dam, k.nghieng, &lines).or_else(|| k.dam.then(|| FontData::bold_for_lines(&cfg.font, &lines)).flatten()).unwrap_or_else(|| thuong.clone())
+                };
+                let kieu: Vec<[KieuChu; 2]> = doan.iter().map(|(d, _, _)| [cfg.kieu_cua(*d, 0), cfg.kieu_cua(*d, 1)]).collect();
+                let kieu_dau = kieu.first().map(|k| k[0]).unwrap_or_default();
+                // Mọi đoạn cùng một kiểu: vẽ như trước, một font cho cả cụm. Khác kiểu: mỗi kiểu một font
+                let (font, runs) = if kieu.iter().flatten().all(|k| *k == kieu_dau) {
+                    (font_cua(kieu_dau), None)
+                } else {
+                    let mut da_co: Vec<KieuChu> = Vec::new();
+                    let mut fonts: Vec<FontData> = Vec::new();
+                    let mut chi_so = |k: KieuChu| {
+                        da_co.iter().position(|x| *x == k).unwrap_or_else(|| {
+                            da_co.push(k);
+                            fonts.push(font_cua(k));
+                            da_co.len() - 1
+                        })
+                    };
+                    let dong = doan.iter().zip(&kieu).map(|((_, nhan, gia_tri), k)| vec![(chi_so(k[0]), nhan.clone()), (chi_so(k[1]), gia_tri.clone())]).collect();
+                    (thuong.clone(), Some(StyledText { fonts, lines: dong }))
+                };
                 let style = TextStyle { font, size: cfg.co_chu.clamp(ap::MIN_FONT_SIZE_PT, ap::MAX_FONT_SIZE_PT), color: parse_color(&cfg.mau_chu).unwrap_or([0.0; 3]) };
-                Some(TextPart { lines, style, area, center: o.chu_giua })
+                Some(TextPart { lines, style, area, center: o.chu_giua, runs })
             }
             None => None,
         };

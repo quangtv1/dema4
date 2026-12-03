@@ -184,7 +184,7 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
     let mut h = harness_chinh(Man::Tach);
     h.run();
     h.get_by_role_and_label(egui::accesskit::Role::Label, "Duyệt nhãn");
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     h.state_mut().tach.thu_muc = goc.display().to_string();
     let bat_dau = Instant::now();
     while h.query_by_label("3 hồ sơ PDF — bấm Phân tích để xem trang và gắn nhãn").is_none() {
@@ -192,7 +192,7 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
         std::thread::sleep(Duration::from_millis(20));
         h.run_steps(2); // đang đọc danh sách: app tự vẽ lại liên tục
     }
-    assert!(h.query_by_label("Duyệt nhãn").is_none() && h.query_by_label("Đầu vào:").is_none(), "đã chọn thư mục → bỏ màn đầu");
+    assert!(h.query_by_label("Duyệt nhãn").is_none() && h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "đã chọn thư mục → bỏ màn đầu");
     h.get_by_label("Thư mục hồ sơ PDF:");
     assert_eq!(h.get_all_by_label("Phân tích").count(), 2, "nút Phân tích ở thanh thư mục + ở khung gợi ý");
     let _ = std::fs::remove_dir_all(&goc);
@@ -213,8 +213,8 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.get_by_role_and_label(egui::Role::MenuItem, "Tách văn bản").click();
     h.run();
     assert_eq!(h.state().man, Man::Tach);
-    h.get_by_label("Đầu vào:");
-    h.get_by_role_and_label(Role::Label, "Cách làm");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
+    h.get_by_role_and_label(Role::Label, "Hướng dẫn");
     assert!(h.query_by_label("Thư mục hồ sơ PDF:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
     h.key_press(egui::Key::F1);
     h.run();
@@ -227,7 +227,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.get_by_role_and_label(Role::MenuItem, "Sinh mục lục").click();
     h.run();
     assert_eq!(h.state().man, Man::MucLuc);
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     assert!(h.query_by_label("File biên mục:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
     h.key_press(egui::Key::F1);
     h.run();
@@ -239,7 +239,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.get_by_role_and_label(Role::MenuItem, "Ký số").click();
     h.run();
     assert_eq!(h.state().man, Man::Ky);
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     assert!(h.query_by_label_contains("Chức năng đang phát triển").is_none(), "Ký số là chức năng thật, không còn ô đang phát triển");
     h.key_press(egui::Key::F1);
     h.run();
@@ -251,9 +251,9 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.get_by_role_and_label(Role::MenuItem, "Đóng gói SIP").click();
     h.run();
     assert_eq!(h.state().man, Man::Aip);
-    h.get_by_label("Đầu vào:");
-    h.get_by_label("Tải file Excel mẫu");
-    assert!(h.query_by_label_contains("Chức năng đang phát triển").is_none(), "Đóng gói SIP là chức năng thật");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
+    h.get_by_label("File Excel biên mục");
+    assert!(h.query_by_label("Chức năng này chưa dùng được").is_none(), "Đóng gói SIP là chức năng thật");
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::DongGoi))));
@@ -361,7 +361,8 @@ fn cau_hinh_mo_dung_chuc_nang_cua_man() {
     for (man, tab) in [(Man::TrangChu, TabCauHinh::Dem), (Man::Dem, TabCauHinh::Dem), (Man::Tach, TabCauHinh::Tach), (Man::MucLuc, TabCauHinh::MucLuc), (Man::BocTach, TabCauHinh::BocTach), (Man::XoaGhim, TabCauHinh::XoaGhim), (Man::ScanCanon, TabCauHinh::ScanCanon)] {
         let mut h = harness_chinh(man);
         h.run();
-        h.get_by_label("Cấu hình").click();
+        // Trang chủ có thêm nút "Cấu hình" ở tấm đầu; nút trên thanh menu đứng trước
+        h.get_all_by_label("Cấu hình").next().expect("nút Cấu hình").click();
         h.run();
         let hop = h.state().hop_cau_hinh.as_ref().expect("mở Cấu hình");
         assert_eq!((hop.tab, hop.tu), (tab, man.ten_ngan()), "{man:?}");
@@ -429,8 +430,8 @@ fn thanh_day_trang_chu_ve_trang_chu_tu_man_dau() {
     h.run();
     assert_eq!(h.state().man, Man::Dem);
     h.get_by_role_and_label(Role::Link, "Trang chủ").click();
-    h.run();
-    h.run();
+    // Logo Sao Mai động ở Trang chủ luôn xin vẽ lại → chạy số bước cố định
+    h.run_steps(4);
     assert_eq!(h.state().man, Man::TrangChu, "thanh đáy → Trang chủ");
 }
 
@@ -564,8 +565,8 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
     for (man, o) in O_DUONG_DAN {
         let mut h = harness_chinh(man);
         h.run();
-        h.get_by_label("Đầu vào:");
-        h.get_by_role_and_label(Role::Label, "Cách làm");
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
+        h.get_by_role_and_label(Role::Label, "Hướng dẫn");
         h.get_by_role_and_label(Role::Link, "Trang chủ");
         assert!(h.query_by_label(o).is_none(), "{man:?}: màn đầu không có ô {o}");
         let ctx = h.ctx.clone();
@@ -578,11 +579,11 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
         };
         assert!(!sai, "{man:?}: sai loại không mở");
         h.run();
-        h.get_by_label("Đầu vào:");
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
         mo_dau_vao(&mut h, man, &goc, &csv);
         man_dau_boc_tach_xoa_ghim::cho_quet(&mut h);
         h.run_steps(3);
-        assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
         assert!(h.query_all_by_label(o).next().is_some(), "{man:?}: màn làm việc có {o}");
     }
     let _ = std::fs::remove_dir_all(&goc);
@@ -605,7 +606,7 @@ fn xoa_het_o_duong_dan_o_man_lam_viec_khong_ve_man_dau() {
         h.key_press(egui::Key::Backspace);
         h.run_steps(3);
         h.get_by_label(o);
-        assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: xoá hết ô khi đang gõ không về màn đầu");
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "{man:?}: xoá hết ô khi đang gõ không về màn đầu");
     }
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -651,7 +652,7 @@ fn gan_day_o_man_dau_mo_dung_thu_muc() {
     h.get_by_role_and_label(egui::accesskit::Role::Button, &ten).click();
     h.run_steps(3);
     assert_eq!(Path::new(h.state().dem.thu_muc.trim()), goc);
-    assert!(h.query_by_label("Đầu vào:").is_none());
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none());
     h.state_mut().gan_day.xoa_het();
     let _ = std::fs::remove_dir_all(&goc);
 }

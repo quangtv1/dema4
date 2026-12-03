@@ -49,11 +49,13 @@ fn man_dau_co_nut_mo_va_link_excel_mau() {
     let mut h = harness(man.clone());
     h.run();
     assert!(h.query_all_by_label_contains("gói thông tin nộp lưu (SIP)").next().is_some());
-    h.get_by_label("Đầu vào:");
     h.get_by_role_and_label(egui::accesskit::Role::Button, "Mở thư mục");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
     h.get_by_label("Mở thư mục hồ sơ");
-    h.get_by_label("Tải file Excel mẫu");
-    assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none(), "chức năng đã ra mắt");
+    h.get_by_label("File Excel biên mục");
+    h.get_by_label("Sheet “Văn bản”");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, crate::giao_dien::man_dau::NUT_EXCEL_MAU);
+    assert!(h.query_by_label("Chức năng này chưa dùng được").is_none(), "chức năng đã ra mắt");
 }
 
 #[test]

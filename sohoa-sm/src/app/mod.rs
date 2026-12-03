@@ -23,7 +23,7 @@ use wgpu::cau_hinh_wgpu;
 use crate::giao_dien::chu_de::cai_giao_dien;
 
 pub fn chay() -> eframe::Result {
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(TIEU_DE);
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(Man::TrangChu.tieu_de());
     // macOS: chữ tiêu đề hệ thống in đậm → ẩn đi, nội dung tràn lên dưới thanh tiêu đề trong suốt, app tự vẽ dải tiêu
     // đề chữ thường (giữ 3 nút cửa sổ của hệ thống)
     if TIEU_DE_RIENG {
@@ -39,7 +39,12 @@ pub fn chay() -> eframe::Result {
         Box::new(|cc| {
             cai_giao_dien(&cc.egui_ctx);
             let app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, ..Default::default() };
+            let mut app = app;
             app.dem.license.mo_app();
+            if app.cfg.tu_kiem_cap_nhat {
+                app.kiem_ban_moi = Some(crate::app::tro_giup::hoi_ban_moi_nen());
+            }
+            crate::chung::nhip::bat_dau(app.dem.license.ma_may(), app.dem.license.ten_pc());
             Ok(Box::new(app))
         }),
     )
@@ -97,7 +102,7 @@ impl Man {
 
     fn tieu_de(self) -> &'static str {
         match self {
-            Man::TrangChu => "sohoa-sm (Giải pháp số Sao Mai)",
+            Man::TrangChu => "sohoa-sm (Sao Mai)",
             Man::Dem => TIEU_DE,
             Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
             Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
@@ -134,6 +139,10 @@ struct UngDungChinh {
     /// Khoá API / bí mật Bóc tách: nạp từ cache mã hoá khi mở app, ghi lại khi Lưu Cấu hình.
     khoa_bt: std::collections::BTreeMap<String, String>,
     tro_giup: Option<crate::app::tro_giup::HopTroGiup>,
+    /// Lần tự hỏi bản mới lúc mở app (chỉ bản chạy thật khởi động; `None` khi tắt ô tick hoặc đã có kết quả).
+    kiem_ban_moi: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
+    /// Bản mới hơn vừa thấy, chờ lúc không có hộp nào mở để báo (một lần mỗi phiên).
+    ban_moi_cho: Option<String>,
     /// Đóng app khi nhãn chưa lưu (lưu bằng tay): đang hỏi Lưu / Bỏ / Huỷ; `cho_dong` = đã trả lời, cho đóng.
     hoi_dong: bool,
     /// Đóng app khi đang phân tích / tách: hỏi Thoát luôn / Huỷ (thoát giữa chừng mất kết quả đang ghi dở).
@@ -173,11 +182,29 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), nhap_lieu: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), nhap_lieu: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
     }
 }
 
 impl UngDungChinh {
+    /// Nhận kết quả lần tự kiểm lúc mở app; có bản mới hơn thì mở hộp cập nhật khi không có hộp nào khác và không có
+    /// việc gì đang chạy. Lỗi mạng hoặc đang dùng bản mới nhất thì im lặng.
+    fn bao_ban_moi(&mut self) {
+        if let Some(nhan) = &self.kiem_ban_moi {
+            match nhan.try_recv() {
+                Ok(kq) => {
+                    self.kiem_ban_moi = None;
+                    self.ban_moi_cho = kq.ok().filter(|tag| crate::app::tro_giup::so_phien_ban(tag, crate::app::tro_giup::PHIEN_BAN) == std::cmp::Ordering::Greater);
+                }
+                Err(std::sync::mpsc::TryRecvError::Empty) => {}
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => self.kiem_ban_moi = None,
+            }
+        }
+        if self.ban_moi_cho.is_some() && self.tro_giup.is_none() && self.hop_cau_hinh.is_none() && !self.hop_phien.dang_mo() && !self.dang_chay() {
+            self.tro_giup = self.ban_moi_cho.take().map(crate::app::tro_giup::HopTroGiup::co_ban_moi);
+        }
+    }
+
     fn tab_huong_dan(&self) -> crate::app::tro_giup::TabHuongDan {
         match self.man {
             Man::Tach => crate::app::tro_giup::TabHuongDan::Tach,
@@ -488,6 +515,10 @@ impl UngDungChinh {
 }
 
 impl eframe::App for UngDungChinh {
+    fn on_exit(&mut self) {
+        crate::chung::nhip::bao_tat();
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(windows)]
@@ -498,7 +529,7 @@ impl eframe::App for UngDungChinh {
         }
         #[cfg(not(windows))]
         let _ = frame;
-        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Giải pháp số Sao Mai)" } else { self.man.tieu_de() };
+        let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Sao Mai)" } else { self.man.tieu_de() };
         if self.tieu_de_da_dat != tieu_de {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(tieu_de.into()));
             self.tieu_de_da_dat = tieu_de;
@@ -650,11 +681,23 @@ impl eframe::App for UngDungChinh {
                 }
             }
             Some(crate::giao_dien::chan_trang::ViecChung::HuongDan) => self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(self.tab_huong_dan())),
+            Some(crate::giao_dien::chan_trang::ViecChung::CauHinh) => {
+                use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+                if self.hop_cau_hinh.is_none() && !self.dang_chay() {
+                    self.mo_cau_hinh(&ctx, HopCauHinh::moi(&self.cfg, TabCauHinh::Dem));
+                }
+            }
             Some(crate::giao_dien::chan_trang::ViecChung::MoChucNang(cn)) => self.chon_trang_chu(crate::app::trang_chu::ChonTrangChu::ChucNang(cn), &ctx),
             None => {}
         }
+        self.bao_ban_moi();
         if self.tro_giup.as_mut().is_some_and(|h| h.ve(&ctx)) {
             self.tro_giup = None;
+        }
+        // Ô tick ở hộp cập nhật đổi thì lưu ngay vào cấu hình
+        if let Some(tu_kiem) = self.tro_giup.as_ref().and_then(|h| h.tu_kiem()).filter(|t| *t != self.cfg.tu_kiem_cap_nhat) {
+            self.cfg.tu_kiem_cap_nhat = tu_kiem;
+            let _ = crate::chung::cau_hinh::ghi(&self.cfg);
         }
         if let Some(kq) = kq_ch {
             self.sau_cau_hinh(kq);

@@ -119,14 +119,25 @@ function khoSheet() {
   var may = bang(TAB.MAY, TIEU_DE.MAY, GHI_CHU.MAY);
   chuyenBangCu(may);
   var hangDoi = bang(TAB.HANG_DOI, TIEU_DE.HANG_DOI, GHI_CHU.HANG_DOI);
+  // Cột ● "app đang mở" (nhip.gs) chen ngay sau Mã máy: các cột trạm ghi từ Tên máy trở đi lùi sang phải 1 cột. Logic
+  // (loi.js) vẫn tính theo 14 cột liền nhau; lớp này dịch vị trí và không bao giờ ghi vào cột ● (cột công thức).
+  var lech = nhipCoCotCham(may) ? 1 : 0;
   return {
     timMay: function (ma) {
       var o = may.getRange('A:A').createTextFinder(ma).matchEntireCell(true).findNext();
       if (!o) return null;
-      return { hang: o.getRow(), giaTri: may.getRange(o.getRow(), 1, 1, SO_COT_MAY).getValues()[0] };
+      var r = may.getRange(o.getRow(), 1, 1, SO_COT_MAY + lech).getValues()[0];
+      if (lech) r.splice(1, 1);
+      return { hang: o.getRow(), giaTri: r };
     },
-    themMay: function (r) { themDong(may, [r]); },
-    capNhatMay: function (hang, cot) { Object.keys(cot).forEach(function (c) { may.getRange(hang, Number(c)).setValue(cot[c]); }); },
+    themMay: function (r) {
+      if (!lech) return themDong(may, [r]);
+      var hang = may.getLastRow() + 1;
+      if (hang > may.getMaxRows()) may.insertRowsAfter(may.getMaxRows(), 500);
+      may.getRange(hang, 1).setValue(r[0]);
+      may.getRange(hang, 3, 1, r.length - 1).setValues([r.slice(1)]);
+    },
+    capNhatMay: function (hang, cot) { Object.keys(cot).forEach(function (c) { may.getRange(hang, Number(c) + (Number(c) >= 2 ? lech : 0)).setValue(cot[c]); }); },
     choPhep: function (khoa, gioiHan, giay) {
       var k = 'dem_' + khoa + '_' + Math.floor(Date.now() / 1000 / giay);
       var n = Number(cache.get(k) || 0) + 1;
@@ -247,6 +258,8 @@ function doPost(e) {
   try {
     var yc = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (yc.hanh_dong === 'sao_luu_boc_tach') return traJson(xuLy(yc, khoSaoLuu(), new Date()));
+    // Nhịp app đang mở: đi ngoài khoá trạm, chỉ ghi tab `nhip` (nhip.gs)
+    if (yc.hanh_dong === 'nhip') return traJson(nhipXuLy(yc));
     var khoa = LockService.getScriptLock();
     if (!khoa.tryLock(2500)) return traJson({ ok: false, loi: 'ban' });
     try {

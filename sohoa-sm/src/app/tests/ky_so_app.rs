@@ -162,7 +162,7 @@ fn nguon_chung_thu_dai() -> Arc<NguonGia> {
 fn man_lam_viec_voi(nguon: Arc<NguonGia>, co: egui::Vec2) -> (egui_kittest::Harness<'static, UngDungChinh>, PathBuf) {
     let mut h = dung_app_co(nguon, |c| c.hien_thi = SignatureMode::Text, co);
     chay(&mut h, 8);
-    let goc = thu_muc_mau_ten(&format!("chup_{}x{}", co.x, co.y));
+    let goc = thu_muc_mau();
     h.state_mut().ky_so.mo_duong_dan(goc.clone());
     chay(&mut h, 30);
     chuan_bi_file_xem(&mut h);
@@ -407,9 +407,6 @@ fn chup_ky_so_thiet_ke_dau() {
     h.get_by_role_and_label(Role::Button, "Phần chữ").click();
     chay(&mut h, 6);
     luu(&mut h, &anh, "ky-so-thiet-ke-2-anh");
-    h.get_by_role_and_label(Role::Button, "Chồng").click();
-    chay(&mut h, 6);
-    luu(&mut h, &anh, "ky-so-thiet-ke-chong");
     let _ = std::fs::remove_dir_all(goc.parent().unwrap());
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -434,7 +431,7 @@ fn trang_chu_o_ky_so_mo_man_that_va_menu_gan_day_co_ky_so() {
     h.get_by_label("Ký số").click();
     h.run_steps(4);
     assert_eq!(h.state().man, Man::Ky);
-    h.get_by_label("Đầu vào:");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     assert!(h.query_by_label("ĐANG PHÁT TRIỂN").is_none());
     // Mở thư mục rồi về Trang chủ: dòng Ký số vào Gần đây; bấm lại từ Gần đây mở đúng màn + thư mục
     let goc = thu_muc_mau();

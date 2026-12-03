@@ -22,6 +22,8 @@ pub(super) struct HopPin {
     loi: Option<(String, bool)>,
     tom_tat: TomTatChungThu,
     so_file: usize,
+    /// Hộp mở từ nút "Kết nối" (không kèm lô ký): nút chính ghi "Kết nối" thay cho "Ký".
+    chi_ket_noi: bool,
 }
 
 pub(super) enum KetQuaPin {
@@ -31,8 +33,8 @@ pub(super) enum KetQuaPin {
 }
 
 impl HopPin {
-    pub(super) fn moi(tra_loi: Sender<Option<Zeroizing<String>>>, tom_tat: TomTatChungThu, so_file: usize, nho: bool, loi: Option<String>) -> Self {
-        Self { tra_loi, buf: Zeroizing::new(String::with_capacity(64)), nho, loi: loi.map(|l| (l, true)), tom_tat, so_file }
+    pub(super) fn moi(tra_loi: Sender<Option<Zeroizing<String>>>, tom_tat: TomTatChungThu, so_file: usize, nho: bool, loi: Option<String>, chi_ket_noi: bool) -> Self {
+        Self { tra_loi, buf: Zeroizing::new(String::with_capacity(64)), nho, loi: loi.map(|l| (l, true)), tom_tat, so_file, chi_ket_noi }
     }
 }
 
@@ -63,7 +65,48 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
             let co_focus = ui.memory(|m| m.has_focus(id_o));
             let vien = if sai { kieu::DO } else if co_focus { kieu::XANH } else { kieu::VIEN };
             egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(if sai || co_focus { 1.5 } else { 1.0 }, vien)).corner_radius(4).show(ui, |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut *h.buf).password(true).id(id_o).frame(egui::Frame::NONE).font(font(14.0, false)).margin(egui::Margin::symmetric(10, 8)).min_size(egui::vec2(ui.available_width(), 34.0)).desired_width(f32::INFINITY));
+                // Ô nhập thật vẫn nhận phím nhưng chữ, con trỏ và vùng bôi đen của nó trong suốt; phần nhìn thấy là hàng
+                // chấm to vẽ đè lên, chạy từ trái sang phải (mỗi ký tự một chấm).
+                const CAO_O: f32 = 50.0;
+                let r = ui
+                    .scope(|ui| {
+                        let v = ui.visuals_mut();
+                        v.text_cursor.stroke.color = Color32::TRANSPARENT;
+                        v.selection.bg_fill = Color32::TRANSPARENT;
+                        v.selection.stroke.color = Color32::TRANSPARENT;
+                        ui.add(
+                            egui::TextEdit::singleline(&mut *h.buf)
+                                .password(true)
+                                .id(id_o)
+                                .frame(egui::Frame::NONE)
+                                .font(font(14.0, false))
+                                .text_color(Color32::TRANSPARENT)
+                                .margin(egui::Margin::symmetric(10, 8))
+                                .min_size(egui::vec2(ui.available_width(), CAO_O))
+                                .desired_width(f32::INFINITY),
+                        )
+                    })
+                    .inner;
+                let so = h.buf.chars().count();
+                let o = r.rect;
+                let pt = ui.painter().with_clip_rect(o);
+                // Chấm bán kính 7, cách nhau 22; PIN dài thì thu khoảng cách và chấm để vẫn nằm gọn trong ô
+                let buoc = if so > 1 { ((o.width() - 40.0) / (so as f32 - 1.0)).min(22.0) } else { 22.0 };
+                let ban_kinh = (buoc * 0.32).clamp(2.5, 7.0);
+                let rong = buoc * so.saturating_sub(1) as f32;
+                // Chấm đầu tiên nằm sát mép trái ô, các chấm sau nối dần sang phải
+                let x0 = o.left() + 20.0;
+                for i in 0..so {
+                    pt.circle_filled(egui::pos2(x0 + buoc * i as f32, o.center().y), ban_kinh, kieu::CHU);
+                }
+                if co_focus {
+                    // Con trỏ nhấp nháy ngay sau chấm cuối (ô trống thì ở chỗ chấm đầu tiên)
+                    let x = if so == 0 { x0 - ban_kinh } else { x0 + rong + ban_kinh + 6.0 };
+                    if ui.input(|i| i.time).fract() < 0.55 {
+                        pt.line_segment([egui::pos2(x, o.center().y - 11.0), egui::pos2(x, o.center().y + 11.0)], Stroke::new(1.6, kieu::XANH));
+                    }
+                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+                }
                 r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::PasswordInput, true, "Mã PIN"));
                 if !co_focus {
                     r.request_focus();
@@ -79,10 +122,10 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
             ui.add(egui::Label::new(RichText::new("Chỉ bật trên máy riêng. Xoá ở Cấu hình › Ký số hoặc nút Xoá PIN đã lưu.").font(font(11.5, false)).color(kieu::CHU_PHU)).wrap());
         });
         kh::chan(ui, |ui| {
-            ui.label(RichText::new("Enter = Ký · Esc = Huỷ").font(font(11.5, false)).color(kieu::CHU_PHU));
+            ui.label(RichText::new(if h.chi_ket_noi { "Enter = Kết nối · Esc = Huỷ" } else { "Enter = Ký · Esc = Huỷ" }).font(font(11.5, false)).color(kieu::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let nhan = if h.so_file > 0 { format!("Ký {} file", h.so_file) } else { "Ký".to_owned() };
-                if kieu::nut(ui, Some("ky"), &nhan, KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                let nhan = if h.chi_ket_noi { "Kết nối".to_owned() } else if h.so_file > 0 { format!("Ký {} file", h.so_file) } else { "Ký".to_owned() };
+                if kieu::nut(ui, if h.chi_ket_noi { None } else { Some("ky") }, &nhan, KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     kq = KetQuaPin::Ky;
                 }
                 if kieu::nut(ui, None, "Huỷ", KieuNut::Thuong, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {

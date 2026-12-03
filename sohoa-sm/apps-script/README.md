@@ -7,6 +7,7 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 |---|---|
 | `loi.js` | Logic thuần (kiểm đầu vào, đếm lượt, soạn tin, chọn tin gửi). Dán vào Apps Script thành file `loi`. |
 | `license.gs` | Lớp nối Sheet / Drive / Cache / Lock / UrlFetch; `doPost`, `guiHangDoi`, `caiTrigger`, `caiSaoLuu`, `tuKiemKhoa`. |
+| `nhip.gs` | Nhịp "app đang mở": hành động `nhip`, tab `nhip`, hàm cài `nhipCaiDat`. Dán thành file `nhip`. Xem `docs/tram-nhip.md`. |
 | `appsscript.json` | Múi giờ, quyền, web app Anyone. |
 | `test/` | Test Node: `node --test sohoa-sm/apps-script/test/loi.test.js`. |
 
@@ -32,6 +33,7 @@ Từ app 2.11.0 có thêm chức năng **Scan Canon**: `TEN_CN.scan_canon` và l
 - Dự án Apps Script gắn Monitor_dema4 (tạo bằng `clasp create --parentId <id Sheet>`); deployment web app `AKfycbyR90…` — URL nằm ở `URL_TRAM` (`src/tram.rs`).
 - Sửa script: chép `loi.js`, `license.gs` (đổi tên `license.js`), `appsscript.json` vào thư mục có `.clasp.json` → `clasp push --force` → `clasp update-deployment <deploymentId>` (giữ URL). clasp 3 có thể báo "already up to date" khi chỉ xoá file: sửa 1 file rồi push lại, kiểm bằng `clasp pull` vào thư mục trống.
 
+- **Trước mỗi lần phát hành app:** chạy `sh apps-script/kiem-tra-tram-da-trien-khai.sh` (từ thư mục `sohoa-sm`). Kịch bản gửi yêu cầu trống tới trạm đang chạy cho từng hành động thống kê trong `loi.js`, không ghi gì vào Sheet; báo `THIẾU` và thoát mã 1 nếu trạm đang chạy là bản cũ. Khi đó triển khai trạm (New version) rồi mới phát hành. Lý do: app 2.10.0–2.12.2 đã phát hành khi trạm chưa có `ky_so`, nên mỗi máy bị chặn mọi chức năng sau 2 lần ký (2 lượt chưa được trạm xác nhận). Kịch bản không dò được mã `cn` không có hành động thống kê riêng (ví dụ `scan_canon`).
 - **Thêm chức năng mới (mã `cn`):** thêm mã vào `TEN_CN` trong `loi.js`, chạy `node --test apps-script/test/loi.test.js`, **deploy trạm trước khi phát hành app** có chức năng đó. Trạm cũ từ chối cả lô `ghi_lan` có `cn` lạ; app mới gửi lượt của mã mới thành lô riêng (`ChucNang::la_ma_moi`) nên lượt của các chức năng cũ không bị kéo theo, nhưng lượt mã mới chỉ được ghi sau khi trạm nâng cấp. Mã hiện có: `dem`, `tach`, `muc_luc`, `boc_tach`, `xoa_ghim`, `scan_canon`.
 
 ## Sao lưu Bóc tách

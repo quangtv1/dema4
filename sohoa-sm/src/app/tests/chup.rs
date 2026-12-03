@@ -467,7 +467,7 @@ fn chup_hop() {
         _ => {
             let (gui, nhan) = mpsc::channel();
             gui.send(Ok("v9.9.9".to_string())).unwrap();
-            HopTroGiup::CapNhat { nhan, kq: None }
+            HopTroGiup::CapNhat { nhan, kq: None, tu_kiem: true }
         }
     };
     for ten in ["hd_dem", "hd_tach", "thong_tin", "cap_nhat"] {
@@ -518,6 +518,22 @@ fn chup_gioi_thieu() {
 }
 
 /// Trang chủ có Làm tiếp gần đây (5 dòng mẫu, 1 dòng thư mục không còn) cho `docs/anh/trang-chu.png`.
+/// Trang chính của vài chức năng kèm thanh menu (nhãn tên chức năng ở mép phải) → `<DEMA4_ANH>/trang-chinh-<màn>.png`.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_chinh_chuc_nang
+#[test]
+#[ignore = "cần GPU"]
+fn chup_trang_chinh_chuc_nang() {
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    for (ten, man) in [("dem", Man::Dem), ("boc-tach", Man::BocTach), ("doi-ten", Man::ChuanTen)] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1366.0, 764.0)).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man, cfg: crate::chung::cau_hinh::CauHinh::default(), trang_chu: crate::app::trang_chu::TrangChu::thu("192.168.1.5"), ..Default::default() }
+        });
+        h.run_steps(4);
+        h.render().unwrap().save(thu_muc_anh.join(format!("trang-chinh-{ten}.png"))).unwrap();
+    }
+}
+
 /// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_trang_chu_gan_day
 #[test]
 #[ignore = "cần GPU"]

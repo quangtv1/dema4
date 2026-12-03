@@ -78,8 +78,9 @@ pub enum SignKind {
 /// Nơi ghi file đã ký.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OutputMode {
-    /// Thư mục `<nguồn>_DaKySo` cùng cấp với thư mục nguồn, giữ cấu trúc thư mục con. Giao diện không còn cho chọn;
-    /// file cấu hình cũ ghi chế độ này được đọc thành [`OutputMode::Beside`].
+    /// Thư mục `<tên thư mục nguồn>_signed` bên trong thư mục người dùng đã chọn (`CauHinhKySo::thu_muc_dich`), giữ
+    /// cấu trúc thư mục con và tên file như gốc. Chưa chọn thư mục đích (kể cả file cấu hình cũ ghi kiểu thư mục
+    /// `_DaKySo`) thì coi như [`OutputMode::Beside`].
     Folder,
     /// Cạnh file gốc, tên có hậu tố.
     #[default]
@@ -267,7 +268,14 @@ pub enum TrangMacDinh {
 }
 
 /// Cỡ khung dấu mặc định và khoảng cho phép (mm).
-pub const DAU_CO_MAC_DINH_MM: (f64, f64) = (86.0, 30.0);
+pub const DAU_CO_MAC_DINH_MM: (f64, f64) = (86.0, 33.0);
+/// Cạnh dấu đỏ thật (mm): ảnh trong dấu xếp ngang mặc định chiếm đúng phần này của khung mặc định.
+pub const DAU_THAT_MM: f64 = 33.0;
+/// Tên mẫu dấu mặc định (trùng với các giá trị mặc định của cấu hình).
+pub const MAU_DAU_MAC_DINH: &str = "Phê duyệt";
+/// Số mẫu dấu tối đa và độ dài tên mẫu tối đa.
+pub const MAU_DAU_TOI_DA: usize = 40;
+pub const TEN_MAU_TOI_DA: usize = 40;
 pub const DAU_CO_KHOANG_MM: (f64, f64) = (10.0, 300.0);
 
 /// Bố cục tự do của dấu: ô của ảnh, ảnh thứ hai và chữ, theo tỉ lệ khung dấu (gốc trên trái).
@@ -354,6 +362,201 @@ fn o_tu_chu(v: &str) -> Option<PartBox> {
     }
 }
 
+/// Kiểu chữ của một đoạn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KieuChu {
+    pub dam: bool,
+    pub nghieng: bool,
+}
+
+/// Số dòng thông tin (Ký bởi, Chức vụ, Cơ quan, Ngày ký, Lý do) và số đoạn mỗi dòng (tiêu đề, thông tin).
+pub const SO_DONG_THONG_TIN: usize = 5;
+pub const SO_DOAN_MOI_DONG: usize = 2;
+
+/// Kiểu chữ riêng của từng đoạn trong cụm thông tin: `[dòng][0 = tiêu đề như "Ký bởi:", 1 = thông tin lấy từ chứng
+/// thư]`, dòng theo thứ tự Ký bởi, Chức vụ, Cơ quan, Ngày ký, Lý do. `None` = theo kiểu chung của cả cụm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct KieuDoan(pub [[Option<KieuChu>; SO_DOAN_MOI_DONG]; SO_DONG_THONG_TIN]);
+
+impl KieuDoan {
+    /// Mười ký tự, mỗi đoạn một ký tự: `-` theo kiểu chung, `t` thường, `d` đậm, `n` nghiêng, `b` đậm nghiêng.
+    fn khoa(self) -> String {
+        self.0
+            .iter()
+            .flatten()
+            .map(|k| match k {
+                None => '-',
+                Some(KieuChu { dam: false, nghieng: false }) => 't',
+                Some(KieuChu { dam: true, nghieng: false }) => 'd',
+                Some(KieuChu { dam: false, nghieng: true }) => 'n',
+                Some(KieuChu { dam: true, nghieng: true }) => 'b',
+            })
+            .collect()
+    }
+
+    fn tu_khoa(v: &str) -> Option<Self> {
+        let ky: Vec<char> = v.trim().chars().collect();
+        if ky.len() != SO_DONG_THONG_TIN * SO_DOAN_MOI_DONG {
+            return None;
+        }
+        let mut kq = Self::default();
+        for (i, c) in ky.into_iter().enumerate() {
+            kq.0[i / SO_DOAN_MOI_DONG][i % SO_DOAN_MOI_DONG] = match c {
+                '-' => None,
+                't' => Some(KieuChu { dam: false, nghieng: false }),
+                'd' => Some(KieuChu { dam: true, nghieng: false }),
+                'n' => Some(KieuChu { dam: false, nghieng: true }),
+                'b' => Some(KieuChu { dam: true, nghieng: true }),
+                _ => return None,
+            };
+        }
+        Some(kq)
+    }
+}
+
+fn dau_o_ra_chu(o: BoCucTuDo) -> String {
+    format!("{};{};{};{}", o_ra_chu(o.anh), o_ra_chu(o.anh2), o_ra_chu(o.chu), if o.chu_giua { "giua" } else { "trai" })
+}
+
+fn dau_o_tu_chu(v: &str) -> Option<BoCucTuDo> {
+    let p: Vec<&str> = v.split(';').collect();
+    let [a, b, c, giua] = p[..] else { return None };
+    Some(BoCucTuDo { anh: o_tu_chu(a)?, anh2: o_tu_chu(b)?, chu: o_tu_chu(c)?, chu_giua: giua.trim() == "giua" })
+}
+
+fn bo_cuc_ten(b: ImageLayout) -> &'static str {
+    match b {
+        ImageLayout::Left => "trai",
+        ImageLayout::Right => "phai",
+        ImageLayout::Top => "tren",
+        ImageLayout::Bottom => "duoi",
+    }
+}
+
+fn bo_cuc_tu_ten(v: &str) -> Option<ImageLayout> {
+    Some(match v {
+        "trai" => ImageLayout::Left,
+        "phai" => ImageLayout::Right,
+        "tren" => ImageLayout::Top,
+        "duoi" => ImageLayout::Bottom,
+        _ => return None,
+    })
+}
+
+/// Một mẫu dấu: cả bộ thiết kế (cỡ khung, ảnh, bố cục, các dòng hiện, lý do, phông · cỡ · kiểu chữ) có tên, để chọn
+/// nhanh ở popup "Thiết kế dấu" và ở cột phải.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MauDau {
+    pub ten: String,
+    /// Kiểu hiển thị đặt khi chọn mẫu; đổi "Hiển thị" sau đó không tính là sửa mẫu.
+    pub hien_thi: SignatureMode,
+    pub co_mm: (f64, f64),
+    /// Ảnh của mẫu (ảnh, ảnh thứ hai); `None` (mẫu đặt sẵn chưa cập nhật) = giữ ảnh người dùng đang có.
+    pub anh: Option<(String, String)>,
+    pub dau_o: Option<BoCucTuDo>,
+    pub bo_cuc: ImageLayout,
+    pub ty_le_anh: Option<u8>,
+    pub khoang: Option<u8>,
+    pub dong: DongHien,
+    pub ly_do: String,
+    pub font: String,
+    pub co_chu: f64,
+    pub chu_dam: bool,
+    pub chu_nghieng: bool,
+    pub kieu_doan: KieuDoan,
+}
+
+/// Các mẫu dấu đặt sẵn của ứng dụng; mẫu đầu trùng với mặc định của cấu hình.
+pub fn mau_dau_san() -> Vec<MauDau> {
+    let dong = |ky_boi, chuc_vu, co_quan, ngay, ly_do| DongHien { ky_boi, chuc_vu, co_quan, ngay, ly_do };
+    let goc = MauDau {
+        ten: MAU_DAU_MAC_DINH.into(),
+        hien_thi: SignatureMode::ImageAndText,
+        co_mm: DAU_CO_MAC_DINH_MM,
+        anh: None,
+        dau_o: None,
+        bo_cuc: ImageLayout::Left,
+        ty_le_anh: None,
+        khoang: None,
+        dong: DongHien::default(),
+        ly_do: String::new(),
+        font: ap::DEFAULT_FONT_FAMILY.into(),
+        co_chu: ap::DEFAULT_FONT_SIZE_PT,
+        chu_dam: false,
+        chu_nghieng: false,
+        kieu_doan: KieuDoan::default(),
+    };
+    vec![
+        goc.clone(),
+        MauDau { ten: "Ký ban hành (dấu cơ quan)".into(), dong: dong(false, false, true, true, false), chu_dam: true, ..goc.clone() },
+        MauDau { ten: "Ký nháy".into(), hien_thi: SignatureMode::Text, co_mm: (50.0, 12.0), co_chu: 7.0, chu_nghieng: true, ..goc.clone() },
+        MauDau { ten: "Sao y bản chính".into(), dong: dong(true, false, true, true, true), ly_do: "Sao y bản chính".into(), ..goc.clone() },
+        MauDau { ten: "Chỉ thông tin".into(), hien_thi: SignatureMode::Text, co_mm: (70.0, 20.0), dong: dong(true, true, true, true, false), font: "Arial".into(), co_chu: 8.0, ..goc },
+    ]
+}
+
+impl MauDau {
+    /// Mẫu tên `ten` chụp từ thiết kế đang có trong `c` với cỡ khung `co_mm`.
+    pub fn tu_cau_hinh(ten: &str, c: &CauHinhKySo, co_mm: (f64, f64)) -> Self {
+        Self {
+            ten: ten.to_owned(),
+            hien_thi: c.hien_thi,
+            co_mm,
+            anh: Some((c.anh.trim().to_owned(), c.anh2.trim().to_owned())),
+            dau_o: c.dau_o,
+            bo_cuc: c.bo_cuc,
+            ty_le_anh: c.ty_le_anh,
+            khoang: c.khoang,
+            dong: c.dong,
+            ly_do: c.ly_do.trim().to_owned(),
+            font: c.font.clone(),
+            co_chu: c.co_chu,
+            chu_dam: c.chu_dam,
+            chu_nghieng: c.chu_nghieng,
+            kieu_doan: c.kieu_doan,
+        }
+    }
+
+    /// Đưa thiết kế của mẫu vào `c` và ghi nhận đây là mẫu đang chọn. Cỡ khung nằm ở [`Self::co_mm`], nơi gọi áp
+    /// cho bộ dấu đang dùng.
+    pub fn ap(&self, c: &mut CauHinhKySo) {
+        c.hien_thi = self.hien_thi;
+        if let Some((a, b)) = &self.anh {
+            (c.anh, c.anh2) = (a.clone(), b.clone());
+        }
+        (c.dau_o, c.bo_cuc, c.ty_le_anh, c.khoang) = (self.dau_o, self.bo_cuc, self.ty_le_anh, self.khoang);
+        (c.dong, c.ly_do, c.font, c.co_chu) = (self.dong, self.ly_do.clone(), self.font.clone(), self.co_chu);
+        (c.chu_dam, c.chu_nghieng, c.kieu_doan) = (self.chu_dam, self.chu_nghieng, self.kieu_doan);
+        c.dau_co_mm = self.co_mm;
+        c.mau_dau_chon = self.ten.clone();
+    }
+
+    /// Thiết kế trong `c` (cỡ khung `co_mm`) còn đúng như mẫu này. Không so "Hiển thị"; mẫu không kèm ảnh thì không
+    /// so ảnh.
+    pub fn khop(&self, c: &CauHinhKySo, co_mm: (f64, f64)) -> bool {
+        let gan = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        let cung_o = match (self.dau_o, c.dau_o) {
+            (None, None) => true,
+            (Some(a), Some(b)) => dau_o_ra_chu(a) == dau_o_ra_chu(b),
+            _ => false,
+        };
+        gan(self.co_mm.0, co_mm.0)
+            && gan(self.co_mm.1, co_mm.1)
+            && self.anh.as_ref().is_none_or(|(a, b)| a.trim() == c.anh.trim() && b.trim() == c.anh2.trim())
+            && cung_o
+            && (self.bo_cuc, self.ty_le_anh, self.khoang, self.dong) == (c.bo_cuc, c.ty_le_anh, c.khoang, c.dong)
+            && self.ly_do.trim() == c.ly_do.trim()
+            && self.font == c.font
+            && gan(self.co_chu, c.co_chu)
+            && (self.chu_dam, self.chu_nghieng, self.kieu_doan) == (c.chu_dam, c.chu_nghieng, c.kieu_doan)
+    }
+
+    /// Mẫu do ứng dụng đặt sẵn (theo tên).
+    pub fn la_san(&self) -> bool {
+        mau_dau_san().iter().any(|m| m.ten == self.ten)
+    }
+}
+
 /// Cấu hình Ký số (mọi khoá `ky_so.*`).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CauHinhKySo {
@@ -364,6 +567,12 @@ pub struct CauHinhKySo {
     pub anh: String,
     /// Ảnh thứ hai trong dấu (chỉ hiện ở bố cục tự do); rỗng = không có.
     pub anh2: String,
+    /// Số lần xoay 90° theo chiều kim đồng hồ (0–3) của ảnh thứ nhất và ảnh thứ hai.
+    pub anh_xoay: u8,
+    pub anh2_xoay: u8,
+    /// Lật gương trái–phải ảnh thứ nhất / thứ hai, áp trước khi xoay. Lật trên–dưới là lật này cộng xoay 180°.
+    pub anh_lat: bool,
+    pub anh2_lat: bool,
     /// Bố cục tự do của dấu; `None` = xếp theo `bo_cuc`.
     pub dau_o: Option<BoCucTuDo>,
     /// Cỡ khung dấu khi thêm dấu mới (mm).
@@ -379,6 +588,14 @@ pub struct CauHinhKySo {
     pub co_chu: f64,
     /// Chữ thông tin trong dấu in đậm.
     pub chu_dam: bool,
+    /// Chữ nghiêng (dùng bản nghiêng của phông nếu máy có).
+    pub chu_nghieng: bool,
+    /// Kiểu chữ riêng của từng đoạn (tiêu đề / thông tin của mỗi dòng); đoạn không đặt riêng theo `chu_dam`, `chu_nghieng`.
+    pub kieu_doan: KieuDoan,
+    /// Các mẫu dấu (đặt sẵn và tự lưu).
+    pub mau_dau: Vec<MauDau>,
+    /// Tên mẫu dấu đang chọn; rỗng = thiết kế chưa thuộc mẫu nào.
+    pub mau_dau_chon: String,
     pub mau_chu: String,
     /// Độ đậm ảnh 40–250.
     pub anh_dam: i32,
@@ -389,6 +606,8 @@ pub struct CauHinhKySo {
     pub kieu: SignKind,
     pub mau: Vec<SignatureProfile>,
     pub ra: OutputMode,
+    /// Thư mục đích của kiểu ghi ra [`OutputMode::Folder`]; trống = chưa chọn.
+    pub thu_muc_dich: String,
     pub tsa: String,
     pub song_song: usize,
     /// Trạng thái ô "Nhớ mã PIN" (mặc định bật: PIN nhập lần đầu được lưu vào kho mật khẩu của hệ điều hành, lần
@@ -414,6 +633,10 @@ impl Default for CauHinhKySo {
             noi_ky: String::new(),
             anh: String::new(),
             anh2: String::new(),
+            anh_xoay: 0,
+            anh2_xoay: 0,
+            anh_lat: false,
+            anh2_lat: false,
             dau_o: None,
             dau_co_mm: DAU_CO_MAC_DINH_MM,
             dong: DongHien::default(),
@@ -423,6 +646,10 @@ impl Default for CauHinhKySo {
             font: ap::DEFAULT_FONT_FAMILY.into(),
             co_chu: ap::DEFAULT_FONT_SIZE_PT,
             chu_dam: false,
+            chu_nghieng: false,
+            kieu_doan: KieuDoan::default(),
+            mau_dau: mau_dau_san(),
+            mau_dau_chon: MAU_DAU_MAC_DINH.into(),
             mau_chu: ap::DEFAULT_TEXT_COLOR.into(),
             anh_dam: si::DARKNESS_DEFAULT,
             anh_net: si::STROKE_DEFAULT,
@@ -430,6 +657,7 @@ impl Default for CauHinhKySo {
             kieu: SignKind::Main,
             mau: default_profiles(),
             ra: OutputMode::default(),
+            thu_muc_dich: String::new(),
             tsa: TSA_MAC_DINH.into(),
             song_song: song_song_mac_dinh(),
             nho_pin: true,
@@ -455,9 +683,58 @@ pub fn tsa_hop_le(url: &str) -> bool {
         && !t.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// Hướng của một ảnh trong dấu: lật gương trái–phải (`lat`) rồi xoay `xoay` lần 90° theo chiều kim đồng hồ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct HuongAnh {
+    pub xoay: u8,
+    pub lat: bool,
+}
+
+impl HuongAnh {
+    /// Xoay thêm 90° theo chiều kim đồng hồ.
+    pub fn xoay_phai(self) -> Self {
+        Self { xoay: (self.xoay + 1) % 4, ..self }
+    }
+
+    /// Lật gương trái–phải ảnh đang thấy (lật sau khi đã xoay tương đương lật trước rồi xoay ngược lại).
+    pub fn lat_ngang(self) -> Self {
+        Self { xoay: (4 - self.xoay % 4) % 4, lat: !self.lat }
+    }
+
+    /// Lật trên–dưới ảnh đang thấy: lật trái–phải rồi xoay 180°.
+    pub fn lat_doc(self) -> Self {
+        let h = self.lat_ngang();
+        Self { xoay: (h.xoay + 2) % 4, ..h }
+    }
+
+    /// Áp hướng này lên ảnh đã giải mã.
+    pub fn ap(self, anh: image::DynamicImage) -> image::DynamicImage {
+        let anh = if self.lat { anh.fliph() } else { anh };
+        match self.xoay % 4 {
+            1 => anh.rotate90(),
+            2 => anh.rotate180(),
+            3 => anh.rotate270(),
+            _ => anh,
+        }
+    }
+}
+
 impl CauHinhKySo {
+    /// Hướng của ảnh thứ nhất (`thu_hai` = false) hoặc ảnh thứ hai.
+    pub fn huong_anh(&self, thu_hai: bool) -> HuongAnh {
+        if thu_hai { HuongAnh { xoay: self.anh2_xoay, lat: self.anh2_lat } } else { HuongAnh { xoay: self.anh_xoay, lat: self.anh_lat } }
+    }
+
+    pub fn dat_huong_anh(&mut self, thu_hai: bool, h: HuongAnh) {
+        if thu_hai { (self.anh2_xoay, self.anh2_lat) = (h.xoay % 4, h.lat) } else { (self.anh_xoay, self.anh_lat) = (h.xoay % 4, h.lat) }
+    }
+
     /// Đưa mọi giá trị về khoảng hợp lệ; giá trị hỏng về mặc định.
     pub fn lam_sach(&mut self) {
+        self.thu_muc_dich = bo_dieu_khien(&self.thu_muc_dich, 1000).trim().to_owned();
+        if self.ra == OutputMode::Folder && self.thu_muc_dich.is_empty() {
+            self.ra = OutputMode::Beside;
+        }
         let md = Self::default();
         self.ly_do = bo_dieu_khien(&self.ly_do, LY_DO_TOI_DA);
         self.noi_ky = bo_dieu_khien(&self.noi_ky, LY_DO_TOI_DA);
@@ -465,7 +742,10 @@ impl CauHinhKySo {
         self.anh2 = bo_dieu_khien(&self.anh2, 1000);
         if self.anh.trim().is_empty() {
             self.anh = std::mem::take(&mut self.anh2);
+            self.anh_xoay = std::mem::take(&mut self.anh2_xoay);
+            self.anh_lat = std::mem::take(&mut self.anh2_lat);
         }
+        (self.anh_xoay, self.anh2_xoay) = (self.anh_xoay % 4, self.anh2_xoay % 4);
         let co = |v: f64, md: f64| if v.is_finite() { v.clamp(DAU_CO_KHOANG_MM.0, DAU_CO_KHOANG_MM.1) } else { md };
         self.dau_co_mm = (co(self.dau_co_mm.0, md.dau_co_mm.0), co(self.dau_co_mm.1, md.dau_co_mm.1));
         self.dau_o = self.dau_o.and_then(|o| {
@@ -496,6 +776,33 @@ impl CauHinhKySo {
         }
         self.song_song = self.song_song.clamp(SONG_SONG_KHOANG.0, SONG_SONG_KHOANG.1);
         lam_sach_mau(&mut self.mau);
+        // Mẫu dấu: tên gọn, không trùng, số lượng có hạn; không còn mẫu nào thì về bộ đặt sẵn
+        let mut ten_da_co: Vec<String> = Vec::new();
+        self.mau_dau.retain_mut(|m| {
+            m.ten = bo_dieu_khien(&m.ten, TEN_MAU_TOI_DA);
+            m.ly_do = bo_dieu_khien(&m.ly_do, LY_DO_TOI_DA);
+            let giu = !m.ten.is_empty() && !ten_da_co.contains(&m.ten) && ten_da_co.len() < MAU_DAU_TOI_DA;
+            if giu {
+                ten_da_co.push(m.ten.clone());
+            }
+            giu
+        });
+        if self.mau_dau.is_empty() {
+            self.mau_dau = mau_dau_san();
+        }
+        if !self.mau_dau.iter().any(|m| m.ten == self.mau_dau_chon) {
+            self.mau_dau_chon.clear();
+        }
+    }
+
+    /// Mẫu dấu đang chọn.
+    pub fn mau_dau_dang_chon(&self) -> Option<&MauDau> {
+        self.mau_dau.iter().find(|m| m.ten == self.mau_dau_chon)
+    }
+
+    /// Các mẫu đặt sẵn đã bị xoá khỏi danh sách (để lấy lại).
+    pub fn mau_dau_san_thieu(&self) -> Vec<MauDau> {
+        mau_dau_san().into_iter().filter(|m| !self.mau_dau.iter().any(|x| x.ten == m.ten)).collect()
     }
 
     /// Bản chỉ giữ các trường sửa ở trang Cấu hình (còn lại mặc định): so hai bản này để biết trang có thay đổi chưa lưu.
@@ -563,7 +870,7 @@ impl CauHinhKySo {
             return ODau { anh: co_anh.then_some(kin), anh2: None, chu: co_chu.then_some(kin), chu_giua: false };
         }
         let doc = self.bo_cuc.is_stacked();
-        let phan = self.ty_le_anh.map_or(if doc { 0.55 } else { 0.34 }, |v| f64::from(v.clamp(IMAGE_SHARE_MIN, IMAGE_SHARE_MAX)) / 100.0);
+        let phan = self.ty_le_anh.map_or(if doc { 0.55 } else { DAU_THAT_MM / DAU_CO_MAC_DINH_MM.0 }, |v| f64::from(v.clamp(IMAGE_SHARE_MIN, IMAGE_SHARE_MAX)) / 100.0);
         let ho = self.khoang.map_or(0.03, |v| f64::from(v.min(IMAGE_GAP_MAX)) / 100.0);
         let con = (1.0 - phan - ho).max(0.05);
         // (đầu, dài) của ảnh và của chữ theo chiều xếp
@@ -578,6 +885,12 @@ impl CauHinhKySo {
     /// Các dòng chữ của dấu theo những dòng đang bật; dòng không có nội dung thì bỏ, không còn dòng nào thì giữ
     /// "Ký bởi".
     pub fn dong_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, gio: &str) -> Vec<String> {
+        self.doan_thong_tin(ten, chuc_vu, co_quan, gio).into_iter().map(|(_, nhan, gia_tri)| nhan + &gia_tri).collect()
+    }
+
+    /// Như [`Self::dong_thong_tin`] nhưng mỗi dòng tách hai đoạn: `(thứ tự dòng trong [`KieuDoan`], tiêu đề kèm
+    /// ": ", thông tin)`.
+    pub fn doan_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, gio: &str) -> Vec<(usize, String, String)> {
         let d = self.dong;
         let ung = [
             (d.ky_boi, "Ký bởi", ten),
@@ -586,8 +899,14 @@ impl CauHinhKySo {
             (d.ngay, "Ngày ký", gio),
             (d.ly_do, "Lý do", self.ly_do.as_str()),
         ];
-        let dong: Vec<String> = ung.iter().filter(|(bat, _, v)| *bat && !v.trim().is_empty()).map(|(_, nhan, v)| format!("{nhan}: {}", v.trim())).collect();
-        if dong.is_empty() { vec![format!("Ký bởi: {ten}")] } else { dong }
+        let dong: Vec<(usize, String, String)> =
+            ung.iter().enumerate().filter(|(_, (bat, _, v))| *bat && !v.trim().is_empty()).map(|(i, (_, nhan, v))| (i, format!("{nhan}: "), v.trim().to_owned())).collect();
+        if dong.is_empty() { vec![(0, "Ký bởi: ".to_owned(), ten.to_owned())] } else { dong }
+    }
+
+    /// Kiểu chữ của đoạn `phan` (0 = tiêu đề, 1 = thông tin) ở dòng `dong`: kiểu riêng nếu có, không thì kiểu chung.
+    pub fn kieu_cua(&self, dong: usize, phan: usize) -> KieuChu {
+        self.kieu_doan.0.get(dong).and_then(|d| d.get(phan).copied().flatten()).unwrap_or(KieuChu { dam: self.chu_dam, nghieng: self.chu_nghieng })
     }
 
     /// Mẫu cho trang có khổ `paper`.
@@ -619,34 +938,31 @@ impl CauHinhKySo {
             "noi_ky" => self.noi_ky = v.to_owned(),
             "anh" => self.anh = v.to_owned(),
             "anh2" => self.anh2 = v.to_owned(),
-            "dau_o" => {
-                let p: Vec<&str> = v.split(';').collect();
-                if let [a, b, c, giua] = p[..] {
-                    if let (Some(anh), Some(anh2), Some(chu)) = (o_tu_chu(a), o_tu_chu(b), o_tu_chu(c)) {
-                        self.dau_o = Some(BoCucTuDo { anh, anh2, chu, chu_giua: giua.trim() == "giua" });
-                    }
-                }
-            }
+            "anh_xoay" => self.anh_xoay = so().map_or(self.anh_xoay, |x| (x as i64).rem_euclid(4) as u8),
+            "anh_lat" => self.anh_lat = v.trim() == "1",
+            "anh2_lat" => self.anh2_lat = v.trim() == "1",
+            "anh2_xoay" => self.anh2_xoay = so().map_or(self.anh2_xoay, |x| (x as i64).rem_euclid(4) as u8),
+            "dau_o" => self.dau_o = dau_o_tu_chu(v).or(self.dau_o),
             "dau_co" => {
                 if let Some((w, h)) = v.split_once('x').and_then(|(w, h)| Some((w.trim().parse::<f64>().ok()?, h.trim().parse::<f64>().ok()?))) {
                     self.dau_co_mm = (w, h);
                 }
             }
             "dong" => self.dong = DongHien::tu_khoa(v).unwrap_or(self.dong),
-            "bo_cuc" => {
-                self.bo_cuc = match v {
-                    "trai" => ImageLayout::Left,
-                    "phai" => ImageLayout::Right,
-                    "tren" => ImageLayout::Top,
-                    "duoi" => ImageLayout::Bottom,
-                    _ => self.bo_cuc,
-                }
-            }
+            "bo_cuc" => self.bo_cuc = bo_cuc_tu_ten(v).unwrap_or(self.bo_cuc),
             "ty_le_anh" => self.ty_le_anh = so().map(|x| x as u8).or(self.ty_le_anh),
             "khoang" => self.khoang = so().map(|x| x as u8).or(self.khoang),
             "font" => self.font = v.to_owned(),
             "co_chu" => self.co_chu = so().unwrap_or(self.co_chu),
             "chu_dam" => self.chu_dam = bool_().unwrap_or(self.chu_dam),
+            "chu_nghieng" => self.chu_nghieng = bool_().unwrap_or(self.chu_nghieng),
+            "kieu_doan" => self.kieu_doan = KieuDoan::tu_khoa(v).unwrap_or(self.kieu_doan),
+            "mau_dau" => {
+                if let Some(ds) = mau_dau_tu_json(v) {
+                    self.mau_dau = ds;
+                }
+            }
+            "mau_dau_chon" => self.mau_dau_chon = v.to_owned(),
             "mau_chu" => self.mau_chu = v.to_owned(),
             "anh_dam" => self.anh_dam = so().map_or(self.anh_dam, |x| x as i32),
             "anh_net" => self.anh_net = so().map_or(self.anh_net, |x| x as i32),
@@ -661,11 +977,14 @@ impl CauHinhKySo {
             "mau" => self.mau = mau_tu_json(v),
             "ra" => {
                 self.ra = match v {
-                    "thu_muc" | "canh_file" => OutputMode::Beside,
+                    // Chỉ còn là kiểu thư mục khi có thư mục đích (xem `lam_sach`)
+                    "thu_muc" => OutputMode::Folder,
+                    "canh_file" => OutputMode::Beside,
                     "ghi_de" => OutputMode::Overwrite,
                     _ => self.ra,
                 }
             }
+            "thu_muc_dich" => self.thu_muc_dich = v.to_owned(),
             "tsa" => self.tsa = v.to_owned(),
             "song_song" => self.song_song = so().map_or(self.song_song, |x| x.max(0.0) as usize),
             "nho_pin" => self.nho_pin = bool_().unwrap_or(self.nho_pin),
@@ -716,23 +1035,26 @@ impl CauHinhKySo {
         them("noi_ky", c.noi_ky.clone(), c.noi_ky != md.noi_ky);
         them("anh", c.anh.clone(), c.anh != md.anh);
         them("anh2", c.anh2.clone(), c.anh2 != md.anh2);
+        them("anh_xoay", c.anh_xoay.to_string(), c.anh_xoay != md.anh_xoay);
+        them("anh2_xoay", c.anh2_xoay.to_string(), c.anh2_xoay != md.anh2_xoay);
+        them("anh_lat", "1".into(), c.anh_lat);
+        them("anh2_lat", "1".into(), c.anh2_lat);
         if let Some(o) = c.dau_o {
-            them("dau_o", format!("{};{};{};{}", o_ra_chu(o.anh), o_ra_chu(o.anh2), o_ra_chu(o.chu), if o.chu_giua { "giua" } else { "trai" }), true);
+            them("dau_o", dau_o_ra_chu(o), true);
         }
         them("dau_co", format!("{}x{}", c.dau_co_mm.0, c.dau_co_mm.1), c.dau_co_mm != md.dau_co_mm);
         them("dong", c.dong.khoa(), c.dong != md.dong);
-        let bo_cuc = match c.bo_cuc {
-            ImageLayout::Left => "trai",
-            ImageLayout::Right => "phai",
-            ImageLayout::Top => "tren",
-            ImageLayout::Bottom => "duoi",
-        };
-        them("bo_cuc", bo_cuc.into(), c.bo_cuc != md.bo_cuc);
+        them("bo_cuc", bo_cuc_ten(c.bo_cuc).into(), c.bo_cuc != md.bo_cuc);
         them("ty_le_anh", c.ty_le_anh.unwrap_or(0).to_string(), c.ty_le_anh.is_some());
         them("khoang", c.khoang.unwrap_or(0).to_string(), c.khoang.is_some());
         them("font", c.font.clone(), c.font != md.font);
         them("co_chu", c.co_chu.to_string(), c.co_chu != md.co_chu);
         them("chu_dam", "1".into(), c.chu_dam);
+        them("chu_nghieng", "1".into(), c.chu_nghieng);
+        them("kieu_doan", c.kieu_doan.khoa(), c.kieu_doan != md.kieu_doan);
+        them("mau_dau", mau_dau_ra_json(&c.mau_dau), c.mau_dau != md.mau_dau);
+        // Giá trị rỗng (thiết kế chưa thuộc mẫu nào) cũng phải ghi, vì mặc định là mẫu đầu
+        them("mau_dau_chon", c.mau_dau_chon.clone(), c.mau_dau_chon != md.mau_dau_chon);
         them("mau_chu", c.mau_chu.clone(), c.mau_chu != md.mau_chu);
         them("anh_dam", c.anh_dam.to_string(), c.anh_dam != md.anh_dam);
         them("anh_net", c.anh_net.to_string(), c.anh_net != md.anh_net);
@@ -740,6 +1062,7 @@ impl CauHinhKySo {
         them("kieu", if c.kieu == SignKind::Main { "chinh" } else { "nhay" }.into(), c.kieu != md.kieu);
         them("mau", mau_ra_json(&c.mau), c.mau != md.mau);
         them("ra", c.ra.khoa().into(), c.ra != md.ra);
+        them("thu_muc_dich", c.thu_muc_dich.clone(), !c.thu_muc_dich.is_empty());
         them("tsa", c.tsa.clone(), c.tsa != md.tsa);
         them("song_song", c.song_song.to_string(), c.song_song != md.song_song);
         them("nho_pin", "0".into(), !c.nho_pin);
@@ -760,6 +1083,68 @@ impl CauHinhKySo {
 }
 
 /// Mẫu → một dòng JSON gọn.
+fn mau_dau_ra_json(ds: &[MauDau]) -> String {
+    let ds: Vec<Value> = ds
+        .iter()
+        .map(|m| {
+            json!({
+                "ten": m.ten,
+                "hien_thi": m.hien_thi.khoa(),
+                "rong": m.co_mm.0,
+                "cao": m.co_mm.1,
+                "anh": m.anh.as_ref().map(|(a, b)| json!([a, b])),
+                "dau_o": m.dau_o.map(dau_o_ra_chu),
+                "bo_cuc": bo_cuc_ten(m.bo_cuc),
+                "ty_le_anh": m.ty_le_anh,
+                "khoang": m.khoang,
+                "dong": m.dong.khoa(),
+                "ly_do": m.ly_do,
+                "font": m.font,
+                "co_chu": m.co_chu,
+                "dam": m.chu_dam,
+                "nghieng": m.chu_nghieng,
+                "kieu_doan": m.kieu_doan.khoa(),
+            })
+        })
+        .collect();
+    Value::Array(ds).to_string()
+}
+
+/// Đọc danh sách mẫu dấu; JSON hỏng thì `None` (giữ danh sách đang có). Trường thiếu / sai lấy theo mẫu mặc định.
+fn mau_dau_tu_json(text: &str) -> Option<Vec<MauDau>> {
+    let Ok(Value::Array(ds)) = serde_json::from_str::<Value>(text) else { return None };
+    let md = mau_dau_san().swap_remove(0);
+    let chu = |o: &Value, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
+    let so = |o: &Value, k: &str, mac_dinh: f64| o.get(k).and_then(Value::as_f64).filter(|x| x.is_finite()).unwrap_or(mac_dinh);
+    let phan_tram = |o: &Value, k: &str| o.get(k).and_then(Value::as_u64).map(|x| x.min(100) as u8);
+    let co = |v: f64, mac_dinh: f64| if (DAU_CO_KHOANG_MM.0..=DAU_CO_KHOANG_MM.1).contains(&v) { v } else { mac_dinh };
+    Some(
+        ds.iter()
+            .filter(|o| o.is_object())
+            .map(|o| MauDau {
+                ten: chu(o, "ten").unwrap_or_default(),
+                hien_thi: chu(o, "hien_thi").and_then(|v| SignatureMode::tu_khoa(&v)).unwrap_or(md.hien_thi),
+                co_mm: (co(so(o, "rong", md.co_mm.0), md.co_mm.0), co(so(o, "cao", md.co_mm.1), md.co_mm.1)),
+                anh: o.get("anh").and_then(Value::as_array).map(|a| {
+                    let lay = |i: usize| a.get(i).and_then(Value::as_str).map(|x| bo_dieu_khien(x, 1000)).unwrap_or_default();
+                    (lay(0), lay(1))
+                }),
+                dau_o: chu(o, "dau_o").and_then(|v| dau_o_tu_chu(&v)),
+                bo_cuc: chu(o, "bo_cuc").and_then(|v| bo_cuc_tu_ten(&v)).unwrap_or(md.bo_cuc),
+                ty_le_anh: phan_tram(o, "ty_le_anh"),
+                khoang: phan_tram(o, "khoang"),
+                dong: chu(o, "dong").and_then(|v| DongHien::tu_khoa(&v)).unwrap_or(md.dong),
+                ly_do: chu(o, "ly_do").unwrap_or_default(),
+                font: chu(o, "font").filter(|f| ap::FONT_FAMILIES.contains(&f.as_str())).unwrap_or_else(|| md.font.clone()),
+                co_chu: so(o, "co_chu", md.co_chu).clamp(ap::MIN_FONT_SIZE_PT, ap::MAX_FONT_SIZE_PT),
+                chu_dam: o.get("dam").and_then(Value::as_bool).unwrap_or(false),
+                chu_nghieng: o.get("nghieng").and_then(Value::as_bool).unwrap_or(false),
+                kieu_doan: chu(o, "kieu_doan").and_then(|v| KieuDoan::tu_khoa(&v)).unwrap_or_default(),
+            })
+            .collect(),
+    )
+}
+
 fn mau_ra_json(mau: &[SignatureProfile]) -> String {
     let ds: Vec<Value> = mau
         .iter()
@@ -872,6 +1257,10 @@ mod tests {
             noi_ky: "Hà Nội".into(),
             anh: "/tmp/chu ky=1.png".into(),
             anh2: "/tmp/dau.png".into(),
+            anh_xoay: 1,
+            anh2_xoay: 3,
+            anh_lat: true,
+            anh2_lat: false,
             dau_o: Some(BoCucTuDo { anh: PartBox { x: 0.0, y: 0.0, w: 0.25, h: 1.0 }, anh2: PartBox { x: 0.5, y: 0.125, w: 0.5, h: 0.75 }, chu: PartBox { x: 0.25, y: 0.0, w: 0.75, h: 0.5 }, chu_giua: true }),
             dau_co_mm: (70.0, 42.5),
             dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: false, ngay: false, ly_do: true },
@@ -881,13 +1270,27 @@ mod tests {
             font: "Arial".into(),
             co_chu: 11.5,
             chu_dam: true,
+            chu_nghieng: true,
+            kieu_doan: {
+                let mut k = KieuDoan::default();
+                k.0[0][1] = Some(KieuChu { dam: true, nghieng: false });
+                k.0[3][0] = Some(KieuChu { dam: false, nghieng: false });
+                k
+            },
+            mau_dau: {
+                let mut ds = mau_dau_san();
+                ds.push(MauDau { ten: "Mẫu thử".into(), anh: Some(("/tmp/dau.png".into(), String::new())), co_mm: (70.0, 42.5), chu_nghieng: true, ..ds[0].clone() });
+                ds
+            },
+            mau_dau_chon: "Mẫu thử".into(),
             mau_chu: "#112233".into(),
             anh_dam: 180,
             anh_net: 60,
             anh_muc: Some("#0a0a0a".into()),
             kieu: SignKind::Initial,
             mau: vec![SignatureProfile { id: "x".into(), name: "Mẫu riêng".into(), scale: 80, anchor: Anchor::Tl, page: PagePick::All, ..SignatureProfile::default() }],
-            ra: OutputMode::Beside,
+            ra: OutputMode::Folder,
+            thu_muc_dich: "/tmp/ket qua".into(),
             tsa: "https://tsa.example.vn/ts".into(),
             song_song: if song_song_mac_dinh() == 3 { 4 } else { 3 },
             nho_pin: false,
@@ -1112,7 +1515,13 @@ mod tests {
         assert_eq!((md.dau_trang, md.dau_goc, md.dau_rieng), (TrangMacDinh::TuChon, None, true), "mặc định: Tự chọn, Tự do, Riêng từng file");
         // File cấu hình cũ ghi thư mục _DaKySo: đọc thành cạnh file gốc
         d.doc_khoa("ra", "thu_muc");
+        d.lam_sach();
         assert_eq!(d.ra, OutputMode::Beside);
+        // Có thư mục đích thì là kiểu ghi ra thư mục
+        d.doc_khoa("thu_muc_dich", "/tmp/ket-qua");
+        d.doc_khoa("ra", "thu_muc");
+        d.lam_sach();
+        assert_eq!((d.ra, d.thu_muc_dich.as_str()), (OutputMode::Folder, "/tmp/ket-qua"));
     }
 
     #[test]

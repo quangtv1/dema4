@@ -40,9 +40,9 @@ fn man_dau_boc_tach_va_xoa_ghim_roi_vao_man_lam_viec_khi_co_dau_vao() {
     for man in [Man::BocTach, Man::XoaGhim] {
         let mut h = harness_chinh(man);
         h.run();
-        h.get_by_role_and_label(egui::accesskit::Role::Label, "Đầu vào:");
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
         h.get_by_role_and_label(egui::accesskit::Role::Link, "Trang chủ");
-        h.get_by_label("Cách làm");
+        h.get_by_role_and_label(egui::accesskit::Role::Label, "Hướng dẫn");
         let ctx = h.ctx.clone();
         let mo = match man {
             Man::BocTach => h.state_mut().boc_tach.mo_duong_dan(d.clone(), &ctx),
@@ -51,7 +51,7 @@ fn man_dau_boc_tach_va_xoa_ghim_roi_vao_man_lam_viec_khi_co_dau_vao() {
         assert!(mo);
         cho_quet(&mut h);
         h.run_steps(2);
-        assert!(h.query_by_label("Đầu vào:").is_none(), "{man:?}: có đầu vào thì bỏ màn đầu");
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "{man:?}: có đầu vào thì bỏ màn đầu");
     }
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -64,14 +64,14 @@ fn xoa_het_o_duong_dan_o_man_lam_viec_boc_tach_khong_ve_man_dau() {
     let ctx = h.ctx.clone();
     h.state_mut().boc_tach.mo_duong_dan(d.clone(), &ctx);
     cho_quet(&mut h);
-    assert!(h.query_by_label("Đầu vào:").is_none());
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none());
     h.get_all_by_role(egui::accesskit::Role::TextInput).next().unwrap().focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
     h.key_press(egui::Key::Backspace);
     h.run_steps(3);
     assert!(h.state().boc_tach.thu_muc.is_empty(), "ô đã xoá hết chữ");
-    assert!(h.query_by_label("Đầu vào:").is_none(), "đang gõ trong ô thì không về màn đầu");
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "đang gõ trong ô thì không về màn đầu");
     assert!(h.get_all_by_role(egui::accesskit::Role::TextInput).next().is_some(), "ô đường dẫn vẫn còn");
     // Gõ đường dẫn khác rồi Enter → mở đường dẫn mới
     let moi = thu_muc_co_pdf("xoa_o_moi");
