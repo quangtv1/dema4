@@ -78,7 +78,7 @@ impl ManXoaGhim {
         let mut rong = 0.0;
         // Thanh cao 32 = đệm 4 + nút 24 + đệm 4
         ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = 24.0;
+            ui.spacing_mut().interact_size.y = tk::kh(24.0);
             match self.loc_nhan.loc {
                 BoLoc::NghiTrang => thanh_hoi(ui, NEN_HOI_NGHI_TRANG, |ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -124,7 +124,7 @@ impl ManXoaGhim {
     pub(super) fn thanh_hoi_nhan_hop(&self, ui: &mut egui::Ui, ten: &str, nhan_chon: NhanDuyet, viec: &mut Vec<ViecLuoi>) -> f32 {
         let mut rong = 0.0;
         ui.scope(|ui| {
-            ui.spacing_mut().interact_size.y = 24.0;
+            ui.spacing_mut().interact_size.y = tk::kh(24.0);
             thanh_hoi(ui, NEN_HOI_XAC_NHAN, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 let x0 = ui.cursor().left();
@@ -187,7 +187,7 @@ impl ManXoaGhim {
         }
         let co = self.loc_nghi.co_anh;
         // Ô = đệm 8 · ảnh vuông `co` · khe 6 · tên · đệm 8; ô lưới chỉ tính bề ngang ảnh, nền ô trải hết cột
-        let cao_o = DEM_O + co + KHE_TEN + CAO_TEN + DEM_O;
+        let cao_o = DEM_O + co + KHE_TEN + tk::cc(CAO_TEN) + DEM_O;
         let loc = self.loc_nhan.loc;
         let ppp = ctx.pixels_per_point();
         let mut chon = std::mem::take(&mut self.loc_nghi.chon);
@@ -216,7 +216,7 @@ impl ManXoaGhim {
             so_hang_nhin = ((vp.height() / bc.cao_hang()).floor() as usize).max(1);
             bac = bac_luoi(co, ppp, so_cot, so_hang_nhin);
             let phan_hoi = ui.interact(vung_nhin, ui.scope_id().with("luoi_nghi"), Sense::click_and_drag());
-            let ChuotLuoi { hover, nhan, .. } = chuot_luoi(ui, &phan_hoi, &bc, goc, vung_nhin, &thu_tu, &mut chon, &mut keo_tu);
+            let ChuotLuoi { hover, nhan, .. } = chuot_luoi(ui, &phan_hoi, &bc, goc, vung_nhin, &thu_tu, &mut chon, &mut keo_tu, None);
             if nhan {
                 bam_o = hover;
             }
@@ -289,15 +289,15 @@ impl ManXoaGhim {
                         BoLoc::Trang => "B".to_string(),
                         _ => format!("{}°?", m.nghi_xoay.map_or(0, |x| x.0)),
                     };
-                    let g = painter.layout_no_wrap(chu_goc, font_dam(11.0), Color32::WHITE);
-                    let r_goc = Rect::from_min_size(egui::pos2(hop.right() - 3.0 - g.size().x - 8.0, hop.top() + 3.0), egui::vec2(g.size().x + 8.0, 15.0));
+                    let g = painter.layout_no_wrap(chu_goc, font(11.0), Color32::WHITE);
+                    let r_goc = Rect::from_min_size(egui::pos2(hop.right() - 3.0 - g.size().x - 8.0, hop.top() + 3.0), egui::vec2(g.size().x + 8.0, tk::kh(15.0)));
                     painter.rect_filled(r_goc, 2.0, mau);
                     painter.galley(r_goc.center() - g.size() / 2.0, g, Color32::WHITE);
                     let ten = self.ds.get(m.vao).and_then(|(n, _)| n.file_stem()).map_or(String::new(), |t| t.to_string_lossy().into_owned());
                     let mut job = egui::text::LayoutJob::simple_singleline(format!("{ten} · tr.{}", m.trang + 1), chu_nho.clone(), CHU_TEN_O);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(rong_cot - 2.0 * DEM_O);
                     let g = painter.layout_job(job);
-                    painter.galley(egui::pos2(o.center().x - g.size().x / 2.0, hop.bottom() + KHE_TEN + (CAO_TEN - g.size().y) / 2.0), g, CHU_TEN_O);
+                    painter.galley(egui::pos2(o.center().x - g.size().x / 2.0, hop.bottom() + KHE_TEN + (tk::cc(CAO_TEN) - g.size().y) / 2.0), g, CHU_TEN_O);
                     // Nút xem lớn khi rê chuột / đang chọn / đang duyệt
                     if hover == Some(k) || chon.co(k) || chon.tieu_diem == Some(k) {
                         let nut_to = rect_nut_to(o, co);
@@ -384,7 +384,7 @@ pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32
 fn menu_phai_xg(ui: &mut egui::Ui, ds: &[MucNghi], thu_tu: &[u32], chon: &BoChon, loc: BoLoc, viec: &mut Vec<ViecLuoi>) {
     let dang_chon = chon.theo_thu_tu(thu_tu);
     let mut muc = |ui: &mut egui::Ui, chu: &str, v: &[ViecLuoi]| {
-        if super::widget::dong_drop(ui, chu, 220.0).clicked() {
+        if super::widget::dong_drop(ui, chu, tk::cc(220.0)).clicked() {
             viec.extend_from_slice(v);
             ui.close();
         }

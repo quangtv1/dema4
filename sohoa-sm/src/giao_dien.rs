@@ -2,6 +2,7 @@
 
 pub(crate) mod anh_nho;
 pub(crate) mod bang;
+pub(crate) mod bang_kieu;
 pub(crate) mod bieu_tuong;
 pub(crate) mod bo_chon;
 pub(crate) mod chan_trang;
@@ -13,6 +14,7 @@ pub(crate) mod doan_van;
 pub(crate) mod gan_day;
 pub(crate) mod gioi_thieu;
 pub(crate) mod hop_license;
+pub(crate) mod hop_thuc_hien;
 pub(crate) mod icon_svg;
 pub(crate) mod lich_su_mo;
 pub(crate) mod khung_hop;

@@ -2,7 +2,7 @@
 
 use eframe::egui::{self, Color32, Margin, Rect, RichText, Stroke};
 
-use super::chu_de::{CHU, CHU_MO, HO_FONT_DAM};
+use super::chu_de::{co, khung, CHU, CHU_MO, HO_FONT_DAM};
 
 pub(crate) const RONG_NUT: f32 = 80.0;
 
@@ -26,17 +26,17 @@ pub(crate) fn nut_xoa_tai(ui: &mut egui::Ui, c: egui::Pos2, ten: &str) -> bool {
 }
 
 pub(crate) fn nut(chu: &str) -> egui::Button<'static> {
-    egui::Button::new(chu.to_owned()).min_size(egui::vec2(RONG_NUT, 26.0))
+    egui::Button::new(chu.to_owned()).min_size(egui::vec2(RONG_NUT, khung(26.0)))
 }
 
 pub(crate) fn nut_mau(chu: &str, nen: Color32) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(chu.to_owned()).color(Color32::WHITE)).fill(nen).min_size(egui::vec2(RONG_NUT, 26.0))
+    egui::Button::new(RichText::new(chu.to_owned()).color(Color32::WHITE)).fill(nen).min_size(egui::vec2(RONG_NUT, khung(26.0)))
 }
 
 /// Định dạng chữ 12 px của các dòng trạng thái / thông tin.
 pub(crate) fn chu_dong(mau: Color32, dam: bool) -> egui::TextFormat {
     let ho = if dam { egui::FontFamily::Name(HO_FONT_DAM.into()) } else { egui::FontFamily::Proportional };
-    egui::TextFormat { color: mau, font_id: egui::FontId::new(12.0, ho), ..Default::default() }
+    egui::TextFormat { color: mau, font_id: egui::FontId::new(co(12.0), ho), ..Default::default() }
 }
 
 /// Ô chọn như prototype: nền `nen`, viền `vien`, bo 3 px; rê chuột viền đậm hơn.

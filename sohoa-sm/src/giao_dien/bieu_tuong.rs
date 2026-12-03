@@ -234,12 +234,12 @@ pub fn muc_menu_icon(ui: &mut egui::Ui, icon: BieuTuong, chu: impl Into<String>,
 
 /// Mục menu chuột phải (gọn, như prototype): icon 14 px đầu dòng · chữ · phím tắt xám · ✓ cuối dòng khi `dau`.
 pub fn muc_menu_phai(ui: &mut egui::Ui, icon: BieuTuong, chu: &str, phim: &str, dau: bool, bat: bool) -> Response {
-    let r = ui.add_enabled(bat, egui::Button::new(format!("      {chu}")).min_size(egui::vec2(190.0, 22.0)));
+    let r = ui.add_enabled(bat, egui::Button::new(format!("      {chu}")).min_size(egui::vec2(crate::giao_dien::chu_de::khung(190.0), crate::giao_dien::chu_de::khung(22.0))));
     let mau = if bat { Color32::from_gray(0x55) } else { Color32::from_gray(0xBB) };
     let p = ui.painter();
     ve(p, Rect::from_center_size(egui::pos2(r.rect.left() + 15.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, mau);
     if !phim.is_empty() {
-        p.text(egui::pos2(r.rect.right() - 26.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, phim, egui::FontId::proportional(11.5), if bat { crate::giao_dien::chu_de::CHU_PHU } else { Color32::from_gray(0xBB) });
+        p.text(egui::pos2(r.rect.right() - 26.0, r.rect.center().y), egui::Align2::RIGHT_CENTER, phim, egui::FontId::proportional(crate::giao_dien::chu_de::co(11.5)), if bat { crate::giao_dien::chu_de::CHU_PHU } else { Color32::from_gray(0xBB) });
     }
     if dau {
         ve(p, Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
@@ -255,7 +255,7 @@ pub fn menu_gon(ui: &mut egui::Ui) {
 
 /// Nút phẳng thanh công cụ (`.nutma` của prototype): chỉ có nền khi rê chuột; `sang` = đang chọn (nền + viền xanh).
 pub fn nut_phang<'a>(atoms: impl egui::IntoAtoms<'a>, sang: bool) -> egui::Button<'a> {
-    let nut = egui::Button::new(atoms).stroke(Stroke::NONE).min_size(egui::vec2(24.0, 24.0));
+    let nut = egui::Button::new(atoms).stroke(Stroke::NONE).min_size(egui::vec2(24.0, crate::giao_dien::chu_de::khung(24.0)));
     if sang {
         nut.fill(crate::giao_dien::chu_de::NEN_TAB_CHON).stroke(Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON))
     } else {

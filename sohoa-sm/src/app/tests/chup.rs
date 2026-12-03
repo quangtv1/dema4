@@ -241,6 +241,8 @@ fn chup_trang_cau_hinh() {
     chup("ch-bt-gemini.png", Man::BocTach, TabCauHinh::BocTach, false, false, Some(|h| h.bt.ncc = NhaCungCap::Gemini));
     chup("ch-bt-ghi.png", Man::BocTach, TabCauHinh::BocTach, false, false, Some(|h| h.bt.muc = crate::chuc_nang::boc_tach::gui::cau_hinh::Muc::Ghi));
     chup("ch-xg.png", Man::XoaGhim, TabCauHinh::XoaGhim, false, false, None);
+    chup("ch-ks.png", Man::Ky, TabCauHinh::KySo, false, false, None);
+    chup("ch-sc.png", Man::ScanCanon, TabCauHinh::ScanCanon, false, false, None);
     chup("ch-dl.png", Man::Tach, TabCauHinh::DuLieu, false, false, None);
     chup("ch-chua-luu.png", Man::Tach, TabCauHinh::Tach, false, false, Some(sua));
     chup("ch-cua-so-nho.png", Man::Tach, TabCauHinh::Tach, true, false, Some(sua));
@@ -983,5 +985,48 @@ fn chup_scan_canon_hang_may() {
             std::thread::sleep(Duration::from_millis(40));
         }
         h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    }
+}
+
+/// Chụp ba hộp của menu Trợ giúp: `DEMA4_ANH=<thư mục> cargo test --release chup_hop_tro_giup -- --ignored`.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_hop_tro_giup() {
+    use crate::app::tro_giup::{HopTroGiup, TabHuongDan};
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let chup = |ten: &str, hop: fn() -> HopTroGiup| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1366.0, 768.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::Tach, tro_giup: Some(hop()), ..Default::default() }
+        });
+        for _ in 0..6 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
+    };
+    chup("tg-huong-dan.png", || HopTroGiup::HuongDan(TabHuongDan::Tach));
+    chup("tg-thong-tin.png", || HopTroGiup::ThongTin);
+    chup("tg-cap-nhat.png", || HopTroGiup::co_ban_moi("v99.0.0".into()));
+}
+
+/// Chụp ba tấm thả của thanh menu (rê chuột là xổ): `DEMA4_ANH=<thư mục> cargo test --release chup_menu_tha -- --ignored`.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_menu_tha() {
+    use egui_kittest::kittest::Queryable;
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    for (ten, nut) in [("menu-tep.png", "Tệp tin"), ("menu-chuc-nang.png", "Chức năng"), ("menu-tro-giup.png", "Trợ giúp")] {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1366.0, 768.0)).with_pixels_per_point(1.0).build_eframe(|cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::Ky, ..Default::default() }
+        });
+        h.run_steps(2);
+        h.get_by_label(nut).hover();
+        for _ in 0..6 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
     }
 }

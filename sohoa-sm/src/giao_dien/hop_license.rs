@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, Sense, Stroke};
 
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, XANH_COBALT, XANH_LA};
+use crate::giao_dien::chu_de::{co, khung, ChuDam, CHU, CHU_PHU, DO, XANH_COBALT, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
 use crate::chung::license::{ChucNang, KiemTra, QuyetDinh};
 
@@ -68,7 +68,7 @@ impl HopLicense {
         }
         let ma = kt.ma_may().to_string();
         let mut kq = KetQuaHop::Mo;
-        let phan_hoi = kh::hop(ctx, "hop_license", RONG, "Liên hệ Sao Mai", |ui| {
+        let phan_hoi = kh::hop(ctx, "hop_license", khung(RONG), "Liên hệ Sao Mai", |ui| {
             egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 14, bottom: 0 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.vertical_centered(|ui| {
@@ -84,28 +84,28 @@ impl HopLicense {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 0.0;
-                    let (o, _) = ui.allocate_exact_size(egui::vec2(COT_NHAN + KHOANG, 40.0), Sense::hover());
+                    let (o, _) = ui.allocate_exact_size(egui::vec2(khung(COT_NHAN) + KHOANG, 40.0), Sense::hover());
                     o_khoa(ui, egui::Rect::from_min_size(o.left_center() - egui::vec2(0.0, 15.0), egui::vec2(30.0, 30.0)), DO);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 4.0;
                         if matches!(self.qd, QuyetDinh::CanMangLanDau(_)) {
-                            ui.add(egui::Label::new(RichText::new(LY_DO_CAN_MANG).size(13.0).color(CHU)).wrap());
+                            ui.add(egui::Label::new(RichText::new(LY_DO_CAN_MANG).size(co(13.0)).color(CHU)).wrap());
                         } else {
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x = 0.0;
-                                ui.label(RichText::new("Lý do: Số lần dùng còn lại (").size(13.0).color(CHU));
-                                ui.label(RichText::new("0").size(13.0).color(DO).dam());
-                                ui.label(RichText::new(")").size(13.0).color(CHU));
+                                ui.label(RichText::new("Lý do: Số lần dùng còn lại (").size(co(13.0)).color(CHU));
+                                ui.label(RichText::new("0").size(co(13.0)).color(DO).dam());
+                                ui.label(RichText::new(")").size(co(13.0)).color(CHU));
                             });
-                            ui.label(RichText::new("Liên hệ với Sao Mai để được hỗ trợ.").size(13.0).color(CHU));
+                            ui.label(RichText::new("Liên hệ với Sao Mai để được hỗ trợ.").size(co(13.0)).color(CHU));
                         }
                     });
                 });
             });
             if matches!(self.qd, QuyetDinh::HetLuotOffline(_)) {
-                egui::Frame::new().inner_margin(Margin { left: (LE + COT_NHAN + KHOANG) as i8, right: LE as i8, top: 0, bottom: 6 }).show(ui, |ui| {
+                egui::Frame::new().inner_margin(Margin { left: (LE + khung(COT_NHAN) + KHOANG) as i8, right: LE as i8, top: 0, bottom: 6 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(RichText::new("Chưa kết nối được máy chủ — kết nối mạng rồi bấm Kiểm tra lại.").size(11.5).color(CHU_PHU)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Chưa kết nối được máy chủ — kết nối mạng rồi bấm Kiểm tra lại.").size(co(11.5)).color(CHU_PHU)).wrap());
                 });
             }
             egui::Frame::new().inner_margin(Margin { left: LE as i8, right: LE as i8, top: 8, bottom: 14 }).show(ui, |ui| {
@@ -121,22 +121,22 @@ impl HopLicense {
                 for (nhan, gia_tri, lien_ket, co_chep) in dong {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = KHOANG;
-                        ui.allocate_ui_with_layout(egui::vec2(COT_NHAN, 20.0), Layout::left_to_right(Align::Center), |ui| {
-                            ui.set_min_width(COT_NHAN);
-                            ui.label(RichText::new(nhan).size(12.0).color(CHU_PHU));
+                        ui.allocate_ui_with_layout(egui::vec2(khung(COT_NHAN), khung(20.0)), Layout::left_to_right(Align::Center), |ui| {
+                            ui.set_min_width(khung(COT_NHAN));
+                            ui.label(RichText::new(nhan).size(co(12.0)).color(CHU_PHU));
                         });
                         match lien_ket {
                             Some(url) => {
-                                ui.hyperlink_to(RichText::new(gia_tri).size(12.0).color(XANH_COBALT), url);
+                                ui.hyperlink_to(RichText::new(gia_tri).size(co(12.0)).color(XANH_COBALT), url);
                             }
                             None => {
-                                ui.label(RichText::new(gia_tri).size(12.0).color(CHU).dam());
+                                ui.label(RichText::new(gia_tri).size(co(12.0)).color(CHU).dam());
                             }
                         }
                         if co_chep {
                             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                 let chu = if self.da_chep.is_some_and(|(n, _)| n == nhan) { "Đã chép" } else { "Copy" };
-                                if ui.add(egui::Button::new(RichText::new(chu).size(11.0)).min_size(egui::vec2(0.0, 20.0))).clicked() {
+                                if ui.add(egui::Button::new(RichText::new(chu).size(co(11.0))).min_size(egui::vec2(0.0, khung(20.0)))).clicked() {
                                     ctx.copy_text(gia_tri.to_string());
                                     self.da_chep = Some((nhan, Instant::now()));
                                 }

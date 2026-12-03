@@ -5,6 +5,7 @@ use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke};
 
 use crate::chuc_nang::boc_tach::core::cau_lenh::cau_lenh;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
+use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
 
@@ -87,7 +88,7 @@ pub fn ve_cau_lenh(ctx: &egui::Context, loai: &LoaiTaiLieu, so_trang: usize, da_
         kh::than(ui, "bt_than_cau_lenh", 360.0, Margin::same(14), |ui| {
             egui::Frame::new().fill(Color32::from_gray(0xF7)).stroke(Stroke::new(1.0, VIEN_NHAT)).corner_radius(4).inner_margin(Margin::same(10)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.add(egui::Label::new(RichText::new(&noi_dung).monospace().size(11.5).color(CHU)).wrap());
+                ui.add(egui::Label::new(RichText::new(&noi_dung).monospace().size(chu_de::co(11.5)).color(CHU)).wrap());
             });
         });
         kh::chan(ui, |ui| {
@@ -132,17 +133,17 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
                 ui.label(RichText::new("Hướng dẫn chung").color(CHU_PHU));
                 crate::giao_dien::bieu_tuong::thong_tin(ui, "Đoạn mở đầu câu lệnh: bố cục chung của loại tài liệu, giúp mô hình đọc tìm đúng chỗ");
             });
-            ui.add(egui::TextEdit::multiline(&mut b.loai.huong_dan).desired_rows(2).desired_width(f32::INFINITY).font(egui::FontId::proportional(12.0)).hint_text("Hướng dẫn chung"));
+            ui.add(egui::TextEdit::multiline(&mut b.loai.huong_dan).desired_rows(2).desired_width(f32::INFINITY).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Hướng dẫn chung"));
             ui.add_space(6.0);
             bang_truong(ui, b);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                ui.label(RichText::new("Kéo").size(11.0).color(CHU_PHU));
+                ui.label(RichText::new("Kéo").size(chu_de::co(11.0)).color(CHU_PHU));
                 let (o, _) = ui.allocate_exact_size(egui::vec2(10.0, 14.0), Sense::hover());
                 tay_nam(ui.painter(), o.center(), CHU_PHU);
-                ui.label(RichText::new("để đổi thứ tự cột trong Excel / Google Sheet").size(11.0).color(CHU_PHU));
+                ui.label(RichText::new("để đổi thứ tự cột trong Excel / Google Sheet").size(chu_de::co(11.0)).color(CHU_PHU));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(egui::Button::new("+ Thêm trường").min_size(egui::vec2(0.0, 24.0))).clicked() {
+                    if ui.add(egui::Button::new("+ Thêm trường").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(24.0)))).clicked() {
                         b.them();
                     }
                 });
@@ -158,7 +159,7 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
             }
             if let Some(l) = &loi {
                 ui.add_space(8.0);
-                ui.label(RichText::new(l).size(12.0).color(DO));
+                ui.label(RichText::new(l).size(chu_de::co(12.0)).color(DO));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add_enabled(loi.is_none(), kh::nut_chan_mau("Lưu", XANH_LA)).on_disabled_hover_text(loi.clone().unwrap_or_default()).clicked() {
@@ -188,8 +189,8 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
         ui.spacing_mut().item_spacing.x = 8.0;
         ui.horizontal(|ui| {
             for (i, ten) in ["", "Tên cột", "Biến", "Mô tả gửi mô hình đọc", "Chuẩn hoá", "Danh sách giá trị", "Bắt buộc", ""].iter().enumerate() {
-                let (r, p) = ui.allocate_exact_size(egui::vec2(rong[i], 18.0), Sense::hover());
-                ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, *ten, egui::FontId::proportional(12.0), CHU_PHU);
+                let (r, p) = ui.allocate_exact_size(egui::vec2(rong[i], chu_de::khung(18.0)), Sense::hover());
+                ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, *ten, egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
                 if i == 5 {
                     p.on_hover_text("Chỉ dùng khi Chuẩn hoá = Danh sách: mô hình đọc phải trả về đúng một giá trị trong danh sách");
                 } else if i == 6 {
@@ -206,7 +207,7 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
             let r = ui
                 .horizontal(|ui| {
                     // Tay kéo đổi thứ tự
-                    let (o, keo) = ui.allocate_exact_size(egui::vec2(rong[0], 26.0), Sense::drag());
+                    let (o, keo) = ui.allocate_exact_size(egui::vec2(rong[0], chu_de::khung(26.0)), Sense::drag());
                     tay_nam(ui.painter(), o.center(), CHU_MO);
                     if keo.hovered() || keo.dragged() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
@@ -225,8 +226,8 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                     if t.ten_cot != cu && t.bien == bien_tu_ten(&cu) {
                         t.bien = bien_tu_ten(&t.ten_cot);
                     }
-                    ui.add(kh::o_nhap(&mut t.bien).desired_width(rong[2]).font(egui::FontId::monospace(11.5)).hint_text("bien"));
-                    ui.add(egui::TextEdit::multiline(&mut t.mo_ta).desired_rows(2).desired_width(rong[3]).font(egui::FontId::proportional(12.0)).hint_text("Mô tả: ở trang nào, trông như thế nào, ví dụ"));
+                    ui.add(kh::o_nhap(&mut t.bien).desired_width(rong[2]).font(egui::FontId::monospace(chu_de::co(11.5))).hint_text("bien"));
+                    ui.add(egui::TextEdit::multiline(&mut t.mo_ta).desired_rows(2).desired_width(rong[3]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Mô tả: ở trang nào, trông như thế nào, ví dụ"));
                     ui.scope(|ui| {
                         crate::giao_dien::widget::kieu_o_chon(ui, Color32::WHITE, VIEN);
                         egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::giao_dien::widget::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
@@ -236,16 +237,16 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                         });
                     });
                     if t.chuan_hoa == ChuanHoa::DanhSach {
-                        ui.add(egui::TextEdit::multiline(&mut b.ds_chu[i]).desired_rows(2).desired_width(rong[5]).font(egui::FontId::proportional(12.0)).hint_text("Giá trị cách nhau dấu phẩy"));
+                        ui.add(egui::TextEdit::multiline(&mut b.ds_chu[i]).desired_rows(2).desired_width(rong[5]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Giá trị cách nhau dấu phẩy"));
                     } else {
-                        let (o, _) = ui.allocate_exact_size(egui::vec2(rong[5], 26.0), Sense::hover());
-                        ui.painter().text(o.left_center(), egui::Align2::LEFT_CENTER, "—", egui::FontId::proportional(12.0), CHU_MO);
+                        let (o, _) = ui.allocate_exact_size(egui::vec2(rong[5], chu_de::khung(26.0)), Sense::hover());
+                        ui.painter().text(o.left_center(), egui::Align2::LEFT_CENTER, "—", egui::FontId::proportional(chu_de::co(12.0)), CHU_MO);
                     }
                     let t = &mut b.loai.truong[i];
-                    ui.allocate_ui_with_layout(egui::vec2(rong[6], 26.0), egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
+                    ui.allocate_ui_with_layout(egui::vec2(rong[6], chu_de::khung(26.0)), egui::Layout::centered_and_justified(egui::Direction::LeftToRight), |ui| {
                         kh::o_tick(ui, &mut t.bat_buoc, "").widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, t.bat_buoc, format!("Bắt buộc: {}", t.ten_cot)));
                     });
-                    let x = ui.add(egui::Button::new(RichText::new("×").size(14.0).color(CHU_PHU)).frame(false).min_size(egui::vec2(rong[7], 24.0))).on_hover_text("Xoá trường");
+                    let x = ui.add(egui::Button::new(RichText::new("×").size(chu_de::co(14.0)).color(CHU_PHU)).frame(false).min_size(egui::vec2(rong[7], chu_de::khung(24.0)))).on_hover_text("Xoá trường");
                     if x.clicked() {
                         xoa = Some(i);
                     }
@@ -345,7 +346,7 @@ pub fn ve_luu_moi(ctx: &egui::Context, ten_moi: &mut String, ten_cu: &str, ten_d
                 o.request_focus();
             }
             if trung {
-                ui.label(RichText::new("Đã có loại tên này").size(11.5).color(DO));
+                ui.label(RichText::new("Đã có loại tên này").size(chu_de::co(11.5)).color(DO));
             } else {
                 let mut job = egui::text::LayoutJob::default();
                 let (t, d) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));

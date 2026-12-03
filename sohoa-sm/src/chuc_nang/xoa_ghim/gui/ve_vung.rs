@@ -157,7 +157,7 @@ fn con_tro_khung(c: Canh) -> egui::CursorIcon {
 
 /// Nút ✕ của thanh nổi: ô 24 × 22 viền `#d5d8dc` nền `#f6f7f8` bo 3 (rê: nền / viền / dấu đỏ); `true` khi bấm.
 fn nut_x(ui: &mut egui::Ui, ten: &str, goi_y: &str) -> bool {
-    let (o, ph) = ui.allocate_exact_size(egui::vec2(24.0, 22.0), Sense::click());
+    let (o, ph) = ui.allocate_exact_size(egui::vec2(tk::kh(24.0), tk::kh(22.0)), Sense::click());
     let re = ph.hovered();
     let (nen, vien, dau) = if re { (X_NEN_RE, X_VIEN_RE, X_CHU_RE) } else { (X_NEN, X_VIEN, TV_CHU) };
     ui.painter().rect(o, 3.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
@@ -170,7 +170,7 @@ fn nut_x(ui: &mut egui::Ui, ten: &str, goi_y: &str) -> bool {
 /// Thanh trượt Mức xoá 0–100 kiểu prototype: rãnh 4 px (phần đã qua `#3b82f6`, còn lại `#dfe3e8`), núm tròn 14 trắng
 /// viền 2 `#3b82f6`.
 fn truot(ui: &mut egui::Ui, v: &mut u8, rong: f32) -> egui::Response {
-    let (o, mut ph) = ui.allocate_exact_size(egui::vec2(rong, 20.0), Sense::click_and_drag());
+    let (o, mut ph) = ui.allocate_exact_size(egui::vec2(rong, tk::kh(20.0)), Sense::click_and_drag());
     let r = 7.0;
     let (x0, x1) = (o.left() + r, o.right() - r);
     if let Some(q) = ph.interact_pointer_pos().filter(|_| ph.dragged() || ph.clicked() || ph.drag_started()) {
@@ -206,7 +206,7 @@ fn o_mm(ui: &mut egui::Ui, v: &mut f64, rong: f32, ten: &str) -> egui::Response 
 
 /// Ô số kiểu prototype (nền trắng, viền, cao 22) chứa một `DragValue` do `them` thêm vào.
 fn o_gia_tri(ui: &mut egui::Ui, rong: f32, them: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
-    let (o, _) = ui.allocate_exact_size(egui::vec2(rong, 22.0), Sense::hover());
+    let (o, _) = ui.allocate_exact_size(egui::vec2(rong, tk::kh(22.0)), Sense::hover());
     ui.painter().rect(o, 4.0, SO_NEN, Stroke::new(1.0, SO_VIEN), StrokeKind::Inside);
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(6.0, 1.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     let w = &mut con.visuals_mut().widgets;
@@ -218,7 +218,7 @@ fn o_gia_tri(ui: &mut egui::Ui, rong: f32, them: impl FnOnce(&mut egui::Ui) -> e
     }
     con.style_mut().override_font_id = Some(font(TV_CO_CHU));
     con.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
-    con.spacing_mut().interact_size = egui::vec2(0.0, 20.0);
+    con.spacing_mut().interact_size = egui::vec2(0.0, tk::kh(20.0));
     them(&mut con)
 }
 
@@ -243,8 +243,8 @@ fn doi_canh(v: ViTri) -> Option<ViTri> {
 
 /// Nhãn tên vùng (chữ đậm 10 trắng, cao 14, đệm 0 4, bo 2) góc trên trái ở `goc`.
 fn ve_nhan(p: &egui::Painter, ten: &str, goc: Pos2, nen: Color32) {
-    let g = p.layout_no_wrap(ten.to_string(), super::widget::font_dam(CHU_NHAN), Color32::WHITE);
-    let o = Rect::from_min_size(goc, egui::vec2(g.size().x + 8.0, CAO_NHAN));
+    let g = p.layout_no_wrap(ten.to_string(), super::widget::font(CHU_NHAN), Color32::WHITE);
+    let o = Rect::from_min_size(goc, egui::vec2(g.size().x + 8.0, tk::cc(CAO_NHAN)));
     p.rect_filled(o, 2.0, nen);
     p.galley(egui::pos2(o.left() + 4.0, o.center().y - g.size().y / 2.0), g, Color32::WHITE);
 }
@@ -255,7 +255,7 @@ fn ve_goi_y(p: &egui::Painter, q: &[Pos2; 4], chu: &str, o: Rect) {
     vien_dut_diem(p, q, Stroke::new(2.0, GOI_Y_VIEN));
     let hop = Rect::from_points(q);
     let g = p.layout_no_wrap(chu.to_string(), font(11.0), Color32::WHITE);
-    let co = egui::vec2(g.size().x + 10.0, 15.0);
+    let co = egui::vec2(g.size().x + 10.0, tk::cc(15.0));
     let duoi = hop.bottom() > o.top() + o.height() * 0.9;
     let goc = if duoi { egui::pos2(hop.left(), hop.top() - 3.0 - co.y) } else { egui::pos2(hop.left(), hop.bottom() + 3.0) };
     let nhan = Rect::from_min_size(goc, co);
@@ -361,7 +361,7 @@ impl ManXoaGhim {
             }
         }
         for (ten, hop, nen) in nhan {
-            ve_nhan(&p_nhan, &ten, egui::pos2(hop.left(), hop.top() - 1.0 - CAO_NHAN), nen);
+            ve_nhan(&p_nhan, &ten, egui::pos2(hop.left(), hop.top() - 1.0 - tk::cc(CAO_NHAN)), nen);
         }
         if let Some(hop) = o_chinh {
             self.thanh_noi(ui, t, hop, o);
@@ -786,7 +786,7 @@ impl ManXoaGhim {
             let re = ui.ctx().pointer_hover_pos().is_some_and(|q| r.contains(q) && ui.clip_rect().contains(q));
             if dang || re {
                 let p_nhan = p.with_clip_rect(p.clip_rect().intersect(o));
-                ve_nhan(&p_nhan, &self.ten_vung(c), egui::pos2(r.left(), r.top() - 1.0 - CAO_NHAN), XANH_KHUNG);
+                ve_nhan(&p_nhan, &self.ten_vung(c), egui::pos2(r.left(), r.top() - 1.0 - tk::cc(CAO_NHAN)), XANH_KHUNG);
             }
             if dang {
                 self.thanh_noi(ui, t, r, o);
@@ -1126,7 +1126,7 @@ impl ManXoaGhim {
         let id = ui.scope_id().with(("xg_thanh_noi", t));
         // Như prototype: sát trên-phải ngoài vùng; chạm mép trên trang thì xuống dưới, rồi sang phải / trái, chật nữa
         // thì vào trong. Cỡ thanh lấy theo khung hình trước.
-        let co = ui.ctx().memory(|m| m.area_rect(id)).map_or(egui::vec2(300.0, TV_CAO), |r| r.size());
+        let co = ui.ctx().memory(|m| m.area_rect(id)).map_or(egui::vec2(300.0, tk::kh(TV_CAO)), |r| r.size());
         let (bw, bh, g) = (co.x, co.y, 6.0);
         let (mut x, mut y) = (hop.right() - bw, hop.top() - bh - g);
         if y < o.top() + 4.0 {
@@ -1180,9 +1180,9 @@ impl ManXoaGhim {
                 .inner_margin(egui::Margin { left: 9, right: 6, top: 0, bottom: 0 })
                 .shadow(egui::Shadow { offset: [0, 3], blur: 10, spread: 0, color: Color32::from_black_alpha(41) });
             khung.show(ui, |ui| {
-                ui.allocate_ui_with_layout(egui::vec2(0.0, TV_CAO - 2.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.allocate_ui_with_layout(egui::vec2(0.0, tk::kh(TV_CAO) - 2.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    ui.label(egui::RichText::new(&ten).font(super::widget::font_dam(TV_CO_CHU)).color(TV_CHU));
+                    ui.label(egui::RichText::new(&ten).font(super::widget::font(TV_CO_CHU)).color(TV_CHU));
                     if !nhieu {
                         ui.label(egui::RichText::new(format!("· {pham_vi}{them_trang}")).font(font(TV_CO_CHU)).color(TV_MO));
                     }
@@ -1190,7 +1190,7 @@ impl ManXoaGhim {
                         let mut job = egui::text::LayoutJob::default();
                         let dinh = |f: egui::FontId| egui::TextFormat { font_id: f, color: TV_CHU, ..Default::default() };
                         job.append("Khổ ra ≈ ", 0.0, dinh(font(TV_CO_CHU)));
-                        job.append(k, 0.0, dinh(super::widget::font_dam(TV_CO_CHU)));
+                        job.append(k, 0.0, dinh(super::widget::font(TV_CO_CHU)));
                         ui.label(job);
                     }
                     for (truong, ngan, ten) in o_mm_ds {
@@ -1277,7 +1277,7 @@ impl ManXoaGhim {
     /// Menu chuột phải trên trang Gốc (như prototype): tiêu đề nhỏ xám, mỗi dòng biểu tượng · chữ · phím tắt ở cột
     /// phải; X / B / C / R bấm được khi menu mở.
     fn menu_vung(&mut self, ui: &mut egui::Ui, t: u32, kich: (i64, i64), dpi: f64) {
-        ui.set_min_width(220.0);
+        ui.set_min_width(tk::cc(220.0));
         ui.spacing_mut().item_spacing.y = 0.0;
         let phim = |ui: &egui::Ui, k: egui::Key| ui.input(|i| i.key_pressed(k) && !i.modifiers.command && !i.modifiers.alt);
         let crop = self.cong_cu == CongCu::Crop;
@@ -1333,7 +1333,7 @@ impl ManXoaGhim {
             let gia_tri = format!("{}° · {}°", g.xoay, super::khung_trang::dinh_dang_do(g.nghieng));
             let nut = dong_con(ui, IC_XOAY_PHAI, &[("Xoay · nghiêng", false), (&gia_tri, true)]);
             egui::containers::menu::SubMenu::new().show(ui, &nut, |ui| {
-                ui.set_min_width(220.0);
+                ui.set_min_width(tk::cc(220.0));
                 ui.spacing_mut().item_spacing.y = 0.0;
                 if dong(ui, IC_XOAY_PHAI, "Xoay phải 90°", "R", true).clicked() || phim(ui, egui::Key::R) {
                     self.xoay_chon(90);
@@ -1365,7 +1365,7 @@ impl ManXoaGhim {
             vach_menu(ui);
             let nut = ap_cho(ui, ten_loc(self.loc_hien()));
             egui::containers::menu::SubMenu::new().show(ui, &nut, |ui| {
-                ui.set_min_width(220.0);
+                ui.set_min_width(tk::cc(220.0));
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for (l, ten) in [(LocTrang::TatCa, "Tất cả"), (LocTrang::Le, "Lẻ"), (LocTrang::Chan, "Chẵn"), (LocTrang::TrangChon, "Trang chọn")] {
                     let dang = self.loc_hien() == l;
@@ -1403,7 +1403,7 @@ impl ManXoaGhim {
                 let nut = ap_cho(ui, &ten_pham_vi(z.ap_trang));
                 let vo_doi = z.loai == LoaiVung::VoDoi;
                 egui::containers::menu::SubMenu::new().show(ui, &nut, |ui| {
-                    ui.set_min_width(220.0);
+                    ui.set_min_width(tk::cc(220.0));
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let trang_nay = format!("Trang này ({})", t + 1);
                     for (ap, ten) in [(ApTrang::TatCa, "Tất cả"), (ApTrang::Le, "Lẻ"), (ApTrang::Chan, "Chẵn"), (ApTrang::MotTrang(t), trang_nay.as_str())] {
@@ -1476,7 +1476,7 @@ fn dong_menu(ui: &mut egui::Ui, bt: Option<IconMenu>, doan: &[(&str, bool)], phi
     // Mỗi đoạn sau là 1 phần tử flex riêng của `.dit` (cách 10), đoạn đậm mở đầu bằng khoảng trắng không ngắt (`<b>&nbsp;`)
     for (i, (chu, dam)) in doan.iter().enumerate() {
         let chu = if i > 0 && *dam { format!("\u{a0}{chu}") } else { chu.to_string() };
-        job.append(&chu, if i > 0 { 10.0 } else { 0.0 }, egui::TextFormat { font_id: if *dam { super::widget::font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) }, color: mau, ..Default::default() });
+        job.append(&chu, if i > 0 { 10.0 } else { 0.0 }, egui::TextFormat { font_id: if *dam { super::widget::font(tk::CHU_CO) } else { font(tk::CHU_CO) }, color: mau, ..Default::default() });
     }
     let chu: String = doan.iter().map(|x| x.0).collect();
     let g = ui.painter().layout_job(job);
@@ -1488,7 +1488,7 @@ fn dong_menu(ui: &mut egui::Ui, bt: Option<IconMenu>, doan: &[(&str, bool)], phi
     let can = 14.0 + rong_ic + g.size().x + rong_k + 14.0;
     // Lượt đo cỡ: chỉ chiếm đúng phần cần, menu lấy bề rộng theo dòng dài nhất; lượt vẽ: hết bề rộng menu
     let rong = if ui.is_sizing_pass() { can } else { can.max(ui.available_width()) };
-    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, MN_CAO_DONG), if duoc { Sense::click() } else { Sense::hover() });
+    let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, tk::kh(MN_CAO_DONG)), if duoc { Sense::click() } else { Sense::hover() });
     let p = ui.painter();
     if duoc && (ph.hovered() || ph.has_focus()) {
         p.rect_filled(o, 0.0, MN_RE);

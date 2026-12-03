@@ -1388,6 +1388,12 @@ fn chup_man_dau_tuy_chinh() {
     let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
     cho_thay_may(&mut h);
     luu(&mut h, "man-dau-o-cung");
+    for rong in [1366.0, 1200.0, 1000.0] {
+        h.set_size(egui::vec2(rong, 760.0));
+        luu(&mut h, &format!("man-dau-rong-{rong}"));
+    }
+    h.set_size(egui::vec2(1600.0, 870.0));
+    h.step();
     // Ổ cứng đã chọn thư mục và kiểm tra tốt
     h.state_mut().man.dat_thu_muc_luu(goc.display().to_string());
     h.step();

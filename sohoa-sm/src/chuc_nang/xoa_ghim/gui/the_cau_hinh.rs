@@ -1,5 +1,5 @@
-//! Thân **Xóa ghim** trong trang Cấu hình (như prototype): (chưa mở thư mục: dải cam hướng dẫn) rồi 4 thẻ 2 cột — Nhận diện & bảo vệ,
-//! Hiệu năng & lưu | Xuất file (gồm nơi lưu kết quả: Thư mục riêng / Cạnh file gốc / Ghi đè file gốc), Hiển thị (gồm
+//! Thân **Xóa ghim** trong trang Cấu hình (như prototype): (chưa mở thư mục: dải vàng hướng dẫn) rồi 4 thẻ xếp một cột — Nhận diện & bảo vệ,
+//! Xuất file, Hiệu năng & lưu (gồm nơi lưu kết quả: Thư mục riêng / Cạnh file gốc / Ghi đè file gốc), Hiển thị (gồm
 //! kiểu tô phần bị cắt). Thẻ gắn nhãn **theo thư mục** (lưu cùng vùng của thư mục đang mở, kho Xóa
 //! ghim) hoặc **chung** (cấu hình app). Dòng Nhận diện layout có nút tải / nhập mô hình AI và tiến độ tải.
 
@@ -7,7 +7,7 @@
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use super::thiet_ke as tk;
-use super::widget::{font, font_dam};
+use super::widget::font;
 use super::{icon_svg, ManXoaGhim};
 use crate::chung::cau_hinh::{CauHinhXoaGhim, KieuBo};
 use crate::chuc_nang::cau_hinh::gui::{self as gc, Pham};
@@ -116,43 +116,50 @@ fn trang_thai(m: &Option<TaiMoHinh>) -> TrangThaiMoHinh {
     }
 }
 
-/// Thẻ: biểu tượng + tên + nhãn phạm vi; `duoc` = false → thân mờ, không sửa được (chưa mở thư mục).
-fn the(ui: &mut egui::Ui, bt: &str, ten: &str, pham: Pham, duoc: bool, noi: impl FnOnce(&mut egui::Ui)) {
+/// Dòng kế tiếp là dòng đầu của thẻ (không kẻ ngăn phía trên).
+fn id_dong_dau() -> egui::Id {
+    egui::Id::unique("xg_cfg_dong_dau")
+}
+
+/// Thẻ: tên + nhãn phạm vi; `duoc` = false → thân mờ, không sửa được (chưa mở thư mục).
+fn the(ui: &mut egui::Ui, _bt: &str, ten: &str, pham: Pham, duoc: bool, noi: impl FnOnce(&mut egui::Ui)) {
     gc::the_tuy_bien(
         ui,
         |ui| {
-            let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-            icon_svg::ve(ui, o, &format!("cfg_{bt}"), None);
-            ui.label(egui::RichText::new(ten).font(font_dam(13.5)).color(tk::CHU));
+            ui.label(egui::RichText::new(ten).font(crate::giao_dien::rh::dam(16.0)).color(crate::giao_dien::rh::CHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| gc::nhan_pham(ui, pham));
         },
         |ui| {
+            ui.data_mut(|d| d.insert_temp(id_dong_dau(), true));
             ui.add_enabled_ui(duoc, noi);
         },
     );
 }
 
-/// 1 dòng: biểu tượng · tên + mô tả · điều khiển bên phải (`dk`), + dòng phụ `duoi` dưới tên.
-fn dong(ui: &mut egui::Ui, bt: &str, ten: &str, mo_ta: &str, rong_dk: f32, dk: impl FnOnce(&mut egui::Ui), duoi: impl FnOnce(&mut egui::Ui)) {
-    let y = ui.cursor().top();
-    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, Color32::from_rgb(0xF0, 0xF1, 0xF3)));
-    ui.add_space(6.0);
-    ui.horizontal_top(|ui| {
-        let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
-        icon_svg::ve(ui, Rect::from_center_size(o.center() + egui::vec2(0.0, 1.0), egui::vec2(16.0, 16.0)), &format!("cfg_{bt}"), None);
-        ui.add_space(4.0);
-        ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - rong_dk).max(80.0));
-            ui.spacing_mut().item_spacing.y = 1.0;
-            ui.label(egui::RichText::new(ten).font(font(tk::CHU_CO)).color(tk::CHU));
-            if !mo_ta.is_empty() {
-                ui.label(egui::RichText::new(mo_ta).font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
-            }
-            duoi(ui);
-        });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), dk);
-    });
-    ui.add_space(4.0);
+/// 1 dòng: tên (cột nhãn) | điều khiển `dk`; mô tả và phần phụ `duoi` nằm dưới, thẳng cột điều khiển.
+fn dong(ui: &mut egui::Ui, _bt: &str, ten: &str, mo_ta: &str, _rong_dk: f32, dk: impl FnOnce(&mut egui::Ui), duoi: impl FnOnce(&mut egui::Ui)) {
+    let dau = ui.data_mut(|d| std::mem::replace(d.get_temp_mut_or_default::<bool>(id_dong_dau()), false));
+    gc::dong(
+        ui,
+        dau,
+        |ui| {
+            ui.label(egui::RichText::new(ten).font(crate::giao_dien::rh::chu(13.5)).color(if ui.is_enabled() { tk::CHU } else { tk::CHU_PHU }));
+        },
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            dk(ui);
+        },
+    );
+    if !mo_ta.is_empty() {
+        gc::goi_y(ui, mo_ta, None);
+    }
+    let goc = egui::pos2(ui.max_rect().left() + gc::rong_nhan() + 12.0, ui.cursor().top() - 6.0);
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(goc, egui::pos2(ui.max_rect().right(), goc.y + 400.0))).layout(egui::Layout::top_down(egui::Align::Min)));
+    duoi(&mut con);
+    let da = con.min_rect();
+    if da.height() > 0.5 {
+        ui.allocate_rect(Rect::from_min_max(egui::pos2(ui.max_rect().left(), goc.y), egui::pos2(ui.max_rect().right(), da.bottom() + 6.0)), Sense::hover());
+    }
 }
 
 fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, gt: &mut T, ds: &[(T, String)], ten: &str) -> bool {
@@ -176,22 +183,17 @@ fn combo<T: PartialEq + Copy>(ui: &mut egui::Ui, id: &str, gt: &mut T, ds: &[(T,
 }
 
 fn tick(ui: &mut egui::Ui, b: &mut bool, ten: &str) {
-    let r = super::widget::tick(ui, b, "");
-    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, *b, ten));
+    crate::giao_dien::rh::cong_tac(ui, b, ten);
 }
 
 impl TabXoaGhim {
     /// Thân tab; `cfg` = bản nháp cấu hình chung.
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhXoaGhim) {
         self.dai_thu_muc(ui);
-        ui.add_space(gc::KHE_THE);
-        ui.spacing_mut().item_spacing = egui::vec2(gc::KHE_THE, 0.0);
-        ui.columns(2, |cot| {
-            self.the_nhan_dien(&mut cot[0]);
-            the_hieu_nang(&mut cot[0], cfg);
-            self.the_xuat(&mut cot[1]);
-            the_hien_thi(&mut cot[1], cfg);
-        });
+        self.the_nhan_dien(ui);
+        self.the_xuat(ui);
+        the_hieu_nang(ui, cfg);
+        the_hien_thi(ui, cfg);
     }
 
     /// Chưa mở thư mục ở màn Xóa ghim: dải cam hướng dẫn (thẻ "theo thư mục" đang mờ). Đã mở: không hiện gì.
@@ -199,15 +201,16 @@ impl TabXoaGhim {
         if self.thu_muc.is_some() {
             return;
         }
-        egui::Frame::new().fill(gc::CAM_NEN).stroke(Stroke::new(1.0, gc::CAM_VIEN)).corner_radius(5).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+        egui::Frame::new().fill(gc::CAM_NEN).corner_radius(16).inner_margin(egui::Margin::symmetric(20, 12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
                 let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
                 icon_svg::ve(ui, o, "menu_tep", Some(gc::CAM_CHU));
-                ui.label(egui::RichText::new("Mở 1 file hoặc thư mục ở màn Xóa ghim để chỉnh phần theo thư mục").font(font(12.0)).color(gc::CAM_CHU));
+                ui.label(egui::RichText::new("Mở 1 file hoặc thư mục ở màn Xóa ghim để chỉnh phần theo thư mục. Phần chung sửa được ngay.").font(crate::giao_dien::rh::chu(13.5)).color(gc::CAM_CHU));
             });
         });
+        ui.add_space(gc::KHE_THE);
     }
 
     /// Test / chụp ảnh: tab như khi màn Xóa ghim đang mở 1 thư mục với tuỳ chọn mặc định.
@@ -244,8 +247,7 @@ impl TabXoaGhim {
                 |ui| {
                     ui.add_enabled_ui(duoc && san, |ui| {
                         let mut b = tm.tc.nhan_dien && san;
-                        let r = super::widget::tick(ui, &mut b, "");
-                        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, duoc && san, b, "Nhận diện layout"));
+                        let r = crate::giao_dien::rh::cong_tac(ui, &mut b, "Nhận diện layout");
                         if r.on_disabled_hover_text(if san { "Mở thư mục trước" } else { "Tải mô hình trước" }).changed() {
                             tm.tc.nhan_dien = b;
                         }
@@ -253,10 +255,10 @@ impl TabXoaGhim {
                     match &tt {
                         TrangThaiMoHinh::ChuaCo | TrangThaiMoHinh::Loi(_) => {
                             ui.add_space(4.0);
-                            if ui.add(egui::Button::new(egui::RichText::new("…").font(font(tk::CHU_CO))).min_size(egui::vec2(24.0, 24.0))).on_hover_text("Máy không có mạng: chọn file mô hình đã chép sẵn").clicked() {
+                            if ui.add(egui::Button::new(egui::RichText::new("…").font(font(tk::CHU_CO))).min_size(egui::vec2(tk::kh(24.0), tk::kh(24.0)))).on_hover_text("Máy không có mạng: chọn file mô hình đã chép sẵn").clicked() {
                                 nhap = true;
                             }
-                            let r = ui.add(egui::Button::image_and_text(icon_svg::anh(ui.ctx(), "tai", None, egui::vec2(12.0, 12.0)), egui::RichText::new("Tải mô hình").font(font(tk::CHU_CO)).color(tk::XANH_DAM_CHU)).fill(Color32::WHITE).stroke(Stroke::new(1.0, tk::VIEN_NUT_LINK)).min_size(egui::vec2(0.0, 24.0)));
+                            let r = ui.add(egui::Button::image_and_text(icon_svg::anh(ui.ctx(), "tai", None, egui::vec2(12.0, 12.0)), egui::RichText::new("Tải mô hình").font(font(tk::CHU_CO)).color(tk::XANH_DAM_CHU)).fill(Color32::WHITE).stroke(Stroke::new(1.0, tk::VIEN_NUT_LINK)).min_size(egui::vec2(0.0, tk::kh(24.0))));
                             if r.on_hover_text("Tải 37,5 MB từ kho XoaGhim trên GitHub, kiểm SHA-256 rồi lưu vào thư mục dữ liệu; dùng ngoại tuyến sau đó").clicked() {
                                 tai = true;
                             }
@@ -269,7 +271,7 @@ impl TabXoaGhim {
                         }
                         TrangThaiMoHinh::DangTai { .. } | TrangThaiMoHinh::KiemTra => {
                             ui.add_space(4.0);
-                            if ui.add(egui::Button::new(egui::RichText::new("Huỷ").font(font(tk::CHU_CO))).min_size(egui::vec2(0.0, 24.0))).clicked() {
+                            if ui.add(egui::Button::new(egui::RichText::new("Huỷ").font(font(tk::CHU_CO))).min_size(egui::vec2(0.0, tk::kh(24.0)))).clicked() {
                                 huy = true;
                             }
                         }
@@ -362,10 +364,10 @@ impl TabXoaGhim {
                             if let Some(p) = &ghi0.thu_muc {
                                 r.on_hover_text(p.display().to_string());
                             }
-                            if ui.add(egui::Button::new(egui::RichText::new("Chọn…").font(font(tk::CHU_NHO))).min_size(egui::vec2(0.0, 20.0))).on_hover_text("Chọn thư mục ghi kết quả khác").clicked() {
+                            if ui.add(egui::Button::new(egui::RichText::new("Chọn…").font(font(tk::CHU_NHO))).min_size(egui::vec2(0.0, tk::kh(20.0)))).on_hover_text("Chọn thư mục ghi kết quả khác").clicked() {
                                 chon_thu_muc = true;
                             }
-                            if ghi0.thu_muc.is_some() && ui.add(egui::Button::new(egui::RichText::new("Mặc định").font(font(tk::CHU_NHO))).min_size(egui::vec2(0.0, 20.0))).on_hover_text("Về thư mục mặc định cạnh nguồn (<nguồn>_xoaghim)").clicked() {
+                            if ghi0.thu_muc.is_some() && ui.add(egui::Button::new(egui::RichText::new("Mặc định").font(font(tk::CHU_NHO))).min_size(egui::vec2(0.0, tk::kh(20.0)))).on_hover_text("Về thư mục mặc định cạnh nguồn (<nguồn>_xoaghim)").clicked() {
                                 ve_mac_dinh = true;
                             }
                         });

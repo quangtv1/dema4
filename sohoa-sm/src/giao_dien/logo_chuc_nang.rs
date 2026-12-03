@@ -8,15 +8,8 @@ use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Logo {
-    Dem,
-    Tach,
     MucLuc,
     BocTach,
-    ChuanTen,
-    Ky,
-    Aip,
-    XoaGhim,
-    ScanCanon,
 }
 
 /// Màu nét chung của mọi logo.
@@ -43,38 +36,6 @@ pub fn ve_mau(p: &egui::Painter, o: Rect, logo: Logo, mau: Color32) {
     let net_manh = Stroke::new((s * 0.022).max(1.2), mau);
     let dam = |co: f32| egui::FontId::new(s * co, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into()));
     match logo {
-        Logo::Dem => {
-            // Hai trang phía sau chỉ lộ mép trên + mép phải (hình chữ L), trang trước có "A4"
-            let (l, t, r, b) = (0.20, 0.30, 0.62, 0.88);
-            for k in 1..=2 {
-                let d = 0.07 * k as f32;
-                p.add(Shape::line(vec![q(l + d, t - 0.07 * (k - 1) as f32), q(l + d, t - d), q(r + d, t - d), q(r + d, b - d), q(r + d - 0.07, b - d)], net_manh));
-            }
-            trang(p, hcn(l, t, r, b), s * 0.11, net);
-            p.text(q((l + r) / 2.0, 0.62), egui::Align2::CENTER_CENTER, "A4", dam(0.19), mau);
-        }
-        Logo::Tach => {
-            // Một văn bản bên trái → mũi tên rẽ nhánh chữ Y → hai văn bản nhỏ bên phải
-            trang(p, hcn(0.06, 0.26, 0.40, 0.74), s * 0.09, net);
-            for (y, x1) in [(0.42, 0.30), (0.51, 0.33), (0.60, 0.26)] {
-                p.line_segment([q(0.13, y), q(x1, y)], net_manh);
-            }
-            for t in [0.10, 0.56] {
-                trang(p, hcn(0.68, t, 0.94, t + 0.34), s * 0.07, net);
-                for (dy, x1) in [(0.13, 0.86), (0.21, 0.82)] {
-                    p.line_segment([q(0.74, t + dy), q(x1, t + dy)], net_manh);
-                }
-            }
-            // Thân mũi tên rồi tách hai nhánh, đầu mũi tên chĩa vào hai văn bản con
-            let (goc, re) = (q(0.44, 0.50), q(0.51, 0.50));
-            p.line_segment([goc, re], net);
-            for y in [0.27, 0.73] {
-                let ngon = q(0.64, y);
-                p.add(Shape::line(vec![re, q(0.56, y), ngon], net));
-                let (lui, cao) = (s * 0.065, s * 0.06);
-                p.add(Shape::line(vec![ngon + egui::vec2(-lui, -cao), ngon, ngon + egui::vec2(-lui, cao)], net));
-            }
-        }
         Logo::MucLuc => {
             // Trang danh sách: tiêu đề, 3 dòng có ô số 1-2-3, vạch chữ, chấm dẫn tới số trang
             trang(p, hcn(0.20, 0.12, 0.80, 0.88), s * 0.12, net);
@@ -102,77 +63,6 @@ pub fn ve_mau(p: &egui::Painter, o: Rect, logo: Logo, mau: Color32) {
                 p.line_segment([q(0.67, y), q(0.92, y)], net_manh);
             }
             p.line_segment([q(0.77, 0.30), q(0.77, 0.70)], net_manh);
-        }
-        Logo::ChuanTen => {
-            // Văn bản có dòng chữ + ô tên có con trỏ gõ chữ (chữ I)
-            trang(p, hcn(0.12, 0.12, 0.50, 0.86), s * 0.10, net);
-            for (y, x1) in [(0.32, 0.38), (0.41, 0.42), (0.50, 0.34)] {
-                p.line_segment([q(0.19, y), q(x1, y)], net_manh);
-            }
-            p.rect_stroke(hcn(0.38, 0.58, 0.88, 0.78), 2.0, net, egui::StrokeKind::Middle);
-            p.line_segment([q(0.45, 0.68), q(0.66, 0.68)], net_manh);
-            p.line_segment([q(0.76, 0.61), q(0.76, 0.75)], net_manh);
-            for y in [0.61, 0.75] {
-                p.line_segment([q(0.73, y), q(0.79, y)], net_manh);
-            }
-        }
-        Logo::Aip => {
-            // Hộp gói nhìn nghiêng: nắp, cạnh giữa, dây buộc, nhãn 2 vạch
-            p.add(Shape::closed_line(vec![q(0.18, 0.34), q(0.50, 0.20), q(0.82, 0.34), q(0.82, 0.70), q(0.50, 0.84), q(0.18, 0.70)], net));
-            p.add(Shape::line(vec![q(0.18, 0.34), q(0.50, 0.48), q(0.82, 0.34)], net));
-            p.line_segment([q(0.50, 0.48), q(0.50, 0.84)], net);
-            p.add(Shape::line(vec![q(0.34, 0.27), q(0.66, 0.41), q(0.66, 0.52)], net_manh));
-            p.line_segment([q(0.26, 0.58), q(0.40, 0.64)], net_manh);
-            p.line_segment([q(0.26, 0.66), q(0.36, 0.70)], net_manh);
-        }
-        Logo::Ky => {
-            // Trang có dòng chữ + chữ ký lượn sóng trên dòng ký; bút đặt ngoài mép phải, ngòi chạm cuối chữ ký
-            trang(p, hcn(0.14, 0.12, 0.60, 0.88), s * 0.11, net);
-            for (y, x1) in [(0.27, 0.44), (0.36, 0.48), (0.45, 0.38)] {
-                p.line_segment([q(0.23, y), q(x1, y)], net_manh);
-            }
-            let ky: Vec<Pos2> = (0..=28)
-                .map(|i| {
-                    let t = i as f32 / 28.0;
-                    q(0.22 + t * 0.31, 0.65 - (t * 9.5).sin() * 0.045 * (1.0 - t * 0.4))
-                })
-                .collect();
-            p.add(Shape::line(ky, net));
-            p.line_segment([q(0.22, 0.75), q(0.52, 0.75)], net_manh);
-            // Bút: thân hình chữ nhật chéo + ngòi tam giác
-            let (dau, ngoi) = (q(0.90, 0.30), q(0.62, 0.68));
-            let huong = (ngoi - dau).normalized();
-            let ngang = egui::vec2(-huong.y, huong.x) * s * 0.05;
-            let co = ngoi - huong * s * 0.11;
-            p.add(Shape::closed_line(vec![dau + ngang, co + ngang, ngoi, co - ngang, dau - ngang], net));
-            p.line_segment([co + ngang, co - ngang], net_manh);
-            p.line_segment([dau + ngang + huong * s * 0.07, dau - ngang + huong * s * 0.07], net_manh);
-        }
-        Logo::XoaGhim => {
-            // Trang có dòng chữ, kẹp ghim chữ U ở mép trên trái, dấu ✕ ngoài mép phải
-            trang(p, hcn(0.20, 0.18, 0.68, 0.86), s * 0.10, net);
-            for (y, x1) in [(0.45, 0.58), (0.57, 0.58), (0.69, 0.47)] {
-                p.line_segment([q(0.30, y), q(x1, y)], net_manh);
-            }
-            let mut ghim = vec![q(0.29, 0.10), q(0.29, 0.30)];
-            ghim.extend((1..8).map(|i| {
-                let a = std::f32::consts::PI * i as f32 / 8.0;
-                q(0.335 - 0.045 * a.cos(), 0.30 + 0.045 * a.sin())
-            }));
-            ghim.extend([q(0.38, 0.30), q(0.38, 0.14)]);
-            p.add(Shape::line(ghim, net));
-            p.line_segment([q(0.75, 0.14), q(0.91, 0.30)], net);
-            p.line_segment([q(0.91, 0.14), q(0.75, 0.30)], net);
-        }
-        Logo::ScanCanon => {
-            // Thân máy quét nằm ngang với khe nạp, tờ giấy cắm vào khe từ phía trên, vạch đèn quét trên thân
-            p.rect_stroke(hcn(0.10, 0.52, 0.90, 0.82), s * 0.04, net, egui::StrokeKind::Inside);
-            p.line_segment([q(0.20, 0.60), q(0.80, 0.60)], net_manh);
-            p.line_segment([q(0.20, 0.74), q(0.34, 0.74)], net_manh);
-            trang(p, hcn(0.30, 0.08, 0.70, 0.52), s * 0.09, net);
-            for (y, x1) in [(0.24, 0.56), (0.33, 0.56), (0.42, 0.46)] {
-                p.line_segment([q(0.38, y), q(x1, y)], net_manh);
-            }
         }
     }
 }

@@ -220,6 +220,9 @@ fn kiem_cot_phai_chu_dai(co: egui::Vec2) {
     let (mut h, goc) = man_lam_viec_voi(nguon_chung_thu_dai(), co);
     h.get_by_role_and_label(Role::Button, "Sửa dấu và kết nối…").click();
     chay(&mut h, 6);
+    // Hai chứng thư không dùng được nằm trong mục "Chứng thư khác", mặc định thu gọn
+    h.get_by_role_and_label(Role::Link, "Chứng thư khác (2)").click();
+    chay(&mut h, 4);
     let the = h.get_by_label("Chứng thư số").rect();
     assert!(the.left() >= 0.0 && the.right() <= co.x, "tiêu đề Chứng thư số nằm trong cửa sổ: {the:?}");
     for ten in ["te-8f3c2a1d-5e6b-4bc-b0ac-69725e167149", "NGUYỄN VĂN AN"] {
@@ -458,9 +461,10 @@ fn ky_so_dang_chay_khoa_menu_va_hoi_khi_dong_app() {
     h.state_mut().ky_so.them_dau_moi_file();
     chay(&mut h, 2);
     h.get_by_role_and_label(Role::Button, "Ký số (9)").click();
-    // Chưa kết nối: popup kết nối mở, chưa coi là đang chạy
-    cho(&mut h, |a| a.ky_so.hop_dau);
-    assert!(!h.state().dang_chay());
+    // Chưa kết nối: hộp nhập PIN mở (dùng chung với nút Kết nối); luồng mở khoá đã chạy nên đã khoá menu
+    cho(&mut h, |a| a.ky_so.chay.hop_pin_dang_mo());
+    assert!(!h.state().ky_so.hop_dau, "không mở popup thiết kế dấu");
+    assert!(h.state().dang_chay(), "đang mở khoá token: khoá menu chuyển màn");
     h.run_steps(4);
     h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").focus();
     h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").type_text(crate::chuc_nang::ky_so::gui::tests::PIN_DUNG);

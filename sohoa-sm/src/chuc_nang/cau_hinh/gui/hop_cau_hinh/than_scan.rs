@@ -112,7 +112,7 @@ fn hang(ui: &mut egui::Ui, dau: bool, nhan: &str, goi_y_chu: &str, o: impl FnOnc
 }
 
 fn khong_ho_tro(ui: &mut egui::Ui) {
-    ui.label(RichText::new("Máy không hỗ trợ").size(11.0).color(Color32::from_rgb(0xB8, 0x5F, 0x00)));
+    ui.label(RichText::new("Máy không hỗ trợ").size(crate::giao_dien::chu_de::co(11.0)).color(Color32::from_rgb(0xB8, 0x5F, 0x00)));
 }
 
 impl HopCauHinh {
@@ -160,7 +160,7 @@ impl HopCauHinh {
 }
 
 fn nut(ui: &mut egui::Ui, chu: &str, bat: bool) -> bool {
-    ui.add_enabled(bat, kh::nut_chan(chu).min_size(egui::vec2(0.0, 24.0))).clicked()
+    ui.add_enabled(bat, kh::nut_chan(chu).min_size(egui::vec2(0.0, crate::giao_dien::chu_de::khung(24.0)))).clicked()
 }
 
 fn o_chon<T: PartialEq + Clone>(ui: &mut egui::Ui, id: &str, hien_tai: &mut T, ds: &[(T, String)], rong: f32) -> bool {
@@ -183,10 +183,10 @@ fn ve_mac_dinh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         });
         hang(ui, false, "Độ phân giải", "300 dpi đủ cho lưu trữ, OCR.", |ui, _| {
             let ds: Vec<(u32, String)> = DPI_HOP_LE.iter().map(|d| (*d, format!("{d} dpi"))).collect();
-            doi |= o_chon(ui, "Độ phân giải", &mut h.dpi, &ds, 110.0);
+            doi |= o_chon(ui, "Độ phân giải", &mut h.dpi, &ds, crate::giao_dien::chu_de::khung(110.0));
         });
         hang(ui, false, "Chất lượng JPEG", "100 = giữ nguyên nét; thấp hơn = file nhỏ hơn.", |ui, id| {
-            doi |= crate::giao_dien::o_dieu_khien::o_so(ui, &mut h.jpeg_q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT, "%", 70.0).labelled_by(id).changed();
+            doi |= crate::giao_dien::o_dieu_khien::o_so(ui, &mut h.jpeg_q, JPEG_Q_NHO_NHAT..=JPEG_Q_LON_NHAT, "%", crate::giao_dien::chu_de::khung(70.0)).labelled_by(id).changed();
         });
         hang(ui, false, "Mặt", "", |ui, _| {
             doi |= kh::o_radio(ui, &mut h.mat, Mat::HaiMat, "Hai mặt").changed();
@@ -198,7 +198,7 @@ fn ve_mac_dinh(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         });
         hang(ui, false, "Khổ giấy", "", |ui, _| {
             let ds: Vec<(KhoGiay, String)> = KhoGiay::TAT_CA.iter().map(|k| (*k, k.ten().to_string())).collect();
-            doi |= o_chon(ui, "Khổ giấy", &mut h.kho_giay, &ds, 140.0);
+            doi |= o_chon(ui, "Khổ giấy", &mut h.kho_giay, &ds, crate::giao_dien::chu_de::khung(140.0));
         });
     });
     doi
@@ -214,10 +214,10 @@ fn ve_dat_ten(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         });
         hang(ui, false, "Chia file", "", |ui, _| {
             let ds: Vec<(ChiaFile, String)> = vec![(ChiaFile::MoiLanNap, "Mỗi lần nạp = 1 PDF".into()), (ChiaFile::GopToiKhiLuu, "Gộp đến khi Lưu".into())];
-            doi |= o_chon(ui, "Chia file", &mut h.chia, &ds, 190.0);
+            doi |= o_chon(ui, "Chia file", &mut h.chia, &ds, crate::giao_dien::chu_de::khung(190.0));
         });
         hang(ui, false, "Mở Bóc tách sau khi lưu", "", |ui, id| {
-            doi |= kh::o_tick(ui, &mut h.mo_boc_tach, "").labelled_by(id).changed();
+            doi |= super::super::cong_tac(ui, &mut h.mo_boc_tach, "").labelled_by(id).changed();
         });
     });
     doi
@@ -230,7 +230,7 @@ fn ve_trang_trang(ui: &mut egui::Ui, st: &mut TrangThaiScan, cfg: &mut CauHinhSc
     let h = &mut ds[*sua];
     the(ui, "Trang trắng", None, None, |ui| {
         hang(ui, true, "Dò trang trắng", "Trang trắng không bị bỏ ngay, mà vào tab Nghi trắng để bạn xác nhận.", |ui, id| {
-            doi |= kh::o_tick(ui, &mut h.do_trang, "").labelled_by(id).changed();
+            doi |= super::super::cong_tac(ui, &mut h.do_trang, "").labelled_by(id).changed();
         });
         ui.add_enabled_ui(h.do_trang, |ui| {
             hang(ui, false, "Ngưỡng Trắng / Nghi trắng", "Dưới mức Trắng: máy chắc là trắng; giữa hai mức: hỏi bạn. Cùng ngưỡng mặc định với Tách văn bản.", |ui, _| {
@@ -256,7 +256,7 @@ fn ve_nang_cao(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
             hang(ui, i == 0, nhan, goi_y_chu, |ui, id| {
                 ui.add_enabled_ui(ho_tro, |ui| {
                     let mut b = *gia_tri;
-                    if kh::o_tick(ui, &mut b, "").labelled_by(id).changed() {
+                    if super::super::cong_tac(ui, &mut b, "").labelled_by(id).changed() {
                         *gia_tri = b;
                         doi = true;
                     }
@@ -304,7 +304,7 @@ fn ve_noi_luu(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         hang(ui, false, "Thư mục ở máy", "", |ui, id| {
             let rong = RONG_O - 80.0;
             doi |= ui.add(kh::o_nhap(&mut luu.thu_muc).desired_width(rong).hint_text("Chưa chọn thư mục")).labelled_by(id).changed();
-            if ui.add(kh::nut_chan("Chọn…").min_size(egui::vec2(0.0, 24.0))).clicked() && chon_tm.is_none() {
+            if ui.add(kh::nut_chan("Chọn…").min_size(egui::vec2(0.0, crate::giao_dien::chu_de::khung(24.0)))).clicked() && chon_tm.is_none() {
                 *chon_tm = Some(chon_thu_muc_nen(&luu.thu_muc, ui.ctx()));
             }
         });
@@ -316,7 +316,7 @@ fn ve_noi_luu(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         }
         if loai == LoaiLuuTru::Gcs {
             hang(ui, false, "Địa chỉ máy chủ", "API XML tương thích S3, cố định.", |ui, _| {
-                ui.label(RichText::new(&d.endpoint).size(12.0).color(CHU_PHU));
+                ui.label(RichText::new(&d.endpoint).size(crate::giao_dien::chu_de::co(12.0)).color(CHU_PHU));
             });
         } else {
             hang(ui, false, "Vùng (region)", if loai == LoaiLuuTru::MinIo { "Thường để us-east-1." } else { "Ví dụ ap-southeast-1." }, |ui, id| {
@@ -375,11 +375,11 @@ fn ve_noi_luu(ui: &mut egui::Ui, st: &mut TrangThaiScan) -> bool {
         match &st.thong_bao_luu {
             Some(Ok(c)) => ui.horizontal(|ui| {
                 ui.add_space(16.0);
-                ui.add(egui::Label::new(RichText::new(c).size(11.5).color(XANH_LA)).wrap());
+                ui.add(egui::Label::new(RichText::new(c).size(crate::giao_dien::chu_de::co(11.5)).color(XANH_LA)).wrap());
             }),
             Some(Err(c)) => ui.horizontal(|ui| {
                 ui.add_space(16.0);
-                ui.add(egui::Label::new(RichText::new(c).size(11.5).color(DO)).wrap());
+                ui.add(egui::Label::new(RichText::new(c).size(crate::giao_dien::chu_de::co(11.5)).color(DO)).wrap());
             }),
             None => ui.horizontal(|_| {}),
         };

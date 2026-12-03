@@ -8,7 +8,8 @@ use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Margin, RichText,
 use super::loc::lien_ket;
 use super::{BoLoc, LocKySo, UngDung, DO_SAM, THONG_BAO_THONG_KE};
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, HO_FONT_DAM, NEN, NEN_TIEU_DE, NUT_HOVER, VIEN, VIEN_NHAT, XAM_TIEN_DO, XANH_COBALT, XANH_LA};
+use crate::giao_dien::chu_de;
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, HO_FONT_DAM, NEN, NEN_TIEU_DE, NUT_HOVER, VIEN, VIEN_NHAT, XAM_TIEN_DO, XANH_COBALT, XANH_LA};
 use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
 use crate::giao_dien::widget::{nut, nut_mau, nut_xoa_trong_o, LE_O_CO_NUT_XOA, RONG_NUT};
 
@@ -86,7 +87,7 @@ impl UngDung {
         ui.horizontal(|ui| {
             let muc = |ui: &mut egui::Ui, nhan: &str, gia_tri: String| {
                 ui.label(RichText::new(nhan).color(CHU_PHU));
-                ui.label(RichText::new(gia_tri).dam());
+                ui.label(RichText::new(gia_tri));
                 ui.add_space(14.0);
             };
             muc(ui, "File PDF:", so_nguyen(so_file));
@@ -95,7 +96,7 @@ impl UngDung {
                 Some(q) => muc(ui, "Quy ra A4:", so_thuc(q)),
                 None => {
                     ui.label(RichText::new("Quy ra A4:").color(CHU_PHU));
-                    ui.label(RichText::new("?").dam().color(DO)).on_hover_text("Có ô hệ số không phải là số");
+                    ui.label(RichText::new("?").color(DO)).on_hover_text("Có ô hệ số không phải là số");
                     ui.add_space(14.0);
                 }
             }
@@ -191,7 +192,7 @@ impl UngDung {
             ui.set_width(RONG);
             ui.spacing_mut().item_spacing.y = 0.0;
             // Chữ trong popup nhỏ hơn cửa sổ chính một chút cho cân đối với khung 420px
-            ui.style_mut().text_styles.insert(TextStyle::Body, egui::FontId::proportional(12.0));
+            ui.style_mut().text_styles.insert(TextStyle::Body, egui::FontId::proportional(chu_de::co(12.0)));
 
             // Phần đầu: nền xám nhạt, tiêu đề và tên thư mục
             let dau = CornerRadius { nw: BO_GOC, ne: BO_GOC, sw: 0, se: 0 };
@@ -201,9 +202,9 @@ impl UngDung {
                 // Một dòng: "Đã đếm xong" + tên thư mục in đậm
                 let tieu_de = if tb.da_dung { "Đã dừng đếm " } else { "Đã đếm xong " };
                 let mut dong_tieu_de = egui::text::LayoutJob::default();
-                let co_chu = egui::FontId::proportional(14.0);
+                let co_chu = egui::FontId::proportional(chu_de::co(14.0));
                 dong_tieu_de.append(tieu_de, 0.0, egui::TextFormat { font_id: co_chu, color: CHU, ..Default::default() });
-                dong_tieu_de.append(&tb.ten_thu_muc, 0.0, egui::TextFormat { font_id: egui::FontId::new(14.0, egui::FontFamily::Name(HO_FONT_DAM.into())), color: CHU, ..Default::default() });
+                dong_tieu_de.append(&tb.ten_thu_muc, 0.0, egui::TextFormat { font_id: egui::FontId::new(chu_de::co(14.0), egui::FontFamily::Name(HO_FONT_DAM.into())), color: CHU, ..Default::default() });
                 ui.add(egui::Label::new(dong_tieu_de).truncate());
             });
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, VIEN_NHAT));
@@ -215,15 +216,15 @@ impl UngDung {
                     ui.label(RichText::new("Số file pdf:").color(CHU_PHU));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new(format!("{} (đếm),", so_nguyen(tb.so_file_dem))).dam());
-                        ui.label(RichText::new(format!("{} (lỗi)", so_nguyen(tb.so_file_loi))).dam().color(if tb.so_file_loi > 0 { DO_SAM } else { CHU }));
+                        ui.label(RichText::new(format!("{} (đếm),", so_nguyen(tb.so_file_dem))));
+                        ui.label(RichText::new(format!("{} (lỗi)", so_nguyen(tb.so_file_loi))).color(if tb.so_file_loi > 0 { DO_SAM } else { CHU }));
                     });
                     ui.end_row();
                     ui.label(RichText::new("Số trang:").color(CHU_PHU));
-                    ui.label(RichText::new(format!("{} (không quy) / {} (quy A4)", so_nguyen(tb.so_trang), so_thuc(tb.quy_a4))).dam());
+                    ui.label(RichText::new(format!("{} (không quy) / {} (quy A4)", so_nguyen(tb.so_trang), so_thuc(tb.quy_a4))));
                     ui.end_row();
                     ui.label(RichText::new("Thời gian đếm:").color(CHU_PHU));
-                    ui.label(RichText::new(thoi_gian_phut_giay(tb.thoi_gian)).dam());
+                    ui.label(RichText::new(thoi_gian_phut_giay(tb.thoi_gian)));
                     ui.end_row();
                 });
                 if let Err(e) = &tb.ket_qua {
@@ -245,7 +246,7 @@ impl UngDung {
             egui::Frame::new().fill(NEN).corner_radius(cuoi).inner_margin(Margin { left: 20, right: 20, top: 12, bottom: 12 }).show(ui, |ui| {
                 ui.set_width(RONG - 40.0);
                 // Ba nút cùng độ rộng, căn giữa mỗi cột đều nhau → khoảng cách giữa các nút bằng nhau
-                let rong_nut = egui::vec2(104.0, 28.0);
+                let rong_nut = egui::vec2(chu_de::khung(104.0), chu_de::khung(28.0));
                 ui.columns(3, |c| {
                     c[0].with_layout(Layout::top_down(Align::Center), |ui| {
                         if tb.ket_qua.is_ok() {

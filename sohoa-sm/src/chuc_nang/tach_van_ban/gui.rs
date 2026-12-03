@@ -12,7 +12,9 @@ pub mod xem_trang;
 
 mod bang_ho_so;
 mod du_lieu;
+mod kieu_red_hat;
 mod luoi;
+pub mod sap_xep;
 mod thanh_cong_cu;
 mod ve;
 mod xu_ly_viec;
@@ -21,7 +23,7 @@ mod tests;
 
 
 use bang_ho_so::cot_trai_panel;
-use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, LE_O_BANG, VACH_DONG};
+use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, cao_dau_bang, LE_O_BANG, VACH_DONG};
 use crate::giao_dien::cot_trai;
 use thanh_cong_cu::{ngan, ngan_nho, nhom_nut, nut_nhom, nut_thu_phong, nut_xoay, ve_net_dut, NoiDungNut, MAU_S};
 
@@ -123,6 +125,12 @@ enum Viec {
     BoKhoiVb,
     CheDoVb(crate::chung::cau_hinh::CheDoVb),
     NacVb(i32),
+    /// Kéo thả trang (trang đang kéo, chỗ thả) trong tab Hồ sơ / tab Văn bản.
+    KeoTha(u32, sap_xep::Dich),
+    /// Tab Văn bản: thả trang đang kéo lên 1 văn bản khác (cột trái) → vào cuối văn bản đó.
+    KeoVaoVb(u32, usize),
+    /// Đảo ngược thứ tự các trang đang chọn trong chính các vị trí của chúng.
+    DaoNguoc,
 }
 
 pub struct ManTach {
@@ -160,6 +168,10 @@ pub struct ManTach {
     so_hang_nhin: usize,
     /// Kéo khung: điểm bắt đầu (toạ độ nội dung lưới).
     keo_tu: Option<Pos2>,
+    /// Đang giữ chuột trên trang đã chọn để kéo đổi thứ tự (cả 2 tab).
+    giu_trang: Option<crate::giao_dien::luoi_chon::GiuTrang>,
+    /// Tab Văn bản: văn bản (cột trái) đang nằm dưới con trỏ lúc kéo trang — chỗ nhận trang ngoài lưới.
+    vb_duoi_tro: Option<usize>,
     cuon_toi: Option<u32>,
     dang_xem: Vec<u32>,
     hoi_phan_tich_lai: bool,
@@ -182,6 +194,9 @@ pub struct ManTach {
     xong_tach: Option<nut_tach::XongTach>,
     chua_tach: Option<(u32, u32)>,
     hoi_luu_tach: bool,
+    /// Red Hat: hộp xác nhận Tách đang mở / hộp tiến độ đã bị ẩn (✕) trong lúc đang tách.
+    hop_xn_tach: bool,
+    an_hop_dang_tach: bool,
     /// License dùng chung với màn Đếm; popup "Liên hệ Sao Mai" khi hết lượt Tách.
     pub license: Arc<crate::chung::license::KiemTra>,
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
@@ -276,6 +291,8 @@ impl Default for ManTach {
             so_cot: 1,
             so_hang_nhin: 1,
             keo_tu: None,
+            giu_trang: None,
+            vb_duoi_tro: None,
             cuon_toi: None,
             dang_xem: Vec::new(),
             hoi_phan_tich_lai: false,
@@ -296,6 +313,8 @@ impl Default for ManTach {
             xong_tach: None,
             chua_tach: None,
             hoi_luu_tach: false,
+            hop_xn_tach: false,
+            an_hop_dang_tach: false,
             license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             tong_tt: None,

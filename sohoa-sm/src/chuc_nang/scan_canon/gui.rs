@@ -44,9 +44,6 @@ mod phong_to;
 #[cfg(test)]
 pub(crate) mod tests;
 
-/// Tiêu đề cửa sổ khi ở màn Scan Canon.
-pub const TIEU_DE: &str = "Scan Canon (Giải pháp số Sao Mai)";
-
 /// Tên nhãn nút ở màn đầu.
 pub(crate) const NUT_QUET: &str = "Quét";
 
@@ -54,6 +51,7 @@ pub(crate) const VIEN: Color32 = Color32::from_rgb(0xdc, 0xdf, 0xe3);
 pub(crate) const XANH_NUT: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
 
 pub(crate) fn font(co: f32, dam: bool) -> egui::FontId {
+    let co = crate::giao_dien::chu_de::co(co);
     if dam { egui::FontId::new(co, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(co) }
 }
 
@@ -194,6 +192,8 @@ pub struct ManScanCanon {
     pub(crate) yeu_cau_luu: bool,
     /// Bấm "Tùy chỉnh…" / "Sửa hồ sơ…": cửa sổ chính mở Cấu hình › Scan Canon.
     pub mo_cau_hinh: bool,
+    /// Bề cao hàng "Tùy chỉnh" ở màn đầu đo từ khung hình trước (cửa sổ hẹp thì các ô xuống dòng).
+    pub(crate) cao_tuy_chinh: f32,
     /// Dòng "Gần đây" (thư mục đích vừa lưu).
     pub(crate) gan_nhat: Option<MucGanDay>,
     /// Nhãn B / C đã gán, để Ctrl+Z (tối đa 50 bước).
@@ -371,6 +371,7 @@ impl ManScanCanon {
             thong_bao: None,
             yeu_cau_luu: false,
             mo_cau_hinh: false,
+            cao_tuy_chinh: 0.0,
             gan_nhat: None,
             hoan_tac: Vec::new(),
             hop_luu: None,
@@ -724,12 +725,12 @@ impl ManScanCanon {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    ui.label(egui::RichText::new(format!("Đã tải {xong} / {tong} PDF lên {dich}")).size(13.0).color(MD_CHU));
+                    ui.label(egui::RichText::new(format!("Đã tải {xong} / {tong} PDF lên {dich}")).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU));
                     ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
                     if !dang.is_empty() {
-                        ui.label(egui::RichText::new(format!("Đang gửi {dang}")).size(11.5).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                        ui.label(egui::RichText::new(format!("Đang gửi {dang}")).size(crate::giao_dien::chu_de::co(11.5)).color(crate::giao_dien::chu_de::MD_CHU_PHU));
                     }
-                    ui.label(egui::RichText::new("PDF đã lưu trên máy; dừng hay lỗi mạng không làm mất file.").size(11.5).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                    ui.label(egui::RichText::new("PDF đã lưu trên máy; dừng hay lỗi mạng không làm mất file.").size(crate::giao_dien::chu_de::co(11.5)).color(crate::giao_dien::chu_de::MD_CHU_PHU));
                 });
                 kh::chan(ui, |ui| {
                     if ui.add(kh::nut_chan("Dừng tải lên")).clicked() {
@@ -751,15 +752,15 @@ impl ManScanCanon {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 6.0;
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Đã tải {da_len} PDF lên {dich}; còn {can_lai} PDF chưa lên. Các PDF vẫn nằm an toàn trên máy.")).size(13.0).color(MD_CHU)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(format!("Đã tải {da_len} PDF lên {dich}; còn {can_lai} PDF chưa lên. Các PDF vẫn nằm an toàn trên máy.")).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
                     for dong in &tom_tat {
-                        ui.add(egui::Label::new(egui::RichText::new(dong).size(12.0).color(d1::DO)).wrap());
+                        ui.add(egui::Label::new(egui::RichText::new(dong).size(crate::giao_dien::chu_de::co(12.0)).color(d1::DO)).wrap());
                     }
                     if them > 0 {
-                        ui.label(egui::RichText::new(format!("… và {them} file lỗi khác")).size(12.0).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                        ui.label(egui::RichText::new(format!("… và {them} file lỗi khác")).size(crate::giao_dien::chu_de::co(12.0)).color(crate::giao_dien::chu_de::MD_CHU_PHU));
                     }
                     if chua_thu > 0 {
-                        ui.label(egui::RichText::new(format!("{chua_thu} file chưa được thử")).size(12.0).color(crate::giao_dien::chu_de::MD_CHU_PHU));
+                        ui.label(egui::RichText::new(format!("{chua_thu} file chưa được thử")).size(crate::giao_dien::chu_de::co(12.0)).color(crate::giao_dien::chu_de::MD_CHU_PHU));
                     }
                 });
                 kh::chan(ui, |ui| {
@@ -1366,7 +1367,7 @@ impl ManScanCanon {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing.y = 8.0;
-                    ui.label(egui::RichText::new(format!("Đã ghi {xong} / {tong} PDF")).size(13.0).color(MD_CHU));
+                    ui.label(egui::RichText::new(format!("Đã ghi {xong} / {tong} PDF")).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU));
                     ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
                 });
                 kh::chan(ui, |ui| {
@@ -1384,7 +1385,7 @@ impl ManScanCanon {
             let ph = kh::hop(ctx, "sc_hop_loi", 440.0, "Không lưu được", |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(egui::RichText::new(&e).size(13.0).color(MD_CHU)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(&e).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
                 });
                 kh::chan(ui, |ui| {
                     if ui.add(kh::nut_chan("Đóng")).clicked() {
@@ -1425,10 +1426,10 @@ impl ManScanCanon {
             let ph = kh::hop(ctx, "sc_hoi_bo", 420.0, "Bỏ lô này?", |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Lô có {} trang chưa lưu sẽ bị xoá khỏi máy. Không thể khôi phục.", h.so_trang)).size(13.0).color(MD_CHU)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new(format!("Lô có {} trang chưa lưu sẽ bị xoá khỏi máy. Không thể khôi phục.", h.so_trang)).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
                 });
                 kh::chan(ui, |ui| {
-                    if ui.add(egui::Button::new(egui::RichText::new("Bỏ lô").size(12.0).color(Color32::WHITE)).fill(Color32::from_rgb(0xb9, 0x1c, 0x1c)).min_size(egui::vec2(64.0, 24.0))).clicked() {
+                    if ui.add(egui::Button::new(egui::RichText::new("Bỏ lô").size(crate::giao_dien::chu_de::co(12.0)).color(Color32::WHITE)).fill(Color32::from_rgb(0xb9, 0x1c, 0x1c)).min_size(egui::vec2(crate::giao_dien::chu_de::khung(64.0), crate::giao_dien::chu_de::khung(24.0)))).clicked() {
                         quyet = Some(true);
                     }
                     if ui.add(kh::nut_chan("Huỷ")).clicked() {
@@ -1487,20 +1488,20 @@ impl ManScanCanon {
                         None => (MD_CHU_PHU, "đang kiểm…".to_string(), None),
                     };
                     ui.horizontal_top(|ui| {
-                        let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 18.0), egui::Sense::hover());
+                        let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, crate::giao_dien::chu_de::khung(18.0)), egui::Sense::hover());
                         if let Some(icon) = icon {
                             crate::giao_dien::icon_svg::ve(ui, egui::Rect::from_center_size(o.center(), egui::vec2(15.0, 15.0)), icon, Some(mau));
                         }
-                        ui.add_sized([62.0, 18.0], egui::Label::new(egui::RichText::new(ten).size(13.0).strong().color(MD_CHU)));
-                        ui.add(egui::Label::new(egui::RichText::new(chu).size(13.0).color(mau)).wrap());
+                        ui.add_sized([crate::giao_dien::chu_de::co(62.0), crate::giao_dien::chu_de::khung(18.0)], egui::Label::new(egui::RichText::new(ten).size(crate::giao_dien::chu_de::co(13.0)).strong().color(MD_CHU)));
+                        ui.add(egui::Label::new(egui::RichText::new(chu).size(crate::giao_dien::chu_de::co(13.0)).color(mau)).wrap());
                     });
                 }
                 if !xong && !dang {
-                    ui.add(egui::Label::new(egui::RichText::new("Sửa xong bấm Kiểm tra lại. Chỉ quét được khi cả hai đều đạt.").size(12.0).color(MD_CHU_PHU)).wrap());
+                    ui.add(egui::Label::new(egui::RichText::new("Sửa xong bấm Kiểm tra lại. Chỉ quét được khi cả hai đều đạt.").size(crate::giao_dien::chu_de::co(12.0)).color(MD_CHU_PHU)).wrap());
                 }
             });
             kh::chan(ui, |ui| {
-                if xong && ui.add(egui::Button::new(egui::RichText::new("Quét ngay").size(12.0).color(Color32::WHITE)).fill(XANH_NUT).min_size(egui::vec2(72.0, 24.0))).clicked() {
+                if xong && ui.add(egui::Button::new(egui::RichText::new("Quét ngay").size(crate::giao_dien::chu_de::co(12.0)).color(Color32::WHITE)).fill(XANH_NUT).min_size(egui::vec2(crate::giao_dien::chu_de::khung(72.0), crate::giao_dien::chu_de::khung(24.0)))).clicked() {
                     quet = true;
                 }
                 if ui.add_enabled(!dang, kh::nut_chan("Kiểm tra lại")).clicked() {
@@ -1544,7 +1545,7 @@ impl ManScanCanon {
         ctx.request_repaint_after(Duration::from_millis(500));
         egui::Area::new(egui::Id::NULL.with("sc_thong_bao")).anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -64.0)).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::new().fill(Color32::from_rgb(0x1f, 0x29, 0x37)).corner_radius(4).inner_margin(egui::Margin::symmetric(14, 7)).show(ui, |ui| {
-                ui.label(egui::RichText::new(chu.as_str()).size(12.0).color(Color32::WHITE));
+                ui.label(egui::RichText::new(chu.as_str()).size(crate::giao_dien::chu_de::co(12.0)).color(Color32::WHITE));
             });
         });
     }
@@ -1558,7 +1559,7 @@ impl ManScanCanon {
         if self.may.is_some() && self.hop_license.is_none() && !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::F5)) {
             self.bam_quet(&ctx);
         }
-        let bam = man_dau::ve_voi(ui, &man_dau::SCAN_CANON, Some(&mut d1::D1 { man: self }), None);
+        let bam = man_dau::ve_voi(ui, &man_dau::SCAN_CANON, Some(&mut d1::D1 { co_dien: crate::giao_dien::chu_de::la_co_dien(ui.ctx()), man: self }), None);
         if let Some(BamManDau::Lenh(NUT_QUET)) = bam {
             self.bam_quet(&ctx);
         }

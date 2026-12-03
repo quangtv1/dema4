@@ -13,7 +13,7 @@ use super::bang_trang::EnterXoay;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, ve_net_dut, Loc, ManTach, NoiDungNut, Tab, Viec, CAM, MAU_S};
 use crate::chung::cau_hinh::CauHinh;
-use crate::giao_dien::chu_de::{ChuDam, CHU_PHU, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{self, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 
 pub const TY_LE: [u16; 9] = [50, 75, 100, 125, 150, 175, 200, 225, 250];
@@ -48,7 +48,7 @@ impl ManTach {
                 .corner_radius(3.0)
                 .inner_margin(Margin::symmetric(12, 5))
                 .show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(Color32::from_rgb(0x5A, 0x46, 0x00).gamma_multiply(do_ro)).size(12.5)).extend());
+                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(Color32::from_rgb(0x5A, 0x46, 0x00).gamma_multiply(do_ro)).size(chu_de::co(12.5))).extend());
                 });
         });
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -147,7 +147,7 @@ impl ManTach {
                     pt.di(false);
                 }
                 let hang = ui.max_rect();
-                ui.label(RichText::new(format!("{}.{}", self.ten_hien[t.ho_so as usize], t.so)).dam());
+                ui.label(RichText::new(format!("{}.{}", self.ten_hien[t.ho_so as usize], b.vi_tri_trang(k))));
                 if bieu_tuong::nut(ui, BieuTuong::PhaiChevron, "Trang sau (→)", pt.co_sau()).clicked() {
                     pt.di(true);
                 }
@@ -240,13 +240,13 @@ impl ManTach {
             };
             // Nghi trắng: cột ảnh nhỏ bên trái (mọi trang còn nghi), vùng ảnh lớn bên phải
             let cot_nghi = !la_vb;
-            let cao_vung = cao_hop - 50.0 - cao_hoi;
+            let cao_vung = cao_hop - chu_de::khung(50.0) - cao_hoi;
             ui.horizontal_top(|ui| {
             if cot_nghi {
                 ui.allocate_ui_with_layout(egui::vec2(RONG_COT_NGHI, cao_vung), egui::Layout::top_down(Align::Min), |ui| {
                 ui.painter().rect_filled(ui.max_rect(), 3.0, Color32::WHITE);
                 let o_w = RONG_COT_NGHI - 16.0;
-                let cao_o = o_w * 1.414 + 24.0;
+                let cao_o = o_w * 1.414 + chu_de::khung(24.0);
                 let ppp = ctx.pixels_per_point();
                 let anh = &mut self.anh;
                 let yeu_cau = &mut self.yeu_cau_anh;
@@ -299,7 +299,7 @@ impl ManTach {
                                 p.rect_stroke(ve_r, 0.0, Stroke::new(1.0, VIEN_NHAT), StrokeKind::Outside);
                             }
                         }
-                        ui.painter().text(egui::pos2(o.center().x, o.bottom() - 8.0), egui::Align2::CENTER_CENTER, format!("{}.{}", ten_hien[tk.ho_so as usize], tk.so), egui::FontId::proportional(10.5), CHU_PHU);
+                        ui.painter().text(egui::pos2(o.center().x, o.bottom() - chu_de::khung(8.0)), egui::Align2::CENTER_CENTER, format!("{}.{}", ten_hien[tk.ho_so as usize], b.vi_tri_trang(kk)), egui::FontId::proportional(chu_de::co(10.5)), CHU_PHU);
                         let ph = ph.on_hover_text("Xem trang này");
                         if ph.clicked() {
                             bam_cot_ngoai = Some(i);
@@ -332,7 +332,7 @@ impl ManTach {
                     Some(tex) => anh_nho::ve_xoay(ui.painter(), hop, tex, t.sua.goc),
                     None => {
                         ui.painter().rect_filled(hop, 0.0, Color32::from_gray(225));
-                        ui.painter().text(hop.center(), egui::Align2::CENTER_CENTER, "Đang tải…", egui::FontId::proportional(13.0), CHU_PHU);
+                        ui.painter().text(hop.center(), egui::Align2::CENTER_CENTER, "Đang tải…", egui::FontId::proportional(chu_de::co(13.0)), CHU_PHU);
                         hop
                     }
                 };

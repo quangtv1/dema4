@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 use eframe::egui::{self, Align, Layout, RichText};
 
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
+use crate::giao_dien::chu_de::{co, CHU, CHU_PHU, DO, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
 use crate::app::phien_lam_viec::{self as plv, BaoCaoGop, TomTatXuat, XemTruoc};
 
@@ -195,7 +195,7 @@ impl HopPhien {
                     egui::Frame::new().inner_margin(egui::Margin::same(16)).show(ui, |ui| {
                         ui.spacing_mut().item_spacing.y = 6.0;
                         ui.label(RichText::new(format!("Gói: {} · {} hồ sơ đã làm", xt.ten_thu_muc, xt.so_ho_so)).color(CHU));
-                        ui.label(RichText::new(format!("Nhập vào: {}", goc.display())).color(CHU_PHU).size(12.0));
+                        ui.label(RichText::new(format!("Nhập vào: {}", goc.display())).color(CHU_PHU).size(co(12.0)));
                         let ty_le = xt.ty_le_khop();
                         let chu = format!("PDF khớp với thư mục đang mở: {}/{} ({:.0}%)", xt.so_pdf_khop, xt.so_pdf_goi, ty_le * 100.0);
                         if ty_le < KHOP_TOI_THIEU {
@@ -210,10 +210,10 @@ impl HopPhien {
                         if !xt.loai_moi.is_empty() {
                             ui.label(RichText::new("Thêm loại tài liệu mới:").color(CHU));
                             for (ten, hd) in &xt.loai_moi {
-                                ui.label(RichText::new(format!("• {ten} — {hd}")).color(CHU_PHU).size(12.0));
+                                ui.label(RichText::new(format!("• {ten} — {hd}")).color(CHU_PHU).size(co(12.0)));
                             }
                         }
-                        ui.label(RichText::new("Mỗi hồ sơ giữ bản sửa sau cùng (máy này hoặc gói); danh sách trùng hiện sau khi nhập.").color(CHU_PHU).size(12.0));
+                        ui.label(RichText::new("Mỗi hồ sơ giữ bản sửa sau cùng (máy này hoặc gói); danh sách trùng hiện sau khi nhập.").color(CHU_PHU).size(co(12.0)));
                     });
                     kh::chan(ui, |ui| {
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -262,15 +262,15 @@ impl HopPhien {
                             egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                                 for t in &bc.trung {
                                     let ben = if t.lay_goi { "lấy bản gói" } else { "giữ bản máy này" };
-                                    ui.label(RichText::new(format!("• {} — {ben} (gói {} · máy này {})", t.khoa, gio(t.moc_goi), gio(t.moc_may))).size(12.0).color(CHU_PHU));
+                                    ui.label(RichText::new(format!("• {} — {ben} (gói {} · máy này {})", t.khoa, gio(t.moc_goi), gio(t.moc_may))).size(co(12.0)).color(CHU_PHU));
                                 }
                             });
                         }
                         if !bc.loai_trung.is_empty() {
-                            ui.label(RichText::new(format!("Loại tài liệu trùng tên, giữ bản máy này: {}", bc.loai_trung.join(", "))).size(12.0).color(CHU_PHU));
+                            ui.label(RichText::new(format!("Loại tài liệu trùng tên, giữ bản máy này: {}", bc.loai_trung.join(", "))).size(co(12.0)).color(CHU_PHU));
                         }
                         if bc.lech_dong_ho > 0 {
-                            ui.label(RichText::new(format!("{} mốc sửa của máy gửi vượt giờ máy này hơn 1 ngày (đồng hồ sai) — đã tính theo giờ máy này", bc.lech_dong_ho)).size(12.0).color(DO));
+                            ui.label(RichText::new(format!("{} mốc sửa của máy gửi vượt giờ máy này hơn 1 ngày (đồng hồ sai) — đã tính theo giờ máy này", bc.lech_dong_ho)).size(co(12.0)).color(DO));
                         }
                     });
                     kh::chan(ui, |ui| {

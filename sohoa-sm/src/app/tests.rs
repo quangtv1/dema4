@@ -10,6 +10,7 @@ use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 
 mod boc_tach;
 mod chup;
+mod giao_dien_hai_mau;
 mod ky_so_app;
 mod man_dau_boc_tach_xoa_ghim;
 mod scan_canon;
@@ -219,7 +220,8 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::Tach))));
-    h.get_by_label("Đóng").click();
+    // Hộp mẫu Red Hat có nút ✕ ở đầu và nút "Đóng" ở chân, cùng tên trợ năng: bấm nút ở chân
+    h.get_all_by_label("Đóng").last().unwrap().click();
     h.run();
     assert!(h.state().tro_giup.is_none());
     h.get_by_label("Chức năng").click();
@@ -232,7 +234,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::MucLuc))));
-    h.get_by_label("Đóng").click();
+    h.get_all_by_label("Đóng").last().unwrap().click();
     h.run();
     h.get_by_label("Chức năng").click();
     h.run();
@@ -277,7 +279,7 @@ fn cau_hinh_huy_va_o_sai_khoa_luu() {
     h.state_mut().hop_cau_hinh.as_mut().unwrap().nhap.mau_ten = "{hoso}".into();
     h.run();
     assert_eq!(h.state().hop_cau_hinh.as_ref().unwrap().ds_doi(), [TabCauHinh::Tach]);
-    h.get_by_label("1 chức năng chưa lưu");
+    h.get_by_label("Chưa lưu");
     assert!(h.get_by_label("Lưu").accesskit_node().is_disabled(), "mẫu tên thiếu {{n}} → khoá Lưu");
     h.get_by_label_contains("Mẫu phải có");
     h.get_by_label("Huỷ thay đổi").click();
@@ -356,7 +358,7 @@ fn cau_hinh_mo_dung_chuc_nang_cua_man() {
     }
 }
 
-/// Ctrl+M / Ctrl+B đổi dạng hiển thị và nhớ vào cấu hình ngay; ✕ của cửa sổ thu nhỏ đóng trang.
+/// Ctrl+M / Ctrl+B đổi dạng hiển thị và nhớ vào cấu hình ngay; nút Quay lại (cột trái, cả khi thu gọn) đóng trang cửa sổ thu nhỏ.
 #[test]
 fn cau_hinh_cua_so_nho_va_thu_sidebar_nho_vao_cau_hinh() {
     use egui_kittest::kittest::Queryable;
@@ -371,7 +373,7 @@ fn cau_hinh_cua_so_nho_va_thu_sidebar_nho_vao_cau_hinh() {
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::B);
     h.run();
     assert!(h.state().cfg.ch_thu_ds);
-    h.get_by_label("Đóng").click();
+    h.get_by_label("Quay lại").click();
     h.run();
     assert!(h.state().hop_cau_hinh.is_none());
 }
@@ -474,16 +476,17 @@ fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
     assert_eq!(app.cfg.tc_thu_tu, ["xoa_ghim", "dem"]);
 }
 
-/// Đổi thứ tự ô ở Trang chủ thì danh sách menu Chức năng đổi theo ("Trang chủ" vẫn đầu, không có ô chưa có màn).
+/// Đổi thứ tự ô ở Trang chủ thì danh sách menu Chức năng đổi theo (không có mục "Trang chủ", không có ô chưa có màn).
 #[test]
 fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     use egui_kittest::kittest::Queryable;
-    const MUC: [&str; 10] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói SIP", "Scan Canon"];
+    const MUC: [&str; 9] = ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói SIP", "Scan Canon"];
     fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
         h.get_by_label("Chức năng").click();
         h.run_steps(4);
         let mut ds: Vec<(f32, &'static str)> = MUC.iter().map(|t| (h.get_by_role_and_label(egui::Role::MenuItem, t).rect().top(), *t)).collect();
         assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Nhaplieu.com").is_none());
+        assert!(h.query_by_role_and_label(egui::Role::MenuItem, "Trang chủ").is_none(), "về Trang chủ bằng nút nhà đầu thanh, menu không có mục này");
         h.key_press(egui::Key::Escape);
         h.run_steps(4);
         ds.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -505,8 +508,8 @@ fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     h.get_by_label("Xong").click();
     h.run_steps(4);
     let ds = thu_tu_menu(&mut h);
-    assert_eq!(ds[..3], ["Trang chủ", "Xóa ghim", "Đếm trang A4"]);
-    assert_eq!(ds.len(), 10);
+    assert_eq!(ds[..2], ["Xóa ghim", "Đếm trang A4"]);
+    assert_eq!(ds.len(), 9);
 }
 
 /// Thư mục tạm có 1 PDF và 1 file CSV biên mục, dùng làm đầu vào thật cho các màn đầu.
@@ -588,6 +591,15 @@ fn xoa_het_o_duong_dan_o_man_lam_viec_khong_ve_man_dau() {
         h.run();
         mo_dau_vao(&mut h, man, &goc, &csv);
         h.run_steps(3);
+        if man == Man::Tach {
+            // Danh sách PDF đọc ở luồng nền, đang đọc thì app vẽ lại liên tục: chờ đọc xong rồi mới thao tác ô
+            let bat_dau = Instant::now();
+            while h.query_by_label("1 hồ sơ PDF — bấm Phân tích để xem trang và gắn nhãn").is_none() {
+                assert!(bat_dau.elapsed() < Duration::from_secs(5), "không hiện số hồ sơ");
+                std::thread::sleep(Duration::from_millis(20));
+                h.run_steps(2);
+            }
+        }
         h.get_by_label(o).focus();
         h.run();
         h.key_combination_modifiers(egui::Modifiers::COMMAND, &[egui::Key::A]);

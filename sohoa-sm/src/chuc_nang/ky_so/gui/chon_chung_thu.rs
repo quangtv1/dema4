@@ -13,15 +13,17 @@ use super::kieu::{self, font};
 use super::ManKySo;
 use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
 use crate::chuc_nang::ky_so::core::nguon_khoa::{CachNhapPin, CertEntry, CertScan, NguonKhoa};
-use crate::giao_dien::chu_de::NHAN_KY_SO;
+use crate::giao_dien::chu_de::{self, NHAN_KY_SO};
 use crate::giao_dien::icon_svg;
 
 /// Số dòng chẩn đoán tối đa hiện trong ô vàng / thẻ chứng thư.
 const TOI_DA_CHAN_DOAN: usize = 3;
 /// Thời gian tin kết quả "chứng thư này đã lưu PIN" trước khi hỏi lại kho.
 const TUOI_PIN_LUU: Duration = Duration::from_secs(2);
-/// Chiều cao một dòng chứng thư.
-const CAO_DONG: f32 = 74.0;
+/// Chiều cao một dòng chứng thư (khung chứa chữ nên đổi chậm hơn chữ theo cỡ chữ giao diện).
+fn cao_dong() -> f32 {
+    chu_de::khung(74.0)
+}
 const VIEN_KHUNG_CT: Color32 = Color32::from_rgb(0xCF, 0xD6, 0xDE);
 const VACH_MO: Color32 = Color32::from_rgb(0xED, 0xF0, 0xF3);
 
@@ -248,7 +250,7 @@ impl ManKySo {
                     let luu = c.can_sign && self.co_pin_luu(tp, nguon);
                     let app_hoi = nguon.cach_nhap_pin(tp) == CachNhapPin::App;
                     let bam_duoc = c.can_sign && !khoa_ui;
-                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_DONG), if bam_duoc && !chon { Sense::click() } else { Sense::hover() });
+                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_dong()), if bam_duoc && !chon { Sense::click() } else { Sense::hover() });
                     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, bam_duoc, chon, &c.common_name));
                     let re = ui.rect_contains_pointer(r);
                     let nen = if dung { Some(Color32::from_rgb(0xF1, 0xF8, 0xF0)) } else if chon { Some(Color32::from_rgb(0xF3, 0xF8, 0xFE)) } else if re && bam_duoc { Some(Color32::from_rgb(0xF7, 0xF9, 0xFC)) } else { None };
@@ -288,27 +290,27 @@ impl ManKySo {
                     let rong_chu = (x1 - x0).max(40.0);
                     // Các nhãn xếp lần lượt sau tên. Nhãn "Đang dùng" được giữ chỗ trước, nhãn đơn vị cấp (có thể dài) chỉ
                     // dùng phần còn lại và bị cắt đuôi nếu thiếu chỗ, nên hai nhãn không bao giờ đè lên nhau.
-                    let rong_dang_dung = if dung { ui.painter().layout_no_wrap("Đang dùng".to_owned(), font(11.0, true), kieu::CHU).size().x + 14.0 + 6.0 } else { 0.0 };
-                    let g_ten = crate::app::trang_chu::cat(ui.painter(), &c.common_name, font(13.0, true), kieu::CHU.gamma_multiply(mo), (rong_chu - rong_dang_dung) * 0.6, false);
-                    let y1 = r.top() + 11.0;
+                    let rong_dang_dung = if dung { ui.painter().layout_no_wrap("Đang dùng".to_owned(), font(11.0, false), kieu::CHU).size().x + 14.0 + 6.0 } else { 0.0 };
+                    let g_ten = crate::app::trang_chu::cat(ui.painter(), &c.common_name, font(13.0, false), kieu::CHU.gamma_multiply(mo), (rong_chu - rong_dang_dung) * 0.6, false);
+                    let y1 = r.top() + chu_de::khung(11.0);
                     let mut x = x0 + g_ten.size().x + 6.0;
                     ui.painter().galley(egui::pos2(x0, y1), g_ten, Color32::PLACEHOLDER);
-                    let mut nhan = |ui: &egui::Ui, chu: &str, nen: Color32, vien: Option<Color32>, mau: Color32, dam: bool, chua_cho: f32| {
+                    let mut nhan = |ui: &egui::Ui, chu: &str, nen: Color32, vien: Option<Color32>, mau: Color32, chua_cho: f32| {
                         let con = (x1 - x - 14.0 - chua_cho).max(0.0);
                         if con < 24.0 {
                             return;
                         }
-                        let g = crate::app::trang_chu::cat(ui.painter(), chu, font(11.0, dam), mau, con, false);
-                        let o = Rect::from_min_size(egui::pos2(x, y1), egui::vec2(g.size().x + 14.0, 17.0));
-                        ui.painter().rect(o, 8.5, nen, Stroke::new(if vien.is_some() { 1.0 } else { 0.0 }, vien.unwrap_or(Color32::TRANSPARENT)), StrokeKind::Inside);
+                        let g = crate::app::trang_chu::cat(ui.painter(), chu, font(11.0, false), mau, con, false);
+                        let o = Rect::from_min_size(egui::pos2(x, y1), egui::vec2(g.size().x + 14.0, chu_de::khung(17.0)));
+                        ui.painter().rect(o, o.height() / 2.0, nen, Stroke::new(if vien.is_some() { 1.0 } else { 0.0 }, vien.unwrap_or(Color32::TRANSPARENT)), StrokeKind::Inside);
                         ui.painter().galley(egui::pos2(o.left() + 7.0, o.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
                         x = o.right() + 6.0;
                     };
                     if !c.issuer_common_name.is_empty() {
-                        nhan(ui, &c.issuer_common_name, NHAN_KY_SO.nen_16(), None, NHAN_KY_SO.dam.gamma_multiply(mo), false, rong_dang_dung);
+                        nhan(ui, &c.issuer_common_name, NHAN_KY_SO.nen_16(), None, NHAN_KY_SO.dam.gamma_multiply(mo), rong_dang_dung);
                     }
                     if dung {
-                        nhan(ui, "Đang dùng", Color32::from_rgb(0xDF, 0xF3, 0xDC), Some(Color32::from_rgb(0x9B, 0xD3, 0x97)), Color32::from_rgb(0x1E, 0x4F, 0x18), true, 0.0);
+                        nhan(ui, "Đang dùng", Color32::from_rgb(0xDF, 0xF3, 0xDC), Some(Color32::from_rgb(0x9B, 0xD3, 0x97)), Color32::from_rgb(0x1E, 0x4F, 0x18), 0.0);
                     }
                     // Dòng hai: chức vụ · cơ quan của chủ thể; dòng ba: token giữ khoá · hạn dùng
                     let chu_the = dong_phu(&c.subject);
@@ -316,15 +318,19 @@ impl ManKySo {
                     token.push(format!("hạn {}", ngay_tu_unix(c.valid_to)));
                     for (thu_dong, chu) in [chu_the, token.join(" · ")].into_iter().filter(|t| !t.is_empty()).enumerate() {
                         let g = crate::app::trang_chu::cat(ui.painter(), &chu, font(12.0, false), kieu::CHU_PHU.gamma_multiply(mo), rong_chu, false);
-                        ui.painter().galley(egui::pos2(x0, y1 + 22.0 + thu_dong as f32 * 18.0), g, Color32::PLACEHOLDER);
+                        ui.painter().galley(egui::pos2(x0, y1 + chu_de::khung(22.0) + thu_dong as f32 * chu_de::khung(18.0)), g, Color32::PLACEHOLDER);
                     }
 
                     if !c.can_sign {
                         // Lý do không chọn được, rõ nét trên nền vàng
                         let g = crate::app::trang_chu::cat(ui.painter(), &ly_do, font(12.0, false), kieu::CAM_CHU, phai.width() - 20.0, false);
-                        let o = Rect::from_center_size(egui::pos2(phai.right() - (g.size().x + 20.0) / 2.0, phai.center().y), egui::vec2(g.size().x + 20.0, 22.0));
-                        ui.painter().rect(o, 11.0, kieu::VANG_NEN, Stroke::new(1.0, kieu::VANG_VIEN), StrokeKind::Inside);
+                        let o = Rect::from_center_size(egui::pos2(phai.right() - (g.size().x + 20.0) / 2.0, phai.center().y), egui::vec2(g.size().x + 20.0, chu_de::khung(22.0)));
+                        ui.painter().rect(o, o.height() / 2.0, kieu::VANG_NEN, Stroke::new(1.0, kieu::VANG_VIEN), StrokeKind::Inside);
                         ui.painter().galley(egui::pos2(o.left() + 10.0, o.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
+                        // Chữ vẽ bằng painter không có nhãn trợ năng: gắn nhãn cho khung lý do để trình đọc màn hình đọc được
+                        let nhan_ly_do = ui.interact(o, ph.id.with("ly_do"), Sense::hover());
+                        nhan_ly_do.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &ly_do));
+                        nhan_ly_do.on_hover_text(format!("Không chọn được: {ly_do}")).on_hover_cursor(egui::CursorIcon::NotAllowed);
                         ph.on_hover_text(format!("Không chọn được: {ly_do}")).on_hover_cursor(egui::CursorIcon::NotAllowed);
                         continue;
                     }

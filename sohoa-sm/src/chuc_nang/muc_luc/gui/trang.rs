@@ -7,6 +7,7 @@ use eframe::egui::{self, Align, Color32, Rect, Sense, Stroke};
 
 use crate::chuc_nang::muc_luc::core::mo_phong::{Can, Doan, Khoi};
 use crate::chuc_nang::muc_luc::core::token;
+use crate::giao_dien::chu_de;
 
 /// Bề rộng trang ở 100 % (như prototype: 420 px, tỷ lệ A4 dọc); 1 pt của DOCX = 420 / 595 px.
 const RONG_TRANG: f32 = 420.0;
@@ -23,7 +24,7 @@ pub const CHU_SANG: Color32 = Color32::from_rgb(0x3A, 0x2E, 0x00);
 
 /// Dấu cảnh báo "!" đậm, căn giữa ô `r` (cùng kiểu dấu ! cuối dòng biến chưa ghép).
 pub fn dau_canh_bao(p: &egui::Painter, r: Rect, mau: Color32) {
-    p.text(r.center(), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), mau);
+    p.text(r.center(), egui::Align2::CENTER_CENTER, "!", egui::FontId::new(chu_de::co(13.0), egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), mau);
 }
 
 #[derive(Default)]
@@ -111,7 +112,7 @@ pub fn ve(ui: &mut egui::Ui, id: &str, khoi: &[Khoi], kieu: &KieuVe, canh_bao: O
                 ui.add_space(le_ngang);
                 egui::Frame::new().fill(Color32::from_rgb(0xFF, 0xF6, 0xE0)).stroke(Stroke::new(1.0, Color32::from_rgb(0xE8, 0xC7, 0x7A))).inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_width(rong_trang - 20.0);
-                    ui.label(egui::RichText::new(format!("Kiểm tra: {cb}")).size(12.0).color(Color32::from_rgb(0x6B, 0x4A, 0x00)));
+                    ui.label(egui::RichText::new(format!("Kiểm tra: {cb}")).size(chu_de::co(12.0)).color(Color32::from_rgb(0x6B, 0x4A, 0x00)));
                 });
             });
             ui.add_space(10.0);

@@ -13,11 +13,11 @@ use crate::chuc_nang::xoa_ghim::core::xuat::TrangThai;
 
 const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
 /// Hàng ô tick trong Lọc nâng cao (hộp 13–14 px + chữ 12,5).
-const CAO_O_TICK: f32 = 18.0;
+const CAO_O_TICK: f32 = 18.0; // viết theo cỡ Vừa, dùng qua `tk::kh`
 
 impl ManXoaGhim {
     /// Mặc định mở rộng (cả màn trống); người dùng bấm thu / mở thì giữ tới khi mở file / thư mục khác hoặc đóng.
-    fn ds_mo_rong(&self) -> bool {
+    pub(super) fn ds_mo_rong(&self) -> bool {
         self.ds_mo.unwrap_or(true)
     }
 
@@ -75,29 +75,36 @@ impl ManXoaGhim {
             let mut con = ui_panel.new_child(egui::UiBuilder::new().max_rect(o_ds).layout(egui::Layout::top_down(egui::Align::Min)));
             con.set_clip_rect(o_ds.intersect(ui_panel.clip_rect()));
             ui_panel.expand_to_include_rect(o_panel);
-            let ui = &mut con;
-            // Các hàng (tiêu đề 32, sắp xếp 28, lọc, danh sách) nối liền như prototype
-            ui.spacing_mut().item_spacing.y = 0.0;
-            self.tieu_de_ds(ui);
-            if self.thu_muc.is_none() {
-                ui.add_space(24.0);
-                ui.vertical_centered(|ui| ui.label(egui::RichText::new("Chưa mở file hoặc thư mục.").font(font(tk::CHU_CO)).color(tk::CHU_PHU)));
-            } else {
-                self.hang_sap_xep(ui);
-                self.hang_loc(ui);
-                // Khối Lọc nâng cao đo ở khung trước → danh sách chừa đúng chỗ, nút Áp dụng không bị cắt
-                let cao_ds = (ui.available_height() - self.cao_nc).max(40.0);
-                ui.allocate_ui(egui::vec2(ui.available_width(), cao_ds), |ui| self.cac_dong(ui));
-                // Đo đúng phần khối chiếm (scope riêng) — min_rect của cả cột luôn chạm đáy nên không co lại được
-                let cao = ui.scope(|ui| self.loc_nang_cao(ui)).response.rect.height();
-                if (cao - self.cao_nc).abs() > 0.5 {
-                    self.cao_nc = cao;
-                    ui.ctx().request_repaint();
-                }
-            }
+            self.than_ds(&mut con);
         });
-        // Ghi bề rộng vào cấu hình khi thả chuột (đang kéo chỉ nhớ tạm)
-        let w = kq.response.rect.width();
+        self.nho_rong_ds(ui, kq.response.rect.width());
+    }
+
+    /// Thân cột Danh sách (tiêu đề, sắp xếp, lọc, các dòng, Lọc nâng cao) — dùng chung Cổ điển và Red Hat.
+    pub(super) fn than_ds(&mut self, ui: &mut egui::Ui) {
+        // Các hàng (tiêu đề 32, sắp xếp 28, lọc, danh sách) nối liền như prototype
+        ui.spacing_mut().item_spacing.y = 0.0;
+        self.tieu_de_ds(ui);
+        if self.thu_muc.is_none() {
+            ui.add_space(24.0);
+            ui.vertical_centered(|ui| ui.label(egui::RichText::new("Chưa mở file hoặc thư mục.").font(font(tk::CHU_CO)).color(tk::CHU_PHU)));
+        } else {
+            self.hang_sap_xep(ui);
+            self.hang_loc(ui);
+            // Khối Lọc nâng cao đo ở khung trước → danh sách chừa đúng chỗ, nút Áp dụng không bị cắt
+            let cao_ds = (ui.available_height() - self.cao_nc).max(40.0);
+            ui.allocate_ui(egui::vec2(ui.available_width(), cao_ds), |ui| self.cac_dong(ui));
+            // Đo đúng phần khối chiếm (scope riêng) — min_rect của cả cột luôn chạm đáy nên không co lại được
+            let cao = ui.scope(|ui| self.loc_nang_cao(ui)).response.rect.height();
+            if (cao - self.cao_nc).abs() > 0.5 {
+                self.cao_nc = cao;
+                ui.ctx().request_repaint();
+            }
+        }
+    }
+
+    /// Ghi bề rộng Danh sách vào cấu hình khi thả chuột (đang kéo chỉ nhớ tạm). `w` = bề rộng panel hiện tại.
+    pub(super) fn nho_rong_ds(&mut self, ui: &egui::Ui, w: f32) {
         if ui.input(|i| i.pointer.any_down()) {
             if (w - self.cfg.rong_ds).abs() > 0.5 {
                 self.rong_keo = Some(w);
@@ -110,14 +117,22 @@ impl ManXoaGhim {
     /// Dải thu nhỏ: ▸| · "Danh sách" dọc · số file; bấm bất kỳ đâu → mở rộng.
     fn dai_thu_nho(&mut self, ui: &mut egui::Ui) {
         // `.rail`: nền #f3f4f6 (rê #eceef1), chỉ viền phải
-        egui::Panel::left("xg_ds_nho").resizable(false).show_separator_line(false).exact_size(tk::DS_DAI_THU_NHO).frame(egui::Frame::new().fill(tk::NEN_DS_TIEU_DE)).show(ui, |ui| {
+        egui::Panel::left("xg_ds_nho").resizable(false).show_separator_line(false).exact_size(tk::kh(tk::DS_DAI_THU_NHO)).frame(egui::Frame::new().fill(tk::NEN_DS_TIEU_DE)).show(ui, |ui| self.noi_dung_dai(ui));
+    }
+
+    /// Nội dung dải thu nhỏ trong ô `ui.max_rect()`: icon mở, chữ "Danh sách" xoay dọc, số file. Bấm → mở rộng.
+    pub(super) fn noi_dung_dai(&mut self, ui: &mut egui::Ui) {
+        {
+            let rh = widget::la_red_hat();
             let o = ui.max_rect();
             let ph = ui.interact(o, ui.scope_id().with("dai_thu_nho"), Sense::click());
             let p = ui.painter();
-            if ph.hovered() {
+            if ph.hovered() && !rh {
                 p.rect_filled(o, 0.0, tk::NEN_NUT_HOVER);
             }
-            p.vline(o.right() - 0.5, o.y_range(), Stroke::new(1.0, tk::VIEN_KHUNG));
+            if !rh {
+                p.vline(o.right() - 0.5, o.y_range(), Stroke::new(1.0, tk::VIEN_KHUNG));
+            }
             let tren = egui::pos2(o.center().x, o.top() + 6.0 + 11.0);
             icon_svg::ve(ui, Rect::from_center_size(tren, egui::vec2(12.0, 12.0)), "mo_ds", None);
             let g = p.layout_no_wrap("Danh sách".to_owned(), font(tk::CHU_CO), Color32::from_rgb(0x37, 0x41, 0x51));
@@ -128,20 +143,22 @@ impl ManXoaGhim {
             if self.thu_muc.is_some() {
                 let so = self.ds.len().to_string();
                 let gs = p.layout_no_wrap(so, font(10.5), Color32::WHITE);
-                let r = Rect::from_center_size(egui::pos2(o.center().x, tren.y + 21.0 + gw + 10.0 + 8.0), egui::vec2(gs.size().x + 10.0, 15.0));
-                p.rect_filled(r, 8.0, tk::XANH);
+                let r = Rect::from_center_size(egui::pos2(o.center().x, tren.y + 21.0 + gw + 10.0 + 8.0), egui::vec2(gs.size().x + 10.0, tk::kh(15.0)));
+                p.rect_filled(r, 8.0, widget::xanh());
                 p.galley(r.center() - gs.size() / 2.0, gs, Color32::WHITE);
             }
             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Mở rộng danh sách"));
             if ph.on_hover_text("Mở rộng danh sách").clicked() {
                 self.ds_mo = Some(true);
             }
-        });
+        }
     }
 
     fn tieu_de_ds(&mut self, ui: &mut egui::Ui) {
-        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::DS_CAO_TIEU_DE), Sense::hover());
-        ui.painter().rect_filled(o, 0.0, tk::NEN_DS_TIEU_DE);
+        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(tk::DS_CAO_TIEU_DE)), Sense::hover());
+        if !widget::la_red_hat() {
+            ui.painter().rect_filled(o, 0.0, tk::NEN_DS_TIEU_DE);
+        }
         ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xE3, 0xE5, 0xE8)));
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(10.0, 0.0)).with_max_x(o.right() - 6.0)).layout(egui::Layout::left_to_right(egui::Align::Center)));
         let tieu_de = if self.thu_muc.is_none() {
@@ -151,7 +168,16 @@ impl ManXoaGhim {
         } else {
             format!("Danh sách ({}/{})", self.chon_chay.iter().filter(|&&c| c).count(), self.ds.len())
         };
-        con.label(egui::RichText::new(tieu_de).font(font(tk::CHU_CO)).color(tk::CHU));
+        // Red Hat: "Danh sách" đậm, số file bên cạnh chữ nhạt (như prototype)
+        if widget::la_red_hat() {
+            let (ten, so) = tieu_de.split_once(" (").map_or((tieu_de.as_str(), String::new()), |(a, b)| (a, b.trim_end_matches(')').to_string()));
+            con.label(egui::RichText::new(ten).font(font(13.5)).color(tk::CHU));
+            if !so.is_empty() {
+                con.label(egui::RichText::new(so).font(font(12.5)).color(tk::CHU_PHU));
+            }
+        } else {
+            con.label(egui::RichText::new(tieu_de).font(font(tk::CHU_CO)).color(tk::CHU));
+        }
         con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let r = widget::nut_icon(ui, "thu_ds", 12.0, (22.0, 22.0), false, "Thu nhỏ danh sách");
             if r.on_hover_text("Thu nhỏ danh sách").clicked() {
@@ -168,8 +194,10 @@ impl ManXoaGhim {
     }
 
     fn hang_sap_xep(&mut self, ui: &mut egui::Ui) {
-        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::DS_CAO_HANG_SAP), Sense::hover());
-        ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
+        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(tk::DS_CAO_HANG_SAP)), Sense::hover());
+        if !widget::la_red_hat() {
+            ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
+        }
         ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xEC, 0xEE, 0xF1)));
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         con.spacing_mut().item_spacing.x = 8.0;
@@ -182,7 +210,7 @@ impl ManXoaGhim {
         let mut nut_sap = |ui: &mut egui::Ui, theo: SapTheo, ten: &str| {
             let dang = self.sap_theo == theo;
             let chu = if dang { format!("{ten} {}", if self.sap_giam { "↓" } else { "↑" }) } else { ten.to_string() };
-            let r = ui.add(egui::Label::new(egui::RichText::new(chu).font(font_dam(tk::CHU_CO)).color(if dang { tk::XANH_DAM_CHU } else { tk::CHU })).sense(Sense::click()));
+            let r = ui.add(egui::Label::new(egui::RichText::new(chu).font(font(tk::CHU_CO)).color(if dang { tk::XANH_DAM_CHU } else { tk::CHU })).sense(Sense::click()));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Sắp theo {ten}")));
             if r.on_hover_text(format!("Sắp theo {} — bấm lại để đảo chiều", ten.to_lowercase())).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 if dang {
@@ -203,24 +231,24 @@ impl ManXoaGhim {
         ui.horizontal(|ui| {
             ui.add_space(8.0);
             ui.spacing_mut().item_spacing.x = 6.0;
-            let rong_gop = 118.0;
+            let rong_gop = tk::cc(118.0);
             let rong_ten = (ui.available_width() - rong_gop - 14.0).max(60.0);
             let te = ui.add(
                 egui::TextEdit::singleline(&mut self.loc_ten)
                     .hint_text("Lọc tên file…")
                     .desired_width(rong_ten)
-                    .min_size(egui::vec2(rong_ten, tk::CAO_NUT))
+                    .min_size(egui::vec2(rong_ten, tk::kh(tk::CAO_NUT)))
                     .align(egui::Align2::LEFT_CENTER)
                     .margin(egui::Margin { left: 24, right: 6, top: 0, bottom: 0 }),
             );
-            icon_svg::ve(ui, Rect::from_min_size(egui::pos2(te.rect.left() + 7.0, te.rect.top() + 7.0), egui::vec2(12.0, 12.0)), "kinh_lup", None);
+            icon_svg::ve(ui, Rect::from_min_size(egui::pos2(te.rect.left() + 7.0, te.rect.center().y - 6.0), egui::vec2(12.0, 12.0)), "kinh_lup", None);
             te.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Lọc tên file"));
             // Ô lọc gộp: chữ gõ = số trang; trống = hiện tên trạng thái làm chữ mờ đậm
-            let o = ui.allocate_ui(egui::vec2(rong_gop, tk::CAO_NUT), |ui| {
+            let o = ui.allocate_ui(egui::vec2(rong_gop, tk::kh(tk::CAO_NUT)), |ui| {
                 let te = ui.add(
                     egui::TextEdit::singleline(&mut self.loc_so)
                         .desired_width(rong_gop - 22.0)
-                        .min_size(egui::vec2(rong_gop, tk::CAO_NUT))
+                        .min_size(egui::vec2(rong_gop, tk::kh(tk::CAO_NUT)))
                         .align(egui::Align2::LEFT_CENTER)
                         .margin(egui::Margin { left: 8, right: 22, top: 0, bottom: 0 }),
                 );
@@ -243,7 +271,7 @@ impl ManXoaGhim {
                 for l in LocTrangThai::DS {
                     let dang = self.loc_tt == l && self.loc_so.trim().is_empty();
                     let chu = if dang { format!("✓ {}", l.ten()) } else { l.ten().to_string() };
-                    if widget::dong_drop(ui, &chu, 198.0).clicked() {
+                    if widget::dong_drop(ui, &chu, tk::cc(198.0)).clicked() {
                         self.loc_tt = l;
                         self.loc_so.clear();
                         ui.close();
@@ -271,7 +299,7 @@ impl ManXoaGhim {
         let hien = self.thu_tu_hien();
         let mut chon = None;
         ui.spacing_mut().item_spacing.y = 0.0;
-        egui::ScrollArea::vertical().id_salt("xg_ds_cuon").auto_shrink([false, false]).show_rows(ui, tk::DS_CAO_DONG, hien.len().max(1), |ui, hang| {
+        egui::ScrollArea::vertical().id_salt("xg_ds_cuon").auto_shrink([false, false]).show_rows(ui, tk::kh(tk::DS_CAO_DONG), hien.len().max(1), |ui, hang| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if hien.is_empty() {
                 ui.add_space(14.0);
@@ -282,12 +310,12 @@ impl ManXoaGhim {
                 return;
             }
             for i in hang.filter_map(|k| hien.get(k).copied()) {
-                let (o, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::DS_CAO_DONG), Sense::click());
+                let (o, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(tk::DS_CAO_DONG)), Sense::click());
                 let p = ui.painter().clone();
                 if i == self.chon {
-                    p.rect_filled(o, 0.0, tk::NEN_DONG_CHON);
+                    p.rect_filled(o, 0.0, if widget::la_red_hat() { crate::giao_dien::rh::mau_cn(ui.ctx(), crate::giao_dien::rh::M_GHIM).n } else { tk::NEN_DONG_CHON });
                 } else if ph.hovered() {
-                    p.rect_filled(o, 0.0, tk::NEN_DONG_HOVER);
+                    p.rect_filled(o, 0.0, if widget::la_red_hat() { crate::giao_dien::rh::XAM } else { tk::NEN_DONG_HOVER });
                 }
                 // Kẻ đứt dưới dòng
                 p.add(egui::Shape::dashed_line(&[o.left_bottom() + egui::vec2(0.0, -0.5), o.right_bottom() + egui::vec2(0.0, -0.5)], Stroke::new(1.0, tk::VIEN_DONG), 3.0, 2.0));
@@ -307,15 +335,15 @@ impl ManXoaGhim {
                 };
                 // Cột phải cố định: số trang canh phải (26) · cách 8 · trạng thái (14) — như prototype
                 let x_phai = o.right() - 10.0;
-                let o_tt = Rect::from_center_size(egui::pos2(x_phai - 26.0 - 8.0 - 7.0, o.center().y), egui::vec2(14.0, 14.0));
+                let o_tt = Rect::from_center_size(egui::pos2(x_phai - tk::cc(26.0) - 8.0 - 7.0, o.center().y), egui::vec2(14.0, 14.0));
                 let mau_ten = if i == self.chon { tk::XANH_DAM_CHU } else { tk::CHU };
                 let x_ten = con.cursor().min.x;
                 // Trước ô trạng thái (phải → trái): huy hiệu số trang bỏ, chấm màu file có xoay / nghiêng
                 let mut x_ngoai = o_tt.left() - 8.0;
                 let so_bo = self.tinh_trang.get(i).map_or(0, |t| t.trang_trang.len());
                 if so_bo > 0 {
-                    let g = p.layout_no_wrap(so_bo.to_string(), font_dam(10.5), Color32::WHITE);
-                    let o_huy = Rect::from_center_size(egui::pos2(x_ngoai - (g.size().x + 10.0) / 2.0, o.center().y), egui::vec2(g.size().x + 10.0, 15.0));
+                    let g = p.layout_no_wrap(so_bo.to_string(), font(10.5), Color32::WHITE);
+                    let o_huy = Rect::from_center_size(egui::pos2(x_ngoai - (g.size().x + 10.0) / 2.0, o.center().y), egui::vec2(g.size().x + 10.0, tk::kh(15.0)));
                     p.rect_filled(o_huy, 7.5, tk::CHU_PHU);
                     p.galley(o_huy.center() - g.size() / 2.0, g, Color32::WHITE);
                     con.interact(o_huy, con.scope_id().with(("xg_bo", i)), Sense::hover()).on_hover_text(format!("{so_bo} trang trắng sẽ bỏ khi thực hiện"));
@@ -351,9 +379,11 @@ impl ManXoaGhim {
     /// tắt ô thì giữ điều kiện đã áp nhưng không lọc.
     fn loc_nang_cao(&mut self, ui: &mut egui::Ui) {
         let o = ui.available_rect_before_wrap();
-        ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
+        if !widget::la_red_hat() {
+            ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
+        }
         ui.painter().hline(o.x_range(), o.top() + 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
-        let (o_hang, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), Sense::hover());
+        let (o_hang, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(30.0)), Sense::hover());
         let mut hang = ui.new_child(egui::UiBuilder::new().max_rect(o_hang.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         hang.spacing_mut().item_spacing.x = 0.0;
         let mut bat = self.loc_nc_bat;
@@ -401,7 +431,7 @@ impl ManXoaGhim {
             let rong_cot = ((ui.available_width() - 3.0 * 8.0) / 4.0).floor();
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing.y = 4.0;
-                ui.spacing_mut().interact_size.y = CAO_O_TICK;
+                ui.spacing_mut().interact_size.y = tk::kh(CAO_O_TICK);
                 for dong in KHO.chunks(4).enumerate() {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
@@ -409,7 +439,7 @@ impl ManXoaGhim {
                             let i = dong.0 * 4 + j;
                             let mut b = self.loc_nc.kho[i] && co_kho[i];
                             let mau = if b { tk::CHU } else { tk::CHU_MO };
-                            let (o, _) = ui.allocate_exact_size(egui::vec2(rong_cot, CAO_O_TICK), Sense::hover());
+                            let (o, _) = ui.allocate_exact_size(egui::vec2(rong_cot, tk::kh(CAO_O_TICK)), Sense::hover());
                             let mut o_ui = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::left_to_right(egui::Align::Center)));
                             if !co_kho[i] {
                                 o_ui.disable();
@@ -426,7 +456,7 @@ impl ManXoaGhim {
             });
             phu(ui, "Chiều trang:", tk::CHU_CO);
             ui.horizontal(|ui| {
-                ui.spacing_mut().interact_size.y = CAO_O_TICK;
+                ui.spacing_mut().interact_size.y = tk::kh(CAO_O_TICK);
                 ui.spacing_mut().item_spacing.x = 16.0;
                 for (co, gt, ten) in [(co_ngang, &mut self.loc_nc.ngang, "Ngang"), (co_doc, &mut self.loc_nc.doc, "Dọc")] {
                     let mut b = *gt && co;
@@ -439,7 +469,7 @@ impl ManXoaGhim {
                 }
             });
             phu(ui, "Trong dải trang:", tk::CHU_CO);
-            let o = ui.add(egui::TextEdit::singleline(&mut self.loc_nc.dai).hint_text("tất cả (vd: 1-5, 7, 10-15)").desired_width(f32::INFINITY).min_size(egui::vec2(0.0, tk::CAO_NUT)).margin(egui::Margin::symmetric(8, 0)).align(egui::Align2::LEFT_CENTER));
+            let o = ui.add(egui::TextEdit::singleline(&mut self.loc_nc.dai).hint_text("tất cả (vd: 1-5, 7, 10-15)").desired_width(f32::INFINITY).min_size(egui::vec2(0.0, tk::kh(tk::CAO_NUT))).margin(egui::Margin::symmetric(8, 0)).align(egui::Align2::LEFT_CENTER));
             o.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Trong dải trang"));
             // Enter trong ô dải trang = Áp dụng
             if o.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -448,11 +478,11 @@ impl ManXoaGhim {
             phu(ui, "Giữ file có ít nhất 1 trang khớp các điều kiện trên.", tk::CHU_NHO);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let r = ui.add(egui::Button::new(egui::RichText::new("Áp dụng").font(font_dam(tk::CHU_CO)).color(Color32::WHITE)).fill(tk::XANH).stroke(Stroke::new(1.0, tk::XANH)).corner_radius(3.0).min_size(egui::vec2(0.0, 24.0)));
+                let r = ui.add(egui::Button::new(egui::RichText::new("Áp dụng").font(font(tk::CHU_CO)).color(Color32::WHITE)).fill(widget::xanh()).stroke(Stroke::new(1.0, widget::xanh())).corner_radius(widget::bo_nut(tk::kh(24.0))).min_size(egui::vec2(0.0, tk::kh(24.0))));
                 if r.clicked() {
                     ap = true;
                 }
-                if self.loc_nc_ap.is_some() && ui.add(egui::Button::new(egui::RichText::new("Bỏ lọc").font(font(tk::CHU_CO))).corner_radius(3.0).min_size(egui::vec2(0.0, 24.0))).clicked() {
+                if self.loc_nc_ap.is_some() && ui.add(egui::Button::new(egui::RichText::new("Bỏ lọc").font(font(tk::CHU_CO))).corner_radius(widget::bo_nut(tk::kh(24.0))).min_size(egui::vec2(0.0, tk::kh(24.0)))).clicked() {
                     bo = true;
                 }
             });
@@ -475,7 +505,7 @@ impl ManXoaGhim {
 /// (ô con không biết cỡ trước thì `horizontal_wrapped` không xuống dòng được); `duoc` = false → mờ.
 fn o_tick(ui: &mut egui::Ui, duoc: bool, chu: &str, ve: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
     let rong = 20.0 + ui.painter().layout_no_wrap(chu.to_owned(), font(tk::CHU_CO), Color32::BLACK).size().x;
-    ui.allocate_ui(egui::vec2(rong, 20.0), |ui| {
+    ui.allocate_ui(egui::vec2(rong, tk::kh(20.0)), |ui| {
         if !duoc {
             ui.disable();
         }

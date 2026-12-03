@@ -24,7 +24,7 @@ impl UngDungChinh {
                 let to = ui.ctx().input(|i| i.viewport().maximized.unwrap_or(false));
                 ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(!to));
             }
-            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, self.tieu_de_da_dat, egui::FontId::proportional(13.0), Color32::from_gray(0x44));
+            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, self.tieu_de_da_dat, egui::FontId::proportional(crate::giao_dien::chu_de::co(13.0)), Color32::from_gray(0x44));
         });
     }
 }

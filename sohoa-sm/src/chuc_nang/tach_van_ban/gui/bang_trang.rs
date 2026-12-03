@@ -5,7 +5,8 @@
 //! (chỉ trang bị đổi + giá trị trước/sau), đặt cờ chưa lưu, cập nhật số đếm cộng dồn — không quét lại cả bảng.
 
 use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
-use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
+use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
+use crate::chuc_nang::tach_van_ban::core::thu_tu::{self, ViTriChen};
 use std::collections::BTreeMap;
 use crate::chuc_nang::tach_van_ban::core::phan_tich::{gan_nhan, NhanTuDong};
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
@@ -164,11 +165,23 @@ impl Dem {
     }
 }
 
+/// Đổi thứ tự trang của 1 hồ sơ (số trang gốc theo vị trí, trước / sau).
+#[derive(Debug, Clone)]
+struct DoiThuTu {
+    ho_so: usize,
+    truoc: Vec<u32>,
+    sau: Vec<u32>,
+    /// Số trang bị dời (cho mô tả / đếm trang bỏ qua).
+    so_trang: usize,
+}
+
 #[derive(Debug, Clone)]
 struct Buoc {
     mo_ta: String,
     /// (trang, trước, sau)
     doi: Vec<(u32, Sua, Sua)>,
+    /// Đổi thứ tự trang (kéo thả, đảo ngược) — hoàn tác được như đổi nhãn.
+    thu_tu: Vec<DoiThuTu>,
     /// Vùng chọn lúc làm (trả lại khi hoàn tác / làm lại).
     chon: Vec<u32>,
 }
@@ -209,6 +222,11 @@ pub struct BangTrang {
     pub chua_luu: bool,
     /// Chỉ số trang đầu của từng hồ sơ (+ phần tử cuối = tổng số trang).
     dau: Vec<u32>,
+    /// Thứ tự trang của từng hồ sơ: số trang gốc (1-based) theo vị trí hiện tại. Nhãn, góc xoay, cờ duyệt gắn với trang
+    /// gốc (`TrangMeta::so`), nên đổi thứ tự chỉ đổi mảng này.
+    hoan_vi: Vec<Vec<u32>>,
+    /// Vị trí hiện tại (1-based) của từng trang trong bảng (nghịch đảo của `hoan_vi`).
+    vi_tri: Vec<u32>,
     /// Tăng mỗi khi có trang đổi (để giao diện biết khi nào tính lại số liệu tốn công).
     pub phien_ban: u64,
 }
@@ -223,7 +241,9 @@ impl BangTrang {
         for i in 1..dau.len() {
             dau[i] += dau[i - 1];
         }
-        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, phien_ban: 0 };
+        let hoan_vi: Vec<Vec<u32>> = (0..ho_so.len()).map(|h| (1..=dau[h + 1] - dau[h]).collect()).collect();
+        let vi_tri: Vec<u32> = trang.iter().map(|t| t.so).collect();
+        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0 };
         for t in &b.trang {
             let d = Dem::cua(t);
             b.dem_ho_so[t.ho_so as usize].cong(d, 1);
@@ -245,7 +265,7 @@ impl BangTrang {
         (self.dau[h + 1] - self.dau[h]) as usize
     }
 
-    /// Các văn bản sẽ tách từ hồ sơ `h` theo nhãn + góc hiện tại.
+    /// Các văn bản sẽ tách từ hồ sơ `h` theo thứ tự trang + nhãn + góc hiện tại.
     pub fn van_ban(&self, h: usize) -> DaiVanBan {
         let (mut nhan, mut xoay) = (BTreeMap::new(), BTreeMap::new());
         for t in &self.trang[self.dau[h] as usize..self.dau[h + 1] as usize] {
@@ -257,7 +277,8 @@ impl BangTrang {
                 xoay.insert(t.so as usize, Xoay { goc: t.sua.goc, xac_nhan: false });
             }
         }
-        tinh_dai(self.so_trang(h), &nhan, &xoay)
+        let thu_tu: Vec<usize> = self.hoan_vi[h].iter().map(|&p| p as usize).collect();
+        tinh_dai_theo_thu_tu(&thu_tu, &nhan, &xoay)
     }
 
     /// Đổi 1 trang và cập nhật số đếm.
@@ -295,15 +316,20 @@ impl BangTrang {
         }
         let n = doi.len();
         if n > 0 {
-            let ls = &mut self.lich_su[nhom.chi_so()];
-            ls.lam_lai.clear();
-            ls.hoan_tac.push(Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi, chon: chon.to_vec() });
-            if ls.hoan_tac.len() > BUOC_TOI_DA {
-                ls.hoan_tac.remove(0);
-            }
-            self.chua_luu = true;
+            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi, thu_tu: Vec::new(), chon: chon.to_vec() });
         }
         n
+    }
+
+    /// Thêm 1 bước vào ngăn xếp hoàn tác của nhóm (xoá ngăn làm lại) và đặt cờ chưa lưu.
+    fn ghi_buoc(&mut self, nhom: Nhom, buoc: Buoc) {
+        let ls = &mut self.lich_su[nhom.chi_so()];
+        ls.lam_lai.clear();
+        ls.hoan_tac.push(buoc);
+        if ls.hoan_tac.len() > BUOC_TOI_DA {
+            ls.hoan_tac.remove(0);
+        }
+        self.chua_luu = true;
     }
 
     /// Mô tả bước sẽ hoàn tác / làm lại của nhóm (cho tooltip); None = hết bước.
@@ -324,7 +350,17 @@ impl BangTrang {
                 bo_qua += 1;
             }
         }
-        let kq = KetQuaDao { mo_ta: buoc.mo_ta.clone(), so_trang: buoc.doi.len() - bo_qua, bo_qua, chon: buoc.chon.clone() };
+        let mut tong = buoc.doi.len();
+        for d in &buoc.thu_tu {
+            tong += d.so_trang;
+            let (hien_tai, dich) = if lam_lai { (&d.truoc, &d.sau) } else { (&d.sau, &d.truoc) };
+            if self.hoan_vi[d.ho_so] == *hien_tai {
+                self.ap_thu_tu(d.ho_so, dich.clone());
+            } else {
+                bo_qua += d.so_trang;
+            }
+        }
+        let kq = KetQuaDao { mo_ta: buoc.mo_ta.clone(), so_trang: tong - bo_qua, bo_qua, chon: buoc.chon.clone() };
         if lam_lai { &mut self.lich_su[i].hoan_tac } else { &mut self.lich_su[i].lam_lai }.push(buoc);
         self.chua_luu = true;
         Some(kq)
@@ -424,6 +460,103 @@ impl BangTrang {
         })
     }
 
+    // ---- Đổi thứ tự trang (mỗi hàm = 1 bước hoàn tác) ----
+
+    /// Vị trí hiện tại (1-based) của trang `k` trong hồ sơ của nó.
+    pub fn vi_tri_trang(&self, k: u32) -> u32 {
+        self.vi_tri[k as usize]
+    }
+
+    /// Trang `k` đã dời khỏi vị trí gốc?
+    pub fn da_doi_vi_tri(&self, k: u32) -> bool {
+        self.vi_tri[k as usize] != self.trang[k as usize].so
+    }
+
+    /// Có hồ sơ nào đã đổi thứ tự trang?
+    pub fn co_doi_thu_tu(&self) -> bool {
+        (0..self.ho_so.len()).any(|h| self.thu_tu_da_doi(h))
+    }
+
+    fn thu_tu_da_doi(&self, h: usize) -> bool {
+        self.hoan_vi[h].iter().enumerate().any(|(i, &p)| p as usize != i + 1)
+    }
+
+    /// Thứ tự cần lưu của hồ sơ `h`: rỗng khi còn thứ tự gốc.
+    pub fn thu_tu_luu(&self, h: usize) -> Vec<u32> {
+        if self.thu_tu_da_doi(h) { self.hoan_vi[h].clone() } else { Vec::new() }
+    }
+
+    fn ap_thu_tu(&mut self, h: usize, moi: Vec<u32>) {
+        for (i, &so) in moi.iter().enumerate() {
+            self.vi_tri[(self.dau[h] + so - 1) as usize] = i as u32 + 1;
+        }
+        self.hoan_vi[h] = moi;
+        self.phien_ban += 1;
+    }
+
+    /// Nạp thứ tự đã lưu của hồ sơ `h` lúc mở thư mục (không ghi hoàn tác, không đặt cờ chưa lưu). Không phải hoán vị
+    /// đủ các trang của hồ sơ → bỏ, giữ thứ tự gốc. Trả có nhận không.
+    pub fn nap_thu_tu(&mut self, h: usize, ds: &[u32]) -> bool {
+        let hop_le = h < self.ho_so.len() && ds.len() == self.so_trang(h) && thu_tu::la_hoan_vi(&ds.iter().map(|&p| p as usize).collect::<Vec<_>>());
+        if hop_le {
+            self.ap_thu_tu(h, ds.to_vec());
+        }
+        hop_le
+    }
+
+    /// Áp thứ tự mới `moi` cho hồ sơ `h` thành 1 bước hoàn tác.
+    fn doi_thu_tu(&mut self, nhom: Nhom, mo_ta: &str, doi: Vec<(usize, Vec<u32>, usize)>, chon: &[u32]) -> usize {
+        let mut buoc = Vec::new();
+        for (h, moi, so_trang) in doi {
+            let truoc = self.hoan_vi[h].clone();
+            self.ap_thu_tu(h, moi.clone());
+            buoc.push(DoiThuTu { ho_so: h, truoc, sau: moi, so_trang });
+        }
+        let n: usize = buoc.iter().map(|d| d.so_trang).sum();
+        if n > 0 {
+            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi: Vec::new(), thu_tu: buoc, chon: chon.to_vec() });
+        }
+        n
+    }
+
+    /// Đổi chỗ trang `a` và `b` (cùng hồ sơ, có thể cách xa nhau). Trả số trang dời (0 = không làm gì).
+    pub fn doi_cho(&mut self, nhom: Nhom, a: u32, b: u32, chon: &[u32]) -> usize {
+        let (ta, tb) = (self.trang[a as usize], self.trang[b as usize]);
+        if ta.ho_so != tb.ho_so {
+            return 0;
+        }
+        let h = ta.ho_so as usize;
+        match thu_tu::doi_cho(&self.hoan_vi[h], ta.so, tb.so) {
+            Some(moi) => self.doi_thu_tu(nhom, "Đổi chỗ", vec![(h, moi, 2)], chon),
+            None => 0,
+        }
+    }
+
+    /// Chèn nhóm trang `ds` vào trước / sau trang `x`: chỉ nhận trang cùng hồ sơ với `x`; nhóm giữ thứ tự đang có,
+    /// đoạn ở giữa dồn lên / xuống. Trả số trang dời.
+    pub fn chen(&mut self, nhom: Nhom, ds: &[u32], x: u32, sau: bool, chon: &[u32]) -> usize {
+        let h = self.trang[x as usize].ho_so;
+        let nhom_so: Vec<u32> = ds.iter().map(|&k| self.trang[k as usize]).filter(|t| t.ho_so == h).map(|t| t.so).collect();
+        let so_x = self.trang[x as usize].so;
+        let vi_tri = if sau { ViTriChen::Sau(so_x) } else { ViTriChen::Truoc(so_x) };
+        match thu_tu::chen(&self.hoan_vi[h as usize], &nhom_so, vi_tri) {
+            Some(moi) => self.doi_thu_tu(nhom, "Di chuyển", vec![(h as usize, moi, nhom_so.len())], chon),
+            None => 0,
+        }
+    }
+
+    /// Đảo ngược thứ tự các trang `ds` trong chính các vị trí của chúng, riêng từng hồ sơ (trang chọn thuộc nhiều hồ
+    /// sơ → đảo riêng mỗi hồ sơ, hồ sơ chỉ có 1 trang chọn thì bỏ qua). Trả số trang dời.
+    pub fn dao_nguoc(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32]) -> usize {
+        let mut theo_ho_so: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+        for &k in ds {
+            let t = self.trang[k as usize];
+            theo_ho_so.entry(t.ho_so as usize).or_default().push(t.so);
+        }
+        let doi: Vec<(usize, Vec<u32>, usize)> = theo_ho_so.into_iter().filter_map(|(h, so)| Some((h, thu_tu::dao_nguoc(&self.hoan_vi[h], &so)?, so.len()))).collect();
+        self.doi_thu_tu(nhom, "Đảo ngược", doi, chon)
+    }
+
     // ---- Hiển thị ----
 
     pub fn thuoc_loc(&self, k: u32, l: Loc) -> bool {
@@ -439,9 +572,13 @@ impl BangTrang {
             }
     }
 
-    /// Thứ tự hiện của lưới (bỏ trang đã xoá).
+    /// Thứ tự hiện của lưới (bỏ trang đã xoá): theo hồ sơ, trong hồ sơ theo thứ tự trang hiện tại.
     pub fn thu_tu(&self, l: Loc, ho_so: Option<u32>, sap: Sap) -> Vec<u32> {
-        let mut ds: Vec<u32> = (0..self.trang.len() as u32).filter(|&k| ho_so.is_none_or(|h| self.trang[k as usize].ho_so == h) && self.thuoc_loc(k, l)).collect();
+        let ho_so_hien: Vec<usize> = match ho_so {
+            Some(h) => (h as usize..self.ho_so.len()).take(1).collect(),
+            None => (0..self.ho_so.len()).collect(),
+        };
+        let mut ds: Vec<u32> = ho_so_hien.into_iter().flat_map(|h| self.hoan_vi[h].iter().map(move |&so| self.dau[h] + so - 1)).filter(|&k| self.thuoc_loc(k, l)).collect();
         match sap {
             Sap::ThuTu => {}
             Sap::DungLuongTang => ds.sort_by_key(|&k| self.trang[k as usize].dung_luong),
@@ -469,7 +606,7 @@ impl BangTrang {
         b
     }
 
-    /// Chữ ký nội dung từng hồ sơ (nhãn + góc xoay + cờ duyệt) cho mốc sửa (`tach_vb::moc_sua`). Mọi hồ sơ đều có
+    /// Chữ ký nội dung từng hồ sơ (nhãn + góc xoay + cờ duyệt + thứ tự trang) cho mốc sửa (`tach_vb::moc_sua`). Mọi hồ sơ đều có
     /// mục; hồ sơ không còn gì → `CHU_KY_RONG` (bia mộ nếu trước đó từng có).
     /// `bo_co_duyet`: bỏ cờ duyệt khỏi chữ ký (sau Xoá cache — cờ duyệt chỉ nằm trong cache).
     pub fn chu_ky_ho_so(&self, bo_co_duyet: bool) -> BTreeMap<String, u64> {
@@ -488,7 +625,7 @@ impl BangTrang {
                 d.insert(t.so as usize, t.trang_thai_cache());
             }
         }
-        self.ho_so.iter().zip(ban).map(|(k, (n, x, d))| (k.clone(), crate::chung::kho::chu_ky_tach(&n, &x, &d))).collect()
+        self.ho_so.iter().zip(ban).enumerate().map(|(h, (k, (n, x, d)))| (k.clone(), crate::chung::kho::chu_ky_tach_thu_tu(&n, &x, &d, &self.thu_tu_luu(h)))).collect()
     }
 
     /// Góc xoay + xác nhận (ghi `xoay_trang.txt`).

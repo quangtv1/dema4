@@ -9,13 +9,14 @@ use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, RichText, Sense, S
 
 use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinh, CauHinhBocTach, MoHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG};
+use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::chuc_nang::cau_hinh::gui as gc;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
 
 /// Cao nút bước.
-const CAO_BUOC: f32 = 46.0;
+fn cao_buoc() -> f32 { chu_de::khung(46.0) }
 const NEN_CHON: Color32 = Color32::from_rgb(0xEE, 0xF5, 0xFE);
 const NAU: Color32 = Color32::from_rgb(0x8A, 0x5A, 0x00);
 const NEN_CANH_BAO: Color32 = Color32::from_rgb(0xFF, 0xF8, 0xE5);
@@ -131,12 +132,12 @@ impl TabBocTach {
             ui.spacing_mut().item_spacing.x = 0.0;
             for (i, (muc, icon, ten, phu)) in o.into_iter().enumerate() {
                 if i > 0 {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(mui, CAO_BUOC), Sense::hover());
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(mui, cao_buoc()), Sense::hover());
                     let (a, b) = (egui::pos2(r.left() + 7.0, r.center().y), egui::pos2(r.right() - 7.0, r.center().y));
                     ui.painter().line_segment([a, b], Stroke::new(1.0, VIEN));
                     ui.painter().add(egui::Shape::convex_polygon(vec![b, b + egui::vec2(-5.0, -3.5), b + egui::vec2(-5.0, 3.5)], VIEN, Stroke::NONE));
                 }
-                let (r, p) = ui.allocate_exact_size(egui::vec2(rong, CAO_BUOC), Sense::click());
+                let (r, p) = ui.allocate_exact_size(egui::vec2(rong, cao_buoc()), Sense::click());
                 let chon = self.muc == muc;
                 o_chon(ui, r, &p, chon, true, 6);
                 bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 26.0, r.center().y), egui::vec2(20.0, 20.0)), icon, CHU);
@@ -162,7 +163,7 @@ impl TabBocTach {
                     ui.spacing_mut().item_spacing.x = 14.0;
                     if la_mac_dinh {
                         ui.spacing_mut().item_spacing.x = 4.0;
-                        ui.label(RichText::new("Mặc định").size(12.0).color(NAU));
+                        ui.label(RichText::new("Mặc định").size(chu_de::co(12.0)).color(NAU));
                         let (r, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), Sense::hover());
                         sao(ui.painter(), r, NAU);
                     } else if lien_ket(ui, "Đặt làm mặc định", VIEN_TAB_CHON).on_hover_text("Chọn sẵn mô hình này ở màn Bóc tách").clicked() {
@@ -181,7 +182,7 @@ impl TabBocTach {
                     for x in NhaCungCap::TAT_CA {
                         let cai = ch.da_cai(x, khoa_cua(khoa, x));
                         let phu = if cai { ch.mo_hinh(x).model.clone() } else { "Chưa cài đặt".into() };
-                        let (r, p) = ui.allocate_exact_size(egui::vec2(rong, 42.0), Sense::click());
+                        let (r, p) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(42.0)), Sense::click());
                         o_chon(ui, r, &p, x == n, true, 5);
                         bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon_ncc(x), CHU);
                         hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 40.0, x.ten(), &phu, !cai, 12.5);
@@ -260,7 +261,7 @@ impl TabBocTach {
             // Phải → trái: nút Kiểm tra, nút ▾ danh sách model, ô model lấp phần còn lại
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let co_dia_chi = n.la_dam_may() || !ch.mo_hinh(n).dia_chi.trim().is_empty();
-                let nut = ui.add_enabled(!dang && co_dia_chi, egui::Button::new("Kiểm tra kết nối").min_size(egui::vec2(120.0, 24.0))).on_hover_text("Gửi 1 yêu cầu lấy danh sách model").on_disabled_hover_text("Nhập địa chỉ máy chủ trước");
+                let nut = ui.add_enabled(!dang && co_dia_chi, egui::Button::new("Kiểm tra kết nối").min_size(egui::vec2(chu_de::khung(120.0), chu_de::khung(24.0)))).on_hover_text("Gửi 1 yêu cầu lấy danh sách model").on_disabled_hover_text("Nhập địa chỉ máy chủ trước");
                 if nut.clicked() {
                     self.kiem_tra(ui.ctx(), ch, n, khoa_cua(khoa, n));
                 }
@@ -294,7 +295,7 @@ impl TabBocTach {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(11.0, 14.0), Sense::hover());
                 dau_ket_qua(ui.painter(), r, ok, mau);
             }
-            ui.add(egui::Label::new(RichText::new(chu).size(11.5).color(mau)).wrap());
+            ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(11.5)).color(mau)).wrap());
         });
         if n.la_dam_may() {
             egui::Frame::new().fill(NEN_CANH_BAO).stroke(Stroke::new(1.0, VIEN_CANH_BAO)).corner_radius(4).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
@@ -302,13 +303,13 @@ impl TabBocTach {
                 ui.horizontal(|ui| {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::hover());
                     canh_bao(ui.painter(), r, NAU);
-                    ui.label(RichText::new(format!("Ảnh trang PDF gửi tới máy chủ của {}. Không dùng cho tài liệu mật.", n.cong_ty())).size(12.0).color(NAU));
+                    ui.label(RichText::new(format!("Ảnh trang PDF gửi tới máy chủ của {}. Không dùng cho tài liệu mật.", n.cong_ty())).size(chu_de::co(12.0)).color(NAU));
                 });
             });
             ui.add_space(6.0);
         }
         let mui = if self.nang_cao { BieuTuong::ChevronXuong } else { BieuTuong::PhaiChevron };
-        let nut = ui.add(egui::Button::new((bt::atom_mau(mui, 12.0, CHU), RichText::new("Nâng cao: song song, thời gian chờ, ảnh gửi đi").size(12.5))).frame(false));
+        let nut = ui.add(egui::Button::new((bt::atom_mau(mui, 12.0, CHU), RichText::new("Nâng cao: song song, thời gian chờ, ảnh gửi đi").size(chu_de::co(12.5)))).frame(false));
         if nut.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -391,7 +392,7 @@ impl TabBocTach {
                 dong(ui, "Thư mục ghi", |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.add(kh::o_nhap(&mut ch.thu_muc_excel).desired_width(ui.available_width() - 34.0).hint_text("Để trống = cạnh thư mục nguồn"));
-                    if ui.add(egui::Button::new("…").min_size(egui::vec2(30.0, 24.0))).on_hover_text("Chọn thư mục").clicked() {
+                    if ui.add(egui::Button::new("…").min_size(egui::vec2(chu_de::khung(30.0), chu_de::khung(24.0)))).on_hover_text("Chọn thư mục").clicked() {
                         if let Some(p) = rfd::FileDialog::new().pick_folder() {
                             ch.thu_muc_excel = p.display().to_string();
                         }
@@ -419,7 +420,7 @@ impl TabBocTach {
                 dong(ui, "File khoá JSON", |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     ui.add(kh::o_nhap(&mut ch.sheet_file_khoa).desired_width(ui.available_width() - 64.0).hint_text("File khoá service account (.json)"));
-                    if ui.add(egui::Button::new("Chọn").min_size(egui::vec2(60.0, 24.0))).clicked() {
+                    if ui.add(egui::Button::new("Chọn").min_size(egui::vec2(chu_de::khung(60.0), chu_de::khung(24.0)))).clicked() {
                         if let Some(p) = rfd::FileDialog::new().add_filter("Khoá JSON", &["json"]).pick_file() {
                             ch.sheet_file_khoa = p.display().to_string();
                         }
@@ -432,9 +433,9 @@ impl TabBocTach {
                     Some(email) => {
                         hang_phu(ui, |ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
-                            ui.label(RichText::new("Chia sẻ Sheet cho").size(11.5).color(CHU_PHU));
-                            ui.label(RichText::new(email).size(11.5).dam());
-                            ui.label(RichText::new("quyền Biên tập ·").size(11.5).color(CHU_PHU));
+                            ui.label(RichText::new("Chia sẻ Sheet cho").size(chu_de::co(11.5)).color(CHU_PHU));
+                            ui.label(RichText::new(email).size(chu_de::co(11.5)));
+                            ui.label(RichText::new("quyền Biên tập ·").size(chu_de::co(11.5)).color(CHU_PHU));
                             if lien_ket(ui, "Chép email", VIEN_TAB_CHON).clicked() {
                                 ui.ctx().copy_text(email.clone());
                             }
@@ -455,7 +456,7 @@ impl TabBocTach {
                 });
                 hang_phu(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.label(RichText::new("Dán script mẫu vào Sheet (Tiện ích › Apps Script), triển khai Web app rồi dán URL ·").size(11.5).color(CHU_PHU));
+                    ui.label(RichText::new("Dán script mẫu vào Sheet (Tiện ích › Apps Script), triển khai Web app rồi dán URL ·").size(chu_de::co(11.5)).color(CHU_PHU));
                     if lien_ket(ui, if self.da_chep_script { "Đã chép" } else { "Chép script mẫu" }, VIEN_TAB_CHON).on_hover_text("Chép script Apps Script mẫu vào clipboard").clicked() {
                         ui.ctx().copy_text(SCRIPT_MAU.to_string());
                         self.da_chep_script = true;
@@ -476,7 +477,7 @@ impl TabBocTach {
         }
         dong(ui, "", |ui| {
             let dang = self.ghi_thu.is_some();
-            if ui.add_enabled(!dang, egui::Button::new(if dang { "Đang ghi…" } else { "Ghi thử 1 dòng" }).min_size(egui::vec2(0.0, 24.0))).on_hover_text("Ghi 1 dòng thử vào tab đã khai để kiểm tra quyền ghi").clicked() {
+            if ui.add_enabled(!dang, egui::Button::new(if dang { "Đang ghi…" } else { "Ghi thử 1 dòng" }).min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(24.0)))).on_hover_text("Ghi 1 dòng thử vào tab đã khai để kiểm tra quyền ghi").clicked() {
                 let (gui, nhan) = mpsc::channel();
                 let (ch2, khoa2, ctx) = (ch.clone(), khoa.clone(), ui.ctx().clone());
                 std::thread::spawn(move || {
@@ -496,10 +497,10 @@ impl TabBocTach {
                 Some(Ok(tab)) => {
                     let (r, _) = ui.allocate_exact_size(egui::vec2(11.0, 14.0), Sense::hover());
                     ui.painter().circle_filled(r.center(), 3.5, XANH_LA);
-                    ui.label(RichText::new(format!("Đã ghi vào tab {tab}")).size(12.0).color(XANH_LA));
+                    ui.label(RichText::new(format!("Đã ghi vào tab {tab}")).size(chu_de::co(12.0)).color(XANH_LA));
                 }
                 Some(Err(e)) => {
-                    ui.add(egui::Label::new(RichText::new(e).size(12.0).color(DO)).wrap());
+                    ui.add(egui::Label::new(RichText::new(e).size(chu_de::co(12.0)).color(DO)).wrap());
                 }
                 None => {}
             }
@@ -518,7 +519,7 @@ fn muc_nguon(ui: &mut egui::Ui) {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 for (icon, ten, phu, bat) in o {
-                    let (r, p) = ui.allocate_exact_size(egui::vec2(rong, 42.0), if bat { Sense::click() } else { Sense::hover() });
+                    let (r, p) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(42.0)), if bat { Sense::click() } else { Sense::hover() });
                     o_chon(ui, r, &p, bat, bat, 5);
                     bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon, if bat { CHU } else { CHU_MO });
                     hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 40.0, ten, phu, !bat, 12.5);
@@ -560,7 +561,7 @@ fn o_chon(ui: &egui::Ui, r: Rect, p: &egui::Response, chon: bool, bat: bool, bo_
     ui.painter().rect(r, CornerRadius::same(bo_goc), nen, Stroke::new(1.0, vien), StrokeKind::Inside);
 }
 
-/// Tên đậm + dòng phụ nhỏ (xám nghiêng khi `mo`), cắt bằng "…" khi dài.
+/// Tên + dòng phụ nhỏ (xám nghiêng khi `mo`), cắt bằng "…" khi dài.
 fn hai_dong(ui: &egui::Ui, goc: egui::Pos2, rong: f32, ten: &str, phu: &str, mo: bool, co: f32) {
     let ve = |chu: RichText, y: f32| {
         let mut job = egui::text::LayoutJob::default();
@@ -569,9 +570,9 @@ fn hai_dong(ui: &egui::Ui, goc: egui::Pos2, rong: f32, ten: &str, phu: &str, mo:
         let g = ui.fonts_mut(|f| f.layout_job(job));
         ui.painter().galley(egui::pos2(goc.x, goc.y + y), g, CHU);
     };
-    ve(RichText::new(ten).size(co).color(CHU).dam(), 0.0);
-    let phu = RichText::new(phu).size(11.0).color(if mo { CHU_MO } else { CHU_PHU });
-    ve(if mo { phu.italics() } else { phu }, co + 4.0);
+    ve(RichText::new(ten).size(chu_de::co(co)).color(CHU), 0.0);
+    let phu = RichText::new(phu).size(chu_de::co(11.0)).color(if mo { CHU_MO } else { CHU_PHU });
+    ve(if mo { phu.italics() } else { phu }, chu_de::co(co) + 4.0);
 }
 
 /// Ngôi sao 5 cánh (font giao diện không có ký tự ★).
@@ -614,14 +615,14 @@ fn canh_bao(p: &egui::Painter, r: Rect, mau: Color32) {
 fn buoc(ui: &mut egui::Ui, so: u8, chu: &str) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), Sense::hover());
     ui.painter().circle_filled(r.center(), 10.0, VIEN_TAB_CHON);
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, so.to_string(), egui::FontId::new(11.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), Color32::WHITE);
-    ui.label(RichText::new(chu).size(13.5).dam());
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, so.to_string(), egui::FontId::new(chu_de::co(11.0), egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), Color32::WHITE);
+    ui.label(RichText::new(chu).size(chu_de::co(13.5)).dam());
 }
 
 /// Tiêu đề thẻ: tên đậm + chú thích xám.
 fn tieu_de_phu(ui: &mut egui::Ui, chu: &str, phu: &str) {
-    ui.label(RichText::new(chu).size(13.5).dam());
-    ui.label(RichText::new(phu).size(13.0).color(CHU_PHU));
+    ui.label(RichText::new(chu).size(chu_de::co(13.5)).dam());
+    ui.label(RichText::new(phu).size(chu_de::co(13.0)).color(CHU_PHU));
 }
 
 /// Dòng `nhãn | nội dung` (lưới chung của các thẻ cấu hình), có kẻ mảnh phía trên.
@@ -636,7 +637,7 @@ fn hang_phu(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui)) {
     ui.add_space(-4.0);
     ui.horizontal_wrapped(|ui| {
         let khe = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-        ui.add_space(gc::RONG_NHAN + 12.0);
+        ui.add_space(gc::rong_nhan() + 12.0);
         ui.spacing_mut().item_spacing.x = khe;
         f(ui);
     });
@@ -652,7 +653,7 @@ fn goi_y_mau(ui: &mut egui::Ui, chu: &str, mau: Color32) {
 }
 
 fn lien_ket(ui: &mut egui::Ui, chu: &str, mau: Color32) -> egui::Response {
-    let p = ui.add(egui::Label::new(RichText::new(chu).size(12.5).color(mau)).sense(Sense::click()));
+    let p = ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(12.5)).color(mau)).sense(Sense::click()));
     if p.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }

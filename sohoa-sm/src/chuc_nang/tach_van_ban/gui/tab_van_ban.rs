@@ -9,12 +9,13 @@ use egui_extras::{Column, TableBuilder};
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
 use crate::giao_dien::bieu_tuong::{self, atom, nut_phang, BieuTuong};
 use crate::giao_dien::bo_chon::{BoCucLuoi, PhimDiChuyen, PhimPhu};
-use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi};
+use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
+use super::sap_xep;
 use super::van_ban::{self, MucVanBan};
 use super::xem_trang::{self, TY_LE};
 use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, VACH_DONG, VIEN_CHON};
 use crate::chung::cau_hinh::{CauHinh, CheDoVb};
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, VIEN_NHAT};
+use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
 const CAO_CHU_VB: f32 = 18.0;
@@ -48,6 +49,9 @@ impl ManTach {
         }
         self.vb = vi_tri;
         self.ds_vb = moi;
+        // Trang không còn trong văn bản đang xem (đã chuyển sang văn bản khác) thì bỏ khỏi vùng chọn
+        let hien = self.trang_vb_hien();
+        self.chon_vb.giu_trong(&hien);
         self.khoa_ds_vb = Some(b.phien_ban);
         self.luc_tinh_vb = Some(Instant::now());
         self.o_so_vb = (self.vb + 1).to_string();
@@ -84,6 +88,9 @@ impl ManTach {
         let trang = self.trang_vb_hien();
         let so_cot = self.so_cot_vb;
         let co_chon = self.chon_vb.so_luong() > 0;
+        // Esc khi đang kéo trang = huỷ việc kéo, không bỏ chọn
+        let dang_keo = self.giu_trang.is_some_and(|g| g.da_keo);
+        let mut huy_keo = false;
         ctx.input(|i| {
             let m = i.modifiers;
             let bam = |k: egui::Key| i.key_pressed(k);
@@ -133,7 +140,11 @@ impl ManTach {
                 return;
             }
             if bam(egui::Key::Escape) {
-                viec.push(Viec::BoChon);
+                if dang_keo {
+                    huy_keo = true;
+                } else {
+                    viec.push(Viec::BoChon);
+                }
             }
             if bam(egui::Key::Delete) {
                 viec.push(Viec::BoKhoiVb);
@@ -147,52 +158,64 @@ impl ManTach {
                 }
             }
         });
+        if huy_keo {
+            self.giu_trang = None;
+        }
         viec
     }
 
     pub(super) fn tab_van_ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, viec: &mut Vec<Viec>) {
         super::cot_trai_panel("tach_van_ban_trai", self.trai_gon, cfg.rong_cot_trai).show(ui, |ui| self.bang_van_ban(ui, cfg, viec));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            if self.ds_vb.is_empty() {
-                ui.centered_and_justified(|ui| ui.label(RichText::new("Chưa có văn bản nào").color(CHU_PHU)));
-                return;
-            }
-            self.thanh_dieu_huong(ui, cfg, viec);
-            let vb = self.ds_vb[self.vb].clone();
-            // Đáy vùng xem: trang trắng bị bỏ trong dải · số trang đang chọn (như dòng trạng thái tab Hồ sơ)
-            let so_chon = self.chon_vb.so_luong();
-            egui::Panel::bottom("vb_bo_trang").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
-                ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
-                ui.horizontal(|ui| {
-                    ui.set_min_height(22.0);
-                    let mut job = egui::text::LayoutJob::default();
-                    let thuong = crate::giao_dien::widget::chu_dong(CHU_PHU, false);
-                    if !vb.bo.is_empty() {
-                        job.append(&format!("Bỏ trắng: tr.{}", vb.bo.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")), 0.0, thuong.clone());
-                    }
-                    if so_chon > 0 {
-                        job.append(if vb.bo.is_empty() { "Đã chọn: " } else { " · Đã chọn: " }, 0.0, thuong.clone());
-                        job.append(&so_nguyen(so_chon), 0.0, crate::giao_dien::widget::chu_dong(crate::giao_dien::chu_de::VIEN_TAB_CHON, true));
-                        job.append(" trang", 0.0, thuong);
-                    }
-                    ui.label(job);
-                    self.bao_tam(ui);
-                });
-            });
-            match cfg.che_do_vb {
-                CheDoVb::Luoi => self.luoi_van_ban(ui, cfg, &vb, viec),
-                che_do => self.xem_trang_van_ban(ui, cfg, &vb, che_do == CheDoVb::HaiTrang, viec),
-            }
-        });
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.noi_dung_van_ban(ui, cfg, viec));
     }
 
-    fn bang_van_ban(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
+    /// Vùng phải của tab Văn bản: thanh điều hướng, dòng đáy, lưới / xem trang của văn bản đang chọn.
+    pub(super) fn noi_dung_van_ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, viec: &mut Vec<Viec>) {
+        if self.ds_vb.is_empty() {
+            ui.centered_and_justified(|ui| ui.label(RichText::new("Chưa có văn bản nào").color(CHU_PHU)));
+            return;
+        }
+        self.thanh_dieu_huong(ui, cfg, viec);
+        let vb = self.ds_vb[self.vb].clone();
+        // Đáy vùng xem: trang trắng bị bỏ trong dải · số trang đang chọn (như dòng trạng thái tab Hồ sơ)
+        let so_chon = self.chon_vb.so_luong();
+        egui::Panel::bottom("vb_bo_trang").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
+            ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
+            ui.horizontal(|ui| {
+                ui.set_min_height(chu_de::khung(22.0));
+                let mut job = egui::text::LayoutJob::default();
+                let thuong = crate::giao_dien::widget::chu_dong(CHU_PHU, false);
+                if !vb.bo.is_empty() {
+                    job.append(&format!("Bỏ trắng: tr.{}", vb.bo.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")), 0.0, thuong.clone());
+                }
+                if so_chon > 0 {
+                    job.append(if vb.bo.is_empty() { "Đã chọn: " } else { " · Đã chọn: " }, 0.0, thuong.clone());
+                    job.append(&so_nguyen(so_chon), 0.0, crate::giao_dien::widget::chu_dong(crate::giao_dien::chu_de::VIEN_TAB_CHON, true));
+                    job.append(" trang", 0.0, thuong);
+                }
+                ui.label(job);
+                self.bao_tam(ui);
+            });
+        });
+        match cfg.che_do_vb {
+            CheDoVb::Luoi => self.luoi_van_ban(ui, cfg, &vb, viec),
+            che_do => self.xem_trang_van_ban(ui, cfg, &vb, che_do == CheDoVb::HaiTrang, viec),
+        }
+    }
+
+    pub(super) fn bang_van_ban(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
         let gon_truoc = self.trai_gon;
         super::cot_trai::day(ui, "day_trai_vb", &mut self.tim_vb, "Tìm văn bản", &mut self.trai_gon);
         if self.trai_gon != gon_truoc {
             self.cuon_ds_vb = true;
         }
         let (vb, cuon) = (self.vb, std::mem::take(&mut self.cuon_ds_vb));
+        // Kéo trang sang văn bản khác cùng hồ sơ: dòng đang nằm dưới con trỏ lấy ở khung trước để tô, khung này tính lại
+        let duoi_tro_cu = std::mem::take(&mut self.vb_duoi_tro);
+        let keo_dang = self.giu_trang.is_some_and(|g| g.da_keo);
+        let con_tro = ui.input(|i| i.pointer.interact_pos());
+        let ho_so_keo = self.ds_vb.get(vb).map(|m| m.ho_so);
+        let mut duoi_tro_moi = None;
         let Some(b) = &self.bang else { return };
         // Cột trái: tên file văn bản sẽ ghi ra (luôn đuôi `.pdf` thường)
         let ten_vb = |m: &MucVanBan| van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so) + ".pdf";
@@ -202,7 +225,7 @@ impl ManTach {
         let vi_tri = if cuon { hien.iter().position(|&i| i == vb) } else { None };
         if self.trai_gon {
             let ds = &self.ds_vb;
-            if let Some(j) = super::cot_trai::cot_so_gon(ui, "cot_so_vb", hien.len(), 26.0, super::CAO_DAU_BANG, |j| (hien[j] + 1).to_string(), |j| ten_vb(&ds[hien[j]]), |j| hien[j] == vb, |_| None, vi_tri) {
+            if let Some(j) = super::cot_trai::cot_so_gon(ui, "cot_so_vb", hien.len(), chu_de::khung(26.0), super::cao_dau_bang(), |j| (hien[j] + 1).to_string(), |j| ten_vb(&ds[hien[j]]), |j| hien[j] == vb, |_| None, vi_tri) {
                 viec.push(Viec::DenVb(hien[j]));
             }
             return;
@@ -211,19 +234,19 @@ impl ManTach {
         let mut bang = TableBuilder::new(ui)
             .sense(Sense::click())
             .cell_layout(egui::Layout::left_to_right(Align::Center))
-            .column(Column::exact(36.0))
+            .column(Column::exact(chu_de::khung(36.0)))
             .column(Column::remainder().at_least(80.0).clip(true))
-            .column(Column::exact(52.0));
+            .column(Column::exact(chu_de::khung(52.0)));
         if let Some(j) = vi_tri {
             bang = bang.scroll_to_row(j, Some(Align::Center));
         }
-        bang.header(super::CAO_DAU_BANG, |mut h| {
+        bang.header(super::cao_dau_bang(), |mut h| {
             for (i, t) in ["#", "Tên văn bản", "Trang"].into_iter().enumerate() {
                 h.col(|ui| o_so(ui, RichText::new(t).color(CHU_PHU), i != 1));
             }
         })
         .body(|body| {
-            body.rows(26.0, hien.len().max(khong_thay as usize), |mut row| {
+            body.rows(chu_de::khung(26.0), hien.len().max(khong_thay as usize), |mut row| {
                 if khong_thay {
                     row.col(|ui| super::cot_trai::bao_khong_thay(ui, &format!("Không có văn bản nào chứa “{}”", self.tim_vb.trim())));
                     return;
@@ -232,9 +255,10 @@ impl ManTach {
                 let m = &self.ds_vb[i];
                 let chon = i == vb;
                 row.set_selected(chon);
+                row.set_hovered(duoi_tro_cu == Some(i));
                 // Vạch đậm hơn ở chỗ đổi hồ sơ
                 let vach = if self.ds_vb.get(i + 1).is_some_and(|sau| sau.ho_so != m.ho_so) { VIEN_NHAT } else { VACH_DONG };
-                let dam = |s: String| if chon { RichText::new(s).dam() } else { RichText::new(s) };
+                let dam = |s: String| RichText::new(s);
                 row.col(|ui| {
                     ke_duoi(ui, vach);
                     o_so(ui, RichText::new((i + 1).to_string()).color(CHU_PHU), true);
@@ -256,8 +280,12 @@ impl ManTach {
                 if row.response().clicked() {
                     viec.push(Viec::DenVb(i));
                 }
+                if keo_dang && i != vb && Some(m.ho_so) == ho_so_keo && con_tro.is_some_and(|p| row.response().rect.contains(p)) {
+                    duoi_tro_moi = Some(i);
+                }
             });
         });
+        self.vb_duoi_tro = duoi_tro_moi;
     }
 
     fn thanh_dieu_huong(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
@@ -266,13 +294,14 @@ impl ManTach {
         let Some(b) = &self.bang else { return };
         let ten = van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so);
         let so_chon = self.chon_vb.so_luong();
-        let thanh = egui::Frame::new().fill(NEN_DIEU_HUONG).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
+        let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
+        let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_DIEU_HUONG }).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().interact_size.y = 22.0;
+            ui.spacing_mut().interact_size.y = chu_de::khung(22.0);
             ui.spacing_mut().button_padding.x = 6.0;
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.horizontal(|ui| {
-                ui.set_height(30.0);
+                ui.set_height(chu_de::khung(30.0));
                 if ui.add_enabled(self.vb > 0, nut_phang(atom(BieuTuong::TraiChevron, 15.0), false)).on_hover_text("Văn bản trước (PgUp)").clicked() {
                     viec.push(Viec::DoiVb(-1));
                 }
@@ -281,7 +310,7 @@ impl ManTach {
                 if !ui.memory(|m| m.has_focus(id_o)) {
                     self.o_so_vb = (self.vb + 1).to_string();
                 }
-                let o = ui.add(egui::TextEdit::singleline(&mut self.o_so_vb).id(id_o).desired_width(44.0).align(egui::Align2::CENTER_CENTER)).labelled_by(nhan.id).on_hover_text("Gõ số văn bản rồi Enter");
+                let o = ui.add(egui::TextEdit::singleline(&mut self.o_so_vb).id(id_o).desired_width(chu_de::khung(44.0)).align(egui::Align2::CENTER_CENTER)).labelled_by(nhan.id).on_hover_text("Gõ số văn bản rồi Enter");
                 if o.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                     match van_ban::tu_o_so(&self.o_so_vb, n) {
                         Some(i) => viec.push(Viec::DenVb(i)),
@@ -293,7 +322,7 @@ impl ManTach {
                     viec.push(Viec::DoiVb(1));
                 }
                 ui.add_space(12.0);
-                ui.label(RichText::new(ten).dam());
+                ui.label(RichText::new(ten));
                 ui.label(RichText::new(format!("· {} trang", so_nguyen(m.trang.len()))).color(CHU_PHU));
                 if m.mo_dau_split {
                     ui.label(RichText::new("· mở đầu bằng Split").color(CAM));
@@ -334,7 +363,7 @@ impl ManTach {
     fn luoi_van_ban(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, vb: &MucVanBan, viec: &mut Vec<Viec>) {
         let Some(b) = &self.bang else { return };
         let co = super::co_vua_khung(cfg.co_anh_vb, ui.available_width());
-        let (cao_anh, cao_o) = (co * 1.414, co * 1.414 + CAO_CHU_VB);
+        let (cao_anh, cao_o) = (co * 1.414, co * 1.414 + chu_de::khung(CAO_CHU_VB));
         if ui.rect_contains_pointer(ui.available_rect_before_wrap()) {
             let z = ui.input(|i| i.zoom_delta());
             if z > 1.05 || z < 0.95 {
@@ -347,6 +376,8 @@ impl ManTach {
         let anh = &mut self.anh;
         let yeu_cau = &mut self.yeu_cau_anh;
         let mut keo_tu = self.keo_tu_vb;
+        let mut giu = self.giu_trang;
+        let duoi_tro = self.vb_duoi_tro;
         let mut so_cot = 1;
         let bac = bac_cho(co * ui.ctx().pixels_per_point()).min(if co > 230.0 { 3 } else { 1 });
         let cuon_dau = std::mem::take(&mut self.cuon_dau_vb);
@@ -363,7 +394,12 @@ impl ManTach {
             let goc = ui.max_rect().min + egui::vec2(0.0, super::LE);
             let vung_nhin = Rect::from_min_size(ui.max_rect().min + vp.min.to_vec2(), vp.size());
             let ph = ui.interact(vung_nhin, ui.scope_id().with("luoi_vb"), Sense::click_and_drag());
-            let ChuotLuoi { hover, bam_dup, .. } = chuot_luoi(ui, &ph, &bc, goc, vung_nhin, trang, chon, &mut keo_tu);
+            let ChuotLuoi { hover, bam_dup, vi_tri, keo, .. } = chuot_luoi(ui, &ph, &bc, goc, vung_nhin, trang, chon, &mut keo_tu, Some(&mut giu));
+            // Trang đang kéo (cả nhóm đã chọn): mờ đi trong lưới
+            let dang_keo: Vec<u32> = match keo {
+                Some(SuKienKeo::Dang(k)) => sap_xep::nhom_keo(b, &chon.theo_thu_tu(trang), k),
+                _ => Vec::new(),
+            };
             if let Some(k) = bam_dup {
                 viec.push(Viec::PhongTo(k));
             }
@@ -386,12 +422,27 @@ impl ManTach {
                     let viền = if i == 0 && vb.mo_dau_split { Stroke::new(2.0, CAM) } else { Stroke::new(1.0, VIEN_NHAT) };
                     painter.rect_stroke(r, 0.0, viền, StrokeKind::Outside);
                     ve_goc_xoay(&painter, r, t.sua.goc, &font);
+                    if dang_keo.contains(&k) {
+                        painter.rect_filled(r, 0.0, Color32::from_white_alpha(150));
+                    }
                     painter.text(egui::pos2(o.center().x, o.top() + cao_anh + 3.0), egui::Align2::CENTER_TOP, Self::nhan_trang_vb(i, n, t.so), font.clone(), CHU);
+                }
+            }
+            if let Some(ev) = keo {
+                let (SuKienKeo::Dang(k) | SuKienKeo::Tha(k)) = ev;
+                let tex = anh.as_mut().and_then(|a| a.lay(k, bac));
+                if let Some((k, dich)) = sap_xep::xu_ly(ui, &painter, b, ev, &bc, goc, vung_nhin, trang, chon, vi_tri, cao_anh, tex.as_ref(), duoi_tro.is_some()) {
+                    match (dich, duoi_tro) {
+                        (Some(dich), _) => viec.push(Viec::KeoTha(k, dich)),
+                        (None, Some(i)) => viec.push(Viec::KeoVaoVb(k, i)),
+                        (None, None) => {}
+                    }
                 }
             }
             ph.context_menu(|ui| menu_phai_vb(ui, chon.so_luong(), viec, chon.tieu_diem));
         });
         self.keo_tu_vb = keo_tu;
+        self.giu_trang = giu;
         self.so_cot_vb = so_cot;
     }
 
@@ -529,7 +580,7 @@ fn menu_phai_vb(ui: &mut egui::Ui, so_chon: usize, viec: &mut Vec<Viec>, tieu_di
         ui.add_space(3.0);
         ui.horizontal(|ui| {
             ui.add_space(12.0);
-            ui.label(RichText::new(format!("{} trang đang chọn", so_nguyen(so_chon))).size(11.5).color(CHU_PHU));
+            ui.label(RichText::new(format!("{} trang đang chọn", so_nguyen(so_chon))).size(chu_de::co(11.5)).color(CHU_PHU));
         });
         ui.add_space(3.0);
     }
@@ -539,6 +590,7 @@ fn menu_phai_vb(ui: &mut egui::Ui, so_chon: usize, viec: &mut Vec<Viec>, tieu_di
     }
     muc(ui, BieuTuong::XoayPhai, "Xoay phải 90°", "R", Viec::Xoay(90), so_chon > 0);
     muc(ui, BieuTuong::Xoay180, "Xoay 180°", "Shift+R", Viec::Xoay(180), so_chon > 0);
+    muc(ui, BieuTuong::SapXep, "Đảo ngược thứ tự đã chọn", "", Viec::DaoNguoc, so_chon >= 2);
     ui.separator();
     muc(ui, BieuTuong::TrangGach, "Bỏ khỏi văn bản", "Del", Viec::BoKhoiVb, so_chon > 0);
     ui.separator();
@@ -601,6 +653,38 @@ mod tests {
         m.tab = Tab::HoSo;
         m.lam(Viec::HoanTac, &mut cfg);
         assert!(m.bao.as_ref().is_some_and(|(c, _)| c.contains("không còn thao tác")));
+    }
+
+    #[test]
+    fn keo_tha_trong_van_ban_va_sang_van_ban_khac_cung_ho_so() {
+        use crate::chuc_nang::tach_van_ban::gui::sap_xep::Dich;
+        let mut m = man();
+        let mut cfg = CauHinh::default();
+        m.lam(Viec::DoiVb(1), &mut cfg);
+        assert_eq!(m.trang_vb_hien(), vec![2, 3, 4]);
+        // Trong văn bản: trang gốc 3 thả sau trang gốc 5 (nằm cuối) → văn bản tính lại ngay theo thứ tự mới
+        m.chon_vb.chon_rieng(2);
+        m.lam(Viec::KeoTha(2, Dich::Sau(4)), &mut cfg);
+        m.cap_nhat_ds_vb();
+        assert_eq!(m.trang_vb_hien(), vec![3, 4, 2]);
+        assert_eq!(m.bang.as_ref().unwrap().buoc_ke(crate::chuc_nang::tach_van_ban::gui::bang_trang::Nhom::VanBan, false), Some("Di chuyển 1 trang"));
+        // Sang văn bản khác của cùng hồ sơ: vào cuối văn bản đó, trước tờ Index ngăn cách; Index giữ nguyên chỗ
+        m.lam(Viec::KeoVaoVb(2, 0), &mut cfg);
+        m.cap_nhat_ds_vb();
+        assert_eq!((m.ds_vb[0].trang.clone(), m.ds_vb[1].trang.clone()), (vec![0, 2], vec![3, 4]));
+        assert_eq!(m.bang.as_ref().unwrap().thu_tu_luu(0), [1, 3, 2, 4, 5]);
+        // Thả lên chính văn bản đang xem: không làm gì
+        let truoc = m.bang.as_ref().unwrap().thu_tu_luu(0);
+        m.chon_vb.chon_rieng(3);
+        m.lam(Viec::KeoVaoVb(3, m.vb), &mut cfg);
+        assert_eq!(m.bang.as_ref().unwrap().thu_tu_luu(0), truoc);
+        // Đảo ngược các trang đang chọn rồi hoàn tác 3 bước về thứ tự gốc (ngăn xếp của tab Văn bản)
+        m.chon_vb.chon_tat(&m.trang_vb_hien());
+        m.lam(Viec::DaoNguoc, &mut cfg);
+        for _ in 0..3 {
+            m.lam(Viec::HoanTac, &mut cfg);
+        }
+        assert!(!m.bang.as_ref().unwrap().co_doi_thu_tu());
     }
 
     #[test]

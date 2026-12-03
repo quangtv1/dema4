@@ -1,9 +1,10 @@
-//! Trang **Cấu hình** toàn cửa sổ (như prototype `plans/261126-1129-prototype-cau-hinh-toan-cua-so/`): sidebar chức
-//! năng bên trái, cột nội dung cố định `RONG_COT`, nút Lưu trên tiêu đề, chế độ cửa sổ thu nhỏ.
+//! Trang **Cấu hình**: khung Red Hat (nền xám, cột trái và nội dung là các tấm trắng bo 16 cách nhau 8, nội dung trải
+//! hết bề ngang) hoặc khung Cổ điển (cột trái xám nhạt, thẻ trắng viền mảnh trong cột nội dung) theo mẫu giao diện
+//! đang chọn; nút Lưu trên đầu trang; có chế độ cửa sổ thu nhỏ.
 //!
-//! Module này giữ phần dùng chung cho thân các chức năng: thẻ (`the`), dòng `nhãn | ô` (`dong`), chữ gợi ý (`goi_y`).
+//! Module này giữ phần dùng chung cho thân các chức năng: thẻ (`the`), dòng `nhãn | ô` (`dong`), chữ gợi ý (`goi_y`),
+//! công tắc (`cong_tac`: ô tích ở Cổ điển). Thân chỉ khác kiểu ở các hàm này, không nhân đôi nội dung.
 
-pub mod bieu_tuong;
 pub mod du_lieu;
 pub mod hop_cau_hinh;
 pub mod khung;
@@ -13,25 +14,39 @@ pub mod thuoc_kho;
 
 use eframe::egui::{self, Color32, Margin, RichText, Stroke};
 
-use crate::giao_dien::chu_de::ChuDam;
+use crate::giao_dien::chu_de::{co, khung, la_co_dien, ChuDam, HO_FONT_DAM};
+use crate::giao_dien::rh;
 
-/// Bề rộng cột nội dung — cố định cho mọi chức năng (cửa sổ thu nhỏ: hết bề ngang trừ lề).
+/// Bề rộng cột nội dung khi dựng riêng thân một chức năng (test, ảnh chụp); trang thật trải hết bề ngang.
+#[cfg(test)]
 pub const RONG_COT: f32 = 880.0;
-/// Cột nhãn của dòng `nhãn | ô`.
-pub const RONG_NHAN: f32 = 200.0;
-/// Khoảng cách giữa các thẻ.
-pub const KHE_THE: f32 = 14.0;
+/// Cột nhãn của dòng `nhãn | ô` (cỡ chữ Vừa); chỗ bố cục dùng `rong_nhan()` để theo cỡ chữ đang chọn.
+pub const RONG_NHAN: f32 = 220.0;
 
-pub const XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
-pub const XANH_CHU: Color32 = Color32::from_rgb(0x1F, 0x5F, 0xBF);
-pub const CHU: Color32 = Color32::from_rgb(0x1F, 0x23, 0x28);
-pub const CHU_PHU: Color32 = Color32::from_rgb(0x6B, 0x72, 0x80);
-pub const NEN_TRANG: Color32 = Color32::from_rgb(0xF3, 0xF4, 0xF6);
-pub const VIEN_THE: Color32 = Color32::from_rgb(0xE5, 0xE7, 0xEB);
-pub const KE_DONG: Color32 = Color32::from_rgb(0xF0, 0xF1, 0xF3);
-pub const CAM_CHU: Color32 = Color32::from_rgb(0xB4, 0x53, 0x09);
-pub const CAM_NEN: Color32 = Color32::from_rgb(0xFF, 0xFB, 0xEB);
-pub const CAM_VIEN: Color32 = Color32::from_rgb(0xFD, 0xE6, 0x8A);
+/// Bề rộng cột nhãn theo cỡ chữ đang chọn.
+pub fn rong_nhan() -> f32 {
+    khung(RONG_NHAN)
+}
+/// Khoảng cách giữa các thẻ.
+pub const KHE_THE: f32 = rh::KHE_TAM;
+
+pub const CHU: Color32 = rh::CHU;
+pub const CHU_PHU: Color32 = rh::CHU_PHU;
+#[cfg(test)]
+pub const NEN_TRANG: Color32 = rh::NEN;
+pub const KE_DONG: Color32 = rh::VIEN_NHAT;
+pub const CAM_CHU: Color32 = Color32::from_rgb(0x73, 0x48, 0x0B);
+pub const CAM_NEN: Color32 = Color32::from_rgb(0xFF, 0xF4, 0xCC);
+
+/// Màu của khung Cổ điển: viền thẻ, kẻ dòng, chữ phụ, nền cột trái.
+pub(crate) mod co_dien {
+    use eframe::egui::Color32;
+
+    pub const VIEN_THE: Color32 = Color32::from_rgb(0xE5, 0xE7, 0xEB);
+    pub const KE_DONG: Color32 = Color32::from_rgb(0xF0, 0xF1, 0xF3);
+    pub const CHU: Color32 = crate::giao_dien::chu_de::MD_CHU;
+    pub const CHU_PHU: Color32 = crate::giao_dien::chu_de::MD_CHU_PHU;
+}
 
 /// Nhãn phạm vi lưu của thẻ (góc phải tiêu đề thẻ).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,12 +57,16 @@ pub enum Pham {
     Chung,
 }
 
-/// Thẻ nền trắng viền `#e5e7eb` bo 6: tiêu đề 13,5 đậm (+ ⓘ `giai_thich`, + nhãn `pham`), rồi các dòng.
+/// Thẻ = tấm trắng bo 16: tiêu đề 16 đậm (+ ⓘ `giai_thich`, + nhãn `pham`), rồi các dòng.
 pub fn the(ui: &mut egui::Ui, tieu_de: &str, giai_thich: Option<&str>, pham: Option<Pham>, noi_dung: impl FnOnce(&mut egui::Ui)) {
     the_tuy_bien(
         ui,
         |ui| {
-            ui.label(RichText::new(tieu_de).size(13.5).color(CHU).dam());
+            if la_co_dien(ui.ctx()) {
+                ui.label(RichText::new(tieu_de).size(co(14.0)).color(co_dien::CHU).dam());
+            } else {
+                ui.label(RichText::new(tieu_de).font(rh::dam(16.0)).color(CHU));
+            }
             if let Some(g) = giai_thich {
                 crate::giao_dien::bieu_tuong::thong_tin(ui, g);
             }
@@ -61,45 +80,61 @@ pub fn the(ui: &mut egui::Ui, tieu_de: &str, giai_thich: Option<&str>, pham: Opt
 
 /// Như `the` nhưng dòng tiêu đề do nơi gọi vẽ (biểu tượng, vòng số bước, liên kết bên phải…); khung, lề, khoảng cách giống nhau.
 pub fn the_tuy_bien(ui: &mut egui::Ui, tieu_de: impl FnOnce(&mut egui::Ui), noi_dung: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN_THE)).corner_radius(6).inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 8 }).show(ui, |ui| {
+    let cd = la_co_dien(ui.ctx());
+    // Cổ điển: thẻ trắng viền mảnh, góc gần vuông, kẻ ngang dưới tiêu đề; Red Hat: tấm trắng bo theo cấu hình
+    let khung_the = if cd {
+        egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, co_dien::VIEN_THE)).corner_radius(3).inner_margin(Margin { left: 16, right: 16, top: 12, bottom: 6 })
+    } else {
+        egui::Frame::new().fill(Color32::WHITE).corner_radius(rh::bo_tam() as u8).inner_margin(Margin { left: 24, right: 24, top: 16, bottom: 10 })
+    };
+    khung_the.show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
+            ui.spacing_mut().item_spacing.x = if cd { 6.0 } else { 8.0 };
             tieu_de(ui);
         });
         ui.add_space(6.0);
-        ui.spacing_mut().interact_size.y = 26.0;
+        if cd {
+            ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), Stroke::new(1.0, co_dien::KE_DONG));
+        }
+        ui.spacing_mut().interact_size.y = rh::cao(ui.ctx(), 26.0);
         noi_dung(ui);
     });
-    ui.add_space(KHE_THE);
+    ui.add_space(if cd { khung(14.0) } else { KHE_THE });
 }
 
 /// Nhãn "theo thư mục" / "chung" bo tròn.
 pub fn nhan_pham(ui: &mut egui::Ui, p: Pham) {
+    let nhan = crate::giao_dien::chu_de::nhan(ui.ctx());
     let (chu, nen, mau, tip) = match p {
-        Pham::ThuMuc => ("theo thư mục", Color32::from_rgb(0xEF, 0xF6, 0xFF), Color32::from_rgb(0x1D, 0x4E, 0xD8), "Lưu cùng vùng của thư mục đang mở"),
-        Pham::Chung => ("chung", Color32::from_rgb(0xF1, 0xF5, 0xF9), Color32::from_rgb(0x47, 0x55, 0x69), "Áp dụng cho mọi thư mục"),
+        Pham::ThuMuc => ("theo thư mục", nhan.nhat, nhan.dam, "Lưu cùng vùng của thư mục đang mở"),
+        Pham::Chung if la_co_dien(ui.ctx()) => ("chung", Color32::from_rgb(0xF1, 0xF5, 0xF9), Color32::from_rgb(0x47, 0x55, 0x69), "Áp dụng cho mọi thư mục"),
+        Pham::Chung => ("chung", rh::NEN, rh::CHU_VUA, "Áp dụng cho mọi thư mục"),
     };
-    let g = ui.painter().layout_no_wrap(chu.to_string(), egui::FontId::proportional(11.0), mau);
-    let (o, ph) = ui.allocate_exact_size(g.size() + egui::vec2(16.0, 4.0), egui::Sense::hover());
-    ui.painter().rect_filled(o, 9.0, nen);
-    ui.painter().galley(o.min + egui::vec2(8.0, 2.0), g, mau);
+    let phong = if la_co_dien(ui.ctx()) { egui::FontId::new(co(11.5), egui::FontFamily::Name(HO_FONT_DAM.into())) } else { rh::dam(12.0) };
+    let g = ui.painter().layout_no_wrap(chu.to_string(), phong, mau);
+    let (o, ph) = ui.allocate_exact_size(g.size() + egui::vec2(20.0, 6.0), egui::Sense::hover());
+    ui.painter().rect_filled(o, o.height() / 2.0, nen);
+    ui.painter().galley(o.min + egui::vec2(10.0, 3.0), g, mau);
     ph.on_hover_text(tip);
 }
 
-/// Dòng `nhãn | ô` (lưới 200 px + phần còn lại), kẻ mảnh phía trên (trừ dòng đầu thẻ: `dau = true`).
+/// Dòng `nhãn | ô` (lưới 220 px + phần còn lại), kẻ mảnh phía trên (trừ dòng đầu thẻ: `dau = true`).
 pub fn dong(ui: &mut egui::Ui, dau: bool, nhan: impl FnOnce(&mut egui::Ui), o: impl FnOnce(&mut egui::Ui)) {
+    let cd = la_co_dien(ui.ctx());
     if !dau {
         let y = ui.cursor().top();
-        ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, KE_DONG));
+        ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, if cd { co_dien::KE_DONG } else { KE_DONG }));
     }
-    ui.add_space(8.0);
+    // Mật độ Gọn: đệm trên / dưới dòng thấp hơn
+    let dem = rh::cao(ui.ctx(), if cd { 8.0 } else { 10.0 });
+    ui.add_space(dem);
     ui.horizontal(|ui| {
         // Ô bắt đầu đúng cột `RONG_NHAN + 12` (thẳng với chữ gợi ý bên dưới)
         let khe = std::mem::replace(&mut ui.spacing_mut().item_spacing.x, 0.0);
-        ui.allocate_ui_with_layout(egui::vec2(RONG_NHAN, 26.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(RONG_NHAN);
+        ui.allocate_ui_with_layout(egui::vec2(rong_nhan(), rh::cao(ui.ctx(), 26.0)), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(rong_nhan());
             ui.spacing_mut().item_spacing.x = 6.0;
             nhan(ui);
         });
@@ -107,16 +142,23 @@ pub fn dong(ui: &mut egui::Ui, dau: bool, nhan: impl FnOnce(&mut egui::Ui), o: i
         ui.spacing_mut().item_spacing.x = khe;
         o(ui);
     });
-    ui.add_space(8.0);
+    ui.add_space(dem);
 }
 
-/// Chữ gợi ý 11,5 xám dưới dòng, thẳng cột ô (sau cột nhãn).
+/// Chữ gợi ý 12 xám dưới dòng, thẳng cột ô (sau cột nhãn).
 pub fn goi_y(ui: &mut egui::Ui, chu: &str, mau: Option<Color32>) {
-    ui.add_space(-4.0);
+    let cd = la_co_dien(ui.ctx());
+    ui.add_space(if cd { -4.0 } else { -6.0 });
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
-        ui.add_space(RONG_NHAN + 12.0);
-        ui.add(egui::Label::new(RichText::new(chu).size(11.5).color(mau.unwrap_or(CHU_PHU))).wrap());
+        ui.add_space(rong_nhan() + 12.0);
+        let chu_phu = if cd { co_dien::CHU_PHU } else { CHU_PHU };
+        ui.add(egui::Label::new(RichText::new(chu).size(co(if cd { 11.5 } else { 12.0 })).color(mau.unwrap_or(chu_phu))).wrap());
     });
-    ui.add_space(8.0);
+    ui.add_space(if cd { 8.0 } else { 10.0 });
+}
+
+/// Công tắc bật / tắt: công tắc trượt ở Red Hat, ô tích ở Cổ điển (rẽ trong `rh::cong_tac`). `ten` = tên trợ năng.
+pub fn cong_tac(ui: &mut egui::Ui, bat: &mut bool, ten: &str) -> egui::Response {
+    rh::cong_tac(ui, bat, ten)
 }

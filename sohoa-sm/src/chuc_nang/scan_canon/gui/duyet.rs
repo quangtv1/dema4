@@ -7,11 +7,11 @@ use super::nut::{self, KieuNut, Nut};
 use super::{font, ManScanCanon, Tab, VIEN};
 use crate::chuc_nang::scan_canon::core::lo::{LoaiMay, MucHoanTac, Nhan};
 use crate::chuc_nang::scan_canon::core::may_quet::so_tu_ten_tep;
-use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU};
+use crate::giao_dien::chu_de::{khung, MD_CHU, MD_CHU_PHU};
 
 /// Số bước hoàn tác tối đa.
 pub(crate) const HOAN_TAC_TOI_DA: usize = 50;
-const CAO_THANH_DUYET: f32 = 38.0;
+const CAO_THANH_DUYET: f32 = 38.0; // viết theo cỡ Vừa, dùng qua `khung`
 
 /// Việc người dùng yêu cầu ở bước duyệt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -136,10 +136,10 @@ impl ManScanCanon {
         let (chua, chac) = self.lo.as_ref().map_or((0, 0), |l| (l.chua_xac_nhan(), l.chac_trang_chua_xac_nhan()));
         let chon = self.dem_chon();
         let mut viec = Vec::new();
-        egui::Panel::top("sc_duyet").exact_size(CAO_THANH_DUYET).show_separator_line(false).frame(egui::Frame::new().fill(Color32::from_rgb(0xff, 0xfb, 0xeb))).show(ui, |ui| {
+        egui::Panel::top("sc_duyet").exact_size(khung(CAO_THANH_DUYET)).show_separator_line(false).frame(egui::Frame::new().fill(Color32::from_rgb(0xff, 0xfb, 0xeb))).show(ui, |ui| {
             let r = ui.max_rect();
             ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xfd, 0xe6, 0x8a)));
-            let y = r.center().y - 14.0;
+            let y = r.center().y - khung(28.0) / 2.0;
             let mut x = r.left() + 16.0;
             let chu = if chon > 0 { format!("{chon} trang đang chọn gán nhãn:") } else { format!("{chua} trang nghi trắng chưa duyệt") };
             let g = ui.painter().layout_no_wrap(chu.clone(), font(12.5, chon > 0), MD_CHU);

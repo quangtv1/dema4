@@ -3,7 +3,7 @@
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, StrokeKind};
 
 use super::font;
-use crate::giao_dien::chu_de::{MD_CHU, MD_XANH};
+use crate::giao_dien::chu_de::{khung, la_co_dien, MD_CHU, MD_XANH};
 use crate::giao_dien::icon_svg;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,7 +27,7 @@ pub(crate) struct Nut<'a> {
 
 impl<'a> Nut<'a> {
     pub fn moi(nhan: &'a str) -> Self {
-        Self { nhan, icon: None, kieu: KieuNut::Thuong, bat: true, cao: 28.0, co: 12.5, dam: false, ten_ax: None }
+        Self { nhan, icon: None, kieu: KieuNut::Thuong, bat: true, cao: khung(28.0), co: 12.5, dam: false, ten_ax: None }
     }
     pub fn icon(mut self, icon: &'static str) -> Self {
         self.icon = Some(icon);
@@ -45,21 +45,48 @@ impl<'a> Nut<'a> {
         self.ten_ax = Some(ten);
         self
     }
-    /// Nút lớn của thanh quét: cao 40, chữ đậm 13,5.
-    pub fn lon(mut self) -> Self {
-        (self.cao, self.co, self.dam) = (40.0, 13.5, true);
+    /// Nút lớn của thanh quét: cao 40 (nhân khung), chữ đậm 13,5; Cổ điển dùng nút thấp 28 như nút thường.
+    pub fn lon(mut self, cd: bool) -> Self {
+        (self.cao, self.co, self.dam) = if cd { (khung(28.0), 12.5, false) } else { (khung(40.0), 13.5, true) };
         self
     }
 }
 
+/// Nút chính ở Cổ điển viết đậm vừa (chữ trắng trên nền xanh lá).
+fn dam_hieu(n: &Nut, cd: bool) -> bool {
+    n.dam || (cd && n.kieu == KieuNut::Chinh)
+}
+
+/// Xanh lá của nút chính ở Cổ điển: (nền, nền khi rê chuột, viền, nền khi khoá).
+const LA_NEN: Color32 = Color32::from_rgb(0x15, 0x80, 0x3d);
+const LA_VIEN: Color32 = Color32::from_rgb(0x11, 0x64, 0x30);
+const LA_KHOA: Color32 = Color32::from_rgb(0x9d, 0xb8, 0xa5);
+
 pub(crate) fn rong(ui: &egui::Ui, n: &Nut) -> f32 {
-    let chu = ui.painter().layout_no_wrap(n.nhan.into(), font(n.co, n.dam), MD_CHU).size().x;
-    let le = if n.cao > 30.0 { 16.0 } else { 12.0 };
+    let cd = la_co_dien(ui.ctx());
+    let chu = ui.painter().layout_no_wrap(n.nhan.into(), font(n.co, dam_hieu(n, cd)), MD_CHU).size().x;
+    let le = if cd {
+        14.0
+    } else if n.cao > khung(30.0) {
+        16.0
+    } else {
+        12.0
+    };
     le * 2.0 + chu + if n.icon.is_some() { 15.0 + 7.0 } else { 0.0 }
 }
 
-fn mau(kieu: KieuNut, re: bool) -> (Color32, Color32, Color32) {
+fn mau(kieu: KieuNut, re: bool, cd: bool) -> (Color32, Color32, Color32) {
     // (nền, viền, chữ)
+    if cd {
+        // Cổ điển: nút thường xám viền mảnh (rê chuột: nền xanh nhạt viền xanh), nút chính xanh lá, nút dừng chữ đỏ
+        return match kieu {
+            KieuNut::Chinh => (if re { LA_VIEN } else { LA_NEN }, LA_VIEN, Color32::WHITE),
+            _ => {
+                let chu = if kieu == KieuNut::Dung { Color32::from_rgb(0xb9, 0x1c, 0x1c) } else { Color32::from_rgb(0x1f, 0x23, 0x28) };
+                if re { (Color32::from_rgb(0xe5, 0xf1, 0xfb), Color32::from_rgb(0x00, 0x78, 0xd7), chu) } else { (Color32::from_rgb(0xe1, 0xe1, 0xe1), Color32::from_rgb(0xad, 0xad, 0xad), chu) }
+            }
+        };
+    }
     match kieu {
         KieuNut::Thuong => (if re { Color32::from_rgb(0xec, 0xee, 0xf0) } else { Color32::from_rgb(0xf6, 0xf7, 0xf8) }, Color32::from_rgb(0xc9, 0xcc, 0xd1), MD_CHU),
         KieuNut::Chinh => (if re { Color32::from_rgb(0x1d, 0x4f, 0xd7) } else { MD_XANH }, MD_XANH, Color32::WHITE),
@@ -72,20 +99,25 @@ pub(crate) fn ve(ui: &mut egui::Ui, goc: Pos2, n: &Nut, id: &str) -> egui::Respo
     let r = Rect::from_min_size(goc, egui::vec2(rong(ui, n), n.cao));
     let ph = ui.interact(r, ui.scope_id().with(id), if n.bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, n.bat, n.ten_ax.unwrap_or(n.nhan)));
-    let (nen, vien, chu) = mau(n.kieu, ph.hovered() && n.bat);
-    let mo = |c: Color32| if n.bat { c } else { c.gamma_multiply(0.45) };
+    let cd = la_co_dien(ui.ctx());
+    let bo = if cd { 3.0 } else { 4.0 };
+    let (nen, vien, chu) = mau(n.kieu, ph.hovered() && n.bat, cd);
+    // Nút chính xanh lá bị khoá ở Cổ điển đổi sang xanh xám nhạt thay vì làm mờ
+    let khoa_la = cd && !n.bat && n.kieu == KieuNut::Chinh;
+    let mo = |c: Color32| if n.bat { c } else { c.gamma_multiply(if cd { 0.5 } else { 0.45 }) };
+    let (nen, vien, chu) = if khoa_la { (LA_KHOA, LA_KHOA, Color32::WHITE) } else { (mo(nen), mo(vien), mo(chu)) };
     let p = ui.painter();
-    p.rect(r, 4.0, mo(nen), Stroke::new(1.0, mo(vien)), StrokeKind::Inside);
-    let g = p.layout_no_wrap(n.nhan.into(), font(n.co, n.dam), mo(chu));
+    p.rect(r, bo, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
+    let g = p.layout_no_wrap(n.nhan.into(), font(n.co, dam_hieu(n, cd)), chu);
     let tong = g.size().x + if n.icon.is_some() { 15.0 + 7.0 } else { 0.0 };
     let mut x = r.center().x - tong / 2.0;
     if let Some(ic) = n.icon {
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x + 7.5, r.center().y), egui::vec2(15.0, 15.0)), ic, Some(mo(chu)), 1.5);
+        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x + 7.5, r.center().y), egui::vec2(15.0, 15.0)), ic, Some(chu), 1.5);
         x += 22.0;
     }
     ui.painter().galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
     if ph.has_focus() {
-        ui.painter().rect_stroke(r, 4.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
+        ui.painter().rect_stroke(r, bo, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
     }
     if n.bat {
         ph.on_hover_cursor(egui::CursorIcon::PointingHand)

@@ -55,6 +55,171 @@ pub enum CheDoVb {
     HaiTrang,
 }
 
+/// Mẫu giao diện chọn ở Cấu hình › Giao diện. Red Hat Console là mặc định; Cổ điển là giao diện bản 2.11 trở về trước
+/// (tông xám trắng, khối sát nhau, menu sáng).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MauGiaoDien {
+    #[default]
+    RedHat,
+    CoDien,
+}
+
+/// Phông chữ chọn được (tên lưu ở cấu hình); rỗng = mặc định theo mẫu.
+pub const DS_PHONG: [&str; 6] = ["Red Hat Text", "Consolas", "Google Sans Flex", "Segoe UI", "Roboto", "Arial"];
+/// Cỡ chữ chọn được (px): Nhỏ / Vừa / Lớn / Rất lớn — mỗi bậc 2 px (~14 %) để nhìn ra khác biệt.
+pub const DS_CO_CHU: [u8; 4] = [12, 14, 16, 18];
+/// Bo góc tấm chọn được (px): Tròn / Vừa / Vuông. Chỉ áp cho Red Hat Console (Cổ điển luôn góc vuông).
+pub const DS_BO_TAM: [u8; 3] = [16, 8, 0];
+pub const CO_CHU_MAC_DINH: u8 = 14;
+/// Số màu nhấn (0 = Xanh dương mặc định).
+pub const SO_MAU_NHAN: u8 = 6;
+/// Mức thu phóng giao diện chọn được (%).
+pub const DS_THU_PHONG: [u16; 5] = [90, 100, 110, 125, 150];
+/// Khoảng thu phóng chấp nhận khi đọc file (Ctrl +/− đi qua các mức ngoài `DS_THU_PHONG`).
+pub const THU_PHONG_TOI_THIEU: u16 = 50;
+pub const THU_PHONG_TOI_DA: u16 = 300;
+/// Cỡ cửa sổ nhỏ nhất khi khôi phục kích thước đã nhớ (khớp cỡ tối thiểu của cửa sổ chính).
+pub const CUA_SO_TOI_THIEU: (f32, f32) = (800.0, 420.0);
+
+/// Vị trí + kích thước cửa sổ chính lần trước (điểm logic, chưa nhân thu phóng giao diện): x, y, rộng, cao.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CuaSoNho {
+    pub x: f32,
+    pub y: f32,
+    pub rong: f32,
+    pub cao: f32,
+}
+
+impl CuaSoNho {
+    /// Còn hợp lý để mở lại: số hữu hạn, đủ lớn, không quá khổ, vị trí không lệch xa mọi màn hình thường gặp.
+    pub fn hop_le(&self) -> bool {
+        let ok = |v: f32| v.is_finite();
+        ok(self.x) && ok(self.y) && ok(self.rong) && ok(self.cao)
+            && (CUA_SO_TOI_THIEU.0..=16_000.0).contains(&self.rong)
+            && (CUA_SO_TOI_THIEU.1..=16_000.0).contains(&self.cao)
+            && (-16_000.0..=16_000.0).contains(&self.x)
+            && (-16_000.0..=16_000.0).contains(&self.y)
+            // Thanh tiêu đề phải còn với tới được: không nằm trên mép màn hình, và còn một mảng đủ rộng ở trong khoảng x
+            && self.y >= -20.0
+            && self.x + self.rong >= 120.0
+    }
+}
+
+/// Giao diện: mẫu, phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ. Chọn là áp và ghi ngay (không qua nút Lưu).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CauHinhGiaoDien {
+    pub mau: MauGiaoDien,
+    /// Tên phông trong `DS_PHONG`; rỗng = mặc định theo mẫu (Red Hat → Red Hat Text, Cổ điển → Google Sans Flex).
+    pub phong: String,
+    /// Cỡ chữ cơ sở (px) trong `DS_CO_CHU`.
+    pub co_chu: u8,
+    /// Chỉ số màu nhấn 0..SO_MAU_NHAN.
+    pub mau_nhan: u8,
+    /// Mỗi chức năng một màu; tắt thì icon, nhãn menu, mục đang chọn về một màu xám.
+    pub mau_chuc_nang: bool,
+    /// Bo góc tấm (px) trong `DS_BO_TAM`.
+    pub bo_tam: u8,
+    /// Mật độ Gọn (false = Thoáng).
+    pub gon: bool,
+    /// Hiệu ứng khi rê chuột (nước dâng, chuyển động).
+    pub hieu_ung: bool,
+    /// Thu phóng giao diện (%): thường là một mức của `DS_THU_PHONG`, Ctrl +/− có thể đặt mức khác.
+    pub thu_phong: u16,
+    /// Mở lại app giữ kích thước + vị trí cửa sổ lần trước.
+    pub nho_cua_so: bool,
+    pub cua_so: Option<CuaSoNho>,
+}
+
+impl Default for CauHinhGiaoDien {
+    fn default() -> Self {
+        Self { mau: MauGiaoDien::RedHat, phong: String::new(), co_chu: CO_CHU_MAC_DINH, mau_nhan: 0, mau_chuc_nang: true, bo_tam: 16, gon: false, hieu_ung: true, thu_phong: 100, nho_cua_so: false, cua_so: None }
+    }
+}
+
+impl CauHinhGiaoDien {
+    /// Đọc 1 khoá `gd_*` (đã bỏ tiền tố `gd_`); khoá lạ hoặc giá trị sai thì bỏ qua.
+    fn doc_khoa(&mut self, k: &str, v: &str) {
+        let bool_ = || match v {
+            "1" => Some(true),
+            "0" => Some(false),
+            _ => None,
+        };
+        match k {
+            "mau" => match v {
+                "red_hat" => self.mau = MauGiaoDien::RedHat,
+                "co_dien" => self.mau = MauGiaoDien::CoDien,
+                _ => {}
+            },
+            "phong" => {
+                if let Some(p) = DS_PHONG.iter().find(|p| p.eq_ignore_ascii_case(v)) {
+                    self.phong = (*p).to_string();
+                }
+            }
+            // Cỡ ngoài thang (vd bậc 13 / 15 của bản thử) → bậc gần nhất
+            "co_chu" => self.co_chu = v.parse::<u8>().ok().filter(|c| (11..=19).contains(c)).map(|c| {
+                // bậc gần nhất; cách đều hai bậc thì lấy bậc xa cỡ Vừa hơn (13 → 12, 15 → 16)
+                let (c, vua) = (i16::from(c), i16::from(CO_CHU_MAC_DINH));
+                *DS_CO_CHU.iter().min_by_key(|d| { let d = i16::from(**d); (d - c).abs() * 2 + i16::from((d - vua).abs() < (c - vua).abs()) }).unwrap()
+            }).unwrap_or(self.co_chu),
+            "bo_tam" => self.bo_tam = v.parse::<u8>().ok().filter(|b| DS_BO_TAM.contains(b)).unwrap_or(self.bo_tam),
+            "mau_nhan" => self.mau_nhan = v.parse::<u8>().ok().filter(|m| *m < SO_MAU_NHAN).unwrap_or(self.mau_nhan),
+            "mau_cn" => self.mau_chuc_nang = bool_().unwrap_or(self.mau_chuc_nang),
+            "gon" => self.gon = bool_().unwrap_or(self.gon),
+            "hieu_ung" => self.hieu_ung = bool_().unwrap_or(self.hieu_ung),
+            "thu_phong" => self.thu_phong = v.parse::<u16>().ok().filter(|t| (THU_PHONG_TOI_THIEU..=THU_PHONG_TOI_DA).contains(t)).unwrap_or(self.thu_phong),
+            "nho_cua_so" => self.nho_cua_so = bool_().unwrap_or(self.nho_cua_so),
+            "cua_so" => {
+                let so: Vec<f32> = v.split(',').filter_map(|s| s.trim().parse::<f32>().ok()).collect();
+                if let [x, y, rong, cao] = so[..] {
+                    self.cua_so = Some(CuaSoNho { x, y, rong, cao }).filter(CuaSoNho::hop_le);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Ghi các khoá khác mặc định (mặc định thì không ghi: file cũ và file mới giống nhau).
+    fn ghi_khoa(&self) -> String {
+        let md = Self::default();
+        let bool_ = |b: bool| if b { "1" } else { "0" };
+        let mut s = String::new();
+        if self.mau != md.mau {
+            s += "gd_mau=co_dien\n";
+        }
+        if !self.phong.is_empty() {
+            s += &format!("gd_phong={}\n", self.phong);
+        }
+        if self.co_chu != md.co_chu {
+            s += &format!("gd_co_chu={}\n", self.co_chu);
+        }
+        if self.mau_nhan != md.mau_nhan {
+            s += &format!("gd_mau_nhan={}\n", self.mau_nhan);
+        }
+        if self.bo_tam != md.bo_tam {
+            s += &format!("gd_bo_tam={}\n", self.bo_tam);
+        }
+        if self.mau_chuc_nang != md.mau_chuc_nang {
+            s += &format!("gd_mau_cn={}\n", bool_(self.mau_chuc_nang));
+        }
+        if self.gon != md.gon {
+            s += &format!("gd_gon={}\n", bool_(self.gon));
+        }
+        if self.hieu_ung != md.hieu_ung {
+            s += &format!("gd_hieu_ung={}\n", bool_(self.hieu_ung));
+        }
+        if self.thu_phong != md.thu_phong {
+            s += &format!("gd_thu_phong={}\n", self.thu_phong);
+        }
+        if self.nho_cua_so {
+            s += "gd_nho_cua_so=1\n";
+            if let Some(c) = self.cua_so.filter(CuaSoNho::hop_le) {
+                s += &format!("gd_cua_so={},{},{},{}\n", c.x.round(), c.y.round(), c.rong.round(), c.cao.round());
+            }
+        }
+        s
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CauHinh {
     pub he_so: [f64; 8],
@@ -91,6 +256,8 @@ pub struct CauHinh {
     pub tu_kiem_cap_nhat: bool,
     /// Thứ tự ô chức năng ở Trang chủ (khoá ô); rỗng = thứ tự gốc. Mô-đun này không kiểm khoá nào hợp lệ.
     pub tc_thu_tu: Vec<String>,
+    /// Khoá `gd_*`: mẫu, phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ.
+    pub giao_dien: CauHinhGiaoDien,
     pub muc_luc: CauHinhMucLuc,
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
@@ -202,10 +369,10 @@ pub struct MoHinhBocTach {
 }
 
 impl MoHinhBocTach {
-    /// Dịch vụ đám mây có sẵn model mặc định → người dùng chỉ cần dán khoá API.
+    /// Dịch vụ đám mây có sẵn model mặc định → người dùng chỉ cần dán khoá API. Máy chủ nội bộ có sẵn địa chỉ và model của đơn vị.
     pub fn mac_dinh(n: NhaCungCap) -> Self {
         Self {
-            dia_chi: String::new(),
+            dia_chi: if n == NhaCungCap::NoiBo { n.dia_chi_mac_dinh().into() } else { String::new() },
             model: n.ds_model().first().map_or_else(String::new, |m| m.to_string()),
             song_song: n.song_song_mac_dinh() as u32,
             cho_s: n.cho_mac_dinh_s() as u32,
@@ -254,7 +421,8 @@ impl Default for CauHinhBocTach {
     fn default() -> Self {
         Self {
             mo_hinh: NhaCungCap::TAT_CA.map(MoHinhBocTach::mac_dinh),
-            mac_dinh: None,
+            // Máy chủ nội bộ chọn sẵn (đã có địa chỉ và model mặc định)
+            mac_dinh: Some(NhaCungCap::NoiBo),
             dpi: 200,
             canh_toi_da: 2048,
             jpeg: 90,
@@ -347,6 +515,7 @@ impl Default for CauHinh {
             ch_thu_ds: false,
             tu_kiem_cap_nhat: true,
             tc_thu_tu: Vec::new(),
+            giao_dien: CauHinhGiaoDien::default(),
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
             xoa_ghim: CauHinhXoaGhim::default(),
@@ -364,7 +533,8 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         _ => None,
     };
     match k {
-        "mac_dinh" => b.mac_dinh = NhaCungCap::tu_ma(v),
+        // Chưa chọn (cấu hình bản cũ ghi "khong_co") → máy chủ nội bộ, luôn có sẵn địa chỉ và model
+        "mac_dinh" => b.mac_dinh = NhaCungCap::tu_ma(v).or(Some(NhaCungCap::NoiBo)),
         "dpi" => b.dpi = so(DPI_KHOANG).unwrap_or(b.dpi),
         "canh_toi_da" => b.canh_toi_da = so(CANH_KHOANG).unwrap_or(b.canh_toi_da),
         "jpeg" => b.jpeg = so(JPEG_KHOANG).unwrap_or(b.jpeg),
@@ -379,7 +549,8 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
             let Some(n) = NhaCungCap::TAT_CA.into_iter().find(|n| k.starts_with(n.ma()) && k[n.ma().len()..].starts_with('_')) else { return };
             let m = b.mo_hinh_mut(n);
             match &k[n.ma().len() + 1..] {
-                "dia_chi" => m.dia_chi = v.into(),
+                // Trống → giữ địa chỉ mặc định (máy chủ nội bộ: địa chỉ của đơn vị; dịch vụ đám mây: vốn trống)
+                "dia_chi" if !v.trim().is_empty() => m.dia_chi = v.into(),
                 // Trống (cấu hình bản cũ) → giữ model mặc định có sẵn của nhà cung cấp
                 "model" if !v.trim().is_empty() => m.model = v.trim().into(),
                 "song_song" => m.song_song = so(SONG_SONG_KHOANG).unwrap_or(m.song_song),
@@ -564,6 +735,7 @@ impl CauHinh {
                 "ml_dong_tieu_de" => c.muc_luc.dong_tieu_de = so().filter(|x| (1.0..=100_000.0).contains(x)).map_or(c.muc_luc.dong_tieu_de, |x| x as u32),
                 "ml_mau" => c.muc_luc.mau = v.to_string(),
                 "ml_bien" => c.muc_luc.bien = v.to_string(),
+                _ if k.starts_with("gd_") => c.giao_dien.doc_khoa(&k[3..], v),
                 _ if k.starts_with("bt_") => doc_boc_tach(&mut c.boc_tach, &k[3..], v),
                 _ if k.starts_with(crate::chuc_nang::ky_so::core::cau_hinh::TIEN_TO) => c.ky_so.doc_khoa(&k[crate::chuc_nang::ky_so::core::cau_hinh::TIEN_TO.len()..], v),
                 _ => {}
@@ -632,6 +804,7 @@ impl CauHinh {
         if !self.tc_thu_tu.is_empty() {
             s += &format!("tc_thu_tu={}\n", self.tc_thu_tu.join(","));
         }
+        s += &self.giao_dien.ghi_khoa();
         let x = &self.xoa_ghim;
         s += &format!(
             "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\nxg_kieu_bo={}\n",
@@ -844,6 +1017,7 @@ mod tests {
             ch_thu_ds: true,
             tu_kiem_cap_nhat: false,
             tc_thu_tu: vec!["xoa_ghim".into(), "dem".into()],
+            giao_dien: CauHinhGiaoDien { mau: MauGiaoDien::CoDien, mau_nhan: 2, gon: true, ..Default::default() },
             muc_luc: CauHinhMucLuc {
                 thu_muc_ra: r"E:\Mục lục".into(),
                 mau_ten: "ML-{so_ho_so}".into(),
@@ -914,6 +1088,52 @@ mod tests {
     }
 
     #[test]
+    fn giao_dien_mac_dinh_khong_ghi_khoa_va_file_cu_la_red_hat() {
+        assert!(!CauHinh::default().noi_dung().contains("gd_"));
+        let c = CauHinh::phan_tich("he_so_a0=20\nch_thu_ds=1\n");
+        assert_eq!(c.giao_dien, CauHinhGiaoDien::default());
+        assert_eq!(c.giao_dien.mau, MauGiaoDien::RedHat);
+        assert_eq!((c.giao_dien.co_chu, c.giao_dien.thu_phong, c.giao_dien.mau_nhan), (14, 100, 0));
+        assert!(c.giao_dien.mau_chuc_nang && c.giao_dien.hieu_ung && !c.giao_dien.gon && !c.giao_dien.nho_cua_so);
+    }
+
+    #[test]
+    fn giao_dien_ghi_doc_lai() {
+        let gd = CauHinhGiaoDien {
+            mau: MauGiaoDien::CoDien,
+            phong: "Roboto".into(),
+            co_chu: 18,
+            mau_nhan: 3,
+            mau_chuc_nang: false,
+            bo_tam: 8,
+            gon: true,
+            hieu_ung: false,
+            thu_phong: 125,
+            nho_cua_so: true,
+            cua_so: Some(CuaSoNho { x: 40.0, y: 60.0, rong: 1100.0, cao: 780.0 }),
+        };
+        let c = CauHinh { giao_dien: gd.clone(), ..Default::default() };
+        assert_eq!(CauHinh::phan_tich(&c.noi_dung()).giao_dien, gd);
+    }
+
+    #[test]
+    fn giao_dien_gia_tri_sai_ve_mac_dinh() {
+        let c = CauHinh::phan_tich("gd_mau=la\ngd_phong=Comic\ngd_co_chu=20\ngd_mau_nhan=9\ngd_thu_phong=500\ngd_gon=x\ngd_nho_cua_so=1\ngd_cua_so=1,2,3\n");
+        assert_eq!(c.giao_dien, CauHinhGiaoDien { nho_cua_so: true, ..Default::default() });
+        // Cỡ chữ bậc cũ (13 / 15) về bậc gần nhất của thang 12 / 14 / 16 / 18; bo góc ngoài danh sách bỏ
+        assert_eq!(CauHinh::phan_tich("gd_co_chu=13\n").giao_dien.co_chu, 12);
+        assert_eq!(CauHinh::phan_tich("gd_co_chu=15\n").giao_dien.co_chu, 16);
+        assert_eq!(CauHinh::phan_tich("gd_bo_tam=5\n").giao_dien.bo_tam, 16);
+        // Cửa sổ lệch khỏi màn hình hoặc quá nhỏ: bỏ, mở như lần đầu
+        for sai in ["gd_cua_so=0,-500,1000,700", "gd_cua_so=-3000,10,1000,700", "gd_cua_so=0,0,100,100", "gd_cua_so=nan,0,1000,700"] {
+            assert_eq!(CauHinh::phan_tich(&format!("gd_nho_cua_so=1\n{sai}\n")).giao_dien.cua_so, None, "{sai}");
+        }
+        // Tắt nhớ cửa sổ thì không ghi vị trí
+        let c = CauHinh { giao_dien: CauHinhGiaoDien { cua_so: Some(CuaSoNho { x: 0.0, y: 0.0, rong: 900.0, cao: 600.0 }), ..Default::default() }, ..Default::default() };
+        assert!(!c.noi_dung().contains("gd_"));
+    }
+
+    #[test]
     fn tc_thu_tu_ghi_doc_lai_va_mac_dinh_khong_ghi_khoa() {
         assert!(!CauHinh::default().noi_dung().contains("tc_thu_tu"));
         let c = CauHinh { tc_thu_tu: vec!["xoa_ghim".into(), "dem".into(), "tach".into()], ..Default::default() };
@@ -933,7 +1153,9 @@ mod tests {
         assert_eq!(c.boc_tach.dpi, 200);
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::NoiBo).song_song, 1);
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Gemini).cho_s, 60);
-        assert_eq!(c.boc_tach.mac_dinh, None);
+        assert_eq!(c.boc_tach.mac_dinh, Some(NhaCungCap::NoiBo), "chưa chọn → máy chủ nội bộ");
+        assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::NoiBo).dia_chi, "http://10.20.0.36:8001/v1");
+        assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::NoiBo).model, "5CD-AI/Vintern-1B-v3_5");
         assert_eq!(c.boc_tach.mo_hinh(NhaCungCap::Claude).model, "claude-haiku-4-5");
         assert!(!c.noi_dung().to_lowercase().contains("khoa_api"), "khoá API không bao giờ nằm trong file cấu hình");
         // Địa chỉ dịch vụ đám mây sửa được nhưng phải https (khoá API không đi kết nối không mã hoá)

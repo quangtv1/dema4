@@ -1,6 +1,8 @@
 //! Dòng Thông tin + nút Tách ở chân màn Tách: kiểm trang Nghi còn chờ duyệt → nhãn chưa lưu → tách nền
 //! (phase 4), ghi `ketqua_tach.txt`, popup "Đã tách xong", gửi thống kê Telegram.
 
+mod hop_rh;
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -16,7 +18,7 @@ use super::{ManTach, Tab};
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 use crate::chung::pdf::dem::QuyTac;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO, XANH_LA};
+use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, DO, XANH_LA};
 use crate::giao_dien::dinh_dang::{so_nguyen, so_thuc, thoi_gian_phut_giay};
 use crate::giao_dien::widget::nut_mau;
 use crate::chuc_nang::tach_van_ban::core::nhan::{Nhan, Xoay};
@@ -122,9 +124,9 @@ impl XongTach {
     }
 }
 
-/// Hồ sơ cần tách từ bảng trang hiện tại: nhãn dùng (khác nội dung) + góc xoay ≠ 0.
+/// Hồ sơ cần tách từ bảng trang hiện tại: nhãn dùng (khác nội dung) + góc xoay ≠ 0 + thứ tự trang đã đổi.
 pub fn ho_so_tach(phien: &PhienPhanTich, b: &BangTrang) -> Vec<HoSoTach> {
-    let mut ds: Vec<HoSoTach> = phien.ho_so.iter().map(|h| HoSoTach { pdf: h.pdf.clone(), nhan: Default::default(), xoay: Default::default(), id: h.id }).collect();
+    let mut ds: Vec<HoSoTach> = phien.ho_so.iter().enumerate().map(|(i, h)| HoSoTach { pdf: h.pdf.clone(), nhan: Default::default(), xoay: Default::default(), thu_tu: b.thu_tu_luu(i).into_iter().map(|p| p as usize).collect(), id: h.id }).collect();
     for t in &b.trang {
         let hs = &mut ds[t.ho_so as usize];
         let n = t.nhan();
@@ -158,7 +160,7 @@ pub fn thong_ke_lo(phien: &PhienPhanTich, b: &BangTrang, cfg: &CauHinh) -> Optio
 }
 
 /// Vì sao nút Tách đang khoá (`None` = bấm được). Lỗi thư mục ra viết hoa chữ đầu để hiện thành câu.
-fn ly_do_khoa_tach(da_phan_tich: bool, dang_phan_tich: bool, ra: &Result<PathBuf, String>) -> Option<String> {
+pub(super) fn ly_do_khoa_tach(da_phan_tich: bool, dang_phan_tich: bool, ra: &Result<PathBuf, String>) -> Option<String> {
     if !da_phan_tich {
         return Some("Phân tích thư mục trước".into());
     }
@@ -186,6 +188,13 @@ impl ManTach {
 
     pub fn dang_tach(&self) -> bool {
         self.tach.is_some()
+    }
+
+    /// Yêu cầu dừng lần tách đang chạy (hồ sơ đang làm vẫn xong).
+    pub(super) fn dung_tach(&self) {
+        if let Some(t) = &self.tach {
+            t.dung.store(true, Ordering::Relaxed);
+        }
     }
 
     /// (i) `Số hồ sơ; Số văn bản; Tổng số trang; Số trang (Quy A4)` + nút Tách (đang tách → Dừng).
@@ -225,7 +234,7 @@ impl ManTach {
                 }
                 let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra);
                 let bat = khoa.is_none();
-                let nut = nut_mau("Tách", if bat { XANH_LA } else { Color32::from_rgb(0xB8, 0xB8, 0xB8) }).min_size(egui::vec2(110.0, 28.0));
+                let nut = nut_mau("Tách", if bat { XANH_LA } else { Color32::from_rgb(0xB8, 0xB8, 0xB8) }).min_size(egui::vec2(chu_de::khung(110.0), chu_de::khung(28.0)));
                 if ui.add_enabled(bat, nut).on_hover_text(&goi_y).on_disabled_hover_text(khoa.as_deref().unwrap_or_default()).clicked() {
                     self.bam_tach(cfg);
                 }
@@ -287,6 +296,7 @@ impl ManTach {
             let _ = gui.send(kq);
         });
         self.trang_thai = "Đang tách…".into();
+        self.an_hop_dang_tach = false;
         self.tach = Some(DangTach { nhan, tien_do, tong, tong_vb, tong_trang, ten_thu_muc, dung, bat_dau: Instant::now(), ra, so_lieu, thong_ke, nguong, lan });
     }
 
@@ -333,6 +343,10 @@ impl ManTach {
 
     /// Popup "Đang tách": thanh tiến độ theo văn bản, văn bản đang tạo, đã xong, lỗi, thời gian / ước còn lại, tốc độ, nút Dừng.
     fn popup_dang_tach(&mut self, ctx: &egui::Context) {
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_dang_tach_rh(ctx);
+            return;
+        }
         let Some(t) = &self.tach else { return };
         let td = &t.tien_do;
         let lay = |a: &AtomicUsize| a.load(Ordering::Relaxed);
@@ -361,13 +375,13 @@ impl ManTach {
         let dung = t.dung.clone();
         khung_hop::hop(ctx, "dang_tach", 460.0, tieu_de, |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(28.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(chu_de::khung(28.0)).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
                 ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
-                ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
+                ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(chu_de::co(12.0)), CHU);
             });
             khung_hop::bang_gon_rong(
                 ui,
-                118.0,
+                chu_de::khung(118.0),
                 &[("Văn bản đang tạo", &ten_dang, true, 12.0), ("Đã xong", &da_xong, true, 12.0), ("Lỗi", &loi.to_string(), true, 12.0), ("Thời gian", &thoi_gian, false, 12.0), ("Tốc độ", &toc_do, false, 12.0)],
             );
             khung_hop::chan(ui, |ui| {
@@ -394,6 +408,17 @@ impl ManTach {
                 }
             }
         }
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_xac_nhan_tach_rh(ctx, cfg);
+            self.hop_hoi_tach_rh(ctx, cfg);
+        } else {
+            self.hop_hoi_tach_co_dien(ctx, cfg);
+        }
+        self.popup_tach_xong(ctx);
+    }
+
+    /// Hộp "Chưa tách được" (còn trang Nghi) và hỏi lưu nhãn trước khi tách, kiểu Cổ điển.
+    fn hop_hoi_tach_co_dien(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
         if let Some((nt, nx)) = self.chua_tach {
             let mut chon: Option<Option<Loc>> = None;
             let mut con = Vec::new();
@@ -455,7 +480,6 @@ impl ManTach {
                 }
             }
         }
-        self.popup_tach_xong(ctx);
     }
 
     /// Về tab Hồ sơ, bỏ lọc hồ sơ, bật bộ lọc Nghi tương ứng, chọn sẵn trang đầu.
@@ -474,6 +498,10 @@ impl ManTach {
     }
 
     fn popup_tach_xong(&mut self, ctx: &egui::Context) {
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_tach_xong_rh(ctx);
+            return;
+        }
         let Some(x) = &self.xong_tach else { return };
         let (mut dong, mut mo_ra, mut mo_log) = (false, false, false);
         let s = &x.so_lieu;

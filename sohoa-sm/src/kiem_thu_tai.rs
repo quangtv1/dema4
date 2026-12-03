@@ -157,7 +157,7 @@ fn tach() {
         .ho_so
         .iter()
         .filter(|h| h.loi.is_none())
-        .map(|h| tach::HoSoTach { pdf: h.pdf.clone(), nhan: bang.get(&h.tuong_doi).cloned().unwrap_or_default(), xoay: Default::default(), id: None })
+        .map(|h| tach::HoSoTach { pdf: h.pdf.clone(), nhan: bang.get(&h.tuong_doi).cloned().unwrap_or_default(), xoay: Default::default(), thu_tu: Vec::new(), id: None })
         .collect();
     let ra_tach = ra.join("tach_ra");
     let _ = std::fs::remove_dir_all(&ra_tach);

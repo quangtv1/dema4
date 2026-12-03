@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
+use crate::giao_dien::chu_de;
 use crate::giao_dien::icon_svg;
 
 const fn rgb(c: u32) -> Color32 {
@@ -22,6 +23,7 @@ pub(crate) const VIEN_NHAT: Color32 = rgb(0xe0e0e0);
 pub(crate) const VIEN_DUT: Color32 = rgb(0xb8bbbe);
 pub(crate) const XAM: Color32 = rgb(0xf5f5f5);
 pub(crate) const XAM_NEN: Color32 = rgb(0xfafafa);
+/// Xanh mặc định của Red Hat (màu nhấn số 0). Chỗ vẽ dùng màu nhấn người dùng chọn thì lấy `chu_de::nhan(ctx)`.
 pub(crate) const XANH: Color32 = rgb(0x0066cc);
 pub(crate) const XANH_DAM: Color32 = rgb(0x004d99);
 pub(crate) const XANH_NHAT: Color32 = rgb(0xe0f0ff);
@@ -39,7 +41,7 @@ pub(crate) const DEN: Color32 = rgb(0x151515);
 pub(crate) const DEN_RE: Color32 = rgb(0x292929);
 
 /// Bo góc tấm trắng và khe giữa các tấm.
-pub(crate) const BO_TAM: f32 = 16.0;
+pub(crate) use crate::giao_dien::chu_de::bo_tam;
 pub(crate) const KHE_TAM: f32 = 8.0;
 
 /// Màu riêng của một chức năng: `m` = nét / nhấn, `n` = nền nhạt (chấm sau icon, nhãn trên thanh menu).
@@ -69,6 +71,17 @@ pub(crate) const M_SCAN: Mau = Mau::moi(0xa21caf, 0xf8e3fb);
 pub(crate) const M_KY: Mau = Mau::moi(0xc9190b, 0xfce3e3);
 pub(crate) const M_DANG_PHAT_TRIEN: Mau = Mau::moi(0x6a6e73, 0xededed);
 
+/// Màu riêng của chức năng theo cấu hình: tắt "Màu riêng từng chức năng" → một màu xám cho mọi chức năng.
+pub(crate) fn mau_cn(ctx: &egui::Context, m: Mau) -> Mau {
+    if chu_de::hien_tai(ctx).mau_chuc_nang { m } else { M_DANG_PHAT_TRIEN }
+}
+
+/// Chiều cao widget `cao` (mật độ Thoáng) theo mật độ đang chọn: Gọn thấp hơn 4 px.
+pub(crate) fn cao(ctx: &egui::Context, cao: f32) -> f32 {
+    let cao = chu_de::khung(cao);
+    if chu_de::la_gon(ctx) { cao - 4.0 } else { cao }
+}
+
 /// Trộn `a` (tỉ lệ `t`) với `b`.
 pub(crate) fn tron(a: Color32, b: Color32, t: f32) -> Color32 {
     let k = |x: u8, y: u8| (x as f32 * t + y as f32 * (1.0 - t)).round() as u8;
@@ -87,7 +100,7 @@ pub(crate) fn dam(co: f32) -> egui::FontId {
 
 /// Tấm trắng bo 16.
 pub(crate) fn tam(p: &egui::Painter, r: Rect) {
-    p.rect_filled(r, BO_TAM, Color32::WHITE);
+    p.rect_filled(r, bo_tam(), Color32::WHITE);
 }
 
 /// Chữ một dòng cắt cho vừa `rong`: `dau` = cắt đầu (giữ đuôi đường dẫn), không thì cắt cuối; thêm "…".
@@ -118,13 +131,14 @@ pub(crate) fn nut(ui: &egui::Ui, r: Rect, id: egui::Id, nhan: &str, icon: Option
     let ph = ui.interact(r, id, if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, nhan));
     let re = bat && ph.hovered();
+    let sac = chu_de::nhan(ui.ctx());
     let (nen, vien, mau) = match (kieu, re) {
-        (KieuNut::Chinh, false) => (XANH, XANH, Color32::WHITE),
-        (KieuNut::Chinh, true) => (XANH_DAM, XANH_DAM, Color32::WHITE),
-        (KieuNut::VienXanh, false) => (Color32::WHITE, XANH, XANH),
-        (KieuNut::VienXanh, true) => (XANH_NHAT, XANH, XANH),
+        (KieuNut::Chinh, false) => (sac.chinh, sac.chinh, Color32::WHITE),
+        (KieuNut::Chinh, true) => (sac.dam, sac.dam, Color32::WHITE),
+        (KieuNut::VienXanh, false) => (Color32::WHITE, sac.chinh, sac.chinh),
+        (KieuNut::VienXanh, true) => (sac.nhat, sac.chinh, sac.chinh),
         (KieuNut::Vien, false) => (Color32::WHITE, VIEN, CHU),
-        (KieuNut::Vien, true) => (Color32::WHITE, XANH, XANH),
+        (KieuNut::Vien, true) => (Color32::WHITE, sac.chinh, sac.chinh),
     };
     let mo = |c: Color32| if bat { c } else { tron(c, Color32::WHITE, 0.45) };
     let p = ui.painter();
@@ -138,7 +152,7 @@ pub(crate) fn nut(ui: &egui::Ui, r: Rect, id: egui::Id, nhan: &str, icon: Option
     }
     p.galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g, mo(mau));
     if ph.has_focus() {
-        p.rect_stroke(r.expand(2.0), r.height() / 2.0 + 2.0, Stroke::new(2.0, XANH), StrokeKind::Outside);
+        p.rect_stroke(r.expand(2.0), r.height() / 2.0 + 2.0, Stroke::new(2.0, sac.chinh), StrokeKind::Outside);
     }
     if bat { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph }
 }
@@ -154,15 +168,16 @@ pub(crate) fn nhan_vien(p: &egui::Painter, goc: egui::Pos2, chu_nhan: &str, f: e
 
 /// Link chữ xanh tại `goc` (trên trái); rê chuột thì gạch chân.
 pub(crate) fn link(ui: &egui::Ui, goc: egui::Pos2, id: egui::Id, chu_link: &str, f: egui::FontId) -> egui::Response {
-    let g = ui.painter().layout_no_wrap(chu_link.into(), f, XANH);
+    let xanh = chu_de::nhan(ui.ctx()).chinh;
+    let g = ui.painter().layout_no_wrap(chu_link.into(), f, xanh);
     let r = Rect::from_min_size(goc, g.size());
     let ph = ui.interact(r.expand2(egui::vec2(4.0, 2.0)), id, Sense::click());
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, chu_link));
     let p = ui.painter();
     if ph.hovered() || ph.has_focus() {
-        p.hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, XANH));
+        p.hline(r.x_range(), r.bottom() - 1.0, Stroke::new(1.0, xanh));
     }
-    p.galley(r.min, g, XANH);
+    p.galley(r.min, g, xanh);
     ph.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -178,6 +193,97 @@ pub(crate) fn vien_dut(p: &egui::Painter, r: Rect, bo: f32, net: Stroke, dai: f3
     }
     diem.push(diem[0]);
     p.extend(egui::Shape::dashed_line(&diem, net, dai, ho));
+}
+
+/// Công tắc 38 × 22: bật = nền xanh, núm trắng trượt sang phải. `ten` = tên trợ năng. Tắt (`ui` đang khoá): mờ.
+pub(crate) fn cong_tac(ui: &mut egui::Ui, bat: &mut bool, ten: &str) -> egui::Response {
+    // Cổ điển: ô tích thay công tắc trượt (mọi nơi dùng công tắc đều đổi theo mẫu giao diện)
+    if chu_de::la_co_dien(ui.ctx()) {
+        let gt = *bat;
+        let r = ui.add(egui::Checkbox::without_text(bat));
+        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, gt, ten));
+        return r.on_hover_cursor(egui::CursorIcon::PointingHand);
+    }
+    let duoc = ui.is_enabled();
+    let (r, mut ph) = ui.allocate_exact_size(egui::vec2(38.0, 22.0), Sense::click());
+    if ph.clicked() {
+        *bat = !*bat;
+        ph.mark_changed();
+    }
+    let gt = *bat;
+    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, duoc, gt, ten));
+    let t = ui.ctx().animate_bool_with_time(ph.id, gt, 0.12);
+    let mo = |c: Color32| if duoc { c } else { tron(c, Color32::WHITE, 0.4) };
+    let xanh = chu_de::nhan(ui.ctx()).chinh;
+    let p = ui.painter();
+    p.rect_filled(r, 11.0, mo(tron(xanh, CHU_MO, t)));
+    p.circle_filled(egui::pos2(r.left() + 11.0 + 16.0 * t, r.center().y), 8.0, Color32::WHITE);
+    if ph.has_focus() {
+        p.rect_stroke(r.expand(2.0), 13.0, Stroke::new(2.0, xanh), StrokeKind::Outside);
+    }
+    if duoc { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph }
+}
+
+/// Nút icon tròn 32 (nền xám nhạt khi rê chuột) trong `r`; `tip` = chú thích, phần trước " (" là tên trợ năng.
+pub(crate) fn nut_icon(ui: &egui::Ui, r: Rect, id: egui::Id, khoa: &str, tip: &str) -> egui::Response {
+    let ph = ui.interact(r, id, Sense::click());
+    let ten = tip.split(" (").next().unwrap_or(tip).to_string();
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, ten.clone()));
+    if ph.hovered() {
+        ui.painter().circle_filled(r.center(), r.width().min(r.height()) / 2.0, NEN);
+    }
+    icon_svg::ve_net(ui, Rect::from_center_size(r.center(), egui::vec2(18.0, 18.0)), khoa, Some(if ph.hovered() { CHU } else { CHU_VUA }), 1.7);
+    ph.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Nút viên thuốc tự cấp chỗ trong bố cục (cao `cao`, đệm 14, chữ đậm 13).
+pub(crate) fn nut_xep(ui: &mut egui::Ui, nhan: &str, icon: Option<&str>, kieu: KieuNut, bat: bool, cao: f32) -> egui::Response {
+    let f = dam(13.0);
+    let rong = rong_nut(ui.painter(), nhan, &f, icon.map(|_| 15.0), 14.0);
+    let (r, _) = ui.allocate_exact_size(egui::vec2(rong, self::cao(ui.ctx(), cao)), Sense::hover());
+    nut(ui, r, ui.next_auto_id().with(("rh_nut_xep", nhan)), nhan, icon.map(|k| (k, 15.0)), f, kieu, bat)
+}
+
+/// Hộp modal kiểu Red Hat: tấm trắng bo 20, tiêu đề đậm 20 + nút ✕, rồi `noi_dung` (thân và chân do nơi gọi vẽ).
+/// `dong` được đặt true khi bấm ✕.
+pub(crate) fn hop<R>(ctx: &egui::Context, id: &'static str, kich: egui::Vec2, tieu_de: &str, dong: &mut bool, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
+    let khung = egui::Frame::new().fill(Color32::WHITE).corner_radius(20).shadow(egui::Shadow { offset: [0, 24], blur: 70, spread: 0, color: Color32::from_black_alpha(102) });
+    egui::Modal::new(egui::Id::unique(id)).frame(khung).backdrop_color(Color32::from_rgba_unmultiplied(21, 21, 21, 128)).show(ctx, |ui| {
+        let man = ui.ctx().content_rect();
+        ui.set_width(kich.x.min(man.width() - 40.0));
+        if kich.y > 0.0 {
+            let cao = kich.y.min(man.height() - 40.0);
+            ui.set_min_height(cao);
+            ui.set_max_height(cao);
+        }
+        ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+        for kieu in [egui::TextStyle::Body, egui::TextStyle::Button] {
+            ui.style_mut().text_styles.insert(kieu, chu(13.5));
+        }
+        ui.visuals_mut().override_text_color = Some(CHU);
+        let cao_dau = chu_de::khung(62.0);
+        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_dau), Sense::hover());
+        ui.painter().text(egui::pos2(o.left() + 24.0, o.center().y + 2.0), egui::Align2::LEFT_CENTER, tieu_de, dam(20.0), CHU);
+        let o_x = Rect::from_center_size(egui::pos2(o.right() - 32.0, o.center().y + 2.0), egui::vec2(32.0, 32.0));
+        if nut_icon(ui, o_x, ui.scope_id().with("rh_hop_dong"), "rh_x", "Đóng (Esc)").clicked() {
+            *dong = true;
+        }
+        noi_dung(ui)
+    })
+}
+
+/// Chân hộp `hop`: kẻ trên, đệm 14 × 24; `trai` vẽ phía trái, `phai` vẽ từ mép phải vào (nút đầu tiên nằm sát phải).
+pub(crate) fn chan_hop(ui: &mut egui::Ui, trai: impl FnOnce(&mut egui::Ui), phai: impl FnOnce(&mut egui::Ui)) {
+    let (k, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), Sense::hover());
+    ui.painter().rect_filled(k, 0.0, VIEN_NHAT);
+    egui::Frame::new().inner_margin(egui::Margin::symmetric(24, 14)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            trai(ui);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), phai);
+        });
+    });
 }
 
 #[cfg(test)]

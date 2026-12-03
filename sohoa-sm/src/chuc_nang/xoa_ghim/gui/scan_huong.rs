@@ -281,7 +281,7 @@ impl ManXoaGhim {
                 // "Nghi trắng: **2** · Nghi xoay: **3** · Trắng (tự bỏ khi xuất): **1**" 
                 let mut job = egui::text::LayoutJob::default();
                 let thuong = |m: Color32| egui::TextFormat::simple(font(tk::CHU_CO), m);
-                let dam = |m: Color32| egui::TextFormat::simple(font_dam(tk::CHU_CO), m);
+                let dam = |m: Color32| egui::TextFormat::simple(font(tk::CHU_CO), m);
                 for (i, (chu, so)) in [("Nghi trắng: ", n_trang), ("Nghi xoay: ", n_xoay), ("Trắng (tự bỏ khi xuất): ", n_bo)].into_iter().enumerate() {
                     if i > 0 {
                         job.append(" · ", 0.0, thuong(CHU));
@@ -368,7 +368,7 @@ impl ManXoaGhim {
                         let phan = *da as f32 / (*tong).max(1) as f32;
                         ui.label("Đang tải mô hình AI…");
                         ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(8.0).fill(tk::XANH).corner_radius(4));
-                        ui.label(egui::RichText::new(format!("{}% · xong sẽ tự bật AI layout", (phan * 100.0).round() as u32)).size(12.0).color(CHU_PHU));
+                        ui.label(egui::RichText::new(format!("{}% · xong sẽ tự bật AI layout", (phan * 100.0).round() as u32)).size(crate::giao_dien::chu_de::co(12.0)).color(CHU_PHU));
                     }
                     TrangThaiMoHinh::KiemTra => {
                         ui.label("Đang kiểm tra tệp mô hình (SHA-256)…");

@@ -23,6 +23,8 @@ use crate::chung::license::{ChucNang, LanChay};
 use crate::chuc_nang::xoa_ghim::core::lo::{self, TinhTrangFile, DA_DUNG, DA_GHI_DE_TRUOC};
 use crate::chuc_nang::xoa_ghim::core::xuat::{KetQuaFile, TrangThai};
 
+mod hop_rh;
+
 pub struct DangChay {
     nhan: Receiver<(usize, Result<KetQuaFile, String>)>,
     pub dung: Arc<AtomicBool>,
@@ -196,7 +198,7 @@ impl ManXoaGhim {
         let g = ui.painter().layout_no_wrap(chu, font_dam(tk::CHU_CO), egui::Color32::WHITE);
         let rong_chinh = 16.0 + 9.0 + 8.0 + g.size().x + 16.0;
         let rong_mui = 8.0 + 8.0 + 8.0;
-        let (o, _) = ui.allocate_exact_size(egui::vec2(rong_chinh + 1.0 + rong_mui, 28.0), egui::Sense::hover());
+        let (o, _) = ui.allocate_exact_size(egui::vec2(rong_chinh + 1.0 + rong_mui, tk::kh(28.0)), egui::Sense::hover());
         let o_chinh = egui::Rect::from_min_size(o.min, egui::vec2(rong_chinh, o.height()));
         let o_mui = egui::Rect::from_min_max(egui::pos2(o.right() - rong_mui, o.top()), o.max);
         let ph_chinh = ui.interact(o_chinh, ui.scope_id().with("xg_chay"), if duoc { egui::Sense::click() } else { egui::Sense::hover() });
@@ -221,7 +223,7 @@ impl ManXoaGhim {
         let cau_hinh = egui::containers::menu::MenuConfig::new().style(super::widget::kieu_drop);
         let (r, _) = egui::containers::menu::MenuButton::from_button(nut).config(cau_hinh).ui(&mut con, |ui| {
             let duoc_lai = self.chay.is_none();
-            if ui.add_enabled_ui(duoc_lai, |ui| super::widget::dong_drop(ui, &format!("Chạy lại mọi file đã tick ({k})"), 228.0)).inner.clicked() {
+            if ui.add_enabled_ui(duoc_lai, |ui| super::widget::dong_drop(ui, &format!("Chạy lại mọi file đã tick ({k})"), tk::cc(228.0))).inner.clicked() {
                 self.bam_chay(true);
                 ui.close();
             }
@@ -355,6 +357,10 @@ impl ManXoaGhim {
     fn hop_dang_chay(&mut self, ctx: &egui::Context) {
         use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
         use super::thiet_ke as tk;
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_dang_chay_rh(ctx);
+            return;
+        }
         let Some(c) = &self.chay else { return };
         ctx.request_repaint_after(Duration::from_millis(100));
         let tong = c.viec.len();
@@ -384,6 +390,10 @@ impl ManXoaGhim {
     fn hop_da_chay(&mut self, ctx: &egui::Context) {
         use super::hop::{chan_xg, chu_tieu_de, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
         use super::thiet_ke as tk;
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_da_chay_rh(ctx);
+            return;
+        }
         let Some(x) = &self.da_chay else { return };
         let (mut dong, mut mo, mut tach) = (false, false, false);
         let xong_han = !x.da_dung && x.ok > 0;

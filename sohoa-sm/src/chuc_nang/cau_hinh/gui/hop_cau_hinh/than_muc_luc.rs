@@ -25,7 +25,7 @@ impl HopCauHinh {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let r = ui.add(kh::o_nhap(&mut m.thu_muc_ra).desired_width(ui.available_width() - RONG_NUT_CHON - 8.0).hint_text("trống = thư mục dữ liệu cạnh app")).on_hover_text("Thư mục ghi các file mục lục");
                     focus_ra = r.has_focus();
-                    if ui.add(egui::Button::new("…").min_size(egui::vec2(RONG_NUT_CHON, 24.0))).on_hover_text("Chọn thư mục").clicked() {
+                    if ui.add(egui::Button::new("…").min_size(egui::vec2(RONG_NUT_CHON, crate::giao_dien::chu_de::khung(24.0)))).on_hover_text("Chọn thư mục").clicked() {
                         if let Some(p) = rfd::FileDialog::new().pick_folder() {
                             m.thu_muc_ra = p.display().to_string();
                         }

@@ -428,7 +428,7 @@ fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>
             let x = xoay_goi.get(raw).cloned().unwrap_or_default();
             let chu_ky = if m.chu_ky == moc_sua::CHU_KY_RONG { moc_sua::CHU_KY_RONG } else { kho::chu_ky_tach(&n, &x, &duyet) };
             let so_trang = trang.as_ref().map_or(0, |t| t.len() as u32);
-            nd.tach.push((id, BanTach { so_trang, nhan: n, xoay: x, duyet, luc: m.luc, chu_ky, bia_mo: false }));
+            nd.tach.push((id, BanTach { so_trang, nhan: n, xoay: x, duyet, thu_tu: Vec::new(), luc: m.luc, chu_ky, bia_mo: false }));
         }
     }
     nd.ban_ghi = luu::doc_tat_ca(&goi.doc_chu(F_JSONL)?)
@@ -542,6 +542,10 @@ fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
                     bt.nhan.retain(|so, _| *so <= n);
                     bt.xoay.retain(|so, _| *so <= n);
                     bt.duyet.retain(|so, _| *so <= n);
+                    // Thứ tự trang của gói chỉ dùng được khi là hoán vị đủ các trang của PDF ở máy này
+                    if bt.thu_tu.len() != n || !crate::chuc_nang::tach_van_ban::core::thu_tu::la_hoan_vi(&bt.thu_tu.iter().map(|&p| p as usize).collect::<Vec<_>>()) {
+                        bt.thu_tu.clear();
+                    }
                     if bt.so_trang as usize != n {
                         bt.so_trang = n as u32;
                     }

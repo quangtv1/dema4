@@ -3,6 +3,7 @@
 //! Nhãn: `index` (tờ phân cách — điểm cắt, trang bị bỏ), `blank` (trang trắng — bị bỏ),
 //! `split` (cắt trước trang này, trang được giữ — khi lúc scan quên chèn tờ index); không nhãn = nội dung.
 //! `index_and_blank.txt` giữ đúng định dạng cũ `đường_dẫn;trang;index|blank` (+ `split`) để script Python dùng tiếp.
+//! Nhãn / góc xoay luôn khoá theo số trang **gốc**; thứ tự trang người dùng đã đổi nằm riêng (`thu_tu.rs`).
 
 use crate::chung::duong_dan::{chuan_duong_dan, nfc};
 use std::collections::BTreeMap;
@@ -179,10 +180,12 @@ pub fn ghi_file_xoay(bang: &BangXoay) -> String {
 pub struct VanBan {
     /// Số thứ tự part, liên tục chỉ trên các văn bản thực sự sinh ra (1..).
     pub so: usize,
-    /// Dải trang gốc [tu, den] của văn bản (gồm cả trang trắng bị bỏ ở giữa).
+    /// Dải vị trí [tu, den] của văn bản (gồm cả trang trắng bị bỏ ở giữa). Hồ sơ chưa đổi thứ tự: vị trí = số trang gốc.
     pub tu: usize,
     pub den: usize,
-    /// Trang trắng trong dải, bị bỏ khi tách.
+    /// Trang gốc nằm trong dải theo thứ tự (gồm cả trang trắng bị bỏ) — để ghi log khi đã đổi thứ tự.
+    pub trang_dai: Vec<usize>,
+    /// Trang trắng trong dải (số trang gốc), bị bỏ khi tách.
     pub bo: Vec<usize>,
     /// Trang giữ lại theo thứ tự + góc xoay thêm (0|90|180|270).
     pub trang_giu: Vec<(usize, u16)>,
@@ -191,45 +194,55 @@ pub struct VanBan {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DaiVanBan {
     pub van_ban: Vec<VanBan>,
-    /// Hồ sơ không nhãn và không trang xoay: chép nguyên file thay vì ghi lại.
+    /// Hồ sơ không nhãn, không trang xoay, không đổi thứ tự: chép nguyên file thay vì ghi lại.
     pub nguyen_ven: bool,
     /// Dải chỉ còn trang trắng → không sinh part.
     pub canh_bao: Vec<String>,
 }
 
-/// Tính các văn bản của 1 hồ sơ `so_trang` trang (cùng ngữ nghĩa `create_ranges` của b3, thêm split và bỏ dải toàn trắng).
+/// Tính các văn bản của 1 hồ sơ `so_trang` trang theo thứ tự gốc.
 pub fn tinh_dai(so_trang: usize, nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>) -> DaiVanBan {
+    tinh_dai_theo_thu_tu(&(1..=so_trang).collect::<Vec<_>>(), nhan, xoay)
+}
+
+/// Tính các văn bản của 1 hồ sơ theo `thu_tu` (số trang gốc theo vị trí, hoán vị của 1..=n; `nhan` / `xoay` khoá theo
+/// số trang gốc, nên nhãn đi theo trang). Cùng ngữ nghĩa `create_ranges` của b3, thêm split và bỏ dải toàn trắng.
+pub fn tinh_dai_theo_thu_tu(thu_tu: &[usize], nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>) -> DaiVanBan {
+    let so_trang = thu_tu.len();
     let goc = |p: usize| xoay.get(&p).map_or(0, |x| x.goc);
     let co_xoay = xoay.values().any(|x| x.goc != 0);
     let co_nhan = nhan.values().any(|&n| n != Nhan::NoiDung);
-    if !co_nhan && !co_xoay {
-        let ca_ho_so = VanBan { so: 1, tu: 1, den: so_trang, bo: Vec::new(), trang_giu: (1..=so_trang).map(|p| (p, 0)).collect() };
+    let thu_tu_goc = super::thu_tu::la_thu_tu_goc(thu_tu);
+    if !co_nhan && !co_xoay && thu_tu_goc {
+        let ca_ho_so = VanBan { so: 1, tu: 1, den: so_trang, trang_dai: (1..=so_trang).collect(), bo: Vec::new(), trang_giu: (1..=so_trang).map(|p| (p, 0)).collect() };
         return DaiVanBan { van_ban: if so_trang > 0 { vec![ca_ho_so] } else { Vec::new() }, nguyen_ven: so_trang > 0, canh_bao: Vec::new() };
     }
     let mut kq = DaiVanBan { van_ban: Vec::new(), nguyen_ven: false, canh_bao: Vec::new() };
+    // `tu`, `den`: vị trí 1-based
     let dong = |tu: usize, den: usize, kq: &mut DaiVanBan| {
         if tu > den {
             return;
         }
-        let bo: Vec<usize> = (tu..=den).filter(|p| nhan.get(p) == Some(&Nhan::Trang)).collect();
-        let trang_giu: Vec<(usize, u16)> = (tu..=den).filter(|p| nhan.get(p) != Some(&Nhan::Trang)).map(|p| (p, goc(p))).collect();
+        let trang_dai: Vec<usize> = thu_tu[tu - 1..den].to_vec();
+        let bo: Vec<usize> = trang_dai.iter().copied().filter(|p| nhan.get(p) == Some(&Nhan::Trang)).collect();
+        let trang_giu: Vec<(usize, u16)> = trang_dai.iter().copied().filter(|p| nhan.get(p) != Some(&Nhan::Trang)).map(|p| (p, goc(p))).collect();
         if trang_giu.is_empty() {
             kq.canh_bao.push(format!("dải {tu}–{den} chỉ có trang trắng, không tách"));
             return;
         }
         let so = kq.van_ban.len() + 1;
-        kq.van_ban.push(VanBan { so, tu, den, bo, trang_giu });
+        kq.van_ban.push(VanBan { so, tu, den, trang_dai, bo, trang_giu });
     };
     let mut tu = 1;
-    for p in 1..=so_trang {
-        match nhan.get(&p) {
+    for vi_tri in 1..=so_trang {
+        match nhan.get(&thu_tu[vi_tri - 1]) {
             Some(Nhan::Index) => {
-                dong(tu, p - 1, &mut kq);
-                tu = p + 1;
+                dong(tu, vi_tri - 1, &mut kq);
+                tu = vi_tri + 1;
             }
             Some(Nhan::Split) => {
-                dong(tu, p - 1, &mut kq);
-                tu = p;
+                dong(tu, vi_tri - 1, &mut kq);
+                tu = vi_tri;
             }
             _ => {}
         }
@@ -264,6 +277,39 @@ mod tests {
         tinh_dai(so_trang, &nhan_tu(ds), &BTreeMap::new()).van_ban.iter().map(|v| (v.tu, v.den)).collect()
     }
     use Nhan::*;
+
+    #[test]
+    fn doi_thu_tu_nhan_di_theo_trang_va_cat_theo_thu_tu_moi() {
+        // Tờ Index (trang gốc 3) dời lên đầu: không còn trang nào trước nó → chỉ 1 văn bản, các trang sau nó
+        let thu_tu = [3, 1, 2, 4, 5];
+        let nhan = nhan_tu(&[(3, Index)]);
+        let kq = tinh_dai_theo_thu_tu(&thu_tu, &nhan, &BTreeMap::new());
+        assert!(!kq.nguyen_ven);
+        assert_eq!(kq.van_ban.len(), 1);
+        assert_eq!((kq.van_ban[0].tu, kq.van_ban[0].den), (2, 5));
+        assert_eq!(kq.van_ban[0].trang_giu.iter().map(|t| t.0).collect::<Vec<_>>(), vec![1, 2, 4, 5]);
+        // Tờ Index dời xuống giữa: 2 văn bản theo thứ tự mới, ghép đúng thứ tự trang gốc đã đổi
+        let thu_tu = [4, 5, 3, 1, 2];
+        let kq = tinh_dai_theo_thu_tu(&thu_tu, &nhan, &BTreeMap::new());
+        assert_eq!(kq.van_ban.iter().map(|v| (v.tu, v.den)).collect::<Vec<_>>(), vec![(1, 2), (4, 5)]);
+        assert_eq!(kq.van_ban[0].trang_giu, vec![(4, 0), (5, 0)]);
+        assert_eq!(kq.van_ban[1].trang_giu, vec![(1, 0), (2, 0)]);
+        assert_eq!(kq.van_ban[1].trang_dai, vec![1, 2]);
+    }
+
+    #[test]
+    fn doi_thu_tu_khong_nhan_van_ghi_lai_file_va_xoay_theo_trang() {
+        let xoay: BTreeMap<usize, Xoay> = [(2, Xoay { goc: 90, xac_nhan: false })].into_iter().collect();
+        let kq = tinh_dai_theo_thu_tu(&[3, 2, 1], &BTreeMap::new(), &xoay);
+        assert!(!kq.nguyen_ven);
+        assert_eq!(kq.van_ban[0].trang_giu, vec![(3, 0), (2, 90), (1, 0)]);
+        // Trang trắng bị bỏ theo vị trí mới, ghi đúng trang gốc
+        let kq = tinh_dai_theo_thu_tu(&[2, 1, 3], &nhan_tu(&[(1, Trang)]), &BTreeMap::new());
+        assert_eq!((kq.van_ban[0].bo.clone(), kq.van_ban[0].trang_giu.clone()), (vec![1], vec![(2, 0), (3, 0)]));
+        // Thứ tự gốc cho kết quả y như hàm cũ
+        let n = nhan_tu(&[(3, Index), (6, Split)]);
+        assert_eq!(tinh_dai_theo_thu_tu(&[1, 2, 3, 4, 5, 6, 7], &n, &BTreeMap::new()), tinh_dai(7, &n, &BTreeMap::new()));
+    }
 
     #[test]
     fn khong_nhan_la_1_van_ban_nguyen_ven() {

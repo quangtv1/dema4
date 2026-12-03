@@ -4,18 +4,55 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui};
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use super::icon_svg;
 use super::thiet_ke as tk;
 
+/// Chủ đề đang vẽ là Red Hat Console (đặt mỗi khung hình ở `ap_kieu`): phông Red Hat, nút viên thuốc, ô bo tròn hơn.
+static DANG_RED_HAT: AtomicBool = AtomicBool::new(false);
+
+/// Màn đang vẽ theo kiểu Red Hat Console.
+pub fn la_red_hat() -> bool {
+    DANG_RED_HAT.load(Ordering::Relaxed)
+}
+
+/// Bo góc nút trong ô cao `cao`: Red Hat = viên thuốc, Cổ điển = 3.
+pub fn bo_nut(cao: f32) -> f32 {
+    if la_red_hat() { cao / 2.0 } else { 3.0 }
+}
+
+/// Bo góc ô nhập / ô chọn: Red Hat 8, Cổ điển `co_dien`.
+pub fn bo_o(co_dien: f32) -> f32 {
+    if la_red_hat() { 8.0 } else { co_dien }
+}
+
+/// Màu nhấn chính: Red Hat dùng xanh của Red Hat, Cổ điển xanh của màn.
+pub fn xanh() -> Color32 {
+    if la_red_hat() { crate::giao_dien::rh::XANH } else { tk::XANH }
+}
+
+/// Phông thường cỡ `co` (viết theo cỡ Vừa), tự nhân theo cỡ chữ người dùng chọn.
 pub fn font(co: f32) -> FontId {
+    if la_red_hat() {
+        return super::font_ks(co, false);
+    }
+    let co = crate::giao_dien::chu_de::co(co);
     FontId::new(co, super::phong::ho(co, false))
 }
+/// Phông đậm, cùng quy tắc cỡ với `font`.
 pub fn font_dam(co: f32) -> FontId {
+    if la_red_hat() {
+        return super::font_ks(co, true);
+    }
+    let co = crate::giao_dien::chu_de::co(co);
     FontId::new(co, super::phong::ho(co, true))
 }
 
 /// Áp kiểu chữ + màu nút của màn cho `ui` (con của nó thừa hưởng).
 pub fn ap_kieu(ui: &mut Ui) {
+    DANG_RED_HAT.store(crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat, Ordering::Relaxed);
+    let bo = bo_o(3.0) as u8;
     let s = ui.style_mut();
     use egui::TextStyle;
     s.text_styles.insert(TextStyle::Body, font(tk::CHU_CO));
@@ -29,7 +66,7 @@ pub fn ap_kieu(ui: &mut Ui) {
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, tk::VIEN);
     v.widgets.active.bg_stroke = Stroke::new(1.0, tk::VIEN);
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
-        w.corner_radius = CornerRadius::same(3);
+        w.corner_radius = CornerRadius::same(bo);
     }
     v.widgets.inactive.fg_stroke.color = tk::CHU;
     v.widgets.noninteractive.fg_stroke.color = tk::CHU;
@@ -43,7 +80,7 @@ pub fn nut_bt(ui: &mut Ui, bt: &str, kich: (f32, f32), rong: f32, cao: f32, duoc
     if ui.is_rect_visible(o) {
         let mo = if duoc { 1.0 } else { 0.45 };
         let (nen, vien) = if dang { (tk::NEN_NUT_VUA_DANG, tk::VIEN_NUT_VUA_DANG) } else if duoc && ph.hovered() { (tk::NEN_NUT_HOVER, tk::VIEN) } else { (tk::NEN_NUT, tk::VIEN) };
-        ui.painter().rect(o, 3.0, nen.gamma_multiply(mo), Stroke::new(1.0, vien.gamma_multiply(mo)), StrokeKind::Inside);
+        ui.painter().rect(o, bo_nut(cao), nen.gamma_multiply(mo), Stroke::new(1.0, vien.gamma_multiply(mo)), StrokeKind::Inside);
         icon_svg::anh(ui.ctx(), bt, None, egui::vec2(kich.0, kich.1)).tint(Color32::WHITE.gamma_multiply(mo)).paint_at(ui, Rect::from_center_size(o.center(), egui::vec2(kich.0, kich.1)));
     }
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, duoc, dang, ten));
@@ -106,7 +143,7 @@ pub fn o_so_nghieng(ui: &mut Ui, o: Rect, gia_tri: &mut f32, ten: &str) -> bool 
     let hien = format!("{dau}{:.1}°", gia_tri.abs()).replace('.', ",");
     let mut chu = if dang_go { ui.data(|d| d.get_temp::<String>(id)).unwrap_or(hien) } else { hien };
     let (nen, vien) = if dang_go { (tk::NEN_XANH_NHAT, tk::XANH_THANH) } else { (Color32::WHITE, tk::VIEN) };
-    ui.painter().rect(o, 4.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
+    ui.painter().rect(o, bo_o(4.0), nen, Stroke::new(1.0, vien), StrokeKind::Inside);
     let o_chu = o.shrink2(egui::vec2(2.0, 0.0));
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_chu));
     let r = con.add(egui::TextEdit::singleline(&mut chu).id(id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).font(font(tk::CHU_CO)).text_color(tk::CHU).align(egui::Align2::CENTER_CENTER).desired_width(o_chu.width()).min_size(o_chu.size()));
@@ -135,7 +172,7 @@ pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -
     let g = (!ten.is_empty()).then(|| chu.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Body));
     // Ô 13 × 13 bo 2 như checkbox Chrome (macOS), dấu tích nét ~1,9 trắng
     let rong = 13.0 + g.as_ref().map_or(0.0, |g| 6.0 + g.size().x);
-    let (o, mut ph) = ui.allocate_exact_size(egui::vec2(rong, 20.0), Sense::click());
+    let (o, mut ph) = ui.allocate_exact_size(egui::vec2(rong, tk::kh(20.0)), Sense::click());
     if ph.clicked() {
         *gia_tri = !*gia_tri;
         ph.mark_changed();
@@ -146,7 +183,7 @@ pub fn tick(ui: &mut Ui, gia_tri: &mut bool, chu: impl Into<egui::WidgetText>) -
     let p = ui.painter();
     let hop = Rect::from_min_size(egui::pos2(o.left(), (o.center().y - 7.0).round()), egui::vec2(13.0, 13.0));
     if bat {
-        p.rect_filled(hop, 2.0, if duoc { tk::XANH } else { tk::XANH_NUT_MO });
+        p.rect_filled(hop, 2.0, if duoc { xanh() } else { tk::XANH_NUT_MO });
         let d = |x: f32, y: f32| hop.min + egui::vec2(x, y);
         p.add(egui::Shape::line(vec![d(2.2, 6.4), d(4.9, 9.1), d(10.3, 2.6)], Stroke::new(1.9, Color32::WHITE)));
     } else {
@@ -263,7 +300,7 @@ pub fn o_tick(ui: &mut Ui, gia_tri: &mut bool, chu: &str, duoc: bool, ghi_chu: &
     // Chiếm trọn chiều cao hàng; vùng bấm = nhãn cao 20 canh giữa
     let h = ui.available_height();
     let (o_hang, _) = ui.allocate_exact_size(egui::vec2(13.0 + 5.0 + g.size().x, h), Sense::hover());
-    let o = Rect::from_center_size(o_hang.center(), egui::vec2(o_hang.width(), 20.0));
+    let o = Rect::from_center_size(o_hang.center(), egui::vec2(o_hang.width(), tk::kh(20.0)));
     let ph = ui.interact(o, ui.make_persistent_id(("xg_o_tick", chu)), if duoc { Sense::click() } else { Sense::hover() });
     let bat_truoc = *gia_tri;
     if ph.clicked() {

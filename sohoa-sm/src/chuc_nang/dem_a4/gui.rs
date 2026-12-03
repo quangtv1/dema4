@@ -33,9 +33,8 @@ enum DongBang {
     Trang {
         o: Vec<String>,
         canh_bao: bool,
-        /// Thứ tự file (0-based) và khổ của trang, dùng cho bộ lọc theo khổ
+        /// Thứ tự file (0-based), dùng cho bộ lọc theo khổ
         file: usize,
-        kho: Option<usize>,
     },
     Loi(String),
 }

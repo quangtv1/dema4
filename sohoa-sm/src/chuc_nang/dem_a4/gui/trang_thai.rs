@@ -106,7 +106,7 @@ impl UngDung {
         if o[8] == "Có" && o[1].ends_with(" => trang: 1") {
             self.thong_ke.da_ky += 1;
         }
-        self.dong.push(DongBang::Trang { o, canh_bao, file, kho });
+        self.dong.push(DongBang::Trang { o, canh_bao, file });
     }
 
     /// Quy ra A4 = Σ (số trang khổ Ax × hệ số Ax) theo Cấu hình hiện tại

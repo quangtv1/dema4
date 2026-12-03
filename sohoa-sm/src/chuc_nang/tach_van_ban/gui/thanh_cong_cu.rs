@@ -5,7 +5,7 @@ use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, 
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, atom, muc_menu_icon, nut_phang, BieuTuong};
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB, VIEN_NHAT, XANH_LA};
+use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, NEN_TAB, VIEN_NHAT, XANH_LA};
 use crate::giao_dien::tab_loc::{menu_loc, tab_loc, MucLoc};
 use crate::giao_dien::thanh_hoi::{thanh_hoi, NEN_HOI_NGHI_TRANG, NEN_HOI_NGHI_XOAY, NEN_HOI_XAC_NHAN};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -22,13 +22,14 @@ impl ManTach {
             Some(h) => b.dem_ho_so(h),
             None => b.tong,
         };
-        let thanh = egui::Frame::new().fill(NEN_TAB).inner_margin(Margin { left: 0, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
+        let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
+        let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_TAB }).inner_margin(Margin { left: 0, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().interact_size.y = 22.0;
+            ui.spacing_mut().interact_size.y = chu_de::khung(22.0);
             ui.spacing_mut().button_padding.x = 6.0;
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.horizontal(|ui| {
-                ui.set_height(30.0);
+                ui.set_height(chu_de::khung(30.0));
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // Bộ lọc: 5 mục gom vào 1 tab thả xuống (mang tên mục đang chọn); Điểm cắt là tab riêng
                 let muc = self.loc_menu;
@@ -115,7 +116,7 @@ impl ManTach {
                 });
             });
         });
-        ui.painter().hline(thanh.response.rect.x_range(), thanh.response.rect.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
+        ui.painter().hline(thanh.response.rect.x_range(), thanh.response.rect.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
         self.thanh_hoi(ui, &ds, viec);
     }
 
@@ -140,7 +141,7 @@ impl ManTach {
     pub(super) fn thanh_hoi_cua(ui: &mut egui::Ui, b: &BangTrang, ten_hien: &[String], loc: Loc, ds: &[u32], nhan_chon: Nhan, trong_hop: bool, viec: &mut Vec<Viec>) {
         let ten = |k: u32| {
             let t = &b.trang[k as usize];
-            format!("{}.{}", ten_hien[t.ho_so as usize], t.so)
+            format!("{}.{}", ten_hien[t.ho_so as usize], b.vi_tri_trang(k))
         };
         let (co, nen): (Vec<u32>, Color32) = match loc {
             Loc::NghiTrang => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_trang()).collect(), NEN_HOI_NGHI_TRANG),
@@ -206,13 +207,13 @@ impl ManTach {
 
 /// Vạch đứng ngăn nhóm nút trên thanh công cụ.
 pub(super) fn ngan(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 18.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, chu_de::khung(18.0)), Sense::hover());
     ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
 }
 
 /// Nút nhỏ có viền (`.nut.nho`): S / I / B / Xoá trang.
 pub(super) fn nut_nho(chu: impl Into<egui::WidgetText>) -> egui::Button<'static> {
-    egui::Button::new(chu).min_size(egui::vec2(24.0, 22.0))
+    egui::Button::new(chu).min_size(egui::vec2(chu_de::khung(24.0), chu_de::khung(22.0)))
 }
 
 /// Chữ nút S (cam nâu như prototype).
@@ -237,14 +238,14 @@ pub(super) fn nhom_nut(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui)) {
 
 /// Vạch ngăn mảnh giữa các nút trong nhóm.
 pub(super) fn ngan_nho(ui: &mut egui::Ui) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(5.0, 14.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(5.0, chu_de::khung(14.0)), Sense::hover());
     ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, Color32::from_rgb(0xC9, 0xD2, 0xDD)));
 }
 
 /// Nút 26 × 20 trong nhóm. `(het, mot_phan)`: mọi trang chọn mang nhãn này = nền xanh đậm chữ trắng; chỉ một phần = viền
 /// xanh trong. Vô hiệu thì mờ; tooltip hiện cả khi vô hiệu.
 pub(super) fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, (het, mot_phan): (bool, bool), bat: bool, goi_y: &str) -> egui::Response {
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(26.0, 20.0), if bat { Sense::click() } else { Sense::hover() });
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(chu_de::khung(26.0), chu_de::khung(20.0)), if bat { Sense::click() } else { Sense::hover() });
     let ten = match &nd {
         NoiDungNut::Chu(c, _) => c.to_string(),
         NoiDungNut::Icon(_) => goi_y.split([' ', '(']).next().unwrap_or_default().to_string(),
@@ -262,7 +263,7 @@ pub(super) fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, (het, mot_phan): (bool
     match nd {
         NoiDungNut::Chu(c, mau) => {
             let mau = if bat && het { Color32::WHITE } else if bat && mot_phan { XANH_NUT } else { mau.unwrap_or(CHU) };
-            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), mau.gamma_multiply(mo));
+            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::proportional(chu_de::co(12.0)), mau.gamma_multiply(mo));
         }
         NoiDungNut::Icon(bt) => bieu_tuong::ve(p, Rect::from_center_size(r.center(), egui::vec2(16.0, 16.0)), bt, Color32::from_gray(0x2B).gamma_multiply(mo)),
     }
@@ -279,7 +280,7 @@ pub(super) fn nut_thu_phong(ui: &mut egui::Ui, phan_tram: u32, nho_duoc: bool, l
     if ui.add_enabled(lon_duoc, nut_phang(atom(BieuTuong::KinhCong, 15.0), false)).on_hover_text(format!("Phóng to{vat} (Ctrl + cuộn lên) · tối đa 250 % như khi bấm vào từng trang")).clicked() {
         viec.push(lon);
     }
-    ui.add_sized(egui::vec2(38.0, 22.0), egui::Label::new(RichText::new(format!("{phan_tram}%")).size(12.0).color(CHU_PHU)));
+    ui.add_sized(egui::vec2(chu_de::khung(38.0), chu_de::khung(22.0)), egui::Label::new(RichText::new(format!("{phan_tram}%")).size(chu_de::co(12.0)).color(CHU_PHU)));
     if ui.add_enabled(nho_duoc, nut_phang(atom(BieuTuong::KinhTru, 15.0), false)).on_hover_text(format!("Thu nhỏ{vat} (Ctrl + cuộn xuống)")).clicked() {
         viec.push(nho);
     }
@@ -287,7 +288,7 @@ pub(super) fn nut_thu_phong(ui: &mut egui::Ui, phan_tram: u32, nho_duoc: bool, l
 
 /// Xoay phải 90° / 180° các trang đang chọn (trong layout phải → trái: 180 nằm sau 90).
 pub(super) fn nut_xoay(ui: &mut egui::Ui, co_chon: bool, viec: &mut Vec<Viec>) {
-    if ui.add_enabled(co_chon, nut_phang((atom(BieuTuong::Xoay180, 14.0), RichText::new("180").size(10.0)), false)).on_hover_text("Xoay 180° các trang đang chọn (Shift+R)").on_disabled_hover_text("Chọn trang trước (Shift+R)").clicked() {
+    if ui.add_enabled(co_chon, nut_phang((atom(BieuTuong::Xoay180, 14.0), RichText::new("180").size(chu_de::co(10.0))), false)).on_hover_text("Xoay 180° các trang đang chọn (Shift+R)").on_disabled_hover_text("Chọn trang trước (Shift+R)").clicked() {
         viec.push(Viec::Xoay(180));
     }
     if ui.add_enabled(co_chon, nut_phang(atom(BieuTuong::XoayPhai, 15.0), false)).on_hover_text("Xoay phải 90° các trang đang chọn (R) — chỉ áp khi tách, không sửa file gốc").on_disabled_hover_text("Chọn trang trước (R)").clicked() {

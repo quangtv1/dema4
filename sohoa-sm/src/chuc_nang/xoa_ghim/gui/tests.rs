@@ -1366,7 +1366,8 @@ mod thuc_hien {
         bam_chay_cho_khung(&man, &mut h, false);
         h.run_steps(3);
         h.get_by_label("Cạnh file gốc").click();
-        h.get_by_label("Nhớ lựa chọn này").click();
+        h.run_steps(2); // mỗi lần bấm một khung hình: hai cú bấm dồn một khung chỉ ăn cú sau
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Nhớ lựa chọn này").click();
         h.run_steps(2);
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
@@ -1391,7 +1392,8 @@ mod thuc_hien {
             assert!(hop.nho && hop.tat_ca, "Nhớ đang bật; Chạy lại mọi file → Tất cả");
         }
         h.get_by_label("Thư mục riêng").click();
-        h.get_by_label("Nhớ lựa chọn này").click();
+        h.run_steps(2);
+        h.get_by_role_and_label(egui::accesskit::Role::CheckBox, "Nhớ lựa chọn này").click();
         h.run_steps(2);
         h.key_press(egui::Key::Enter);
         h.run_steps(3);
@@ -1445,7 +1447,10 @@ mod thuc_hien {
         h.run_steps(3);
         assert!(matches!(man.borrow().hoi_chay, Some(Hop::ChuaThucHien(ConNghi { trang: 1, xoay: 0 }))), "còn 1 trang Nghi trắng → chặn");
         assert!(man.borrow().chay.is_none());
-        h.get_by_label("Đóng");
+        // Hai nút cùng nhãn "Đóng": ✕ ở đầu hộp và nút ở chân hộp → chân hộp nằm thấp hơn
+        let dong: Vec<_> = h.query_all_by_label("Đóng").collect();
+        assert_eq!(dong.len(), 2, "✕ đầu hộp + nút Đóng ở chân hộp");
+        assert!(dong.iter().map(|n| n.rect().top()).fold(f32::MIN, f32::max) > dong.iter().map(|n| n.rect().top()).fold(f32::MAX, f32::min));
         assert!(h.query_by_label("Duyệt Nghi xoay").is_none(), "không có Nghi xoay thì không có nút");
         h.get_by_label("Duyệt Nghi trắng").click();
         h.run_steps(3);

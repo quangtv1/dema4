@@ -5,7 +5,7 @@
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::giao_dien::logo_chuc_nang::{self, Logo};
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
+use crate::giao_dien::chu_de::{co, khung, ChuDam, CHU, CHU_PHU, NEN, VIEN, XANH_COBALT};
 
 /// Link người dùng bấm trong lời giới thiệu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,16 +86,16 @@ pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: 
             logo_chuc_nang::ve(ui.painter(), Rect::from_center_size(egui::pos2(o.center().x, o.top() + KICH_LOGO / 2.0), egui::vec2(KICH_LOGO, KICH_LOGO)), gt.logo);
             ui.add_space(14.0);
             // Tiêu đề vẽ thẳng (không phải widget) để không trùng nhãn menu / tab cùng tên khi tìm theo accessibility
-            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 22.0), Sense::hover());
-            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, gt.tieu_de, egui::FontId::new(17.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
+            let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), khung(22.0)), Sense::hover());
+            ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, gt.tieu_de, egui::FontId::new(co(17.0), egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), CHU);
             ui.add_space(4.0);
             ui.allocate_ui_with_layout(egui::vec2(RONG_MO_TA.min(ui.available_width()), 0.0), egui::Layout::top_down(Align::Center), |ui| {
-                ui.add(egui::Label::new(RichText::new(gt.mo_ta).size(12.0).color(CHU_PHU)).halign(Align::Center).wrap());
+                ui.add(egui::Label::new(RichText::new(gt.mo_ta).size(co(12.0)).color(CHU_PHU)).halign(Align::Center).wrap());
             });
             ui.add_space(16.0);
         });
         // 3 thẻ bước, căn giữa theo bề rộng
-        let rong_hang = 3.0 * RONG_THE + 2.0 * KHE_THE;
+        let rong_hang = 3.0 * khung(RONG_THE) + 2.0 * KHE_THE;
         // 3 thẻ cao bằng nhau: lấy chiều cao thẻ cao nhất của khung hình trước
         let id_cao = egui::Id::unique("gt_cao_the").with(gt.tieu_de);
         let cao = ui.ctx().data(|d| d.get_temp::<f32>(id_cao)).unwrap_or(CAO_THE);
@@ -124,15 +124,15 @@ pub fn ve_than(ui: &mut egui::Ui, gt: &GioiThieu, noi_bat: Option<usize>, xong: 
 fn the_buoc(ui: &mut egui::Ui, so: usize, b: &Buoc, noi: bool, xong: bool, cao_min: f32) -> (Option<Bam>, f32) {
     let mut bam = None;
     let mut cao_noi_dung = CAO_THE;
-    let khung = egui::Frame::new().fill(Color32::WHITE).stroke(if noi { Stroke::new(1.5, XANH_COBALT) } else { Stroke::new(1.0, VIEN) }).inner_margin(Margin { left: 10, right: 10, top: 10, bottom: 12 });
-    let r = khung.show(ui, |ui| {
+    let khung_the = egui::Frame::new().fill(Color32::WHITE).stroke(if noi { Stroke::new(1.5, XANH_COBALT) } else { Stroke::new(1.0, VIEN) }).inner_margin(Margin { left: 10, right: 10, top: 10, bottom: 12 });
+    let r = khung_the.show(ui, |ui| {
         // Thẻ nằm trong hàng ngang: nội dung bên trong phải xếp dọc
         ui.vertical(|ui| {
         let tren = ui.cursor().top();
-        ui.set_width(RONG_THE - 22.0);
+        ui.set_width(khung(RONG_THE) - 22.0);
         ui.set_min_height(cao_min);
         ui.spacing_mut().item_spacing.y = 0.0;
-        let (o, _) = ui.allocate_exact_size(egui::vec2(22.0, 22.0), Sense::hover());
+        let (o, _) = ui.allocate_exact_size(egui::Vec2::splat(khung(22.0)), Sense::hover());
         let (nen, vien, chu) = if xong { (crate::giao_dien::chu_de::XANH_LA, crate::giao_dien::chu_de::XANH_LA, Color32::WHITE) } else if noi { (XANH_COBALT, XANH_COBALT, Color32::WHITE) } else { (NEN, VIEN, CHU_PHU) };
         ui.painter().rect(o, 0.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
         if xong {
@@ -140,23 +140,23 @@ fn the_buoc(ui: &mut egui::Ui, so: usize, b: &Buoc, noi: bool, xong: bool, cao_m
             let c = o.center();
             ui.painter().line(vec![c + egui::vec2(-5.0, 0.0), c + egui::vec2(-1.5, 3.5), c + egui::vec2(5.0, -4.0)], Stroke::new(1.8, Color32::WHITE));
         } else {
-            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, so.to_string(), egui::FontId::proportional(12.0), chu);
+            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, so.to_string(), egui::FontId::proportional(co(12.0)), chu);
         }
         ui.add_space(6.0);
-        ui.label(RichText::new(b.ten).size(12.0).color(CHU).dam());
+        ui.label(RichText::new(b.ten).size(co(12.0)).color(CHU).dam());
         ui.add_space(2.0);
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             for d in b.than {
                 match d {
                     Doan::Chu(c) => {
-                        ui.label(RichText::new(*c).size(12.0).color(CHU));
+                        ui.label(RichText::new(*c).size(co(12.0)).color(CHU));
                     }
                     Doan::Dam(c) => {
-                        ui.label(RichText::new(*c).size(12.0).color(CHU).dam());
+                        ui.label(RichText::new(*c).size(co(12.0)).color(CHU).dam());
                     }
                     Doan::Link(c, x) => {
-                        if ui.add(egui::Link::new(RichText::new(*c).size(12.0).color(XANH_COBALT).underline())).clicked() {
+                        if ui.add(egui::Link::new(RichText::new(*c).size(co(12.0)).color(XANH_COBALT).underline())).clicked() {
                             bam = Some(*x);
                         }
                     }

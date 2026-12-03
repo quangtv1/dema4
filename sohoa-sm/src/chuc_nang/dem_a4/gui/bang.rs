@@ -6,9 +6,10 @@ use std::time::Duration;
 use eframe::egui::{self, Align, Color32, Layout, Margin, RichText, Stroke};
 use egui_extras::{Column, TableBuilder};
 
-use super::{BoLoc, DongBang, UngDung, DO_SAM, SO_COT};
+use super::{DongBang, UngDung, DO_SAM, SO_COT};
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, NEN_TIEU_DE, NEN_XEN_KE, VIEN, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de;
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TIEU_DE, NEN_XEN_KE, VIEN, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -20,8 +21,8 @@ enum CanLe {
 
 /// Lề trái/phải trong mỗi ô để chữ không sát mép
 const LE_O: f32 = 8.0;
-const CAO_TIEU_DE: f32 = 26.0;
-const CAO_DONG: f32 = 22.0;
+fn cao_tieu_de() -> f32 { chu_de::khung(26.0) }
+fn cao_dong() -> f32 { chu_de::khung(22.0) }
 
 /// Làm tròn một kích thước (điểm) về số pixel nguyên theo tỷ lệ màn hình.
 /// Windows phóng 125%/175% làm 22pt = 27,5px → các hàng bị vẽ luân phiên 27/28px, nhìn to bé không đều.
@@ -88,7 +89,6 @@ impl UngDung {
                 });
                 return;
             }
-            let bo_loc = self.bo_loc;
             let loc: Option<Vec<usize>> = self.dong_hien().map(<[usize]>::to_vec);
             let so_dong = loc.as_ref().map_or(self.dong.len(), Vec::len);
             // Số file pdf trong phần đang hiển thị: không lọc thì lấy tổng (O(1)),
@@ -110,13 +110,13 @@ impl UngDung {
                 }
             };
             // Chừa chỗ cho dòng chân (số dòng / số file) ở đáy bảng: bảng chiếm phần còn lại
-            const CAO_CHAN: f32 = 28.0;
+            fn cao_chan() -> f32 { chu_de::khung(28.0) }
             // Khe giữa các dòng và chiều cao dòng/tiêu đề/chân làm tròn về pixel nguyên để mọi hàng cao bằng nhau
             let khe = tron_pixel(ui, ui.spacing().item_spacing.y);
             ui.spacing_mut().item_spacing.y = khe;
-            let cao_tieu_de = tron_pixel(ui, CAO_TIEU_DE);
-            let cao_dong = tron_pixel(ui, CAO_DONG + khe) - khe;
-            let cao_chan = tron_pixel(ui, CAO_CHAN);
+            let cao_tieu_de = tron_pixel(ui, cao_tieu_de());
+            let cao_dong = tron_pixel(ui, cao_dong() + khe) - khe;
+            let cao_chan = tron_pixel(ui, cao_chan());
             let cao_bang = (ui.available_height() - cao_chan).max(60.0);
             let rong_bang = ui.available_width();
             let file_can_mo = ui.allocate_ui_with_layout(egui::vec2(rong_bang, cao_bang), Layout::top_down(Align::Min), |ui| {
@@ -169,12 +169,10 @@ impl UngDung {
                             }
                             row.col(|ui| o_bang(ui, RichText::new("Không mở được file").color(DO_SAM), CanLe::Trai));
                         }
-                        DongBang::Trang { o, kho, .. } => {
+                        DongBang::Trang { o, .. } => {
                             let (duong_dan, so_trang) = o[1].rsplit_once(" => trang: ").unwrap_or((&o[1], ""));
                             let ten = Path::new(duong_dan).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-                            // Khi lọc theo khổ: in đậm các trang đúng khổ đó
-                            let dam = matches!(bo_loc, BoLoc::Kho(k) if *kho == Some(k));
-                            let chu = |s: &str| if dam { RichText::new(s).dam() } else { RichText::new(s) };
+                            let chu = |s: &str| RichText::new(s);
                             row.col(|ui| {
                                 o_bang(ui,chu(&o[0]).color(CHU_PHU), CanLe::Giua);
                             });

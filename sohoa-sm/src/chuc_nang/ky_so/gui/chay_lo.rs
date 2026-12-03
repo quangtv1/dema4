@@ -732,15 +732,15 @@ impl ManKySo {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(trang_thai).font(font(11.5, true)).color(mau_tt));
+                    ui.label(RichText::new(trang_thai).font(font(11.5, false)).color(mau_tt));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if loi_chung.is_none() {
-                            ui.label(RichText::new(format!("{:.0}%", phan(da) * 100.0)).font(font(15.0, true)).color(kieu::CHU));
+                            ui.label(RichText::new(format!("{:.0}%", phan(da) * 100.0)).font(font(15.0, false)).color(kieu::CHU));
                         }
                     });
                 });
                 if loi_chung.is_none() {
-                    ui.add(egui::Label::new(RichText::new(&dong_chinh).font(font(16.0, true)).color(kieu::CHU)).truncate()).on_hover_text(&dong_chinh);
+                    ui.add(egui::Label::new(RichText::new(&dong_chinh).font(font(16.0, false)).color(kieu::CHU)).truncate()).on_hover_text(&dong_chinh);
                     thanh_tien_do(ui, phan(ok), phan(loi), mau_ky);
                     ui.add(egui::Label::new(RichText::new(dong_phu).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());
                     ba_con_so(ui, ok, con_lai, loi, &nguoi_ky);
@@ -935,7 +935,7 @@ fn ba_con_so(ui: &mut egui::Ui, ok: usize, con: usize, loi: usize, nguoi_ky: &st
             let (c, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
             ui.painter().circle_filled(c.center(), 4.0, mau);
             let mau_chu = if do_chu { kieu::DO_DAM } else { kieu::CHU };
-            ui.label(RichText::new(so.to_string()).font(font(12.5, true)).color(mau_chu));
+            ui.label(RichText::new(so.to_string()).font(font(12.5, false)).color(mau_chu));
             ui.label(RichText::new(nhan).font(font(12.5, false)).color(if do_chu { kieu::DO_DAM } else { kieu::CHU_VUA }));
             ui.add_space(9.0);
         };
@@ -956,10 +956,10 @@ fn khung_file_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
             ui.spacing_mut().item_spacing = egui::vec2(7.0, 4.0);
             for (ten, chu, chua_ky) in bang {
                 ui.horizontal(|ui| {
-                    let (o, _) = ui.allocate_exact_size(egui::vec2(6.0, 14.0), Sense::hover());
+                    let (o, _) = ui.allocate_exact_size(egui::vec2(6.0, crate::giao_dien::chu_de::khung(14.0)), Sense::hover());
                     ui.painter().circle_filled(o.center(), 3.0, if *chua_ky { kieu::CAM } else { kieu::DO });
                     let rong_ten = (ui.available_width() * 0.45).max(60.0);
-                    let g = crate::app::trang_chu::cat(ui.painter(), ten, font(12.5, true), kieu::CHU, rong_ten, false);
+                    let g = crate::app::trang_chu::cat(ui.painter(), ten, font(12.5, false), kieu::CHU, rong_ten, false);
                     let (o_ten, ph) = ui.allocate_exact_size(g.size(), Sense::hover());
                     ui.painter().galley(o_ten.min, g, Color32::PLACEHOLDER);
                     ph.on_hover_text(ten);

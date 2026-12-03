@@ -291,3 +291,129 @@ fn bang_nhan_ghi_nhan_dung() {
     assert_eq!(a.van_ban.iter().map(|v| (v.tu, v.den, v.bo.clone())).collect::<Vec<_>>(), [(1, 1, vec![]), (3, 6, vec![4])]);
     assert_eq!(b.van_ban(1).van_ban.len(), 1);
 }
+
+/// Thứ tự hiện của hồ sơ `h` (chỉ số trang trong bảng), kể cả trang ẩn.
+fn hien(b: &BangTrang, h: u32) -> Vec<u32> {
+    b.thu_tu(Loc::TatCa, Some(h), Sap::ThuTu)
+}
+
+#[test]
+fn doi_cho_hai_trang_xa_nhau_hoan_tac_lam_lai() {
+    let mut b = bang();
+    assert_eq!(hien(&b, 0), [0, 1, 2, 3, 4, 5]);
+    assert_eq!(b.doi_cho(TC, 0, 4, &[0]), 2);
+    assert_eq!(hien(&b, 0), [4, 1, 2, 3, 0, 5]);
+    assert_eq!((b.vi_tri_trang(0), b.vi_tri_trang(4), b.da_doi_vi_tri(0), b.da_doi_vi_tri(1)), (5, 1, true, false));
+    // Nhãn đi theo trang: trang gốc 2 vẫn Index, số trang gốc không đổi
+    assert_eq!((b.trang[0].so, b.trang[1].nhan()), (1, Nhan::Index));
+    assert_eq!(hien(&b, 1), [6, 7, 8, 9], "hồ sơ khác không đổi");
+    assert_eq!(b.buoc_ke(TC, false), Some("Đổi chỗ 2 trang"));
+    assert!(b.chua_luu && b.co_doi_thu_tu());
+    assert_eq!(b.thu_tu_luu(0), [5, 2, 3, 4, 1, 6]);
+    assert!(b.thu_tu_luu(1).is_empty(), "hồ sơ chưa đổi thứ tự: không lưu");
+    // Không làm gì: trùng nhau, khác hồ sơ
+    assert_eq!(b.doi_cho(TC, 4, 4, &[]), 0);
+    assert_eq!(b.doi_cho(TC, 0, 7, &[]), 0);
+    let r = b.hoan_tac(TC).unwrap();
+    assert_eq!((r.mo_ta.as_str(), r.so_trang, r.bo_qua, r.chon.as_slice()), ("Đổi chỗ 2 trang", 2, 0, &[0][..]));
+    assert_eq!(hien(&b, 0), [0, 1, 2, 3, 4, 5]);
+    assert!(!b.co_doi_thu_tu());
+    assert_eq!(b.lam_lai(TC).unwrap().so_trang, 2);
+    assert_eq!(hien(&b, 0), [4, 1, 2, 3, 0, 5]);
+}
+
+#[test]
+fn chen_nhom_truoc_sau_don_doan_giua() {
+    let mut b = bang();
+    // Trang gốc 5 chèn trước trang gốc 2: tr.2–4 dồn xuống
+    assert_eq!(b.chen(TC, &[4], 1, false, &[4]), 1);
+    assert_eq!(b.thu_tu_luu(0), [1, 5, 2, 3, 4, 6]);
+    assert_eq!(b.buoc_ke(TC, false), Some("Di chuyển 1 trang"));
+    // Nhóm {gốc 2, gốc 3} chèn sau trang gốc 6: đoạn giữa dồn lên, nhóm giữ thứ tự đang có
+    assert_eq!(b.chen(TC, &[2, 1], 5, true, &[1, 2]), 2);
+    assert_eq!(b.thu_tu_luu(0), [1, 5, 4, 6, 2, 3]);
+    assert_eq!(b.buoc_ke(TC, false), Some("Di chuyển 2 trang"));
+    // Chỗ chèn là chính trang trong nhóm, hoặc không đổi gì → không ghi bước
+    let truoc = b.buoc_ke(TC, false).map(String::from);
+    assert_eq!(b.chen(TC, &[1], 1, true, &[]), 0);
+    // Thứ tự đang là 1, 5, 4, 6, 2, 3: gốc 4 chèn trước gốc 6 là vị trí hiện tại
+    assert_eq!(b.chen(TC, &[3], 5, false, &[]), 0, "đã nằm ngay trước gốc 6");
+    assert_eq!(b.buoc_ke(TC, false).map(String::from), truoc);
+    // Trang của hồ sơ khác không đi theo
+    assert_eq!(b.chen(TC, &[7], 0, false, &[]), 0, "nhóm toàn trang hồ sơ khác");
+    b.hoan_tac(TC);
+    b.hoan_tac(TC);
+    assert!(!b.co_doi_thu_tu());
+}
+
+#[test]
+fn dao_nguoc_rieng_tung_ho_so() {
+    let mut b = bang();
+    // a: trang gốc 2, 3, 4 · b: trang gốc 2, 3
+    assert_eq!(b.dao_nguoc(TC, &[1, 2, 3, 7, 8], &[1, 2, 3, 7, 8]), 5);
+    assert_eq!(b.thu_tu_luu(0), [1, 4, 3, 2, 5, 6]);
+    assert_eq!(b.thu_tu_luu(1), [1, 3, 2, 4]);
+    assert_eq!(b.buoc_ke(TC, false), Some("Đảo ngược 5 trang"));
+    // Hồ sơ chỉ có 1 trang chọn thì bỏ qua
+    assert_eq!(b.dao_nguoc(TC, &[0, 6, 7], &[]), 2);
+    assert_eq!(b.thu_tu_luu(0), [1, 4, 3, 2, 5, 6]);
+    assert_eq!(b.thu_tu_luu(1), [2, 3, 1, 4], "gốc 1 và 2 đổi chỗ cho nhau trong các vị trí của chúng");
+    assert_eq!(b.dao_nguoc(TC, &[0], &[]), 0);
+    // Hoàn tác từng bước, 1 bước = cả 2 hồ sơ
+    assert_eq!(b.hoan_tac(TC).unwrap().so_trang, 2);
+    assert_eq!(b.thu_tu_luu(1), [1, 3, 2, 4]);
+    assert_eq!(b.hoan_tac(TC).unwrap().so_trang, 5);
+    assert!(!b.co_doi_thu_tu());
+}
+
+#[test]
+fn hoan_tac_bo_qua_khi_thu_tu_da_doi_o_nhom_khac() {
+    let mut b = bang();
+    b.doi_cho(TC, 0, 4, &[0]);
+    b.doi_cho(Nhom::VanBan, 1, 2, &[]);
+    let r = b.hoan_tac(TC).unwrap();
+    assert_eq!((r.so_trang, r.bo_qua), (0, 2));
+    assert_eq!(b.thu_tu_luu(0), [5, 3, 2, 4, 1, 6], "không đè thứ tự đã đổi ở nhóm khác");
+}
+
+#[test]
+fn nhan_di_theo_trang_va_cat_van_ban_theo_thu_tu_moi() {
+    let mut b = bang();
+    let truoc = b.chu_ky_ho_so(false);
+    // Tờ Index (trang gốc 2) dời lên đầu hồ sơ
+    assert_eq!(b.chen(TC, &[1], 0, false, &[1]), 1);
+    assert_eq!(b.thu_tu_luu(0), [2, 1, 3, 4, 5, 6]);
+    let n = b.bang_nhan();
+    assert_eq!(n["a.pdf"].iter().map(|(&p, &n)| (p, n)).collect::<Vec<_>>(), [(2, Nhan::Index), (4, Nhan::Trang)], "file nhãn vẫn theo trang gốc");
+    let a = b.van_ban(0);
+    assert_eq!(a.van_ban.len(), 1);
+    assert!(!a.nguyen_ven);
+    assert_eq!((a.van_ban[0].tu, a.van_ban[0].den, a.van_ban[0].bo.clone()), (2, 6, vec![4]));
+    assert_eq!(a.van_ban[0].trang_giu.iter().map(|t| t.0).collect::<Vec<_>>(), [1, 3, 5, 6]);
+    // Chữ ký đổi → lần lưu sau ghi hồ sơ này; hồ sơ kia giữ chữ ký
+    let sau = b.chu_ky_ho_so(false);
+    assert_ne!(sau["a.pdf"], truoc["a.pdf"]);
+    assert_eq!(sau["b/b.pdf"], truoc["b/b.pdf"]);
+    // Dời lại về chỗ cũ → chữ ký như lúc đầu
+    b.hoan_tac(TC);
+    assert_eq!(b.chu_ky_ho_so(false), truoc);
+}
+
+#[test]
+fn nap_thu_tu_da_luu_chi_nhan_hoan_vi_du_trang() {
+    let mut b = bang();
+    assert!(!b.nap_thu_tu(0, &[2, 1]), "thiếu trang");
+    assert!(!b.nap_thu_tu(0, &[1, 1, 3, 4, 5, 6]), "trùng trang");
+    assert!(!b.nap_thu_tu(0, &[0, 2, 3, 4, 5, 6]), "trang 0");
+    assert!(!b.nap_thu_tu(5, &[1]), "hồ sơ không có");
+    assert!(!b.co_doi_thu_tu());
+    assert!(b.nap_thu_tu(0, &[3, 1, 2, 6, 5, 4]));
+    assert_eq!(hien(&b, 0), [2, 0, 1, 5, 4, 3]);
+    assert_eq!(b.vi_tri_trang(2), 1);
+    assert!(!b.chua_luu, "nạp lúc mở không phải sửa của người dùng");
+    assert!(b.buoc_ke(TC, false).is_none());
+    // Trang đã xoá khỏi lưới giữ nguyên chỗ trong thứ tự
+    b.xoa(TC, &[0], &[]);
+    assert_eq!(hien(&b, 0), [2, 1, 5, 4, 3]);
+    assert_eq!(b.thu_tu_luu(0), [3, 1, 2, 6, 5, 4]);
+}

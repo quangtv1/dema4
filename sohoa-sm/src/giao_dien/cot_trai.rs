@@ -4,7 +4,7 @@
 use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
+use crate::giao_dien::chu_de::{co, khung, CHU, CHU_PHU, VIEN, VIEN_NHAT, VIEN_TAB_CHON};
 
 /// Bề ngang cột trái khi thu gọn.
 pub const RONG_GON: f32 = 36.0;
@@ -110,9 +110,13 @@ pub fn khop_tim(ten: &str, tim: &str) -> bool {
 
 /// Dải đáy cột trái: ô tìm (chìm khi không dùng, nổi khi bấm vào / đang có chữ) + nút thu gọn / mở rộng.
 pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut bool) {
-    egui::Panel::bottom(egui::Id::unique(id)).exact_size(CAO_DAY).frame(egui::Frame::new().fill(NEN_DAY).inner_margin(egui::Margin::symmetric(6, 0))).show(ui, |ui| {
+    let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
+    // Red Hat: nền trắng như khối chứa nó (không lộ góc dưới bo tròn), đường kẻ nhạt, nút thu gọn tròn
+    let (nen, vien, le) = if bk.la_red_hat { (bk.tam, bk.vien_nhat, egui::Margin { left: 12, right: 8, top: 0, bottom: 0 }) } else { (NEN_DAY, VIEN_NHAT, egui::Margin::symmetric(6, 0)) };
+    let cao = khung(if bk.la_red_hat { CAO_DAY + 10.0 } else { CAO_DAY });
+    egui::Panel::bottom(egui::Id::unique(id)).exact_size(cao).frame(egui::Frame::new().fill(nen).inner_margin(le)).show(ui, |ui| {
         let vung = ui.max_rect();
-        ui.painter().hline(vung.expand2(egui::vec2(6.0, 0.0)).x_range(), vung.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
+        ui.painter().hline(vung.expand2(egui::vec2(le.left as f32, 0.0)).x_range(), vung.top() + 0.5, Stroke::new(1.0, vien));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             if !*gon {
@@ -130,7 +134,7 @@ pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut
 }
 
 fn o_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, rong: f32) {
-    let (vung, ph) = ui.allocate_exact_size(egui::vec2(rong.max(40.0), 22.0), Sense::click());
+    let (vung, ph) = ui.allocate_exact_size(egui::vec2(rong.max(40.0), khung(22.0)), Sense::click());
     let id_o = egui::Id::unique(id).with("o_tim");
     let dang_go = ui.memory(|m| m.has_focus(id_o));
     let co_chu = !tim.is_empty();
@@ -148,7 +152,7 @@ fn o_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, rong: f32) 
     let o = egui::TextEdit::singleline(tim)
         .id(id_o)
         .frame(egui::Frame::NONE)
-        .font(egui::FontId::proportional(12.0))
+        .font(egui::FontId::proportional(co(12.0)))
         .hint_text(RichText::new(goi_y).color(Color32::from_gray(0xB5)))
         .desired_width(vung.width() - 28.0)
         .align(egui::Align2::LEFT_CENTER);
@@ -173,7 +177,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
     let (dau, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_dau), Sense::hover());
     ui.painter().rect_filled(dau, 0.0, crate::giao_dien::chu_de::NEN_TIEU_DE);
     ui.painter().hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-    ui.painter().text(dau.center(), egui::Align2::CENTER_CENTER, "#", egui::FontId::proportional(12.5), CHU_PHU);
+    ui.painter().text(dau.center(), egui::Align2::CENTER_CENTER, "#", egui::FontId::proportional(co(12.5)), CHU_PHU);
     egui::ScrollArea::vertical()
         .id_salt(id)
         .scroll_source(egui::scroll_area::ScrollSource::NONE)
@@ -202,7 +206,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
                     p.rect_filled(Rect::from_min_size(egui::pos2(r.left(), r.bottom() - 2.0), egui::vec2(f * r.width(), 2.0)), 0.0, VIEN_TAB_CHON);
                 }
                 let dam = chon(i);
-                let font = if dam { egui::FontId::new(12.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(12.0) };
+                let font = egui::FontId::proportional(co(12.0));
                 p.text(r.center(), egui::Align2::CENTER_CENTER, chu(i), font, if dam { CHU } else { CHU_PHU });
                 if ph.clicked() {
                     bam = Some(i);
@@ -215,7 +219,7 @@ pub fn cot_so_gon(ui: &mut egui::Ui, id: &str, so_dong: usize, cao: f32, cao_dau
 /// Dòng báo "không có kết quả" vẽ tràn qua các cột của hàng (ô bảng bị cắt theo bề ngang cột).
 pub fn bao_khong_thay(ui: &egui::Ui, chu: &str) {
     let r = ui.max_rect();
-    ui.ctx().layer_painter(ui.layer_id()).text(egui::pos2(r.left() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, chu, egui::FontId::proportional(12.0), CHU_PHU);
+    ui.ctx().layer_painter(ui.layer_id()).text(egui::pos2(r.left() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, chu, egui::FontId::proportional(co(12.0)), CHU_PHU);
 }
 
 #[cfg(test)]

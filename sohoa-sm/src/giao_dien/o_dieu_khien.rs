@@ -3,6 +3,8 @@
 
 use eframe::egui::{self, Color32, CornerRadius, FontId, Rect, Stroke, StrokeKind, Ui};
 
+use crate::giao_dien::chu_de::{co, khung};
+
 /// Chiều cao ô, bằng nút thường.
 pub(crate) const CAO: f32 = 28.0;
 const CO_CHU: f32 = 12.5;
@@ -15,10 +17,10 @@ const VIEN_SO: Color32 = Color32::from_rgb(0xd0, 0xd4, 0xd9);
 
 /// Kiểu ô chọn và danh sách thả; dùng cả với `Popup::style`.
 pub(crate) fn kieu(s: &mut egui::Style) {
-    s.spacing.interact_size.y = CAO;
+    s.spacing.interact_size.y = khung(CAO);
     s.spacing.button_padding = egui::vec2(8.0, 4.0);
-    s.text_styles.insert(egui::TextStyle::Button, FontId::proportional(CO_CHU));
-    s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(CO_CHU));
+    s.text_styles.insert(egui::TextStyle::Button, FontId::proportional(co(CO_CHU)));
+    s.text_styles.insert(egui::TextStyle::Body, FontId::proportional(co(CO_CHU)));
     let v = &mut s.visuals;
     v.selection.bg_fill = Color32::from_rgb(0x25, 0x63, 0xeb);
     v.widgets.inactive.weak_bg_fill = NEN;
@@ -75,7 +77,7 @@ pub(crate) fn combo_khoa<T: PartialEq + Clone>(ui: &mut Ui, id: &str, gt: &mut T
 /// Ô số nguyên trong `khoang` kèm hậu tố (vd "%"): nền `#f8f9fa`, viền `#d0d4d9`, gõ trực tiếp hoặc kéo. Trả phản hồi
 /// của `DragValue` (dùng `.labelled_by` để gắn nhãn).
 pub(crate) fn o_so(ui: &mut Ui, v: &mut u8, khoang: std::ops::RangeInclusive<u8>, hau_to: &str, rong: f32) -> egui::Response {
-    let (o, _) = ui.allocate_exact_size(egui::vec2(rong, CAO), egui::Sense::hover());
+    let (o, _) = ui.allocate_exact_size(egui::vec2(rong, khung(CAO)), egui::Sense::hover());
     ui.painter().rect(o, 4.0, NEN_SO, Stroke::new(1.0, VIEN_SO), StrokeKind::Inside);
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(8.0, 1.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     let w = &mut con.visuals_mut().widgets;
@@ -85,7 +87,7 @@ pub(crate) fn o_so(ui: &mut Ui, v: &mut u8, khoang: std::ops::RangeInclusive<u8>
         k.bg_stroke = Stroke::NONE;
         k.fg_stroke.color = CHU;
     }
-    con.style_mut().override_font_id = Some(FontId::proportional(CO_CHU));
+    con.style_mut().override_font_id = Some(FontId::proportional(co(CO_CHU)));
     con.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
     con.add(egui::DragValue::new(v).range(khoang).speed(0.3).suffix(hau_to))
 }

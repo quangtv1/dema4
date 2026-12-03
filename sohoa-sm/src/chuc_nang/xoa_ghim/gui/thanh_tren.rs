@@ -15,7 +15,7 @@ use super::icon_svg;
 use super::sua_vung::CongCu;
 use super::thanh_mini::{icon_vi_tri, rong_nut, ve_nut, KieuNut, MauBat, GOC, MEP};
 use super::thiet_ke as tk;
-use super::widget::{self, font, font_dam};
+use super::widget::{self, font};
 use super::{LocTrang, ManXoaGhim};
 use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, LoaiVung, ViTri};
 
@@ -68,19 +68,15 @@ impl Che {
     }
     fn nut(self) -> KieuNut {
         match self {
-            Che::Day => KieuNut { min_rong: 44.0, cao: 56.0, icon: 26.0 },
-            Che::Icon => KieuNut { min_rong: 33.0, cao: 40.0, icon: 24.0 },
-            Che::Gon => KieuNut { min_rong: 28.0, cao: 40.0, icon: 24.0 },
-            Che::Chat => KieuNut { min_rong: 24.0, cao: 40.0, icon: 20.0 },
+            Che::Day => KieuNut { min_rong: tk::kh(44.0), cao: tk::kh(56.0), icon: 26.0 },
+            Che::Icon => KieuNut { min_rong: tk::kh(33.0), cao: tk::kh(40.0), icon: 24.0 },
+            Che::Gon => KieuNut { min_rong: tk::kh(28.0), cao: tk::kh(40.0), icon: 24.0 },
+            Che::Chat => KieuNut { min_rong: tk::kh(24.0), cao: tk::kh(40.0), icon: 20.0 },
         }
     }
     /// Cao hàng gồm vạch đáy 1 px.
     fn cao_hang(self) -> f32 {
-        if self == Che::Day {
-            64.0
-        } else {
-            52.0
-        }
+        tk::kh(if self == Che::Day { 64.0 } else { 52.0 })
     }
     fn rong_thanh(self) -> f32 {
         if self.co_buoc() {
@@ -136,7 +132,7 @@ struct MucChon<'a> {
 /// trang (nổi trên các mục sau, như phần tử `position:absolute` của prototype: nơi gọi vẽ sau vạch ngăn kế tiếp).
 fn nhom_chon(ui: &mut egui::Ui, che: Che, cot: usize, ds: &[MucChon]) -> (Option<usize>, Vec<egui::Shape>) {
     let rong_muc = |ui: &egui::Ui, m: &MucChon| {
-        let f = if m.chon { font_dam(tk::RD_CHU_CO) } else { font(tk::RD_CHU_CO) };
+        let f = if m.chon { font(tk::RD_CHU_CO) } else { font(tk::RD_CHU_CO) };
         let chu = ui.painter().layout_no_wrap(m.ten.to_string(), f, tk::RD_CHU).size().x;
         15.0 + 6.0 + if m.icon.is_some() && che.co_icon_chon() { 22.0 } else { 0.0 } + chu
     };
@@ -145,7 +141,7 @@ fn nhom_chon(ui: &mut egui::Ui, che: Che, cot: usize, ds: &[MucChon]) -> (Option
         rong_cot[i % cot] = rong_cot[i % cot].max(rong_muc(ui, m));
     }
     let dong = ds.len().div_ceil(cot);
-    let cao = dong as f32 * 20.0 + (dong.saturating_sub(1)) as f32 * 4.0;
+    let cao = dong as f32 * tk::kh(20.0) + (dong.saturating_sub(1)) as f32 * 4.0;
     ui.add_space(4.0);
     let s = o_muc(ui, rong_cot.iter().sum::<f32>() + 12.0 * (cot - 1) as f32);
     ui.add_space(4.0);
@@ -155,7 +151,7 @@ fn nhom_chon(ui: &mut egui::Ui, che: Che, cot: usize, ds: &[MucChon]) -> (Option
     for (i, m) in ds.iter().enumerate() {
         let (r, c) = (i / cot, i % cot);
         let x = s.left() + rong_cot[..c].iter().sum::<f32>() + 12.0 * c as f32;
-        let o = Rect::from_min_size(egui::pos2(x, y0 + 24.0 * r as f32), egui::vec2(rong_cot[c], 20.0));
+        let o = Rect::from_min_size(egui::pos2(x, y0 + tk::kh(24.0) * r as f32), egui::vec2(rong_cot[c], tk::kh(20.0)));
         let ph = ui.interact(o, ui.make_persistent_id(("xg_rd", m.ten)), Sense::click());
         let p = ui.painter();
         // Vòng (hộp 15 px) bám điểm ảnh như trình duyệt vẽ viền
@@ -170,14 +166,14 @@ fn nhom_chon(ui: &mut egui::Ui, che: Che, cot: usize, ds: &[MucChon]) -> (Option
             icon_svg::ve(ui, Rect::from_min_size(egui::pos2(x_chu.round(), tron(o.center().y - 8.0)), egui::vec2(16.0, 16.0)), icon, Some(if m.chon { tk::XANH } else { tk::IB_NHAN }));
             x_chu += 22.0;
         }
-        let (f, mau) = if m.chon { (font_dam(tk::RD_CHU_CO), tk::RD_CHU_CHON) } else { (font(tk::RD_CHU_CO), tk::RD_CHU) };
+        let (f, mau) = if m.chon { (font(tk::RD_CHU_CO), tk::RD_CHU_CHON) } else { (font(tk::RD_CHU_CO), tk::RD_CHU) };
         let g = ui.painter().layout_no_wrap(m.ten.to_string(), f, mau);
         ui.painter().galley(egui::pos2(x_chu, o.center().y - g.size().y / 2.0), g, mau);
         // Huy hiệu số trang: nổi ở góc trên phải mục (phải −9, trên −5), không nới rộng hàng
         if let Some(n) = m.huy_hieu {
-            let g = ui.painter().layout_no_wrap(n.to_string(), font_dam(9.5), Color32::WHITE);
+            let g = ui.painter().layout_no_wrap(n.to_string(), font(9.5), Color32::WHITE);
             let w = (g.size().x + 6.0).max(14.0);
-            let r = Rect::from_min_size(egui::pos2(o.right() + 9.0 - w, o.top() - 5.0), egui::vec2(w, 14.0));
+            let r = Rect::from_min_size(egui::pos2(o.right() + 9.0 - w, o.top() - 5.0), egui::vec2(w, tk::kh(14.0)));
             huy.push(egui::Shape::rect_filled(r, 7.0, tk::XANH));
             huy.push(egui::Shape::galley(r.center() - g.size() / 2.0, g, Color32::WHITE));
         }
@@ -301,7 +297,10 @@ impl ManXoaGhim {
                 self.hang_cong_cu(ui, che, rong_cua_so, o_trai.width() - DEM_TRAI);
             });
         });
-        ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
+        // Red Hat: thanh công cụ là một tấm riêng, không kẻ vạch đáy
+        if !widget::la_red_hat() {
+            ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
+        }
         // Không chừa khe dọc dưới hàng: khung Gốc / Đích nằm sát vạch đáy như prototype
         let khe = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
         ui.allocate_rect(o, Sense::hover());
@@ -456,15 +455,15 @@ impl ManXoaGhim {
         // Nút là flex khe 6: "Frame:" (dấu cách cuối bị bỏ) và tên khổ đậm là hai mục riêng, cách nhau 6
         let w_cach = 6.0;
         let g1 = p.layout_no_wrap("Frame:".to_string(), font(tk::CHU_CO), tk::CHU);
-        let g2 = p.layout_no_wrap(hien.ten().to_string(), font_dam(tk::CHU_CO), tk::CHU);
+        let g2 = p.layout_no_wrap(hien.ten().to_string(), font(tk::CHU_CO), tk::CHU);
         let w_chu = g1.size().x + w_cach + g2.size().x;
         let w = 1.0 + 9.0 + 16.0 + 6.0 + w_chu + 6.0 + 8.0 + 9.0 + 1.0;
         let s = o_muc(ui, w);
-        let o = Rect::from_min_size(egui::pos2(s.left(), tron(s.center().y - 16.0)), egui::vec2(w, 32.0));
+        let o = Rect::from_min_size(egui::pos2(s.left(), tron(s.center().y - tk::kh(32.0) / 2.0)), egui::vec2(w, tk::kh(32.0)));
         let ph = ui.interact(o, ui.make_persistent_id("xg_frame"), Sense::click());
         let mo = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&ph));
         let p = ui.painter();
-        p.rect(o, 5.0, if mo || ph.hovered() { tk::CB_HOVER } else { Color32::WHITE }, Stroke::new(1.0, tk::VIEN), StrokeKind::Inside);
+        p.rect(o, widget::bo_o(5.0), if mo || ph.hovered() { tk::CB_HOVER } else { Color32::WHITE }, Stroke::new(1.0, tk::VIEN), StrokeKind::Inside);
         let cy = o.center().y;
         let mut x = o.left() + 10.0;
         icon_svg::ve(ui, Rect::from_min_size(egui::pos2(x, cy - 8.0), egui::vec2(16.0, 16.0)), "frame", Some(tk::CHU));
@@ -489,12 +488,12 @@ impl ManXoaGhim {
                 .map(|&k| {
                     let cur = hien == k;
                     let chu = k.ten().to_string();
-                    let g = ui.painter().layout_no_wrap(chu, if cur { font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) }, if cur { tk::XANH_DAM_CHU } else { tk::CHU });
+                    let g = ui.painter().layout_no_wrap(chu, if cur { font(tk::CHU_CO) } else { font(tk::CHU_CO) }, if cur { tk::XANH_DAM_CHU } else { tk::CHU });
                     let gk = k.mm().map(|(w, h)| ui.painter().layout_no_wrap(format!("{w}×{h}"), font(12.0), tk::DIT_K));
                     (k, g, gk)
                 })
                 .collect();
-            let rong = muc.iter().map(|(k, g, gk)| 28.0 + g.size().x + if hien == *k { 13.0 } else { 0.0 } + gk.as_ref().map_or(0.0, |k| 18.0 + k.size().x)).fold(188.0f32, f32::max);
+            let rong = muc.iter().map(|(k, g, gk)| 28.0 + g.size().x + if hien == *k { 13.0 } else { 0.0 } + gk.as_ref().map_or(0.0, |k| 18.0 + k.size().x)).fold(tk::cc(188.0), f32::max);
             for (k, g, gk) in muc {
                 let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, g.size().y.max(15.0) + 12.0), Sense::click());
                 if ph.hovered() {
@@ -506,7 +505,7 @@ impl ManXoaGhim {
                     // "✓ " (phông giao diện không có ✓): dấu tích nét
                     let c = egui::pos2(x + 4.5, o.center().y);
                     ui.painter().add(egui::Shape::line(vec![c + egui::vec2(-3.5, 0.0), c + egui::vec2(-1.0, 2.8), c + egui::vec2(3.8, -3.2)], Stroke::new(1.5, mau)));
-                    x += 9.0 + ui.painter().layout_no_wrap(" ".into(), font_dam(tk::CHU_CO), mau).size().x;
+                    x += 9.0 + ui.painter().layout_no_wrap(" ".into(), font(tk::CHU_CO), mau).size().x;
                 }
                 ui.painter().galley(egui::pos2(x, o.center().y - g.size().y / 2.0), g, mau);
                 if let Some(gk) = gk {
@@ -532,20 +531,21 @@ impl ManXoaGhim {
         let w_mui = 7.0;
         let w_so0 = if che.co_buoc() { 2.0 + rong_chu("0°") } else { 0.0 };
         let w_r0 = w_mui + w_so0 + 2.0 * if che.co_buoc() { 6.0 } else { 5.0 } + 2.0;
-        let w_hang = if che.co_buoc() { 20.0 + 2.0 + rong_thanh + 2.0 + 20.0 + 2.0 } else { rong_thanh + 2.0 } + 3.0 + 44.0 + 2.0 + 3.0 + w_r0;
+        let w_so = tk::cc(44.0);
+        let w_hang = if che.co_buoc() { 20.0 + 2.0 + rong_thanh + 2.0 + 20.0 + 2.0 } else { rong_thanh + 2.0 } + 3.0 + w_so + 2.0 + 3.0 + w_r0;
         let g_nhan = che.co_nhan().then(|| ui.painter().layout_no_wrap("Nghiêng".to_string(), font(tk::IB_CHU), tk::IB_NHAN));
         let w = w_hang.max(g_nhan.as_ref().map_or(0.0, |g| g.size().x));
         ui.add_space(3.0);
         let s = o_muc(ui, w);
         ui.add_space(3.0);
         // Dòng hàng cao 24: ≥ 1840 khối (hàng 24 · 6 · chữ 12) canh giữa khung cao 52 đệm 3 / 4; còn lại canh giữa hàng
-        let y_hang = if che.co_nhan() { s.top() + (s.height() - 52.0) / 2.0 + 3.0 + (45.0 - 42.0) / 2.0 } else { s.top() + (s.height() - 24.0) / 2.0 };
-        let hang = Rect::from_min_size(egui::pos2(s.center().x - w_hang / 2.0, y_hang), egui::vec2(w_hang, 24.0));
+        let y_hang = if che.co_nhan() { s.top() + (s.height() - tk::kh(52.0)) / 2.0 + 3.0 + (tk::kh(45.0) - tk::kh(42.0)) / 2.0 } else { s.top() + (s.height() - tk::kh(24.0)) / 2.0 };
+        let hang = Rect::from_min_size(egui::pos2(s.center().x - w_hang / 2.0, y_hang), egui::vec2(w_hang, tk::kh(24.0)));
         let mut x = hang.left();
         let cy = hang.center().y;
         let mut moi: Option<(i16, bool)> = None;
         let buoc_nut = |ui: &mut egui::Ui, x: f32, chu: &str, dau: i16, ten: &str| -> Option<i16> {
-            let o = Rect::from_min_size(egui::pos2(x, tron(cy - 11.0)), egui::vec2(20.0, 22.0));
+            let o = Rect::from_min_size(egui::pos2(x, tron(cy - tk::kh(22.0) / 2.0)), egui::vec2(20.0, tk::kh(22.0)));
             let ph = ui.interact(o, ui.make_persistent_id(("xg_ng_buoc", dau)), Sense::click());
             if ph.hovered() {
                 ui.painter().rect(o, 4.0, tk::NEN_NUT_HOVER, Stroke::new(1.0, tk::NG_VIEN), StrokeKind::Inside);
@@ -580,12 +580,12 @@ impl ManXoaGhim {
         }
         x += 3.0;
         let mut do_hien = g as f32 / 10.0;
-        if widget::o_so_nghieng(ui, Rect::from_min_size(egui::pos2(x, tron(cy - 12.0)), egui::vec2(44.0, 24.0)), &mut do_hien, "Nghiêng (số)") {
+        if widget::o_so_nghieng(ui, Rect::from_min_size(egui::pos2(x, tron(cy - tk::kh(24.0) / 2.0)), egui::vec2(w_so, tk::kh(24.0))), &mut do_hien, "Nghiêng (số)") {
             moi = Some(((do_hien.clamp(-45.0, 45.0) * 10.0).round() as i16, true));
         }
-        x += 44.0 + 2.0 + 3.0;
+        x += w_so + 2.0 + 3.0;
         // Về 0°: mờ khi đã 0
-        let o = Rect::from_min_size(egui::pos2(x, tron(cy - 12.0)), egui::vec2(w_r0, 24.0));
+        let o = Rect::from_min_size(egui::pos2(x, tron(cy - tk::kh(24.0) / 2.0)), egui::vec2(w_r0, tk::kh(24.0)));
         let duoc = g != 0;
         let ph = ui.interact(o, ui.make_persistent_id("xg_ng_ve0"), if duoc { Sense::click() } else { Sense::hover() });
         let ro = duoc && ph.hovered();
@@ -601,7 +601,7 @@ impl ManXoaGhim {
             self.bo.nghieng_ve_0(&muc);
         }
         if let Some(g) = g_nhan {
-            let dong = hang.bottom() + 6.0 + 6.0;
+            let dong = hang.bottom() + 6.0 + tk::cc(6.0);
             ui.painter().galley(egui::pos2(s.center().x - g.size().x / 2.0, dong - g.size().y / 2.0 + tk::IB_CHU_LECH), g, tk::IB_NHAN);
         }
         if let Some((v, ghi)) = moi {

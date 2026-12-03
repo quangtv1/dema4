@@ -20,6 +20,10 @@ pub enum NhaCungCap {
     OpenRouter,
 }
 
+/// Máy chủ mô hình nội bộ của đơn vị: địa chỉ và model chọn sẵn ở Bóc tách (sửa được ở Cấu hình).
+pub const DIA_CHI_NOI_BO: &str = "http://10.20.0.36:8001/v1";
+pub const MODEL_NOI_BO: &str = "5CD-AI/Vintern-1B-v3_5";
+
 impl NhaCungCap {
     /// Thứ tự ô trong Cấu hình › Bóc tách.
     pub const TAT_CA: [NhaCungCap; 5] = [NhaCungCap::NoiBo, NhaCungCap::Gemini, NhaCungCap::Claude, NhaCungCap::ChatGpt, NhaCungCap::OpenRouter];
@@ -37,7 +41,7 @@ impl NhaCungCap {
     /// Model đọc được ảnh có sẵn (ô Model gợi ý; model đầu = mặc định) — người dùng chỉ cần dán khoá API.
     pub fn ds_model(self) -> &'static [&'static str] {
         match self {
-            NhaCungCap::NoiBo => &[],
+            NhaCungCap::NoiBo => &[MODEL_NOI_BO],
             // Đã chạy thật trên Vertex AI (express); 3.7-flash nhanh nhất, đủ trường → mặc định
             NhaCungCap::Gemini => &["gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-argon"],
             NhaCungCap::Claude => &["claude-haiku-4-5", "claude-sonnet-4-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
@@ -90,7 +94,7 @@ impl NhaCungCap {
     /// Địa chỉ cố định của dịch vụ đám mây; Nội bộ do người dùng nhập (`http://<ip máy GPU>:<cổng>/v1`).
     pub fn dia_chi_mac_dinh(self) -> &'static str {
         match self {
-            NhaCungCap::NoiBo => "",
+            NhaCungCap::NoiBo => DIA_CHI_NOI_BO,
             NhaCungCap::ChatGpt => "https://api.openai.com/v1",
             NhaCungCap::Gemini => "https://generativelanguage.googleapis.com/v1beta/openai",
             NhaCungCap::Claude => "https://api.anthropic.com/v1",

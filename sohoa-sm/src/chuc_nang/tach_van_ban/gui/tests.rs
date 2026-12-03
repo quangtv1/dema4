@@ -725,3 +725,65 @@ fn do_render_anh_nho() {
     let ms = t.elapsed().as_secs_f64() * 1e3 / n as f64;
     println!("{n} ảnh nhỏ: {ms:.1} ms/ảnh → 60 ô / 2 luồng ≈ {:.2} s", ms * 30.0 / 1e3);
 }
+
+/// Kéo thả đổi thứ tự → lưu vào kho cùng lúc với nhãn; mở lại thấy đúng thứ tự; thứ tự lưu sai thì bỏ như gốc.
+#[test]
+fn keo_tha_luu_thu_tu_mo_lai_giu_va_thu_tu_sai_bi_bo() {
+    use super::sap_xep::Dich;
+    let goc = std::env::temp_dir().join(format!("dema4_thu_tu_trang_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&goc);
+    std::fs::create_dir_all(&goc).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&goc.join("a.pdf"), 4);
+    crate::chung::thu_nghiem::tao_pdf(&goc.join("b.pdf"), 3);
+    let mut cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
+    let ch = cfg.cau_hinh_phan_tich();
+    let mo = |goc: &Path| {
+        let mut m = ManTach { thu_muc: goc.display().to_string(), ..Default::default() };
+        m.bam_phan_tich(&ch);
+        cho_xong(&mut m, &ch);
+        m.cap_nhat_thu_tu();
+        m
+    };
+    let mut man = mo(&goc);
+    let k = |m: &ManTach, ten: &str, so: usize| {
+        let b = m.bang.as_ref().unwrap();
+        b.chi_so(b.ho_so.iter().position(|h| h == ten).unwrap(), so)
+    };
+    assert!(man.bang.as_ref().is_some_and(|b| !b.co_doi_thu_tu()));
+    // Trang 1 của a.pdf thả sau trang 3: thứ tự 2, 3, 1, 4; hồ sơ b không đụng
+    let (k1, k3) = (k(&man, "a.pdf", 1), k(&man, "a.pdf", 3));
+    man.chon.chon_rieng(k1);
+    man.lam(Viec::KeoTha(k1, Dich::Sau(k3)), &mut cfg);
+    assert_eq!(man.bang.as_ref().unwrap().thu_tu_luu(0), [2, 3, 1, 4]);
+    man.cap_nhat_thu_tu();
+    let (a, b) = (tach_kho(&man, "a.pdf").unwrap(), tach_kho(&man, "b.pdf"));
+    assert_eq!(a.thu_tu, [2, 3, 1, 4], "lưu cùng lúc với nhãn (tự động lưu)");
+    assert!(b.is_none_or(|b| b.thu_tu.is_empty()));
+    assert!(man.bao.as_ref().is_some_and(|(c, _)| c.starts_with("Di chuyển 1 trang")));
+    // Có thứ tự mới thì Phân tích lại phải hỏi như khi có sửa tay
+    assert!(man.co_sua_tay());
+    // Đảo ngược 3 trang đầu theo thứ tự hiện: 2, 3, 1 → 1, 3, 2
+    let ds: Vec<u32> = man.thu_tu.iter().copied().filter(|&x| x < 3).collect();
+    man.chon.chon_tat(&ds);
+    man.lam(Viec::DaoNguoc, &mut cfg);
+    assert_eq!(man.bang.as_ref().unwrap().thu_tu_luu(0), [1, 3, 2, 4]);
+    man.lam(Viec::HoanTac, &mut cfg);
+    assert_eq!(man.bang.as_ref().unwrap().thu_tu_luu(0), [2, 3, 1, 4]);
+    man.ghi_cache();
+    // Mở lại thư mục: thứ tự được nạp, không tính là chưa lưu
+    let m2 = mo(&goc);
+    let b2 = m2.bang.as_ref().unwrap();
+    assert_eq!(b2.thu_tu_luu(0), [2, 3, 1, 4]);
+    assert!(b2.thu_tu_luu(1).is_empty() && !b2.chua_luu);
+    assert_eq!(m2.thu_tu[..4], [1, 2, 0, 3], "lưới theo thứ tự mới");
+    // Thứ tự lưu không phải hoán vị đủ trang → bỏ, mở như gốc
+    let id = m2.phien.as_ref().unwrap().ho_so[0].id.unwrap();
+    let mut sai = tach_kho(&m2, "a.pdf").unwrap();
+    (sai.thu_tu, sai.luc) = (vec![1, 1, 2, 2], sai.luc + 1000);
+    crate::chung::kho::kho().ghi_tach(id, &sai).unwrap();
+    drop(m2);
+    let m3 = mo(&goc);
+    assert!(!m3.bang.as_ref().unwrap().co_doi_thu_tu());
+    let _ = std::fs::remove_dir_all(thu_muc_an(&goc));
+    let _ = std::fs::remove_dir_all(&goc);
+}

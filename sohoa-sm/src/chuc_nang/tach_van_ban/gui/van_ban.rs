@@ -123,6 +123,22 @@ mod tests {
     }
 
     #[test]
+    fn van_ban_theo_thu_tu_trang_da_doi() {
+        let mut b = bang();
+        // Tờ Index (gốc 2) dời xuống sau trang gốc 5: văn bản 1 = gốc 1, 3, 4(trắng bỏ), 5; văn bản 2 = gốc 6
+        b.chen(Nhom::Loc(Loc::TatCa), &[1], 4, true, &[]);
+        let ds = tinh(&b);
+        assert_eq!(ds.iter().map(|v| (v.ho_so, v.so, v.tu, v.den)).collect::<Vec<_>>(), [(0, 1, 1, 4), (0, 2, 6, 6), (1, 1, 1, 3)]);
+        assert_eq!(ds[0].trang, [0, 2, 4], "trang giữ theo thứ tự mới, chỉ số trong bảng");
+        assert_eq!(ds[0].bo, [4]);
+        assert_eq!(ds[1].trang, [5]);
+        assert_eq!(ds[2].trang, [6, 7, 8], "hồ sơ khác không đổi");
+        // Tab Văn bản cập nhật ngay: nhóm của văn bản đang xem tính lại theo thứ tự mới
+        let t = tong(&b, &ds, &QuyTac::default());
+        assert_eq!(t.so_trang, 7);
+    }
+
+    #[test]
     fn gan_nhan_doi_danh_sach_giu_vi_tri() {
         let mut b = bang();
         let cu = tinh(&b);

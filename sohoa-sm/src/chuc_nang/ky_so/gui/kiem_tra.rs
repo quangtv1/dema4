@@ -11,6 +11,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use super::kieu::{self, font, KieuNut};
 use super::{ManKySo, Tab};
+use crate::giao_dien::chu_de;
 use crate::chuc_nang::ky_so::core::bao_cao::{dung_bao_cao, nhom_cua, nhom_file, DauBaoCao, KetQuaFile, NhomKq};
 use crate::chuc_nang::ky_so::core::kiem_tra::{now_vietnam, verify_pdf, CheckState, PdfReport, RevocationStatus, SignatureKind, SignatureReport, VerifyOptions};
 
@@ -217,7 +218,7 @@ fn dong_kiem(ui: &mut egui::Ui, trang_thai: CheckState, tieu_de: &str, chi_tiet:
         }
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.label(RichText::new(tieu_de).font(font(13.0, true)).color(kieu::CHU));
+            ui.label(RichText::new(tieu_de).font(font(13.0, false)).color(kieu::CHU));
             if !chi_tiet.is_empty() {
                 ui.add(egui::Label::new(RichText::new(chi_tiet).font(font(11.5, false)).color(kieu::CHU_PHU)).wrap());
             }
@@ -322,7 +323,7 @@ fn mau_nhan(g: NhomKq) -> (Color32, Color32, Color32) {
 fn nhan_vien(ui: &mut egui::Ui, chu: &str, g: NhomKq) {
     let (nen, vien, mau) = mau_nhan(g);
     egui::Frame::new().fill(nen).stroke(Stroke::new(1.0, vien)).corner_radius(11).inner_margin(egui::Margin::symmetric(10, 2)).show(ui, |ui| {
-        ui.label(RichText::new(chu).font(font(12.5, true)).color(mau));
+        ui.label(RichText::new(chu).font(font(12.5, false)).color(mau));
     });
 }
 
@@ -334,12 +335,12 @@ fn hang_tong_hop(ui: &mut egui::Ui, ds: &[SignatureReport], loc: &mut Option<Nho
         for (g, ten, so) in [(None, "Tất cả", ds.len()), (Some(NhomKq::HopLe), "Hợp lệ", dem(NhomKq::HopLe)), (Some(NhomKq::KhongHopLe), "Không hợp lệ", dem(NhomKq::KhongHopLe)), (Some(NhomKq::ChuaXacDinh), "Chưa xác định", dem(NhomKq::ChuaXacDinh))] {
             let (chon, bat) = (*loc == g, so > 0);
             let g_ten = ui.painter().layout_no_wrap(ten.to_owned(), font(13.5, false), kieu::CHU);
-            let g_so = ui.painter().layout_no_wrap(so.to_string(), font(13.5, true), kieu::CHU);
+            let g_so = ui.painter().layout_no_wrap(so.to_string(), font(13.5, false), kieu::CHU);
             let cham = if g.is_some() { 15.0 } else { 0.0 };
-            let (r, ph) = ui.allocate_exact_size(egui::vec2(12.0 + cham + g_ten.size().x + 12.0 + g_so.size().x + 12.0, 30.0), if bat { Sense::click() } else { Sense::hover() });
+            let (r, ph) = ui.allocate_exact_size(egui::vec2(12.0 + cham + g_ten.size().x + 12.0 + g_so.size().x + 12.0, chu_de::khung(30.0)), if bat { Sense::click() } else { Sense::hover() });
             ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, bat, chon, format!("Chữ ký trong file: {ten} {so}")));
             let mo = if bat { 1.0 } else { 0.45 };
-            ui.painter().rect(r, 15.0, if chon { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, if chon { kieu::XANH } else if ph.hovered() { kieu::CHU_VUA } else { kieu::VIEN }.gamma_multiply(mo)), StrokeKind::Inside);
+            ui.painter().rect(r, r.height() / 2.0, if chon { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, if chon { kieu::XANH } else if ph.hovered() { kieu::CHU_VUA } else { kieu::VIEN }.gamma_multiply(mo)), StrokeKind::Inside);
             let mut x = r.left() + 12.0;
             if let Some(g) = g {
                 ui.painter().circle_filled(egui::pos2(x + 4.0, r.center().y), 4.0, mau_nhom(g).gamma_multiply(mo));
@@ -362,24 +363,24 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
     for (i, s) in ds.iter().enumerate() {
         if i > 0 {
             // Vạch dọc + mũi tên xuống, bên cạnh là khoảng cách thời gian với chữ ký trước
-            let (r, _) = ui.allocate_exact_size(egui::vec2(rong, 34.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(34.0)), Sense::hover());
             let x = r.left() + 28.0;
             ui.painter().vline(x, egui::Rangef::new(r.top() + 3.0, r.bottom() - 9.0), Stroke::new(2.0, kieu::VIEN));
             ui.painter().add(egui::Shape::convex_polygon(vec![egui::pos2(x - 5.5, r.bottom() - 9.0), egui::pos2(x + 5.5, r.bottom() - 9.0), egui::pos2(x, r.bottom() - 2.0)], kieu::VIEN, Stroke::NONE));
             if let (Some(a), Some(b)) = (thoi_diem_ky(&ds[i - 1]), thoi_diem_ky(s)) {
-                ui.painter().text(egui::pos2(x + 26.0, r.center().y - 2.0), egui::Align2::LEFT_CENTER, format!("sau {}", cach_nhau(b - a)), font(12.5, true), kieu::CHU);
+                ui.painter().text(egui::pos2(x + 26.0, r.center().y - 2.0), egui::Align2::LEFT_CENTER, format!("sau {}", cach_nhau(b - a)), font(12.5, false), kieu::CHU);
             }
         }
         let g = nhom_cua(s.verdict);
         let mau = mau_nhom(g);
         let mo = if loc.is_some_and(|l| l != g) { 0.35 } else { 1.0 };
         let ten = ten_nguoi_ky(s);
-        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 104.0), Sense::click());
+        let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(104.0)), Sense::click());
         ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == chon, format!("Chữ ký {}: {ten}", i + 1)));
         let dang = i == chon;
         let p = ui.painter().with_clip_rect(r.intersect(ui.clip_rect()));
         p.rect(r, 12.0, if dang { Color32::from_rgb(0xF5, 0xFA, 0xFF) } else { Color32::WHITE }, Stroke::new(if dang { 2.0 } else { 1.0 }, if dang { kieu::XANH } else if ph.hovered() { kieu::CHU_MO } else { kieu::VIEN }), StrokeKind::Inside);
-        let tam = egui::pos2(r.left() + 28.0, r.top() + 26.0);
+        let tam = egui::pos2(r.left() + 28.0, r.top() + chu_de::khung(26.0));
         p.circle_filled(tam, 14.0, mau.gamma_multiply(mo));
         p.text(tam, egui::Align2::CENTER_CENTER, (i + 1).to_string(), font(13.0, true), Color32::WHITE);
         let x = r.left() + 54.0;
@@ -388,14 +389,14 @@ fn trinh_tu_ky(ui: &mut egui::Ui, ds: &[SignatureReport], loc: Option<NhomKq>, c
             let gl = crate::app::trang_chu::cat(&p, chu, f, m.gamma_multiply(mo), rong_chu, false);
             p.galley(egui::pos2(x, r.top() + y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
         };
-        dong(22.0, &ten, font(15.0, true), kieu::CHU);
-        dong(41.0, s.organization.as_deref().unwrap_or(""), font(12.5, false), kieu::CHU_PHU);
-        dong(63.0, s.display_time.as_deref().unwrap_or("Không rõ thời điểm ký"), font(13.5, true), kieu::CHU);
+        dong(chu_de::khung(22.0), &ten, font(15.0, false), kieu::CHU);
+        dong(chu_de::khung(41.0), s.organization.as_deref().unwrap_or(""), font(12.5, false), kieu::CHU_PHU);
+        dong(chu_de::khung(63.0), s.display_time.as_deref().unwrap_or("Không rõ thời điểm ký"), font(13.5, false), kieu::CHU);
         // Nhãn kết luận dạng viên + trang ở mép phải
         let (nen_nhan, vien_nhan, chu_nhan) = mau_nhan(g);
-        let gl = p.layout_no_wrap(s.verdict.label().to_owned(), font(12.0, true), chu_nhan.gamma_multiply(mo));
-        let o_nhan = Rect::from_min_size(egui::pos2(x, r.top() + 77.0), egui::vec2((gl.size().x + 20.0).min(rong_chu - 56.0), 20.0));
-        p.rect(o_nhan, 10.0, nen_nhan, Stroke::new(1.0, vien_nhan.gamma_multiply(mo)), StrokeKind::Inside);
+        let gl = p.layout_no_wrap(s.verdict.label().to_owned(), font(12.0, false), chu_nhan.gamma_multiply(mo));
+        let o_nhan = Rect::from_min_size(egui::pos2(x, r.top() + chu_de::khung(77.0)), egui::vec2((gl.size().x + 20.0).min(rong_chu - 56.0), chu_de::khung(20.0)));
+        p.rect(o_nhan, o_nhan.height() / 2.0, nen_nhan, Stroke::new(1.0, vien_nhan.gamma_multiply(mo)), StrokeKind::Inside);
         p.with_clip_rect(o_nhan.shrink2(egui::vec2(8.0, 0.0))).galley(egui::pos2(o_nhan.left() + 10.0, o_nhan.center().y - gl.size().y / 2.0), gl, Color32::PLACEHOLDER);
         let mut mep_phai = r.right() - 14.0;
         if let Some(t) = s.page {
@@ -439,7 +440,7 @@ fn tieu_de_muc(ui: &mut egui::Ui, chu: &str) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
         ui.label(RichText::new(chu).font(font(14.0, true)).color(kieu::CHU));
-        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 16.0), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(16.0)), Sense::hover());
         ui.painter().hline(r.x_range(), r.center().y, Stroke::new(1.0, kieu::VIEN_KHUNG));
     });
     ui.add_space(4.0);
@@ -458,24 +459,24 @@ fn the_chu_ky(ui: &mut egui::Ui, i: usize, n: usize, s: &SignatureReport, anh: O
         // Đầu thẻ: vòng tròn chữ cái đầu theo màu kết luận, tên to, đơn vị; bên phải nhãn kết luận và thứ tự · trang
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            let (o, _) = ui.allocate_exact_size(egui::vec2(38.0, 38.0), Sense::hover());
-            ui.painter().circle_filled(o.center(), 19.0, mau);
+            let (o, _) = ui.allocate_exact_size(egui::vec2(chu_de::khung(38.0), chu_de::khung(38.0)), Sense::hover());
+            ui.painter().circle_filled(o.center(), o.width() / 2.0, mau);
             let tat: String = ten.split_whitespace().rev().take(2).collect::<Vec<_>>().into_iter().rev().filter_map(|w| w.chars().next()).collect::<String>().to_uppercase();
-            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, tat, font(14.0, true), Color32::WHITE);
+            ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, tat, font(14.0, false), Color32::WHITE);
             // Khối phải có bề rộng cố định (nhãn kết luận + thứ tự · trang); phần còn lại cho tên và đơn vị
             let trang = s.page.map_or(String::new(), |t| format!(" · trang {t}"));
             let thu_tu = format!("Chữ ký {}/{n}{trang}", i + 1);
-            let rong_phai = (ui.painter().layout_no_wrap(thu_tu.clone(), font(12.5, false), kieu::CHU_PHU).size().x.max(ui.painter().layout_no_wrap(s.verdict.label().to_owned(), font(12.5, true), mau).size().x + 22.0) + 4.0).min(ui.available_width() * 0.45);
+            let rong_phai = (ui.painter().layout_no_wrap(thu_tu.clone(), font(12.5, false), kieu::CHU_PHU).size().x.max(ui.painter().layout_no_wrap(s.verdict.label().to_owned(), font(12.5, false), mau).size().x + 22.0) + 4.0).min(ui.available_width() * 0.45);
             let rong_ten = (ui.available_width() - rong_phai - 12.0).max(60.0);
-            ui.allocate_ui_with_layout(egui::vec2(rong_ten, 38.0), egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(rong_ten, chu_de::khung(38.0)), egui::Layout::top_down(egui::Align::Min), |ui| {
                 ui.set_width(rong_ten);
                 ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add(egui::Label::new(RichText::new(&ten).font(font(18.0, true)).color(kieu::CHU)).truncate());
+                ui.add(egui::Label::new(RichText::new(&ten).font(font(18.0, false)).color(kieu::CHU)).truncate());
                 if let Some(dv) = s.organization.as_deref().filter(|x| !x.is_empty()) {
                     ui.add(egui::Label::new(RichText::new(dv).font(font(13.0, false)).color(kieu::CHU_PHU)).wrap());
                 }
             });
-            ui.allocate_ui_with_layout(egui::vec2(rong_phai, 38.0), egui::Layout::top_down(egui::Align::Max), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(rong_phai, chu_de::khung(38.0)), egui::Layout::top_down(egui::Align::Max), |ui| {
                 ui.set_width(rong_phai);
                 ui.spacing_mut().item_spacing.y = 5.0;
                 nhan_vien(ui, s.verdict.label(), g);
@@ -552,10 +553,10 @@ fn than_chu_ky(ui: &mut egui::Ui, s: &SignatureReport, so_cot: usize) {
                 c.spacing_mut().item_spacing.y = 2.0;
             }
             cot[0].label(RichText::new("Thời điểm ký").font(font(12.5, false)).color(kieu::CHU_PHU));
-            cot[0].label(RichText::new(s.display_time.as_deref().unwrap_or("Không rõ")).font(font(16.0, true)).color(kieu::CHU));
+            cot[0].label(RichText::new(s.display_time.as_deref().unwrap_or("Không rõ")).font(font(16.0, false)).color(kieu::CHU));
             cot[0].add(egui::Label::new(RichText::new(nguon_gio(s)).font(font(12.5, false)).color(if s.has_timestamp { kieu::CHU_PHU } else { kieu::CAM_CHU })).wrap());
             cot[1].label(RichText::new("Kết luận").font(font(12.5, false)).color(kieu::CHU_PHU));
-            cot[1].add(egui::Label::new(RichText::new(s.verdict.label()).font(font(16.0, true)).color(mau_nhan(g).2)).wrap());
+            cot[1].add(egui::Label::new(RichText::new(s.verdict.label()).font(font(16.0, false)).color(mau_nhan(g).2)).wrap());
             cot[1].label(RichText::new(format!("Đạt {dat}/{} mục kiểm", s.checks.len() + 1)).font(font(12.5, false)).color(kieu::CHU_PHU));
         });
     });
@@ -634,7 +635,7 @@ impl ManKySo {
     pub(super) fn ve_kt_phai(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         let mut viec: Option<Viec> = None;
-        egui::Panel::bottom("ks_kt_duoi").exact_size(kieu::CAO_DUOI).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin { left: 16, right: 16, top: 1, bottom: 0 })).show(ui, |ui| {
+        egui::Panel::bottom("ks_kt_duoi").exact_size(kieu::cao_duoi()).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin { left: 16, right: 16, top: 1, bottom: 0 })).show(ui, |ui| {
             let o = ui.max_rect().expand2(egui::vec2(16.0, 0.0));
             ui.painter().hline(o.x_range(), o.top() - 0.5, Stroke::new(1.0, kieu::VIEN_KHUNG));
             viec = self.thanh_duoi_kt(ui);
@@ -717,7 +718,7 @@ impl ManKySo {
             ui.spacing_mut().item_spacing.y = 10.0;
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                ui.label(RichText::new(&m.ten).font(font(14.0, true)).color(kieu::CHU));
+                ui.label(RichText::new(&m.ten).font(font(14.0, false)).color(kieu::CHU));
                 if let Some(k) = &m.kq {
                     let g = nhom_file(k);
                     nhan_vien(ui, k.as_ref().map_or(g.ten(), |r| r.verdict.label()), g);

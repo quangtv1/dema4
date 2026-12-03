@@ -182,10 +182,10 @@ pub(super) fn hop_xg<R>(ctx: &egui::Context, id: &'static str, rong: f32, cao_td
         ui.set_width(rong);
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 0.0);
         // Hàng chữ chỉ cao theo dòng chữ (như trình duyệt), không theo chiều cao nút mặc định
-        ui.spacing_mut().interact_size.y = 16.0;
+        ui.spacing_mut().interact_size.y = tk::cc(16.0);
         ui.style_mut().text_styles.insert(egui::TextStyle::Body, font(tk::CHU_CO));
         ui.style_mut().text_styles.insert(egui::TextStyle::Button, font(tk::CHU_CO));
-        let (r, _) = ui.allocate_exact_size(egui::vec2(rong, cao_td), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(egui::vec2(rong, tk::kh(cao_td)), Sense::hover());
         if nen_td != Color32::WHITE {
             ui.painter().rect_filled(r, egui::CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, nen_td);
         }
@@ -220,11 +220,11 @@ pub(super) fn chan_xg(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui)) {
     });
 }
 
-/// Nút vẽ tay cao `cao`, đệm ngang 10, bo 3; `mau` = nút chính (nền màu, chữ trắng đậm), không thì nền xám nhạt.
+/// Nút vẽ tay cao `cao` (viết theo cỡ Vừa, nhân khung), đệm ngang 10, bo 3; `mau` = nút chính (nền màu, chữ trắng đậm), không thì nền xám nhạt.
 pub(super) fn nut_phang(ui: &mut egui::Ui, chu: &str, cao: f32, nen_thuong: Color32, mau: Option<Color32>) -> egui::Response {
-    let (f, c) = if mau.is_some() { (font_dam(tk::CHU_CO), Color32::WHITE) } else { (font(tk::CHU_CO), tk::CHU) };
+    let (f, c) = if mau.is_some() { (font(tk::CHU_CO), Color32::WHITE) } else { (font(tk::CHU_CO), tk::CHU) };
     let g = ui.painter().layout_no_wrap(chu.to_owned(), f, c);
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x + 20.0, cao), Sense::click());
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x + 20.0, tk::kh(cao)), Sense::click());
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), chu));
     let (nen, vien) = match mau {
         Some(m) => (m, m),
@@ -246,7 +246,7 @@ pub(super) fn nut_hop(ui: &mut egui::Ui, chu: &str, mau: Option<Color32>) -> egu
 
 /// Đoạn chữ 12.5, giãn dòng 1.5; `*…*` in đậm.
 pub(super) fn doan_dam(ui: &mut egui::Ui, chu: &str) {
-    let cao = tk::CHU_CO * 1.5;
+    let cao = tk::cc(tk::CHU_CO * 1.5);
     let mut job = egui::text::LayoutJob { wrap: egui::text::TextWrapping { max_width: ui.available_width(), ..Default::default() }, ..Default::default() };
     for (i, doan) in chu.split('*').enumerate() {
         let f = if i % 2 == 1 { font_dam(tk::CHU_CO) } else { font(tk::CHU_CO) };

@@ -8,9 +8,11 @@ use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XAM_TIEN_DO, XANH_LA};
+use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XAM_TIEN_DO, XANH_LA};
 use crate::giao_dien::dinh_dang::{gio_phut_giay, so_nguyen};
+use crate::giao_dien::bang_kieu;
 use crate::giao_dien::khung_hop;
+use crate::giao_dien::rh;
 use crate::giao_dien::widget::{chu_dong, nut, nut_mau};
 
 use super::{Chay, ManTach, Tab, Viec, XANH_NUT};
@@ -63,7 +65,9 @@ impl ManTach {
                 _ => {}
             }
         } else {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.ve_lam_viec(ui, cfg, &ch, &ctx, &mut viec));
+            let bk = bang_kieu::bang(&ctx);
+            let khung = if bk.la_red_hat { egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8)) } else { egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 }) };
+            egui::CentralPanel::default().frame(khung).show(ui, |ui| self.ve_lam_viec(ui, cfg, &ch, &ctx, &mut viec));
         }
         if let Some(a) = &mut self.anh {
             a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
@@ -79,6 +83,10 @@ impl ManTach {
 
     /// Khung làm việc: hàng thư mục, hàng tab, cột trái + vùng duyệt, dòng Thông tin + nút Tách.
     fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, ch: &CauHinhPhanTich, ctx: &egui::Context, viec: &mut Vec<Viec>) {
+        if bang_kieu::bang(ctx).la_red_hat {
+            self.ve_lam_viec_rh(ui, cfg, ch, ctx, viec);
+            return;
+        }
         if !cfg.an_dong_thu_muc {
             self.hang_thu_muc(ui, ch);
             ui.add_space(8.0);
@@ -106,17 +114,28 @@ impl ManTach {
                 cfg.rong_cot_trai = rong;
                 self.cfg_doi = true;
             }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                self.thanh_cong_cu(ui, cfg, viec);
-                if self.bang.is_some() {
-                    egui::Panel::bottom("tach_trang_thai").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
-                        ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
-                        self.dong_trang_thai(ui, cfg, viec);
-                    });
-                }
-                self.luoi(ui, cfg, viec);
-            });
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.noi_dung_ho_so(ui, cfg, viec));
         });
+    }
+
+    /// Vùng phải của tab Hồ sơ: thanh công cụ, dòng trạng thái đáy, lưới trang.
+    pub(super) fn noi_dung_ho_so(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
+        self.thanh_cong_cu(ui, cfg, viec);
+        if self.bang.is_some() {
+            let rh = bang_kieu::bang(ui.ctx()).la_red_hat;
+            egui::Panel::bottom("tach_trang_thai").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(if rh { Margin::symmetric(16, 7) } else { Margin::symmetric(12, 3) })).show(ui, |ui| {
+                let (le, y) = if rh { (16.0, 7.5) } else { (12.0, 3.5) };
+                let mau_ke = bang_kieu::bang(ui.ctx()).vien_nhat;
+                ui.painter().hline(ui.max_rect().expand2(egui::vec2(le, 0.0)).x_range(), ui.max_rect().top() - y, Stroke::new(1.0, mau_ke));
+                self.dong_trang_thai(ui, cfg, viec);
+            });
+        }
+        let bk = bang_kieu::bang(ui.ctx());
+        if bk.la_red_hat && self.bang.is_some() {
+            egui::Frame::new().fill(bk.nen_luoi).show(ui, |ui| self.luoi(ui, cfg, viec));
+        } else {
+            self.luoi(ui, cfg, viec);
+        }
     }
 
     /// ⓧ ở ô thư mục: lưu nhãn + cache của thư mục đang mở (như khi đổi thư mục) rồi trở về trạng thái lúc mới mở chức năng.
@@ -135,7 +154,7 @@ impl ManTach {
         ui.horizontal(|ui| {
             let nhan = ui.label("Thư mục hồ sơ PDF:");
             let khoa = dang_chay || self.tach.is_some();
-            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * 86.0 - 12.0).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
+            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * chu_de::co(86.0) - 12.0).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
             let r = ui.add_enabled(!khoa, o).labelled_by(nhan.id);
             if !khoa && !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá thư mục") {
                 self.dat_lai();
@@ -162,8 +181,8 @@ impl ManTach {
     }
 
     pub(super) fn hang_tab(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
-        const CAO: f32 = 32.0;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO), Sense::hover());
+        let cao = chu_de::khung(32.0);
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
         ui.painter().rect_filled(rect, 0.0, NEN_TIEU_DE);
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
         let mut x = rect.left();
@@ -171,9 +190,9 @@ impl ManTach {
         let so_vb = self.tong_van_ban();
         for (tab, chu, bat) in [(Tab::HoSo, format!("Hồ sơ ({})", so_nguyen(so_hs)), true), (Tab::VanBan, format!("Văn bản ({})", so_nguyen(so_vb)), self.da_phan_tich())] {
             let chon = self.tab == tab;
-            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let font = egui::FontId::proportional(chu_de::co(13.0));
             let rong = ui.fonts_mut(|f| f.layout_no_wrap(chu.clone(), font.clone(), CHU).size().x) + 36.0;
-            let r = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(rong, CAO));
+            let r = Rect::from_min_size(egui::pos2(x, rect.top()), egui::vec2(rong, cao));
             let phan_hoi = ui.interact(r, ui.scope_id().with(("tab", tab == Tab::HoSo)), if bat { Sense::click() } else { Sense::hover() });
             phan_hoi.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, bat, chon, &chu));
             if chon {
@@ -194,7 +213,7 @@ impl ManTach {
             x += rong;
         }
         // Bên phải: chữ tiến độ + nút ẩn/hiện dòng thư mục
-        let nut_r = Rect::from_min_size(egui::pos2(rect.right() - 30.0, rect.top() + 4.0), egui::vec2(24.0, 24.0));
+        let nut_r = Rect::from_min_size(egui::pos2(rect.right() - 30.0, rect.top() + (cao - 24.0) / 2.0), egui::vec2(24.0, 24.0));
         let nut_an = ui.interact(nut_r, ui.scope_id().with("an_dong"), Sense::click());
         let an = cfg.an_dong_thu_muc;
         // Nút icon nét (như .nutgon prototype): nền xanh nhạt khi rê chuột
@@ -206,16 +225,7 @@ impl ManTach {
             cfg.an_dong_thu_muc = !an;
             self.cfg_doi = true;
         }
-        let (chu, ty_le) = match &self.chay {
-            // Bộ đếm thời gian chạy (từ lúc bấm Phân tích, gồm bước đọc thư mục)
-            Some(Chay::Mo { .. }) => (format!("Đang đọc thư mục… ({})", gio_phut_giay(self.bat_dau_pt.map_or(Duration::ZERO, |t| t.elapsed()))), Some(0.0)),
-            Some(Chay::PhanTich { tong, xong, bat_dau, .. }) => {
-                let p = *xong as f32 / (*tong).max(1) as f32;
-                (format!("Đang phân tích {}% ({})", (p * 100.0) as u32, gio_phut_giay(bat_dau.elapsed())), Some(p))
-            }
-            // Đang tách: tiến độ nằm trong popup, header chỉ ghi chữ
-            None => (self.trang_thai.clone(), None),
-        };
+        let (chu, ty_le) = self.chu_trang_thai();
         // Dừng giữa chừng: chữ cam đậm trên nền cam nhạt cho nổi; xong: chữ xanh lá
         let (mau_chu, nen) = if ty_le.is_some() {
             (CHU_PHU, None)
@@ -226,7 +236,7 @@ impl ManTach {
         } else {
             (CHU_PHU, None)
         };
-        let font = if nen.is_some() || mau_chu == XANH_LA { egui::FontId::new(11.5, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::TextStyle::Small.resolve(ui.style()) };
+        let font = egui::TextStyle::Small.resolve(ui.style());
         let g = ui.painter().layout_no_wrap(chu, font, mau_chu);
         let o = Rect::from_min_size(egui::pos2(nut_r.left() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
         if let Some(nen) = nen {
@@ -238,6 +248,20 @@ impl ManTach {
             let day = Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), egui::pos2(rect.right(), rect.bottom()));
             ui.painter().rect_filled(day, 0.0, XAM_TIEN_DO.gamma_multiply(0.35));
             ui.painter().rect_filled(Rect::from_min_size(day.min, egui::vec2(day.width() * p, 2.0)), 0.0, XANH_NUT);
+        }
+    }
+
+    /// Chữ trạng thái của lần chạy gần nhất (đang đọc / đang phân tích / kết quả) và tiến độ 0..1 nếu đang chạy.
+    pub(super) fn chu_trang_thai(&self) -> (String, Option<f32>) {
+        match &self.chay {
+            // Bộ đếm thời gian chạy (từ lúc bấm Phân tích, gồm bước đọc thư mục)
+            Some(Chay::Mo { .. }) => (format!("Đang đọc thư mục… ({})", gio_phut_giay(self.bat_dau_pt.map_or(Duration::ZERO, |t| t.elapsed()))), Some(0.0)),
+            Some(Chay::PhanTich { tong, xong, bat_dau, .. }) => {
+                let p = *xong as f32 / (*tong).max(1) as f32;
+                (format!("Đang phân tích {}% ({})", (p * 100.0) as u32, gio_phut_giay(bat_dau.elapsed())), Some(p))
+            }
+            // Đang tách: tiến độ nằm trong popup, header chỉ ghi chữ
+            None => (self.trang_thai.clone(), None),
         }
     }
 
@@ -263,7 +287,7 @@ impl ManTach {
             ui.label(RichText::new(chu).color(CHU_PHU));
             if co_nut {
                 ui.add_space(10.0);
-                if ui.add(nut_mau("Phân tích", XANH_LA).min_size(egui::vec2(110.0, 28.0))).clicked() {
+                if ui.add(nut_mau("Phân tích", XANH_LA).min_size(egui::vec2(chu_de::khung(110.0), chu_de::khung(28.0)))).clicked() {
                     self.bam_phan_tich(&cfg.cau_hinh_phan_tich());
                 }
             }
@@ -276,19 +300,26 @@ impl ManTach {
         let mut o_luu = None;
         ui.horizontal(|ui| {
             let mut job = egui::text::LayoutJob::default();
-            let thuong = chu_dong(CHU_PHU, false);
-            job.append(
-                &format!("Trong lưới: {} · Đã xoá: {} · Đã chọn: {}", so_nguyen(self.thu_tu.len()), so_nguyen(b.tong.da_xoa as usize), so_nguyen(self.chon.so_luong())),
-                0.0,
-                thuong,
-            );
+            let rh = bang_kieu::bang(ui.ctx()).la_red_hat;
+            let (n_luoi, n_xoa, n_chon) = (so_nguyen(self.thu_tu.len()), so_nguyen(b.tong.da_xoa as usize), so_nguyen(self.chon.so_luong()));
+            if rh {
+                // Red Hat: chữ thường không đậm, chỉ số liệu đổi sang màu đậm
+                let dinh_dang = |mau: Color32| egui::TextFormat { font_id: rh::chu(12.5), color: mau, ..Default::default() };
+                for (i, (ten, gia_tri)) in [("Trong lưới", &n_luoi), ("Đã xoá", &n_xoa), ("Đã chọn", &n_chon)].into_iter().enumerate() {
+                    job.append(&format!("{}{ten}: ", if i == 0 { "" } else { " · " }), 0.0, dinh_dang(rh::CHU_PHU));
+                    job.append(gia_tri, 0.0, dinh_dang(rh::CHU));
+                }
+            } else {
+                job.append(&format!("Trong lưới: {n_luoi} · Đã xoá: {n_xoa} · Đã chọn: {n_chon}"), 0.0, chu_dong(CHU_PHU, false));
+            }
             ui.label(job);
             self.bao_tam(ui);
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if cfg.luu_nhan == LuuNhan::BangTay && ui.add_enabled(b.chua_luu, nut_nho("Lưu nhãn")).on_hover_text("Ctrl+S").clicked() {
                     viec.push(Viec::LuuNhan);
                 }
-                let r = ui.label(RichText::new(if cfg.luu_nhan == LuuNhan::TuDong { "Tự động lưu index_and_blank.txt" } else { "Lưu bằng tay index_and_blank.txt" }).size(12.0).color(CHU_PHU));
+                let chu_luu = RichText::new(if cfg.luu_nhan == LuuNhan::TuDong { "Tự động lưu index_and_blank.txt" } else { "Lưu bằng tay index_and_blank.txt" }).color(CHU_PHU);
+                let r = ui.label(if rh { chu_luu.font(rh::chu(12.5)) } else { chu_luu.size(chu_de::co(12.0)) });
                 o_luu = Some(r.rect);
                 let r = if b.chua_luu { r.on_hover_text("Có thay đổi chưa lưu") } else { r.on_hover_text("Đã lưu") };
                 if b.chua_luu {
@@ -302,7 +333,7 @@ impl ManTach {
     /// Báo tạm (vd "Đã hoàn tác …") ở dòng trạng thái.
     pub(super) fn bao_tam(&self, ui: &mut egui::Ui) {
         if let Some((chu, _)) = &self.bao {
-            ui.label(RichText::new(chu).color(VIEN_TAB_CHON).dam());
+            ui.label(RichText::new(chu).color(VIEN_TAB_CHON));
         }
     }
 
@@ -311,6 +342,15 @@ impl ManTach {
             return;
         }
         let mut chon = None;
+        if bang_kieu::bang(ctx).la_red_hat {
+            use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuNutHop, NutHop};
+            let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Phân tích lại", KieuNutHop::Chinh).icon("lam_moi")];
+            match ht::hop(ctx, "hoi_phan_tich_lai_rh", "Phân tích lại từ đầu?", |ui| ht::bao(ui, ht::KieuBao::Vang, "Nhãn sửa tay, Split, góc xoay, trang đã duyệt và trang đã xoá sẽ mất; nhãn tính lại theo Cấu hình."), "", &nut) {
+                Some(KetQuaHop::Nut(1)) => chon = Some(true),
+                Some(_) => chon = Some(false),
+                None => {}
+            }
+        } else {
         khung_hop::hop(ctx, "hoi_phan_tich_lai", 340.0, "Phân tích lại từ đầu?", |ui| {
             khung_hop::than_chu(ui, "Nhãn sửa tay, Split, góc xoay, trang đã duyệt và trang đã xoá sẽ mất; nhãn tính lại theo Cấu hình.");
             khung_hop::chan(ui, |ui| {
@@ -324,6 +364,7 @@ impl ManTach {
                 });
             });
         });
+        }
         if let Some(c) = chon {
             self.hoi_phan_tich_lai = false;
             if c {

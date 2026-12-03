@@ -4,22 +4,25 @@ use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, Sense, Shadow, Str
 
 use super::{Man, UngDungChinh};
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{CHU, HO_FONT_DAM};
+use crate::giao_dien::chu_de::{co as co_chu, khung};
+use crate::giao_dien::rh::CHU;
 
 /// Nền nút menu khi rê chuột / đang mở menu thả.
 const NEN_NUT_MO: Color32 = crate::giao_dien::rh::DEN_RE;
-const VIEN_THA: Color32 = Color32::from_rgb(0xD5, 0xD8, 0xDC);
-const VACH_THA: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF1);
-const NEN_RE_MUC: Color32 = Color32::from_rgb(0xEE, 0xF3, 0xFB);
-const CHU_PHIM: Color32 = Color32::from_rgb(0x8A, 0x8F, 0x96);
-const CHU_MUC_MO: Color32 = Color32::from_rgb(0xA3, 0xA8, 0xAE);
-const CHU_MUC_DANG: Color32 = Color32::from_rgb(0x1F, 0x5F, 0xBF);
+const NEN_RE_MUC: Color32 = crate::giao_dien::rh::NEN;
+const CHU_PHIM: Color32 = crate::giao_dien::rh::CHU_PHU;
+const CHU_MUC_MO: Color32 = crate::giao_dien::rh::CHU_MO;
 /// Thanh menu nền đen cao 38; nút menu phủ hết chiều cao.
 const CAO_THANH: f32 = 38.0;
-/// Menu thả rộng tối thiểu 230 (gồm viền), mỗi mục cao 28: đệm 6 trên dưới, 14 hai bên.
-const RONG_THA: f32 = 228.0;
-const CAO_MUC: f32 = 28.0;
-const CO_CHU: f32 = 13.0;
+/// Tấm thả rộng 264 (đệm 6 mỗi bên), mục cao 36 bo 10; mục chức năng cao 38.
+const RONG_THA: f32 = 252.0;
+const CAO_MUC: f32 = 36.0;
+const CAO_MUC_CN: f32 = 38.0;
+/// Menu Chức năng rộng hơn cho vừa tên dài + nhãn "đang phát triển".
+const RONG_THA_CN: f32 = 304.0;
+const CO_CHU: f32 = 14.0;
+/// Rời nút menu và tấm thả quá chừng này thì tấm tự đóng.
+const CHO_DONG: f64 = 0.25;
 
 /// Kiểu nút trên thanh menu: nền trong, chữ trắng; rê / mở nền #292929 góc vuông (thanh đỏ ở chân nút vẽ riêng).
 fn kieu_thanh(s: &mut egui::Style) {
@@ -37,93 +40,102 @@ fn kieu_thanh(s: &mut egui::Style) {
     s.spacing.button_padding = egui::vec2(12.0, 0.0);
 }
 
-/// Phông của thanh menu và menu thả: màn Xóa ghim dùng phông của màn (như prototype), màn khác phông giao diện chung.
-fn phong(xg: bool, co: f32, dam: bool) -> egui::FontId {
-    match (xg, dam) {
-        (true, _) => crate::chuc_nang::xoa_ghim::gui::font_xg(co, dam),
-        (false, false) => egui::FontId::proportional(co),
-        (false, true) => egui::FontId::new(co, egui::FontFamily::Name(HO_FONT_DAM.into())),
+/// Mẫu Cổ điển: thanh menu nền sáng cao 30, kẻ dưới; rê / mở nền xám nhạt, chữ đen 13.
+const CAO_THANH_CO_DIEN: f32 = 30.0;
+const NEN_THANH_CO_DIEN: Color32 = Color32::from_rgb(0xf3, 0xf4, 0xf6);
+const VIEN_THANH_CO_DIEN: Color32 = Color32::from_rgb(0xdf, 0xe2, 0xe6);
+const NEN_RE_CO_DIEN: Color32 = Color32::from_rgb(0xe5, 0xe7, 0xeb);
+const ICON_CO_DIEN: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
+
+/// Kiểu nút trên thanh menu Cổ điển: nền trong, chữ đen; rê / mở nền xám nhạt góc vuông.
+fn kieu_thanh_co_dien(s: &mut egui::Style) {
+    egui::containers::menu::menu_style(s);
+    for w in [&mut s.visuals.widgets.hovered, &mut s.visuals.widgets.active, &mut s.visuals.widgets.open] {
+        w.weak_bg_fill = NEN_RE_CO_DIEN;
+        w.bg_fill = NEN_RE_CO_DIEN;
+        w.bg_stroke = Stroke::NONE;
+        w.corner_radius = CornerRadius::ZERO;
+        w.expansion = 0.0;
     }
+    s.visuals.widgets.inactive.corner_radius = CornerRadius::ZERO;
+    s.visuals.override_text_color = Some(crate::giao_dien::chu_de::MD_CHU);
+    s.visuals.selection.bg_fill = NEN_RE_CO_DIEN;
+    s.spacing.button_padding = egui::vec2(12.0, 0.0);
 }
 
-/// Kiểu chữ mục đang dùng của menu thả (đậm), đặt cạnh `Body` để `muc` lấy đúng phông của màn.
+/// Kiểu chữ mục đang dùng của menu thả (đậm), đặt cạnh `Body`.
 fn kieu_dam() -> TextStyle {
     TextStyle::Name("menu_dam".into())
 }
 
-/// Kiểu menu thả: nền trắng, viền #D5D8DC, bo 4, bóng 0 6 18 α .16, đệm dọc 4, mục sát nhau.
-fn kieu_tha(s: &mut egui::Style, xg: bool) {
+/// Kiểu tấm thả: nền trắng bo 14, đệm 6, bóng 0 10 30 α .22, mục bo 10 cách nhau 2.
+fn kieu_tha(s: &mut egui::Style) {
+    use crate::giao_dien::rh;
+    egui::containers::menu::menu_style(s);
+    s.spacing.menu_margin = Margin::same(6);
+    s.spacing.item_spacing = egui::vec2(0.0, 2.0);
+    s.spacing.button_padding = egui::vec2(12.0, 0.0);
+    s.spacing.interact_size.y = khung(CAO_MUC);
+    s.visuals.menu_corner_radius = CornerRadius::same(14);
+    s.visuals.popup_shadow = Shadow { offset: [0, 10], blur: 30, spread: 0, color: Color32::from_black_alpha(56) };
+    s.visuals.window_stroke = Stroke::new(1.0, Color32::from_black_alpha(15));
+    s.visuals.window_fill = Color32::WHITE;
+    s.visuals.override_text_color = Some(rh::CHU);
+    for w in [&mut s.visuals.widgets.hovered, &mut s.visuals.widgets.open, &mut s.visuals.widgets.active] {
+        w.weak_bg_fill = NEN_RE_MUC;
+        w.corner_radius = CornerRadius::same(10);
+    }
+    for kieu in [TextStyle::Body, TextStyle::Button] {
+        s.text_styles.insert(kieu, rh::chu(CO_CHU));
+    }
+    s.text_styles.insert(kieu_dam(), rh::dam(CO_CHU));
+}
+
+/// Tấm thả Cổ điển: nền trắng viền #d5d8dc bo 4, bóng 0 6 18 α .16, đệm dọc 4, mục sát nhau (prototype bản cũ).
+const NEN_RE_MUC_CO_DIEN: Color32 = Color32::from_rgb(0xee, 0xf3, 0xfb);
+const CHU_CHON_CO_DIEN: Color32 = Color32::from_rgb(0x1f, 0x5f, 0xbf);
+const CAO_MUC_CO_DIEN: f32 = 28.0;
+const RONG_THA_CO_DIEN: f32 = 250.0;
+
+fn kieu_tha_co_dien(s: &mut egui::Style) {
     egui::containers::menu::menu_style(s);
     s.spacing.menu_margin = Margin::symmetric(0, 4);
     s.spacing.item_spacing = egui::vec2(0.0, 0.0);
     s.spacing.button_padding = egui::vec2(14.0, 0.0);
-    s.spacing.interact_size.y = CAO_MUC;
+    s.spacing.interact_size.y = khung(CAO_MUC_CO_DIEN);
     s.visuals.menu_corner_radius = CornerRadius::same(4);
     s.visuals.popup_shadow = Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(41) };
-    s.visuals.window_stroke = Stroke::new(1.0, VIEN_THA);
+    s.visuals.window_stroke = Stroke::new(1.0, Color32::from_rgb(0xd5, 0xd8, 0xdc));
     s.visuals.window_fill = Color32::WHITE;
-    s.visuals.widgets.hovered.weak_bg_fill = NEN_RE_MUC;
-    s.visuals.widgets.hovered.corner_radius = CornerRadius::ZERO;
-    s.visuals.widgets.open.weak_bg_fill = NEN_RE_MUC;
-    s.visuals.widgets.open.corner_radius = CornerRadius::ZERO;
-    for kieu in [TextStyle::Body, TextStyle::Button] {
-        s.text_styles.insert(kieu, phong(xg, CO_CHU, false));
+    s.visuals.override_text_color = Some(crate::giao_dien::chu_de::MD_CHU);
+    for w in [&mut s.visuals.widgets.hovered, &mut s.visuals.widgets.open, &mut s.visuals.widgets.active] {
+        w.weak_bg_fill = NEN_RE_MUC_CO_DIEN;
+        w.corner_radius = CornerRadius::ZERO;
     }
-    s.text_styles.insert(kieu_dam(), phong(xg, CO_CHU, true));
+    for kieu in [TextStyle::Body, TextStyle::Button] {
+        s.text_styles.insert(kieu, egui::FontId::proportional(co_chu(13.0)));
+    }
+    s.text_styles.insert(kieu_dam(), egui::FontId::new(co_chu(13.0), egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())));
 }
 
-/// 1 mục menu thả (không icon): chữ 13 px đệm trái 14, phím tắt 12 px #8A8F96 canh phải (giữ màu cả khi mục tắt);
-/// `dang` = mục đang dùng (đậm, xanh); chữ mờ khi `ui` đang tắt.
-fn muc(ui: &mut egui::Ui, chu: &str, phim: Option<&str>, dang: bool) -> egui::Response {
-    muc_icon(ui, None, chu, phim, dang)
-}
-
-/// Icon mini đầu mục menu Chức năng: logo nét mảnh của chức năng; Trang chủ = ngôi nhà.
-#[derive(Clone, Copy)]
-enum IconMuc {
-    TrangChu,
-    Logo(crate::giao_dien::logo_chuc_nang::Logo),
-}
-
-/// Cỡ icon mini và khoảng từ icon tới chữ.
-const CO_ICON_MUC: f32 = 16.0;
-const CACH_ICON_MUC: f32 = 8.0;
-
-/// Như `muc`, thêm icon mini 16 px ở đầu (đệm trái 14), chữ lùi sau icon.
-fn muc_icon(ui: &mut egui::Ui, icon: Option<IconMuc>, chu: &str, phim: Option<&str>, dang: bool) -> egui::Response {
-    let (o, r) = ui.allocate_exact_size(egui::vec2(RONG_THA, CAO_MUC), Sense::click());
+/// 1 mục menu thả: chữ 14 đệm trái 12, phím tắt 12,5 xám canh phải; rê chuột nền xám bo 10; chữ mờ khi `ui` đang tắt.
+fn muc(ui: &mut egui::Ui, chu: &str, phim: Option<&str>) -> egui::Response {
+    let cd = crate::giao_dien::chu_de::la_co_dien(ui.ctx());
+    let (rong, cao, le) = if cd { (RONG_THA_CO_DIEN, CAO_MUC_CO_DIEN, 14.0) } else { (RONG_THA, CAO_MUC, 12.0) };
+    let (o, r) = ui.allocate_exact_size(egui::vec2(khung(rong), khung(cao)), Sense::click());
     let bat = ui.is_enabled();
     let p = ui.painter();
     if bat && r.hovered() {
-        p.rect_filled(o, 0.0, NEN_RE_MUC);
-    }
-    let thuong = TextStyle::Body.resolve(ui.style());
-    let (font, mau) = if !bat {
-        (thuong.clone(), CHU_MUC_MO)
-    } else if dang {
-        (ui.style().text_styles.get(&kieu_dam()).cloned().unwrap_or_else(|| thuong.clone()), CHU_MUC_DANG)
-    } else {
-        (thuong.clone(), CHU)
-    };
-    let mut trai = o.left() + 14.0;
-    if let Some(ic) = icon {
-        let oi = Rect::from_center_size(egui::pos2(trai + CO_ICON_MUC / 2.0, o.center().y), egui::vec2(CO_ICON_MUC, CO_ICON_MUC));
-        match ic {
-            IconMuc::Logo(l) => crate::giao_dien::logo_chuc_nang::ve_mau(p, oi, l, mau),
-            IconMuc::TrangChu => {
-                // Ngôi nhà: mái tam giác + thân + cửa
-                let net = Stroke::new(1.3, mau);
-                let q = |x: f32, y: f32| egui::pos2(oi.left() + x * CO_ICON_MUC, oi.top() + y * CO_ICON_MUC);
-                p.add(egui::Shape::line(vec![q(0.08, 0.5), q(0.5, 0.12), q(0.92, 0.5)], net));
-                p.add(egui::Shape::line(vec![q(0.22, 0.4), q(0.22, 0.9), q(0.78, 0.9), q(0.78, 0.4)], net));
-                p.add(egui::Shape::line(vec![q(0.42, 0.9), q(0.42, 0.64), q(0.58, 0.64), q(0.58, 0.9)], net));
-            }
+        if cd {
+            p.rect_filled(o, 0.0, NEN_RE_MUC_CO_DIEN);
+        } else {
+            p.rect_filled(o, 10.0, NEN_RE_MUC);
         }
-        trai += CO_ICON_MUC + CACH_ICON_MUC;
     }
-    p.text(egui::pos2(trai, o.center().y), egui::Align2::LEFT_CENTER, chu, font, mau);
+    let font = TextStyle::Body.resolve(ui.style());
+    p.text(egui::pos2(o.left() + le, o.center().y), egui::Align2::LEFT_CENTER, chu, font.clone(), if bat { CHU } else { CHU_MUC_MO });
     if let Some(k) = phim {
-        p.text(egui::pos2(o.right() - 14.0, o.center().y), egui::Align2::RIGHT_CENTER, k, egui::FontId::new(12.0, thuong.family), CHU_PHIM);
+        p.text(egui::pos2(o.right() - le, o.center().y), egui::Align2::RIGHT_CENTER, k, egui::FontId::new(co_chu(12.5), font.family), CHU_PHIM);
     }
     r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::MenuItem, bat, chu));
     if bat {
@@ -133,10 +145,113 @@ fn muc_icon(ui: &mut egui::Ui, icon: Option<IconMuc>, chu: &str, phim: Option<&s
     }
 }
 
-/// Vạch ngăn 1 px #ECEEF1, lề trên dưới 4.
+/// (icon bộ nét tròn, màu riêng, đang phát triển) của một chức năng — như ô ở Trang chủ.
+fn kieu_chuc_nang(cn: crate::app::trang_chu::ChonChucNang) -> (&'static str, crate::giao_dien::rh::Mau, bool) {
+    use crate::app::trang_chu::ChonChucNang as C;
+    use crate::giao_dien::rh;
+    match cn {
+        C::Dem => ("rh_dem", rh::M_DEM, false),
+        C::Tach => ("rh_tach", rh::M_TACH, false),
+        C::MucLuc => ("rh_muc_luc", rh::M_MUC_LUC, false),
+        C::BocTach => ("rh_boc", rh::M_BOC, false),
+        C::XoaGhim => ("rh_ghim", rh::M_GHIM, false),
+        C::ChuanTen => ("rh_ten", rh::M_DANG_PHAT_TRIEN, true),
+        C::Ky => ("rh_ky", rh::M_KY, false),
+        C::Aip => ("rh_goi", rh::M_DANG_PHAT_TRIEN, true),
+        C::ScanCanon => ("rh_scan", rh::M_SCAN, false),
+    }
+}
+
+/// 1 mục của menu Chức năng: icon nét đen trên chấm màu (rê chuột / đang mở thì nước dâng), tên; `dang` = chức năng
+/// đang mở (nền màu nhạt, chữ đậm, dấu tích); chức năng đang phát triển có nhãn xám ở mép phải.
+fn muc_chuc_nang(ui: &mut egui::Ui, cn: crate::app::trang_chu::ChonChucNang, ten: &str, dang: bool) -> egui::Response {
+    use crate::giao_dien::{icon_svg, rh};
+    let (khoa, mau, dpt) = kieu_chuc_nang(cn);
+    if crate::giao_dien::chu_de::la_co_dien(ui.ctx()) {
+        return muc_chuc_nang_co_dien(ui, ten, dang, dpt);
+    }
+    let (o, r) = ui.allocate_exact_size(egui::vec2(khung(RONG_THA_CN), khung(CAO_MUC_CN)), Sense::click());
+    if dang {
+        ui.painter().rect_filled(o, 10.0, mau.n);
+    } else if r.hovered() {
+        ui.painter().rect_filled(o, 10.0, rh::XAM);
+    }
+    let o_icon = Rect::from_center_size(egui::pos2(o.left() + 24.0, o.center().y), egui::vec2(28.0, 28.0));
+    let mau_icon = if dang { rh::Mau { m: mau.m, n: Color32::WHITE } } else { mau };
+    crate::app::trang_chu::ve_icon_nuoc(ui, o_icon, ui.scope_id().with(("menu_nuoc", khoa)), khoa, mau_icon, 18.0, dang || r.hovered(), dang, false);
+    let p = ui.painter();
+    p.text(egui::pos2(o.left() + 50.0, o.center().y), egui::Align2::LEFT_CENTER, ten, if dang { rh::dam(CO_CHU) } else { rh::chu(CO_CHU) }, rh::CHU);
+    if dang {
+        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(o.right() - 20.0, o.center().y), egui::vec2(16.0, 16.0)), "rh_tick", Some(mau.m), 2.0);
+    } else if dpt {
+        let f = rh::chu(11.5);
+        let g = p.layout_no_wrap("đang phát triển".into(), f.clone(), rh::CHU_PHU);
+        let cao_nhan = khung(20.0);
+        rh::nhan_vien(p, egui::pos2(o.right() - 10.0 - g.size().x - 16.0, o.center().y - cao_nhan / 2.0), "đang phát triển", f, rh::CHU_PHU, rh::NEN, cao_nhan, 8.0);
+    }
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, dang, ten));
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Mục Chức năng ở Cổ điển (prototype bản cũ): chỉ tên, đệm 14; đang mở chữ xanh đậm; đang phát triển có chữ xám mép phải.
+fn muc_chuc_nang_co_dien(ui: &mut egui::Ui, ten: &str, dang: bool, dpt: bool) -> egui::Response {
+    let (o, r) = ui.allocate_exact_size(egui::vec2(khung(RONG_THA_CO_DIEN), khung(CAO_MUC_CO_DIEN)), Sense::click());
+    let p = ui.painter();
+    if r.hovered() {
+        p.rect_filled(o, 0.0, NEN_RE_MUC_CO_DIEN);
+    }
+    let thuong = TextStyle::Body.resolve(ui.style());
+    let (font, mau) = if dang { (kieu_dam().resolve(ui.style()), CHU_CHON_CO_DIEN) } else { (thuong.clone(), crate::giao_dien::chu_de::MD_CHU) };
+    p.text(egui::pos2(o.left() + 14.0, o.center().y), egui::Align2::LEFT_CENTER, ten, font, mau);
+    if dpt {
+        p.text(egui::pos2(o.right() - 14.0, o.center().y), egui::Align2::RIGHT_CENTER, "đang phát triển", egui::FontId::new(co_chu(12.0), thuong.family), crate::giao_dien::chu_de::MD_CHU_PHU);
+    }
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::MenuItem, true, dang, ten));
+    r.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Vạch ngăn 1 px, lề trên dưới 4.
 fn vach(ui: &mut egui::Ui) {
-    let (o, _) = ui.allocate_exact_size(egui::vec2(RONG_THA, 9.0), Sense::hover());
-    ui.painter().hline(o.x_range(), o.center().y, Stroke::new(1.0, VACH_THA));
+    // Cổ điển: kẻ hết bề ngang tấm, màu #eceef1, lề trên dưới 4 (prototype bản cũ)
+    if crate::giao_dien::chu_de::la_co_dien(ui.ctx()) {
+        let (o, _) = ui.allocate_exact_size(egui::vec2(khung(RONG_THA_CO_DIEN), 9.0), Sense::hover());
+        ui.painter().hline(o.x_range(), o.center().y, Stroke::new(1.0, Color32::from_rgb(0xec, 0xee, 0xf1)));
+        return;
+    }
+    let (o, _) = ui.allocate_exact_size(egui::vec2(khung(RONG_THA), 7.0), Sense::hover());
+    ui.painter().hline(o.x_range().shrink(8.0), o.center().y, Stroke::new(1.0, crate::giao_dien::rh::VIEN_NHAT));
+}
+
+/// Rê chuột vào nút menu là xổ tấm thả (không cần bấm). Trả vùng nút + vùng tấm đang mở để tính lúc tự đóng.
+fn xo_khi_re<R>(ctx: &egui::Context, r: &egui::Response, mo: &Option<egui::InnerResponse<R>>) -> (Rect, bool) {
+    let id = egui::Popup::default_response_id(r);
+    let dang_mo = mo.is_some() || egui::Popup::is_id_open(ctx, id);
+    if r.enabled() && r.hovered() && !r.clicked() && !dang_mo {
+        egui::Popup::open_id(ctx, id);
+    }
+    (r.rect, dang_mo)
+}
+
+/// Tấm thả đang mở mà con trỏ rời khỏi các nút menu và mọi tấm thả quá `CHO_DONG` giây thì đóng.
+fn dong_khi_roi(ctx: &egui::Context, nut: &[(Rect, bool)]) {
+    let id = egui::Id::unique("menu_roi_tu");
+    if !nut.iter().any(|(_, mo)| *mo) {
+        ctx.data_mut(|d| d.remove::<f64>(id));
+        return;
+    }
+    let trong = ctx.pointer_latest_pos().is_some_and(|c| nut.iter().any(|(o, _)| o.expand2(egui::vec2(0.0, 8.0)).contains(c)) || ctx.layer_id_at(c).is_some_and(|l| l.order == egui::Order::Foreground));
+    let gio = ctx.input(|i| i.time);
+    if trong {
+        ctx.data_mut(|d| d.remove::<f64>(id));
+    } else {
+        let tu = ctx.data_mut(|d| *d.get_temp_mut_or(id, gio));
+        if gio - tu >= CHO_DONG {
+            egui::Popup::close_all(ctx);
+            ctx.data_mut(|d| d.remove::<f64>(id));
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        }
+    }
 }
 
 /// Thanh đỏ 2 px ở chân nút menu đang rê chuột / đang mở.
@@ -166,12 +281,13 @@ fn ve_nhan_chuc_nang(ui: &mut egui::Ui, ten: &str, khoa_icon: &str, mau: crate::
     let g = ui.painter().layout_no_wrap(ten.into(), rh::dam(13.0), rh::CHU);
     let rong = 8.0 + 16.0 + 8.0 + g.size().x + 12.0;
     let vung = ui.available_rect_before_wrap();
-    let r = egui::Rect::from_min_size(egui::pos2(vung.right() - rong, vung.center().y - 13.0), egui::vec2(rong, 26.0));
+    let cao = khung(26.0);
+    let r = egui::Rect::from_min_size(egui::pos2(vung.right() - rong, vung.center().y - cao / 2.0), egui::vec2(rong, cao));
     if r.left() < vung.left() + 8.0 {
         return;
     }
     let p = ui.painter();
-    p.rect_filled(r, 13.0, mau.n);
+    p.rect_filled(r, cao / 2.0, mau.n);
     icon_svg::ve_net(ui, egui::Rect::from_center_size(egui::pos2(r.left() + 16.0, r.center().y), egui::vec2(16.0, 16.0)), khoa_icon, Some(mau.m), 1.8);
     p.galley(egui::pos2(r.left() + 32.0, r.center().y - g.size().y / 2.0), g, rh::CHU);
 }
@@ -180,73 +296,86 @@ impl UngDungChinh {
     pub(super) fn thanh_menu(&mut self, ui: &mut egui::Ui) {
         let khoa = self.dang_chay();
         use crate::giao_dien::icon_svg;
-        let xg = self.man == Man::XoaGhim;
         let ctx = ui.ctx().clone();
+        let cd = crate::giao_dien::chu_de::la_co_dien(&ctx);
+        let cao_thanh = khung(if cd { CAO_THANH_CO_DIEN } else { CAO_THANH });
+        let (nen_thanh, nen_nut_mo, mau_icon) = if cd { (NEN_THANH_CO_DIEN, NEN_RE_CO_DIEN, ICON_CO_DIEN) } else { (crate::giao_dien::rh::DEN, NEN_NUT_MO, Color32::WHITE) };
         // Icon của prototype (thư mục · lưới · nắng · dấu hỏi 14 px #555, mũi 8 px #444); nút tắt: mờ
         let mo = if khoa { 0.45 } else { 1.0 };
-        let icon = |khoa_icon: &str, co: f32| egui::Atom::from(icon_svg::anh(&ctx, khoa_icon, Some(Color32::WHITE), egui::vec2(co, co)).tint(Color32::WHITE.gamma_multiply(mo)));
+        let icon = |khoa_icon: &str, co: f32| egui::Atom::from(icon_svg::anh(&ctx, khoa_icon, Some(mau_icon), egui::vec2(co, co)).tint(Color32::WHITE.gamma_multiply(mo)));
         // Thanh menu như prototype: cao 38, nền đen #151515, lề 10 hai bên; mỗi nút đệm 12 px hai bên, icon / chữ / mũi
         // cách 7 px, chữ trắng 14 px; rê hoặc đang mở: nền #292929 và thanh đỏ 2 px ở chân nút
-        egui::Panel::top("menu").exact_size(CAO_THANH).show_separator_line(false).frame(egui::Frame::new().fill(crate::giao_dien::rh::DEN).inner_margin(Margin { left: 10, right: 10, top: 0, bottom: 0 })).show(ui, |ui| {
+        egui::Panel::top("menu").exact_size(cao_thanh).show_separator_line(false).frame(egui::Frame::new().fill(nen_thanh).inner_margin(Margin { left: 10, right: 10, top: 0, bottom: 0 })).show(ui, |ui| {
+            if cd {
+                let r = ui.max_rect();
+                ui.painter().hline(r.x_range().expand(10.0), r.bottom() + 0.5, Stroke::new(1.0, VIEN_THANH_CO_DIEN));
+            }
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.spacing_mut().icon_spacing = 7.0;
-            ui.spacing_mut().interact_size.y = CAO_THANH;
+            ui.spacing_mut().interact_size.y = cao_thanh;
             for kieu in [TextStyle::Body, TextStyle::Button] {
-                ui.style_mut().text_styles.insert(kieu, crate::giao_dien::rh::chu(14.0));
+                ui.style_mut().text_styles.insert(kieu, crate::giao_dien::rh::chu(if cd { 13.0 } else { 14.0 }));
             }
-            let cau_hinh_tha = egui::containers::menu::MenuConfig::new().style(move |s: &mut egui::Style| kieu_tha(s, xg));
-            egui::MenuBar::new().style(kieu_thanh).config(cau_hinh_tha).ui(ui, |ui| {
+            let cau_hinh_tha = egui::containers::menu::MenuConfig::new().style(if cd { kieu_tha_co_dien } else { kieu_tha });
+            egui::MenuBar::new().style(if cd { kieu_thanh_co_dien } else { kieu_thanh }).config(cau_hinh_tha).ui(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // Nút đang mở menu thả: tô nền dưới chữ (MenuButton không tự đánh dấu)
                 let nen_mo = |ui: &egui::Ui, idx: egui::layers::ShapeIdx, r: &egui::Response, mo: bool| {
                     if mo {
-                        ui.painter().set(idx, egui::Shape::rect_filled(r.rect, 0.0, NEN_NUT_MO));
+                        ui.painter().set(idx, egui::Shape::rect_filled(r.rect, 0.0, nen_nut_mo));
                     }
-                    if mo || (r.hovered() && r.enabled()) {
+                    if !cd && (mo || (r.hovered() && r.enabled())) {
                         thanh_do(ui, r.rect);
                     }
                 };
-                let nut_menu = |ten: &'static str, khoa_icon: &str| egui::Button::new((icon(khoa_icon, 14.0), ten, icon("caret", 8.0))).min_size(egui::vec2(0.0, CAO_THANH));
+                let nut_menu = |ten: &'static str, khoa_icon: &str| egui::Button::new((icon(khoa_icon, 14.0), ten, icon("caret", 8.0))).min_size(egui::vec2(0.0, cao_thanh));
+                // Nút Trang chủ cố định ở đầu thanh (Red Hat: chỉ icon + vạch ngăn; Cổ điển: icon + chữ, không vạch)
+                let nut_nha = if cd {
+                    egui::Button::new((icon("rh_nha", 15.0), "Trang chủ")).min_size(egui::vec2(0.0, cao_thanh))
+                } else {
+                    egui::Button::new(egui::Atom::from(icon_svg::anh_net(&ctx, "rh_nha", Some(Color32::WHITE), egui::vec2(18.0, 18.0), Some(1.7)).tint(Color32::WHITE.gamma_multiply(mo)))).min_size(egui::vec2(40.0, cao_thanh))
+                };
+                let nha = ui.add_enabled(!khoa, nut_nha);
+                nha.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !khoa, "Trang chủ"));
+                if !cd && nha.hovered() && nha.enabled() {
+                    thanh_do(ui, nha.rect);
+                }
+                if nha.on_hover_text("Trang chủ").on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong").clicked() {
+                    self.chuyen_man(Man::TrangChu);
+                }
+                if !cd {
+                    let (o_vach, _) = ui.allocate_exact_size(egui::vec2(9.0, cao_thanh), Sense::hover());
+                    ui.painter().vline(o_vach.center().x, egui::Rangef::new(o_vach.center().y - 9.0, o_vach.center().y + 9.0), Stroke::new(1.0, crate::giao_dien::rh::CHU_VUA));
+                }
+                let mut nut_tha: Vec<(Rect, bool)> = Vec::with_capacity(3);
                 ui.add_enabled_ui(!khoa, |ui| {
                     let idx = ui.painter().add(egui::Shape::Noop);
                     let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Tệp tin", "menu_tep")).ui(ui, |ui| self.menu_tep_tin(ui));
                     nen_mo(ui, idx, &r, mo.is_some());
+                    nut_tha.push(xo_khi_re(&ctx, &r, &mo));
                 })
                 .response
                 .on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong");
                 ui.add_enabled_ui(!khoa, |ui| {
                     let idx = ui.painter().add(egui::Shape::Noop);
                     let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Chức năng", "menu_chuc_nang")).ui(ui, |ui| {
-                        use crate::app::trang_chu::ChonChucNang;
-                        use crate::giao_dien::logo_chuc_nang::Logo;
-                        // "Trang chủ" đứng đầu, rồi các chức năng có màn theo thứ tự ô ở Trang chủ (tên cũng từ đó)
-                        let logo = |cn: ChonChucNang| match cn {
-                            ChonChucNang::Dem => Logo::Dem,
-                            ChonChucNang::Tach => Logo::Tach,
-                            ChonChucNang::MucLuc => Logo::MucLuc,
-                            ChonChucNang::BocTach => Logo::BocTach,
-                            ChonChucNang::XoaGhim => Logo::XoaGhim,
-                            ChonChucNang::ChuanTen => Logo::ChuanTen,
-                            ChonChucNang::Ky => Logo::Ky,
-                            ChonChucNang::Aip => Logo::Aip,
-                            ChonChucNang::ScanCanon => Logo::ScanCanon,
-                        };
-                        let mut ds = vec![(Man::TrangChu, IconMuc::TrangChu, "Trang chủ")];
-                        ds.extend(crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu).into_iter().map(|(ten, cn)| (super::man_cua(cn), IconMuc::Logo(logo(cn)), ten)));
-                        for (man, ic, ten) in ds {
-                            if muc_icon(ui, Some(ic), ten, None, self.man == man).clicked() {
+                        // Các chức năng có màn theo thứ tự ô ở Trang chủ (tên cũng từ đó); về Trang chủ bằng nút đầu thanh
+                        for (ten, cn) in crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu) {
+                            let man = super::man_cua(cn);
+                            if muc_chuc_nang(ui, cn, ten, self.man == man).clicked() {
                                 self.chuyen_man(man);
                                 ui.close();
                             }
                         }
                     });
                     nen_mo(ui, idx, &r, mo.is_some());
+                    nut_tha.push(xo_khi_re(&ctx, &r, &mo));
                 })
                 .response
                 .on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong để đổi chức năng");
                 let dang_mo = self.hop_cau_hinh.is_some();
-                let cau_hinh = ui.add_enabled(!khoa, egui::Button::new((icon("menu_cau_hinh", 14.0), "Cấu hình")).min_size(egui::vec2(0.0, CAO_THANH)).selected(dang_mo)).on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong để sửa Cấu hình");
-                if dang_mo || (cau_hinh.hovered() && cau_hinh.enabled()) {
+                let cau_hinh = ui.add_enabled(!khoa, egui::Button::new((icon("menu_cau_hinh", 14.0), "Cấu hình")).min_size(egui::vec2(0.0, cao_thanh)).selected(dang_mo)).on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong để sửa Cấu hình");
+                if !cd && (dang_mo || (cau_hinh.hovered() && cau_hinh.enabled())) {
                     thanh_do(ui, cau_hinh.rect);
                 }
                 if cau_hinh.clicked() && !dang_mo {
@@ -265,26 +394,29 @@ impl UngDungChinh {
                 let idx = ui.painter().add(egui::Shape::Noop);
                 let (r, mo) = egui::containers::menu::MenuButton::from_button(nut_menu("Trợ giúp", "menu_tro_giup")).ui(ui, |ui| {
                     use crate::app::tro_giup::HopTroGiup;
-                    if muc(ui, "Kiểm tra cập nhật…", None, false).clicked() {
+                    if muc(ui, "Kiểm tra cập nhật…", None).clicked() {
                         self.tro_giup = Some(HopTroGiup::cap_nhat(self.cfg.tu_kiem_cap_nhat));
                         ui.close();
                     }
-                    if muc(ui, "Hướng dẫn sử dụng", Some("F1"), false).clicked() {
+                    if muc(ui, "Hướng dẫn sử dụng", Some("F1")).clicked() {
                         self.tro_giup = Some(HopTroGiup::HuongDan(self.tab_huong_dan()));
                         ui.close();
                     }
-                    if muc(ui, "Thông tin", None, false).clicked() {
+                    vach(ui);
+                    if muc(ui, "Thông tin", None).clicked() {
                         self.tro_giup = Some(HopTroGiup::ThongTin);
                         ui.close();
                     }
                 });
                 nen_mo(ui, idx, &r, mo.is_some());
+                nut_tha.push(xo_khi_re(&ctx, &r, &mo));
+                dong_khi_roi(&ctx, &nut_tha);
                 // Màn Xóa ghim: ^ thu gọn / mở thanh công cụ ở góc phải (ẩn khi chưa mở gì, vì màn đầu không có thanh công cụ)
                 if self.man == Man::XoaGhim && self.xoa_ghim.dang_mo() {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.xoa_ghim.nut_thu_gon_cong_cu(ui);
                     });
-                } else if let Some((ten, khoa_icon, mau)) = nhan_chuc_nang(self.man) {
+                } else if let (false, Some((ten, khoa_icon, mau))) = (cd, nhan_chuc_nang(self.man)) {
                     ve_nhan_chuc_nang(ui, ten, khoa_icon, mau);
                 }
             });
@@ -316,7 +448,7 @@ impl UngDungChinh {
             _ => ("Mở file PDF…", false),
         };
         let ly_do = "Chức năng này làm việc theo thư mục / chưa hỗ trợ mở file";
-        if ui.add_enabled_ui(duoc_file, |ui| muc(ui, ten_file, Some("Ctrl+O"), false)).inner.on_disabled_hover_text(ly_do).clicked() {
+        if ui.add_enabled_ui(duoc_file, |ui| muc(ui, ten_file, Some("Ctrl+O"))).inner.on_disabled_hover_text(ly_do).clicked() {
             ui.close();
             match man {
                 Man::XoaGhim => self.xoa_ghim.chon_file_pdf(),
@@ -330,7 +462,7 @@ impl UngDungChinh {
             }
         }
         let duoc_tm = matches!(man, Man::Dem | Man::Tach | Man::BocTach | Man::XoaGhim | Man::Ky);
-        if ui.add_enabled_ui(duoc_tm, |ui| muc(ui, "Mở thư mục…", Some("Ctrl+Shift+O"), false)).inner.on_disabled_hover_text("Chọn chức năng làm việc theo thư mục trước").clicked() {
+        if ui.add_enabled_ui(duoc_tm, |ui| muc(ui, "Mở thư mục…", Some("Ctrl+Shift+O"))).inner.on_disabled_hover_text("Chọn chức năng làm việc theo thư mục trước").clicked() {
             ui.close();
             if man == Man::XoaGhim {
                 self.xoa_ghim.chon_thu_muc();
@@ -351,9 +483,9 @@ impl UngDungChinh {
         // Làm tiếp gần đây: cùng danh sách Trang chủ
         let mut chon_gd = None;
         ui.add_enabled_ui(!self.gan_day.ds.is_empty(), |ui| {
-            // Mũi menu con: chữ "▸" 12 px #8A8F96 ở cột phím tắt (như prototype)
-            let mui = egui::RichText::new("▸").font(egui::FontId::new(12.0, TextStyle::Body.resolve(ui.style()).family)).color(CHU_PHIM);
-            let nut = egui::Button::new("Gần đây").right_text(mui).min_size(egui::vec2(RONG_THA, CAO_MUC));
+            // Mũi menu con: chữ "›" xám ở cột phím tắt (như prototype)
+            let mui = egui::RichText::new("›").font(egui::FontId::new(co_chu(14.0), TextStyle::Body.resolve(ui.style()).family)).color(CHU_PHIM);
+            let nut = egui::Button::new("Gần đây").right_text(mui).min_size(egui::vec2(khung(RONG_THA), khung(CAO_MUC)));
             egui::containers::menu::SubMenuButton::from_button(nut).ui(ui, |ui| {
                 for (i, m) in self.gan_day.ds.iter().enumerate().take(crate::giao_dien::gan_day::TOI_DA_TOM) {
                     let cn = match m.cn {
@@ -365,14 +497,14 @@ impl UngDungChinh {
                         crate::giao_dien::gan_day::ChucNang::ScanCanon => "Scan Canon",
                         crate::giao_dien::gan_day::ChucNang::KySo => "Ký số",
                     };
-                    let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None, false)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
+                    let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {
                         chon_gd = Some(crate::app::trang_chu::ChonTrangChu::GanDay(i));
                         ui.close();
                     }
                 }
                 vach(ui);
-                if muc(ui, "Xoá lịch sử", None, false).clicked() {
+                if muc(ui, "Xoá lịch sử", None).clicked() {
                     chon_gd = Some(crate::app::trang_chu::ChonTrangChu::XoaHet);
                     ui.close();
                 }
@@ -389,7 +521,7 @@ impl UngDungChinh {
             Man::Ky => self.ky_so.thu_muc_ket_qua().filter(|p| p.is_dir()),
             _ => None,
         };
-        if ui.add_enabled_ui(ra.is_some(), |ui| muc(ui, "Mở thư mục kết quả", None, false)).inner.on_disabled_hover_text("Chưa có thư mục kết quả").clicked() {
+        if ui.add_enabled_ui(ra.is_some(), |ui| muc(ui, "Mở thư mục kết quả", None)).inner.on_disabled_hover_text("Chưa có thư mục kết quả").clicked() {
             ui.close();
             if let Some(p) = &ra {
                 mo_bang_he_dieu_hanh(p);
@@ -400,7 +532,7 @@ impl UngDungChinh {
         let goc = self.thu_muc_phien();
         let ly_do_phien = "Mở thư mục ở màn Tách văn bản, Bóc tách dữ liệu hoặc Xóa ghim trước";
         ui.add_enabled_ui(goc.is_some(), |ui| {
-            if muc(ui, "Xuất phiên làm việc…", None, false).on_disabled_hover_text(ly_do_phien).clicked() {
+            if muc(ui, "Xuất phiên làm việc…", None).on_disabled_hover_text(ly_do_phien).clicked() {
                 if let Some(g) = goc.clone() {
                     if self.ghi_xuong_dia_neu_dang_mo(&g) {
                         self.hop_phien.xuat(g, ui.ctx());
@@ -410,7 +542,7 @@ impl UngDungChinh {
                 }
                 ui.close();
             }
-            if muc(ui, "Nhập phiên làm việc…", None, false).on_disabled_hover_text(ly_do_phien).clicked() {
+            if muc(ui, "Nhập phiên làm việc…", None).on_disabled_hover_text(ly_do_phien).clicked() {
                 if let Some(g) = goc.clone() {
                     self.hop_phien.chon_goi(g, ui.ctx());
                 }
@@ -419,7 +551,7 @@ impl UngDungChinh {
         });
         vach(ui);
         let mo = (man == Man::XoaGhim && self.xoa_ghim.dang_mo()) || (man == Man::Ky && self.ky_so.dang_mo() && !self.ky_so.dang_chay());
-        if ui.add_enabled_ui(mo, |ui| muc(ui, "Đóng thư mục", None, false)).inner.on_disabled_hover_text("Chưa mở thư mục").clicked() {
+        if ui.add_enabled_ui(mo, |ui| muc(ui, "Đóng thư mục", None)).inner.on_disabled_hover_text("Chưa mở thư mục").clicked() {
             ui.close();
             if man == Man::Ky {
                 self.ky_so.dong();

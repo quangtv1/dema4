@@ -102,18 +102,18 @@ impl TrangDuLieu {
                 },
                 |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    let rong_nut = 112.0;
+                    let rong_nut = crate::giao_dien::chu_de::khung(112.0);
                     let vi_tri = self.thu_muc_du_lieu.display().to_string();
                     ui.add(
                         egui::TextEdit::singleline(&mut vi_tri.as_str())
-                            .font(egui::FontId::proportional(12.0))
+                            .font(egui::FontId::proportional(crate::giao_dien::chu_de::co(12.0)))
                             .margin(Margin::symmetric(6, 4))
-                            .min_size(egui::vec2(0.0, 24.0))
+                            .min_size(egui::vec2(0.0, crate::giao_dien::chu_de::khung(24.0)))
                             .background_color(Color32::from_rgb(0xF8, 0xF9, 0xFA))
                             .desired_width(ui.available_width() - rong_nut - 6.0),
                     )
                     .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Vị trí thư mục dữ liệu"));
-                    if ui.add(egui::Button::new("Mở thư mục").min_size(egui::vec2(rong_nut, 24.0))).on_hover_text("Mở thư mục dữ liệu trong trình quản lý file").clicked() {
+                    if ui.add(egui::Button::new("Mở thư mục").min_size(egui::vec2(rong_nut, crate::giao_dien::chu_de::khung(24.0)))).on_hover_text("Mở thư mục dữ liệu trong trình quản lý file").clicked() {
                         crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&self.thu_muc_du_lieu);
                     }
                 },
@@ -157,7 +157,7 @@ impl TrangDuLieu {
             Hoi::XoaCache => ("Xoá cache phân tích?", "Xoá cache", DO),
             Hoi::DonCu => ("Dọn dữ liệu cũ?", "Dọn", crate::giao_dien::chu_de::XANH_COBALT),
         };
-        let phan_hoi = kh::hop(ctx, "hop_du_lieu", 440.0, RichText::new(tieu_de).strong().size(14.0), |ui| {
+        let phan_hoi = kh::hop(ctx, "hop_du_lieu", crate::giao_dien::chu_de::khung(440.0), RichText::new(tieu_de).strong().size(crate::giao_dien::chu_de::co(14.0)), |ui| {
             egui::Frame::new().inner_margin(Margin { left: 18, right: 18, top: 10, bottom: 16 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 match hoi {
@@ -209,14 +209,14 @@ fn dong_don_dep(ui: &mut egui::Ui, icon: BieuTuong, mau_icon: Color32, ten: &str
         let (o, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
         bt::ve(ui.painter(), o.translate(egui::vec2(0.0, 1.0)), icon, mau_icon);
         ui.vertical(|ui| {
-            ui.set_width((ui.available_width() - 160.0).max(120.0));
+            ui.set_width((ui.available_width() - crate::giao_dien::chu_de::khung(160.0)).max(120.0));
             ui.spacing_mut().item_spacing.y = 1.0;
-            ui.label(RichText::new(ten).size(12.5).color(CHU));
+            ui.label(RichText::new(ten).size(crate::giao_dien::chu_de::co(12.5)).color(CHU));
             let doan: Vec<(&str, bool)> = mo_ta.iter().map(|(t, d)| (t.as_str(), *d)).collect();
             doan_van(ui, &doan, 11.5, CHU_PHU);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-            let r = ui.add_enabled(bam_duoc.is_ok(), egui::Button::new(nut).min_size(egui::vec2(0.0, 24.0)));
+            let r = ui.add_enabled(bam_duoc.is_ok(), egui::Button::new(nut).min_size(egui::vec2(0.0, crate::giao_dien::chu_de::khung(24.0))));
             let r = match bam_duoc {
                 Ok(goi_y) => r.on_hover_text(goi_y),
                 Err(ly_do) => r.on_disabled_hover_text(ly_do),
@@ -233,7 +233,7 @@ fn dong_don_dep(ui: &mut egui::Ui, icon: BieuTuong, mau_icon: Color32, ten: &str
 fn doan_van(ui: &mut egui::Ui, doan: &[(&str, bool)], co: f32, mau: Color32) {
     let mut job = egui::text::LayoutJob::default();
     for (chu, dam) in doan {
-        let r = RichText::new(*chu).size(co).color(mau);
+        let r = RichText::new(*chu).size(crate::giao_dien::chu_de::co(co)).color(mau);
         let r = if *dam { r.dam() } else { r };
         r.append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::LEFT);
     }

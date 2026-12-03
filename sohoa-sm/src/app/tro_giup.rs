@@ -1,4 +1,8 @@
-//! Menu Trợ giúp: Kiểm tra cập nhật (GitHub Releases), Hướng dẫn sử dụng (F1, 2 tab), Thông tin.
+//! Menu Trợ giúp: Kiểm tra cập nhật (GitHub Releases), Hướng dẫn sử dụng (F1; danh sách chức năng bên trái), Thông tin.
+//! Ba hộp vẽ theo kiểu Red Hat (`rh::hop`): tấm trắng bo 20, bảng viền bo 12, nút viên thuốc; kiểu Cổ điển (dải tiêu đề
+//! xám, viền mảnh, góc gần vuông) ở `co_dien`.
+
+mod co_dien;
 
 use std::cmp::Ordering;
 use std::sync::mpsc::Receiver;
@@ -6,7 +10,8 @@ use std::time::Duration;
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Stroke};
 
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, XANH_LA};
+use crate::giao_dien::chu_de::{self, CHU};
+use crate::giao_dien::rh;
 use crate::giao_dien::doan_van::ve_doan;
 use crate::giao_dien::khung_hop as kh;
 use crate::giao_dien::logo_sao_mai::WEBSITE;
@@ -15,10 +20,16 @@ const API_PHAT_HANH: &str = "https://api.github.com/repos/quangtv1/dema4/release
 pub const TRANG_TAI: &str = "https://github.com/quangtv1/dema4/releases/latest";
 pub const PHIEN_BAN: &str = env!("CARGO_PKG_VERSION");
 
-const RONG: f32 = 560.0;
-/// Popup gọn (Cập nhật, Thông tin).
-const RONG_GON: f32 = 340.0;
-const CAO_THAN: f32 = 430.0;
+/// Hộp Hướng dẫn 1000 × 680: cột chức năng 232 bên trái, nội dung cuộn bên phải.
+const RONG: f32 = 1000.0;
+const CAO: f32 = 680.0;
+const RONG_COT_HD: f32 = 232.0;
+/// Phần tiêu đề + chân của hộp Hướng dẫn (ngoài vùng nội dung): tiêu đề, kẻ + đệm chân, hàng nút.
+fn cao_dau_chan(ctx: &egui::Context) -> f32 {
+    chu_de::khung(62.0) + 29.0 + rh::cao(ctx, 32.0)
+}
+/// Hộp gọn (Cập nhật, Thông tin).
+const RONG_GON: f32 = 520.0;
 
 /// So 2 phiên bản dạng `v1.2.3` / `1.2.3` theo từng số.
 pub fn so_phien_ban(a: &str, b: &str) -> Ordering {
@@ -93,98 +104,248 @@ impl HopTroGiup {
         }
     }
 
-    /// Vẽ hộp; trả true khi đóng.
+    /// Vẽ hộp; trả true khi đóng. Kiểu Cổ điển vẽ ở `co_dien`, cùng dữ liệu và cùng việc bấm.
     pub fn ve(&mut self, ctx: &egui::Context) -> bool {
-        let mut dong = false;
+        if let HopTroGiup::CapNhat { nhan, kq, .. } = self {
+            if kq.is_none() {
+                *kq = nhan.try_recv().ok();
+                ctx.request_repaint_after(Duration::from_millis(200));
+            }
+        }
+        if chu_de::la_co_dien(ctx) {
+            return co_dien::ve(self, ctx);
+        }
+        let (mut dong, mut dong_x) = (false, false);
+        let nut_dong = |ui: &mut egui::Ui, dong: &mut bool| {
+            if rh::nut_xep(ui, "Đóng", None, rh::KieuNut::Vien, true, 32.0).clicked() {
+                *dong = true;
+            }
+        };
         let ph = match self {
-            HopTroGiup::CapNhat { nhan, kq, tu_kiem } => {
-                if kq.is_none() {
-                    *kq = nhan.try_recv().ok();
-                    ctx.request_repaint_after(Duration::from_millis(200));
-                }
-                let (moi_nhat, co_moi) = match kq {
-                    None => ("đang kiểm tra…".to_string(), false),
-                    Some(Err(_)) => ("không kiểm tra được (mất mạng hoặc GitHub không trả lời)".to_string(), false),
-                    Some(Ok(tag)) => {
-                        let moi = so_phien_ban(tag, PHIEN_BAN) == Ordering::Greater;
-                        (format!("{}{}", tag.trim_start_matches('v'), if moi { " — có bản mới" } else { " — đang dùng bản mới nhất" }), moi)
-                    }
-                };
-                kh::hop(ctx, "hop_tro_giup", RONG_GON, "Kiểm tra cập nhật", |ui| {
-                    kh::bang_gon(ui, &[("Đang dùng", PHIEN_BAN, true, 12.0), ("Mới nhất", &moi_nhat, true, 12.0)]);
-                    egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 0, bottom: 6 }).show(ui, |ui| {
-                        kh::o_tick(ui, tu_kiem, "Tự kiểm tra bản mới khi mở app");
-                    });
-                    kh::ghi_gon(ui, "Có bản mới thì app báo ở hộp này; việc tải và cài vẫn do bạn bấm. Chỉ hỏi trang phát hành của sohoa-sm (GitHub), không gửi dữ liệu nào khác.", CHU_PHU);
-                    kh::chan(ui, |ui| {
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            if ui.add(kh::nut_chan("Đóng")).clicked() {
-                                dong = true;
-                            }
-                            if ui.add_enabled(co_moi, kh::nut_chan_mau("Tải bản mới", XANH_LA)).clicked() {
-                                ctx.open_url(egui::OpenUrl::new_tab(TRANG_TAI));
-                            }
+            HopTroGiup::CapNhat { kq, tu_kiem, .. } => {
+                let (moi_nhat, the, co_moi) = thong_tin_ban_moi(kq);
+                rh::hop(ctx, "hop_tro_giup", egui::vec2(RONG_GON, 0.0), "Kiểm tra cập nhật", &mut dong_x, |ui| {
+                    bang(ui, &[("Đang dùng", PHIEN_BAN, Kieu::Dam, The::Khong), ("Mới nhất", &moi_nhat, Kieu::Dam, the)]);
+                    egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: 14, bottom: 0 }).show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 10.0;
+                            rh::cong_tac(ui, tu_kiem, "Tự kiểm tra bản mới khi mở app");
+                            ui.label(RichText::new("Tự kiểm tra bản mới khi mở app").font(rh::chu(13.5)).color(rh::CHU));
                         });
+                    });
+                    ghi(ui, "Có bản mới thì app báo ở hộp này; việc tải và cài vẫn do bạn bấm. Chỉ hỏi trang phát hành của sohoa-sm (GitHub), không gửi dữ liệu nào khác.");
+                    rh::chan_hop(ui, |_| {}, |ui| {
+                        if rh::nut_xep(ui, "Tải bản mới", Some("rh_tai"), rh::KieuNut::Chinh, co_moi, 32.0).clicked() {
+                            ctx.open_url(egui::OpenUrl::new_tab(TRANG_TAI));
+                        }
+                        nut_dong(ui, &mut dong);
                     });
                 })
             }
-            HopTroGiup::HuongDan(tab) => kh::hop(ctx, "hop_tro_giup", RONG, "Hướng dẫn sử dụng", |ui| {
-                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim"), (TabHuongDan::KySo, "Ký số"), (TabHuongDan::ScanCanon, "Scan Canon")], tab);
-                kh::than(ui, "than_huong_dan", CAO_THAN, Margin { left: 22, right: 22, top: 4, bottom: 16 }, |ui| {
-                    ve_khoi(
-                        ui,
-                        match tab {
-                            TabHuongDan::Dem => HD_DEM,
-                            TabHuongDan::Tach => HD_TACH,
-                            TabHuongDan::MucLuc => HD_MUC_LUC,
-                            TabHuongDan::BocTach => HD_BOC_TACH,
-                            TabHuongDan::XoaGhim => HD_XOA_GHIM,
-                            TabHuongDan::ScanCanon => HD_SCAN_CANON,
-                            TabHuongDan::KySo => HD_KY_SO,
-                        },
-                    );
-                });
-                kh::chan(ui, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(kh::nut_chan("Đóng")).clicked() {
-                            dong = true;
+            HopTroGiup::HuongDan(tab) => rh::hop(ctx, "hop_tro_giup", egui::vec2(RONG, CAO), "Hướng dẫn sử dụng", &mut dong_x, |ui| {
+                let cao = CAO.min(ui.ctx().content_rect().height() - 40.0) - cao_dau_chan(ui.ctx());
+                let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao.max(120.0)), egui::Sense::hover());
+                // Cột trái: danh sách chức năng
+                let rong_cot = chu_de::khung(RONG_COT_HD);
+                let o_cot = Rect::from_min_max(o.min + egui::vec2(12.0, 0.0), egui::pos2(o.left() + rong_cot - 12.0, o.bottom() - 10.0));
+                let mut cot = ui.new_child(egui::UiBuilder::new().max_rect(o_cot).layout(egui::Layout::top_down(Align::Min)));
+                cot.set_clip_rect(o_cot.expand(4.0));
+                egui::ScrollArea::vertical().id_salt("hd_ds").auto_shrink([false, false]).show(&mut cot, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for (t, ten, khoa, mau) in DS_HUONG_DAN {
+                        if muc_huong_dan(ui, ten, khoa, mau, *tab == t).clicked() {
+                            *tab = t;
                         }
+                    }
+                });
+                ui.painter().vline(o.left() + rong_cot, o.y_range(), Stroke::new(1.0, rh::VIEN_NHAT));
+                // Nội dung
+                let o_nd = Rect::from_min_max(egui::pos2(o.left() + rong_cot + 1.0, o.top()), o.max);
+                let mut nd = ui.new_child(egui::UiBuilder::new().max_rect(o_nd).layout(egui::Layout::top_down(Align::Min)));
+                nd.set_clip_rect(o_nd);
+                egui::ScrollArea::vertical().id_salt(("hd_nd", *tab as u8)).auto_shrink([false, false]).show(&mut nd, |ui| {
+                    egui::Frame::new().inner_margin(Margin { left: 28, right: 28, top: 0, bottom: 22 }).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ve_khoi(ui, noi_dung(*tab));
                     });
                 });
+                rh::chan_hop(
+                    ui,
+                    |ui| {
+                        ui.allocate_ui(egui::vec2(chu_de::khung(420.0), chu_de::khung(20.0)), |ui| ve_doan(ui, "[F1] mở hướng dẫn của chức năng đang đứng · [Esc] đóng", 12.5, rh::CHU_PHU));
+                    },
+                    |ui| nut_dong(ui, &mut dong),
+                );
             }),
-            HopTroGiup::ThongTin => kh::hop(ctx, "hop_tro_giup", RONG_GON, "Thông tin", |ui| {
-                // Logo đơn vị (bỏ slogan) ở đầu hộp
-                egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 16, bottom: 0 }).show(ui, |ui| {
+            HopTroGiup::ThongTin => rh::hop(ctx, "hop_tro_giup", egui::vec2(RONG_GON, 0.0), "Thông tin", &mut dong_x, |ui| {
+                egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: 2, bottom: 16 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.vertical_centered(|ui| {
-                        let (o, _) = ui.allocate_exact_size(crate::giao_dien::logo_sao_mai::kich(150.0), egui::Sense::hover());
-                        crate::giao_dien::logo_sao_mai::ve_tinh(ui.painter(), o);
+                        ui.spacing_mut().item_spacing.y = 6.0;
+                        // Dấu Sao Mai hình nhỏ (như ở chân trang), không kèm chữ
+                        let (o, _) = ui.allocate_exact_size(crate::giao_dien::logo_sao_mai::kich_dau(56.0), egui::Sense::hover());
+                        crate::giao_dien::logo_sao_mai::ve_dau(ui.painter(), o);
+                        ui.add_space(2.0);
+                        ui.label(RichText::new("sohoa-sm").font(rh::dam(22.0)).color(rh::CHU));
+                        ui.label(RichText::new("Giải pháp số Sao Mai · bộ công cụ hỗ trợ số hoá tài liệu").font(rh::chu(13.5)).color(rh::CHU_VUA));
                     });
                 });
-                kh::bang_gon(
+                let ma_may = crate::chung::license::ma_may();
+                let chep = bang(
                     ui,
                     &[
-                        ("Ứng dụng", "sohoa-sm", true, 12.0),
-                        ("Phiên bản", PHIEN_BAN, true, 12.0),
-                        ("Mã máy", &crate::chung::license::ma_may(), true, 12.0),
-                        ("Chức năng", "Đếm trang A4 · Tách văn bản PDF", false, 12.0),
-                        ("Đơn vị", "Giải pháp số Sao Mai", false, 12.0),
-                        ("Website", WEBSITE, false, 12.0),
-                        ("Thư viện", "MuPDF (AGPL) · zxing-cpp (Apache 2.0) · ONNX Runtime (MIT) · mô hình PP-LCNet_x1_0_doc_ori (Apache 2.0) · egui", false, 11.5),
+                        ("Phiên bản", PHIEN_BAN, Kieu::Dam, The::Khong),
+                        ("Mã máy", &ma_may, Kieu::Ma, The::SaoChep),
+                        ("Website", WEBSITE, Kieu::Thuong, The::Khong),
+                        ("Thư viện", "MuPDF (AGPL) · zxing-cpp (Apache 2.0) · ONNX Runtime (MIT) · mô hình PP-LCNet_x1_0_doc_ori (Apache 2.0) · egui", Kieu::Nho, The::Khong),
                     ],
                 );
-                kh::ghi_gon(ui, "Ứng dụng gửi thống kê đếm/tách (tên máy, thư mục, số liệu) về nhóm quản lý.", CHU_PHU);
-                kh::chan(ui, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(kh::nut_chan("Đóng")).clicked() {
-                            dong = true;
-                        }
-                    });
-                });
+                if chep {
+                    ui.ctx().copy_text(ma_may.clone());
+                }
+                ghi(ui, "Ứng dụng gửi thống kê đếm/tách (tên máy, thư mục, số liệu) về nhóm quản lý.");
+                rh::chan_hop(ui, |_| {}, |ui| nut_dong(ui, &mut dong));
             }),
         };
-        dong || ph.should_close()
+        dong || dong_x || ph.should_close()
     }
+}
+
+/// Nội dung hướng dẫn của một chức năng.
+fn noi_dung(tab: TabHuongDan) -> &'static [Khoi] {
+    match tab {
+        TabHuongDan::Dem => HD_DEM,
+        TabHuongDan::Tach => HD_TACH,
+        TabHuongDan::MucLuc => HD_MUC_LUC,
+        TabHuongDan::BocTach => HD_BOC_TACH,
+        TabHuongDan::XoaGhim => HD_XOA_GHIM,
+        TabHuongDan::ScanCanon => HD_SCAN_CANON,
+        TabHuongDan::KySo => HD_KY_SO,
+    }
+}
+
+/// (bản mới nhất hiển thị, nhãn kèm theo, có bản mới hơn bản đang chạy) từ kết quả hỏi GitHub.
+fn thong_tin_ban_moi(kq: &Option<Result<String, String>>) -> (String, The, bool) {
+    match kq {
+        None => ("đang kiểm tra…".to_string(), The::Khong, false),
+        Some(Err(_)) => ("không kiểm tra được (mất mạng hoặc GitHub không trả lời)".to_string(), The::Khong, false),
+        Some(Ok(tag)) => {
+            let moi = so_phien_ban(tag, PHIEN_BAN) == Ordering::Greater;
+            (tag.trim_start_matches('v').to_string(), if moi { The::Nhan("Có bản mới", true) } else { The::Nhan("Mới nhất", false) }, moi)
+        }
+    }
+}
+
+/// (tab, tên, icon, màu) của danh sách chức năng trong hộp Hướng dẫn.
+const DS_HUONG_DAN: [(TabHuongDan, &str, &str, rh::Mau); 7] = [
+    (TabHuongDan::Dem, "Đếm trang A4", "rh_dem", rh::M_DEM),
+    (TabHuongDan::Tach, "Tách văn bản", "rh_tach", rh::M_TACH),
+    (TabHuongDan::MucLuc, "Sinh mục lục", "rh_muc_luc", rh::M_MUC_LUC),
+    (TabHuongDan::BocTach, "Bóc tách dữ liệu", "rh_boc", rh::M_BOC),
+    (TabHuongDan::XoaGhim, "Xóa ghim", "rh_ghim", rh::M_GHIM),
+    (TabHuongDan::KySo, "Ký số", "rh_ky", rh::M_KY),
+    (TabHuongDan::ScanCanon, "Scan Canon", "rh_scan", rh::M_SCAN),
+];
+
+/// 1 mục chức năng ở cột trái hộp Hướng dẫn (cùng kiểu với cột trái trang Cấu hình).
+fn muc_huong_dan(ui: &mut egui::Ui, ten: &str, khoa: &str, mau: rh::Mau, chon: bool) -> egui::Response {
+    let (o, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(40.0)), egui::Sense::click());
+    if chon {
+        ui.painter().rect_filled(o, 10.0, mau.n);
+    } else if ph.hovered() {
+        ui.painter().rect_filled(o, 10.0, rh::XAM);
+    }
+    let o_icon = Rect::from_center_size(egui::pos2(o.left() + 24.0, o.center().y), egui::vec2(28.0, 28.0));
+    let mau_icon = if chon { rh::Mau { m: mau.m, n: Color32::WHITE } } else { mau };
+    crate::app::trang_chu::ve_icon_nuoc(ui, o_icon, ui.scope_id().with(("hd_nuoc", khoa)), khoa, mau_icon, 18.0, chon || ph.hovered(), chon, false);
+    ui.painter().text(egui::pos2(o.left() + 50.0, o.center().y), egui::Align2::LEFT_CENTER, ten, if chon { rh::dam(14.0) } else { rh::chu(14.0) }, rh::CHU);
+    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, chon, ten));
+    ph.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Kiểu chữ cột giá trị của `bang`.
+#[derive(Clone, Copy, PartialEq)]
+enum Kieu {
+    Thuong,
+    Dam,
+    /// Chữ đều nét trên nền xám (mã máy).
+    Ma,
+    /// Chữ nhỏ xám (danh sách thư viện).
+    Nho,
+}
+
+/// Phần cuối dòng của `bang`.
+#[derive(Clone, Copy, PartialEq)]
+enum The {
+    Khong,
+    /// Nhãn viên; `true` = nền vàng (cần chú ý), không thì nền xanh lá.
+    Nhan(&'static str, bool),
+    /// Link "Sao chép".
+    SaoChep,
+}
+
+/// Bảng viền bo 12 của hộp Thông tin / Kiểm tra cập nhật: nhãn xám 110 | giá trị | phần cuối. Trả true khi bấm "Sao chép".
+fn bang(ui: &mut egui::Ui, dong: &[(&str, &str, Kieu, The)]) -> bool {
+    let mut chep = false;
+    egui::Frame::new().inner_margin(Margin::symmetric(24, 0)).show(ui, |ui| {
+        egui::Frame::new().stroke(Stroke::new(1.0, rh::VIEN_NHAT)).corner_radius(12).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            for (i, &(nhan, gia_tri, kieu, the)) in dong.iter().enumerate() {
+                if i > 0 {
+                    kh::ke_ngang(ui, rh::VIEN_NHAT);
+                }
+                egui::Frame::new().inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        ui.allocate_ui_with_layout(egui::vec2(chu_de::khung(110.0), chu_de::khung(20.0)), egui::Layout::left_to_right(Align::Center), |ui| {
+                            ui.set_min_width(chu_de::khung(110.0));
+                            ui.label(RichText::new(nhan).font(rh::chu(13.5)).color(rh::CHU_PHU));
+                        });
+                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                            match the {
+                                The::Khong => {}
+                                The::Nhan(chu, vang) => {
+                                    let (nen, mau) = if vang { (Color32::from_rgb(0xFF, 0xF4, 0xCC), Color32::from_rgb(0x73, 0x48, 0x0B)) } else { (Color32::from_rgb(0xE9, 0xF7, 0xDF), Color32::from_rgb(0x3D, 0x73, 0x17)) };
+                                    let g = ui.painter().layout_no_wrap(chu.into(), rh::dam(12.0), mau);
+                                    let cao_nhan = chu_de::khung(22.0);
+                                    let (o, _) = ui.allocate_exact_size(egui::vec2(g.size().x + 20.0, cao_nhan), egui::Sense::hover());
+                                    rh::nhan_vien(ui.painter(), o.min, chu, rh::dam(12.0), mau, nen, cao_nhan, 10.0);
+                                }
+                                The::SaoChep => {
+                                    let g = ui.painter().layout_no_wrap("Sao chép".into(), rh::chu(13.5), rh::XANH);
+                                    let (o, _) = ui.allocate_exact_size(g.size(), egui::Sense::hover());
+                                    chep = rh::link(ui, o.min, ui.scope_id().with(("tg_chep", i)), "Sao chép", rh::chu(13.5)).clicked();
+                                }
+                            }
+                            ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+                                if let Some(hien) = gia_tri.strip_prefix("https://") {
+                                    ui.hyperlink_to(RichText::new(hien).font(rh::chu(13.5)).color(rh::XANH), gia_tri);
+                                    return;
+                                }
+                                let chu = match kieu {
+                                    Kieu::Dam => RichText::new(gia_tri).font(rh::dam(13.5)).color(rh::CHU),
+                                    Kieu::Ma => RichText::new(gia_tri).font(egui::FontId::monospace(chu_de::co(12.5))).color(rh::CHU).background_color(rh::NEN),
+                                    Kieu::Nho => RichText::new(gia_tri).font(rh::chu(12.5)).color(rh::CHU_VUA),
+                                    Kieu::Thuong => RichText::new(gia_tri).font(rh::chu(13.5)).color(rh::CHU),
+                                };
+                                ui.add(egui::Label::new(chu).wrap());
+                            });
+                        });
+                    });
+                });
+            }
+        });
+    });
+    chep
+}
+
+/// Dòng ghi chú xám 12,5 dưới bảng.
+fn ghi(ui: &mut egui::Ui, chu: &str) {
+    egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: 12, bottom: 16 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.add(egui::Label::new(RichText::new(chu).font(rh::chu(12.5)).color(rh::CHU_PHU)).wrap());
+    });
 }
 
 /// Khối nội dung hướng dẫn. Trong chuỗi: `*đậm*`, `~nghiêng~`, `[phím]`, `` `mã` ``.
@@ -219,7 +380,7 @@ const HD_DEM: &[Khoi] = &[
         ("Ranh giới khổ", "Kéo vạch trên thước (mặc định ở giữa 2 khổ, vd A3|A4 = 358,5 mm). Gõ *Thử cạnh dài* để xem trang thuộc khổ nào."),
         ("Lưu · Mặc định", "Áp cho lần Đếm sau (file `.sohoa-sm.cfg` trong thư mục dữ liệu của ứng dụng). Ranh giới khác mặc định được ghi trong `_dem.txt`."),
     ]),
-    Khoi::Ghi("*Cấu hình* là trang thay màn đang làm: sidebar trái chọn chức năng (chấm cam = còn thay đổi chưa lưu), *Lưu* / *Huỷ thay đổi* / *Khôi phục mặc định* trên tiêu đề, *Quay lại* hoặc [Esc] về màn trước. [Ctrl+M] thu thành cửa sổ nhỏ, [Ctrl+B] thu sidebar; *Dữ liệu ứng dụng* có Xoá cache phân tích và Dọn dữ liệu cũ."),
+    Khoi::Ghi("*Cấu hình* là trang thay màn đang làm: cột trái chọn chức năng (chấm vàng = còn thay đổi chưa lưu), *Lưu* / *Huỷ thay đổi* / *Khôi phục mặc định* trên tiêu đề, *Quay lại* hoặc [Esc] về màn trước. [Ctrl+M] thu thành cửa sổ nhỏ, [Ctrl+B] thu cột trái; *Dữ liệu ứng dụng* có Xoá cache phân tích và Dọn dữ liệu cũ."),
     Khoi::Muc("Trang chủ › Làm tiếp gần đây"),
     Khoi::Ghi("Trang chủ giữ 5 thư mục / file vừa làm (Đếm, Tách, Mục lục, Bóc tách) kèm tình trạng lúc rời màn — bấm 1 dòng là mở lại đúng chức năng, đúng thư mục (Bóc tách: cả loại tài liệu; Mục lục: cả sheet, dòng tiêu đề, mẫu). Cùng danh sách ở *Tệp tin › Gần đây*. Thư mục đã đổi chỗ → *Chọn lại…*; dấu × cuối dòng bỏ 1 dòng, *Xoá lịch sử* bỏ hết. Danh sách lưu riêng từng máy, không nằm trong gói Xuất phiên."),
 ];
@@ -254,11 +415,12 @@ const HD_TACH: &[Khoi] = &[
         ("#Sửa", ""),
         ("Nhãn", "[S] [I] [B] gán / bấm lại để huỷ · [C] bỏ nhãn"),
         ("Xoay · xoá", "[R] 90° · [Shift+R] 180° · [Del] xoá khỏi lưới / bỏ khỏi văn bản"),
+        ("Đổi thứ tự trang", "Giữ chuột trên trang đã chọn rồi kéo (trong 1 hồ sơ): thả giữa 1 trang = đổi chỗ với trang đó · thả ở khe / mép = chèn vào đó · [Esc] huỷ. Chuột phải › Đảo ngược thứ tự đã chọn. Nhãn, góc xoay đi theo trang; tab Hồ sơ chỉ kéo được ở bộ lọc Tất cả, tab Văn bản kéo được cả sang văn bản khác (thả lên dòng của nó ở cột trái)."),
         ("#Chung", ""),
         ("Hoàn tác", "[Ctrl+Z] hoàn tác · [Ctrl+Y] làm lại — riêng từng nhóm lọc"),
         ("Khác", "[Ctrl+S] lưu nhãn · [Ctrl] + cuộn hoặc nút − / + cỡ ảnh · [PgUp] [PgDn] văn bản trước/sau · [F1] hướng dẫn"),
     ]),
-    Khoi::Ghi("Nhãn, góc xoay, cờ duyệt và kết quả phân tích lưu trong kho dữ liệu của ứng dụng (Windows `%LOCALAPPDATA%\\sohoa-sm`, macOS `~/Library/Application Support/sohoa-sm`), **theo nội dung từng PDF** — đổi tên / di chuyển thư mục, mở thư mục cha hay con vẫn thấy lại, không phân tích lại; cùng 1 PDF ở nhiều chỗ dùng chung nhãn. Thư mục đầu vào và file PDF gốc không bị sửa. Trước khi Tách, file đã bị thay bản khác không tách theo nhãn cũ. *Phân tích lại* = làm lại từ đầu (cả các bản chép của cùng PDF)."),
+    Khoi::Ghi("Nhãn, góc xoay, thứ tự trang, cờ duyệt và kết quả phân tích lưu trong kho dữ liệu của ứng dụng (Windows `%LOCALAPPDATA%\\sohoa-sm`, macOS `~/Library/Application Support/sohoa-sm`), **theo nội dung từng PDF** — đổi tên / di chuyển thư mục, mở thư mục cha hay con vẫn thấy lại, không phân tích lại; cùng 1 PDF ở nhiều chỗ dùng chung nhãn. Thư mục đầu vào và file PDF gốc không bị sửa. Trước khi Tách, file đã bị thay bản khác không tách theo nhãn cũ. *Phân tích lại* = làm lại từ đầu (cả các bản chép của cùng PDF)."),
     Khoi::Ghi("*Làm tiếp trên máy khác*: *Tệp tin › Xuất phiên làm việc…* đóng gói nhãn, góc xoay, cache phân tích và kết quả bóc tách của thư mục đang mở thành `<tên>.sohoa-sm.zip` (không có khoá API, license, cấu hình). Ở máy kia mở thư mục chứa các PDF đó (cấp nào, tên gì cũng được — khớp theo nội dung file) rồi *Nhập phiên làm việc…*: mỗi hồ sơ giữ bản sửa sau cùng — nên chia hồ sơ cho từng người, không đổi ngưỡng / Phân tích lại giữa chừng, để đồng hồ máy đúng giờ."),
 ];
 
@@ -355,15 +517,14 @@ const HD_SCAN_CANON: &[Khoi] = &[
     ]),
 ];
 
-const CO_CHU: f32 = 12.5;
+const CO_CHU: f32 = 13.5;
 /// line-height 1.6 của prototype.
 const CAO_DONG: f32 = CO_CHU * 1.6;
-const XANH_BUOC: Color32 = Color32::from_rgb(0x2F, 0x7B, 0xD9);
 
 
 /// Huy hiệu nhãn 18×18 trước tên dòng bảng (S / I / B / · / Nghi trắng / Nghi xoay).
 fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::Vec2::splat(chu_de::khung(18.0)), egui::Sense::hover());
     let p = ui.painter();
     let o = r.shrink(0.5);
     let duong = |p: &egui::Painter, mau: Color32, nen: Color32| {
@@ -372,7 +533,7 @@ fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
         p.extend(egui::Shape::dashed_line(&canh, Stroke::new(1.0, mau), 3.0, 2.0));
     };
     let chu = |p: &egui::Painter, s: &str, mau: Color32| {
-        p.text(r.center(), egui::Align2::CENTER_CENTER, s, egui::FontId::proportional(11.0), mau);
+        p.text(r.center(), egui::Align2::CENTER_CENTER, s, egui::FontId::proportional(chu_de::co(11.0)), mau);
     };
     match ma {
         "s" => {
@@ -404,75 +565,88 @@ fn huy_hieu(ui: &mut egui::Ui, ma: &str) {
 
 pub fn ve_khoi(ui: &mut egui::Ui, khoi: &[Khoi]) {
     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-    let ke = |ui: &mut egui::Ui, mau: u8| crate::giao_dien::khung_hop::ke_ngang(ui, Color32::from_gray(mau));
-    for k in khoi {
-        match k {
+    let mut i = 0;
+    while i < khoi.len() {
+        match &khoi[i] {
             Khoi::Muc(t) => {
-                ui.add_space(16.0);
+                ui.add_space(if i == 0 { 4.0 } else { 20.0 });
                 let (ten, phu) = t.split_once('|').unwrap_or((t, ""));
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(ten).dam().size(CO_CHU));
+                    ui.label(RichText::new(ten).font(rh::dam(16.0)).color(rh::CHU));
                     if !phu.is_empty() {
-                        ui.add_space(6.0);
-                        ui.label(RichText::new(phu).size(11.5).color(CHU_PHU));
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(phu).font(rh::chu(12.5)).color(rh::CHU_PHU));
                     }
                 });
-                ui.add_space(4.0);
-                ke(ui, 0xE6);
-                ui.add_space(8.0);
+                ui.add_space(10.0);
             }
             Khoi::Buoc(ds) => {
-                for (i, b) in ds.iter().enumerate() {
+                for (k, b) in ds.iter().enumerate() {
                     ui.horizontal_top(|ui| {
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
-                        ui.painter().circle_filled(r.center(), 10.0, XANH_BUOC);
-                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (i + 1).to_string(), egui::FontId::new(11.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())), Color32::WHITE);
-                        ui.add_space(10.0);
-                        ui.vertical(|ui| ve_doan(ui, b, CO_CHU, CHU));
-                    });
-                    ui.add_space(7.0);
-                }
-            }
-            Khoi::Bang(dong) => {
-                for (i, (ten, mo_ta)) in dong.iter().enumerate() {
-                    if let Some(nhom) = ten.strip_prefix('#') {
-                        ui.add_space(if i == 0 { 2.0 } else { 10.0 });
-                        ui.label(RichText::new(nhom).dam().size(11.5).color(CHU_PHU));
-                        ui.add_space(3.0);
-                        ke(ui, 0xE6);
-                        continue;
-                    }
-                    ui.add_space(5.0);
-                    ui.horizontal_top(|ui| {
-                        ui.allocate_ui_with_layout(egui::vec2(132.0, CAO_DONG), egui::Layout::left_to_right(Align::Center), |ui| {
-                            ui.set_min_width(132.0);
-                            let ten = match ten.strip_prefix('{').and_then(|s| s.split_once('}')) {
-                                Some((ma, con)) => {
-                                    huy_hieu(ui, ma);
-                                    ui.add_space(6.0);
-                                    con
-                                }
-                                None => ten,
-                            };
-                            ui.label(RichText::new(ten).dam().size(CO_CHU));
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), egui::Sense::hover());
+                        ui.painter().circle_filled(r.center(), 12.0, rh::CHU);
+                        ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, (k + 1).to_string(), rh::dam(12.5), Color32::WHITE);
+                        ui.add_space(12.0);
+                        ui.vertical(|ui| {
+                            ui.add_space(1.0);
+                            ve_doan(ui, b, CO_CHU, CHU);
                         });
-                        ui.vertical(|ui| ve_doan(ui, mo_ta, CO_CHU, Color32::from_gray(0x44)));
                     });
-                    ui.add_space(5.0);
-                    ke(ui, 0xF2);
+                    ui.add_space(10.0);
                 }
             }
+            Khoi::Bang(dong) => ve_bang(ui, dong),
             Khoi::Ghi(t) => {
-                ui.add_space(14.0);
-                let khung = egui::Frame::new().fill(Color32::from_rgb(0xF6, 0xF8, 0xFB)).inner_margin(Margin { left: 13, right: 10, top: 8, bottom: 8 }).show(ui, |ui| {
+                ui.add_space(12.0);
+                let khung = egui::Frame::new().fill(rh::XAM).corner_radius(12).inner_margin(Margin { left: 17, right: 14, top: 12, bottom: 12 }).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ve_doan(ui, t, 11.5, CHU_PHU);
+                    ve_doan(ui, t, 13.0, rh::CHU_VUA);
                 });
                 let r = khung.response.rect;
-                ui.painter().rect_filled(Rect::from_min_size(r.min, egui::vec2(3.0, r.height())), 0.0, XANH_BUOC);
+                ui.painter().rect_filled(Rect::from_min_size(r.min + egui::vec2(0.0, 8.0), egui::vec2(3.0, r.height() - 16.0)), 1.5, rh::XANH);
             }
         }
+        i += 1;
     }
+}
+
+/// Bảng viền bo 12: tên đậm 150 | mô tả; dòng `#…` = tên nhóm trên nền xám.
+fn ve_bang(ui: &mut egui::Ui, dong: &[(&str, &str)]) {
+    egui::Frame::new().stroke(Stroke::new(1.0, rh::VIEN_NHAT)).corner_radius(12).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        for (i, (ten, mo_ta)) in dong.iter().enumerate() {
+            if i > 0 {
+                kh::ke_ngang(ui, rh::VIEN_NHAT);
+            }
+            if let Some(nhom) = ten.strip_prefix('#') {
+                let goc = if i == 0 { egui::CornerRadius { nw: 11, ne: 11, sw: 0, se: 0 } } else { egui::CornerRadius::ZERO };
+                egui::Frame::new().fill(rh::XAM).corner_radius(goc).inner_margin(Margin::symmetric(14, 6)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(nhom.to_uppercase()).font(rh::dam(11.5)).color(rh::CHU_VUA));
+                });
+                continue;
+            }
+            egui::Frame::new().inner_margin(Margin::symmetric(14, 9)).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_top(|ui| {
+                    ui.allocate_ui_with_layout(egui::vec2(chu_de::khung(150.0), chu_de::co(CAO_DONG)), egui::Layout::left_to_right(Align::Center), |ui| {
+                        ui.set_min_width(chu_de::khung(150.0));
+                        let ten = match ten.strip_prefix('{').and_then(|s| s.split_once('}')) {
+                            Some((ma, con)) => {
+                                huy_hieu(ui, ma);
+                                ui.add_space(8.0);
+                                con
+                            }
+                            None => ten,
+                        };
+                        ui.label(RichText::new(ten).font(rh::dam(13.5)).color(rh::CHU));
+                    });
+                    ui.add_space(14.0);
+                    ui.vertical(|ui| ve_doan(ui, mo_ta, CO_CHU, rh::CHU_VUA));
+                });
+            });
+        }
+    });
 }
 
 #[cfg(test)]

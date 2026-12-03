@@ -28,7 +28,6 @@ mod trang;
 
 use bang_bien::NhomBien;
 
-pub const TIEU_DE: &str = "Sinh mục lục hồ sơ (Giải pháp số Sao Mai)";
 /// Khối bên phải 2 dòng đầu vào (Sheet + Dòng tiêu đề / Ghép biến) — 2 dòng thẳng cột nhau.
 /// Khối phải 2 dòng đầu vào (Sheet · Dòng tiêu đề · nút xổ / Ghép biến…) — ô đường dẫn và ô mẫu bằng nhau.
 const RONG_KHOI_PHAI: f32 = 354.0;

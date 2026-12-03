@@ -7,6 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, TextureHandle};
 
+use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU_PHU, VIEN_NHAT};
 
 /// Nấc thu phóng (%).
@@ -98,7 +99,7 @@ impl XemPdf {
             return;
         }
         if let Some(e) = &self.loi {
-            ui.painter().text(khung.center(), egui::Align2::CENTER_CENTER, e, egui::FontId::proportional(12.0), CHU_PHU);
+            ui.painter().text(khung.center(), egui::Align2::CENTER_CENTER, e, egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
             return;
         }
         if self.kich_thuoc.is_empty() {
@@ -142,7 +143,7 @@ impl XemPdf {
                     can.push((i, bac));
                 }
                 p.rect_stroke(o, 0.0, Stroke::new(1.0, VIEN_NHAT), egui::StrokeKind::Outside);
-                p.text(o.right_top() + egui::vec2(-8.0, 6.0), egui::Align2::RIGHT_TOP, format!("{}/{so}", i + 1), egui::FontId::proportional(10.5), CHU_PHU);
+                p.text(o.right_top() + egui::vec2(-8.0, 6.0), egui::Align2::RIGHT_TOP, format!("{}/{so}", i + 1), egui::FontId::proportional(chu_de::co(10.5)), CHU_PHU);
             }
             for (i, bac) in can {
                 self.cho.insert((i, bac));

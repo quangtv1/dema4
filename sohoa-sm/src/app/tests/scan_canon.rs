@@ -68,6 +68,9 @@ fn luu_xong_bat_o_boc_tach_chuyen_man_va_mo_dung_thu_muc_voi_cac_pdf_moi() {
     }
     let mut h = harness_chinh(Man::ScanCanon);
     h.run();
+    // Mặc định Bóc tách đã chọn sẵn loại + mô hình; bỏ chọn để kiểm nhánh "chưa đủ bước thì không chạy" (và không gọi mạng)
+    h.state_mut().boc_tach.loai = None;
+    h.state_mut().cfg.boc_tach.mac_dinh = None;
     h.state_mut().scan_canon.mo_boc_tach = Some((d.clone(), vec![d.join("scan_0001.pdf")]));
     h.run_steps(3);
     let app = h.state();

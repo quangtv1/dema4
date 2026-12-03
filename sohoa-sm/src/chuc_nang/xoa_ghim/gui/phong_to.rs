@@ -21,7 +21,7 @@ use crate::chuc_nang::xoa_ghim::core::bang_nhan::{KhoaTrang, TrangXg};
 use crate::chuc_nang::xoa_ghim::core::kho::NhanDuyet;
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, HO_FONT_DAM, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{CHU, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::luoi_chon::XANH_NUT;
 use crate::giao_dien::widget::chu_dong;
 
@@ -75,10 +75,10 @@ fn ngan_nho(ui: &mut egui::Ui) {
     ui.painter().vline(r.center().x, r.y_range(), Stroke::new(1.0, Color32::from_rgb(0xC9, 0xD2, 0xDD)));
 }
 
-/// Nút 26 × 20 trong nhóm; `dang` = nhãn hiện có của trang (nền xanh đậm chữ trắng). Vô hiệu thì mờ, tooltip hiện cả khi
+/// Nút 26 × 20 (nhân khung) trong nhóm; `dang` = nhãn hiện có của trang (nền xanh đậm chữ trắng). Vô hiệu thì mờ, tooltip hiện cả khi
 /// vô hiệu.
 fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, dang: bool, bat: bool, goi_y: &str) -> egui::Response {
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(26.0, 20.0), if bat { Sense::click() } else { Sense::hover() });
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(crate::giao_dien::chu_de::khung(26.0), crate::giao_dien::chu_de::khung(20.0)), if bat { Sense::click() } else { Sense::hover() });
     let ten = match &nd {
         NoiDungNut::Chu(c) => c.to_string(),
         NoiDungNut::Icon(_) => goi_y.split([' ', '(']).next().unwrap_or_default().to_string(),
@@ -94,7 +94,7 @@ fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, dang: bool, bat: bool, goi_y: &st
     match nd {
         NoiDungNut::Chu(c) => {
             let mau = if bat && dang { Color32::WHITE } else { CHU };
-            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::new(12.0, egui::FontFamily::Name(HO_FONT_DAM.into())), mau.gamma_multiply(mo));
+            p.text(r.center(), egui::Align2::CENTER_CENTER, c, egui::FontId::proportional(crate::giao_dien::chu_de::co(12.0)), mau.gamma_multiply(mo));
         }
         NoiDungNut::Icon(bt) => bieu_tuong::ve(p, Rect::from_center_size(r.center(), egui::vec2(16.0, 16.0)), bt, Color32::from_gray(0x2B).gamma_multiply(mo)),
     }
@@ -250,7 +250,7 @@ impl ManXoaGhim {
                 .corner_radius(3.0)
                 .inner_margin(Margin::symmetric(12, 5))
                 .show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(Color32::from_rgb(0x5A, 0x46, 0x00).gamma_multiply(do_ro)).size(12.5)).extend());
+                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(Color32::from_rgb(0x5A, 0x46, 0x00).gamma_multiply(do_ro)).size(crate::giao_dien::chu_de::co(12.5))).extend());
                 });
         });
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -367,7 +367,7 @@ impl ManXoaGhim {
                     truoc = true;
                 }
                 let hang = ui.max_rect();
-                ui.label(RichText::new(&ten).dam());
+                ui.label(RichText::new(&ten));
                 if bieu_tuong::nut(ui, BieuTuong::PhaiChevron, "Trang sau (→)", pt.i + 1 < ds.len()).clicked() {
                     sau = true;
                 }
@@ -435,7 +435,7 @@ impl ManXoaGhim {
                 self.thanh_hoi_nhan_hop(ui, &ten, nhan_chon, &mut viec);
             }
             let cao_hoi = ui.cursor().top() - tren;
-            let cao_vung = cao_hop - 50.0 - cao_hoi;
+            let cao_vung = cao_hop - crate::giao_dien::chu_de::khung(50.0) - cao_hoi;
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(egui::vec2(RONG_COT, cao_vung), egui::Layout::top_down(Align::Min), |ui| {
                     ui.painter().rect_filled(ui.max_rect(), 3.0, Color32::WHITE);
@@ -473,7 +473,7 @@ impl ManXoaGhim {
                                 }
                             };
                             ve_vien(ui.painter(), ve_r, &tk, false);
-                            ui.painter().text(egui::pos2(o.center().x, o.bottom() - 8.0), egui::Align2::CENTER_CENTER, self.ten_trang_nghi(v, tr), egui::FontId::proportional(10.5), CHU_PHU);
+                            ui.painter().text(egui::pos2(o.center().x, o.bottom() - 8.0), egui::Align2::CENTER_CENTER, self.ten_trang_nghi(v, tr), egui::FontId::proportional(crate::giao_dien::chu_de::co(10.5)), CHU_PHU);
                             ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Xem trang {}", self.ten_trang_nghi(v, tr))));
                             if ph.on_hover_text("Xem trang này").clicked() {
                                 bam_cot = Some(idx);
@@ -500,13 +500,13 @@ impl ManXoaGhim {
                             Some(t) => anh_nho::ve_xoay(ui.painter(), hop, t, goc_xoay),
                             None => {
                                 ui.painter().rect_filled(hop, 0.0, Color32::from_gray(225));
-                                ui.painter().text(hop.center(), egui::Align2::CENTER_CENTER, "Đang tải…", egui::FontId::proportional(13.0), CHU_PHU);
+                                ui.painter().text(hop.center(), egui::Align2::CENTER_CENTER, "Đang tải…", egui::FontId::proportional(crate::giao_dien::chu_de::co(13.0)), CHU_PHU);
                                 hop
                             }
                         };
                         // Mở từ Đích mà ảnh Đích chưa về: đang hiện ảnh gốc tạm
                         if pt.dich && !luoi && dich.is_none() && tex_chinh.is_some() {
-                            ui.painter().text(anh_r.right_top() + egui::vec2(-8.0, 8.0), egui::Align2::RIGHT_TOP, "đang vẽ ảnh Đích…", egui::FontId::proportional(11.0), CHU_PHU);
+                            ui.painter().text(anh_r.right_top() + egui::vec2(-8.0, 8.0), egui::Align2::RIGHT_TOP, "đang vẽ ảnh Đích…", egui::FontId::proportional(crate::giao_dien::chu_de::co(11.0)), CHU_PHU);
                         }
                         ve_vien(ui.painter(), anh_r, &t, true);
                     });

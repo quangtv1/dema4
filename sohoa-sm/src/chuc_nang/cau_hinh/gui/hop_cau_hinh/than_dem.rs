@@ -26,13 +26,13 @@ impl HopCauHinh {
             let o_rong = ((ui.available_width() - 4.0 * RONG_NHAN_HE_SO - 7.0 * 10.0) / 4.0).max(40.0);
             ui.scope(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
-                ui.spacing_mut().interact_size.y = 24.0;
+                ui.spacing_mut().interact_size.y = crate::giao_dien::chu_de::khung(24.0);
                 for hang in [0..4, 4..8] {
                     ui.horizontal(|ui| {
                         for k in hang {
-                            let nhan = ui.allocate_ui_with_layout(egui::vec2(RONG_NHAN_HE_SO, 24.0), egui::Layout::left_to_right(Align::Center), |ui| {
+                            let nhan = ui.allocate_ui_with_layout(egui::vec2(RONG_NHAN_HE_SO, crate::giao_dien::chu_de::khung(24.0)), egui::Layout::left_to_right(Align::Center), |ui| {
                                 ui.set_min_width(RONG_NHAN_HE_SO);
-                                ui.label(RichText::new(KHO[k]).size(11.5).color(CHU_PHU))
+                                ui.label(RichText::new(KHO[k]).size(crate::giao_dien::chu_de::co(11.5)).color(CHU_PHU))
                             });
                             let sai = loi.contains(&LoiCauHinh::HeSo(k));
                             let khac = (self.nhap.he_so[k] - crate::chung::pdf::dem::HE_SO_MAC_DINH[k]).abs() > 1e-9;
@@ -178,14 +178,14 @@ impl HopCauHinh {
         let xa0 = x_cua(self.nhap.a0_nguong_mm as f32);
         p.rect_filled(dai, 0.0, Color32::WHITE);
         ve_gach_cheo(p, Rect::from_x_y_ranges(xa0..=dai.right(), dai.y_range()), 7.0, 2.0, Color32::from_gray(0xED));
-        p.text(egui::pos2((xa0 + dai.right()) / 2.0, dai.center().y), egui::Align2::CENTER_CENTER, "A0 lớn", egui::FontId::proportional(10.5), Color32::from_gray(0x55));
+        p.text(egui::pos2((xa0 + dai.right()) / 2.0, dai.center().y), egui::Align2::CENTER_CENTER, "A0 lớn", egui::FontId::proportional(crate::giao_dien::chu_de::co(10.5)), Color32::from_gray(0x55));
         let vien = Stroke::new(1.0, VIEN_THUOC);
         p.hline(dai.x_range(), dai.top(), vien);
         p.hline(dai.x_range(), dai.bottom(), vien);
         for x in [dai.left(), dai.right()].into_iter().chain((0..7).map(|i| x_cua(self.nhap.ranh_gioi[i] as f32))) {
             p.vline(x, dai.y_range(), vien);
         }
-        let chu_chuan = egui::FontId::proportional(10.0);
+        let chu_chuan = egui::FontId::proportional(crate::giao_dien::chu_de::co(10.0));
         for (k, &c) in CANH_CHUAN_MM.iter().enumerate() {
             let xc = x_cua(c as f32);
             p.extend(egui::Shape::dotted_line(&[egui::pos2(xc, dai.top() - 8.0), egui::pos2(xc, dai.bottom())], Color32::from_gray(0x8A), 2.0, 0.5));
@@ -205,7 +205,7 @@ impl HopCauHinh {
             p.add(egui::Shape::convex_polygon(vec![egui::pos2(xt, dinh), egui::pos2(xt + 5.0, day), egui::pos2(xt - 5.0, day)], mau, Stroke::NONE));
             let md = if i == 7 { crate::chung::cau_hinh::A0_NGUONG_MAC_DINH as f32 } else { RANH_GIOI_MAC_DINH[i] as f32 };
             let doi = (v - md).abs() > 1e-3;
-            let chu = if doi { egui::FontId::new(10.5, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(10.5) };
+            let chu = if doi { egui::FontId::new(crate::giao_dien::chu_de::co(10.5), egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(crate::giao_dien::chu_de::co(10.5)) };
             p.text(egui::pos2(xt, dai.top() + 36.0), egui::Align2::CENTER_TOP, tn::so_vn(v), chu, if doi { VIEN_TAB_CHON } else { CHU });
         }
         if hover.is_some() || self.keo_tay.is_some() {
@@ -232,7 +232,7 @@ fn chu_thich_thuoc(ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         ui.add_space(10.0);
         ui.spacing_mut().item_spacing.x = 4.0;
-        let chu = |ui: &mut egui::Ui, s: &str| ui.label(RichText::new(s).size(11.0).color(CHU_PHU));
+        let chu = |ui: &mut egui::Ui, s: &str| ui.label(RichText::new(s).size(crate::giao_dien::chu_de::co(11.0)).color(CHU_PHU));
         let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, 12.0), Sense::hover());
         ui.painter().extend(egui::Shape::dotted_line(&[r.center_top(), r.center_bottom()], Color32::from_gray(0x66), 2.0, 0.5));
         chu(ui, "cạnh dài chuẩn");

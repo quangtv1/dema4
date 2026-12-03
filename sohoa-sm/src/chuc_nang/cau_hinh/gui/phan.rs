@@ -32,7 +32,8 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
         TabCauHinh::KySo => CauHinh { ky_so: c.ky_so.chi_phan_cau_hinh(), ..md },
         TabCauHinh::ScanCanon => CauHinh { scan_canon: c.scan_canon.clone(), ..md },
-        TabCauHinh::DuLieu => md,
+        // Giao diện áp và ghi ngay, không có phần "chưa lưu"
+        TabCauHinh::GiaoDien | TabCauHinh::DuLieu => md,
     }
 }
 
@@ -46,7 +47,7 @@ mod tests {
     use super::*;
     use crate::chung::cau_hinh::CauHinhScanCanon;
 
-    const MOI_TAB: [TabCauHinh; 8] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::DuLieu];
+    const MOI_TAB: [TabCauHinh; 9] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::GiaoDien, TabCauHinh::DuLieu];
 
     /// Đổi 1 trường của 1 chức năng → chỉ chức năng đó báo đổi; trường giao diện không làm chức năng nào đổi.
     #[test]
@@ -102,6 +103,8 @@ mod tests {
             an_dong_thu_muc: _,
             ch_cua_so_nho: _,
             ch_thu_ds: _,
+            // Giao diện: áp và ghi ngay ở mục Giao diện
+            giao_dien: _,
             // Thứ tự ô Trang chủ: sửa ngay ở Trang chủ, không nằm trong hộp Cấu hình
             tc_thu_tu: _,
             // Ô tick ở hộp Kiểm tra cập nhật, không nằm ở trang Cấu hình

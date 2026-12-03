@@ -144,6 +144,11 @@ impl BoChon {
         }
     }
 
+    /// Nhấn xong chuyển sang kéo trang (không phải kéo khung): bỏ việc chờ lúc thả (không thu vùng chọn về 1 ô).
+    pub fn huy_cho_tha(&mut self) {
+        self.cho_tha = ChoTha::KhongCo;
+    }
+
     /// Thả chuột trái.
     pub fn tha(&mut self) {
         if !self.dang_keo {

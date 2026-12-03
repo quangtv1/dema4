@@ -225,8 +225,9 @@ impl Th {
         assert!(self.man.borrow().hop_dau);
     }
 
+    /// Đóng popup bằng nút "Đóng" (giữ thiết kế; chỉ bấm được khi thiết kế đã nằm trong một mẫu).
     fn dong_hop_dau(&mut self) {
-        self.h.get_by_role_and_label(Role::Button, "Lưu").click();
+        self.h.get_by_role_and_label(Role::Button, "Đóng").click();
         self.h.run_steps(4);
         assert!(!self.man.borrow().hop_dau);
     }
@@ -305,6 +306,10 @@ fn thu_muc_3_pdf_hien_3_dong_nhom_theo_thu_muc_con_va_chung_thu_het_han_mo() {
     t.h.get_by_role_and_label(Role::Button, "Ký số (3)");
     t.mo_hop_dau();
     t.h.get_by_role_and_label(Role::RadioButton, "NGUYỄN VĂN AN");
+    // Chứng thư không dùng được gom vào mục "Chứng thư khác", mặc định thu gọn
+    assert!(t.h.query_by_role_and_label(Role::RadioButton, "TRẦN THỊ BÌNH").is_none());
+    t.h.get_by_role_and_label(Role::Link, "Chứng thư khác (1)").click();
+    t.h.run_steps(3);
     t.h.get_by_label("Hết hạn 02/01/2026 — không dùng được để ký.");
     assert_eq!(t.man.borrow().chung_thu.chon.as_deref(), Some(t.nguon.thumbprint().as_str()), "chứng thư ký được đầu tiên được chọn sẵn");
     t.h.get_by_role_and_label(Role::RadioButton, "TRẦN THỊ BÌNH").click();
@@ -376,12 +381,12 @@ fn popup_ket_noi_esc_huy_khong_chay_lo_va_khong_lo_pin() {
     let mut t = dung(NguonGia::moi(), 10);
     t.mo(&goc, 2);
     t.ky();
-    // Chưa kết nối: mở popup có ô mã PIN, báo rõ sẽ ký tiếp sau khi kết nối
-    t.cho(|m| m.hop_dau);
+    // Chưa kết nối: mở hộp nhập mã PIN (nút chính ghi rõ số file sẽ ký), không mở popup thiết kế dấu
+    t.cho(|m| m.chay.hop_pin_dang_mo());
     t.h.run_steps(3);
+    assert!(!t.man.borrow().hop_dau);
     t.h.get_by_role_and_label(Role::PasswordInput, "Mã PIN");
-    t.h.get_by_label("Sửa dấu và kết nối");
-    t.h.get_by_label("Kết nối xong sẽ ký 2 file.");
+    t.h.get_by_role_and_label(Role::Button, "Ký 2 file");
     t.h.key_press(egui::Key::Escape);
     t.cho(|m| !m.hop_dau && !m.chay.hop_pin_dang_mo() && !m.dang_chay());
     t.h.run_steps(3);
@@ -446,8 +451,9 @@ fn chay_lo_3_file_ra_canh_file_goc_goc_khong_doi_va_tinh_mot_luot() {
     t.ky();
     t.go_pin(PIN_DUNG);
     t.cho(|m| m.chay.da_ket_thuc());
-    t.h.get_by_label("Đã ký xong — 3 file");
-    t.h.get_by_label("Lô này đã tính 1 lượt.");
+    // Hộp kết quả gọn: dòng trạng thái, dòng chính "N file đã ký", ba con số; lượt license được kiểm ở dưới
+    t.h.get_by_label("KÝ SỐ XONG");
+    t.h.get_by_label("3 file đã ký");
     assert_eq!(t.so_ds(Loai::Xong), 3, "{}", t.man.borrow().chay.chi_tiet());
     assert!(!t.man.borrow().dang_chay(), "kết thúc thì không còn khoá menu");
     // Mặc định ghi cạnh file gốc, tên thêm _signed
@@ -462,7 +468,7 @@ fn chay_lo_3_file_ra_canh_file_goc_goc_khong_doi_va_tinh_mot_luot() {
     t.cho(|_| kho.da_dung() == 1);
     t.h.get_by_role_and_label(Role::Button, "Đóng").click();
     t.h.run_steps(3);
-    assert!(t.h.query_by_label("Đã ký xong — 3 file").is_none());
+    assert!(t.h.query_by_label("KÝ SỐ XONG").is_none());
     // Dòng gần đây: Đã ký 3/3
     let m = t.man.borrow().muc_gan_day().unwrap();
     assert_eq!((m.tinh.xong, m.tinh.tong, m.tinh.loi), (3, 3, false));
@@ -487,7 +493,9 @@ fn dung_giua_chung_ket_qua_co_so_da_ky() {
     t.cho(|m| m.chay.da_ket_thuc());
     let xong = t.so_ds(Loai::Xong);
     assert!((1..8).contains(&xong), "đã ký {xong}");
-    t.h.get_by_label_contains("Đã dừng —");
+    let da = t.man.borrow().chay.da_ky_duoc();
+    t.h.get_by_label("ĐÃ DỪNG KÝ");
+    t.h.get_by_label(&format!("{da} file đã ký · {} chưa ký", 8 - da));
     assert_eq!(t.so_ds(Loai::Loi), 0, "file chưa ký vì dừng không tính là lỗi");
     // Không còn file tạm trong thư mục ra
     let mut tam = 0;
@@ -528,7 +536,7 @@ fn rut_token_giua_lo_hien_hop_do_cam_lai_bam_ky_tiep_ky_not() {
     t.go_pin(PIN_DUNG);
     t.cho(|m| m.chay.dang_tam_dung_rut_token());
     t.h.run_steps(3);
-    t.h.get_by_label("Lô đã dừng: mất kết nối token");
+    t.h.get_by_label("MẤT KẾT NỐI TOKEN");
     t.h.get_by_label_contains("Token đã bị rút ra");
     assert!(t.man.borrow().dang_chay(), "đang tạm dừng vẫn khoá menu / hỏi khi đóng app");
     let con = 6 - t.man.borrow().chay.da_ky_duoc();
@@ -542,7 +550,8 @@ fn rut_token_giua_lo_hien_hop_do_cam_lai_bam_ky_tiep_ky_not() {
     t.go_pin(PIN_DUNG);
     t.cho(|m| m.chay.da_ket_thuc());
     assert_eq!(t.so_ds(Loai::Xong), 6, "ký đủ sau khi cắm lại: {}", t.man.borrow().chay.chi_tiet());
-    t.h.get_by_label("Đã ký xong — 6 file");
+    t.h.get_by_label("KÝ SỐ XONG");
+    t.h.get_by_label("6 file đã ký");
     let kho = t.kho_gia.clone();
     t.cho(|_| kho.da_dung() == 1);
     let _ = std::fs::remove_dir_all(&d);
@@ -655,9 +664,13 @@ fn ky_so_dang_chay_khi_mo_khoa_hoac_dang_ky() {
     t.h.get_by_role_and_label(Role::Button, "Đóng").click();
     t.h.run_steps(3);
     let truoc = t.nguon.so_lan_mo.load(Ordering::SeqCst);
+    // Danh sách được liệt kê lại ở luồng nền sau khi ký (thêm hai bản _signed, không tick sẵn): chờ xong rồi mới chọn
+    // lại hai file gốc, để kết quả không phụ thuộc lúc danh sách nạp xong
+    t.cho(|m| !m.dang_lam_moi() && !m.chay.can_ve_lai());
     for m in &mut t.man.borrow_mut().ds {
+        let la_ban_ky = m.f.duong_dan.to_string_lossy().contains("_signed");
         m.tt = super::TrangThaiFile::Chua;
-        m.chon = true;
+        m.chon = !la_ban_ky;
     }
     t.h.run_steps(2);
     t.ky();
@@ -725,6 +738,11 @@ fn doi_ly_do_va_nho_pin_ghi_cau_hinh_ra_ngoai() {
     let mut t = dung(NguonGia::moi(), 10);
     t.mo(&goc, 1);
     t.mo_hop_dau();
+    // Ô lý do chỉ nhập được khi đã tick dòng "Lý do" trong dấu
+    assert!(t.h.get_by_role_and_label(Role::TextInput, "Lý do").accesskit_node().is_disabled());
+    t.h.get_by_role_and_label(Role::CheckBox, "Lý do").click();
+    t.h.run_steps(3);
+    assert!(t.cfg.borrow().dong.ly_do);
     t.h.get_by_role_and_label(Role::TextInput, "Lý do").focus();
     t.h.get_by_role_and_label(Role::TextInput, "Lý do").type_text("Phê duyệt");
     t.h.run_steps(3);
@@ -737,19 +755,27 @@ fn doi_ly_do_va_nho_pin_ghi_cau_hinh_ra_ngoai() {
 
 
 /// Popup "Sửa dấu và kết nối": đổi cỡ phần chữ bằng tay nắm thì dấu chuyển sang bố cục tự do; bật thêm dòng thông
-/// tin; "Huỷ" trả mọi thứ về như lúc mở, "Lưu" giữ lại.
+/// tin; nút × trả mọi thứ về như lúc mở, Cập nhật mẫu rồi "Đóng" thì giữ lại.
 #[test]
 fn popup_thiet_ke_dau_keo_phan_chu_huy_thi_tra_lai_luu_thi_giu() {
     let d = thu_muc("tk_dau");
     let goc = tao_goc(&d, 1);
     let mut t = dung(NguonGia::moi(), 10);
     t.cfg.borrow_mut().hien_thi = SignatureMode::Text;
+    // Cấu hình của app luôn đã qua `lam_sach` (máy chủ dấu thời gian rỗng thành mặc định); popup đóng bằng × cũng làm
+    // sạch bản trả lại, nên bản so sánh phải ở dạng đó từ đầu
+    t.cfg.borrow_mut().lam_sach();
     t.mo(&goc, 1);
     let truoc = t.cfg.borrow().clone();
     assert!(truoc.dau_o.is_none());
     t.mo_hop_dau();
-    for ten in ["Ngang", "Dọc", "Chồng", "Huỷ", "Lưu"] {
+    for ten in ["Đóng", "Đóng cửa sổ", "Cập nhật", "Lưu mẫu mới…"] {
         t.h.get_by_role_and_label(Role::Button, ten);
+    }
+    // Kiểu xếp ảnh / chữ nay chọn qua khung "Mẫu", không còn ba nút Ngang / Dọc / Chồng
+    assert!(t.h.get_all_by_label("Mẫu").next().is_some());
+    for cu in ["Ngang", "Dọc", "Chồng"] {
+        assert!(t.h.query_by_role_and_label(Role::Button, cu).is_none(), "{cu}");
     }
     t.h.get_by_label("Ảnh trong dấu");
     t.h.get_by_role_and_label(Role::Button, "Phần chữ").click();
@@ -762,13 +788,17 @@ fn popup_thiet_ke_dau_keo_phan_chu_huy_thi_tra_lai_luu_thi_giu() {
     t.h.get_by_role_and_label(Role::CheckBox, "Chức vụ").click();
     t.h.run_steps(3);
     assert!(t.cfg.borrow().dong.chuc_vu);
-    t.h.get_by_role_and_label(Role::Button, "Huỷ").click();
+    // Thiết kế đã khác mẫu đang chọn: "Đóng" tắt cho tới khi Cập nhật mẫu; nút × đóng và bỏ thay đổi
+    assert!(t.h.get_by_role_and_label(Role::Button, "Đóng").accesskit_node().is_disabled());
+    t.h.get_by_role_and_label(Role::Button, "Đóng cửa sổ").click();
     t.h.run_steps(4);
     assert!(!t.man.borrow().hop_dau);
-    assert_eq!(*t.cfg.borrow(), truoc, "Huỷ trả cấu hình về như lúc mở popup");
-    // Lần hai: bật dòng Cơ quan rồi Lưu
+    assert_eq!(*t.cfg.borrow(), truoc, "Bấm × trả cấu hình về như lúc mở popup");
+    // Lần hai: bật dòng Cơ quan, Cập nhật mẫu rồi Đóng
     t.mo_hop_dau();
     t.h.get_by_role_and_label(Role::CheckBox, "Cơ quan").click();
+    t.h.run_steps(3);
+    t.h.get_by_role_and_label(Role::Button, "Cập nhật").click();
     t.h.run_steps(3);
     t.dong_hop_dau();
     assert!(t.cfg.borrow().dong.co_quan && t.ghi_cfg.get() > 0);
@@ -783,14 +813,17 @@ fn popup_thiet_ke_dau_co_khung_ap_cho_dau_tren_trang() {
     let mut t = dung(NguonGia::moi(), 10);
     t.mo(&goc, 1);
     t.mo_hop_dau();
-    let o = t.h.get_by_role_and_label(Role::SpinButton, "Khung rộng (mm)").rect();
-    keo(&mut t, o.center(), o.center() + egui::vec2(40.0, 0.0));
+    // Ô số là ô gõ có nút tăng / giảm hiện khi ô có tiêu điểm (không còn kéo chuột để đổi giá trị)
+    t.h.get_by_role_and_label(Role::SpinButton, "Khung rộng (mm)").focus();
+    t.h.run_steps(3);
+    t.h.get_by_role_and_label(Role::Button, "Khung rộng (mm): tăng").click();
+    t.h.run_steps(3);
     let rong = t.man.borrow().vt.bo.chung.co_mm.0;
-    assert!(rong > 86.5, "kéo ô rộng sang phải thì khung rộng ra: {rong}");
+    assert!(rong > 86.5, "bấm nút tăng ở ô rộng thì khung rộng ra: {rong}");
     assert_eq!(t.cfg.borrow().dau_co_mm.0, rong);
     t.h.get_by_role_and_label(Role::Link, "Về mặc định").click();
     t.h.run_steps(3);
-    assert_eq!(t.man.borrow().vt.bo.chung.co_mm, (86.0, 30.0));
+    assert_eq!(t.man.borrow().vt.bo.chung.co_mm, crate::chuc_nang::ky_so::core::cau_hinh::DAU_CO_MAC_DINH_MM);
     t.dong_hop_dau();
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -1142,6 +1175,10 @@ fn file_sua_mot_byte_bao_khong_hop_le_file_khong_chu_ky_bao_khong_co_chu_ky() {
     t.h.get_by_label_contains("Văn bản này chưa có chữ ký số nào.");
     // Bộ lọc chữ ký ở cuối cột trái giữ nguyên như tab Ký số: chỉ còn file không có chữ ký trong danh sách
     t.cho(|m| m.ds.iter().all(|x| x.nhom_ck.is_some()));
+    // Khối lọc mặc định thu lại (chỉ còn dòng tiêu đề): bấm tiêu đề để mở các nút lọc
+    assert!(t.h.query_by_role_and_label(Role::Button, "Lọc Không có").is_none());
+    t.h.get_by_role_and_label(Role::Button, "Lọc chữ ký").click();
+    t.h.run_steps(3);
     t.h.get_by_role_and_label(Role::Button, "Lọc Không có").click();
     t.h.run_steps(3);
     assert!(t.h.query_by_role_and_label(Role::Button, "Xem a_da_ky.pdf").is_none());

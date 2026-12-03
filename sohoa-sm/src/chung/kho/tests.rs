@@ -13,6 +13,7 @@ fn bt(so: u32, luc: u64) -> BanTach {
         nhan: [(1, Nhan::Index), (3, Nhan::Trang)].into_iter().collect(),
         xoay: [(2, Xoay { goc: 90, xac_nhan: true })].into_iter().collect(),
         duyet: [(3, 1)].into_iter().collect(),
+        thu_tu: Vec::new(),
         luc,
         chu_ky: 7,
         bia_mo: false,
@@ -322,4 +323,27 @@ fn don_khac_bo_theo_dieu_kien_va_id_con_song() {
     t.ghi_duong_dan(9, DauFile { kich_thuoc: 1, sua_giay: 1, id: (1, 1), lan_cuoi: 5_000 });
     t.ghi_duong_dan(8, DauFile { kich_thuoc: 1, sua_giay: 1, id: (2, 2), lan_cuoi: 100 });
     assert_eq!(t.id_con_song(1_000), [(1, 1)].into_iter().collect());
+}
+
+#[test]
+fn thu_tu_trang_ma_hoa_khu_hoi_va_ban_ghi_cu_van_doc_duoc() {
+    let cu = bt(3, 1);
+    // Không đổi thứ tự: không thêm byte nào, bản ghi giống hệt định dạng trước
+    let b_cu = cu.ma_hoa();
+    assert_eq!(BanTach::giai_ma(&b_cu), Some(cu.clone()));
+    let moi = BanTach { thu_tu: vec![3, 1, 2], ..cu.clone() };
+    let b_moi = moi.ma_hoa();
+    assert_eq!(b_moi.len(), b_cu.len() + 4 + 3 * 4);
+    assert_eq!(BanTach::giai_ma(&b_moi), Some(moi));
+    // Phần thứ tự cụt → bản ghi hỏng, không đọc nửa vời
+    assert_eq!(BanTach::giai_ma(&b_moi[..b_moi.len() - 2]), None);
+}
+
+#[test]
+fn chu_ky_doi_khi_doi_thu_tu_va_giu_nguyen_khi_thu_tu_goc() {
+    let (n, x, d) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let goc = chu_ky_tach(&n, &x, &d);
+    assert_eq!(chu_ky_tach_thu_tu(&n, &x, &d, &[1, 2, 3]), goc);
+    assert_eq!(chu_ky_tach_thu_tu(&n, &x, &d, &[]), goc);
+    assert_ne!(chu_ky_tach_thu_tu(&n, &x, &d, &[2, 1, 3]), goc);
 }

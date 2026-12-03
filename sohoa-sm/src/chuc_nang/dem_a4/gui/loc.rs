@@ -4,13 +4,14 @@ use eframe::egui::{self, RichText, Stroke, TextStyle};
 
 use super::{BoLoc, DongBang, LocKySo, UngDung};
 use crate::chung::pdf::dem::KHO;
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, NEN_TAB, NEN_TAB_CHON, NUT_HOVER, VIEN, VIEN_TAB_CHON};
+use crate::giao_dien::chu_de;
+use crate::giao_dien::chu_de::{CHU, CHU_MO, NEN_TAB, NEN_TAB_CHON, NUT_HOVER, VIEN, VIEN_TAB_CHON};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
-/// Liên kết chữ kiểu web: rê chuột hiện gạch chân và con trỏ bàn tay; đang chọn thì in đậm, gạch chân;
+/// Liên kết chữ kiểu web: rê chuột hiện gạch chân và con trỏ bàn tay; đang chọn thì gạch chân;
 /// không có dữ liệu thì chữ mờ, không bấm được. Trả về true khi được bấm.
 pub(super) fn lien_ket(ui: &mut egui::Ui, chu: RichText, dang_chon: bool, bat: bool) -> bool {
-    let chu = if dang_chon { chu.dam() } else if bat { chu } else { chu.color(CHU_MO) };
+    let chu = if bat { chu } else { chu.color(CHU_MO) };
     let phan_hoi = ui.add(egui::Label::new(chu).selectable(false).sense(if bat { egui::Sense::click() } else { egui::Sense::hover() }));
     if bat && (phan_hoi.hovered() || dang_chon) {
         let r = phan_hoi.rect;
@@ -65,9 +66,9 @@ impl UngDung {
     /// Thanh tab lọc liền khối ở đầu bảng: Tất cả, A0..A7 chia đều, không có khe.
     /// Tab đang chọn nền xanh nhạt + gạch xanh ở đáy; bấm lại tab đang chọn thì về Tất cả.
     pub(super) fn thanh_tab_loc(&mut self, ui: &mut egui::Ui) {
-        const CAO_TAB: f32 = 30.0;
+        fn cao_tab() -> f32 { chu_de::khung(30.0) }
         // Trải hết bề ngang khung bảng (kể cả lề trong 2px mỗi bên)
-        let (vung, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_TAB), egui::Sense::hover());
+        let (vung, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_tab()), egui::Sense::hover());
         let vung = vung.expand2(egui::vec2(2.0, 0.0));
         let rong = vung.width() / 9.0;
         let painter = ui.painter().clone();
@@ -81,7 +82,7 @@ impl UngDung {
             .collect();
 
         for (i, (loc, chu, bat)) in muc.into_iter().enumerate() {
-            let o = egui::Rect::from_min_size(vung.min + egui::vec2(i as f32 * rong, 0.0), egui::vec2(rong, CAO_TAB));
+            let o = egui::Rect::from_min_size(vung.min + egui::vec2(i as f32 * rong, 0.0), egui::vec2(rong, cao_tab()));
             let phan_hoi = ui.interact(o, ui.scope_id().with(("tab_loc", i)), if bat { egui::Sense::click() } else { egui::Sense::hover() });
             let dang_chon = self.bo_loc == loc;
             let nen = if dang_chon {
@@ -97,7 +98,7 @@ impl UngDung {
                 painter.rect_filled(day, 0.0, VIEN_TAB_CHON);
             }
             let mut chu = RichText::new(chu);
-            chu = if dang_chon { chu.dam() } else if bat { chu } else { chu.color(CHU_MO) };
+            chu = if bat { chu } else { chu.color(CHU_MO) };
             let galley = egui::WidgetText::from(chu).into_galley(ui, Some(egui::TextWrapMode::Truncate), o.width() - 8.0, TextStyle::Button);
             painter.galley(o.center() - galley.size() / 2.0, galley, CHU);
             if bat && phan_hoi.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {

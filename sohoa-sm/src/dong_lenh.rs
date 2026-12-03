@@ -134,7 +134,14 @@ fn chay_tach(kt: &license::KiemTra, tham_so: &[String]) -> i32 {
             Err(loi) => { loi.iter().for_each(|l| eprintln!("{}: dòng {}: {}", file_nhan.display(), l.dong, l.ly_do)); return 1; }
         };
         let goc_nhan = file_nhan.parent().map(Path::to_path_buf).unwrap_or_else(|| thu_muc.clone());
-        tach::ghep_ho_so(&pdf, bang_nhan, &goc_nhan, Default::default(), &thu_muc)
+        let (mut ho_so, mut canh_bao) = tach::ghep_ho_so(&pdf, bang_nhan, &goc_nhan, Default::default(), &thu_muc);
+        // Thứ tự trang đã đổi: `thu_tu_trang.txt` cạnh file nhãn (không có file = thứ tự gốc)
+        if let Ok(noi_dung) = std::fs::read_to_string(goc_nhan.join("thu_tu_trang.txt")) {
+            let (bang_tt, cb) = core_tach::thu_tu::doc_file_thu_tu(&noi_dung, &|_| None);
+            canh_bao.extend(cb);
+            canh_bao.extend(tach::gan_thu_tu(&mut ho_so, bang_tt, &goc_nhan));
+        }
+        (ho_so, canh_bao)
     } else {
         let ids = kho::ids_cua(&pdf);
         core_tach::chuyen_kho::chuyen(&thu_muc, &pdf, &ids);
@@ -166,13 +173,23 @@ fn chay_tach(kt: &license::KiemTra, tham_so: &[String]) -> i32 {
             .zip(&ids)
             .map(|(p, id)| {
                 let bt = id.and_then(|id| k.tach(id)).filter(|b| !b.bia_mo).unwrap_or_default();
-                tach::HoSoTach { pdf: p.clone(), nhan: bt.nhan, xoay: bt.xoay.into_iter().filter(|(_, x)| x.goc != 0).collect(), id: *id }
+                tach::HoSoTach { pdf: p.clone(), nhan: bt.nhan, xoay: bt.xoay.into_iter().filter(|(_, x)| x.goc != 0).collect(), thu_tu: bt.thu_tu.into_iter().map(|p| p as usize).collect(), id: *id }
             })
             .collect();
         (ho_so, Vec::new())
     };
     if let Some(f) = &xuat_nhan {
         let bang: nhan::BangNhan = ho_so.iter().filter(|h| !h.nhan.is_empty()).map(|h| (nhan::duong_dan_ghi(&thu_muc, &h.pdf), h.nhan.clone())).collect();
+        // Thứ tự trang đã đổi ghi cạnh file nhãn
+        let bang_tt: core_tach::thu_tu::BangThuTu = ho_so.iter().filter(|h| !h.thu_tu.is_empty()).map(|h| (nhan::duong_dan_ghi(&thu_muc, &h.pdf), h.thu_tu.clone())).collect();
+        let noi_dung_tt = core_tach::thu_tu::ghi_file_thu_tu(&bang_tt);
+        if !noi_dung_tt.is_empty() {
+            let f_tt = f.with_file_name("thu_tu_trang.txt");
+            if let Err(e) = std::fs::write(&f_tt, noi_dung_tt) {
+                eprintln!("Không ghi được {}: {e}", f_tt.display());
+                return 1;
+            }
+        }
         return match std::fs::write(f, nhan::ghi_file_nhan(&bang)) {
             Ok(()) => { println!("Đã ghi nhãn {} hồ sơ ra {}", bang.len(), f.display()); 0 }
             Err(e) => { eprintln!("Không ghi được {}: {e}", f.display()); 1 }

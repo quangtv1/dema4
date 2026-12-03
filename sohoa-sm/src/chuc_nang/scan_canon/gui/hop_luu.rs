@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, Margin, RichText};
 
 use crate::chuc_nang::scan_canon::core::ho_so::{ChiaFile, HoSoQuet};
 use crate::chuc_nang::scan_canon::core::xuat;
-use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_XANH};
+use crate::giao_dien::chu_de::{la_co_dien, MD_CHU, MD_CHU_PHU, MD_XANH};
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::khung_hop as kh;
 
@@ -114,12 +114,12 @@ impl HopLuu {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
                 let nhan = |ui: &mut egui::Ui, chu: &str| {
-                    ui.add_sized([86.0, 24.0], egui::Label::new(RichText::new(chu).size(12.0).color(MD_CHU_PHU)));
+                    ui.add_sized([crate::giao_dien::chu_de::co(86.0), crate::giao_dien::chu_de::khung(24.0)], egui::Label::new(RichText::new(chu).size(crate::giao_dien::chu_de::co(12.0)).color(MD_CHU_PHU)));
                 };
                 ui.horizontal(|ui| {
                     nhan(ui, if dich_may.is_some() { "Trên máy" } else { "Thư mục" });
-                    let rong = ui.available_width() - 78.0;
-                    ui.add_sized([rong, 24.0], kh::o_nhap(&mut self.thu_muc).hint_text("Chọn thư mục lưu PDF"));
+                    let rong = ui.available_width() - crate::giao_dien::chu_de::co(78.0);
+                    ui.add_sized([rong, crate::giao_dien::chu_de::khung(24.0)], kh::o_nhap(&mut self.thu_muc).hint_text("Chọn thư mục lưu PDF"));
                     if ui.add(kh::nut_chan("Chọn…")).clicked() && self.chon_tm.is_none() {
                         self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
                     }
@@ -127,31 +127,31 @@ impl HopLuu {
                 if let Some(d) = dich_may {
                     ui.horizontal(|ui| {
                         nhan(ui, "Tải lên");
-                        ui.add(egui::Label::new(RichText::new(format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy")).size(11.5).color(MD_CHU)).wrap());
+                        ui.add(egui::Label::new(RichText::new(format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy")).size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU)).wrap());
                     });
                 }
                 ui.horizontal(|ui| {
                     nhan(ui, "Tiền tố");
                     let rong = ui.available_width();
-                    ui.add_sized([rong, 24.0], kh::o_nhap(&mut self.tien_to));
+                    ui.add_sized([rong, crate::giao_dien::chu_de::khung(24.0)], kh::o_nhap(&mut self.tien_to));
                 });
                 ui.horizontal(|ui| {
                     nhan(ui, "");
                     let ten = if self.thu_muc.trim().is_empty() { String::new() } else { ten_du_kien(&self.thu_muc, &self.tien_to, so_pdf) };
                     let chu = if ten.is_empty() { "Tên file: <tiền tố>_NNNN.pdf — trùng tên thì tăng số, không ghi đè".to_string() } else { format!("Ra: {ten} · trùng tên thì tăng số, không ghi đè") };
-                    ui.add(egui::Label::new(RichText::new(chu).size(11.5).color(MD_CHU_PHU)).wrap());
+                    ui.add(egui::Label::new(RichText::new(chu).size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU)).wrap());
                 });
                 ui.horizontal_top(|ui| {
                     nhan(ui, "Chia file");
                     ui.vertical(|ui| {
                         kh::o_radio(ui, &mut self.chia, ChiaFile::MoiLanNap, &format!("Mỗi lần nạp giấy = 1 PDF ({} file, {} lần nạp)", t.so_pdf_moi_lan, t.so_lan_nap));
                         kh::o_radio(ui, &mut self.chia, ChiaFile::GopToiKhiLuu, "Gộp tất cả thành 1 PDF");
-                        ui.label(RichText::new("Muốn tách theo tờ index thì dùng chức năng Tách văn bản sau khi lưu.").size(11.5).color(MD_CHU_PHU));
+                        ui.label(RichText::new("Muốn tách theo tờ index thì dùng chức năng Tách văn bản sau khi lưu.").size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU));
                     });
                 });
                 ui.horizontal(|ui| {
                     nhan(ui, "Định dạng");
-                    ui.label(RichText::new("PDF — ảnh JPEG giữ nguyên chất lượng quét, không nén lại").size(11.5).color(MD_CHU_PHU));
+                    ui.label(RichText::new("PDF — ảnh JPEG giữ nguyên chất lượng quét, không nén lại").size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU));
                 });
                 egui::Frame::new().fill(Color32::from_rgb(0xf5, 0xf6, 0xf7)).corner_radius(4).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -163,7 +163,7 @@ impl HopLuu {
                         s += &format!(" · giữ {} (C)", t.giu_c);
                     }
                     s += &format!(" → {} trang trong {} PDF", t.so_trang_pdf, so_pdf);
-                    ui.label(RichText::new(s).size(12.0).color(MD_CHU));
+                    ui.label(RichText::new(s).size(crate::giao_dien::chu_de::co(12.0)).color(MD_CHU));
                 });
                 let mut mo = self.mo_boc_tach;
                 ui.horizontal(|ui| {
@@ -173,20 +173,20 @@ impl HopLuu {
                 self.mo_boc_tach = mo;
                 ui.horizontal(|ui| {
                     nhan(ui, "");
-                    ui.add(egui::Label::new(RichText::new("Bóc tách chạy với các PDF vừa lưu (nếu đã chọn loại tài liệu và mô hình) và tự tính lượt của Bóc tách.").size(11.5).color(MD_CHU_PHU)).wrap());
+                    ui.add(egui::Label::new(RichText::new("Bóc tách chạy với các PDF vừa lưu (nếu đã chọn loại tài liệu và mô hình) và tự tính lượt của Bóc tách.").size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU)).wrap());
                 });
                 egui::Frame::new().fill(Color32::from_rgb(0xff, 0xfb, 0xeb)).stroke(egui::Stroke::new(1.0, Color32::from_rgb(0xfd, 0xe6, 0x8a))).corner_radius(4).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let con = luot.map(|(da, han)| format!(" (còn {})", han.saturating_sub(da)));
                     let s = format!("Mỗi PDF tính 1 lượt. Lần lưu này dùng {so_pdf} lượt{}. Quét mà chưa lưu, hay bỏ lô, thì không tính.", con.unwrap_or_default());
-                    ui.add(egui::Label::new(RichText::new(s).size(12.0).color(Color32::from_rgb(0x78, 0x35, 0x0f))).wrap());
+                    ui.add(egui::Label::new(RichText::new(s).size(crate::giao_dien::chu_de::co(12.0)).color(Color32::from_rgb(0x78, 0x35, 0x0f))).wrap());
                 });
             });
             kh::chan(ui, |ui| {
-                ui.label(RichText::new("Enter = Lưu · Esc = Huỷ").size(11.5).color(MD_CHU_PHU));
+                ui.label(RichText::new("Enter = Lưu · Esc = Huỷ").size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let nhan = format!("Lưu {so_pdf} PDF");
-                    if ui.add_enabled(hop_le, kh::nut_chan_mau(&nhan, MD_XANH)).clicked() {
+                    if ui.add_enabled(hop_le, kh::nut_chan_mau(&nhan, mau_chinh(ui))).clicked() {
                         ket = KetQuaLuu::Luu;
                     }
                     if ui.add(kh::nut_chan("Huỷ")).clicked() {
@@ -221,15 +221,15 @@ pub(crate) fn hop_hoi_nghi(ctx: &egui::Context, chac: usize, nghi: usize) -> Lua
         egui::Frame::new().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.add(egui::Label::new(RichText::new("Trang nghi trắng không bị bỏ khi chưa có nhãn. Chọn cách xử lý trước khi lưu:").size(13.0).color(MD_CHU)).wrap());
-            ui.label(RichText::new(format!("{chac} trang máy chắc là trắng · {nghi} trang chỉ có số trang hoặc dấu mờ.")).size(11.5).color(MD_CHU_PHU));
+            ui.add(egui::Label::new(RichText::new("Trang nghi trắng không bị bỏ khi chưa có nhãn. Chọn cách xử lý trước khi lưu:").size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
+            ui.label(RichText::new(format!("{chac} trang máy chắc là trắng · {nghi} trang chỉ có số trang hoặc dấu mờ.")).size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU_PHU));
         });
         kh::chan(ui, |ui| {
             if ui.add(kh::nut_chan("Huỷ")).clicked() {
                 ket = LuaChonNghi::Huy;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(kh::nut_chan_mau("Xem từng trang", MD_XANH)).clicked() {
+                if ui.add(kh::nut_chan_mau("Xem từng trang", mau_chinh(ui))).clicked() {
                     ket = LuaChonNghi::Xem;
                 }
                 if ui.add(kh::nut_chan("Bỏ hết (B)")).clicked() {
@@ -274,4 +274,9 @@ mod tests {
         assert!(!h.hop_le(&TomTatLuu::default()), "không có PDF nào để lưu");
         assert_eq!(co_pdf.so_pdf(ChiaFile::GopToiKhiLuu), 1);
     }
+}
+
+/// Màu nút chính của hộp: xanh lá ở Cổ điển, xanh dương ở Red Hat.
+fn mau_chinh(ui: &egui::Ui) -> egui::Color32 {
+    if la_co_dien(ui.ctx()) { egui::Color32::from_rgb(0x15, 0x80, 0x3d) } else { MD_XANH }
 }

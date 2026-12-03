@@ -51,7 +51,7 @@ pub(crate) fn rong_o(co: f32) -> f32 {
 }
 
 pub(crate) fn cao_o(co: f32) -> f32 {
-    6.0 + co * 1.3 + 5.0 + 15.0 + 6.0
+    6.0 + co * 1.3 + 5.0 + crate::giao_dien::chu_de::khung(15.0) + 6.0
 }
 
 pub(crate) fn so_cot(rong: f32, co: f32) -> usize {
@@ -64,8 +64,9 @@ pub(crate) fn chia_hang(muc: &[Muc], so_cot: usize, cao_o: f32) -> (Vec<Hang>, f
     let (mut hang, mut y, mut i) = (Vec::new(), 0.0, 0);
     while i < muc.len() {
         if matches!(muc[i], Muc::Ngan { .. }) {
-            hang.push(Hang { y, cao: CAO_NGAN, muc: i..i + 1, ngan: true });
-            y += CAO_NGAN;
+            let cao_ngan = crate::giao_dien::chu_de::khung(CAO_NGAN);
+            hang.push(Hang { y, cao: cao_ngan, muc: i..i + 1, ngan: true });
+            y += cao_ngan;
             i += 1;
         } else {
             let mut j = i;
@@ -227,7 +228,7 @@ pub(crate) fn ten_o(so: u32, to: u32, mat: MatTrang) -> String {
 fn ve_ngan(ui: &mut egui::Ui, r: Rect, lan: u32, gio: &str, (tu, den): (u32, u32), so_to: u32, pdf: &str) {
     let p = ui.painter().clone();
     let y = r.center().y + 3.0;
-    let g1 = p.layout_no_wrap(format!("Lần nạp {lan}"), font(11.5, true), Color32::from_rgb(0x1f, 0x23, 0x28));
+    let g1 = p.layout_no_wrap(format!("Lần nạp {lan}"), font(11.5, false), Color32::from_rgb(0x1f, 0x23, 0x28));
     let mut x = r.left();
     let rong1 = g1.size().x;
     p.galley(Pos2::new(x, y - g1.size().y / 2.0), g1, Color32::PLACEHOLDER);
@@ -287,13 +288,13 @@ fn ve_o_trang(ui: &mut egui::Ui, r: Rect, t: &TrangLo, anh: Option<&Anh>, ten: &
         (None, LoaiMay::NoiDung) => (None, Color32::TRANSPARENT),
     };
     if let Some(chu) = chu {
-        let g = p.layout_no_wrap(chu.into(), font(11.0, true), Color32::WHITE);
-        let nhan = Rect::from_min_size(egui::pos2(trang.right() - g.size().x - 8.0 + 2.0, trang.top()), egui::vec2(g.size().x + 8.0, 15.0));
+        let g = p.layout_no_wrap(chu.into(), font(11.0, false), Color32::WHITE);
+        let nhan = Rect::from_min_size(egui::pos2(trang.right() - g.size().x - 8.0 + 2.0, trang.top()), egui::vec2(g.size().x + 8.0, crate::giao_dien::chu_de::khung(15.0)));
         p.rect_filled(nhan, 2.0, nen);
         p.galley(egui::pos2(nhan.left() + 4.0, nhan.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
     }
     if bi_b {
-        let g = p.layout_no_wrap("B".into(), font(16.0, true), Color32::from_rgb(0x4b, 0x55, 0x63));
+        let g = p.layout_no_wrap("B".into(), font(16.0, false), Color32::from_rgb(0x4b, 0x55, 0x63));
         let tem = Rect::from_center_size(trang.center(), egui::vec2(g.size().x + 20.0, g.size().y + 4.0));
         p.rect(tem, 5.0, Color32::from_white_alpha(205), Stroke::new(2.0, Color32::from_rgb(0x6b, 0x72, 0x80)), StrokeKind::Inside);
         p.galley(egui::pos2(tem.center().x - g.size().x / 2.0, tem.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
@@ -302,7 +303,7 @@ fn ve_o_trang(ui: &mut egui::Ui, r: Rect, t: &TrangLo, anh: Option<&Anh>, ten: &
 }
 
 fn chu_duoi(p: &egui::Painter, r: Rect, chu: &str, mau: Color32) {
-    p.text(egui::pos2(r.center().x, r.bottom() - 13.0), egui::Align2::CENTER_CENTER, chu, font(11.0, false), mau);
+    p.text(egui::pos2(r.center().x, r.bottom() - 5.5 - crate::giao_dien::chu_de::khung(15.0) / 2.0), egui::Align2::CENTER_CENTER, chu, font(11.0, false), mau);
 }
 
 fn khung_trang(r: Rect, co: f32) -> Rect {
@@ -326,8 +327,8 @@ fn ve_o_thieu(ui: &mut egui::Ui, r: Rect, to: u32, co: f32) {
     let do_dam = Color32::from_rgb(0xb9, 0x1c, 0x1c);
     p.rect_filled(trang, 1.0, Color32::from_rgb(0xff, 0xf5, 0xf5));
     crate::giao_dien::lich_su_mo::khung_net_dut(&p, trang, Stroke::new(1.5, Color32::from_rgb(0xf8, 0x71, 0x71)));
-    p.text(trang.center() - egui::vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, format!("Tờ {to}"), font(11.0, false), do_dam);
-    p.text(trang.center() + egui::vec2(0.0, 7.0), egui::Align2::CENTER_CENTER, "chưa nhận", font(11.0, false), do_dam);
+    p.text(trang.center() - egui::vec2(0.0, crate::giao_dien::chu_de::co(7.0)), egui::Align2::CENTER_CENTER, format!("Tờ {to}"), font(11.0, false), do_dam);
+    p.text(trang.center() + egui::vec2(0.0, crate::giao_dien::chu_de::co(7.0)), egui::Align2::CENTER_CENTER, "chưa nhận", font(11.0, false), do_dam);
     let ten = format!("tờ {to} · nạp lại");
     chu_duoi(&p, r, &ten, do_dam);
     let ph = ui.interact(r, ui.scope_id().with(("sc_thieu", to)), Sense::hover());

@@ -13,6 +13,7 @@ use super::vi_tri::BoDau;
 use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, HuongAnh, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
 use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, PartBox};
+use crate::giao_dien::chu_de;
 use crate::giao_dien::khung_hop::ke_ngang;
 use crate::giao_dien::icon_svg;
 
@@ -132,10 +133,11 @@ fn muc(ui: &mut egui::Ui, tieu_de: &str, phai: Option<String>, noi_dung: impl Fn
 
 /// Nút nhỏ nền trắng của cụm thu phóng; `bo` = (bo tròn đầu trái, bo tròn đầu phải) để cả cụm thành một viên thuốc.
 fn nut_zoom(ui: &mut egui::Ui, chu: &str, rong: f32, bat: bool, ten: &str, bo: (bool, bool)) -> egui::Response {
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, 26.0), if bat { Sense::click() } else { Sense::hover() });
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(26.0)), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, ten));
     let re = bat && ph.hovered();
-    let (trai, phai) = (if bo.0 { 13 } else { 0 }, if bo.1 { 13 } else { 0 });
+    let bo_goc = (r.height() / 2.0) as u8;
+    let (trai, phai) = (if bo.0 { bo_goc } else { 0 }, if bo.1 { bo_goc } else { 0 });
     let goc = egui::CornerRadius { nw: trai, sw: trai, ne: phai, se: phai };
     ui.painter().rect(r, goc, if re { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, kieu::VIEN), StrokeKind::Inside);
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font(if rong > 40.0 { 12.0 } else { 15.0 }, false), if !bat { kieu::CHU_MO } else if re { kieu::XANH_CHU } else { kieu::CHU });
@@ -301,6 +303,7 @@ impl ThietKe {
         let r = hop(d, b);
         let ten = if nguoi.ten.is_empty() { "…" } else { nguoi.ten.as_str() };
         let mau = parse_color(&cfg.mau_chu).map_or(kieu::CHU, |c| Color32::from_rgb((c[0] * 255.0) as u8, (c[1] * 255.0) as u8, (c[2] * 255.0) as u8));
+        // Chữ dấu mô phỏng cỡ thật trên giấy theo tỉ lệ trang nên dùng `font_goc` (không đổi theo cỡ chữ giao diện).
         // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng (như khi ký). Mỗi dòng hai đoạn (tiêu đề, thông tin),
         // mỗi đoạn một kiểu chữ.
         let co = (cfg.co_chu as f32 * s).max(1.0);
@@ -317,7 +320,7 @@ impl ThietKe {
                 let k = cfg.kieu_cua(dong, phan);
                 let dai = chu.chars().count();
                 let nen = if chon.contains(&(dong, phan)) { NEN_DOAN_CHON } else { Color32::TRANSPARENT };
-                job.append(&chu, 0.0, egui::TextFormat { font_id: font(co, k.dam), color: mau, italics: k.nghieng, background: nen, ..Default::default() });
+                job.append(&chu, 0.0, egui::TextFormat { font_id: kieu::font_goc(co, k.dam), color: mau, italics: k.nghieng, background: nen, ..Default::default() });
                 doan.push(((dong, phan), so_ky_tu..so_ky_tu + dai));
                 so_ky_tu += dai;
             }
@@ -337,7 +340,7 @@ impl ThietKe {
         let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
         ui.painter().rect(r, 12.0, NEN_BAN, Stroke::new(1.0, kieu::VIEN_KHUNG), StrokeKind::Inside);
         let mut zoom = self.zoom.unwrap_or(1.0).clamp(ZOOM_KHOANG.0, ZOOM_KHOANG.1);
-        let hang = Rect::from_min_max(r.min + egui::vec2(12.0, 9.0), egui::pos2(r.right() - 12.0, r.top() + 37.0));
+        let hang = Rect::from_min_max(r.min + egui::vec2(12.0, chu_de::khung(9.0)), egui::pos2(r.right() - 12.0, r.top() + chu_de::khung(37.0)));
         ui.scope_builder(egui::UiBuilder::new().max_rect(hang).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let nhan = |ui: &mut egui::Ui, chu: &str| {
@@ -543,7 +546,7 @@ impl ThietKe {
     /// không bị vùng xem dấu cắt mất khi ô nằm sát mép trên. Đang đổi kiểu và có đoạn được chọn: tác động lên các đoạn
     /// đó; không thì lên cả cụm thông tin. Trả `true` khi đổi.
     fn thanh_kieu_chu(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, rr: Rect) -> bool {
-        const CANH: f32 = 28.0;
+        let canh = chu_de::khung(28.0);
         let rieng = self.sua_chu && !self.doan_chon.is_empty();
         let kieu_dang: Vec<KieuChu> = if rieng {
             self.doan_chon.iter().map(|(d, p)| cfg.kieu_cua(*d, *p)).collect()
@@ -559,12 +562,12 @@ impl ThietKe {
         if !trong_vung.intersects(rr) {
             return false;
         }
-        let goc = egui::pos2(rr.left().max(trong_vung.left()), (rr.top() - CANH - 6.0).max(ui.ctx().content_rect().top() + 2.0));
+        let goc = egui::pos2(rr.left().max(trong_vung.left()), (rr.top() - canh - 6.0).max(ui.ctx().content_rect().top() + 2.0));
         egui::Area::new(egui::Id::NULL.with("ks_tk_thanh_kieu_chu")).order(egui::Order::Tooltip).fixed_pos(goc).constrain(false).show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 1.0;
                 for (i, (ky, bat, goi_y)) in [("A", deu_thuong, "Thường"), ("B", deu_dam, "Đậm"), ("I", deu_nghieng, "Nghiêng")].into_iter().enumerate() {
-                    let (o, ph) = ui.allocate_exact_size(Vec2::splat(CANH), Sense::click());
+                    let (o, ph) = ui.allocate_exact_size(Vec2::splat(canh), Sense::click());
                     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, bat, goi_y));
                     let (nen, mau) = if bat { (kieu::XANH, Color32::WHITE) } else if ph.hovered() { (kieu::XANH_NHAT, kieu::XANH_CHU) } else { (Color32::WHITE, kieu::CHU) };
                     ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.5)), 6.0, Color32::from_black_alpha(34));
@@ -671,7 +674,7 @@ impl ThietKe {
                         continue;
                     }
                     let ten = std::path::Path::new(duong.trim()).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 36.0), Sense::click());
+                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(36.0)), Sense::click());
                     let chon = self.chon == Some(phan);
                     if chon || ph.hovered() {
                         ui.painter().rect_filled(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
@@ -759,7 +762,7 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
         let dong = |ui: &mut egui::Ui, nhan: &str, noi_dung: &mut dyn FnMut(&mut egui::Ui)| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let (r, _) = ui.allocate_exact_size(egui::vec2(70.0, 26.0), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(egui::vec2(chu_de::khung(70.0), chu_de::khung(26.0)), Sense::hover());
                 ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, nhan, font(13.5, false), kieu::CHU_PHU);
                 noi_dung(ui);
             });

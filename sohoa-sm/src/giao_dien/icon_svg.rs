@@ -161,6 +161,30 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "rh_cau_hinh",
     "rh_luoi",
     "rh_quet",
+    // Trang Cấu hình, thanh menu, hộp Trợ giúp
+    "rh_nha",
+    "rh_du_lieu",
+    "rh_cot",
+    "rh_cua_so",
+    "rh_toan_cua_so",
+    "rh_x",
+    "rh_tick",
+    "rh_trai",
+    "rh_tai",
+    // Bộ nét đen trắng của giao diện Cổ điển (icon chức năng nét 1) và hình thư mục / file nhiều màu của danh sách
+    "cd_dem",
+    "cd_tach",
+    "cd_muc_luc",
+    "cd_boc",
+    "cd_ghim",
+    "cd_ky",
+    "cd_scan",
+    "cd_doi_ten",
+    "cd_goi",
+    "cd_nhaplieu",
+    "cd_thu_muc",
+    "cd_pdf",
+    "cd_bang",
 );
 
 fn svg_cua(khoa: &str) -> &'static str {

@@ -207,6 +207,11 @@ fn render(doc: &mupdf::Document, so: usize, rong: u32) -> Option<ColorImage> {
 
 /// Vẽ texture vừa khít `hop`, xoay `goc` (0/90/180/270, theo kim) bằng toạ độ UV — không render lại.
 pub fn ve_xoay(painter: &egui::Painter, hop: Rect, tex: &TextureHandle, goc: u16) -> Rect {
+    ve_xoay_mau(painter, hop, tex, goc, Color32::WHITE)
+}
+
+/// Như `ve_xoay`, nhân màu `mau` vào ảnh (độ mờ: `Color32::from_white_alpha`).
+pub fn ve_xoay_mau(painter: &egui::Painter, hop: Rect, tex: &TextureHandle, goc: u16, mau: Color32) -> Rect {
     let [w, h] = tex.size().map(|x| x as f32);
     let (w, h) = if goc % 180 == 90 { (h, w) } else { (w, h) };
     let ty_le = (hop.width() / w).min(hop.height() / h);
@@ -217,7 +222,7 @@ pub fn ve_xoay(painter: &egui::Painter, hop: Rect, tex: &TextureHandle, goc: u16
     let goc_hien = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom()];
     let mut mesh = egui::Mesh::with_texture(tex.id());
     for (i, p) in goc_hien.iter().enumerate() {
-        mesh.vertices.push(egui::epaint::Vertex { pos: *p, uv: uv[(i + 4 - buoc) % 4], color: Color32::WHITE });
+        mesh.vertices.push(egui::epaint::Vertex { pos: *p, uv: uv[(i + 4 - buoc) % 4], color: mau });
     }
     mesh.indices.extend([0, 1, 2, 0, 2, 3]);
     painter.add(egui::Shape::mesh(mesh));

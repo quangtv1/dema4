@@ -4,14 +4,20 @@ use eframe::egui::{self, Color32, Rect, RichText, Stroke};
 
 use crate::giao_dien::chu_de::{NEN_TAB_CHON, NEN_TIEU_DE, VIEN_NHAT};
 
-pub(crate) const CAO_DAU_BANG: f32 = 28.0;
-pub(crate) const CAO_DONG_BANG: f32 = 28.0;
+/// Chiều cao đầu bảng và dòng bảng (theo cỡ chữ: khung chứa chữ đổi nửa mức của chữ).
+pub(crate) fn cao_dau_bang() -> f32 {
+    crate::giao_dien::chu_de::khung(28.0)
+}
+
+pub(crate) fn cao_dong_bang() -> f32 {
+    crate::giao_dien::chu_de::khung(28.0)
+}
 /// Vạch mảnh giữa các dòng bảng (#F0F0F0).
 pub(crate) const VACH_DONG: Color32 = Color32::from_rgb(0xF0, 0xF0, 0xF0);
 
 /// Trước `TableBuilder` của cột trái: nền xám dải tiêu đề + viền dưới, dòng chọn nền xanh nhạt, bỏ khoảng cách dọc.
 pub(crate) fn bat_dau_bang(ui: &mut egui::Ui) {
-    let dau = Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), CAO_DAU_BANG));
+    let dau = Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), cao_dau_bang()));
     ui.painter().rect_filled(dau, 0.0, NEN_TIEU_DE);
     ui.painter().hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     ui.visuals_mut().selection.bg_fill = NEN_TAB_CHON;

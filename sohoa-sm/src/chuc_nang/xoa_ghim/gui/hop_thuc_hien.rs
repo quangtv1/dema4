@@ -15,13 +15,15 @@ use eframe::egui;
 
 use super::hop::{chan_xg, chu_tieu_de, doan_dam, hop_xg, nut_hop, CAO_TIEU_DE_HOP};
 use super::thiet_ke as tk;
-use super::widget::{font, font_dam};
+use super::widget::font;
 use super::ManXoaGhim;
 use crate::chuc_nang::xoa_ghim::core::kho::{CauHinhGhi, KieuGhi};
 use crate::chuc_nang::xoa_ghim::core::{lo, quet};
 use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
+
+mod hop_rh;
 
 /// Thẻ cách lưu: thường / đang chọn / Ghi đè đang chọn; vòng radio chưa chọn; mô tả đỏ của Ghi đè.
 const VIEN_THE: egui::Color32 = egui::Color32::from_rgb(0xE5, 0xE7, 0xEB);
@@ -195,14 +197,14 @@ fn ve_hop_thuc_hien(ctx: &egui::Context, h: &mut HoiThucHien, thu_muc_ra: &str, 
                 if i > 0 {
                     job.append(" · ", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), CHU));
                 }
-                job.append(&so_nguyen(so), 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), CHU));
+                job.append(&so_nguyen(so), 0.0, egui::TextFormat::simple(font(tk::CHU_CO), CHU));
                 job.append(chu, 0.0, egui::TextFormat::simple(font(tk::CHU_CO), CHU));
             }
             ui.label(job).on_hover_text("Có chỉnh sửa = chưa chạy, vùng / xoay / cắt / trang bỏ đã đổi từ lần chạy trước, hoặc mất kết quả.\nKhông sửa = đã chạy đúng cấu hình hiện tại.");
             let mut luu = h.che_do();
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                ui.label(egui::RichText::new("Lưu kết quả").font(font_dam(12.0)).color(CHU_PHU));
+                ui.label(egui::RichText::new("Lưu kết quả").font(font(12.0)).color(CHU_PHU));
                 if the_luu(ui, &mut luu, CheDoLuu::ThuMucRieng, thu_muc_ra, CHU_PHU, true) {
                     chon = Chon::DoiThuMuc;
                 }
@@ -213,7 +215,7 @@ fn ve_hop_thuc_hien(ctx: &egui::Context, h: &mut HoiThucHien, thu_muc_ra: &str, 
             if h.co_ca_hai() {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
-                    ui.label(egui::RichText::new("Xử lý:").font(font_dam(12.0)).color(CHU_PHU));
+                    ui.label(egui::RichText::new("Xử lý:").font(font(12.0)).color(CHU_PHU));
                     khung_hop::o_radio(ui, &mut h.tat_ca, false, &format!("Chỉ file có sửa ({})", so_nguyen(m)));
                     khung_hop::o_radio(ui, &mut h.tat_ca, true, &format!("Tất cả file đã tick ({})", so_nguyen(n)));
                 });
@@ -252,7 +254,7 @@ fn the_luu(ui: &mut egui::Ui, luu: &mut CheDoLuu, gia_tri: CheDoLuu, mo_ta: &str
     let rong = ui.available_width();
     let on = *luu == gia_tri;
     let p = ui.painter().clone();
-    let g_ten = p.layout_no_wrap(gia_tri.ten().to_owned(), font_dam(tk::CHU_CO), CHU);
+    let g_ten = p.layout_no_wrap(gia_tri.ten().to_owned(), font(tk::CHU_CO), CHU);
     let g_doi = doi.then(|| p.layout_no_wrap("Đổi…".to_owned(), font(12.0), tk::XANH));
     let rong_doi = g_doi.as_ref().map_or(0.0, |g| g.size().x + 8.0);
     let mut job = egui::text::LayoutJob::simple_singleline(mo_ta.to_owned(), font(11.5), mau_mo_ta);
@@ -442,7 +444,12 @@ impl ManXoaGhim {
     /// Vẽ hộp Thực hiện / hộp chặn đang mở và xử lý nút bấm; vẽ báo nhỏ "xong".
     pub(super) fn cac_hop_thuc_hien(&mut self, ctx: &egui::Context) {
         self.nhan_kiem_nghi(ctx);
-        if self.cho_nghi.is_some() {
+        let rh = crate::giao_dien::bang_kieu::bang(ctx).la_red_hat;
+        if self.cho_nghi.is_some() && rh {
+            if hop_rh::hop_kiem_nghi_rh(ctx) {
+                self.cho_nghi = None;
+            }
+        } else if self.cho_nghi.is_some() {
             let ph = hop_xg(ctx, "xg_kiem_nghi", 360.0, 40.0, egui::Color32::WHITE, |ui| chu_tieu_de(ui, "Đang kiểm tra…", CHU), |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                     ui.set_width(ui.available_width());
@@ -459,7 +466,8 @@ impl ManXoaGhim {
                 let goc = self.thu_muc.clone().unwrap_or_default();
                 let ten_goc = self.mot_file.as_ref().or(self.thu_muc.as_ref()).and_then(|p| p.file_stem()).map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
                 let ra = mo_ta_thu_muc(&h.thu_muc, &goc.display().to_string());
-                match ve_hop_thuc_hien(ctx, &mut h, &ra, &ten_goc) {
+                let chon = if rh { hop_rh::ve_hop_thuc_hien_rh(ctx, &mut h, &ra, &ten_goc, self.bo.tm.vung.len()) } else { ve_hop_thuc_hien(ctx, &mut h, &ra, &ten_goc) };
+                match chon {
                     Chon::DangMo => self.hoi_chay = Some(Hop::ThucHien(h)),
                     Chon::Huy => {}
                     Chon::DoiThuMuc => {
@@ -475,7 +483,7 @@ impl ManXoaGhim {
                     Chon::Ok => self.xac_nhan_thuc_hien(h),
                 }
             }
-            Some(Hop::ChuaThucHien(c)) => match ve_hop_chua(ctx, c) {
+            Some(Hop::ChuaThucHien(c)) => match if rh { hop_rh::ve_hop_chua_rh(ctx, c) } else { ve_hop_chua(ctx, c) } {
                 ChonChua::DangMo => self.hoi_chay = Some(Hop::ChuaThucHien(c)),
                 ChonChua::Dong => {}
                 ChonChua::Duyet(y) => self.yeu_cau_duyet = Some(y),

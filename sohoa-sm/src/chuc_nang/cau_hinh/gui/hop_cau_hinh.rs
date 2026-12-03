@@ -19,6 +19,8 @@ pub enum TabCauHinh {
     XoaGhim,
     KySo,
     ScanCanon,
+    /// Giao diện: mẫu, phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ (không có tuỳ chọn để lưu: chọn là áp và ghi ngay).
+    GiaoDien,
     /// Dữ liệu ứng dụng: thư mục dữ liệu, xoá cache, dọn dữ liệu cũ (không có tuỳ chọn để lưu).
     DuLieu,
 }
@@ -36,6 +38,7 @@ impl TabCauHinh {
             TabCauHinh::XoaGhim => "Xóa ghim",
             TabCauHinh::KySo => "Ký số",
             TabCauHinh::ScanCanon => "Scan Canon",
+            TabCauHinh::GiaoDien => "Giao diện",
             TabCauHinh::DuLieu => "Dữ liệu ứng dụng",
         }
     }
@@ -46,24 +49,11 @@ impl TabCauHinh {
             TabCauHinh::Tach => "Tự động nhận dạng khi Phân tích và cách ghi kết quả tách.",
             TabCauHinh::MucLuc => "Nơi ghi và tên file mục lục.",
             TabCauHinh::BocTach => "Nguồn văn bản → mô hình đọc → nơi ghi kết quả.",
-            TabCauHinh::XoaGhim => "",
+            TabCauHinh::XoaGhim => "Nhận diện, xuất file, hiệu năng và hiển thị.",
             TabCauHinh::KySo => "Dấu thời gian, font và nội dung chữ ký, số file ký song song, mã PIN đã lưu.",
             TabCauHinh::ScanCanon => "Hồ sơ quét và ngưỡng dò trang trắng.",
+            TabCauHinh::GiaoDien => "Mẫu giao diện, phông chữ, cỡ chữ, màu nhấn và hiệu ứng — áp cho mọi màn của ứng dụng.",
             TabCauHinh::DuLieu => "Thư mục dữ liệu, cache phân tích và dọn dữ liệu cũ — dùng chung mọi chức năng.",
-        }
-    }
-
-    /// Tên biểu tượng (`cau_hinh::gui::bieu_tuong`).
-    pub fn bieu_tuong(self) -> &'static str {
-        match self {
-            TabCauHinh::Dem => "dem",
-            TabCauHinh::Tach => "tach",
-            TabCauHinh::MucLuc => "muc_luc",
-            TabCauHinh::BocTach => "boc_tach",
-            TabCauHinh::XoaGhim => "xoa_ghim",
-            TabCauHinh::KySo => "ky_so",
-            TabCauHinh::ScanCanon => "scan_canon",
-            TabCauHinh::DuLieu => "du_lieu",
         }
     }
 }
@@ -115,6 +105,8 @@ pub struct HopCauHinh {
     pub cua_so_nho: bool,
     pub thu_ds: bool,
     pub doi_giao_dien: bool,
+    /// Vừa đổi ở mục Giao diện (`nhap.giao_dien`): app áp vào cấu hình đang dùng và ghi ngay.
+    pub doi_gd: bool,
     /// Đang hỏi "Lưu thay đổi trước khi quay lại?".
     pub(crate) hoi_roi: bool,
     pub(crate) toast: Option<(String, std::time::Instant)>,
@@ -216,6 +208,7 @@ impl HopCauHinh {
             cua_so_nho: cfg.ch_cua_so_nho,
             thu_ds: cfg.ch_thu_ds,
             doi_giao_dien: false,
+            doi_gd: false,
             hoi_roi: false,
             toast: None,
         };
@@ -274,6 +267,12 @@ impl HopCauHinh {
                 n
             }
             TabCauHinh::ScanCanon => CauHinh { scan_canon: Default::default(), ..self.nhap.clone() },
+            // Giao diện áp ngay (không chờ Lưu): giữ vị trí cửa sổ đã nhớ
+            TabCauHinh::GiaoDien => {
+                let gd = crate::chung::cau_hinh::CauHinhGiaoDien { cua_so: self.nhap.giao_dien.cua_so, ..Default::default() };
+                self.ap_giao_dien(gd);
+                return;
+            }
             TabCauHinh::DuLieu => return,
         };
         self.dong_bo_o();
@@ -324,6 +323,7 @@ impl HopCauHinh {
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
             TabCauHinh::KySo => self.tab_ky_so(ui),
             TabCauHinh::ScanCanon => self.tab_scan(ui),
+            TabCauHinh::GiaoDien => self.tab_giao_dien(ui),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
                 let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
@@ -338,6 +338,7 @@ impl HopCauHinh {
 }
 
 mod than_dem;
+mod than_giao_dien;
 mod than_ky_so;
 mod than_muc_luc;
 pub mod than_scan;

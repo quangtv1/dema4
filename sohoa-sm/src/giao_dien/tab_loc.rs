@@ -3,13 +3,13 @@
 use eframe::egui::{self, Rect, Sense, Stroke};
 
 use super::bieu_tuong::{self, muc_menu_icon, BieuTuong};
-use super::chu_de::{CHU, CHU_PHU, NEN_TAB_CHON, VIEN_TAB_CHON};
+use super::chu_de::{co, khung, CHU, CHU_PHU, NEN_TAB_CHON, VIEN_TAB_CHON};
 
-/// Tab lọc phẳng trên thanh công cụ: đang chọn = nền xanh nhạt + gạch dưới 2 px + chữ đậm; `mui` = có ▾ (mở menu).
+/// Tab lọc phẳng trên thanh công cụ: đang chọn = nền xanh nhạt + gạch dưới 2 px + chữ thường; `mui` = có ▾ (mở menu).
 pub(crate) fn tab_loc(ui: &mut egui::Ui, chu: &str, chon: bool, mui: bool) -> egui::Response {
-    let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+    let font = egui::FontId::proportional(co(13.0));
     let rong_chu = ui.fonts_mut(|f| f.layout_no_wrap(chu.to_owned(), font.clone(), CHU).size().x);
-    let rong = if mui { (rong_chu + 40.0).max(128.0) } else { rong_chu + 20.0 };
+    let rong = if mui { (rong_chu + 40.0).max(khung(128.0)) } else { rong_chu + 20.0 };
     let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, ui.available_height()), Sense::click());
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chon, chu));
     if chon {
@@ -45,7 +45,7 @@ pub(crate) fn menu_loc(tab: &egui::Response, muc: &[MucLoc]) -> Option<usize> {
             if m.ngan_truoc {
                 ui.separator();
             }
-            if muc_menu_icon(ui, m.icon, m.chu.as_str(), m.dang_chon, RONG_MENU_LOC).clicked() {
+            if muc_menu_icon(ui, m.icon, m.chu.as_str(), m.dang_chon, khung(RONG_MENU_LOC)).clicked() {
                 bam = Some(i);
                 ui.close();
             }

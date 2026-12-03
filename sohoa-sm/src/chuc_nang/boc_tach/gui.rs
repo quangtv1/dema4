@@ -12,6 +12,7 @@ use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, 
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
 use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 use crate::chung::cau_hinh::CauHinhBocTach;
+use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::{nut, nut_mau};
@@ -24,13 +25,12 @@ pub(crate) mod ket_qua;
 mod truong;
 mod xem_pdf;
 
-pub const TIEU_DE: &str = "Bóc tách dữ liệu (Giải pháp số Sao Mai)";
-const RONG_NHAN: f32 = 104.0;
-const RONG_NGUON: f32 = 150.0;
+fn rong_nhan() -> f32 { chu_de::khung(104.0) }
+fn rong_nguon() -> f32 { chu_de::khung(150.0) }
 /// Khối phải 2 dòng đầu vào (Loại tài liệu / Ghi ra) — như khối phải màn Sinh mục lục.
-const RONG_KHOI_PHAI: f32 = 354.0;
-const CAO_TAB: f32 = 30.0;
-const RONG_TAB: f32 = 170.0;
+fn rong_khoi_phai() -> f32 { chu_de::khung(354.0) }
+fn cao_tab() -> f32 { chu_de::khung(30.0) }
+fn rong_tab() -> f32 { chu_de::khung(170.0) }
 const CAM: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
 const NUT_TAT: Color32 = Color32::from_rgb(0xB8, 0xB8, 0xB8);
 /// Giây đọc 1 trang khi chưa Thử đọc (ước tính thời gian ở dòng đáy).
@@ -125,9 +125,12 @@ pub struct ManBocTach {
     ghi_chu: Option<(String, std::time::Instant)>,
 }
 
+/// Loại tài liệu chọn sẵn khi mở màn Bóc tách.
+const LOAI_MAC_DINH: &str = "Văn bản hành chính";
+
 impl Default for ManBocTach {
     fn default() -> Self {
-        Self {
+        let mut m = Self {
             thu_muc: String::new(),
             files: vec![],
             quet: None,
@@ -164,7 +167,10 @@ impl Default for ManBocTach {
             cho_chay: None,
             cho_tu_scan: Vec::new(),
             ghi_chu: None,
-        }
+        };
+        // Mở màn là đã chọn sẵn loại tài liệu mặc định
+        m.loai = m.loai_mac_dinh();
+        m
     }
 }
 
@@ -219,9 +225,14 @@ impl ManBocTach {
         ctx.request_repaint_after(Duration::from_millis(500));
         egui::Area::new(egui::Id::NULL.with("bt_ghi_chu")).anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -64.0)).order(egui::Order::Foreground).show(ctx, |ui| {
             egui::Frame::new().fill(Color32::from_rgb(0x1f, 0x29, 0x37)).corner_radius(4).inner_margin(Margin::symmetric(14, 7)).show(ui, |ui| {
-                ui.label(RichText::new(chu.as_str()).size(12.0).color(Color32::WHITE));
+                ui.label(RichText::new(chu.as_str()).size(chu_de::co(12.0)).color(Color32::WHITE));
             });
         });
+    }
+
+    /// Loại tài liệu chọn sẵn: "Văn bản hành chính" nếu còn trong danh sách.
+    fn loai_mac_dinh(&self) -> Option<usize> {
+        self.ds_loai.iter().position(|l| l.ten == LOAI_MAC_DINH)
     }
 
     pub fn loai_chon(&self) -> Option<&LoaiTaiLieu> {
@@ -268,7 +279,7 @@ impl ManBocTach {
 
     /// Mở từ Làm tiếp gần đây: thư mục + loại tài liệu (còn trong danh sách) + tab Kết quả; kết quả cũ nạp khi quét xong.
     pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, ctx: &egui::Context) {
-        self.loai = loai.and_then(|t| self.ds_loai.iter().position(|l| l.ten == t));
+        self.loai = loai.and_then(|t| self.ds_loai.iter().position(|l| l.ten == t)).or_else(|| self.loai_mac_dinh());
         if self.loai.is_some() {
             self.tab = Tab::KetQua;
         }
@@ -463,8 +474,8 @@ impl ManBocTach {
     }
 
     fn nhan_co_dinh(ui: &mut egui::Ui, chu: &str) -> egui::Response {
-        ui.allocate_ui_with_layout(egui::vec2(RONG_NHAN, 26.0), Layout::left_to_right(Align::Center), |ui| {
-            ui.set_min_width(RONG_NHAN);
+        ui.allocate_ui_with_layout(egui::vec2(rong_nhan(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
+            ui.set_min_width(rong_nhan());
             ui.label(chu)
         })
         .inner
@@ -474,14 +485,14 @@ impl ManBocTach {
     fn hai_dong_dau_vao(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
         let khe = ui.spacing().item_spacing.x;
         let mut cfg_doi = false;
-        let rong_giua = |ui: &egui::Ui| ui.available_width() - crate::giao_dien::widget::RONG_NUT - RONG_KHOI_PHAI - 3.0 * khe - 13.0;
+        let rong_giua = |ui: &egui::Ui| ui.available_width() - crate::giao_dien::widget::RONG_NUT - rong_khoi_phai() - 3.0 * khe - 13.0;
         ui.horizontal(|ui| {
             let nhan = Self::nhan_co_dinh(ui, "Nguồn văn bản:");
             ui.scope(|ui| {
                 kieu_o_chon(ui, Color32::WHITE, VIEN);
                 egui::ComboBox::from_id_salt("bt_nguon")
                     .icon(mui_ten_chon)
-                    .width(RONG_NGUON)
+                    .width(rong_nguon())
                     .selected_text("Máy tính")
                     .show_ui(ui, |ui| {
                         let _ = ui.selectable_label(true, "Máy tính");
@@ -509,7 +520,7 @@ impl ManBocTach {
                 self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
             }
             ui.add_space(10.0);
-            ui.allocate_ui_with_layout(egui::vec2(RONG_KHOI_PHAI, 26.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
                 let mut chon = None;
                 // Cột nhãn chung 2 dòng khối phải: "Loại tài liệu" / "Ghi ra" thẳng mép trái, ô chọn và ô tick Excel cùng 1 cột
                 nhan_khoi_phai(ui, "Loại tài liệu").on_hover_text("Mỗi loại tài liệu có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
@@ -585,7 +596,7 @@ impl ManBocTach {
                         Ok(()) => ("Đã kết nối".to_string(), XANH_LA),
                         Err(_) => ("Lỗi kết nối".to_string(), DO),
                     };
-                    let f = egui::FontId::proportional(12.0);
+                    let f = egui::FontId::proportional(chu_de::co(12.0));
                     let g = ui.painter().layout_no_wrap(chu, f, mau);
                     let x = o.right() - 30.0 - g.size().x;
                     ui.painter().circle_filled(egui::pos2(x - 8.0, o.center().y), 3.5, mau);
@@ -611,7 +622,7 @@ impl ManBocTach {
                 self.kiem_tra_ket_noi(ui.ctx(), cfg, khoa);
             }
             ui.add_space(10.0);
-            ui.allocate_ui_with_layout(egui::vec2(RONG_KHOI_PHAI, 26.0), Layout::left_to_right(Align::Center), |ui| {
+            ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
                 nhan_khoi_phai(ui, "Ghi ra");
                 let mut excel = true;
                 ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text("File Excel luôn được tạo");
@@ -636,7 +647,7 @@ impl ManBocTach {
 
     /// Hàng tab: 2 tab rộng cố định 170 px, gạch chọn 1 px; nút thu gọn khối đầu vào ở góc phải.
     fn thanh_tab(&mut self, ui: &mut egui::Ui) {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_TAB), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao_tab()), Sense::hover());
         ui.painter().rect_filled(rect, 0.0, NEN_TIEU_DE);
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
         let san = self.san_sang();
@@ -644,7 +655,7 @@ impl ManBocTach {
         let ds = [(Tab::Truong, if san { format!("Trường dữ liệu ({so_truong})") } else { "Trường dữ liệu".into() }), (Tab::KetQua, if san { format!("Kết quả bóc ({})", so_nguyen(self.files.len())) } else { "Kết quả bóc".into() })];
         for (i, (tab, chu)) in ds.iter().enumerate() {
             let chon = san && self.tab == *tab;
-            let r = Rect::from_min_size(egui::pos2(rect.left() + i as f32 * RONG_TAB, rect.top()), egui::vec2(RONG_TAB, CAO_TAB));
+            let r = Rect::from_min_size(egui::pos2(rect.left() + i as f32 * rong_tab(), rect.top()), egui::vec2(rong_tab(), cao_tab()));
             let ph = ui.interact(r, ui.scope_id().with(("bt_tab", i)), if san { Sense::click() } else { Sense::hover() });
             ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, san, chon, chu));
             if chon {
@@ -653,7 +664,7 @@ impl ManBocTach {
             } else if san && ph.hovered() {
                 ui.painter().rect_filled(r, 0.0, crate::giao_dien::chu_de::NUT_HOVER);
             }
-            let font = if chon { egui::FontId::new(13.0, egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into())) } else { egui::FontId::proportional(13.0) };
+            let font = egui::FontId::proportional(chu_de::co(13.0));
             ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font, CHU);
             if ph.clicked() {
                 self.tab = *tab;
@@ -661,8 +672,8 @@ impl ManBocTach {
         }
         // Cảnh báo đầu khung: file lỗi / thiếu trường bắt buộc — bấm lọc file lỗi
         if let Some(cb) = self.canh_bao().filter(|_| san) {
-            let x_trai = rect.left() + 2.0 * RONG_TAB + 20.0;
-            let mut job = egui::text::LayoutJob::single_section(cb.clone(), egui::TextFormat { font_id: egui::FontId::proportional(12.0), color: CAM, ..Default::default() });
+            let x_trai = rect.left() + 2.0 * rong_tab() + 20.0;
+            let mut job = egui::text::LayoutJob::single_section(cb.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.0)), color: CAM, ..Default::default() });
             job.wrap = egui::text::TextWrapping::truncate_at_width((rect.right() - 44.0 - x_trai).max(20.0));
             let g = ui.fonts_mut(|f| f.layout_job(job));
             let r = Rect::from_min_size(egui::pos2(rect.right() - 40.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
@@ -722,7 +733,7 @@ impl ManBocTach {
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(c) = &self.chay {
                     let dung = c.dung.load(std::sync::atomic::Ordering::Relaxed);
-                    if ui.add_enabled(!dung, nut_mau(if dung { "Đang dừng…" } else { "Dừng" }, DO).min_size(egui::vec2(130.0, 28.0))).on_hover_text("Dừng sau file đang đọc").clicked() {
+                    if ui.add_enabled(!dung, nut_mau(if dung { "Đang dừng…" } else { "Dừng" }, DO).min_size(egui::vec2(chu_de::khung(130.0), chu_de::khung(28.0)))).on_hover_text("Dừng sau file đang đọc").clicked() {
                         c.dung.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
                     return;
@@ -738,7 +749,7 @@ impl ManBocTach {
                     ket_qua::NutChay::ChayLaiLoc(k) => (format!("Chạy lại ({k})"), format!("Đọc lại {k} file đang hiện theo bộ lọc")),
                 };
                 let bat = bat && !hien.is_empty() && self.kq.doc_lai.is_none();
-                if ui.add_enabled(bat, nut_mau(&chu, if bat { XANH_LA } else { NUT_TAT }).min_size(egui::vec2(130.0, 28.0))).on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
+                if ui.add_enabled(bat, nut_mau(&chu, if bat { XANH_LA } else { NUT_TAT }).min_size(egui::vec2(chu_de::khung(130.0), chu_de::khung(28.0)))).on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
                     match nut {
                         ket_qua::NutChay::TiepTuc(_) => self.yeu_cau_chay = Some(ket_qua::chi_so_chua_doc(&self.tt)),
                         ket_qua::NutChay::ChayLaiTatCa => self.hop = Some(Hop::XacNhanChayLai),
@@ -746,7 +757,7 @@ impl ManBocTach {
                     }
                 }
                 // Còn file chưa đọc: "Chạy lại tất cả" là nút phụ, vẫn phải xác nhận
-                if bat && matches!(nut, ket_qua::NutChay::TiepTuc(_)) && ui.add(egui::Button::new("Chạy lại tất cả").min_size(egui::vec2(0.0, 28.0))).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
+                if bat && matches!(nut, ket_qua::NutChay::TiepTuc(_)) && ui.add(egui::Button::new("Chạy lại tất cả").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(28.0)))).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
                     self.hop = Some(Hop::XacNhanChayLai);
                 }
             });
@@ -801,7 +812,7 @@ impl ManBocTach {
                         self.ds_loai = loai_tai_lieu::co_san();
                     }
                     let _ = loai_tai_lieu::ghi(&loai_tai_lieu::file_mac_dinh(), &self.ds_loai);
-                    self.loai = None;
+                    self.loai = self.loai_mac_dinh();
                     self.truong.bo_ket_qua_thu();
                     dong = true;
                 }
@@ -847,12 +858,12 @@ impl ManBocTach {
 }
 
 /// Bề rộng cột nhãn khối phải 2 dòng đầu vào.
-const RONG_NHAN_PHAI: f32 = 76.0;
+fn rong_nhan_phai() -> f32 { chu_de::khung(76.0) }
 
 /// Nhãn xám cột trái khối phải ("Loại tài liệu" / "Ghi ra"), rộng cố định để 2 dòng thẳng cột.
 fn nhan_khoi_phai(ui: &mut egui::Ui, chu: &str) -> egui::Response {
-    ui.allocate_ui_with_layout(egui::vec2(RONG_NHAN_PHAI, 26.0), Layout::left_to_right(Align::Center), |ui| {
-        ui.set_min_width(RONG_NHAN_PHAI);
+    ui.allocate_ui_with_layout(egui::vec2(rong_nhan_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
+        ui.set_min_width(rong_nhan_phai());
         ui.label(RichText::new(chu).color(CHU_PHU))
     })
     .inner
@@ -999,7 +1010,13 @@ mod tests {
     fn trang_se_doc_theo_loai() {
         let mut m = ManBocTach { ds_loai: loai_tai_lieu::co_san(), ..Default::default() };
         m.files = [1, 4, 2].iter().map(|&n| FilePdf { duong_dan: PathBuf::new(), ten: String::new(), so_trang: n, id: None }).collect();
+        let chon_san = m.loai_mac_dinh();
+        assert_eq!(m.loai, chon_san, "mặc định chọn sẵn loại");
+        assert_eq!(m.loai_chon().map(|l| l.ten.as_str()), Some("Văn bản hành chính"), "mặc định chọn sẵn Văn bản hành chính");
+        assert_eq!(m.so_trang_doc(), 1 + 2 + 2, "chọn sẵn Văn bản hành chính → đọc đầu + cuối");
+        m.loai = None;
         assert_eq!(m.so_trang_doc(), 0, "chưa chọn loại");
+        assert_eq!(m.du_buoc(), [true, false, false]);
         m.loai = Some(0);
         assert_eq!(m.so_trang_doc(), 1 + 2 + 2, "đầu + cuối");
         m.loai = Some(2);

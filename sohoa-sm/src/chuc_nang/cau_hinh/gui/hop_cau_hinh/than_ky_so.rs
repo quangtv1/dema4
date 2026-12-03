@@ -36,7 +36,7 @@ impl HopCauHinh {
                         let hien = cac.iter().find(|(v, _)| v == gia_tri).map_or("", |(_, t)| *t);
                         egui::ComboBox::from_id_salt(("ks_mac_dinh", nhan))
                             .selected_text(hien)
-                            .width(220.0)
+                            .width(crate::giao_dien::chu_de::khung(220.0))
                             .show_ui(ui, |ui| {
                                 for (v, t) in cac {
                                     ui.selectable_value(gia_tri, *v, *t);
@@ -105,7 +105,7 @@ impl HopCauHinh {
                     };
                     egui::ComboBox::from_id_salt("ks_cau_hinh_hien_thi")
                         .selected_text(ten(ks.hien_thi))
-                        .width(220.0)
+                        .width(crate::giao_dien::chu_de::khung(220.0))
                         .show_ui(ui, |ui| {
                             for k in [SignatureMode::ImageAndText, SignatureMode::Image, SignatureMode::Text, SignatureMode::Hidden] {
                                 ui.selectable_value(&mut ks.hien_thi, k, ten(k));
@@ -135,7 +135,7 @@ impl HopCauHinh {
                 |ui| {
                     egui::ComboBox::from_id_salt("ks_font")
                         .selected_text(ks.font.clone())
-                        .width(220.0)
+                        .width(crate::giao_dien::chu_de::khung(220.0))
                         .show_ui(ui, |ui| {
                             for f in FONT_FAMILIES {
                                 ui.selectable_value(&mut ks.font, f.to_owned(), f);
@@ -227,7 +227,8 @@ impl HopCauHinh {
                     ui.label("Nhớ mã PIN");
                 },
                 |ui| {
-                    ui.checkbox(&mut ks.nho_pin, "Lưu mã PIN sau khi ký được").widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, ks.nho_pin, "Nhớ mã PIN"));
+                    super::super::cong_tac(ui, &mut ks.nho_pin, "Nhớ mã PIN");
+                    ui.label("Lưu mã PIN sau khi ký được");
                 },
             );
             dong(

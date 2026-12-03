@@ -1,9 +1,12 @@
 //! Màu, cỡ và widget vẽ tay dùng chung cho màn Ký số, theo prototype đã chốt: nền trang xám nhạt, các vùng là tấm
-//! trắng bo 16 px, nút dạng viên, ô nhập bo 6 px, chữ #151515, nhấn xanh #0066cc.
+//! trắng bo 16 px, nút dạng viên, ô nhập bo 6 px, chữ #151515, nhấn xanh #0066cc. Chủ đề Cổ điển dùng cùng bố cục
+//! nhưng phẳng: không khe giữa các vùng, góc 3 px, kẻ mảnh, nhấn xanh #2563eb; bảng màu ở nhóm `CD_*`.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use eframe::egui::{self, Color32, FontId, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui};
 
-use crate::giao_dien::icon_svg;
+use crate::giao_dien::{chu_de, icon_svg};
 
 pub(super) const XANH: Color32 = Color32::from_rgb(0x00, 0x66, 0xCC);
 pub(super) const XANH_DAM: Color32 = Color32::from_rgb(0x00, 0x40, 0x80);
@@ -35,18 +38,101 @@ pub(super) const VANG_NEN: Color32 = Color32::from_rgb(0xFD, 0xF7, 0xE7);
 pub(super) const VANG_VIEN: Color32 = Color32::from_rgb(0xF4, 0xDC, 0x9A);
 pub(super) const VANG_THU_MUC: Color32 = XANH;
 
+// ---- Chủ đề Cổ điển ----
+/// Đường kẻ giữa các vùng, kẻ mảnh trong cột, viền ô nhập và nút.
+pub(super) const CD_VIEN: Color32 = Color32::from_rgb(0xDC, 0xDF, 0xE3);
+pub(super) const CD_VIEN_NHAT: Color32 = Color32::from_rgb(0xEC, 0xEE, 0xF1);
+pub(super) const CD_VIEN_O: Color32 = Color32::from_rgb(0xCF, 0xD4, 0xDA);
+pub(super) const CD_VIEN_O_RE: Color32 = Color32::from_rgb(0x9A, 0xA0, 0xA8);
+/// Nhấn xanh dương: tab chọn, ô tích, nút Ký số.
+pub(super) const CD_XANH: Color32 = Color32::from_rgb(0x25, 0x63, 0xEB);
+pub(super) const CD_XANH_DAM: Color32 = Color32::from_rgb(0x1D, 0x4E, 0xD8);
+/// Dòng file đang chọn.
+pub(super) const CD_CHON: Color32 = Color32::from_rgb(0xDB, 0xE9, 0xF9);
+/// Dải tab, dải đầu mỗi khung ở cột phải, nền khi rê.
+pub(super) const CD_NEN_DAI: Color32 = Color32::from_rgb(0xF3, 0xF4, 0xF6);
+/// Hàng tên cột, khối Lọc chữ ký, đầu cột trang thu nhỏ.
+pub(super) const CD_NEN_CAO: Color32 = Color32::from_rgb(0xFA, 0xFB, 0xFC);
+pub(super) const CD_NEN_XEM: Color32 = Color32::from_rgb(0xE4, 0xE6, 0xEA);
+pub(super) const CD_NEN_DUOI: Color32 = Color32::from_rgb(0xF7, 0xF8, 0xF9);
+pub(super) const CD_CHU: Color32 = Color32::from_rgb(0x1F, 0x23, 0x28);
+
+/// Chủ đề đang vẽ là Cổ điển; đặt mỗi khung hình ở đầu màn Ký số (`dat_co_dien`), các hàm vẽ đọc lại.
+static CO_DIEN: AtomicBool = AtomicBool::new(false);
+
+pub(super) fn dat_co_dien(bat: bool) {
+    CO_DIEN.store(bat, Ordering::Relaxed);
+}
+
+pub(super) fn co_dien() -> bool {
+    CO_DIEN.load(Ordering::Relaxed)
+}
+
+/// Khoảng hở giữa các tấm (Cổ điển: các vùng liền nhau, chỉ kẻ mảnh).
+pub(super) fn ho() -> f32 {
+    if co_dien() { 0.0 } else { HO }
+}
+
+/// Bán kính góc tấm (Cổ điển: vuông).
+pub(super) fn bo_tam() -> f32 {
+    if co_dien() { 0.0 } else { chu_de::bo_tam() }
+}
+
+/// Bán kính góc nút cao `cao`: viên thuốc, hoặc 3 ở Cổ điển.
+pub(super) fn bo_nut(cao: f32) -> f32 {
+    if co_dien() { 3.0 } else { cao / 2.0 }
+}
+
+/// Màu nhấn của chủ đề (tab chọn, ô tích, nút chính).
+pub(super) fn nhan() -> Color32 {
+    if co_dien() { CD_XANH } else { XANH }
+}
+
+/// Đường kẻ giữa các vùng.
+pub(super) fn vien_khung() -> Color32 {
+    if co_dien() { CD_VIEN } else { VIEN_KHUNG }
+}
+
+/// Viền ô nhập, ô chọn và nút.
+pub(super) fn vien_o() -> Color32 {
+    if co_dien() { CD_VIEN_O } else { VIEN }
+}
+
+/// Nền vùng xem trang.
+pub(super) fn nen_xem() -> Color32 {
+    if co_dien() { CD_NEN_XEM } else { NEN_XEM }
+}
+
+/// Nền khi rê chuột trên nút tròn / ô nhỏ.
+pub(super) fn nen_re() -> Color32 {
+    if co_dien() { CD_NEN_DAI } else { NEN }
+}
+
 /// Khoảng hở giữa các tấm và bán kính góc tấm.
 pub(super) const HO: f32 = 8.0;
-pub(super) const BO_TAM: f32 = 16.0;
-pub(super) const CAO_VAO: f32 = 58.0;
-pub(super) const CAO_CONG_CU: f32 = 54.0;
-pub(super) const CAO_DUOI: f32 = 50.0;
+const CAO_VAO: f32 = 58.0;
+const CAO_CONG_CU: f32 = 54.0;
+const CAO_DUOI: f32 = 50.0;
 pub(super) const RONG_DS: f32 = 308.0;
 pub(super) const RONG_DS_GON: f32 = 48.0;
 pub(super) const RONG_PHAI: f32 = 344.0;
 pub(super) const RONG_NHO: f32 = 124.0;
-/// Chiều cao nút và ô nhập.
-pub(super) const CAO_NUT: f32 = 32.0;
+/// Chiều cao nút và ô nhập (theo cỡ Vừa).
+const CAO_NUT: f32 = 32.0;
+
+/// Chiều cao thanh vào, thanh công cụ, thanh đáy, nút và ô nhập: đổi chậm hơn chữ theo cỡ chữ giao diện.
+pub(super) fn cao_vao() -> f32 {
+    chu_de::khung(if co_dien() { 36.0 } else { CAO_VAO })
+}
+pub(super) fn cao_cong_cu() -> f32 {
+    chu_de::khung(if co_dien() { 34.0 } else { CAO_CONG_CU })
+}
+pub(super) fn cao_duoi() -> f32 {
+    chu_de::khung(if co_dien() { 40.0 } else { CAO_DUOI })
+}
+pub(super) fn cao_nut() -> f32 {
+    chu_de::khung(if co_dien() { 26.0 } else { CAO_NUT })
+}
 
 /// Cột phải theo bề rộng vùng làm việc: đủ rộng ở cửa sổ lớn, thu lại (không dưới 300) ở cửa sổ nhỏ.
 pub(super) fn rong_phai(tong: f32) -> f32 {
@@ -60,12 +146,15 @@ pub(super) fn rong_ds(tong: f32) -> f32 {
 
 /// Tấm trắng bo góc làm nền một vùng.
 pub(super) fn tam(ui: &Ui, r: Rect) {
-    ui.painter().rect_filled(r, BO_TAM, Color32::WHITE);
+    ui.painter().rect_filled(r, bo_tam(), Color32::WHITE);
 }
 
 /// Tô màu `nen` lên phần ngoài cung tròn ở các góc `goc` (nw, ne, sw, se) của `r`: nội dung vẽ vuông bên trong tấm
 /// trông như được cắt theo góc bo.
 pub(super) fn che_goc(ui: &Ui, r: Rect, ban_kinh: f32, nen: Color32, goc: [bool; 4]) {
+    if ban_kinh <= 0.0 {
+        return;
+    }
     let cac = [(r.left_top(), 1.0, 1.0), (r.right_top(), -1.0, 1.0), (r.left_bottom(), 1.0, -1.0), (r.right_bottom(), -1.0, -1.0)];
     for (k, (dinh, sx, sy)) in cac.into_iter().enumerate() {
         if !goc[k] {
@@ -86,8 +175,16 @@ pub(super) fn che_goc(ui: &Ui, r: Rect, ban_kinh: f32, nen: Color32, goc: [bool;
     }
 }
 
+/// Phông chữ giao diện: `co` theo cỡ Vừa, tự nhân tỉ lệ cỡ chữ đã chọn.
 pub(super) fn font(co: f32, dam: bool) -> FontId {
     crate::chuc_nang::xoa_ghim::gui::font_ks(co, dam)
+}
+
+/// Phông cùng họ nhưng cỡ `co` giữ nguyên, KHÔNG đổi theo cỡ chữ giao diện: dùng cho chữ của dấu chữ ký vẽ trên
+/// trang PDF và bản xem trước dấu, vì chúng mô phỏng kích thước thật trên giấy (`font_ks` tự nhân tỉ lệ nên chia
+/// ngược ở đây).
+pub(super) fn font_goc(co: f32, dam: bool) -> FontId {
+    crate::chuc_nang::xoa_ghim::gui::font_ks(co / chu_de::he_so_co(), dam)
 }
 
 /// Kiểu chữ, ô nhập và ô chọn của màn (con thừa hưởng).
@@ -97,7 +194,7 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
     s.text_styles.insert(egui::TextStyle::Button, font(13.5, false));
     s.text_styles.insert(egui::TextStyle::Small, font(12.0, false));
     s.interaction.selectable_labels = false;
-    s.spacing.interact_size.y = CAO_NUT;
+    s.spacing.interact_size.y = cao_nut();
     s.spacing.button_padding = egui::vec2(10.0, 5.0);
     // Thanh cuộn mảnh nổi trên nội dung; rê chuột vào chỉ dày lên chút và đổi sang xanh nhạt
     s.spacing.scroll = egui::style::ScrollStyle {
@@ -120,10 +217,11 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
     v.selection.bg_fill = Color32::from_rgb(0xBF, 0xDD, 0xF9);
     v.selection.stroke = Stroke::new(1.0, XANH_DAM);
     v.extreme_bg_color = Color32::WHITE;
+    let cd = co_dien();
     for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open, &mut v.widgets.noninteractive] {
-        w.corner_radius = egui::CornerRadius::same(6);
+        w.corner_radius = egui::CornerRadius::same(if cd { 3 } else { 6 });
     }
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, VIEN);
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, vien_o());
     v.widgets.inactive.weak_bg_fill = Color32::WHITE;
     // `bg_fill` là màu tay nắm thanh cuộn: xám nhạt khi nghỉ, xanh nhạt khi rê / kéo
     v.widgets.inactive.bg_fill = Color32::from_rgb(0xD5, 0xD8, 0xDC);
@@ -132,10 +230,16 @@ pub(super) fn ap_kieu(ui: &mut Ui) {
     v.widgets.hovered.weak_bg_fill = Color32::WHITE;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, Color32::from_rgb(0x70, 0x70, 0x70));
     v.widgets.open.weak_bg_fill = Color32::WHITE;
-    v.widgets.open.bg_stroke = Stroke::new(1.0, XANH);
-    v.widgets.active.bg_stroke = Stroke::new(1.0, XANH);
-    v.widgets.inactive.fg_stroke.color = CHU;
-    v.widgets.noninteractive.fg_stroke.color = CHU;
+    v.widgets.open.bg_stroke = Stroke::new(1.0, nhan());
+    v.widgets.active.bg_stroke = Stroke::new(1.0, nhan());
+    if cd {
+        v.selection.bg_fill = CD_CHON;
+        v.selection.stroke = Stroke::new(1.0, CD_XANH_DAM);
+        v.widgets.hovered.bg_stroke = Stroke::new(1.0, CD_VIEN_O_RE);
+    }
+    let chu = if cd { CD_CHU } else { CHU };
+    v.widgets.inactive.fg_stroke.color = chu;
+    v.widgets.noninteractive.fg_stroke.color = chu;
 }
 
 /// Kiểu nút.
@@ -151,7 +255,7 @@ pub(super) enum KieuNut {
     Toi,
 }
 
-/// Nút viên chữ (+ icon) cao [`CAO_NUT`]; `bat` = false thì mờ, không bấm được.
+/// Nút viên chữ (+ icon) cao [`cao_nut`]; `bat` = false thì mờ, không bấm được.
 pub(super) fn nut(ui: &mut Ui, icon: Option<&str>, chu: &str, kieu: KieuNut, bat: bool) -> Response {
     nut_day_du(ui, icon.map(|i| (i, None)), chu, kieu, bat, None)
 }
@@ -172,8 +276,12 @@ pub(super) fn rong_nut(ui: &Ui, co_icon: bool, chu: &str) -> f32 {
 }
 
 fn nut_day_du(ui: &mut Ui, icon: Option<(&str, Option<Color32>)>, chu: &str, kieu: KieuNut, bat: bool, rong_co_dinh: Option<f32>) -> Response {
-    let cao = CAO_NUT;
+    let cao = cao_nut();
+    let cd = co_dien();
     let (nen, vien, mau_chu) = match kieu {
+        // Cổ điển: nút thường và nút tối đều trắng, viền mảnh xám, chữ đen; chỉ nút chính xanh dương
+        KieuNut::Thuong | KieuNut::Toi if cd => (Color32::WHITE, CD_VIEN_O, CD_CHU),
+        KieuNut::Chinh if cd => (CD_XANH, CD_XANH_DAM, Color32::WHITE),
         KieuNut::Thuong => (Color32::WHITE, XANH, XANH),
         KieuNut::Chinh => (XANH, XANH, Color32::WHITE),
         KieuNut::Do => (Color32::WHITE, DO, DO),
@@ -189,13 +297,16 @@ fn nut_day_du(ui: &mut Ui, icon: Option<(&str, Option<Color32>)>, chu: &str, kie
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, chu));
     let re = bat && ph.hovered();
     let nen = match (kieu, re) {
+        (KieuNut::Chinh, true) if cd => CD_XANH_DAM,
+        (KieuNut::Thuong | KieuNut::Toi, true) if cd => CD_NEN_DAI,
         (KieuNut::Chinh, true) => XANH_DAM,
         (KieuNut::Thuong, true) => XANH_NHAT,
         (KieuNut::Do, true) => DO_NEN,
         (KieuNut::Toi, true) => NEN,
         _ => nen,
     };
-    let bo = cao / 2.0;
+    let bo = bo_nut(cao);
+    let vien = if cd && re && matches!(kieu, KieuNut::Thuong | KieuNut::Toi) { CD_VIEN_O_RE } else { vien };
     ui.painter().rect(r, bo, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
     let mut x = r.center().x - w_trong / 2.0;
     if let Some((ic, mau_ic)) = icon {
@@ -205,7 +316,7 @@ fn nut_day_du(ui: &mut Ui, icon: Option<(&str, Option<Color32>)>, chu: &str, kie
     let tam = r.center().y - g.size().y / 2.0;
     ui.painter().galley(egui::pos2(x, tam), g, mau_chu);
     if ph.has_focus() {
-        ui.painter().rect_stroke(r, bo, Stroke::new(2.0, XANH), StrokeKind::Inside);
+        ui.painter().rect_stroke(r, bo, Stroke::new(2.0, nhan()), StrokeKind::Inside);
     }
     if bat {
         ph.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -217,13 +328,13 @@ fn nut_day_du(ui: &mut Ui, icon: Option<(&str, Option<Color32>)>, chu: &str, kie
 /// Liên kết chữ (xanh, gạch chân khi rê), có thể đổi màu (vd. "Xoá PIN đã lưu" đỏ).
 pub(super) fn link(ui: &mut Ui, chu: &str, mau: Color32) -> Response {
     let g = ui.painter().layout_no_wrap(chu.to_owned(), font(13.5, false), mau);
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x, 18.0), Sense::click());
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(g.size().x, chu_de::khung(18.0)), Sense::click());
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, chu));
     let y = r.center().y - g.size().y / 2.0;
     let rong = g.size().x;
     ui.painter().galley(egui::pos2(r.left(), y), g, mau);
     if ph.hovered() {
-        ui.painter().hline(egui::Rangef::new(r.left(), r.left() + rong), r.center().y + 7.0, Stroke::new(1.0, mau));
+        ui.painter().hline(egui::Rangef::new(r.left(), r.left() + rong), r.center().y + chu_de::khung(7.0), Stroke::new(1.0, mau));
     }
     ph.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
@@ -234,7 +345,7 @@ pub(super) fn o_tick(ui: &mut Ui, r: Rect, bat: bool, mo: bool) {
     let o = Rect::from_center_size(r.center(), egui::vec2(14.0, 14.0));
     let a = if mo { 0.45 } else { 1.0 };
     if bat {
-        p.rect_filled(o, 2.0, XANH.gamma_multiply(a));
+        p.rect_filled(o, 2.0, nhan().gamma_multiply(a));
         let d = |x: f32, y: f32| o.min + egui::vec2(x, y);
         p.add(egui::Shape::line(vec![d(3.2, 7.2), d(5.9, 9.9), d(10.8, 4.0)], Stroke::new(1.8, Color32::WHITE)));
     } else {
@@ -245,7 +356,7 @@ pub(super) fn o_tick(ui: &mut Ui, r: Rect, bat: bool, mo: bool) {
 /// Dòng "ô tick + chữ" bấm được (cỡ 12,5).
 pub(super) fn tick_chu(ui: &mut Ui, bat: &mut bool, chu: &str) -> Response {
     let g = ui.painter().layout_no_wrap(chu.to_owned(), font(13.5, false), CHU);
-    let (r, mut ph) = ui.allocate_exact_size(egui::vec2(14.0 + 6.0 + g.size().x, 20.0), Sense::click());
+    let (r, mut ph) = ui.allocate_exact_size(egui::vec2(14.0 + 6.0 + g.size().x, chu_de::khung(20.0)), Sense::click());
     if ph.clicked() {
         *bat = !*bat;
         ph.mark_changed();
@@ -257,9 +368,9 @@ pub(super) fn tick_chu(ui: &mut Ui, bat: &mut bool, chu: &str) -> Response {
     ph.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Ô nhập một dòng cao [`CAO_NUT`], chữ 13,5.
+/// Ô nhập một dòng cao [`cao_nut`], chữ 13,5.
 pub(super) fn o_nhap(s: &mut String) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(s).font(font(13.5, false)).margin(egui::Margin::symmetric(8, 6)).min_size(egui::vec2(0.0, CAO_NUT)).align(egui::Align2::LEFT_CENTER)
+    egui::TextEdit::singleline(s).font(font(13.5, false)).margin(egui::Margin::symmetric(8, 6)).min_size(egui::vec2(0.0, cao_nut())).align(egui::Align2::LEFT_CENTER)
 }
 
 /// Ô nhập số rộng `rong`, bo góc: gõ trực tiếp (nền luôn trắng, chỉ viền đổi xanh khi đang gõ). Bấm vào ô thì hai
@@ -267,7 +378,7 @@ pub(super) fn o_nhap(s: &mut String) -> egui::TextEdit<'_> {
 /// hiện tối đa `le` chữ số lẻ. Trả `true` khi đổi.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeInclusive<f64>, buoc: f64, le: usize, rong: f32, ten: &str) -> bool {
-    const BO: f32 = 8.0;
+    let bo: f32 = if co_dien() { 3.0 } else { 8.0 };
     let id = ui.make_persistent_id(("ks_o_so", id));
     let (id_chu, id_mo) = (id.with("chu"), id.with("mo"));
     let gon = |x: f64| {
@@ -275,7 +386,7 @@ pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeIn
         if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_owned() } else { s }
     };
     let truoc = *v;
-    let (r, _) = ui.allocate_exact_size(egui::vec2(rong, CAO_NUT - 2.0), Sense::hover());
+    let (r, _) = ui.allocate_exact_size(egui::vec2(rong, cao_nut() - 2.0), Sense::hover());
     // Ô đang "mở" (hiện nút tăng giảm): đang có tiêu điểm, hoặc vừa mất tiêu điểm vì con trỏ bấm vào chính các nút
     // của ô (con trỏ vẫn nằm trong ô)
     let dang_go = ui.ctx().memory(|m| m.has_focus(id_chu));
@@ -285,7 +396,7 @@ pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeIn
     let mut chu = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| gon(*v));
     // Nền và viền vẽ trước. Ô chữ nằm trong một vùng con, để bố cục của dòng chỉ tính đúng khung `r` đã cấp: các
     // phần đứng sau (chữ "pt", ô kế tiếp) không bị xô đè lên ô.
-    ui.painter().rect(r, BO, Color32::WHITE, Stroke::new(1.0, if dang_go { XANH } else { VIEN }), StrokeKind::Inside);
+    ui.painter().rect(r, bo, Color32::WHITE, Stroke::new(1.0, if dang_go { nhan() } else { vien_o() }), StrokeKind::Inside);
     // Vùng của ô chữ cao đúng một dòng chữ và đặt chính giữa khung theo chiều dọc: chữ số luôn nằm giữa ô
     let cao_dong = ui.fonts_mut(|f| f.row_height(&font(13.5, false)));
     let o_chu = Rect::from_min_max(egui::pos2(r.left() + 9.0, r.center().y - cao_dong / 2.0), egui::pos2(r.right() - if mo { 20.0 } else { 9.0 }, r.center().y + cao_dong / 2.0));
@@ -326,6 +437,10 @@ pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeIn
 
 /// Một phần của cột phải: tiêu đề (tên · phần phải) rồi nội dung, kẻ ngang ở đáy. `icon` giữ cho nơi gọi cũ.
 pub(super) fn the(ui: &mut Ui, _icon: &str, tieu_de: &str, phai: impl FnOnce(&mut Ui), noi_dung: impl FnOnce(&mut Ui)) {
+    if co_dien() {
+        the_co_dien(ui, tieu_de, phai, noi_dung);
+        return;
+    }
     egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin::symmetric(20, 18)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 10.0;
@@ -338,6 +453,23 @@ pub(super) fn the(ui: &mut Ui, _icon: &str, tieu_de: &str, phai: impl FnOnce(&mu
     });
     let y = ui.cursor().top();
     ui.painter().hline(ui.max_rect().x_range(), y - 0.5, Stroke::new(1.0, VIEN_KHUNG));
+}
+
+/// Khung của cột phải ở Cổ điển: dải xám nhạt cao 28 mang tiêu đề (đậm) và phần phải, nội dung đệm ngang 12, kẻ ngang ở đáy.
+fn the_co_dien(ui: &mut Ui, tieu_de: &str, phai: impl FnOnce(&mut Ui), noi_dung: impl FnOnce(&mut Ui)) {
+    let (dai, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(28.0)), Sense::hover());
+    ui.painter().rect_filled(dai, 0.0, CD_NEN_DAI);
+    ui.painter().hline(dai.x_range(), dai.bottom() - 0.5, Stroke::new(1.0, CD_VIEN_NHAT));
+    ui.painter().text(egui::pos2(dai.left() + 12.0, dai.center().y), egui::Align2::LEFT_CENTER, tieu_de, font(14.0, true), CD_CHU);
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(dai.shrink2(egui::vec2(12.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    phai(&mut con);
+    egui::Frame::new().fill(Color32::WHITE).inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 8 }).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 8.0;
+        noi_dung(ui);
+    });
+    let y = ui.cursor().top();
+    ui.painter().hline(ui.max_rect().x_range(), y - 0.5, Stroke::new(1.0, CD_VIEN));
 }
 
 /// Hộp báo lỗi / cảnh báo: nền + viền theo màu, icon trái, chữ phải (hỗ trợ `RichText` nhiều đoạn qua `LayoutJob`).
@@ -357,19 +489,29 @@ pub(super) fn hop_bao(ui: &mut Ui, icon: &str, nen: Color32, vien: Color32, mau_
 pub(super) fn doan(phan: &[(&str, bool)], mau: Color32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     for (chu, dam) in phan {
-        job.append(chu, 0.0, egui::TextFormat { font_id: font(12.0, *dam), color: mau, line_height: Some(17.0), ..Default::default() });
+        job.append(chu, 0.0, egui::TextFormat { font_id: font(12.0, *dam), color: mau, line_height: Some(chu_de::khung(17.0)), ..Default::default() });
     }
     job
 }
 
 /// Nút chính của thanh đáy: viên xanh rộng `rong`, cao 34, icon ký + chữ trắng; tắt thì xám.
 pub(super) fn nut_cao_chinh(ui: &mut Ui, chu: &str, bat: bool, rong: f32) -> Response {
-    let mau_chu = if bat { Color32::WHITE } else { CHU_PHU };
-    let g = ui.painter().layout_no_wrap(chu.to_owned(), font(14.0, false), mau_chu);
-    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong.max(22.0 + g.size().x + 32.0), 34.0), if bat { Sense::click() } else { Sense::hover() });
+    let cd = co_dien();
+    let mau_chu = if bat || cd { Color32::WHITE } else { CHU_PHU };
+    let g = ui.painter().layout_no_wrap(chu.to_owned(), font(14.0, cd), mau_chu);
+    let cao = chu_de::khung(if cd { 28.0 } else { 34.0 });
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(rong.max(22.0 + g.size().x + 32.0), cao), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, chu));
-    let nen = if !bat { Color32::from_rgb(0xD2, 0xD2, 0xD2) } else if ph.hovered() { XANH_DAM } else { XANH };
-    ui.painter().rect_filled(r, 17.0, nen);
+    // Cổ điển: xanh dương #2563eb, tắt thì xanh nhạt; góc 3
+    let nen = match (bat, ph.hovered(), cd) {
+        (false, _, true) => Color32::from_rgb(0x9D, 0xB4, 0xE8),
+        (true, true, true) => CD_XANH_DAM,
+        (true, false, true) => CD_XANH,
+        (false, _, false) => Color32::from_rgb(0xD2, 0xD2, 0xD2),
+        (true, true, false) => XANH_DAM,
+        (true, false, false) => XANH,
+    };
+    ui.painter().rect_filled(r, bo_nut(r.height()), nen);
     let x = r.center().x - (22.0 + g.size().x) / 2.0;
     icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x + 8.0, r.center().y), egui::vec2(16.0, 16.0)), "ky", Some(mau_chu), 1.5);
     ui.painter().galley(egui::pos2(x + 22.0, r.center().y - g.size().y / 2.0), g, mau_chu);
@@ -403,7 +545,7 @@ pub(super) fn hop_ks_x<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon
                 ui.add(egui::Label::new(RichText::new(tieu_de).font(font(13.0, true)).color(mau_chu)).truncate());
                 if let Some(x) = dong_x {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (o, ph) = ui.allocate_exact_size(egui::vec2(22.0, 18.0), Sense::click());
+                        let (o, ph) = ui.allocate_exact_size(egui::vec2(22.0, chu_de::khung(18.0)), Sense::click());
                         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Đóng cửa sổ"));
                         ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "×", font(18.0, false), if ph.hovered() { CHU } else { CHU_PHU });
                         if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {

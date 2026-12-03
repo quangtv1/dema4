@@ -7,14 +7,15 @@ use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKi
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
 use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
-use super::bang_trang::{ten_nhan, BangTrang, Loc};
+use super::bang_trang::{ten_nhan, BangTrang, Loc, Sap};
+use super::sap_xep;
 use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
-use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi};
+use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
 use super::thanh_cong_cu::ve_net_dut;
 
 impl ManTach {
@@ -33,7 +34,7 @@ impl ManTach {
             return;
         };
         let co = co_vua_khung(cfg.co_anh_hs, ui.available_width());
-        let (cao_anh, cao_o) = (co * 1.414, co * 1.414 + CAO_CHU);
+        let (cao_anh, cao_o) = (co * 1.414, co * 1.414 + chu_de::khung(CAO_CHU));
         let n = self.thu_tu.len();
         // Ctrl + cuộn (Mac: chụm 2 ngón) đổi cỡ ảnh khi con trỏ trên lưới
         let vung = ui.available_rect_before_wrap();
@@ -57,6 +58,9 @@ impl ManTach {
         let yeu_cau = &mut self.yeu_cau_anh;
         let ten_hien = &self.ten_hien;
         let mut keo_tu = self.keo_tu;
+        // Kéo trang đổi thứ tự chỉ ở bộ lọc Tất cả, sắp theo thứ tự (lọc / sắp theo dung lượng thì vị trí không còn nghĩa)
+        let cho_keo_trang = self.loc == Loc::TatCa && self.sap == Sap::ThuTu;
+        let mut giu = self.giu_trang.filter(|_| cho_keo_trang);
         let mut cuon_toi = self.cuon_toi.take();
         let mut dang_xem = Vec::new();
         let mut so_cot = 1;
@@ -72,7 +76,12 @@ impl ManTach {
             let vung_nhin = Rect::from_min_size(ui.max_rect().min + vp.min.to_vec2(), vp.size());
             so_hang_nhin = ((vp.height() / bc.cao_hang()).floor() as usize).max(1);
             let phan_hoi = ui.interact(vung_nhin, ui.scope_id().with("luoi"), Sense::click_and_drag());
-            let ChuotLuoi { hover, nhan, vi_tri, bam_dup } = chuot_luoi(ui, &phan_hoi, &bc, goc, vung_nhin, thu_tu, chon, &mut keo_tu);
+            let ChuotLuoi { hover, nhan, vi_tri, bam_dup, keo } = chuot_luoi(ui, &phan_hoi, &bc, goc, vung_nhin, thu_tu, chon, &mut keo_tu, cho_keo_trang.then_some(&mut giu));
+            // Trang đang kéo (cả nhóm đã chọn cùng hồ sơ): mờ đi trong lưới
+            let dang_keo: Vec<u32> = match keo {
+                Some(SuKienKeo::Dang(k)) => sap_xep::nhom_keo(b, &chon.theo_thu_tu(thu_tu), k),
+                _ => Vec::new(),
+            };
             if let Some(k) = bam_dup {
                 viec.push(Viec::PhongTo(k));
             }
@@ -107,6 +116,7 @@ impl ManTach {
                     if chon.tieu_diem == Some(k) {
                         ve_net_dut(&painter, nen_o.shrink(1.0), Stroke::new(1.0, CHU_PHU), 2.0);
                     }
+                    let dang_bi_keo = dang_keo.contains(&k);
                     // Ảnh (chờ texture: khung xám); xoay 90/270 thì đổi chiều cho vừa ô
                     let hop = Rect::from_min_size(o.min, egui::vec2(co, cao_anh));
                     let nhan_t = t.nhan();
@@ -152,6 +162,9 @@ impl ManTach {
                     if t.tu_dong.is_none() {
                         painter.text(anh.center(), egui::Align2::CENTER_CENTER, "…", font.clone(), CHU_MO);
                     }
+                    if dang_bi_keo {
+                        painter.rect_filled(anh, 0.0, Color32::from_white_alpha(150));
+                    }
                     // Nhãn góc trên phải: góc đang xoay / đề xuất Nghi xoay / "Trắng?"
                     let goc_tren = egui::pos2(anh.right() - 3.0, anh.top() + 3.0);
                     let nhan_goc = if nghi_t {
@@ -179,7 +192,8 @@ impl ManTach {
                     }
                     // 2 dòng chữ dưới ảnh
                     let y = o.top() + cao_anh + 3.0;
-                    painter.text(egui::pos2(o.center().x, y), egui::Align2::CENTER_TOP, format!("{}.{}", ten_hien[t.ho_so as usize], t.so), font.clone(), CHU);
+                    // Số hiện là vị trí trong hồ sơ; trang đã dời khỏi chỗ gốc có thêm chú thích trang gốc
+                    painter.text(egui::pos2(o.center().x, y), egui::Align2::CENTER_TOP, format!("{}.{}", ten_hien[t.ho_so as usize], b.vi_tri_trang(k)), font.clone(), CHU);
                     let dong_2 = match nhan_t {
                         Nhan::NoiDung if nghi_t => Some(("Nghi trắng".to_string(), VANG)),
                         Nhan::NoiDung | Nhan::Split if nghi_x.is_some() && t.da_chinh() => Some((format!("Đang {}° · chờ xác nhận", t.sua.goc), CAM)),
@@ -187,9 +201,23 @@ impl ManTach {
                         Nhan::NoiDung => None,
                         n => Some((ten_nhan(n).to_string(), if n == Nhan::Split { CAM } else { XANH_COBALT })),
                     };
+                    let mut dong_ke = y + 14.0;
                     if let Some((chu, mau)) = dong_2 {
-                        painter.text(egui::pos2(o.center().x, y + 14.0), egui::Align2::CENTER_TOP, chu, font.clone(), mau);
+                        painter.text(egui::pos2(o.center().x, dong_ke), egui::Align2::CENTER_TOP, chu, font.clone(), mau);
+                        dong_ke += 14.0;
                     }
+                    if b.da_doi_vi_tri(k) {
+                        painter.text(egui::pos2(o.center().x, dong_ke), egui::Align2::CENTER_TOP, format!("tr. gốc {}", t.so), font.clone(), CHU_PHU);
+                    }
+                }
+            }
+            if let Some(ev) = keo {
+                let k = match ev {
+                    SuKienKeo::Dang(k) | SuKienKeo::Tha(k) => k,
+                };
+                let tex = anh_nho.as_mut().and_then(|a| a.lay(k, bac));
+                if let Some((k, Some(dich))) = sap_xep::xu_ly(ui, &painter, b, ev, &bc, goc, vung_nhin, thu_tu, chon, vi_tri, cao_anh, tex.as_ref(), false) {
+                    viec.push(Viec::KeoTha(k, dich));
                 }
             }
             if n == 0 {
@@ -198,6 +226,7 @@ impl ManTach {
             phan_hoi.context_menu(|ui| menu_phai(ui, b, chon, thu_tu, self.loc, viec));
         });
         self.keo_tu = keo_tu;
+        self.giu_trang = giu;
         self.so_cot = so_cot;
         self.so_hang_nhin = so_hang_nhin;
         // Phân tích đi lần lượt từ hồ sơ đầu danh sách tới cuối (không ưu tiên trang đang hiện nữa)
@@ -223,7 +252,7 @@ pub(super) fn menu_phai(ui: &mut egui::Ui, b: &BangTrang, chon: &mut BoChon, thu
     ui.add_space(3.0);
     ui.horizontal(|ui| {
         ui.add_space(12.0);
-        ui.label(RichText::new(format!("{} trang đang chọn", so_nguyen(ds.len()))).size(11.5).color(CHU_PHU));
+        ui.label(RichText::new(format!("{} trang đang chọn", so_nguyen(ds.len()))).size(chu_de::co(11.5)).color(CHU_PHU));
     });
     ui.add_space(3.0);
     let dem = |n: Nhan| ds.iter().filter(|&&k| b.trang[k as usize].nhan() == n).count();
@@ -251,6 +280,13 @@ pub(super) fn menu_phai(ui: &mut egui::Ui, b: &BangTrang, chon: &mut BoChon, thu
     ui.separator();
     muc(ui, BieuTuong::XoayPhai, "Xoay phải 90°", "R", Viec::Xoay(90), true, false);
     muc(ui, BieuTuong::Xoay180, "Xoay 180°", "Shift+R", Viec::Xoay(180), true, false);
+    // Đảo riêng trong từng hồ sơ: cần ít nhất 1 hồ sơ có từ 2 trang đang chọn
+    let co_dao = {
+        let mut dem = std::collections::HashMap::new();
+        ds.iter().for_each(|&k| *dem.entry(b.trang[k as usize].ho_so).or_insert(0usize) += 1);
+        dem.values().any(|&n| n >= 2)
+    };
+    muc(ui, BieuTuong::SapXep, "Đảo ngược thứ tự đã chọn", "", Viec::DaoNguoc, co_dao, false);
     ui.separator();
     muc(ui, BieuTuong::ThungRac, "Xoá khỏi lưới", "Del", Viec::Xoa, true, false);
     ui.separator();

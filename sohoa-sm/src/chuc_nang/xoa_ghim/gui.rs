@@ -19,6 +19,7 @@ mod hop_thuc_hien;
 /// Icon SVG dùng chung (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
 pub(crate) use crate::giao_dien::icon_svg;
 mod khung_trang;
+mod kieu_red_hat;
 mod scan_huong;
 mod loc_trang;
 mod luoi_trang;
@@ -55,7 +56,6 @@ use xem_truoc::{CauHinhXem, KetQua, XemTruoc, YeuCau};
 
 pub use the_cau_hinh::{CauHinhThuMuc, TabXoaGhim};
 
-pub const TIEU_DE: &str = "Xóa ghim (Giải pháp số Sao Mai)";
 /// Ghi vùng / tuỳ chọn vào kho sau khi ngừng chỉnh chừng này (kéo thanh trượt không ghi liên tục).
 const TRE_GHI: Duration = Duration::from_millis(600);
 /// Thông báo nhanh hiện trong chừng này.
@@ -68,13 +68,10 @@ pub(crate) fn cai_phong(fonts: &mut egui::FontDefinitions, thuong: &[String], da
     phong::cai(fonts, thuong, dam);
 }
 
-/// Phông chữ cỡ `co` của màn (đậm nếu `dam`) — cho phần dùng chung đặt trên màn (thanh menu).
-pub(crate) fn font_xg(co: f32, dam: bool) -> egui::FontId {
-    egui::FontId::new(co, phong::ho(co, dam))
-}
-
-/// Phông của màn Ký số (Red Hat Text / Display, thiếu ký tự thì về phông của Xóa ghim).
+/// Phông của màn Ký số (Red Hat Text / Display, thiếu ký tự thì về phông của Xóa ghim). `co` viết theo cỡ Vừa 14,
+/// tự đổi theo cỡ chữ đang chọn.
 pub(crate) fn font_ks(co: f32, dam: bool) -> egui::FontId {
+    let co = crate::giao_dien::chu_de::co(co);
     egui::FontId::new(co, phong::ho_ks(co, dam))
 }
 
@@ -905,9 +902,13 @@ impl ManXoaGhim {
 
     /// Khung làm việc: danh sách trái, thanh đáy, thanh công cụ và khung trang.
     fn ve_lam_viec(&mut self, ui: &mut egui::Ui) {
+        if crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat {
+            self.ve_lam_viec_rh(ui);
+            return;
+        }
         self.danh_sach(ui);
         // `.foot`: cao 40 gồm viền trên 1 px #dcdfe3 (chỉ viền trên)
-        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::CAO_DAY).show_separator_line(false).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
+        egui::Panel::bottom("xg_duoi").exact_size(thiet_ke::kh(thiet_ke::CAO_DAY)).show_separator_line(false).frame(egui::Frame::new().fill(thiet_ke::NEN_DAY).inner_margin(egui::Margin { left: 12, right: 12, top: 1, bottom: 0 })).show(ui, |ui| {
             let o = ui.max_rect().expand2(egui::vec2(12.0, 0.0));
             ui.painter().hline(o.x_range(), o.top() - 0.5, egui::Stroke::new(1.0, thiet_ke::VIEN_KHUNG));
             self.thanh_duoi(ui);

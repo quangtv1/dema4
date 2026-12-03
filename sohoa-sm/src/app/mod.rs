@@ -20,10 +20,18 @@ use crate::chuc_nang::dem_a4::gui::{UngDung, TIEU_DE};
 use dai_tieu_de::TIEU_DE_RIENG;
 use wgpu::cau_hinh_wgpu;
 
-use crate::giao_dien::chu_de::cai_giao_dien;
+use crate::chung::cau_hinh::CuaSoNho;
+use crate::giao_dien::chu_de::{self, cai_giao_dien, ChuDe};
 
 pub fn chay() -> eframe::Result {
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 720.0]).with_min_inner_size([800.0, 420.0]).with_title(Man::TrangChu.tieu_de());
+    // Cao 780: Trang chủ đủ 5 dòng "Làm tiếp gần đây" cần 739 (dải tiêu đề macOS 28 + menu 38 + nội dung 639 + thanh đáy 34)
+    // nên không phải cuộn; vẫn vừa màn 1920×1080 phóng 125 %. Màn nhỏ hơn: eframe tự co về cỡ màn hình.
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 780.0]).with_min_inner_size([800.0, 420.0]).with_title(Man::TrangChu.tieu_de());
+    // Nhớ kích thước cửa sổ: mở lại đúng cỡ và chỗ lần trước (chỉ nhận bản ghi còn hợp lệ, xem `CuaSoNho::hop_le`)
+    let cua_so_cu = Some(crate::chung::cau_hinh::doc().giao_dien).filter(|g| g.nho_cua_so).and_then(|g| g.cua_so).filter(CuaSoNho::hop_le);
+    if let Some(c) = cua_so_cu {
+        viewport = viewport.with_inner_size([c.rong, c.cao]).with_position([c.x, c.y]);
+    }
     // macOS: chữ tiêu đề hệ thống in đậm → ẩn đi, nội dung tràn lên dưới thanh tiêu đề trong suốt, app tự vẽ dải tiêu
     // đề chữ thường (giữ 3 nút cửa sổ của hệ thống)
     if TIEU_DE_RIENG {
@@ -32,14 +40,15 @@ pub fn chay() -> eframe::Result {
     if let Ok(icon) = eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/../icon.png"))) {
         viewport = viewport.with_icon(Arc::new(icon));
     }
-    let options = eframe::NativeOptions { viewport, centered: true, wgpu_options: cau_hinh_wgpu(), ..Default::default() };
+    let options = eframe::NativeOptions { viewport, centered: cua_so_cu.is_none(), wgpu_options: cau_hinh_wgpu(), ..Default::default() };
     eframe::run_native(
         TIEU_DE,
         options,
         Box::new(|cc| {
+            let mut app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, da_dat_lai_vi_tri: cua_so_cu.is_none(), ..Default::default() };
+            // Chủ đề lấy từ cấu hình trước khi cài phông và kiểu lần đầu
+            chu_de::dat(&cc.egui_ctx, ChuDe::tu_cau_hinh(&app.cfg.giao_dien));
             cai_giao_dien(&cc.egui_ctx);
-            let app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, ..Default::default() };
-            let mut app = app;
             app.dem.license.mo_app();
             if app.cfg.tu_kiem_cap_nhat {
                 app.kiem_ban_moi = Some(crate::app::tro_giup::hoi_ban_moi_nen());
@@ -97,18 +106,19 @@ impl Man {
         }
     }
 
+    /// Tiêu đề cửa sổ: Trang chủ "sohoa-sm (Sao Mai)", màn chức năng "sohoa-sm — <tên chức năng>".
     fn tieu_de(self) -> &'static str {
         match self {
             Man::TrangChu => "sohoa-sm (Sao Mai)",
-            Man::Dem => TIEU_DE,
-            Man::Tach => "Tách văn bản PDF (Giải pháp số Sao Mai)",
-            Man::MucLuc => crate::chuc_nang::muc_luc::gui::TIEU_DE,
-            Man::BocTach => crate::chuc_nang::boc_tach::gui::TIEU_DE,
-            Man::ChuanTen => "Đổi tên (Bàn giao) — Giải pháp số Sao Mai",
-            Man::Ky => "Ký số (Giải pháp số Sao Mai)",
-            Man::Aip => "Đóng gói SIP (Giải pháp số Sao Mai)",
-            Man::XoaGhim => crate::chuc_nang::xoa_ghim::gui::TIEU_DE,
-            Man::ScanCanon => crate::chuc_nang::scan_canon::gui::TIEU_DE,
+            Man::Dem => "sohoa-sm — Đếm trang A4",
+            Man::Tach => "sohoa-sm — Tách văn bản",
+            Man::MucLuc => "sohoa-sm — Sinh mục lục",
+            Man::BocTach => "sohoa-sm — Bóc tách dữ liệu",
+            Man::ChuanTen => "sohoa-sm — Đổi tên (Bàn giao)",
+            Man::Ky => "sohoa-sm — Ký số",
+            Man::Aip => "sohoa-sm — Đóng gói SIP",
+            Man::XoaGhim => "sohoa-sm — Xóa ghim",
+            Man::ScanCanon => "sohoa-sm — Scan Canon",
         }
     }
 }
@@ -157,6 +167,10 @@ struct UngDungChinh {
     /// (màn, đường dẫn) vừa ghi vào "Gần đây" lúc mở đầu vào, và lần kiểm gần nhất.
     da_ghi_khi_mo: Option<(Man, String)>,
     lan_kiem_ghi: std::time::Instant,
+    /// Vị trí + kích thước cửa sổ ở khung hình gần nhất (không tính lúc thu nhỏ / phóng to / toàn màn hình): ghi khi đóng app.
+    cua_so_cuoi: Option<CuaSoNho>,
+    /// Đã kiểm vị trí cửa sổ khôi phục còn nằm trên một màn hình (làm ở khung hình đầu).
+    da_dat_lai_vi_tri: bool,
 }
 
 impl Default for UngDungChinh {
@@ -176,7 +190,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now() }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true }
     }
 }
 
@@ -502,6 +516,10 @@ impl UngDungChinh {
 
 impl eframe::App for UngDungChinh {
     fn on_exit(&mut self) {
+        if self.cfg.giao_dien.nho_cua_so && self.cua_so_cuoi.is_some() && self.cfg.giao_dien.cua_so != self.cua_so_cuoi {
+            self.cfg.giao_dien.cua_so = self.cua_so_cuoi;
+            let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+        }
         crate::chung::nhip::bao_tat();
     }
 
@@ -515,6 +533,7 @@ impl eframe::App for UngDungChinh {
         }
         #[cfg(not(windows))]
         let _ = frame;
+        self.theo_doi_giao_dien(&ctx);
         let tieu_de = if self.hop_cau_hinh.is_some() { "Cấu hình — sohoa-sm (Sao Mai)" } else { self.man.tieu_de() };
         if self.tieu_de_da_dat != tieu_de {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(tieu_de.into()));
@@ -679,6 +698,32 @@ impl eframe::App for UngDungChinh {
 }
 
 impl UngDungChinh {
+    /// Mỗi khung hình: đồng bộ thu phóng nếu người dùng bấm Ctrl +/−, đặt chủ đề từ cấu hình (phần đổi mới được áp), và
+    /// nhớ vị trí + kích thước cửa sổ để ghi khi đóng.
+    fn theo_doi_giao_dien(&mut self, ctx: &egui::Context) {
+        if let Some(phan_tram) = chu_de::thu_phong_do_nguoi_dung(ctx) {
+            self.cfg.giao_dien.thu_phong = phan_tram;
+            if let Some(hop) = &mut self.hop_cau_hinh {
+                hop.ap_giao_dien(self.cfg.giao_dien.clone());
+            }
+            let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+        }
+        chu_de::dat(ctx, ChuDe::tu_cau_hinh(&self.cfg.giao_dien));
+        let (trong, ngoai, che_do_khac, man_hinh) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.inner_rect, v.outer_rect, v.maximized == Some(true) || v.minimized == Some(true) || v.fullscreen == Some(true), v.monitor_size)
+        });
+        // Cửa sổ khôi phục ở chỗ không còn màn hình nào (đã tháo màn phụ): đưa về góc trên trái màn hình chính
+        if !std::mem::replace(&mut self.da_dat_lai_vi_tri, true) && man_hinh.is_none() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(40.0, 40.0)));
+        }
+        if let (Some(trong), Some(ngoai), false) = (trong, ngoai, che_do_khac) {
+            // Điểm của egui đã chia cho thu phóng; kích thước / vị trí của cửa sổ tính theo điểm logic của hệ điều hành
+            let z = ctx.zoom_factor();
+            self.cua_so_cuoi = Some(CuaSoNho { x: ngoai.min.x * z, y: ngoai.min.y * z, rong: trong.width() * z, cao: trong.height() * z }).filter(CuaSoNho::hop_le);
+        }
+    }
+
     /// Xử lý sau 1 khung hình của trang Cấu hình: việc Dữ liệu ứng dụng, đổi dạng hiển thị, Lưu, rời trang.
     fn sau_cau_hinh(&mut self, kq: crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang) {
         use crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang;
@@ -710,6 +755,11 @@ impl UngDungChinh {
             (hop.nhap.ch_cua_so_nho, hop.nhap.ch_thu_ds) = (hop.cua_so_nho, hop.thu_ds);
             let _ = crate::chung::cau_hinh::ghi(&self.cfg);
         }
+        // Giao diện: áp vào cấu hình đang dùng và ghi ngay
+        if std::mem::take(&mut hop.doi_gd) {
+            self.cfg.giao_dien = hop.nhap.giao_dien.clone();
+            let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+        }
         let (moi, dong) = match kq {
             KetQuaTrang::Mo => return,
             KetQuaTrang::Dong => (None, true),
@@ -718,6 +768,7 @@ impl UngDungChinh {
         };
         if let Some(mut moi) = moi {
             (moi.ch_cua_so_nho, moi.ch_thu_ds) = (hop.cua_so_nho, hop.thu_ds);
+            moi.giao_dien = self.cfg.giao_dien.clone();
             // Thứ tự ô Trang chủ sửa ngoài hộp Cấu hình: giữ bản đang có, không ghi đè bằng bản cũ trong hộp
             moi.tc_thu_tu = self.cfg.tc_thu_tu.clone();
             // Cấu hình Ký số: chỉ lấy phần trang Cấu hình sửa; nhớ PIN, mẫu, ảnh… do màn Ký số tự ghi nên giữ bản đang có

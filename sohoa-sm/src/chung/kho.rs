@@ -43,6 +43,8 @@ pub struct BanTach {
     pub nhan: BTreeMap<usize, Nhan>,
     pub xoay: BTreeMap<usize, Xoay>,
     pub duyet: BTreeMap<usize, u8>,
+    /// Thứ tự trang người dùng đã đổi (số trang gốc theo vị trí, hoán vị đủ `so_trang`); rỗng = thứ tự gốc.
+    pub thu_tu: Vec<u32>,
     pub luc: u64,
     pub chu_ky: u64,
     /// Bia mộ của Phân tích lại: lần mở sau dùng nhãn tự động (khác "người bỏ hết nhãn" — giữ đúng như vậy).
@@ -52,6 +54,12 @@ pub struct BanTach {
 /// Chữ ký phần Tách của 1 hồ sơ (cùng cách viết với bản trước: từng trang tăng dần `n<trang>:<nhãn>;` ·
 /// `x<trang>:<góc>:<xác nhận>;` · `d<trang>:<cờ>;`). Không còn gì → `CHU_KY_RONG`.
 pub fn chu_ky_tach(nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>, duyet: &BTreeMap<usize, u8>) -> u64 {
+    chu_ky_tach_thu_tu(nhan, xoay, duyet, &[])
+}
+
+/// Như `chu_ky_tach`, thêm thứ tự trang đã đổi (`t:5,3,…;` — chỉ khi khác thứ tự gốc, nên hồ sơ không đổi thứ tự có
+/// chữ ký y như trước).
+pub fn chu_ky_tach_thu_tu(nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>, duyet: &BTreeMap<usize, u8>, thu_tu: &[u32]) -> u64 {
     use std::fmt::Write;
     let trang: std::collections::BTreeSet<usize> = nhan.keys().chain(xoay.keys()).chain(duyet.keys()).copied().collect();
     let mut s = String::new();
@@ -65,6 +73,9 @@ pub fn chu_ky_tach(nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>, d
         if let Some(d) = duyet.get(&t).filter(|d| **d != 0) {
             let _ = write!(s, "d{t}:{d};");
         }
+    }
+    if thu_tu.iter().enumerate().any(|(i, &p)| p as usize != i + 1) {
+        let _ = write!(s, "t:{};", thu_tu.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(","));
     }
     crate::chung::moc_sua::chu_ky(&s)
 }
@@ -136,6 +147,13 @@ impl BanTach {
             b.extend((*t as u32).to_le_bytes());
             b.push(*d);
         }
+        // Thứ tự trang: chỉ ghi khi đã đổi, nên bản ghi không đổi thứ tự giữ nguyên từng byte như trước
+        if !self.thu_tu.is_empty() {
+            b.extend((self.thu_tu.len() as u32).to_le_bytes());
+            for p in &self.thu_tu {
+                b.extend(p.to_le_bytes());
+            }
+        }
         b
     }
 
@@ -153,6 +171,11 @@ impl BanTach {
         for _ in 0..d.u32()? {
             let t = d.u32()? as usize;
             bt.duyet.insert(t, d.u8()?);
+        }
+        if !d.0.is_empty() {
+            for _ in 0..d.u32()? {
+                bt.thu_tu.push(d.u32()?);
+            }
         }
         d.0.is_empty().then_some(bt)
     }

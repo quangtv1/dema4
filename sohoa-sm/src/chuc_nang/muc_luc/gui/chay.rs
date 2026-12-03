@@ -12,7 +12,7 @@ use eframe::egui::{self, Align};
 use super::{ten_mau, DaSinh, DangSinh, ManMucLuc};
 use crate::chung::cau_hinh::CauHinhMucLuc;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
-use crate::giao_dien::chu_de::{CHU, CHU_PHU, DO};
+use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, DO};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::khung_hop;
 use crate::chuc_nang::muc_luc::core::sinh;
@@ -129,11 +129,11 @@ impl ManMucLuc {
         let dung = s.dung.clone();
         khung_hop::hop(ctx, "ml_dang_sinh", 480.0, khung_hop::tieu_de_dam("Đang sinh mục lục ", &ten_file), |ui| {
             egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 6 }).show(ui, |ui| {
-                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(26.0).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
+                let thanh = ui.add(egui::ProgressBar::new(phan).desired_width(ui.available_width()).desired_height(chu_de::khung(26.0)).fill(crate::giao_dien::chu_de::XAM_TIEN_DO).corner_radius(0));
                 ui.painter().rect_stroke(thanh.rect, 0.0, egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_NHAT), egui::StrokeKind::Inside);
-                ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(12.0), CHU);
+                ui.painter().text(thanh.rect.center(), egui::Align2::CENTER_CENTER, chu_thanh, egui::FontId::proportional(chu_de::co(12.0)), CHU);
             });
-            khung_hop::bang_gon_rong(ui, 110.0, &[("Đang tạo", &s.ten, true, 12.0), ("Mẫu", &mau, false, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, false, 12.0)]);
+            khung_hop::bang_gon_rong(ui, chu_de::khung(110.0), &[("Đang tạo", &s.ten, true, 12.0), ("Mẫu", &mau, false, 12.0), ("Ghi ra", &ra, false, 11.5), ("Thời gian", &thoi_gian, false, 12.0)]);
             khung_hop::chan(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(khung_hop::nut_chan_mau("Dừng", DO)).on_hover_text("Dừng sau hồ sơ đang làm").clicked() {

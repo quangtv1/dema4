@@ -7,7 +7,7 @@ use eframe::egui::{self, Rect, Sense, Stroke, StrokeKind};
 use super::sua_vung::CongCu;
 use super::icon_svg;
 use super::thiet_ke as tk;
-use super::widget::{self, font, font_dam};
+use super::widget::{self, font};
 use super::{LocTrang, ManXoaGhim};
 use crate::chuc_nang::xoa_ghim::core::vung::{LoaiVung, ViTri};
 
@@ -60,13 +60,13 @@ pub(super) fn ve_nut(ui: &mut egui::Ui, o: Rect, icon: &str, nhan: Option<&str>,
     let p = ui.painter();
     match bat {
         Some(MauBat::Xanh) => {
-            p.rect(o, 5.0, tk::IB_BAT_NEN, Stroke::new(1.0, tk::IB_BAT_VIEN), StrokeKind::Inside);
+            p.rect(o, super::widget::bo_o(5.0), tk::IB_BAT_NEN, Stroke::new(1.0, tk::IB_BAT_VIEN), StrokeKind::Inside);
         }
         Some(MauBat::Do) => {
-            p.rect(o, 5.0, tk::IB_DO_NEN, Stroke::new(1.0, tk::IB_DO_VIEN), StrokeKind::Inside);
+            p.rect(o, super::widget::bo_o(5.0), tk::IB_DO_NEN, Stroke::new(1.0, tk::IB_DO_VIEN), StrokeKind::Inside);
         }
         None if duoc && ph.hovered() => {
-            p.rect_filled(o, 5.0, tk::IB_HOVER);
+            p.rect_filled(o, super::widget::bo_o(5.0), tk::IB_HOVER);
         }
         None => {}
     }
@@ -79,13 +79,13 @@ pub(super) fn ve_nut(ui: &mut egui::Ui, o: Rect, icon: &str, nhan: Option<&str>,
     let x = o.center().x;
     match nhan {
         Some(chu) => {
-            // Nội dung: icon + 6 + dòng 12; canh giữa phần trong (viền 1, đệm trên 3 / dưới 4)
-            let noi = k.icon + 6.0 + 12.0;
+            // Nội dung: icon + 6 + dòng 12 (nhân theo cỡ chữ); canh giữa phần trong (viền 1, đệm trên 3 / dưới 4)
+            let noi = k.icon + 6.0 + tk::cc(12.0);
             // Đỉnh nút đã làm tròn lên nửa điểm; nội dung theo toạ độ bố cục gốc (làm tròn xuống) như trình duyệt
             let y0 = (o.top() + 4.0 + ((o.height() - 9.0 - noi) / 2.0)).floor();
             icon_svg::ve(ui, Rect::from_min_size(egui::pos2(x - k.icon / 2.0, y0), egui::vec2(k.icon, k.icon)), icon, Some(mau_icon));
             let g = ui.painter().layout_no_wrap(chu.to_string(), font(tk::IB_CHU), mau_chu);
-            let dong = y0 + k.icon + 6.0 + 6.0;
+            let dong = y0 + k.icon + 6.0 + tk::cc(6.0);
             ui.painter().galley(egui::pos2(x - g.size().x / 2.0, dong - g.size().y / 2.0 + tk::IB_CHU_LECH), g, mau_chu);
         }
         None => icon_svg::ve(ui, Rect::from_center_size(o.center(), egui::vec2(k.icon, k.icon)), icon, Some(mau_icon)),
@@ -98,8 +98,9 @@ pub(super) fn ve_nut(ui: &mut egui::Ui, o: Rect, icon: &str, nhan: Option<&str>,
 
 /// 1 nút mini (đặt theo layout): nền xanh nhạt khi `dang`, xám khi rê chuột; mờ khi `!duoc`. Tên trợ năng = `ten`.
 pub(super) fn nut(ui: &mut egui::Ui, icon: &str, dang: bool, duoc: bool, ten: &str, tip: &str) -> egui::Response {
-    let (o, _) = ui.allocate_exact_size(egui::vec2(NUT_MINI.min_rong, NUT_MINI.cao), Sense::hover());
-    let ph = ve_nut(ui, o, icon, None, NUT_MINI, dang.then_some(MauBat::Xanh), duoc, ten, tip);
+    let k_nut = KieuNut { min_rong: tk::kh(NUT_MINI.min_rong), cao: tk::kh(NUT_MINI.cao), ..NUT_MINI };
+    let (o, _) = ui.allocate_exact_size(egui::vec2(k_nut.min_rong, k_nut.cao), Sense::hover());
+    let ph = ve_nut(ui, o, icon, None, k_nut, dang.then_some(MauBat::Xanh), duoc, ten, tip);
     // Icon Trang lẻ / chẵn có chữ trong SVG (bộ đọc không vẽ chữ) → in bằng painter
     let chu = match icon {
         "trang_le" => Some("1·3"),
@@ -110,7 +111,7 @@ pub(super) fn nut(ui: &mut egui::Ui, icon: &str, dang: bool, duoc: bool, ten: &s
         let k = NUT_MINI.icon / 24.0;
         let mau = if !duoc { tk::IB_MO } else if dang { tk::XANH } else { tk::IB_NET };
         let goc = o.center() - egui::vec2(12.0, 12.0) * k;
-        ui.painter().text(goc + egui::vec2(12.0, 18.0) * k, egui::Align2::CENTER_BOTTOM, chu, font_dam(6.5 * k * 1.1), mau);
+        ui.painter().text(goc + egui::vec2(12.0, 18.0) * k, egui::Align2::CENTER_BOTTOM, chu, font(6.5 * k * 1.1), mau);
     }
     ph
 }
@@ -130,9 +131,11 @@ impl ManXoaGhim {
     pub(super) fn thanh_mini(&mut self, ui: &mut egui::Ui) {
         // Không chừa khe dọc dưới hàng: khung trang nằm sát vạch đáy
         let khe = std::mem::replace(&mut ui.spacing_mut().item_spacing.y, 0.0);
-        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), CAO_MINI), Sense::hover());
+        let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(CAO_MINI)), Sense::hover());
         ui.spacing_mut().item_spacing.y = khe;
-        ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
+        if !super::widget::la_red_hat() {
+            ui.painter().hline(o.x_range(), o.bottom() - 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
+        }
         let mut h = ui.new_child(egui::UiBuilder::new().max_rect(o.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         h.spacing_mut().item_spacing.x = 4.0;
         let ui = &mut h;

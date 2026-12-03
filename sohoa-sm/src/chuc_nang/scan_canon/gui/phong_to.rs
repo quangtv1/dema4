@@ -79,7 +79,7 @@ impl PhongTo {
             match (&self.tex, &self.loi) {
                 (Some((s, t)), _) if *s == self.so => {
                     let goc = t.size_vec2();
-                    let ty_le = (kich.x / goc.x).min((kich.y - 30.0) / goc.y).min(1.0);
+                    let ty_le = (kich.x / goc.x).min((kich.y - crate::giao_dien::chu_de::co(30.0)) / goc.y).min(1.0);
                     ui.add(egui::Image::new(egui::load::SizedTexture::new(t.id(), goc * ty_le)));
                 }
                 (_, Some((s, e))) if *s == self.so => {

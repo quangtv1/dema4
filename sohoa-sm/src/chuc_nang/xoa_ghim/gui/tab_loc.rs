@@ -6,7 +6,7 @@ use super::loc_trang::BoLoc;
 use super::luoi_trang::{CO_ANH_MAX, CO_ANH_MIN};
 use super::thiet_ke as tk;
 use super::viec_luoi::ViecLuoi;
-use super::widget::{font, font_dam};
+use super::widget::font;
 use super::ManXoaGhim;
 use crate::giao_dien::chu_de::{CHU, CHU_PHU, NEN_TAB_CHON, VIEN_TAB_CHON};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -45,7 +45,7 @@ impl ManXoaGhim {
         p.rect_filled(o, 0.0, NEN_TAB_CHON);
         p.rect_filled(Rect::from_min_max(egui::pos2(o.left(), o.bottom() - 2.0), o.max), 0.0, VIEN_TAB_CHON);
         let rong_chu = (o.width() - 10.0 - 8.0 - 8.0 - 6.0).max(0.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(chu.clone(), font_dam(tk::CHU_CO), CHU);
+        let mut job = egui::text::LayoutJob::simple_singleline(chu.clone(), font(tk::CHU_CO), CHU);
         job.wrap = egui::text::TextWrapping::truncate_at_width(rong_chu);
         let g = p.layout_job(job);
         p.galley(egui::pos2(o.left() + 10.0, o.center().y - g.size().y / 2.0), g, CHU);
@@ -117,9 +117,9 @@ impl ManXoaGhim {
 /// Mục menu tab lọc (`.dit` + `.mic` 24 px): đệm 6 14, ký hiệu #6b7280 (cả khi tắt), cách chữ 10; đang chọn: chữ đậm
 /// #1f5fbf; tắt: chữ #a3a8ae. Rộng ít nhất 174 (menu 176 gồm viền).
 fn muc_loc(ui: &mut egui::Ui, ky_hieu: &str, chu: &str, dang: bool, bat: bool) -> egui::Response {
-    let (f, mau) = if !bat { (font(tk::CHU_CO), MAU_MUC_TAT) } else if dang { (font_dam(tk::CHU_CO), tk::XANH_DAM_CHU) } else { (font(tk::CHU_CO), CHU) };
+    let (f, mau) = if !bat { (font(tk::CHU_CO), MAU_MUC_TAT) } else if dang { (font(tk::CHU_CO), tk::XANH_DAM_CHU) } else { (font(tk::CHU_CO), CHU) };
     let g = ui.painter().layout_no_wrap(chu.to_owned(), f, mau);
-    let can = (14.0 + 24.0 + 10.0 + g.size().x + 14.0).max(174.0);
+    let can = (14.0 + 24.0 + 10.0 + g.size().x + 14.0).max(tk::cc(174.0));
     let rong = if ui.is_sizing_pass() { can } else { can.max(ui.available_width()) };
     let (o, ph) = ui.allocate_exact_size(egui::vec2(rong, 12.0 + g.size().y), if bat { Sense::click() } else { Sense::hover() });
     let p = ui.painter();

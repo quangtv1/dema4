@@ -8,8 +8,9 @@ use crate::chung::phan_tich::hang_doi::ViecTrang;
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 
-use super::{bang_trang, phong_to, tab_van_ban, ten_loc, xem_trang, Chay, ManTach, Tab, Viec, NAC_ANH};
-use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom};
+use super::{bang_trang, phong_to, sap_xep, tab_van_ban, ten_loc, xem_trang, Chay, ManTach, Tab, Viec, NAC_ANH};
+use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom, Sap};
+use super::sap_xep::Dich;
 use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 
 impl ManTach {
@@ -84,7 +85,7 @@ impl ManTach {
                 // Thông báo nổi góc dưới phải (lưới và hộp phóng to)
                 if doi > 0 {
                     let chu = match ds.as_slice() {
-                        [k] => format!("{}.{} được gán nhãn: {}", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.trang[*k as usize].so, ten_nhan(b.trang[*k as usize].nhan())),
+                        [k] => format!("{}.{} được gán nhãn: {}", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.vi_tri_trang(*k), ten_nhan(b.trang[*k as usize].nhan())),
                         ds => format!("{} trang được gán nhãn: {}", ds.len(), ten_nhan(n)),
                     };
                     self.bao_noi = Some((chu, Instant::now()));
@@ -92,6 +93,25 @@ impl ManTach {
             }
             // Bỏ khỏi văn bản = gán Trắng (không có trong file tách; bỏ luôn cờ Nghi trắng)
             Viec::BoKhoiVb => doi = b.gan(nhom, &ds, &ds, Nhan::Trang),
+            // Kéo thả: trong lưới (đổi chỗ / chèn) hoặc thả lên 1 văn bản khác ở cột trái (vào cuối văn bản đó).
+            // Tab Hồ sơ chỉ nhận ở bộ lọc Tất cả sắp theo thứ tự.
+            Viec::KeoTha(k, dich) if la_vb || (self.loc == Loc::TatCa && self.sap == Sap::ThuTu) => {
+                let nhom_k = sap_xep::nhom_keo(b, &ds, k);
+                doi = match dich {
+                    Dich::DoiCho(x) => b.doi_cho(nhom, k, x, &ds),
+                    Dich::Truoc(x) => b.chen(nhom, &nhom_k, x, false, &ds),
+                    Dich::Sau(x) => b.chen(nhom, &nhom_k, x, true, &ds),
+                };
+            }
+            Viec::KeoVaoVb(k, i) => {
+                // Cuối văn bản đích = ngay sau trang giữ cuối của nó (trước tờ Index ngăn cách)
+                if let Some(cuoi) = self.ds_vb.get(i).filter(|m| i != self.vb && m.ho_so == b.trang[k as usize].ho_so).and_then(|m| m.trang.last().copied()) {
+                    let nhom_k = sap_xep::nhom_keo(b, &ds, k);
+                    doi = b.chen(nhom, &nhom_k, cuoi, true, &ds);
+                }
+            }
+            Viec::KeoTha(..) => {}
+            Viec::DaoNguoc => doi = b.dao_nguoc(nhom, &ds, &ds),
             Viec::Xoa => {
                 doi = b.xoa(nhom, &ds, &ds);
                 if let Some(Chay::PhanTich { hang, xep, .. }) = &mut self.chay {
@@ -114,7 +134,7 @@ impl ManTach {
                 doi = b.xac_nhan_xoay(nhom, &ds, &ds);
                 if doi > 0 {
                     let chu = match ds.as_slice() {
-                        [k] => format!("{}.{} đã xác nhận xoay {}°", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.trang[*k as usize].so, b.trang[*k as usize].sua.goc),
+                        [k] => format!("{}.{} đã xác nhận xoay {}°", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.vi_tri_trang(*k), b.trang[*k as usize].sua.goc),
                         ds => format!("{} trang đã xác nhận xoay", ds.len()),
                     };
                     self.bao_noi = Some((chu, Instant::now()));
@@ -127,7 +147,7 @@ impl ManTach {
                 // Thông báo nổi góc dưới phải (lưới và hộp phóng to)
                 if doi > 0 {
                     let chu = match nghi.as_slice() {
-                        [k] => format!("{}.{}", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.trang[*k as usize].so),
+                        [k] => format!("{}.{}", self.ten_hien[b.trang[*k as usize].ho_so as usize], b.vi_tri_trang(*k)),
                         ds => format!("{} trang", ds.len()),
                     };
                     self.bao_noi = Some((format!("{chu} được gán nhãn: {}", bang_trang::ten_nhan(n)), Instant::now()));
@@ -209,6 +229,11 @@ impl ManTach {
                 None => {}
             }
         }
+        if let (true, Viec::KeoTha(..) | Viec::KeoVaoVb(..) | Viec::DaoNguoc, Some(b)) = (doi > 0, viec, self.bang.as_ref()) {
+            if let Some(mo_ta) = b.buoc_ke(nhom, false) {
+                self.bao = Some((format!("{mo_ta} · Ctrl+Z để hoàn tác"), Instant::now()));
+            }
+        }
         if doi > 0 && cfg.luu_nhan == LuuNhan::TuDong {
             self.luu_nhan();
         }
@@ -256,6 +281,9 @@ impl ManTach {
         let enter_xoay = self.bang.as_ref().map(|b| b.viec_enter_xoay(&self.chon.theo_thu_tu(thu_tu)));
         let tieu_diem = self.chon.tieu_diem;
         let nhan_duyet = self.nhan_duyet_cua(tieu_diem);
+        // Esc khi đang kéo trang = huỷ việc kéo, không bỏ chọn
+        let dang_keo = self.giu_trang.is_some_and(|g| g.da_keo);
+        let mut huy_keo = false;
         ctx.input(|i| {
             let m = i.modifiers;
             let phu = PhimPhu { ctrl: m.command, shift: m.shift };
@@ -294,7 +322,11 @@ impl ManTach {
                 return;
             }
             if bam(egui::Key::Escape) {
-                viec.push(Viec::BoChon);
+                if dang_keo {
+                    huy_keo = true;
+                } else {
+                    viec.push(Viec::BoChon);
+                }
             }
             if bam(egui::Key::Delete) {
                 viec.push(Viec::Xoa);
@@ -342,6 +374,9 @@ impl ManTach {
                 }
             }
         });
+        if huy_keo {
+            self.giu_trang = None;
+        }
         viec
     }
 }

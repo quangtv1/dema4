@@ -9,12 +9,19 @@ use super::phong_to::PhongTo;
 use super::{chi_so_to, font, la_loi_ket_noi, to_ke_tiep, DsMay, ManScanCanon, Tab, VIEN};
 use crate::chuc_nang::scan_canon::core::ho_so::ChiaFile;
 use crate::chuc_nang::scan_canon::core::may_quet::{LoiQuet, Mat};
-use crate::giao_dien::chu_de::{MD_CHU, MD_CHU_PHU, MD_LINK, MD_XANH, NEN_TAB, NEN_TAB_CHON, VIEN_TAB_CHON};
+use crate::giao_dien::chu_de::{self, MD_CHU, MD_CHU_PHU, MD_LINK, MD_XANH, NEN_TAB, NEN_TAB_CHON, VIEN_TAB_CHON};
 use crate::giao_dien::icon_svg;
 
-const CAO_THANH: f32 = 58.0;
-const CAO_DAU_LUOI: f32 = 34.0;
-const CAO_CHAN: f32 = 30.0;
+/// Chiều cao thanh trên / đầu lưới / thanh dưới (viết theo cỡ Vừa, nhân theo cỡ chữ đang chọn).
+fn cao_thanh() -> f32 {
+    chu_de::khung(58.0)
+}
+fn cao_dau_luoi() -> f32 {
+    chu_de::khung(34.0)
+}
+fn cao_chan() -> f32 {
+    chu_de::khung(30.0)
+}
 const XANH_LA: Color32 = Color32::from_rgb(0x16, 0xa3, 0x4a);
 const CAM: Color32 = Color32::from_rgb(0xd9, 0x77, 0x06);
 const DO: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
@@ -146,7 +153,7 @@ impl ManScanCanon {
         let backend = self.ten_backend;
         let (thu_muc, trong) = self.lo.as_ref().map_or((String::new(), None), |l| (l.thu_muc.display().to_string(), Some(ten_o_dia(&l.thu_muc))));
         let cho_trong = self.cho_trong;
-        egui::Panel::bottom("sc_chan").exact_size(CAO_CHAN).show_separator_line(false).frame(egui::Frame::new().fill(Color32::from_rgb(0xf7, 0xf7, 0xf7))).show(ui, |ui| {
+        egui::Panel::bottom("sc_chan").exact_size(cao_chan()).show_separator_line(false).frame(egui::Frame::new().fill(Color32::from_rgb(0xf7, 0xf7, 0xf7))).show(ui, |ui| {
             let r = ui.max_rect();
             let p = ui.painter().clone();
             p.hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, VIEN));
@@ -162,7 +169,7 @@ impl ManScanCanon {
                 p.vline(*x - 5.0, egui::Rangef::new(y - 7.0, y + 7.0), Stroke::new(1.0, VIEN));
                 *x += 5.0;
             };
-            doan(&mut x, "Máy:", &ten_may, true);
+            doan(&mut x, "Máy:", &ten_may, false);
             if !backend.is_empty() {
                 let g = p.layout_no_wrap(format!("({backend})"), font(11.5, false), MD_CHU_PHU);
                 p.galley(egui::pos2(x - 7.0 - 5.0, y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
@@ -187,18 +194,20 @@ impl ManScanCanon {
         let so_pdf = if dang_quet { 0 } else { self.so_pdf_se_ra() };
         let thu_muc_lo = self.lo.as_ref().map(|l| l.thu_muc.clone());
         let (tt_chu, tt_phu, tt_mau) = self.trang_thai_chu(so_trang);
-        egui::Panel::top("sc_thanh").exact_size(CAO_THANH).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+        egui::Panel::top("sc_thanh").exact_size(cao_thanh()).show_separator_line(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
             let r = ui.max_rect();
             ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN));
-            let y = r.top() + (CAO_THANH - 40.0) / 2.0;
+            let cd = chu_de::la_co_dien(&ctx);
+            // Nút lớn giữa thanh theo chiều cao của chính nút (Red Hat cao 40, Cổ điển cao 28)
+            let giua = |n: &Nut| r.top() + (cao_thanh() - n.cao) / 2.0;
             let mut x = r.left() + 12.0;
-            let dung = Nut::moi("Dừng").icon("dung").kieu(KieuNut::Dung).lon().bat(dang_quet && !self.da_bam_dung);
-            if nut::ve(ui, egui::pos2(x, y), &dung, "sc_dung").clicked() {
+            let dung = Nut::moi("Dừng").icon("dung").kieu(KieuNut::Dung).lon(cd).bat(dang_quet && !self.da_bam_dung);
+            if nut::ve(ui, egui::pos2(x, giua(&dung)), &dung, "sc_dung").clicked() {
                 self.bam_dung();
             }
             x += nut::rong(ui, &dung) + 10.0;
-            let tiep = Nut::moi("Quét tiếp").icon("chay_net").kieu(if bat_tiep { KieuNut::Chinh } else { KieuNut::Thuong }).lon().bat(bat_tiep);
-            if nut::ve(ui, egui::pos2(x, y), &tiep, "sc_quet_tiep").clicked() {
+            let tiep = Nut::moi("Quét tiếp").icon("chay_net").kieu(if bat_tiep { KieuNut::Chinh } else { KieuNut::Thuong }).lon(cd).bat(bat_tiep);
+            if nut::ve(ui, egui::pos2(x, giua(&tiep)), &tiep, "sc_quet_tiep").clicked() {
                 self.khoi_dong_phien(&ctx);
             }
             x += nut::rong(ui, &tiep) + 14.0;
@@ -211,28 +220,28 @@ impl ManScanCanon {
                 p.circle_filled(tam, 4.5 + 5.0 * k, tt_mau.gamma_multiply(0.45 * (1.0 - k)));
             }
             p.circle_filled(tam, 4.5, tt_mau);
-            let g1 = p.layout_no_wrap(tt_chu.clone(), font(13.0, true), MD_CHU);
+            let g1 = p.layout_no_wrap(tt_chu.clone(), font(13.0, false), MD_CHU);
             let g2 = p.layout_no_wrap(tt_phu.clone(), font(11.5, false), MD_CHU_PHU);
             let rong_tt = g1.size().x.max(g2.size().x).max(130.0);
             // Hai dòng là Label để công cụ đọc màn hình (và kiểm thử) thấy trạng thái
-            ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x + 16.0, r.top() + 10.0), egui::vec2(rong_tt + 4.0, CAO_THANH - 14.0))), |ui| {
+            ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x + 16.0, r.top() + 10.0), egui::vec2(rong_tt + 4.0, cao_thanh() - 14.0))), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                ui.add(egui::Label::new(egui::RichText::new(&tt_chu).font(font(13.0, true)).color(MD_CHU)).extend());
+                ui.add(egui::Label::new(egui::RichText::new(&tt_chu).font(font(13.0, false)).color(MD_CHU)).extend());
                 ui.add(egui::Label::new(egui::RichText::new(&tt_phu).font(font(11.5, false)).color(MD_CHU_PHU)).extend());
             });
             x += 16.0 + rong_tt + 16.0;
             // Ô đếm
             let o = [(so_trang.to_string(), "trang"), (so_to.to_string(), "tờ"), (ppm.map_or("—".into(), |v| v.to_string()), "tờ / phút"), (self.hang_doi.to_string(), "đang xử lý")];
-            ve_dem(ui, egui::pos2(x, r.center().y - 21.0), &o);
+            ve_dem(ui, egui::pos2(x, r.center().y - chu_de::co(42.0) / 2.0), &o);
             // Phải: Bỏ lô…, Lưu… (n PDF)
             let nhan_luu = format!("Lưu… ({so_pdf} PDF)");
-            let luu = Nut::moi(&nhan_luu).icon("luu").kieu(KieuNut::Chinh).lon().bat(!dang_quet && so_pdf > 0 && !loi_ket_noi);
-            let bo = Nut::moi("Bỏ lô…").icon("thung_rac").lon().bat(!dang_quet);
+            let luu = Nut::moi(&nhan_luu).icon("luu").kieu(KieuNut::Chinh).lon(cd).bat(!dang_quet && so_pdf > 0 && !loi_ket_noi);
+            let bo = Nut::moi("Bỏ lô…").icon("thung_rac").lon(cd).bat(!dang_quet);
             let x_luu = r.right() - 12.0 - nut::rong(ui, &luu);
-            if nut::ve(ui, egui::pos2(x_luu, y), &luu, "sc_luu").clicked() {
+            if nut::ve(ui, egui::pos2(x_luu, giua(&luu)), &luu, "sc_luu").clicked() {
                 self.yeu_cau_luu = true;
             }
-            if nut::ve(ui, egui::pos2(x_luu - 10.0 - nut::rong(ui, &bo), y), &bo, "sc_bo_lo").clicked() {
+            if nut::ve(ui, egui::pos2(x_luu - 10.0 - nut::rong(ui, &bo), giua(&bo)), &bo, "sc_bo_lo").clicked() {
                 if let Some(d) = thu_muc_lo {
                     self.hoi_bo_lo(d, so_trang, true);
                 }
@@ -269,12 +278,12 @@ impl ManScanCanon {
         let dang_quet = self.phien.is_some();
         let (tong, nghi) = self.lo.as_ref().map_or((0, 0), |l| (l.trang.len(), l.chua_xac_nhan()));
         let ho_so = self.lo.as_ref().map(|l| l.ho_so.clone());
-        egui::Panel::top("sc_dau_luoi").exact_size(CAO_DAU_LUOI).show_separator_line(false).frame(egui::Frame::new().fill(NEN_TAB)).show(ui, |ui| {
+        egui::Panel::top("sc_dau_luoi").exact_size(cao_dau_luoi()).show_separator_line(false).frame(egui::Frame::new().fill(NEN_TAB)).show(ui, |ui| {
             let r = ui.max_rect();
             ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN));
             let mut x = r.left();
             for (tab, chu, so, vang) in [(Tab::TatCa, "Tất cả", tong, false), (Tab::NghiTrang, "Nghi trắng", nghi, true)] {
-                let w = ve_tab(ui, Rect::from_min_size(egui::pos2(x, r.top()), egui::vec2(0.0, CAO_DAU_LUOI)), chu, so, vang, self.tab == tab, &mut self.tab, tab);
+                let w = ve_tab(ui, Rect::from_min_size(egui::pos2(x, r.top()), egui::vec2(0.0, cao_dau_luoi())), chu, so, vang, self.tab == tab, &mut self.tab, tab);
                 x += w;
             }
             x += 16.0;
@@ -285,7 +294,7 @@ impl ManScanCanon {
                 }
                 x += 4.0;
                 let g = ui.painter().layout_no_wrap("Sửa hồ sơ…".into(), font(12.0, false), MD_LINK);
-                let rl = Rect::from_min_size(egui::pos2(x, r.center().y - 10.0), egui::vec2(g.size().x, 20.0));
+                let rl = Rect::from_min_size(egui::pos2(x, r.center().y - chu_de::khung(20.0) / 2.0), egui::vec2(g.size().x, chu_de::khung(20.0)));
                 let ph = ui.interact(rl, ui.scope_id().with("sc_sua_ho_so"), Sense::click());
                 ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Sửa hồ sơ…"));
                 ui.painter().galley(egui::pos2(rl.left(), rl.center().y - g.size().y / 2.0), g.clone(), Color32::PLACEHOLDER);
@@ -303,7 +312,7 @@ impl ManScanCanon {
                 x += nhan.size().x + 8.0;
                 let mut doi = None;
                 for (k, chu) in [(ChiaFile::MoiLanNap, "Mỗi lần nạp = 1 PDF"), (ChiaFile::GopToiKhiLuu, "Gộp đến khi Lưu")] {
-                    let w = ve_phan_doan(ui, egui::pos2(x, r.center().y - 12.0), chu, h.chia == k, !dang_quet, k == ChiaFile::GopToiKhiLuu);
+                    let w = ve_phan_doan(ui, egui::pos2(x, r.center().y - chu_de::khung(24.0) / 2.0), chu, h.chia == k, !dang_quet, k == ChiaFile::GopToiKhiLuu);
                     if w.1 {
                         doi = Some(k);
                     }
@@ -349,7 +358,7 @@ impl ManScanCanon {
         let rong_chu = (ui.available_width() - 46.0 - rong_nut - 40.0).max(200.0);
         let p = ui.painter().clone();
         let g_nd = p.layout(b.noi_dung.clone(), font(12.5, false), MD_CHU_PHU, rong_chu);
-        let cao = (10.0 + 19.0 + 3.0 + g_nd.size().y + 10.0).max(CAO_THANH);
+        let cao = (10.0 + chu_de::co(19.0) + 3.0 + g_nd.size().y + 10.0).max(cao_thanh());
         egui::Panel::top("sc_loi").exact_size(cao).show_separator_line(false).frame(egui::Frame::new().fill(nen)).show(ui, |ui| {
             let r = ui.max_rect();
             let p = ui.painter().clone();
@@ -357,8 +366,8 @@ impl ManScanCanon {
             icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r.left() + 30.0, r.top() + 22.0), egui::vec2(20.0, 20.0)), b.icon, Some(mau_icon), 1.4);
             ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(r.left() + 46.0, r.top() + 8.0), egui::vec2(rong_chu, cao - 12.0))), |ui| {
                 ui.spacing_mut().item_spacing.y = 3.0;
-                ui.add(egui::Label::new(egui::RichText::new(&b.tieu_de).size(13.5).color(MD_CHU).strong()));
-                ui.add(egui::Label::new(egui::RichText::new(&b.noi_dung).size(12.5).color(MD_CHU_PHU)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(&b.tieu_de).size(crate::giao_dien::chu_de::co(13.5)).color(MD_CHU).strong()));
+                ui.add(egui::Label::new(egui::RichText::new(&b.noi_dung).size(crate::giao_dien::chu_de::co(12.5)).color(MD_CHU_PHU)).wrap());
             });
             let y = r.center().y - 14.0;
             let x_luu = r.right() - 16.0 - nut::rong(ui, &nut_luu);
@@ -384,15 +393,16 @@ fn ve_dem(ui: &mut egui::Ui, goc: egui::Pos2, o: &[(String, &str)]) -> f32 {
     let gs: Vec<_> = o.iter().map(|(so, nhan)| (p.layout_no_wrap(so.clone(), font(17.0, true), MD_CHU), p.layout_no_wrap((*nhan).into(), font(11.0, false), MD_CHU_PHU))).collect();
     let rong: Vec<f32> = gs.iter().map(|(a, b)| a.size().x.max(b.size().x) + 28.0).collect();
     let tong: f32 = rong.iter().sum();
-    let khung = Rect::from_min_size(goc, egui::vec2(tong, 42.0));
+    let cao_dem = chu_de::co(42.0);
+    let khung = Rect::from_min_size(goc, egui::vec2(tong, cao_dem));
     p.rect(khung, 6.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xe5, 0xe7, 0xeb)), StrokeKind::Inside);
     let mut x = goc.x;
     for (i, ((so, nhan), w)) in gs.into_iter().zip(&rong).enumerate() {
         if i > 0 {
-            p.vline(x, egui::Rangef::new(goc.y, goc.y + 42.0), Stroke::new(1.0, Color32::from_rgb(0xee, 0xf0, 0xf2)));
+            p.vline(x, egui::Rangef::new(goc.y, goc.y + cao_dem), Stroke::new(1.0, Color32::from_rgb(0xee, 0xf0, 0xf2)));
         }
         p.galley(egui::pos2(x + 14.0, goc.y + 3.0), so, Color32::PLACEHOLDER);
-        p.galley(egui::pos2(x + 14.0, goc.y + 24.0), nhan, Color32::PLACEHOLDER);
+        p.galley(egui::pos2(x + 14.0, goc.y + chu_de::co(24.0)), nhan, Color32::PLACEHOLDER);
         x += w;
     }
     // Nhãn cho đọc màn hình: một dòng tóm tắt số đếm
@@ -407,7 +417,7 @@ fn ve_tab(ui: &mut egui::Ui, o: Rect, chu: &str, so: usize, vang: bool, chon: bo
     let p = ui.painter().clone();
     let hien = if vang { chu.to_string() } else { format!("{chu} ({so})") };
     let g = p.layout_no_wrap(hien.clone(), font(12.5, chon), MD_CHU);
-    let g_so = vang.then(|| p.layout_no_wrap(so.to_string(), font(11.0, true), Color32::from_rgb(0x92, 0x40, 0x0e)));
+    let g_so = vang.then(|| p.layout_no_wrap(so.to_string(), font(11.0, false), Color32::from_rgb(0x92, 0x40, 0x0e)));
     let w = 28.0 + g.size().x + g_so.as_ref().map_or(0.0, |g| g.size().x + 8.0 + 8.0);
     let r = Rect::from_min_size(o.min, egui::vec2(w, o.height()));
     let ph = ui.interact(r, ui.scope_id().with(("sc_tab", tab as u8)), Sense::click());
@@ -421,7 +431,7 @@ fn ve_tab(ui: &mut egui::Ui, o: Rect, chu: &str, so: usize, vang: bool, chon: bo
     }
     p.galley(egui::pos2(r.left() + 14.0, r.center().y - g.size().y / 2.0), g.clone(), Color32::PLACEHOLDER);
     if let Some(gs) = g_so {
-        let nhan = Rect::from_min_size(egui::pos2(r.left() + 14.0 + g.size().x + 6.0, r.center().y - 8.0), egui::vec2(gs.size().x + 12.0, 16.0));
+        let nhan = Rect::from_min_size(egui::pos2(r.left() + 14.0 + g.size().x + 6.0, r.center().y - chu_de::khung(16.0) / 2.0), egui::vec2(gs.size().x + 12.0, chu_de::khung(16.0)));
         p.rect_filled(nhan, 8.0, Color32::from_rgb(0xfe, 0xf3, 0xc7));
         p.galley(egui::pos2(nhan.left() + 6.0, nhan.center().y - gs.size().y / 2.0), gs, Color32::PLACEHOLDER);
     }
@@ -435,7 +445,7 @@ fn ve_tab(ui: &mut egui::Ui, o: Rect, chu: &str, so: usize, vang: bool, chon: bo
 fn ve_chip(ui: &mut egui::Ui, trai_giua: egui::Pos2, chu: &str) -> f32 {
     let p = ui.painter().clone();
     let g = p.layout_no_wrap(chu.into(), font(11.5, false), Color32::from_rgb(0x37, 0x41, 0x51));
-    let r = Rect::from_min_size(egui::pos2(trai_giua.x, trai_giua.y - 11.0), egui::vec2(g.size().x + 16.0, 22.0));
+    let r = Rect::from_min_size(egui::pos2(trai_giua.x, trai_giua.y - chu_de::khung(22.0) / 2.0), egui::vec2(g.size().x + 16.0, chu_de::khung(22.0)));
     p.rect(r, 11.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xd5, 0xd8, 0xdc)), StrokeKind::Inside);
     p.galley(egui::pos2(r.left() + 8.0, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
     ui.interact(r, ui.scope_id().with(("sc_chip", chu)), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, chu));
@@ -446,7 +456,7 @@ fn ve_chip(ui: &mut egui::Ui, trai_giua: egui::Pos2, chu: &str) -> f32 {
 fn ve_phan_doan(ui: &mut egui::Ui, goc: egui::Pos2, chu: &str, chon: bool, bat: bool, cuoi: bool) -> (f32, bool) {
     let p = ui.painter().clone();
     let g = p.layout_no_wrap(chu.into(), font(12.0, chon), if bat { MD_CHU } else { Color32::from_rgb(0x9a, 0xa0, 0xa6) });
-    let r = Rect::from_min_size(goc, egui::vec2(g.size().x + 20.0, 24.0));
+    let r = Rect::from_min_size(goc, egui::vec2(g.size().x + 20.0, chu_de::khung(24.0)));
     let ph = ui.interact(r, ui.scope_id().with(("sc_chia", chu)), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, bat, chon, chu));
     p.rect_filled(r, 0.0, if chon { Color32::from_rgb(0xe8, 0xea, 0xed) } else { Color32::WHITE });

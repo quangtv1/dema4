@@ -161,6 +161,9 @@ pub struct ManKySo {
     nhan_lam_moi: Option<Receiver<Result<Vec<FileNguon>, String>>>,
     /// File kết quả của các lần ký từ lúc mở nguồn này: nút Reset không tick chúng (tránh ký chồng lên bản đã ký).
     vua_ky: std::collections::HashSet<PathBuf>,
+    /// File kết quả mới ra cạnh (hoặc trong thư mục khác với) file gốc: có trong danh sách nhưng không phải file cần ký,
+    /// nên không tính vào "Đã ký x/y". Ghi đè thì file ra chính là file gốc, không thuộc nhóm này.
+    ban_ky_moi: std::collections::HashSet<PathBuf>,
     /// Việc sửa trang đang chờ người dùng đồng ý (file đã có chữ ký).
     pub(crate) hoi_sua_trang: Option<ViecTrang>,
     loi_mo: Option<String>,
@@ -255,6 +258,7 @@ impl Default for ManKySo {
             cuon_ds: false,
             nhan_lam_moi: None,
             vua_ky: std::collections::HashSet::new(),
+            ban_ky_moi: std::collections::HashSet::new(),
             hoi_sua_trang: None,
             mo_chu_ky: None,
             tk: Default::default(),
@@ -381,6 +385,7 @@ impl ManKySo {
         self.da_doc = 0;
         self.nhan_lam_moi = None;
         self.vua_ky.clear();
+        self.ban_ky_moi.clear();
         self.bo_sua_trang();
         (self.goc, self.mot_file) = if la_pdf { (None, Some(p)) } else { (Some(std::path::absolute(&p).unwrap_or(p)), None) };
         self.ds.clear();
@@ -619,6 +624,7 @@ impl ManKySo {
         let map_moi: Vec<usize> = self.chay.map.iter().map(|i| duong_cu.get(*i).and_then(&vi_tri_moi).unwrap_or(usize::MAX)).collect();
         let ra_moi = std::mem::take(&mut self.chay.ra_moi);
         self.vua_ky.extend(ra_moi.iter().map(|(_, ra)| ra.clone()));
+        self.ban_ky_moi.extend(ra_moi.iter().filter(|(nguon, ra)| nguon != ra).map(|(_, ra)| ra.clone()));
         let dich = self.chay.xem_luc_ky.as_ref().and_then(|nguon| ra_moi.iter().find(|(s, _)| s == nguon)).or(ra_moi.first()).map(|(_, ra)| ra.clone());
         let xem_cu = self.chay.xem.and_then(|i| duong_cu.get(i).cloned());
         let xem_moi = dich.as_ref().and_then(&vi_tri_moi).or_else(|| xem_cu.as_ref().and_then(&vi_tri_moi));
@@ -823,8 +829,10 @@ impl ManKySo {
     /// Dòng "Gần đây" khi rời màn.
     pub fn muc_gan_day(&self) -> Option<MucGanDay> {
         let duong_dan = self.mot_file.as_ref().or(self.goc.as_ref())?;
-        let tong = self.ds.len() as u32;
-        let (xong, loi) = (self.dem(Loai::Xong) as u32, self.dem(Loai::Loi) as u32);
+        // Chỉ đếm các file nguồn: bản đã ký mới ra (đã nạp vào danh sách) không làm tăng mẫu số
+        let nguon = || self.ds.iter().filter(|m| !self.ban_ky_moi.contains(&m.f.duong_dan));
+        let tong = nguon().count() as u32;
+        let (xong, loi) = (nguon().filter(|m| m.loai() == Loai::Xong).count() as u32, nguon().filter(|m| m.loai() == Loai::Loi).count() as u32);
         let tinh = if let Some(t) = self.tinh_trang_kiem_tra().filter(|_| self.tab == Tab::KiemTra || xong + loi == 0) {
             t
         } else if xong + loi > 0 {
@@ -839,6 +847,8 @@ impl ManKySo {
     /// Vẽ cả màn. `cfg` = cấu hình Ký số của app; trả `true` khi đã đổi (app ghi file cấu hình).
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo) -> bool {
         let ctx = ui.ctx().clone();
+        // Kiểu vẽ của cả màn (làm việc, hộp thoại) theo chủ đề đang chọn
+        kieu::dat_co_dien(crate::giao_dien::chu_de::la_co_dien(&ctx));
         self.che_do_ra = cfg.ra;
         self.thu_muc_dich = thu_muc_dich_cua(cfg);
         self.an_dau = cfg.hien_thi_hieu_luc() == crate::chuc_nang::ky_so::core::cau_hinh::SignatureMode::Hidden;

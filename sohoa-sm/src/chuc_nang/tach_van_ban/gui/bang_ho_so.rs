@@ -5,11 +5,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, RichText, Sense};
 use egui_extras::{Column, TableBuilder};
 
-use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_PHU, DO, VIEN_NHAT};
+use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, DO, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::chu_dong;
 
-use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, CAO_DAU_BANG, CAO_DONG_BANG, LE_O_BANG, VACH_DONG};
+use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, cao_dau_bang, cao_dong_bang, LE_O_BANG, VACH_DONG};
 use crate::giao_dien::cot_trai;
 
 use super::{Chay, ManTach, CAM};
@@ -27,7 +27,7 @@ impl ManTach {
             // Đang đọc danh sách: vạch chạy dưới tiêu đề bảng
             let x = &self.xem_truoc;
             if (x.nhan.is_some() && !x.da_duyet) || matches!(self.chay, Some(Chay::Mo { .. })) {
-                cot_trai::vach_dang_tai(ui, khung.left(), khung.width(), khung.top() + CAO_DAU_BANG);
+                cot_trai::vach_dang_tai(ui, khung.left(), khung.width(), khung.top() + cao_dau_bang());
             }
             return;
         };
@@ -63,8 +63,8 @@ impl ManTach {
                 ui,
                 "cot_so_hs",
                 1 + hien.len(),
-                CAO_DONG_BANG,
-                CAO_DAU_BANG,
+                cao_dong_bang(),
+                cao_dau_bang(),
                 |i| if i == 0 { "∑".into() } else { (hien[i - 1] + 1).to_string() },
                 |i| if i == 0 { "Tất cả hồ sơ".into() } else { ten_hien[hien[i - 1] as usize].clone() },
                 |i| (if i == 0 { None } else { Some(hien[i - 1]) }) == ho_so_loc,
@@ -80,20 +80,20 @@ impl ManTach {
             let mut bang = TableBuilder::new(ui)
                 .sense(Sense::click())
                 .cell_layout(egui::Layout::left_to_right(Align::Center))
-                .column(Column::exact(28.0))
+                .column(Column::exact(chu_de::khung(28.0)))
                 .column(Column::remainder().at_least(60.0).clip(true))
-                .columns(Column::exact(44.0), 3)
-                .column(Column::exact(40.0));
+                .columns(Column::exact(chu_de::khung(44.0)), 3)
+                .column(Column::exact(chu_de::khung(40.0)));
             if let Some(i) = cuon {
                 bang = bang.scroll_to_row(i, Some(Align::Center));
             }
-            bang.header(CAO_DAU_BANG, |mut h| {
+            bang.header(cao_dau_bang(), |mut h| {
                 for (i, t) in ["#", "Hồ sơ", "Trang", "Index", "Trắng", "VB"].into_iter().enumerate() {
                     h.col(|ui| o_so(ui, RichText::new(t).color(CHU_PHU), i != 1));
                 }
             })
             .body(|body| {
-                body.rows(CAO_DONG_BANG, 1 + hien.len().max(khong_thay as usize), |mut row| {
+                body.rows(cao_dong_bang(), 1 + hien.len().max(khong_thay as usize), |mut row| {
                     let i = row.index();
                     if khong_thay && i == 1 {
                         row.col(|ui| cot_trai::bao_khong_thay(ui, &format!("Không có hồ sơ nào chứa “{}”", self.tim_hs.trim())));
@@ -116,7 +116,7 @@ impl ManTach {
                         None => (b.tong, b.trang.len(), tong_vb, "Tất cả".to_string()),
                         Some(h) => (b.dem_ho_so(h), b.so_trang(h as usize), b.van_ban(h as usize).van_ban.len(), self.ten_cot[h as usize].clone()),
                     };
-                    let dam = |s: String| if h.is_none() { RichText::new(s).dam() } else { RichText::new(s) };
+                    let dam = |s: String| RichText::new(s);
                     // Dòng "Tất cả" ngăn với các hồ sơ bằng vạch đậm hơn
                     let vach = if h.is_none() { VIEN_NHAT } else { VACH_DONG };
                     row.col(|ui| {
@@ -183,27 +183,27 @@ impl ManTach {
         }
         let hien: Vec<usize> = (0..x.ten.len()).filter(|&i| cot_trai::khop_tim(&x.ten[i], &self.tim_hs)).collect();
         if self.trai_gon {
-            cot_trai::cot_so_gon(ui, "cot_so_hs", 1 + hien.len(), CAO_DONG_BANG, CAO_DAU_BANG, |i| if i == 0 { "∑".into() } else { (hien[i - 1] + 1).to_string() }, |i| if i == 0 { "Tất cả hồ sơ".into() } else { x.ten[hien[i - 1]].clone() }, |i| i == 0, |_| None, None);
+            cot_trai::cot_so_gon(ui, "cot_so_hs", 1 + hien.len(), cao_dong_bang(), cao_dau_bang(), |i| if i == 0 { "∑".into() } else { (hien[i - 1] + 1).to_string() }, |i| if i == 0 { "Tất cả hồ sơ".into() } else { x.ten[hien[i - 1]].clone() }, |i| i == 0, |_| None, None);
             return;
         }
         let tong_trang: usize = x.so_trang.iter().flatten().sum();
         bat_dau_bang(ui);
         TableBuilder::new(ui)
             .cell_layout(egui::Layout::left_to_right(Align::Center))
-            .column(Column::exact(28.0))
+            .column(Column::exact(chu_de::khung(28.0)))
             .column(Column::remainder().at_least(60.0).clip(true))
-            .columns(Column::exact(44.0), 3)
-            .column(Column::exact(40.0))
-            .header(CAO_DAU_BANG, |mut h| {
+            .columns(Column::exact(chu_de::khung(44.0)), 3)
+            .column(Column::exact(chu_de::khung(40.0)))
+            .header(cao_dau_bang(), |mut h| {
                 for (i, t) in ["#", "Hồ sơ", "Trang", "Index", "Trắng", "VB"].into_iter().enumerate() {
                     h.col(|ui| o_so(ui, RichText::new(t).color(CHU_PHU), i != 1));
                 }
             })
             .body(|body| {
-                body.rows(CAO_DONG_BANG, 1 + hien.len(), |mut row| {
+                body.rows(cao_dong_bang(), 1 + hien.len(), |mut row| {
                     let i = row.index();
                     let (so, ten, trang) = if i == 0 {
-                        (String::new(), RichText::new("Tất cả").dam(), (tong_trang > 0).then(|| RichText::new(so_nguyen(tong_trang)).dam()))
+                        (String::new(), RichText::new("Tất cả"), (tong_trang > 0).then(|| RichText::new(so_nguyen(tong_trang))))
                     } else {
                         let f = hien[i - 1];
                         ((f + 1).to_string(), RichText::new(&x.ten[f]), x.so_trang[f].map(|n| RichText::new(so_nguyen(n))))

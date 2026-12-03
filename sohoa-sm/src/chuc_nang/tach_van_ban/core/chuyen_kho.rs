@@ -72,7 +72,7 @@ pub fn chuyen(goc: &Path, pdf: &[PathBuf], ids: &[Option<Id>]) -> usize {
         }
         let chu_ky = if bia_mo { moc_sua::CHU_KY_RONG } else { kho::chu_ky_tach(&n, &x, &duyet) };
         let so_trang = cache.as_ref().map_or(0, |t| t.len() as u32);
-        k.them_tach(id, &BanTach { so_trang, nhan: n, xoay: x, duyet, luc, chu_ky, bia_mo });
+        k.them_tach(id, &BanTach { so_trang, nhan: n, xoay: x, duyet, thu_tu: Vec::new(), luc, chu_ky, bia_mo });
         so += 1;
     }
     if k.day().is_ok() {

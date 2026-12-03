@@ -8,12 +8,15 @@
 //! - `sohoa-sm <thư mục> --khong-ghi`: chỉ đếm và in kết quả (không ghi file, không gửi thống kê), dùng để đo tốc độ.
 //! - `sohoa-sm --tach <thư mục pdf> [--nhan <index_and_blank.txt>] [--ra <thư mục cha>]`: tách văn bản theo nhãn,
 //!   ghi `<cha>/<tên>_vanban/…` và `ketqua_tach.txt` trong thư mục dữ liệu làm dở của thư mục pdf (thư mục người dùng của app); chưa có nhãn thì phân tích tự động trước.
+//!   Thứ tự trang đã đổi (kéo thả / đảo ngược): lấy từ kho; với `--nhan` thì đọc `thu_tu_trang.txt` cạnh file nhãn.
 
 mod app;
 mod chuc_nang;
 mod chung;
 mod dong_lenh;
 mod giao_dien;
+#[cfg(test)]
+mod kiem_thu_lo_lon;
 #[cfg(test)]
 mod kiem_thu_tai;
 

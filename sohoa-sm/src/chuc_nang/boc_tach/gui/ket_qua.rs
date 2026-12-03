@@ -18,6 +18,7 @@ use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chuc_nang::boc_tach::core::luu::BanGhi;
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinhBocTach};
+use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, VIEN, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
@@ -29,14 +30,14 @@ mod chay;
 
 use bang_day::bang_day;
 
-const CAO_DAU: f32 = 30.0;
-const CAO_DONG: f32 = 29.0;
-const CAO_DONG_BANG: f32 = 27.0;
-const RONG_SO: f32 = 40.0;
-const RONG_TRANG: f32 = 50.0;
-const RONG_TRUONG: f32 = 58.0;
+fn cao_dau() -> f32 { chu_de::khung(30.0) }
+fn cao_dong() -> f32 { chu_de::khung(29.0) }
+fn cao_dong_bang() -> f32 { chu_de::khung(27.0) }
+fn rong_so() -> f32 { chu_de::khung(40.0) }
+fn rong_trang() -> f32 { chu_de::khung(50.0) }
+fn rong_truong() -> f32 { chu_de::khung(58.0) }
 const RONG_GON: f32 = 44.0;
-const RONG_NHAN_FORM: f32 = 104.0;
+fn rong_nhan_form() -> f32 { chu_de::khung(104.0) }
 const XANH_DOC: Color32 = Color32::from_rgb(0x1E, 0x6F, 0xD0);
 const NAU: Color32 = Color32::from_rgb(0x8A, 0x4B, 0x08);
 const NEN_DAU_BANG: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
@@ -226,10 +227,10 @@ pub(crate) fn ve(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, kh
     if m.kq.i_xem >= m.files.len() {
         m.kq.i_xem = 0;
     }
-    let cao = if m.kq.gon_bang { CAO_DONG_BANG } else { 150.0 };
+    let cao = if m.kq.gon_bang { cao_dong_bang() } else { 150.0 };
     let mut p = egui::Panel::bottom("bt_kq_bang").frame(egui::Frame::new().fill(Color32::WHITE)).resizable(!m.kq.gon_bang).size_range(60.0..=400.0).default_size(cao);
     if m.kq.gon_bang {
-        p = p.exact_size(CAO_DONG_BANG + 1.0);
+        p = p.exact_size(cao_dong_bang() + 1.0);
     }
     p.show(ui, |ui| bang_day(m, ui, &loai, &hien, cfg));
     let mut trai = egui::Panel::left("bt_kq_trai").frame(egui::Frame::new().fill(Color32::WHITE));
@@ -248,14 +249,14 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
     let khung = ui.max_rect();
     let gon = m.kq.gon_trai;
     let p = ui.painter().clone();
-    let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width() - 1.0, CAO_DAU));
+    let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width() - 1.0, cao_dau()));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-    let f = egui::FontId::proportional(12.0);
-    let x_trang = dau.right() - RONG_TRUONG - RONG_TRANG;
+    let f = egui::FontId::proportional(chu_de::co(12.0));
+    let x_trang = dau.right() - rong_truong() - rong_trang();
     p.text(egui::pos2(dau.left() + 12.0, dau.center().y), egui::Align2::LEFT_CENTER, "#", f.clone(), CHU_PHU);
     if !gon {
-        p.text(egui::pos2(dau.left() + RONG_SO, dau.center().y), egui::Align2::LEFT_CENTER, "Tên file", f.clone(), CHU_PHU);
-        p.text(egui::pos2(x_trang + RONG_TRANG - 10.0, dau.center().y), egui::Align2::RIGHT_CENTER, "Trang", f.clone(), CHU_PHU);
+        p.text(egui::pos2(dau.left() + rong_so(), dau.center().y), egui::Align2::LEFT_CENTER, "Tên file", f.clone(), CHU_PHU);
+        p.text(egui::pos2(x_trang + rong_trang() - 10.0, dau.center().y), egui::Align2::RIGHT_CENTER, "Trang", f.clone(), CHU_PHU);
         p.text(egui::pos2(dau.right() - 8.0, dau.center().y), egui::Align2::RIGHT_CENTER, "Trường", f.clone(), CHU_PHU);
     }
     let cao_tim = 34.0;
@@ -264,15 +265,15 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
     let mut sa = egui::ScrollArea::vertical().id_salt("bt_kq_ds").auto_shrink([false, false]);
     if m.kq.cuon_toi {
         if let Some(k) = hien.iter().position(|&i| i == m.kq.i_xem) {
-            sa = sa.vertical_scroll_offset((k as f32 * CAO_DONG - than.height() / 2.0 + CAO_DONG / 2.0).max(0.0));
+            sa = sa.vertical_scroll_offset((k as f32 * cao_dong() - than.height() / 2.0 + cao_dong() / 2.0).max(0.0));
         }
     }
     let n = loai.truong.len();
     let mut bam = None;
-    sa.show_rows(&mut con, CAO_DONG, hien.len(), |ui, pham_vi| {
+    sa.show_rows(&mut con, cao_dong(), hien.len(), |ui, pham_vi| {
         for k in pham_vi {
             let i = hien[k];
-            let (r, ph) = ui.allocate_exact_size(egui::vec2(than.width(), CAO_DONG), Sense::click());
+            let (r, ph) = ui.allocate_exact_size(egui::vec2(than.width(), cao_dong()), Sense::click());
             let p = ui.painter();
             if i == m.kq.i_xem {
                 p.rect_filled(r, 0.0, NEN_TAB_CHON);
@@ -280,18 +281,18 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
                 p.rect_filled(r, 0.0, Color32::from_gray(0xF7));
             }
             p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_gray(0xEC)));
-            let f13 = egui::FontId::proportional(12.5);
+            let f13 = egui::FontId::proportional(chu_de::co(12.5));
             p.text(egui::pos2(r.left() + 12.0, r.center().y), egui::Align2::LEFT_CENTER, (i + 1).to_string(), f13.clone(), CHU_PHU);
             let fp = &m.files[i];
             let tt = m.tt.get(i).cloned().unwrap_or(TrangThai::Cho);
             if !gon {
-                let rong_ten = x_trang - r.left() - RONG_SO - 6.0;
+                let rong_ten = x_trang - r.left() - rong_so() - 6.0;
                 let mut job = egui::text::LayoutJob::single_section(fp.ten.clone(), egui::TextFormat { font_id: f13.clone(), color: CHU, ..Default::default() });
                 job.wrap = egui::text::TextWrapping::truncate_at_width(rong_ten);
                 let g = ui.fonts_mut(|fo| fo.layout_job(job));
                 let gw = g.size().x;
-                p.galley(egui::pos2(r.left() + RONG_SO, r.center().y - g.size().y / 2.0), g, CHU);
-                p.text(egui::pos2(x_trang + RONG_TRANG - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, fp.so_trang.to_string(), f13.clone(), CHU);
+                p.galley(egui::pos2(r.left() + rong_so(), r.center().y - g.size().y / 2.0), g, CHU);
+                p.text(egui::pos2(x_trang + rong_trang() - 10.0, r.center().y), egui::Align2::RIGHT_CENTER, fp.so_trang.to_string(), f13.clone(), CHU);
                 let (chu, mau) = tt.nhan(n);
                 p.text(egui::pos2(r.right() - 8.0, r.center().y), egui::Align2::RIGHT_CENTER, chu, f13.clone(), mau);
                 // Vạch tiến độ mảnh dưới tên file đang bóc (ước theo thời gian đọc trung bình)
@@ -300,7 +301,7 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
                         let uoc = m.truong.giay_moi_trang().unwrap_or(3.0) * loai.trang_doc.cac_trang(fp.so_trang).len().max(1) as f32;
                         let tl = (t0.elapsed().as_secs_f32() / uoc).min(0.95);
                         let y = r.bottom() - 4.0;
-                        let x0 = r.left() + RONG_SO;
+                        let x0 = r.left() + rong_so();
                         p.hline(x0..=x0 + rong_ten.min(gw.max(60.0)) * tl, y, Stroke::new(1.5, XANH_DOC));
                     }
                 }
@@ -353,7 +354,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         m.kq.o_so = (i + 1).to_string();
     }
     let doi = m.kq.sua.as_ref().is_some_and(|(_, g, b)| g != b);
-    let thanh = Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), CAO_DAU));
+    let thanh = Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), cao_dau()));
     ui.painter().hline(thanh.x_range(), thanh.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(thanh.shrink2(egui::vec2(8.0, 3.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     con.spacing_mut().item_spacing.x = 4.0;
@@ -395,12 +396,12 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     let ranh = m.chay.is_none() && m.kq.doc_lai.is_none();
     con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
-        luu = ui.add_enabled(doi, egui::Button::new(RichText::new("Lưu").size(12.0)).min_size(egui::vec2(76.0, 22.0))).on_hover_text("Lưu giá trị sửa tay (ghi lại kết quả của file này)").on_disabled_hover_text("Sửa ô bên dưới để bật Lưu").clicked();
+        luu = ui.add_enabled(doi, egui::Button::new(RichText::new("Lưu").size(chu_de::co(12.0))).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0)))).on_hover_text("Lưu giá trị sửa tay (ghi lại kết quả của file này)").on_disabled_hover_text("Sửa ô bên dưới để bật Lưu").clicked();
         ui.add_space(4.0);
         let dang_lai = m.kq.doc_lai.as_ref().is_some_and(|(j, _)| *j == i);
         let goi_y_ocr = if !co_mo_hinh { "Chọn mô hình đọc trước" } else if m.chay.is_some() { "Đang chạy hàng loạt" } else { "Đang đọc lại file khác" };
         ocr_lai = ui
-            .add_enabled(ranh && co_mo_hinh, egui::Button::new(RichText::new(if dang_lai { "Đang đọc…" } else { "ReOCR" }).size(12.0)).min_size(egui::vec2(76.0, 22.0)))
+            .add_enabled(ranh && co_mo_hinh, egui::Button::new(RichText::new(if dang_lai { "Đang đọc…" } else { "ReOCR" }).size(chu_de::co(12.0))).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0))))
             .on_hover_text("Đọc lại file này bằng mô hình đang chọn; cập nhật bảng, chi tiết, Excel và Sheet (bỏ giá trị sửa tay chưa Lưu)")
             .on_disabled_hover_text(if dang_lai { "Đang đọc lại file này" } else { goi_y_ocr })
             .clicked();
@@ -422,7 +423,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.nac + 1 < NAC.len()).clicked() {
             x.nac += 1;
         }
-        ui.add_sized(egui::vec2(44.0, 22.0), egui::Label::new(RichText::new(format!("{}%", x.ty_le())).size(12.0)));
+        ui.add_sized(egui::vec2(chu_de::khung(44.0), chu_de::khung(22.0)), egui::Label::new(RichText::new(format!("{}%", x.ty_le())).size(chu_de::co(12.0))));
         if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.nac > 0).clicked() {
             x.nac -= 1;
         }
@@ -466,19 +467,19 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
         for (k, tr) in loai.truong.iter().enumerate() {
             let nhieu_dong = matches!(tr.bien.as_str(), "trich_yeu" | "noi_dung");
             ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(RONG_NHAN_FORM, 26.0), Sense::hover());
-                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, egui::FontId::proportional(12.5), CHU);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan_form(), chu_de::khung(26.0)), Sense::hover());
+                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, egui::FontId::proportional(chu_de::co(12.5)), CHU);
                 let w = ui.available_width();
                 if *tt == TrangThai::Dang {
-                    let cao = if nhieu_dong { 56.0 } else { 26.0 };
+                    let cao = if nhieu_dong { chu_de::khung(56.0) } else { chu_de::khung(26.0) };
                     let (o, _) = ui.allocate_exact_size(egui::vec2(w, cao), Sense::hover());
                     ui.painter().rect(o, 3.0, Color32::WHITE, Stroke::new(1.0, VIEN), egui::StrokeKind::Inside);
-                    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(o.min + egui::vec2(8.0, 5.0), egui::vec2(w - 16.0, 16.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
+                    let mut c = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(o.min + egui::vec2(8.0, 5.0), egui::vec2(w - 16.0, chu_de::khung(16.0)))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                     c.spacing_mut().item_spacing.x = 6.0;
                     c.add(egui::Spinner::new().size(12.0).color(CHU_MO));
-                    c.label(RichText::new("Đang bóc").size(12.0).color(CHU_MO));
+                    c.label(RichText::new("Đang bóc").size(chu_de::co(12.0)).color(CHU_MO));
                 } else if nhieu_dong {
-                    ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(12.5)).hint_text(&tr.ten_cot));
+                    ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(chu_de::co(12.5))).hint_text(&tr.ten_cot));
                 } else {
                     ui.add(kh::o_nhap(&mut ban[k]).desired_width(w).hint_text(&tr.ten_cot));
                 }
@@ -526,8 +527,8 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
         kh::than(ui, "bt_than_tong_ket", 230.0, Margin::same(14), |ui| {
             let dong = |ui: &mut egui::Ui, nhan: &str, f: &dyn Fn(&mut egui::text::LayoutJob)| {
                 ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(100.0, 18.0), Sense::hover());
-                    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, nhan, egui::FontId::proportional(12.0), CHU_PHU);
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(100.0, chu_de::khung(18.0)), Sense::hover());
+                    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, nhan, egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
                     let mut job = egui::text::LayoutJob::default();
                     f(&mut job);
                     // Đường dẫn dài xuống dòng, không kéo rộng popup
@@ -562,7 +563,7 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
             }
             if t.co_telegram {
                 ui.add_space(6.0);
-                ui.label(RichText::new("Thông tin và kết quả bóc tách đã được ghi lại").size(11.0).color(CHU_PHU));
+                ui.label(RichText::new("Thông tin và kết quả bóc tách đã được ghi lại").size(chu_de::co(11.0)).color(CHU_PHU));
             }
         });
         kh::chan(ui, |ui| {

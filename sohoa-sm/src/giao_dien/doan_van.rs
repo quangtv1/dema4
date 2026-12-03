@@ -47,6 +47,7 @@ pub fn tach_doan(s: &str) -> Vec<(String, KieuDoan)> {
 /// 1 đoạn tự xuống dòng; phím vẽ khung viền (đáy dày 2 px), mã nền xám — tính vị trí theo glyph sau khi dàn trang.
 pub(crate) fn ve_doan(ui: &mut egui::Ui, s: &str, co: f32, mau: Color32) {
     use egui::text::{LayoutJob, TextFormat};
+    let co = crate::giao_dien::chu_de::co(co);
     let cao_dong = co * 1.6;
     let dam = egui::FontFamily::Name(crate::giao_dien::chu_de::HO_FONT_DAM.into());
     let mut job = LayoutJob { wrap: egui::text::TextWrapping { max_width: ui.available_width(), ..Default::default() }, ..Default::default() };
@@ -55,8 +56,8 @@ pub(crate) fn ve_doan(ui: &mut egui::Ui, s: &str, co: f32, mau: Color32) {
     let (mut so_ky_tu, mut cach_truoc) = (0usize, 0.0f32);
     for (chu, kieu) in tach_doan(s) {
         let dinh_dang = match kieu {
-            KieuDoan::Phim => TextFormat { font_id: egui::FontId::proportional(10.5), color: CHU, line_height: Some(cao_dong), valign: Align::Center, ..Default::default() },
-            KieuDoan::Ma => TextFormat { font_id: egui::FontId::monospace(11.5), color: CHU, line_height: Some(cao_dong), valign: Align::Center, ..Default::default() },
+            KieuDoan::Phim => TextFormat { font_id: egui::FontId::proportional(crate::giao_dien::chu_de::co(10.5)), color: CHU, line_height: Some(cao_dong), valign: Align::Center, ..Default::default() },
+            KieuDoan::Ma => TextFormat { font_id: egui::FontId::monospace(crate::giao_dien::chu_de::co(11.5)), color: CHU, line_height: Some(cao_dong), valign: Align::Center, ..Default::default() },
             KieuDoan::Dam => TextFormat { font_id: egui::FontId::new(co, dam.clone()), color: CHU, line_height: Some(cao_dong), ..Default::default() },
             KieuDoan::Nghieng => TextFormat { font_id: egui::FontId::proportional(co), color: mau, italics: true, line_height: Some(cao_dong), ..Default::default() },
             KieuDoan::Thuong => TextFormat { font_id: egui::FontId::proportional(co), color: mau, line_height: Some(cao_dong), ..Default::default() },

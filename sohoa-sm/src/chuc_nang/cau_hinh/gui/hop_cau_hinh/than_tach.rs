@@ -146,7 +146,7 @@ impl HopCauHinh {
                     ui.spacing_mut().item_spacing.x = 8.0;
                     let r = ui.add(kh::o_nhap(&mut self.nhap.thu_muc_ra).desired_width(ui.available_width() - RONG_NUT_CHON - 8.0).hint_text("cạnh thư mục gốc")).on_hover_text("Thư mục cha chứa <gốc>_vanban");
                     focus_ra = r.has_focus();
-                    if ui.add(egui::Button::new("…").min_size(egui::vec2(RONG_NUT_CHON, 24.0))).on_hover_text("Chọn thư mục").clicked() {
+                    if ui.add(egui::Button::new("…").min_size(egui::vec2(RONG_NUT_CHON, crate::giao_dien::chu_de::khung(24.0)))).on_hover_text("Chọn thư mục").clicked() {
                         if let Some(p) = rfd::FileDialog::new().pick_folder() {
                             self.nhap.thu_muc_ra = p.display().to_string();
                         }
@@ -208,7 +208,7 @@ impl HopCauHinh {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn ve_thanh_khoang(ui: &mut egui::Ui, sai: bool, rong: f32, id_salt: &str, gt: &mut (f32, f32), mac_dinh: (f32, f32), keo: &mut Option<Keo>, mep_chon: &mut Option<Mep>) -> bool {
     let mut doi = false;
-    let (vung, _) = ui.allocate_exact_size(egui::vec2(rong, 44.0), Sense::hover());
+    let (vung, _) = ui.allocate_exact_size(egui::vec2(rong, crate::giao_dien::chu_de::khung(44.0)), Sense::hover());
     let thuoc = Rect::from_min_size(vung.min + egui::vec2(0.0, 16.0), egui::vec2(rong, 12.0));
     let x_cua = |v: f32| thuoc.left() + tn::vi_tri(v) * thuoc.width();
     let v_tai = |x: f32| tn::gia_tri((x - thuoc.left()) / thuoc.width());
@@ -265,7 +265,7 @@ pub(super) fn ve_thanh_khoang(ui: &mut egui::Ui, sai: bool, rong: f32, id_salt: 
     let p = ui.painter();
     for m in tn::MOC {
         let x = x_cua(m);
-        p.text(egui::pos2(x, vung.top()), egui::Align2::CENTER_TOP, tn::so_vn(m), egui::FontId::proportional(9.0), Color32::from_gray(0x99).gamma_multiply(mo));
+        p.text(egui::pos2(x, vung.top()), egui::Align2::CENTER_TOP, tn::so_vn(m), egui::FontId::proportional(crate::giao_dien::chu_de::co(9.0)), Color32::from_gray(0x99).gamma_multiply(mo));
         p.vline(x, (vung.top() + 11.0)..=(vung.top() + 15.0), Stroke::new(1.0, Color32::from_gray(0xC8).gamma_multiply(mo)));
     }
     let (xt, xn) = (x_cua(t), x_cua(n));
@@ -284,7 +284,7 @@ pub(super) fn ve_thanh_khoang(ui: &mut egui::Ui, sai: bool, rong: f32, id_salt: 
     }
     let so = |v: f32, v_md: f32, x: f32, duoi: &str| {
         let doi = (v - v_md).abs() > 1e-4;
-        let chu = if doi { egui::FontId::new(10.0, egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(10.0) };
+        let chu = if doi { egui::FontId::new(crate::giao_dien::chu_de::co(10.0), egui::FontFamily::Name(HO_FONT_DAM.into())) } else { egui::FontId::proportional(crate::giao_dien::chu_de::co(10.0)) };
         p.text(egui::pos2(x, vung.top() + 33.0), egui::Align2::CENTER_TOP, format!("{}{duoi}", so_o(v)), chu, (if doi { VIEN_TAB_CHON } else { CHU }).gamma_multiply(mo));
     };
     so(t, mac_dinh.0, xt, "");
@@ -309,7 +309,7 @@ fn o_chon_loai_ma(ui: &mut egui::Ui, loai: &mut LoaiMa) {
             v.bg_fill = Color32::WHITE;
         }
         egui::ComboBox::from_id_salt("loai_ma")
-            .width(130.0)
+            .width(crate::giao_dien::chu_de::khung(130.0))
             .selected_text(match loai {
                 LoaiMa::Code128 => "Code 128",
                 LoaiMa::Qr => "QR code",
@@ -355,7 +355,7 @@ fn chu_thich_vung(ui: &mut egui::Ui) {
     ui.spacing_mut().item_spacing.x = 5.0;
     for (i, (ten, kieu)) in [("Trắng", 0), ("Nghi trắng", 1), ("Có chữ", 2)].into_iter().enumerate() {
         if i > 0 {
-            ui.label(RichText::new("·").size(11.5).color(CHU_PHU));
+            ui.label(RichText::new("·").size(crate::giao_dien::chu_de::co(11.5)).color(CHU_PHU));
         }
         let (r, _) = ui.allocate_exact_size(egui::vec2(12.0, 11.0), Sense::hover());
         let p = ui.painter();
@@ -369,6 +369,6 @@ fn chu_thich_vung(ui: &mut egui::Ui) {
             }
         }
         p.rect_stroke(r, 1.0, Stroke::new(1.0, if kieu == 2 { Color32::from_gray(0x8C) } else { VIEN_THUOC }), StrokeKind::Inside);
-        ui.label(RichText::new(ten).size(11.5).color(CHU_PHU));
+        ui.label(RichText::new(ten).size(crate::giao_dien::chu_de::co(11.5)).color(CHU_PHU));
     }
 }

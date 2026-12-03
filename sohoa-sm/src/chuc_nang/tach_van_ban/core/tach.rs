@@ -5,7 +5,7 @@
 
 use crate::chung::pdf::cat::cat_bang_ghep;
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
-use super::nhan::{tinh_dai, Nhan, Xoay};
+use super::nhan::{tinh_dai_theo_thu_tu, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
 use rayon::prelude::*;
 use std::collections::BTreeMap;
@@ -58,6 +58,9 @@ pub struct HoSoTach {
     pub pdf: PathBuf,
     pub nhan: BTreeMap<usize, Nhan>,
     pub xoay: BTreeMap<usize, Xoay>,
+    /// Thứ tự trang người dùng đã đổi: số trang gốc theo vị trí. Rỗng = thứ tự gốc; không phải hoán vị đủ trang của
+    /// file → bỏ qua (kèm cảnh báo).
+    pub thu_tu: Vec<usize>,
     /// Id nội dung lúc lấy nhãn (`None` = không kiểm): file đã bị thay bản khác → không tách theo nhãn cũ.
     pub id: Option<(u64, u64)>,
 }
@@ -68,6 +71,8 @@ pub struct DongLog {
     pub file_vao: PathBuf,
     pub tu: usize,
     pub den: usize,
+    /// Trang gốc của dải theo thứ tự (gồm trang trắng bỏ) — ghi gọn vào log khi hồ sơ đã đổi thứ tự.
+    pub trang_dai: Vec<usize>,
     pub file_ra: PathBuf,
     pub trang_bo: Vec<usize>,
     pub so_trang: usize,
@@ -149,7 +154,16 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
     if let Some(&t) = ho_so.nhan.keys().chain(ho_so.xoay.keys()).filter(|&&t| t > so_trang).max() {
         return Err(format!("nhãn / góc xoay ở trang {t} nhưng hồ sơ chỉ có {so_trang} trang"));
     }
-    let dai = tinh_dai(so_trang, &ho_so.nhan, &ho_so.xoay);
+    let mut canh_bao_thu_tu = Vec::new();
+    let thu_tu: Vec<usize> = if ho_so.thu_tu.is_empty() {
+        (1..=so_trang).collect()
+    } else if ho_so.thu_tu.len() == so_trang && super::thu_tu::la_hoan_vi(&ho_so.thu_tu) {
+        ho_so.thu_tu.clone()
+    } else {
+        canh_bao_thu_tu.push(format!("{}: thứ tự trang đã lưu không khớp {so_trang} trang của file — tách theo thứ tự gốc", ho_so.pdf.display()));
+        (1..=so_trang).collect()
+    };
+    let dai = tinh_dai_theo_thu_tu(&thu_tu, &ho_so.nhan, &ho_so.xoay);
     std::fs::create_dir_all(thu_muc_ho_so).map_err(|e| format!("không tạo được thư mục {}: {e}", thu_muc_ho_so.display()))?;
     let mut dong = Vec::new();
     let mut da_ghi = std::collections::HashSet::new();
@@ -171,7 +185,7 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
         let dung_luong = std::fs::metadata(&ra).map(|m| m.len()).unwrap_or(0);
         bao(SuKienTach::XongVanBan { ho_so: chi_so, so_trang: vb.trang_giu.len(), dung_luong });
         da_ghi.insert(ten);
-        dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
+        dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, trang_dai: vb.trang_dai.clone(), file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
     }
     // Dọn văn bản cũ của lần tách trước không còn sinh ra (chỉ file khớp mẫu tên đang áp) và file tạm bỏ dở
     let mut khong_xoa = Vec::new();
@@ -186,7 +200,9 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
         }
     }
     khong_xoa.sort();
-    Ok((dong, dai.nguyen_ven, dai.canh_bao.iter().map(|c| format!("{}: {c}", ho_so.pdf.display())).collect(), khong_xoa))
+    let mut canh_bao = canh_bao_thu_tu;
+    canh_bao.extend(dai.canh_bao.iter().map(|c| format!("{}: {c}", ho_so.pdf.display())));
+    Ok((dong, dai.nguyen_ven, canh_bao, khong_xoa))
 }
 
 /// Tách mọi hồ sơ (song song theo hồ sơ). `nguon` = thư mục đầu vào (để giữ cấu trúc thư mục con), `ra` = thư mục ra.
@@ -262,7 +278,7 @@ pub fn ghep_ho_so(pdf: &[PathBuf], nhan: super::nhan::BangNhan, goc_nhan: &Path,
     use super::nhan::duong_dan_that;
     // Khớp theo đường dẫn tuyệt đối dạng NFC: khoá trong file nhãn đã NFC, tên trên đĩa (Drive trên Mac) có thể NFD
     let chuan = |p: &Path| crate::chung::duong_dan::nfc(&chuan_hoa_mot_phan(p).to_string_lossy());
-    let mut theo_file: std::collections::HashMap<String, HoSoTach> = pdf.iter().map(|p| (chuan(p), HoSoTach { pdf: p.clone(), nhan: BTreeMap::new(), xoay: BTreeMap::new(), id: None })).collect();
+    let mut theo_file: std::collections::HashMap<String, HoSoTach> = pdf.iter().map(|p| (chuan(p), HoSoTach { pdf: p.clone(), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None })).collect();
     let mut canh_bao = Vec::new();
     for (p, n) in nhan {
         match theo_file.get_mut(&chuan(&duong_dan_that(goc_nhan, &p))) {
@@ -281,12 +297,39 @@ pub fn ghep_ho_so(pdf: &[PathBuf], nhan: super::nhan::BangNhan, goc_nhan: &Path,
     (ho_so, canh_bao)
 }
 
+/// Gắn thứ tự trang đọc từ `thu_tu_trang.txt` vào hồ sơ (khớp đường dẫn như file nhãn: tương đối từ `goc`).
+/// Trả cảnh báo cho dòng trỏ tới file không có trong danh sách.
+pub fn gan_thu_tu(ho_so: &mut [HoSoTach], bang: super::thu_tu::BangThuTu, goc: &Path) -> Vec<String> {
+    use super::nhan::duong_dan_that;
+    let chuan = |p: &Path| crate::chung::duong_dan::nfc(&chuan_hoa_mot_phan(p).to_string_lossy());
+    let mut canh_bao = Vec::new();
+    for (p, ds) in bang {
+        let khoa = chuan(&duong_dan_that(goc, &p));
+        match ho_so.iter_mut().find(|h| chuan(&h.pdf) == khoa) {
+            Some(h) => h.thu_tu = ds,
+            None => canh_bao.push(format!("file thứ tự trang có {p} nhưng không thấy trong thư mục — bỏ qua")),
+        }
+    }
+    canh_bao
+}
+
+/// Cột "Dải trang" của log: dải trang gốc liền nhau tăng dần ghi `tu-den` như cũ; hồ sơ đã đổi thứ tự (dải không còn
+/// liền nhau) ghi danh sách trang gốc theo thứ tự ghép, dạng gọn `5-6, 3-4, 7`.
+fn dai_trang_log(d: &DongLog) -> String {
+    let lien = d.trang_dai.windows(2).all(|w| w[1] == w[0] + 1);
+    match (lien, d.trang_dai.first(), d.trang_dai.last()) {
+        (true, Some(tu), Some(den)) => format!("{tu}-{den}"),
+        (false, ..) => super::thu_tu::rut_gon(&d.trang_dai, ", "),
+        _ => format!("{}-{}", d.tu, d.den),
+    }
+}
+
 /// Nội dung `ketqua_tach.txt` (UTF-8, tab, có tiêu đề, STT liên tục; đường dẫn file ra tuyệt đối; trang 1-based).
 pub fn noi_dung_log(dong: &[DongLog]) -> String {
     let mut s = format!("{TIEU_DE_LOG}\n");
     for (i, d) in dong.iter().enumerate() {
         let bo = d.trang_bo.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ");
-        s.push_str(&format!("{}\t{}\t{}-{}\t{}\t[{bo}]\t{}\n", i + 1, d.file_vao.display(), d.tu, d.den, d.file_ra.display(), d.so_trang));
+        s.push_str(&format!("{}\t{}\t{}\t{}\t[{bo}]\t{}\n", i + 1, d.file_vao.display(), dai_trang_log(d), d.file_ra.display(), d.so_trang));
     }
     s
 }
@@ -336,7 +379,7 @@ pub(crate) mod tests {
         b[n - 3] ^= 1;
         std::fs::write(&pdf, &b).unwrap();
         std::fs::File::options().write(true).open(&pdf).unwrap().set_modified(md.modified().unwrap()).unwrap();
-        let hs = vec![HoSoTach { pdf: pdf.clone(), nhan: [(2, Nhan::Index)].into_iter().collect(), xoay: BTreeMap::new(), id: Some(id) }];
+        let hs = vec![HoSoTach { pdf: pdf.clone(), nhan: [(2, Nhan::Index)].into_iter().collect(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: Some(id) }];
         let kq = tach_thu_muc(&nguon, &d.join("ra"), &hs, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert!(kq.dong.is_empty() && kq.loi.len() == 1 && kq.loi[0].1.contains("đã thay đổi"), "{:?}", kq.loi);
         let _ = std::fs::remove_dir_all(&d);
@@ -380,8 +423,8 @@ pub(crate) mod tests {
         }
         let nhan: BTreeMap<usize, Nhan> = [(2, Nhan::Index)].into();
         let ho_so = vec![
-            HoSoTach { pdf: nguon.join("mk_user.pdf"), nhan: nhan.clone(), xoay: BTreeMap::new(), id: None },
-            HoSoTach { pdf: nguon.join("mk_owner.pdf"), nhan, xoay: BTreeMap::new(), id: None },
+            HoSoTach { pdf: nguon.join("mk_user.pdf"), nhan: nhan.clone(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+            HoSoTach { pdf: nguon.join("mk_owner.pdf"), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
         ];
         let ra = thu_muc_ra(&nguon, None).unwrap();
         let kq = tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -411,7 +454,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(ra.join("ok")).unwrap();
         std::fs::write(ra.join("ok").join("ok.9.pdf.tmp"), b"do dang").unwrap();
         let nhan: BTreeMap<usize, Nhan> = [(2, Nhan::Index)].into();
-        let ho_so: Vec<HoSoTach> = ["ok.pdf", "trong.pdf", "hong.pdf"].iter().map(|t| HoSoTach { pdf: nguon.join(t), nhan: nhan.clone(), xoay: BTreeMap::new(), id: None }).collect();
+        let ho_so: Vec<HoSoTach> = ["ok.pdf", "trong.pdf", "hong.pdf"].iter().map(|t| HoSoTach { pdf: nguon.join(t), nhan: nhan.clone(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }).collect();
         let kq = tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(kq.loi.len(), 1, "{:?}", kq.loi);
         assert!(kq.loi[0].0.ends_with("hong.pdf") && kq.loi[0].1.contains("file hỏng hoặc không phải PDF"), "{:?}", kq.loi);
@@ -435,7 +478,7 @@ pub(crate) mod tests {
         tao_pdf(&nguon.join("a.pdf"), 5);
         tao_pdf(&nguon.join("b.pdf"), 2);
         let nhan: BTreeMap<usize, Nhan> = [(2, Nhan::Index), (4, Nhan::Split)].into();
-        let ho_so = vec![HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay: BTreeMap::new(), id: None }, HoSoTach { pdf: nguon.join("b.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), id: None }];
+        let ho_so = vec![HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }, HoSoTach { pdf: nguon.join("b.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }];
         let ra = thu_muc_ra(&nguon, None).unwrap();
         let sk: Mutex<Vec<SuKienTach>> = Mutex::new(Vec::new());
         let kq = tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|s| sk.lock().unwrap().push(s)).unwrap();
@@ -497,8 +540,8 @@ pub(crate) mod tests {
         let nhan: BTreeMap<usize, Nhan> = [(3, Nhan::Index), (5, Nhan::Trang), (7, Nhan::Split)].into_iter().collect();
         let xoay: BTreeMap<usize, Xoay> = [(9, Xoay { goc: 90, xac_nhan: false })].into_iter().collect();
         let ho_so = vec![
-            HoSoTach { pdf: con.join("4766.pdf"), nhan: nhan.clone(), xoay: xoay.clone(), id: None },
-            HoSoTach { pdf: nguon.join("goc.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), id: None },
+            HoSoTach { pdf: con.join("4766.pdf"), nhan: nhan.clone(), xoay: xoay.clone(), thu_tu: Vec::new(), id: None },
+            HoSoTach { pdf: nguon.join("goc.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
         ];
         let ra = thu_muc_ra(&nguon, None).unwrap();
         let kq = tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
@@ -523,7 +566,7 @@ pub(crate) mod tests {
         assert_eq!(dong.len(), 1 + 4);
         // Chạy lại với ít văn bản hơn → part thừa cũ bị xoá, file khác trong thư mục giữ nguyên
         std::fs::write(thu_muc_hs.join("ghi_chu.txt"), b"giu").unwrap();
-        let ho_so_2 = vec![HoSoTach { pdf: con.join("4766.pdf"), nhan: [(3, Nhan::Index)].into_iter().collect(), xoay: BTreeMap::new(), id: None }];
+        let ho_so_2 = vec![HoSoTach { pdf: con.join("4766.pdf"), nhan: [(3, Nhan::Index)].into_iter().collect(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }];
         let kq2 = tach_thu_muc(&nguon, &ra, &ho_so_2, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(kq2.dong.len(), 2);
         assert!(!thu_muc_hs.join("4766.3.pdf").exists());
@@ -540,6 +583,70 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn tach_theo_thu_tu_trang_da_doi_ghep_dung_trang_va_ghi_log_gon() {
+        let goc = thu_muc_tam("thu_tu");
+        let nguon = goc.join("mau");
+        std::fs::create_dir_all(&nguon).unwrap();
+        tao_pdf(&nguon.join("a.pdf"), 6);
+        tao_pdf(&nguon.join("b.pdf"), 3);
+        tao_pdf(&nguon.join("c.pdf"), 3);
+        let nhan: BTreeMap<usize, Nhan> = [(3, Nhan::Index)].into_iter().collect();
+        let ho_so = vec![
+            // Tờ Index (gốc 3) dời xuống giữa: [4,5] | [1,2,6]
+            HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay: BTreeMap::new(), thu_tu: vec![4, 5, 3, 1, 2, 6], id: None },
+            // Không nhãn nhưng đã đổi thứ tự: phải ghi lại file, không chép nguyên
+            HoSoTach { pdf: nguon.join("b.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: vec![3, 2, 1], id: None },
+            // Thứ tự lưu không khớp số trang của file: bỏ, tách theo thứ tự gốc + cảnh báo
+            HoSoTach { pdf: nguon.join("c.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: vec![2, 1], id: None },
+        ];
+        let ra = thu_muc_ra(&nguon, None).unwrap();
+        let kq = tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
+        assert!(kq.loi.is_empty(), "{:?}", kq.loi);
+        assert_eq!(chu_cac_trang(&ra.join("a").join("a.1.pdf")), vec!["Trang 4", "Trang 5"]);
+        assert_eq!(chu_cac_trang(&ra.join("a").join("a.2.pdf")), vec!["Trang 1", "Trang 2", "Trang 6"]);
+        assert_eq!(chu_cac_trang(&ra.join("b").join("b.1.pdf")), vec!["Trang 3", "Trang 2", "Trang 1"]);
+        assert_eq!(chu_cac_trang(&ra.join("c").join("c.1.pdf")), vec!["Trang 1", "Trang 2", "Trang 3"]);
+        assert_eq!(kq.sao_nguyen, 1, "chỉ c (thứ tự bỏ) được chép nguyên");
+        assert_eq!(kq.canh_bao.len(), 1);
+        assert!(kq.canh_bao[0].contains("thứ tự trang") && kq.canh_bao[0].contains("c.pdf"), "{:?}", kq.canh_bao);
+        let log = noi_dung_log(&kq.dong);
+        let dong: Vec<&str> = log.lines().collect();
+        // a part 1: gốc 4–5 (liền nhau → như cũ); part 2: gốc 1, 2, 6 → gọn "1-2, 6"
+        assert!(dong[1].contains("\t4-5\t") && dong[1].ends_with("\t[]\t2"), "{}", dong[1]);
+        assert!(dong[2].contains("\t1-2, 6\t") && dong[2].ends_with("\t[]\t3"), "{}", dong[2]);
+        assert!(dong[3].contains("\t3, 2, 1\t"), "{}", dong[3]);
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
+    fn log_dai_trang_giu_dinh_dang_cu_khi_khong_doi_thu_tu() {
+        let dong = |trang_dai: Vec<usize>, tu: usize, den: usize, bo: Vec<usize>| DongLog { file_vao: "a.pdf".into(), tu, den, trang_dai, file_ra: "ra/a.1.pdf".into(), trang_bo: bo, so_trang: 3, dung_luong: 0 };
+        let log = noi_dung_log(&[dong(vec![4, 5, 6], 4, 6, vec![5]), dong(vec![7], 7, 7, vec![]), dong(vec![5, 6, 3, 4, 7], 1, 5, vec![])]);
+        let d: Vec<&str> = log.lines().collect();
+        assert_eq!(d[1], "1\ta.pdf\t4-6\tra/a.1.pdf\t[5]\t3");
+        assert_eq!(d[2], "2\ta.pdf\t7-7\tra/a.1.pdf\t[]\t3", "1 trang vẫn ghi tu-den như cũ");
+        assert_eq!(d[3], "3\ta.pdf\t5-6, 3-4, 7\tra/a.1.pdf\t[]\t3");
+    }
+
+    #[test]
+    fn gan_thu_tu_vao_ho_so_theo_duong_dan_file() {
+        let goc = thu_muc_tam("gan_thu_tu");
+        let (a, b) = (goc.join("a.pdf"), goc.join("x").join("b.pdf"));
+        std::fs::create_dir_all(goc.join("x")).unwrap();
+        let mut ho_so = vec![
+            HoSoTach { pdf: a, nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+            HoSoTach { pdf: b, nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+        ];
+        let (bang, cb) = super::super::thu_tu::doc_file_thu_tu("x/b.pdf;3,1-2\nkhong_co.pdf;2,1\n", &|_| None);
+        assert!(cb.is_empty());
+        let canh_bao = gan_thu_tu(&mut ho_so, bang, &goc);
+        assert_eq!(ho_so[1].thu_tu, vec![3, 1, 2]);
+        assert!(ho_so[0].thu_tu.is_empty());
+        assert_eq!(canh_bao.len(), 1);
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
     fn hai_ho_so_trung_ten_khac_thu_muc_khong_de_nhau() {
         let goc = thu_muc_tam("trung_ten");
         let nguon = goc.join("nguon");
@@ -548,7 +655,7 @@ pub(crate) mod tests {
         }
         tao_pdf(&nguon.join("a").join("x.pdf"), 2);
         tao_pdf(&nguon.join("b").join("x.pdf"), 3);
-        let ho_so: Vec<HoSoTach> = ["a", "b"].iter().map(|d| HoSoTach { pdf: nguon.join(d).join("x.pdf"), nhan: [(1, Nhan::Trang)].into_iter().collect(), xoay: BTreeMap::new(), id: None }).collect();
+        let ho_so: Vec<HoSoTach> = ["a", "b"].iter().map(|d| HoSoTach { pdf: nguon.join(d).join("x.pdf"), nhan: [(1, Nhan::Trang)].into_iter().collect(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }).collect();
         let ra = thu_muc_ra(&nguon, None).unwrap();
         tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(chu_cac_trang(&ra.join("a/x/x.1.pdf")), vec!["Trang 2"]);
@@ -564,7 +671,7 @@ pub(crate) mod tests {
         use super::super::nhan::{doc_file_nhan, duong_dan_that};
         let mau = crate::chuc_nang::tach_van_ban::core::thu_muc_mau().expect("đặt DEMA4_MAU_TACH");
         let (bang, _) = doc_file_nhan(&std::fs::read_to_string(mau.join("index_and_blank.txt")).unwrap(), &|_| None).unwrap();
-        let ho_so: Vec<HoSoTach> = bang.into_iter().map(|(p, nhan)| HoSoTach { pdf: duong_dan_that(&mau, &p), nhan, xoay: BTreeMap::new(), id: None }).collect();
+        let ho_so: Vec<HoSoTach> = bang.into_iter().map(|(p, nhan)| HoSoTach { pdf: duong_dan_that(&mau, &p), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }).collect();
         let nguon = mau.join("pdf_goc");
         let ra = std::env::temp_dir().join("dema4_tach_mau1");
         let _ = std::fs::remove_dir_all(&ra);
@@ -601,7 +708,7 @@ pub(crate) mod tests {
             .map(|p| {
                 let ten = p.file_name().unwrap().to_string_lossy().to_string();
                 let nhan = bang.iter().find(|(k, _)| k.rsplit(['/', '\\']).next() == Some(ten.as_str())).map(|(_, v)| v.clone()).unwrap_or_default();
-                HoSoTach { pdf: p.clone(), nhan, xoay: BTreeMap::new(), id: None }
+                HoSoTach { pdf: p.clone(), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }
             })
             .collect();
         let tong_vb: usize = ho_so.iter().map(|h| tinh_dai(so_trang_pdf(&h.pdf).unwrap(), &h.nhan, &h.xoay).van_ban.len()).sum();

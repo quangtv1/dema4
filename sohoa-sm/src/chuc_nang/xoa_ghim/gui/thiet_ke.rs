@@ -98,6 +98,14 @@ pub const NHAN_DIEN_NEN: Color32 = rgba(232, 84, 96, 0.30);
 pub const NHAN_DIEN_VIEN: Color32 = rgba(200, 40, 55, 0.75);
 
 // ---------- Cỡ ----------
+/// Kích thước khung chứa chữ (viết theo cỡ Vừa) nhân theo cỡ chữ đang chọn, nhưng chậm hơn chữ.
+pub fn kh(x: f32) -> f32 {
+    crate::giao_dien::chu_de::khung(x)
+}
+/// Chiều / bề ngang theo đúng tỉ lệ chữ: chỗ xếp chồng dòng chữ hoặc đo bề ngang chữ.
+pub fn cc(x: f32) -> f32 {
+    crate::giao_dien::chu_de::co(x)
+}
 pub const CHU_CO: f32 = 12.5;
 pub const CHU_NHO: f32 = 11.5;
 /// Chữ nhãn dưới icon `.ib` (10 px, dòng 12).

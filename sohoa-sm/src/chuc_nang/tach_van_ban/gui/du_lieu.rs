@@ -49,9 +49,9 @@ impl ManTach {
         self.bao = Some((s.into(), Instant::now()));
     }
 
-    /// Có sửa tay (nhãn, góc, cờ duyệt) → Phân tích lại phải hỏi.
+    /// Có sửa tay (nhãn, góc, cờ duyệt, thứ tự trang) → Phân tích lại phải hỏi.
     pub(super) fn co_sua_tay(&self) -> bool {
-        self.bang.as_ref().is_some_and(|b| b.trang.iter().any(|t| t.sua != Default::default()))
+        self.bang.as_ref().is_some_and(|b| b.trang.iter().any(|t| t.sua != Default::default()) || b.co_doi_thu_tu())
     }
 
     // ---- Phân tích ----
@@ -114,11 +114,12 @@ impl ManTach {
         // Nhãn, góc xoay, cờ duyệt, mốc của từng PDF từ kho (theo id nội dung). PDF trùng id mà khác số trang → bỏ qua
         // (không gắn nhãn của file khác).
         let (mut nf, mut xf) = (nhan::BangNhan::new(), nhan::BangXoay::new());
+        let mut thu_tu_luu: Vec<(usize, Vec<u32>)> = Vec::new();
         self.moc_kho.clear();
         self.id_bo_qua.clear();
         {
             let mut k = crate::chung::kho::kho();
-            for h in phien.ho_so.iter_mut() {
+            for (i, h) in phien.ho_so.iter_mut().enumerate() {
                 h.trang.iter_mut().for_each(|t| t.trang_thai = 0);
                 let Some(id) = h.id else { continue };
                 let Some(bt) = k.tach(id) else { continue };
@@ -137,11 +138,18 @@ impl ManTach {
                         t.trang_thai = *d;
                     }
                 }
+                if !bt.thu_tu.is_empty() {
+                    thu_tu_luu.push((i, bt.thu_tu));
+                }
                 nf.insert(h.tuong_doi.clone(), bt.nhan);
                 xf.insert(h.tuong_doi.clone(), bt.xoay);
             }
         }
-        let bang = BangTrang::tu_phien(&phien, ch, &nf, &xf);
+        let mut bang = BangTrang::tu_phien(&phien, ch, &nf, &xf);
+        // Thứ tự trang đã lưu: chỉ nhận hoán vị đủ trang của hồ sơ (PDF bị thay bản khác đã có id khác nên không tới đây)
+        for (h, ds) in &thu_tu_luu {
+            bang.nap_thu_tu(*h, ds);
+        }
         // Chữ ký lúc mở (nhãn đang hiện, kể cả tự động): lần lưu sau chỉ ghi PDF có chữ ký khác
         let ck = bang.chu_ky_ho_so(false);
         self.ck_da_ghi = ck.into_iter().collect();
@@ -445,6 +453,7 @@ impl ManTach {
                 so_trang: h.trang.len() as u32,
                 nhan: nhan_b.get(&h.tuong_doi).cloned().unwrap_or_default(),
                 xoay: xoay_b.get(&h.tuong_doi).cloned().unwrap_or_default(),
+                thu_tu: b.thu_tu_luu(i),
                 duyet: std::mem::take(&mut duyet[i]),
                 luc,
                 chu_ky: ck,

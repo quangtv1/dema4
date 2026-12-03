@@ -56,7 +56,7 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
                     icon_svg::ve_net(ui, egui::Rect::from_center_size(o.center(), egui::vec2(20.0, 20.0)), "token", Some(NHAN_KY_SO.dam), 1.5);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.add(egui::Label::new(RichText::new(&h.tom_tat.ten).font(font(13.0, true)).color(kieu::CHU)).truncate());
+                        ui.add(egui::Label::new(RichText::new(&h.tom_tat.ten).font(font(13.0, false)).color(kieu::CHU)).truncate());
                         ui.add(egui::Label::new(RichText::new(&h.tom_tat.dong_phu).font(font(11.5, false)).color(kieu::CHU_PHU)).truncate());
                     });
                 });
