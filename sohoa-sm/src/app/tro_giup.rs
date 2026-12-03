@@ -57,6 +57,7 @@ pub enum TabHuongDan {
     XoaGhim,
     ScanCanon,
     KySo,
+    DongGoi,
 }
 
 pub enum HopTroGiup {
@@ -107,7 +108,7 @@ impl HopTroGiup {
                 })
             }
             HopTroGiup::HuongDan(tab) => kh::hop(ctx, "hop_tro_giup", RONG, "Hướng dẫn sử dụng", |ui| {
-                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim"), (TabHuongDan::KySo, "Ký số"), (TabHuongDan::ScanCanon, "Scan Canon")], tab);
+                kh::hang_tab(ui, &[(TabHuongDan::Dem, "Đếm trang A4"), (TabHuongDan::Tach, "Tách văn bản"), (TabHuongDan::MucLuc, "Sinh mục lục"), (TabHuongDan::BocTach, "Bóc tách dữ liệu"), (TabHuongDan::XoaGhim, "Xóa ghim"), (TabHuongDan::KySo, "Ký số"), (TabHuongDan::DongGoi, "Đóng gói SIP"), (TabHuongDan::ScanCanon, "Scan Canon")], tab);
                 kh::than(ui, "than_huong_dan", CAO_THAN, Margin { left: 22, right: 22, top: 4, bottom: 16 }, |ui| {
                     ve_khoi(
                         ui,
@@ -119,6 +120,7 @@ impl HopTroGiup {
                             TabHuongDan::XoaGhim => HD_XOA_GHIM,
                             TabHuongDan::ScanCanon => HD_SCAN_CANON,
                             TabHuongDan::KySo => HD_KY_SO,
+                            TabHuongDan::DongGoi => HD_DONG_GOI,
                         },
                     );
                 });
@@ -311,6 +313,29 @@ const HD_KY_SO: &[Khoi] = &[
         ("Rút token", "Rút token giữa lô thì lô tạm dừng, file đang ký dở không bị ghi. Cắm lại token rồi bấm *Ký tiếp* để ký các file còn lại."),
         ("Dấu thời gian", "Máy chủ dấu thời gian không trả lời thì app hỏi có ký không dấu thời gian; mặc định không ký. Đổi máy chủ ở Cấu hình › Ký số."),
         ("Font", "Chữ trong khung chữ ký dùng Times New Roman của máy; thiếu font thì không ký được."),
+    ]),
+];
+
+const HD_DONG_GOI: &[Khoi] = &[
+    Khoi::Muc("Các bước"),
+    Khoi::Buoc(&[
+        "Chuẩn bị thư mục: mỗi văn bản một file PDF đặt tên đúng *Mã định danh tài liệu* (vd `H49.64.33.2001.160.1.pdf`), kèm file Excel biên mục ở cùng thư mục (hoặc thư mục cha). Chưa có file biên mục thì bấm *Tải file Excel mẫu*.",
+        "*Mở thư mục* (hoặc kéo thả vào cửa sổ): app tự đọc Excel, ghép PDF với dòng *Văn bản* và hồ sơ theo mã, kiểm số trang, PDF/A, chữ ký số. Hồ sơ hiện chấm xanh (Đạt), vàng (Cảnh báo) hoặc đỏ (Lỗi) — bấm vào để xem chi tiết.",
+        "Sửa lỗi trong Excel / tên file rồi bấm *Kiểm tra lại*. Hồ sơ có lỗi không được đóng; hồ sơ chỉ có cảnh báo được đóng khi bật *Đóng cả hồ sơ có cảnh báo*.",
+        "Nhập *Mã phông* và *Người đóng gói* ở cột phải, chọn cách đặt tên ZIP, bỏ tick hồ sơ chưa muốn đóng, rồi bấm *Đóng gói SIP*.",
+    ]),
+    Khoi::Muc("File Excel biên mục"),
+    Khoi::Bang(&[
+        ("Sheet cấp gói", "*Hồ sơ* (gói `SIP_hoso`, 18 trường) hoặc *Tài liệu rời lẻ* (gói `SIP_tailieu`, 5 trường). Mỗi dòng là một gói."),
+        ("Sheet Văn bản", "21 trường `EAD_doc`, mỗi dòng một văn bản; *Mã định danh* trùng tên file PDF. *Mã lưu trữ* = mã hồ sơ + `.` + số thứ tự 7 chữ số."),
+        ("Tên cột", "Dòng 1. Khớp gần đúng, không phân biệt dấu / hoa thường, bỏ qua phần trong ngoặc — `Thời hạn bảo quản (mã)` vẫn nhận."),
+        ("Giá trị", "Mã gõ `01` hoặc `01: Vĩnh viễn` (hoặc chỉ tên); ngôn ngữ nhiều mã cách dấu phẩy; ngày `DD/MM/YYYY`; số chỉ gồm chữ số; đúng / sai là `1` / `0`."),
+    ]),
+    Khoi::Muc("Kết quả"),
+    Khoi::Bang(&[
+        ("Gói ZIP", "Ghi vào `<tên nguồn>_SIP` cạnh nguồn (đổi ở ô *Ghi ra*), không bao giờ ghi đè gói có sẵn. Trong gói: `METS.xml`, `metadata/descriptive/EAD.xml`, `schemas/`, `representations/rep1/` (METS, EAD_DOC từng văn bản, PDF trong `data/`)."),
+        ("Toàn vẹn", "Mọi file trong gói có mã SHA-256 trong METS; báo cáo Excel `bao_cao_dong_goi_*.xlsx` ghi thêm SHA-256 của cả file ZIP để đối chiếu khi nộp."),
+        ("Dừng", "Bấm *Dừng* thì gói đang ghi dở bị huỷ (không để lại file hỏng); các gói đã xong vẫn giữ."),
     ]),
 ];
 

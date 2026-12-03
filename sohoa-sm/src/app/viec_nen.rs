@@ -19,6 +19,8 @@ pub(super) struct ViecDangChay {
     /// Đang quét hoặc ghi PDF.
     pub(super) scan_canon: bool,
     pub(super) ky_so: bool,
+    /// Đang kiểm tra thư mục hoặc ghi gói SIP.
+    pub(super) dong_goi: bool,
 }
 
 impl ViecDangChay {
@@ -30,7 +32,7 @@ impl ViecDangChay {
         if let Some((xong, tong)) = self.boc_tach {
             return Some(format!("bóc tách {xong}/{tong} file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
         }
-        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
+        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.dong_goi, "đóng gói SIP — gói đang ghi dở bị huỷ, gói đã xong vẫn giữ"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
             .into_iter()
             .find(|(co, _)| *co)
             .map(|(_, chu)| chu.to_string())
@@ -50,6 +52,7 @@ impl UngDungChinh {
             xoa_ghim: self.xoa_ghim.dang_chay(),
             scan_canon: self.scan_canon.dang_ban(),
             ky_so: self.ky_so.dang_chay(),
+            dong_goi: self.dong_goi.dang_chay(),
         }
     }
 

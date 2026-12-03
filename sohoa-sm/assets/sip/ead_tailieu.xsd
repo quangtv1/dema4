@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           elementFormDefault="qualified"
+           attributeFormDefault="unqualified">
+
+    <xs:complexType name="elementContainer">
+        <xs:all>
+            <xs:element type="xs:string" name="fileCode"/>
+            <xs:element type="xs:string" name="title"/>
+            <xs:element type="xs:string" name="source"/>
+            <xs:element type="xs:string" name="totalDoc"/>
+            <xs:element type="xs:string" name="description"/>
+        </xs:all>
+    </xs:complexType>
+
+    <xs:element name="simpledc" type="elementContainer"/>
+
+</xs:schema>

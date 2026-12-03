@@ -17,7 +17,7 @@ pub enum BieuTuong {
     ThongTin,
     CapNhat,
     HoiDap,
-    /// Menu Chức năng: Đếm (file-text), Tách (scissors), Ký (pen), Bóc tách (trang + bảng), Đổi tên (Bàn giao) (trang + ô tên), Đóng gói AIP (hộp)
+    /// Menu Chức năng: Đếm (file-text), Tách (scissors), Ký (pen), Bóc tách (trang + bảng), Đổi tên (Bàn giao) (trang + ô tên), Đóng gói SIP (hộp)
     TaiLieu,
     Keo,
     But,

@@ -319,6 +319,7 @@ impl UngDungChinh {
                         crate::giao_dien::gan_day::ChucNang::XoaGhim => "Xóa ghim",
                         crate::giao_dien::gan_day::ChucNang::ScanCanon => "Scan Canon",
                         crate::giao_dien::gan_day::ChucNang::KySo => "Ký số",
+                        crate::giao_dien::gan_day::ChucNang::DongGoi => "Đóng gói SIP",
                     };
                     let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None, false)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {

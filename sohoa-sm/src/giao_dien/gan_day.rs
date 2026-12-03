@@ -11,8 +11,8 @@ use serde::{Deserialize, Serialize};
 pub const TOI_DA_CHUC_NANG: usize = 10;
 /// Số dòng mới nhất hiện ở Trang chủ và menu Tệp tin › Gần đây.
 pub const TOI_DA_TOM: usize = 5;
-/// 7 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
-pub const TOI_DA_LUU: usize = 70;
+/// 8 chức năng × `TOI_DA_CHUC_NANG`: danh sách lưu trên máy không bao giờ dài hơn.
+pub const TOI_DA_LUU: usize = 80;
 const TEN_FILE: &str = "gan_day.json";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +25,8 @@ pub enum ChucNang {
     ScanCanon,
     #[serde(rename = "ky_so")]
     KySo,
+    #[serde(rename = "dong_goi")]
+    DongGoi,
 }
 
 /// Loại đầu vào của một dòng: thư mục hay file (PDF / bảng biên mục).
@@ -424,7 +426,7 @@ mod tests {
         assert!(std::fs::read_to_string(&p).unwrap().contains("\"ScanCanon\""));
         assert_eq!(doc(&p), [m]);
         assert!(doc_la(&p).is_empty(), "bản này biết Scan Canon");
-        assert_eq!(TOI_DA_LUU, 7 * TOI_DA_CHUC_NANG);
+        assert_eq!(TOI_DA_LUU, 8 * TOI_DA_CHUC_NANG);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -504,7 +506,7 @@ mod tests {
         assert_eq!(ks[0], "/ks/11");
         assert!(ds.iter().any(|m| m.cn == ChucNang::Dem), "chức năng khác không bị cắt");
         assert_eq!(dong_cua(&ds, &[], ChucNang::KySo).len(), 10);
-        assert!(TOI_DA_LUU >= 7 * TOI_DA_CHUC_NANG, "đủ chỗ cho 7 chức năng × 10 dòng");
+        assert!(TOI_DA_LUU >= 8 * TOI_DA_CHUC_NANG, "đủ chỗ cho 8 chức năng × 10 dòng");
         // Mã JSON của chức năng là `ky_so`; dòng Ký số có đuôi .pdf là loại File như Xóa ghim
         let m = muc(ChucNang::KySo, "/ks/a.pdf");
         assert_eq!(serde_json::to_value(&m).unwrap()["cn"], "ky_so");

@@ -14,7 +14,8 @@
 - **Ký số** — ký hàng loạt PDF bằng chứng thư trên USB token (PAdES B-T), kiểm tra chữ ký.
 - **Scan Canon** — quét từ máy Canon DR-G1130 / DR-G1100 ra PDF, duyệt trang trắng.
 - **Nhaplieu.com** — mở nền tảng nhập liệu [v2.nhaplieu.com](https://v2.nhaplieu.com/) ngay trong cửa sổ app (WebView2 trên Windows, WKWebView trên macOS).
-- Đang phát triển: **Đổi tên (Bàn giao)**, **Đóng gói AIP**.
+- **Đóng gói SIP** — đóng gói hồ sơ thành gói SIP theo Thông tư 05/2025/TT-BNV (E-ARK CSIP: METS hai tầng, EAD, schema, SHA-256) từ thư mục PDF + file Excel biên mục; kiểm tra trước khi đóng, có file Excel mẫu và báo cáo.
+- Đang phát triển: **Đổi tên (Bàn giao)**.
 
 ## Tải về
 

@@ -90,7 +90,7 @@ const CAC_O: [O; 10] = [
     O { khoa: "xoa_ghim", cn: Some(ChonChucNang::XoaGhim), icon: "tab_xoa", mau: chu_de::NHAN_XOA_GHIM, ten: "Xóa ghim", tom: "Xoá vết ghim, Crop, xoay, bỏ trang trắng", dang_phat_trien: false },
     O { khoa: "doi_ten", cn: Some(ChonChucNang::ChuanTen), icon: "ten", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đổi tên (Bàn giao)", tom: "Đổi tên file, thư mục theo quy tắc bàn giao", dang_phat_trien: true },
     O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), icon: "ky", mau: chu_de::NHAN_KY_SO, ten: "Ký số", tom: "Ký PDF bằng USB token, kiểm tra chữ ký", dang_phat_trien: false },
-    O { khoa: "aip", cn: Some(ChonChucNang::Aip), icon: "goi", mau: chu_de::NHAN_DANG_PHAT_TRIEN, ten: "Đóng gói AIP", tom: "Gói hồ sơ nộp lưu, kèm mã toàn vẹn", dang_phat_trien: true },
+    O { khoa: "aip", cn: Some(ChonChucNang::Aip), icon: "goi", mau: chu_de::NHAN_DONG_GOI, ten: "Đóng gói SIP", tom: "Gói SIP nộp lưu theo TT 05, kèm mã toàn vẹn", dang_phat_trien: false },
     O { khoa: "scan_canon", cn: Some(ChonChucNang::ScanCanon), icon: "may_quet", mau: chu_de::NHAN_SCAN_CANON, ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: false },
     O { khoa: "nhaplieu", cn: Some(ChonChucNang::NhapLieu), icon: "web", mau: chu_de::NHAN_NHAP_LIEU, ten: "Nhaplieu.com", tom: "Nền tảng nhập liệu Nhaplieu.com ngay trong app", dang_phat_trien: false },
 ];
@@ -542,6 +542,7 @@ fn o_cua(cn: gan_day::ChucNang) -> &'static O {
         gan_day::ChucNang::XoaGhim => "xoa_ghim",
         gan_day::ChucNang::ScanCanon => "scan_canon",
         gan_day::ChucNang::KySo => "ky_so",
+        gan_day::ChucNang::DongGoi => "aip",
     };
     CAC_O.iter().find(|o| o.khoa == khoa).unwrap_or(&CAC_O[0])
 }
@@ -866,7 +867,7 @@ mod tests {
             ("Bóc tách dữ liệu", ChonChucNang::BocTach),
             ("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen),
             ("Ký số", ChonChucNang::Ky),
-            ("Đóng gói AIP", ChonChucNang::Aip),
+            ("Đóng gói SIP", ChonChucNang::Aip),
             ("Xóa ghim", ChonChucNang::XoaGhim),
             ("Scan Canon", ChonChucNang::ScanCanon),
             ("Nhaplieu.com", ChonChucNang::NhapLieu),
@@ -1070,7 +1071,7 @@ mod tests {
     fn ds_menu_theo_thu_tu_o_va_bo_o_khong_co_man() {
         let ten = |luu_: &[&str]| ds_menu(&luu(luu_)).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
         let mac_dinh = ten(&[]);
-        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon", "Nhaplieu.com"]);
+        assert_eq!(mac_dinh, ["Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói SIP", "Scan Canon", "Nhaplieu.com"]);
         assert_eq!(ten(&["xoa_ghim"])[..2], ["Xóa ghim", "Đếm trang A4"]);
         assert_eq!(ten(&["scan_canon", "nhaplieu"])[..2], ["Scan Canon", "Nhaplieu.com"]);
     }

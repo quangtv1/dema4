@@ -15,7 +15,8 @@ use mupdf::pdf::{PdfDocument, PdfObject};
 use mupdf::{ColorParams, Colorspace, Device, Document, Image, Matrix, NativeDevice};
 use rayon::prelude::*;
 
-fn co_truong_da_ky(pdf: &PdfDocument) -> Result<bool, mupdf::Error> {
+/// PDF có trường chữ ký đã ký (`/FT /Sig` có `/V`) — dùng chung cho Đếm và Đóng gói SIP.
+pub(crate) fn co_truong_da_ky(pdf: &PdfDocument) -> Result<bool, mupdf::Error> {
     let Some(acro) = pdf.catalog()?.get_dict("AcroForm")? else {
         return Ok(false);
     };

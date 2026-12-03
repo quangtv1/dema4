@@ -9,7 +9,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::app::trang_chu::ChonChucNang;
 use crate::giao_dien::chan_trang::{self, ViecChung};
-use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_KY_SO, NHAN_MUC_LUC, NHAN_SCAN_CANON, NHAN_TACH, NHAN_XOA_GHIM};
+use crate::giao_dien::chu_de::{ChuDam, MauNhan, HO_FONT_DAM, MD_CHAM_DAI, MD_CHU, MD_CHU_PHU, MD_LINK, MD_NEN_DAI, MD_VIEN, MD_XANH, NHAN_BOC_TACH, NHAN_DANG_PHAT_TRIEN, NHAN_DEM, NHAN_DONG_GOI, NHAN_KY_SO, NHAN_MUC_LUC, NHAN_SCAN_CANON, NHAN_TACH, NHAN_XOA_GHIM};
 use crate::giao_dien::gan_day::ChucNang;
 use crate::giao_dien::{icon_svg, lich_su_mo};
 
@@ -230,7 +230,7 @@ pub const DOI_TEN: ManDau = ManDau {
         BuocDau { icon: "chay_net", ten: "Xem trước, đổi tên", goi_y: "Tên cũ → tên mới; có log để hoàn tác." },
     ],
     dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Đóng gói AIP", ChonChucNang::Aip)],
+    cung_dang_phat_trien: &[],
 };
 
 pub const KY_SO: ManDau = ManDau {
@@ -252,21 +252,21 @@ pub const KY_SO: ManDau = ManDau {
 };
 
 pub const AIP: ManDau = ManDau {
-    ten: "Đóng gói AIP",
-    mo_ta: "Đóng gói hồ sơ lưu trữ thông tin số (AIP) để nộp lưu: gom văn bản PDF, siêu dữ liệu và mục lục thành gói chuẩn, kèm mã kiểm tra toàn vẹn.",
+    ten: "Đóng gói SIP",
+    mo_ta: "Đóng gói hồ sơ thành gói thông tin nộp lưu (SIP) theo Thông tư 05/2025/TT-BNV: mỗi hồ sơ một file ZIP gồm văn bản PDF, siêu dữ liệu EAD từ file Excel biên mục, METS và mã SHA-256 kiểm tra toàn vẹn. Ghi ra <nguồn>_SIP — file gốc giữ nguyên.",
     icon: "goi",
-    mau: NHAN_DANG_PHAT_TRIEN,
-    cn: None,
-    vao: &[NutVao::ThuMuc("Chọn thư mục")],
+    mau: NHAN_DONG_GOI,
+    cn: Some(ChucNang::DongGoi),
+    vao: &[NutVao::ThuMuc("Mở thư mục")],
     nhan: NHAN_THU_MUC,
-    goi_y: "",
+    goi_y: "Chọn hoặc kéo thả thư mục hồ sơ (PDF + Excel biên mục) vào đây…",
     buoc: [
-        BuocDau { icon: "thu_muc", ten: "Chọn hồ sơ", goi_y: "Văn bản đã tách và file biên mục." },
-        BuocDau { icon: "duyet", ten: "Kiểm tra", goi_y: "Đủ văn bản, siêu dữ liệu, PDF/A, chữ ký số." },
-        BuocDau { icon: "chay_net", ten: "Đóng gói", goi_y: "Gói AIP từng hồ sơ, kèm mã kiểm tra." },
+        BuocDau { icon: "thu_muc", ten: "Mở thư mục hồ sơ", goi_y: "PDF đặt tên theo mã định danh, kèm file Excel biên mục." },
+        BuocDau { icon: "duyet", ten: "Kiểm tra", goi_y: "Tự đối chiếu siêu dữ liệu, số trang, PDF/A, chữ ký số." },
+        BuocDau { icon: "goi", ten: "Đóng gói", goi_y: "Nhập mã phông, bấm Đóng gói — ra ZIP + báo cáo Excel." },
     ],
-    dang_phat_trien: true,
-    cung_dang_phat_trien: &[("Đổi tên (Bàn giao)", ChonChucNang::ChuanTen)],
+    dang_phat_trien: false,
+    cung_dang_phat_trien: &[],
 };
 
 pub const SCAN_CANON: ManDau = ManDau {
@@ -659,16 +659,19 @@ fn ve_ghi_chu_dang_phat_trien(ui: &mut egui::Ui, md: &ManDau, vung: Rect) {
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             let phu = |t: &str| RichText::new(t.to_string()).size(12.0).color(MD_CHU_PHU);
-            ui.label(phu("Cũng đang phát triển: "));
-            for (i, (ten, cn)) in md.cung_dang_phat_trien.iter().enumerate() {
-                if i > 0 {
-                    ui.label(phu(", "));
+            if !md.cung_dang_phat_trien.is_empty() {
+                ui.label(phu("Cũng đang phát triển: "));
+                for (i, (ten, cn)) in md.cung_dang_phat_trien.iter().enumerate() {
+                    if i > 0 {
+                        ui.label(phu(", "));
+                    }
+                    if ui.add(egui::Link::new(RichText::new(*ten).size(12.0).color(MD_LINK))).clicked() {
+                        chan_trang::dat_viec(ui.ctx(), ViecChung::MoChucNang(*cn));
+                    }
                 }
-                if ui.add(egui::Link::new(RichText::new(*ten).size(12.0).color(MD_LINK))).clicked() {
-                    chan_trang::dat_viec(ui.ctx(), ViecChung::MoChucNang(*cn));
-                }
+                ui.label(phu(". "));
             }
-            ui.label(phu(". Thông tin văn bản lấy trước được ở "));
+            ui.label(phu("Thông tin văn bản lấy trước được ở "));
             if ui.add(egui::Link::new(RichText::new("Bóc tách dữ liệu").size(12.0).color(MD_LINK))).clicked() {
                 chan_trang::dat_viec(ui.ctx(), ViecChung::MoChucNang(ChonChucNang::BocTach));
             }
@@ -967,10 +970,10 @@ mod tests {
         t.h.get_by_label("ĐANG PHÁT TRIỂN");
         t.h.get_by_label("Chưa mở được — chức năng đang phát triển");
         assert!(t.h.query_by_label_contains("để dán đường dẫn").is_none(), "không nhận dán");
-        t.h.get_by_role_and_label(Role::Link, "Đóng gói AIP").click();
-        t.h.run();
-        assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::Aip)));
+        assert!(t.h.query_by_label_contains("Cũng đang phát triển").is_none(), "không còn chức năng đang phát triển nào khác");
+        assert!(t.h.query_by_role_and_label(Role::Link, "Đóng gói SIP").is_none(), "Đóng gói SIP đã có màn thật");
         assert!(t.h.query_by_role_and_label(Role::Link, "Ký số").is_none(), "Ký số đã có màn thật, không còn trong danh sách đang phát triển");
+        assert!(!AIP.dang_phat_trien && AIP.cn == Some(ChucNang::DongGoi) && AIP.mau == NHAN_DONG_GOI && AIP.nhan.thu_muc);
         t.h.get_by_role_and_label(Role::Link, "Bóc tách dữ liệu").click();
         t.h.run();
         assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::BocTach)));

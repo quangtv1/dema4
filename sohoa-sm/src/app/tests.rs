@@ -244,6 +244,19 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::KySo))));
+    h.get_by_label("Đóng").click();
+    h.run();
+    h.get_by_label("Chức năng").click();
+    h.run();
+    h.get_by_role_and_label(Role::MenuItem, "Đóng gói SIP").click();
+    h.run();
+    assert_eq!(h.state().man, Man::Aip);
+    h.get_by_label("Đầu vào:");
+    h.get_by_label("Tải file Excel mẫu");
+    assert!(h.query_by_label_contains("Chức năng đang phát triển").is_none(), "Đóng gói SIP là chức năng thật");
+    h.key_press(egui::Key::F1);
+    h.run();
+    assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::DongGoi))));
 }
 
 /// Đang phân tích: khoá menu Chức năng + Cấu hình; nút Dừng vẫn bấm được.
@@ -477,7 +490,7 @@ fn luu_cau_hinh_giu_thu_tu_o_trang_chu() {
 #[test]
 fn doi_thu_tu_o_thi_menu_chuc_nang_doi_theo() {
     use egui_kittest::kittest::Queryable;
-    const MUC: [&str; 11] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói AIP", "Scan Canon", "Nhaplieu.com"];
+    const MUC: [&str; 11] = ["Trang chủ", "Đếm trang A4", "Tách văn bản", "Sinh mục lục", "Bóc tách dữ liệu", "Xóa ghim", "Đổi tên (Bàn giao)", "Ký số", "Đóng gói SIP", "Scan Canon", "Nhaplieu.com"];
     fn thu_tu_menu(h: &mut egui_kittest::Harness<'static, UngDungChinh>) -> Vec<&'static str> {
         h.get_by_label("Chức năng").click();
         h.run_steps(4);

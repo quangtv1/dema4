@@ -4,7 +4,7 @@
 02/
 build/
 dist/
-
+ksts.web-main/
 # Kết quả đếm sinh ra khi chạy
 *_dem.txt
 *_dem_chitiet.txt
