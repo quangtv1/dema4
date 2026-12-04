@@ -1,12 +1,22 @@
-//! Màn Nhaplieu.com: thanh công cụ (Quay lại, Tiến tới, Tải lại, Trang đầu, Mở bằng trình duyệt) + khung web chiếm phần
+﻿//! Màn Nhaplieu.com: thanh công cụ (Quay lại, Tiến tới, Tải lại, Trang đầu, Mở bằng trình duyệt) + khung web chiếm phần
 //! còn lại của màn + thanh đáy chung. Khung web tạo lần đầu vào màn và giữ sống khi rời màn (chỉ ẩn), nên trang đang
 //! nhập dở và phiên đăng nhập còn nguyên khi quay lại.
+//! Nút "Máy chủ: …" chọn mở bản online, máy chủ nội bộ trong mạng LAN (`http://<IP>:<cổng>`, có dò tự động) hoặc
+//! cho chính máy này làm máy chủ (cài + chạy gói máy chủ Nhập liệu trong lúc app mở — xem `gui/chon_may_chu.rs`).
+
+mod chon_may_chu;
+
+use std::sync::Arc;
 
 use eframe::egui::{self, Color32, Sense, Stroke};
 use wry::raw_window_handle::HasWindowHandle;
 
 use super::core::khung_web::KhungWeb;
-use super::core::{sang_diem_anh, thu_muc_web, TRANG_DAU};
+use super::core::may_chu::CaiDat;
+use super::core::may_chu_noi_bo::{CauHinhMayChu, ThuMuc, CONG_WEB_MAC_DINH};
+use super::core::quan_ly::{QuanLyMayChu, TrangThai};
+use super::core::{sang_diem_anh, thu_muc_web};
+use chon_may_chu::SuaMayChu;
 use crate::giao_dien::rh::{CHU as MD_CHU, CHU_PHU as MD_CHU_PHU, VIEN as MD_VIEN, XAM as MD_NEN_DAY};
 use crate::giao_dien::widget::nut;
 
@@ -15,11 +25,38 @@ pub(crate) const TIEU_DE: &str = "Nhaplieu.com (Giải pháp số Sao Mai)";
 /// Cao thanh công cụ trên khung web.
 const CAO_THANH: f32 = 40.0;
 
-#[derive(Default)]
 pub(crate) struct ManNhapLieu {
     khung: Option<KhungWeb>,
     /// Lỗi tạo khung web lần gần nhất (không tự thử lại mỗi khung hình; bấm "Thử lại").
     loi: Option<String>,
+    /// Máy chủ đang dùng (nhớ giữa các lần mở app).
+    cd: CaiDat,
+    /// Đang mở khung chọn máy chủ (khung web ẩn trong lúc này).
+    sua: Option<SuaMayChu>,
+    /// Máy chủ Nhập liệu chạy trên chính máy này.
+    ql: QuanLyMayChu,
+    /// Cấu hình máy chủ trên máy này (đọc khi cần: tài khoản quản trị, nguồn tải gói…).
+    cd_may: Option<CauHinhMayChu>,
+    /// Hộp chọn file gói .zip đang mở (luồng nền).
+    chon_zip: Option<std::sync::mpsc::Receiver<Option<std::path::PathBuf>>>,
+    /// Đã thử tự bật máy chủ lúc mở app.
+    da_tu_bat: bool,
+    /// Cổng máy chủ trên máy này mà khung web đã mở (máy chủ vừa lên → mở lại trang).
+    da_mo_cong: Option<u16>,
+}
+
+impl Default for ManNhapLieu {
+    fn default() -> Self {
+        // Test không đụng tới thư mục máy chủ thật
+        let td = if cfg!(test) { ThuMuc(std::env::temp_dir().join(format!("dema4_nl_maychu_{}", std::process::id()))) } else { ThuMuc::mac_dinh() };
+        Self { khung: None, loi: None, cd: CaiDat::doc(), sua: None, ql: QuanLyMayChu::moi(td), cd_may: None, chon_zip: None, da_tu_bat: false, da_mo_cong: None }
+    }
+}
+
+/// Đánh thức giao diện từ luồng nền.
+fn danh_thuc(ctx: &egui::Context) -> Arc<dyn Fn() + Send + Sync> {
+    let ctx = ctx.clone();
+    Arc::new(move || ctx.request_repaint())
 }
 
 impl ManNhapLieu {
@@ -36,6 +73,56 @@ impl ManNhapLieu {
         self.khung.is_some()
     }
 
+    /// Gọi mỗi khung hình từ app (ở mọi màn): máy này làm máy chủ thì tự bật máy chủ một lần lúc mở app.
+    pub(crate) fn nhip(&mut self, ctx: &egui::Context) {
+        if std::mem::replace(&mut self.da_tu_bat, true) {
+            return;
+        }
+        if self.cd.lam_may_chu && self.ql.trang_thai().da_cai() {
+            self.ql.bat_dau(danh_thuc(ctx));
+        }
+    }
+
+    /// Cổng web của máy chủ trên máy này.
+    fn cong_may_nay(&self) -> u16 {
+        match self.ql.trang_thai() {
+            TrangThai::DangChay { cong, .. } => cong,
+            _ => self.cd_may.as_ref().map_or(CONG_WEB_MAC_DINH, CauHinhMayChu::cong),
+        }
+    }
+
+    fn trang_dau(&self) -> String {
+        self.cd.trang_dau(self.cong_may_nay())
+    }
+
+    /// Mở khung chọn máy chủ.
+    fn mo_chon_may_chu(&mut self) {
+        self.sua = Some(SuaMayChu::tu(&self.cd));
+    }
+
+    /// Lưu lựa chọn máy chủ và mở trang đầu của máy chủ mới trong khung web.
+    fn dung_may_chu(&mut self, cd: CaiDat, ctx: &egui::Context) {
+        cd.ghi();
+        let bo_may_nay = self.cd.lam_may_chu && !cd.lam_may_chu;
+        self.cd = cd;
+        self.sua = None;
+        self.loi = None;
+        self.da_mo_cong = None;
+        if bo_may_nay && self.ql.trang_thai().dang_chay().is_some() {
+            // Chuyển sang máy chủ khác: máy chủ trên máy này không cần chạy nữa
+            self.ql.dung(danh_thuc(ctx));
+        }
+        if self.cd.lam_may_chu {
+            if !self.ql.trang_thai().dang_chay().is_some() && self.ql.trang_thai().da_cai() {
+                self.ql.bat_dau(danh_thuc(ctx));
+            }
+            return; // khung web mở trang khi máy chủ đã lên (xem `ve`)
+        }
+        if let Some(k) = &self.khung {
+            k.mo(&self.trang_dau());
+        }
+    }
+
     /// Vẽ cả vùng dưới thanh menu. `cua_so` = cửa sổ chính (cha của khung web); `hien` = false khi menu / hộp thoại của
     /// app đang đè lên vùng nội dung → ẩn khung web cho thấy menu / hộp (khung web luôn nằm trên phần egui vẽ).
     pub(crate) fn ve<W: HasWindowHandle>(&mut self, ui: &mut egui::Ui, cua_so: Option<&W>, hien: bool) {
@@ -44,24 +131,55 @@ impl ManNhapLieu {
             self.thanh_cong_cu(ui);
             let vung = ui.available_rect_before_wrap();
             ui.allocate_rect(vung, Sense::hover());
+            if self.sua.is_some() {
+                self.an();
+                self.ve_chon_may_chu(ui, vung);
+                return;
+            }
             if let Some(loi) = self.loi.clone() {
                 self.an();
                 self.ve_loi(ui, vung, &loi);
                 return;
             }
+            if self.cd.lam_may_chu {
+                // Máy này làm máy chủ: chưa chạy thì hiện bảng trạng thái (cài / bật), chạy rồi mới mở khung web
+                let Some(cong) = self.ql.trang_thai().dang_chay() else {
+                    self.an();
+                    self.ve_bang_may_nay(ui, vung);
+                    return;
+                };
+                if self.da_mo_cong != Some(cong) {
+                    if let Some(k) = &self.khung {
+                        k.mo(&self.trang_dau());
+                        self.da_mo_cong = Some(cong);
+                    }
+                }
+            }
             // Chữ chờ nằm dưới khung web: thấy được tới khi trang đầu tiên vẽ xong
-            ui.painter().text(vung.center(), egui::Align2::CENTER_CENTER, "Đang mở v2.nhaplieu.com…", egui::FontId::proportional(14.0), MD_CHU_PHU);
+            let cho = if self.cd.lam_may_chu {
+                "Đang mở máy chủ trên máy này…".to_string()
+            } else if self.cd.la_noi_bo() {
+                format!("Đang mở máy chủ nội bộ {}…", self.cd.nhan())
+            } else {
+                "Đang mở v2.nhaplieu.com…".to_string()
+            };
+            ui.painter().text(vung.center(), egui::Align2::CENTER_CENTER, cho, egui::FontId::proportional(14.0), MD_CHU_PHU);
             let khung = sang_diem_anh((vung.min.x, vung.min.y), (vung.width(), vung.height()), ui.ctx().pixels_per_point());
             match (&mut self.khung, hien) {
                 (Some(k), true) => k.hien_tai(khung),
                 (Some(k), false) => k.an(),
                 (None, true) => {
                     let tao = match cua_so {
-                        Some(w) => KhungWeb::tao(w, TRANG_DAU, thu_muc_web(), khung),
+                        Some(w) => KhungWeb::tao(w, &self.trang_dau(), thu_muc_web(), khung),
                         None => Err("không lấy được cửa sổ ứng dụng".into()),
                     };
                     match tao {
-                        Ok(k) => self.khung = Some(k),
+                        Ok(k) => {
+                            self.khung = Some(k);
+                            if self.cd.lam_may_chu {
+                                self.da_mo_cong = self.ql.trang_thai().dang_chay();
+                            }
+                        }
                         Err(e) => self.loi = Some(e),
                     }
                 }
@@ -93,15 +211,20 @@ impl ManNhapLieu {
                 k.tai_lai();
             }
         }
-        if con.add_enabled(co_khung, nut("Trang đầu")).on_hover_text(TRANG_DAU).clicked() {
+        let trang_dau = self.trang_dau();
+        if con.add_enabled(co_khung, nut("Trang đầu")).on_hover_text(&trang_dau).clicked() {
             if let Some(k) = &self.khung {
-                k.mo(TRANG_DAU);
+                k.mo(&trang_dau);
             }
         }
         con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.add(nut("Mở bằng trình duyệt")).on_hover_text("Mở trang đang xem bằng trình duyệt của máy").clicked() {
-                let url = self.khung.as_ref().and_then(KhungWeb::dia_chi).unwrap_or_else(|| TRANG_DAU.into());
+                let url = self.khung.as_ref().and_then(KhungWeb::dia_chi).unwrap_or_else(|| trang_dau.clone());
                 ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+            }
+            let nhan = format!("Máy chủ: {}", self.cd.nhan());
+            if ui.add_enabled(self.sua.is_none(), nut(&nhan)).on_hover_text("Chọn bản online, máy chủ nội bộ trong mạng LAN, hoặc cho máy này làm máy chủ").clicked() {
+                self.mo_chon_may_chu();
             }
         });
     }
@@ -122,7 +245,7 @@ impl ManNhapLieu {
                     self.loi = None;
                 }
                 if ui.add(nut("Mở bằng trình duyệt").min_size(egui::vec2(150.0, 28.0))).clicked() {
-                    ui.ctx().open_url(egui::OpenUrl::new_tab(TRANG_DAU));
+                    ui.ctx().open_url(egui::OpenUrl::new_tab(self.trang_dau()));
                 }
             });
         });
@@ -132,7 +255,7 @@ impl ManNhapLieu {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui_kittest::kittest::Queryable;
+    use egui_kittest::kittest::{NodeT, Queryable};
 
     /// Cửa sổ giả không có handle (như khi chạy test / app chưa có cửa sổ thật).
     struct KhongCuaSo;
@@ -167,6 +290,69 @@ mod tests {
         h.get_by_label("Thử lại").click();
         h.run_steps(3);
         h.get_by_label("Không mở được trang Nhaplieu.com trong ứng dụng");
+    }
+
+    #[test]
+    fn chon_may_chu_noi_bo_roi_luu() {
+        let mut h = harness(false);
+        h.run_steps(2);
+        h.get_by_label("Máy chủ: Online").click();
+        h.run_steps(2);
+        h.get_by_label("Máy chủ Nhaplieu.com");
+        h.get_by_label("Máy chủ nội bộ trong mạng LAN").click();
+        h.run_steps(2);
+        // Lưu khi địa chỉ trống → báo lỗi, chưa đổi máy chủ
+        h.get_by_label("Lưu và mở").click();
+        h.run_steps(2);
+        assert!(!h.state().cd.la_noi_bo());
+        assert!(h.query_all_by_label_contains("Nhập địa chỉ máy chủ").next().is_some(), "báo thiếu địa chỉ");
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Địa chỉ").click();
+        h.run_steps(1);
+        h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Địa chỉ").type_text("192.168.1.10:3000/admin");
+        h.run_steps(2);
+        h.get_by_label("Lưu và mở").click();
+        h.run_steps(2);
+        assert!(h.state().sua.is_none(), "đã đóng khung chọn");
+        assert_eq!(h.state().cd.may_chu, "http://192.168.1.10:3000");
+        assert_eq!(h.state().trang_dau(), "http://192.168.1.10:3000/");
+        h.get_by_label("Máy chủ: 192.168.1.10:3000");
+        // Quay về bản online
+        h.get_by_label("Máy chủ: 192.168.1.10:3000").click();
+        h.run_steps(2);
+        h.get_by_label("Bản online (v2.nhaplieu.com)").click();
+        h.run_steps(2); // phần máy chủ nội bộ thu lại → nút Lưu dịch lên
+        h.get_by_label("Lưu và mở").click();
+        h.run_steps(2);
+        assert!(!h.state().cd.la_noi_bo());
+        assert!(h.state().sua.is_none());
+    }
+
+    #[test]
+    fn chon_may_nay_lam_may_chu_khi_chua_cai() {
+        let mut h = harness(false);
+        h.run_steps(2);
+        h.get_by_label("Máy chủ: Online").click();
+        h.run_steps(2);
+        h.get_by_label("Máy này làm máy chủ (cài Nhập liệu trên máy này)").click();
+        h.run_steps(2);
+        assert!(h.query_all_by_label_contains("Chưa cài gói máy chủ").next().is_some());
+        h.get_by_label("Cài từ file .zip…");
+        // Chưa cài thì nút Bật bị khoá; địa chỉ tải gói có sẵn mặc định nên tải được ngay
+        assert!(h.get_by_label("Bật máy chủ").accesskit_node().is_disabled());
+        assert!(!h.get_by_label("Tải và cài đặt").accesskit_node().is_disabled());
+        h.get_by_label("Lưu và mở").click();
+        h.run_steps(2);
+        assert!(h.state().cd.lam_may_chu);
+        h.get_by_label("Máy chủ: Máy này");
+        // Máy chủ chưa chạy → bảng trạng thái thay chỗ khung web, có lối chọn máy chủ khác
+        h.get_by_label("Máy chủ Nhập liệu trên máy này");
+        h.get_by_label("Chọn máy chủ khác").click();
+        h.run_steps(2);
+        h.get_by_label("Bản online (v2.nhaplieu.com)").click();
+        h.run_steps(2);
+        h.get_by_label("Lưu và mở").click();
+        h.run_steps(2);
+        assert!(!h.state().cd.lam_may_chu);
     }
 
     #[test]

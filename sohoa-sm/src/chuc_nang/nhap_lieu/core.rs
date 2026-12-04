@@ -1,10 +1,14 @@
-//! Phần không giao diện của Nhaplieu.com: địa chỉ trang, đổi khung sang điểm ảnh thật, WebView con của cửa sổ chính.
+//! Phần không giao diện của Nhaplieu.com: địa chỉ trang (online / máy chủ nội bộ), đổi khung sang điểm ảnh thật, WebView con của cửa sổ chính.
 
+pub(crate) mod do_tim;
 pub(crate) mod khung_web;
+pub(crate) mod may_chu;
+pub(crate) mod may_chu_noi_bo;
+pub(crate) mod quan_ly;
 
 use std::path::PathBuf;
 
-/// Trang mở đầu của khung web.
+/// Trang mở đầu của bản online (máy chủ nội bộ: xem `may_chu`).
 pub(crate) const TRANG_DAU: &str = "https://v2.nhaplieu.com/";
 
 /// Khung trên màn hình theo điểm ảnh thật: (x, y, rộng, cao), gốc ở góc trên trái vùng vẽ của cửa sổ.

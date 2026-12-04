@@ -535,6 +535,8 @@ impl eframe::App for UngDungChinh {
             self.tieu_de_da_dat = tieu_de;
         }
         self.nhan_gan_day(&ctx);
+        // Máy này làm máy chủ Nhập liệu: tự bật máy chủ một lần lúc mở app (ở mọi màn)
+        self.nhap_lieu.nhip(&ctx);
         if ctx.input(|i| i.viewport().close_requested()) {
             if self.cho_dong {
                 self.ghi_gan_day();

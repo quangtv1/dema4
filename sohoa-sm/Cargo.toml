@@ -82,7 +82,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg"]
 wry = "0.57"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_LibraryLoader", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 # Kho chứng thư, CNG/CAPI, DPAPI cho Ký số (bản 0.62 đã có sẵn trong cây phụ thuộc)
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_UI_Shell"] }
 # Cửa sổ chính làm cha cho hộp PIN của middleware token (đã có sẵn trong cây phụ thuộc của eframe)
