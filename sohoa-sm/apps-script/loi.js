@@ -120,6 +120,8 @@ function chuyenDongCu(r) {
 function xuLy(yc, kho, bayGio) {
   yc = yc || {};
   var hd = yc.hanh_dong;
+  // Cảnh báo mô hình đọc nội bộ (script theo dõi trên máy chủ mô hình): không đụng bảng license, chỉ xếp tin Telegram
+  if (hd === 'canh_bao_mo_hinh') return canhBaoMoHinh(yc, kho, bayGio);
   if (['kiem_tra', 'ghi_lan', 'thong_ke_dem', 'thong_ke_tach', 'thong_ke_muc_luc', 'thong_ke_boc_tach', 'thong_ke_xoa_ghim', 'thong_ke_ky_so', 'sao_luu_boc_tach'].indexOf(hd) < 0) return { ok: false, loi: 'hanh_dong' };
   if (!MAU_MA_MAY.test(String(yc.ma_may))) return { ok: false, loi: 'ma_may' };
   // Sao lưu không đụng bảng license (license.gs gọi ngoài khoá trạm): chỉ kiểm dữ liệu rồi giao cho kho ghi file
@@ -255,6 +257,42 @@ function tenFileSaoLuu(thuMuc) {
   var h = 0x811c9dc5; // FNV-1a 32 bit
   for (var i = 0; i < p.length; i++) { h ^= p.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return ten + '_' + ('0000000' + h.toString(16)).slice(-8);
+}
+
+// ---- Cảnh báo mô hình đọc nội bộ ----
+
+/** Tối đa tin cảnh báo mô hình mỗi phút (script theo dõi gửi 1 tin/phút khi hỏng). */
+var GIOI_HAN_CANH_BAO_MOI_PHUT = 3;
+
+/**
+ * `canh_bao_mo_hinh`: script theo dõi trên máy chủ mô hình (vintern-suc-khoe.sh) báo hỏng / chạy lại. Trạm tự soạn tin
+ * từ các trường đã làm sạch (không nhận nguyên văn tin), giới hạn số tin mỗi phút, rồi xếp vào hàng đợi Telegram.
+ * yc: { loai: 'hong' | 'chay_lai', may, mo_hinh, dich_vu, http, phut, viec, gpu, nhat_ky }.
+ */
+function canhBaoMoHinh(yc, kho, bayGio) {
+  var loai = yc.loai === 'chay_lai' ? 'chay_lai' : yc.loai === 'hong' ? 'hong' : '';
+  if (!loai) return { ok: false, loi: 'loai' };
+  if (!kho.choPhep('canh_bao_mo_hinh', GIOI_HAN_CANH_BAO_MOI_PHUT, 60)) return { ok: false, loi: 'ban' };
+  var c = function (k, n) { return sachChu(yc[k], n) || '?'; };
+  var phut = soKhongAm(yc.phut);
+  var dong = [
+    'Máy chủ: ' + c('may', 80),
+    'Mô hình: ' + c('mo_hinh', 80),
+  ];
+  if (loai === 'hong') {
+    dong.push('Service: ' + c('dich_vu', 30) + ' · HTTP: ' + c('http', 5));
+    dong.push('Đã hỏng: ' + phut + ' phút');
+    dong.push(c('viec', 120));
+    dong.push('GPU: ' + c('gpu', 60));
+    // Nhật ký: nhiều dòng, mỗi dòng làm sạch riêng
+    var nk = String(yc.nhat_ky == null ? '' : yc.nhat_ky).split('\n').slice(-5).map(function (d) { return sachChu(d, 160); }).filter(Boolean);
+    if (nk.length) dong.push('Nhật ký gần nhất:\n' + nk.join('\n'));
+  } else {
+    dong.push('Thời gian hỏng: khoảng ' + phut + ' phút');
+  }
+  dong.push('Lúc: ' + thoiDiemTin(bayGio));
+  xepThongBao(kho, (loai === 'hong' ? '🔴 MÔ HÌNH ĐỌC KHÔNG CHẠY' : '✅ MÔ HÌNH ĐỌC ĐÃ CHẠY LẠI') + '\n\n' + dong.join('\n'));
+  return { ok: true };
 }
 
 // ---- Thông báo sự kiện license (máy mới, hết lượt) ----
@@ -446,5 +484,5 @@ function chonGui(ds, bayGioMs, nganSach) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, COT: COT };
+  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, COT: COT };
 }

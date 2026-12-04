@@ -6,7 +6,7 @@ use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind}
 use super::super::{dong, goi_y, the, CHU};
 use super::HopCauHinh;
 use crate::chung::cau_hinh::{CauHinhGiaoDien, DS_BO_TAM, DS_CO_CHU, DS_THU_PHONG};
-use crate::giao_dien::chu_de::{self, MauGiaoDien, Phong, MAU_NHAN};
+use crate::giao_dien::chu_de::{self, Phong, MAU_NHAN};
 use crate::giao_dien::khung_hop as kh;
 use crate::giao_dien::rh;
 
@@ -101,33 +101,8 @@ impl HopCauHinh {
         let mut cua_so_nho = self.cua_so_nho;
         // Màu riêng từng chức năng và bo góc tấm chỉ có ở Red Hat (Cổ điển một màu xám, luôn góc vuông)
         let co_dien = chu_de::la_co_dien(ui.ctx());
-        the(ui, "Mẫu và chữ", Some("Chọn là cả ứng dụng đổi ngay; mẫu mặc định là Red Hat Console."), None, |ui| {
-            let mut mau = gd.mau;
-            dong(
-                ui,
-                true,
-                |ui| {
-                    ui.label("Mẫu giao diện");
-                },
-                |ui| {
-                    let ds = [(MauGiaoDien::RedHat, "Red Hat Console (mặc định)".to_string()), (MauGiaoDien::CoDien, "Cổ điển".to_string())];
-                    o_tha(ui, "gd_mau", "Mẫu giao diện", &mut mau, &ds);
-                },
-            );
-            goi_y(
-                ui,
-                if mau == MauGiaoDien::CoDien {
-                    "Giao diện của bản 2.11 trở về trước: tông xám trắng, menu sáng, các khối sát nhau, viền mảnh góc vuông."
-                } else {
-                    "Nền xám, tấm trắng bo góc cách nhau, menu đen, mỗi chức năng một màu."
-                },
-                None,
-            );
-            if mau != gd.mau {
-                // Đổi mẫu: phông về mặc định của mẫu mới
-                gd.mau = mau;
-                gd.phong.clear();
-            }
+        // Mẫu giao diện (Hiện đại / Cổ điển) đổi bằng nút ở mép phải thanh menu của Trang chủ
+        the(ui, "Chữ", Some("Chọn là cả ứng dụng đổi ngay. Đổi mẫu Hiện đại / Cổ điển bằng nút ở góc phải thanh menu Trang chủ."), None, |ui| {
             let mac_dinh = Phong::mac_dinh(gd.mau);
             let mut phong = Phong::tu_ten(&gd.phong).unwrap_or(mac_dinh);
             dong(

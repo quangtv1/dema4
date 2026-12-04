@@ -42,6 +42,10 @@ pub enum ChonTrangChu {
     ChonLai(usize),
     /// Thứ tự ô mới (khoá ô, đã chuẩn hoá: rỗng = thứ tự gốc) để ghi vào cấu hình.
     DoiThuTu(Vec<String>),
+    /// Số ô mỗi hàng mới (Trang chủ Hiện đại, chế độ Sắp xếp).
+    DoiSoCot(u8),
+    /// "Về mặc định" ở chế độ Sắp xếp: thứ tự ô gốc và số ô mỗi hàng mặc định.
+    MacDinh,
 }
 
 struct O {
@@ -159,11 +163,11 @@ impl TrangChu {
     /// Vẽ Trang chủ vào `ui` (đã có thanh menu phía trên); `gan` = lịch sử gần đây, `mat[i]` = đường dẫn dòng i không còn,
     /// `thu_tu` = thứ tự ô đã lưu trong cấu hình. Mẫu Cổ điển không có khối "Làm tiếp gần đây" (lịch sử nằm ở trang chính
     /// từng chức năng).
-    pub fn ve(&mut self, ui: &mut egui::Ui, _license: &crate::chung::license::KiemTra, gan: &[MucGanDay], mat: &[bool], thu_tu: &[String]) -> Option<ChonTrangChu> {
+    pub fn ve(&mut self, ui: &mut egui::Ui, _license: &crate::chung::license::KiemTra, gan: &[MucGanDay], mat: &[bool], thu_tu: &[String], so_cot: u8) -> Option<ChonTrangChu> {
         if crate::giao_dien::chu_de::la_co_dien(ui.ctx()) {
-            self.ve_co_dien(ui, thu_tu)
+            self.ve_co_dien(ui, thu_tu, so_cot as usize)
         } else {
-            self.ve_red_hat(ui, gan, mat, thu_tu)
+            self.ve_red_hat(ui, gan, mat, thu_tu, so_cot as usize)
         }
     }
 

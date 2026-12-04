@@ -256,6 +256,9 @@ pub struct CauHinh {
     pub tu_kiem_cap_nhat: bool,
     /// Thứ tự ô chức năng ở Trang chủ (khoá ô); rỗng = thứ tự gốc. Mô-đun này không kiểm khoá nào hợp lệ.
     pub tc_thu_tu: Vec<String>,
+    /// Số ô chức năng mỗi hàng ở Trang chủ Hiện đại (`TC_SO_COT`, mặc định 5); lưới cố định 2 hàng nên ô ngoài
+    /// 2 × số cột bị ẩn khỏi Trang chủ (vẫn mở được ở menu Chức năng).
+    pub tc_so_cot: u8,
     /// Khoá `gd_*`: mẫu, phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ.
     pub giao_dien: CauHinhGiaoDien,
     pub muc_luc: CauHinhMucLuc,
@@ -354,6 +357,9 @@ pub struct CauHinhMucLuc {
 }
 
 pub const RONG_TRAI_ML: (f32, f32) = (220.0, 600.0);
+
+/// Số ô mỗi hàng ở Trang chủ Hiện đại: (ít nhất, mặc định, nhiều nhất).
+pub const TC_SO_COT: (u8, u8, u8) = (3, 5, 7);
 
 /// Thông số 1 nhà cung cấp mô hình đọc (khoá `bt_<mã>_*`). Khoá API không ở đây: lưu mã hoá trong `boc_tach::khoa_cache`.
 #[derive(Debug, Clone, PartialEq)]
@@ -518,6 +524,7 @@ impl Default for CauHinh {
             ch_thu_ds: false,
             tu_kiem_cap_nhat: true,
             tc_thu_tu: Vec::new(),
+            tc_so_cot: TC_SO_COT.1,
             giao_dien: CauHinhGiaoDien::default(),
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
@@ -703,6 +710,7 @@ impl CauHinh {
                 "ch_cua_so_nho" => c.ch_cua_so_nho = bool_().unwrap_or(c.ch_cua_so_nho),
                 "ch_thu_ds" => c.ch_thu_ds = bool_().unwrap_or(c.ch_thu_ds),
                 "tu_kiem_cap_nhat" => c.tu_kiem_cap_nhat = bool_().unwrap_or(c.tu_kiem_cap_nhat),
+                "tc_so_cot" => c.tc_so_cot = v.trim().parse::<u8>().ok().filter(|n| (TC_SO_COT.0..=TC_SO_COT.2).contains(n)).unwrap_or(c.tc_so_cot),
                 "tc_thu_tu" => c.tc_thu_tu = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
                 "xg_lo_10" => c.xoa_ghim.lo_10 = bool_().unwrap_or(c.xoa_ghim.lo_10),
                 "xg_tu_luu" => c.xoa_ghim.tu_luu_phut = so().map_or(c.xoa_ghim.tu_luu_phut, |x| (x as u16).min(120)),
@@ -807,6 +815,9 @@ impl CauHinh {
         }
         if !self.tc_thu_tu.is_empty() {
             s += &format!("tc_thu_tu={}\n", self.tc_thu_tu.join(","));
+        }
+        if self.tc_so_cot != TC_SO_COT.1 {
+            s += &format!("tc_so_cot={}\n", self.tc_so_cot);
         }
         s += &self.giao_dien.ghi_khoa();
         let x = &self.xoa_ghim;
@@ -1021,6 +1032,7 @@ mod tests {
             ch_thu_ds: true,
             tu_kiem_cap_nhat: false,
             tc_thu_tu: vec!["xoa_ghim".into(), "dem".into()],
+            tc_so_cot: 6,
             giao_dien: CauHinhGiaoDien { mau: MauGiaoDien::CoDien, mau_nhan: 2, gon: true, ..Default::default() },
             muc_luc: CauHinhMucLuc {
                 thu_muc_ra: r"E:\Mục lục".into(),

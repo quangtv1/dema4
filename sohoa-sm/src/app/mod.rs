@@ -171,6 +171,8 @@ struct UngDungChinh {
     cua_so_cuoi: Option<CuaSoNho>,
     /// Đã kiểm vị trí cửa sổ khôi phục còn nằm trên một màn hình (làm ở khung hình đầu).
     da_dat_lai_vi_tri: bool,
+    /// Màn sẽ chuyển tới sau khi rời Cấu hình (bấm Trang chủ / Chức năng lúc Cấu hình còn thay đổi chưa lưu).
+    man_sau_cau_hinh: Option<Man>,
 }
 
 impl Default for UngDungChinh {
@@ -190,7 +192,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, man_sau_cau_hinh: None }
     }
 }
 
@@ -321,6 +323,28 @@ impl UngDungChinh {
         if ghi {
             let _ = crate::chung::cau_hinh::ghi(&self.cfg);
         }
+    }
+
+    /// Đổi màn từ thanh menu (Trang chủ / Chức năng). Đang mở Cấu hình: rời Cấu hình trước — còn thay đổi chưa lưu
+    /// thì hỏi lưu, trả lời xong (Lưu / Không lưu) mới chuyển; chọn Ở lại thì thôi.
+    pub(super) fn di_toi(&mut self, man: Man) {
+        if let Some(hop) = &mut self.hop_cau_hinh {
+            if !hop.xin_roi() {
+                self.man_sau_cau_hinh = Some(man);
+                return;
+            }
+            self.sau_cau_hinh(crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang::Dong);
+        }
+        self.chuyen_man(man);
+    }
+
+    /// Đổi mẫu giao diện Hiện đại (Red Hat) ⇄ Cổ điển: phông về mặc định của mẫu mới, ghi cấu hình ngay.
+    pub(super) fn doi_mau_giao_dien(&mut self) {
+        use crate::giao_dien::chu_de::MauGiaoDien;
+        let gd = &mut self.cfg.giao_dien;
+        gd.mau = if gd.mau == MauGiaoDien::CoDien { MauGiaoDien::RedHat } else { MauGiaoDien::CoDien };
+        gd.phong.clear();
+        let _ = crate::chung::cau_hinh::ghi(&self.cfg);
     }
 
     /// Đổi màn. Sang Sinh mục lục từ màn khác: mở như lần đầu (không giữ file / mẫu cũ).
@@ -477,6 +501,15 @@ impl UngDungChinh {
                 self.cfg.tc_thu_tu = v;
                 let _ = crate::chung::cau_hinh::ghi(&self.cfg);
             }
+            ChonTrangChu::MacDinh => {
+                self.cfg.tc_thu_tu = Vec::new();
+                self.cfg.tc_so_cot = crate::chung::cau_hinh::TC_SO_COT.1;
+                let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+            }
+            ChonTrangChu::DoiSoCot(n) => {
+                self.cfg.tc_so_cot = n;
+                let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+            }
             ChonTrangChu::GanDay(i) => self.mo_gan_day(i, ctx),
             ChonTrangChu::XoaGanDay(i) => self.gan_day.xoa(i),
             ChonTrangChu::XoaHet => self.gan_day.xoa_het(),
@@ -580,7 +613,7 @@ impl eframe::App for UngDungChinh {
             Man::TrangChu => {
                 if let Some(c) = {
                     let n = self.gan_day.ds.len().min(crate::giao_dien::gan_day::TOI_DA_TOM);
-                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)], &self.cfg.tc_thu_tu)
+                    self.trang_chu.ve(ui, &self.dem.license, &self.gan_day.ds[..n], &self.gan_day.mat[..self.gan_day.mat.len().min(n)], &self.cfg.tc_thu_tu, self.cfg.tc_so_cot)
                 } {
                     self.chon_trang_chu(c, &ctx);
                 }
@@ -728,6 +761,11 @@ impl UngDungChinh {
     fn sau_cau_hinh(&mut self, kq: crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang) {
         use crate::chuc_nang::cau_hinh::gui::khung::KetQuaTrang;
         let Some(hop) = &mut self.hop_cau_hinh else { return };
+        // Đang chờ rời Cấu hình để sang màn khác mà người dùng chọn Ở lại: bỏ màn chờ
+        if matches!(kq, KetQuaTrang::Mo) && !hop.dang_hoi_roi() {
+            self.man_sau_cau_hinh = None;
+        }
+        let Some(hop) = &mut self.hop_cau_hinh else { return };
         if std::mem::take(&mut hop.don_cu) {
             // Dọn ở luồng nền (kho lớn: vài giây) — không đứng giao diện
             std::thread::spawn(|| {
@@ -771,6 +809,7 @@ impl UngDungChinh {
             moi.giao_dien = self.cfg.giao_dien.clone();
             // Thứ tự ô Trang chủ sửa ngoài hộp Cấu hình: giữ bản đang có, không ghi đè bằng bản cũ trong hộp
             moi.tc_thu_tu = self.cfg.tc_thu_tu.clone();
+            moi.tc_so_cot = self.cfg.tc_so_cot;
             // Cấu hình Ký số: chỉ lấy phần trang Cấu hình sửa; nhớ PIN, mẫu, ảnh… do màn Ký số tự ghi nên giữ bản đang có
             let mut ky_so = self.cfg.ky_so.clone();
             ky_so.ap_phan_cau_hinh(&moi.ky_so);
@@ -790,6 +829,9 @@ impl UngDungChinh {
         if dong {
             if let Some(m) = self.hop_cau_hinh.take().and_then(|mut h| h.xg.mo_hinh.take()) {
                 self.xoa_ghim.mo_hinh = Some(m);
+            }
+            if let Some(man) = self.man_sau_cau_hinh.take() {
+                self.chuyen_man(man);
             }
         }
     }

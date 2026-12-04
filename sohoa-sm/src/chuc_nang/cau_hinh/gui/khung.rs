@@ -99,6 +99,21 @@ impl HopCauHinh {
         }
     }
 
+    /// Rời Cấu hình từ ngoài trang (bấm Trang chủ / Chức năng trên thanh menu): `true` = không còn thay đổi, rời được
+    /// ngay; `false` = còn thay đổi, đã mở hộp hỏi "Lưu thay đổi trước khi quay lại?".
+    pub fn xin_roi(&mut self) -> bool {
+        if self.ds_doi().is_empty() {
+            return true;
+        }
+        self.hoi_roi = true;
+        false
+    }
+
+    /// Đang hiện hộp hỏi lưu trước khi rời.
+    pub fn dang_hoi_roi(&self) -> bool {
+        self.hoi_roi
+    }
+
     /// Quay lại / Esc / ✕: còn thay đổi → hỏi, không thì rời.
     fn yeu_cau_roi(&mut self, kq: &mut KetQuaTrang) {
         if self.ds_doi().is_empty() {

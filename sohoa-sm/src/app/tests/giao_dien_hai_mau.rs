@@ -25,13 +25,13 @@ struct KieuMau {
     /// Tiền tố tên ảnh
     ma: &'static str,
     mau: MauGiaoDien,
-    /// Nhãn mục trong ô Mẫu giao diện
-    ten_muc: &'static str,
+    /// Nhãn nút đổi mẫu ở thanh menu Trang chủ khi đang dùng mẫu này (chỉ tên mẫu sẽ chuyển sang)
+    nut_doi: &'static str,
 }
 
 const HAI_MAU: [KieuMau; 2] = [
-    KieuMau { ten: "Red Hat Console", ma: "redhat", mau: MauGiaoDien::RedHat, ten_muc: "Red Hat Console (mặc định)" },
-    KieuMau { ten: "Cổ điển", ma: "codien", mau: MauGiaoDien::CoDien, ten_muc: "Cổ điển" },
+    KieuMau { ten: "Red Hat Console", ma: "redhat", mau: MauGiaoDien::RedHat, nut_doi: "Cổ điển" },
+    KieuMau { ten: "Cổ điển", ma: "codien", mau: MauGiaoDien::CoDien, nut_doi: "Hiện đại" },
 ];
 
 /// Cỡ Vừa (mặc định) và Rất lớn.
@@ -315,7 +315,7 @@ fn man_lam_viec_hai_mau_co_vao_duoc_khi_co_thu_muc() {
     }
 }
 
-/// Cấu hình: mỗi mục mở đúng tab; Giao diện đổi mẫu → vẫn ở mục Giao diện, `cfg.giao_dien.mau` đổi; đổi cỡ chữ →
+/// Cấu hình: mỗi mục mở đúng tab; đổi cỡ chữ →
 /// `co_chu` đổi; Quay lại đóng hộp.
 #[test]
 fn cau_hinh_hai_mau_moi_muc_mo_dung_tab_va_doi_giao_dien() {
@@ -330,21 +330,7 @@ fn cau_hinh_hai_mau_moi_muc_mo_dung_tab_va_doi_giao_dien() {
             assert_eq!(h.state().hop_cau_hinh.as_ref().map(|x| x.tab), Some(tab), "{ctx}: mục {} không mở", tab.ten());
         }
 
-        let kia = HAI_MAU.into_iter().find(|k| k.mau != km.mau).unwrap();
         bam_den(&mut h, Role::Tab, "Giao diện", |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::GiaoDien));
-        bam_den(&mut h, Role::ComboBox, "Mẫu giao diện", |h| co_nhan(h, kia.ten_muc));
-        // Mục trong danh sách thả: rê trước rồi bấm (như chuột thật)
-        for _ in 0..4 {
-            h.get_by_label(kia.ten_muc).hover();
-            h.run_steps(2);
-            h.get_by_label(kia.ten_muc).click();
-            h.run_steps(6);
-            if h.state().cfg.giao_dien.mau == kia.mau {
-                break;
-            }
-        }
-        assert_eq!(h.state().cfg.giao_dien.mau, kia.mau, "{ctx}: đổi mẫu chưa áp");
-        assert_eq!(h.state().hop_cau_hinh.as_ref().map(|x| x.tab), Some(TabCauHinh::GiaoDien), "{ctx}: đổi mẫu phải ở lại mục Giao diện");
 
         // Nhóm nút cỡ chữ: rê trước rồi bấm (egui nhận bấm khi đã có khung rê)
         bam_den(&mut h, Role::RadioButton, "Rất lớn", |h| h.state().cfg.giao_dien.co_chu == 18);
@@ -650,5 +636,38 @@ fn chup_boc_tach_hai_mau() {
         chup(&mut h, &anh, &format!("{}-boc-tach-ket-qua.png", km.ma));
         let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
         let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+}
+
+/// Trang chủ: nút ở mép phải thanh menu đổi mẫu (Hiện đại ⇄ Cổ điển), nhãn là tên mẫu sẽ chuyển sang; màn khác không có nút.
+#[test]
+fn trang_chu_nut_doi_mau_giao_dien() {
+    for km in HAI_MAU {
+        let mut h = harness(Man::TrangChu, km.mau, 14);
+        h.run_steps(4);
+        h.get_by_label(km.nut_doi).click();
+        h.run_steps(4);
+        let kia = HAI_MAU.into_iter().find(|k| k.mau != km.mau).unwrap();
+        assert_eq!(h.state().cfg.giao_dien.mau, kia.mau, "{}: bấm nút đổi mẫu chưa áp", km.ten);
+        assert!(h.query_by_label(kia.nut_doi).is_some(), "{}: nút đổi thành \"{}\"", km.ten, kia.nut_doi);
+    }
+    let mut h = harness(Man::Dem, MauGiaoDien::RedHat, 14);
+    h.run_steps(4);
+    assert!(h.query_by_label("Cổ điển").is_none(), "nút đổi mẫu chỉ có ở Trang chủ");
+}
+
+/// Đang mở Cấu hình (chưa sửa gì): bấm Trang chủ trên thanh menu thì đóng Cấu hình và về Trang chủ.
+#[test]
+fn cau_hinh_bam_trang_chu_roi_cau_hinh() {
+    for km in HAI_MAU {
+        let mut h = harness(Man::Dem, km.mau, 14);
+        h.run_steps(4);
+        h.get_by_label("Cấu hình").click();
+        h.run_steps(4);
+        assert!(h.state().hop_cau_hinh.is_some(), "{}: Cấu hình chưa mở", km.ten);
+        h.get_by_label("Trang chủ").click();
+        h.run_steps(4);
+        assert!(h.state().hop_cau_hinh.is_none(), "{}: bấm Trang chủ phải đóng Cấu hình", km.ten);
+        assert_eq!(h.state().man, Man::TrangChu, "{}: bấm Trang chủ phải về Trang chủ", km.ten);
     }
 }

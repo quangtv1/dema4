@@ -276,6 +276,22 @@ fn nhan_chuc_nang(man: Man) -> Option<(&'static str, &'static str, crate::giao_d
     })
 }
 
+/// Nút đổi mẫu giao diện ở mép phải thanh menu Trang chủ: icon giao diện + tên mẫu sẽ chuyển sang.
+fn nut_doi_mau(ui: &mut egui::Ui, co_dien: bool, cao: f32) -> egui::Response {
+    use crate::giao_dien::icon_svg;
+    let (ten, goi_y) = if co_dien { ("Hiện đại", "Chuyển sang giao diện Hiện đại (Red Hat Console)") } else { ("Cổ điển", "Chuyển sang giao diện Cổ điển (bản 2.11 trở về trước)") };
+    let mau_icon = if co_dien { crate::giao_dien::chu_de::CHU } else { Color32::WHITE };
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let anh = icon_svg::anh_net(ui.ctx(), "rh_cua_so", Some(mau_icon), egui::vec2(16.0, 16.0), Some(1.7)).tint(mau_icon);
+        let r = ui.add(egui::Button::new((egui::Atom::from(anh), ten)).min_size(egui::vec2(0.0, cao)));
+        if !co_dien && r.hovered() {
+            thanh_do(ui, r.rect);
+        }
+        r.on_hover_text(goi_y)
+    })
+    .inner
+}
+
 /// Nhãn tên chức năng ở mép phải thanh menu: viên cao 26, nền màu nhạt của chức năng, icon màu nhấn, chữ đen.
 fn ve_nhan_chuc_nang(ui: &mut egui::Ui, ten: &str, khoa_icon: &str, mau: crate::giao_dien::rh::Mau) {
     use crate::giao_dien::{icon_svg, rh};
@@ -309,7 +325,8 @@ impl UngDungChinh {
         egui::Panel::top("menu").exact_size(cao_thanh).show_separator_line(false).frame(egui::Frame::new().fill(nen_thanh).inner_margin(Margin { left: 10, right: 10, top: 0, bottom: 0 })).show(ui, |ui| {
             if cd {
                 let r = ui.max_rect();
-                ui.painter().hline(r.x_range().expand(10.0), r.bottom() + 0.5, Stroke::new(1.0, VIEN_THANH_CO_DIEN));
+                // Kẻ trong panel (mép dưới), trên lớp nền trước: kẻ ngoài panel thì bị nền xám của màn bên dưới vẽ đè mất
+                ui.painter().with_clip_rect(r.expand2(egui::vec2(10.0, 0.0))).hline(r.x_range().expand(10.0), r.bottom() - 0.5, Stroke::new(1.0, VIEN_THANH_CO_DIEN));
             }
             ui.spacing_mut().item_spacing.x = 0.0;
             ui.spacing_mut().icon_spacing = 7.0;
@@ -338,11 +355,12 @@ impl UngDungChinh {
                 };
                 let nha = ui.add_enabled(!khoa, nut_nha);
                 nha.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !khoa, "Trang chủ"));
-                if !cd && nha.hovered() && nha.enabled() {
+                // Thanh đỏ: rê chuột, hoặc đang ở Trang chủ (đánh dấu mục đang mở)
+                if !cd && ((nha.hovered() && nha.enabled()) || (self.man == Man::TrangChu && self.hop_cau_hinh.is_none())) {
                     thanh_do(ui, nha.rect);
                 }
                 if nha.on_hover_text("Trang chủ").on_disabled_hover_text("Đang chạy — dừng hoặc chờ xong").clicked() {
-                    self.chuyen_man(Man::TrangChu);
+                    self.di_toi(Man::TrangChu);
                 }
                 if !cd {
                     let (o_vach, _) = ui.allocate_exact_size(egui::vec2(9.0, cao_thanh), Sense::hover());
@@ -363,8 +381,8 @@ impl UngDungChinh {
                         // Các chức năng có màn theo thứ tự ô ở Trang chủ (tên cũng từ đó); về Trang chủ bằng nút đầu thanh
                         for (ten, cn) in crate::app::trang_chu::ds_menu(&self.cfg.tc_thu_tu) {
                             let man = super::man_cua(cn);
-                            if muc_chuc_nang(ui, cn, ten, self.man == man).clicked() {
-                                self.chuyen_man(man);
+                            if muc_chuc_nang(ui, cn, ten, self.man == man && self.hop_cau_hinh.is_none()).clicked() {
+                                self.di_toi(man);
                                 ui.close();
                             }
                         }
@@ -417,6 +435,11 @@ impl UngDungChinh {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         self.xoa_ghim.nut_thu_gon_cong_cu(ui);
                     });
+                } else if self.man == Man::TrangChu && self.hop_cau_hinh.is_none() {
+                    // Trang chủ: nút đổi mẫu giao diện ở mép phải (đang Cổ điển → "Hiện đại", đang Hiện đại → "Cổ điển")
+                    if nut_doi_mau(ui, cd, cao_thanh).clicked() {
+                        self.doi_mau_giao_dien();
+                    }
                 } else if let (false, Some((ten, khoa_icon, mau))) = (cd, nhan_chuc_nang(self.man)) {
                     ve_nhan_chuc_nang(ui, ten, khoa_icon, mau);
                 }

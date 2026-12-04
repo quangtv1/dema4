@@ -320,3 +320,19 @@ test('sao_luu_boc_tach', () => {
   for (let i = 0; i < L.SAO_LUU.MOI_GIO; i++) goi(k, { hanh_dong: 'sao_luu_boc_tach', sao_luu: sl });
   assert.equal(goi(k, { hanh_dong: 'sao_luu_boc_tach', sao_luu: sl }).loi, 'ban', 'giới hạn số lần mỗi máy');
 });
+
+test('canh_bao_mo_hinh_xep_tin_lam_sach_va_gioi_han', () => {
+  const k = khoGia();
+  const yc = { hanh_dong: 'canh_bao_mo_hinh', loai: 'hong', may: 'lab (10.20.0.36)', mo_hinh: '5CD-AI/Vintern-1B-v3_5', dich_vu: 'failed', http: '000', phut: 3, viec: 'Đã tự khởi động lại service.', gpu: '26072 MiB, 32768 MiB', nhat_ky: 'dong 1\ndong\u0007 2' };
+  assert.deepEqual(L.xuLy(yc, k, BAY_GIO), { ok: true });
+  assert.equal(k.may.length, 0, 'không đụng bảng license');
+  const tin = k.hangDoi[0].noi_dung;
+  assert.match(tin, /^🔴 MÔ HÌNH ĐỌC KHÔNG CHẠY/);
+  assert.match(tin, /Đã hỏng: 3 phút/);
+  assert.match(tin, /dong 1\ndong 2/, 'ký tự điều khiển trong nhật ký bị bỏ');
+  assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'chay_lai', may: 'lab', mo_hinh: 'x', phut: 5 }, k, BAY_GIO).ok, true);
+  assert.match(k.hangDoi[1].noi_dung, /^✅ MÔ HÌNH ĐỌC ĐÃ CHẠY LẠI[\s\S]*khoảng 5 phút/);
+  assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'hong' }, k, BAY_GIO).ok, true);
+  assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'hong' }, k, BAY_GIO).loi, 'ban', 'quá 3 tin/phút');
+  assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'khac' }, khoGia(), BAY_GIO).loi, 'loai');
+});

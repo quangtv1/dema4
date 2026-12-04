@@ -49,3 +49,6 @@ Tab `1_license` → tìm mã máy → sửa **Hạn mức** (tổng số lần, 
 
 ## Đổi mẫu tin Telegram
 Sửa `soanTinDem` / `soanTinTach` / `dongNguong` trong `loi.js` + mẫu trong `test/mau-tin/`, chạy test Node, dán lại vào Apps Script (New version).
+
+## Cảnh báo mô hình đọc nội bộ (`canh_bao_mo_hinh`)
+Script `/usr/local/bin/vintern-suc-khoe.sh` trên máy chủ mô hình 10.20.0.36 (systemd `vintern-suc-khoe.timer`, mỗi phút) kiểm `vllm-vintern` + `GET 127.0.0.1:8001/v1/models`. Hỏng: tự khởi động lại service (tối đa 10 phút/lần) và gửi `canh_bao_mo_hinh` (`loai: hong`) mỗi phút; chạy lại được: gửi 1 lần `loai: chay_lai`. Trạm tự soạn tin từ các trường đã làm sạch (không nhận nguyên văn tin), giới hạn 3 tin/phút, xếp vào hàng đợi Telegram chung — token bot không nằm trên máy chủ mô hình. Không đụng bảng license.
