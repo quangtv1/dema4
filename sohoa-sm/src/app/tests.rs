@@ -199,6 +199,42 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
     let _ = std::fs::remove_dir_all(&goc);
 }
 
+/// Tệp tin › Đóng thư mục ở Tách: mở thư mục rồi đóng thì về màn đầu; chưa mở thư mục thì mục bị tắt.
+#[test]
+fn tep_tin_dong_thu_muc_tach_ve_man_dau() {
+    use egui::accesskit::Role;
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let goc = std::env::temp_dir().join(format!("dema4_dong_tm_tach_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&goc);
+    std::fs::create_dir_all(&goc).unwrap();
+    std::fs::write(goc.join("a.pdf"), b"%PDF-1.4").unwrap();
+    let mut h = harness_chinh(Man::Tach);
+    h.run();
+    // Rê chuột vào "Tệp tin" là menu sổ xuống (như người dùng)
+    let mo_menu = |h: &mut egui_kittest::Harness<'static, UngDungChinh>| {
+        h.get_by_label("Tệp tin").hover();
+        h.run_steps(3);
+    };
+    mo_menu(&mut h);
+    assert!(h.get_by_role_and_label(Role::MenuItem, "Đóng thư mục").accesskit_node().is_disabled(), "chưa mở thư mục: mục tắt");
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    h.state_mut().tach.thu_muc = goc.display().to_string();
+    let bat_dau = Instant::now();
+    while h.query_by_label("Thư mục hồ sơ PDF:").is_none() {
+        assert!(bat_dau.elapsed() < Duration::from_secs(5), "không vào màn làm việc");
+        std::thread::sleep(Duration::from_millis(20));
+        h.run_steps(2);
+    }
+    assert!(!h.state().tach.man_dau());
+    mo_menu(&mut h);
+    h.get_by_role_and_label(Role::MenuItem, "Đóng thư mục").click();
+    h.run_steps(3);
+    assert!(h.state().tach.man_dau(), "đóng thư mục → về màn đầu");
+    assert!(h.state().tach.thu_muc.is_empty());
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
 /// Menu Chức năng 3 mục đổi màn; F1 mở Hướng dẫn đúng tab của màn đang dùng; Đóng tắt hộp.
 #[test]
 fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
@@ -526,7 +562,7 @@ fn dau_vao_tam(ten: &str) -> (PathBuf, PathBuf) {
 /// Nhãn chỉ có ở màn làm việc của từng chức năng có màn đầu: ô đường dẫn (Đếm, Tách, Mục lục), nút Bắt đầu (Bóc tách, ô nhập không có nhãn),
 /// nút thu gọn thanh công cụ (Xóa ghim, không có ô đường dẫn).
 const O_DUONG_DAN: [(Man, &str); 5] = [
-    (Man::Dem, "Chọn thư mục pdf:"),
+    (Man::Dem, "Thư mục PDF:"),
     (Man::Tach, "Thư mục hồ sơ PDF:"),
     (Man::MucLuc, "File biên mục:"),
     (Man::BocTach, "Bắt đầu"),

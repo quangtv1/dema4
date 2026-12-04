@@ -136,20 +136,25 @@ impl ManScanCanon {
         let (chua, chac) = self.lo.as_ref().map_or((0, 0), |l| (l.chua_xac_nhan(), l.chac_trang_chua_xac_nhan()));
         let chon = self.dem_chon();
         let mut viec = Vec::new();
-        egui::Panel::top("sc_duyet").exact_size(khung(CAO_THANH_DUYET)).show_separator_line(false).frame(egui::Frame::new().fill(Color32::from_rgb(0xff, 0xfb, 0xeb))).show(ui, |ui| {
+        let rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+        // Red Hat: ô báo vàng phẳng, chữ nâu, nút viên thuốc; Cổ điển giữ băng vàng viền
+        let (nen, vien, mau_chu, mau_phu) = if rh { (Color32::from_rgb(0xff, 0xf4, 0xcc), Color32::TRANSPARENT, Color32::from_rgb(0x73, 0x48, 0x0b), Color32::from_rgb(0x73, 0x48, 0x0b)) } else { (Color32::from_rgb(0xff, 0xfb, 0xeb), Color32::from_rgb(0xfd, 0xe6, 0x8a), MD_CHU, MD_CHU_PHU) };
+        egui::Panel::top("sc_duyet").exact_size(khung(CAO_THANH_DUYET)).show_separator_line(false).frame(egui::Frame::new().fill(nen)).show(ui, |ui| {
             let r = ui.max_rect();
-            ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_rgb(0xfd, 0xe6, 0x8a)));
-            let y = r.center().y - khung(28.0) / 2.0;
+            ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, vien));
             let mut x = r.left() + 16.0;
             let chu = if chon > 0 { format!("{chon} trang đang chọn gán nhãn:") } else { format!("{chua} trang nghi trắng chưa duyệt") };
-            let g = ui.painter().layout_no_wrap(chu.clone(), font(12.5, chon > 0), MD_CHU);
+            let f = if rh { crate::giao_dien::rh::chu(13.0) } else { font(12.5, chon > 0) };
+            let g = ui.painter().layout_no_wrap(chu.clone(), f.clone(), mau_chu);
             // Dòng chữ là Label để kiểm thử và công cụ đọc màn hình thấy được
             let rc = egui::Rect::from_min_size(egui::pos2(x, r.center().y - g.size().y / 2.0), g.size() + egui::vec2(4.0, 0.0));
             ui.scope_builder(egui::UiBuilder::new().max_rect(rc), |ui| {
-                ui.add(egui::Label::new(egui::RichText::new(&chu).font(font(12.5, chon > 0)).color(MD_CHU)).extend());
+                ui.add(egui::Label::new(egui::RichText::new(&chu).font(f).color(mau_chu)).extend());
             });
             x += g.size().x + 10.0;
             let mut nut_ve = |ui: &mut egui::Ui, x: &mut f32, n: Nut, id: &str, v: ViecDuyet| {
+                let n = n.thuoc_neu(rh);
+                let y = r.center().y - n.cao / 2.0;
                 if nut::ve(ui, egui::pos2(*x, y), &n, id).clicked() {
                     viec.push(v);
                 }
@@ -159,14 +164,14 @@ impl ManScanCanon {
                 nut_ve(ui, &mut x, Nut::moi("Trắng (B)").kieu(KieuNut::Chinh), "sc_duyet_b", ViecDuyet::Gan(Nhan::Trang));
                 nut_ve(ui, &mut x, Nut::moi("Nội dung (C)"), "sc_duyet_c", ViecDuyet::Gan(Nhan::NoiDung));
                 nut_ve(ui, &mut x, Nut::moi("Xong (Enter)"), "sc_duyet_xong", ViecDuyet::Xong);
-                ui.painter().vline(x + 2.0, egui::Rangef::new(r.center().y - 9.0, r.center().y + 9.0), Stroke::new(1.0, VIEN));
+                ui.painter().vline(x + 2.0, egui::Rangef::new(r.center().y - 9.0, r.center().y + 9.0), Stroke::new(1.0, if rh { mau_chu.gamma_multiply(0.4) } else { VIEN }));
                 x += 12.0;
             }
             nut_ve(ui, &mut x, Nut::moi(&format!("Xác nhận {chac} trang máy chắc là Trắng")).bat(chac > 0), "sc_duyet_chac", ViecDuyet::XacNhanChac);
             nut_ve(ui, &mut x, Nut::moi(&format!("Giữ hết {chua} trang còn lại")).bat(chua > 0), "sc_duyet_giu", ViecDuyet::GiuHet);
             let _ = x;
             let phai = format!("còn {chua} trang · Ctrl+Z hoàn tác · Space xem lớn");
-            ui.painter().text(egui::pos2(r.right() - 16.0, r.center().y), egui::Align2::RIGHT_CENTER, phai, font(11.5, false), MD_CHU_PHU);
+            ui.painter().text(egui::pos2(r.right() - 16.0, r.center().y), egui::Align2::RIGHT_CENTER, phai, if rh { crate::giao_dien::rh::chu(12.0) } else { font(11.5, false) }, mau_phu);
         });
         viec
     }

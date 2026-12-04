@@ -500,7 +500,7 @@ mod tests {
     /// Đủ trường trạm đọc (loi.js: soanTinDem / soanTinTach / dongNguong / themNguong); chữ tự do chỉ có đường dẫn thư mục.
     #[test]
     fn so_lieu_muc_luc_du_truong() {
-        let tk = crate::chuc_nang::muc_luc::core::sinh::TongKet { docx: 21, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
+        let tk = crate::chuc_nang::muc_luc::core::sinh::TongKet { docx: 21, pdf: 0, bo_qua: 0, loi: vec![("a.docx".into(), "x".into())], da_dung: false, thoi_gian: Duration::from_millis(16_400) };
         let v = so_lieu_muc_luc("/a/Bien muc.xlsx", "Mẫu 01 – Quảng Trị", 22, 326, &tk, 0)["so_lieu"].clone();
         assert_eq!((v["ho_so"].as_u64(), v["van_ban"].as_u64(), v["docx"].as_u64(), v["pdf"].as_u64(), v["loi"].as_u64(), v["thoi_gian_ms"].as_u64()), (Some(22), Some(326), Some(21), Some(0), Some(1), Some(16_400)));
         assert_eq!(v["mau"], "Mẫu 01 – Quảng Trị");

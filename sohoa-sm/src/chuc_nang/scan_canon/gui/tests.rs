@@ -104,11 +104,22 @@ fn dung_voi(may: Option<Arc<dyn MayQuet>>, goc: &Path, license: Arc<KiemTra>) ->
 }
 
 fn dung_backend(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path, license: Arc<KiemTra>) -> egui_kittest::Harness<'static, Th> {
+    dung_backend_mau(may, ten, goc, license, crate::chung::cau_hinh::MauGiaoDien::RedHat)
+}
+
+/// Như `dung` nhưng ở mẫu giao diện `mau`.
+fn dung_mau(may: Option<Arc<dyn MayQuet>>, goc: &Path, mau: crate::chung::cau_hinh::MauGiaoDien) -> egui_kittest::Harness<'static, Th> {
+    dung_backend_mau(may, "máy giả", goc, license_con_luot(), mau)
+}
+
+fn dung_backend_mau(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path, license: Arc<KiemTra>, mau: crate::chung::cau_hinh::MauGiaoDien) -> egui_kittest::Harness<'static, Th> {
     let th = Th { man: ManScanCanon::moi(may, ten, goc.to_path_buf(), license), cfg: cfg_nho(goc) };
     let mut da_cai = false;
     egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).build_ui_state(
         move |ui, th: &mut Th| {
             if !std::mem::replace(&mut da_cai, true) {
+                let cd = crate::giao_dien::chu_de::ChuDe::tu_cau_hinh(&crate::chung::cau_hinh::CauHinhGiaoDien { mau, ..Default::default() });
+                crate::giao_dien::chu_de::dat(ui.ctx(), cd);
                 crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
             }
             crate::giao_dien::chan_trang::dat_thong_tin(ui.ctx(), crate::giao_dien::chan_trang::ThongTinMay { ten_pc: "PC".into(), mac: "AA".into(), ip: "1.2.3.4".into() });
@@ -792,7 +803,7 @@ fn luu_khi_con_nghi_hoi_huy_khong_ghi_bo_het_ra_dung_so_trang_va_ve_man_dau() {
     h.step();
     h.step();
     h.get_by_label("Lưu PDF");
-    h.get_by_label_contains("30 trang quét · bỏ 11 trang Trắng (B) → 19 trang trong 2 PDF");
+    h.get_by_label_contains("30 quét · bỏ 11 trắng (B) · ghi 19 trang");
     h.get_by_label_contains("Mỗi PDF tính 1 lượt. Lần lưu này dùng 2 lượt");
     h.get_by_role_and_label(Role::Button, "Lưu 2 PDF").click();
     cho(&mut h, |t| t.man.man_dau() && t.man.xuat.is_none());
@@ -1475,4 +1486,175 @@ fn cau_hinh_cu_chua_co_thu_muc_o_noi_luu_lay_thu_muc_cua_ho_so_cu() {
     assert_eq!(CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, cu.display().to_string());
     h.get_by_label(cu.display().to_string().as_str());
     let _ = std::fs::remove_dir_all(&goc);
+}
+
+// ---- Hai mẫu giao diện ----
+
+/// Ba hồ sơ quét cho cấu hình của harness: tên ngắn (đủ chỗ thành ba ô riêng ở màn đầu Cổ điển).
+fn ba_ho_so(cfg: &mut CauHinhScanCanon) {
+    let ds = [HoSoQuet { ten: "Màu 150 dpi".into(), dpi: 150, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đen trắng 300 dpi".into(), mau: Mau::DenTrang, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
+    cfg.ho_so_json = serde_json::to_string(&ds).unwrap();
+}
+
+#[test]
+fn co_dien_man_dau_co_hang_ho_so_mot_dong_cung_nut_quet() {
+    use crate::chung::cau_hinh::MauGiaoDien;
+    let goc = goc_tam("cd_ho_so");
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, MauGiaoDien::CoDien);
+    ba_ho_so(&mut h.state_mut().cfg);
+    cho_thay_may(&mut h);
+    h.get_by_label("Máy:");
+    h.get_by_label("Hồ sơ:");
+    h.get_by_label("Lưu vào:");
+    // Một dòng: ô hồ sơ, Tùy chỉnh… và Quét cùng tâm dọc, cùng cao
+    let o_chon = h.get_by_role_and_label(Role::RadioButton, "Màu 150 dpi").rect();
+    let o_khac = h.get_by_role_and_label(Role::RadioButton, "Đất đai 400 dpi").rect();
+    let tuy_chinh = h.get_by_role_and_label(Role::Button, "Tùy chỉnh…").rect();
+    let quet = h.get_by_role_and_label(Role::Button, "Quét").rect();
+    for r in [o_khac, tuy_chinh, quet] {
+        assert!((r.center().y - o_chon.center().y).abs() < 1.0 && (r.height() - o_chon.height()).abs() < 1.0, "cùng một dòng, cùng cao: {r:?} / {o_chon:?}");
+    }
+    assert!(o_chon.right() < o_khac.left() && o_khac.right() < tuy_chinh.left() && tuy_chinh.right() < quet.left(), "thứ tự trái → phải: hồ sơ, Tùy chỉnh…, Quét");
+    // Các ô Tùy chỉnh nhập trực tiếp không còn ở màn đầu Cổ điển
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Độ phân giải").is_none() && h.query_by_role_and_label(Role::CheckBox, "2 mặt").is_none());
+    // Hồ sơ đang chọn đánh dấu chọn; mặc định thông tin máy và nơi lưu vẫn còn
+    assert_eq!(h.get_by_role_and_label(Role::RadioButton, "Màu 150 dpi").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    h.get_by_label_contains("Máy quét giả");
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào");
+    h.get_by_role_and_label(Role::Button, "Kiểm tra nơi lưu");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn co_dien_chon_ho_so_doi_ho_so_dang_dung_va_tuy_chinh_mo_cau_hinh() {
+    use crate::chung::cau_hinh::MauGiaoDien;
+    let goc = goc_tam("cd_chon_ho_so");
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, MauGiaoDien::CoDien);
+    ba_ho_so(&mut h.state_mut().cfg);
+    cho_thay_may(&mut h);
+    assert_eq!(h.state().man.chon_ho_so(), 0);
+    bam_vai_tro(&mut h, Role::RadioButton, "Đất đai 400 dpi");
+    assert_eq!(h.state().man.chon_ho_so(), 2);
+    assert_eq!(h.state().man.ho_so_chon().dpi, 400);
+    assert_eq!(h.get_by_role_and_label(Role::RadioButton, "Đất đai 400 dpi").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    assert_eq!(h.get_by_role_and_label(Role::RadioButton, "Màu 150 dpi").accesskit_node().toggled(), Some(egui::accesskit::Toggled::False));
+    // Quét bằng hồ sơ vừa chọn
+    h.get_by_role_and_label(Role::Button, "Quét").click();
+    cho(&mut h, |t| t.man.lo.as_ref().is_some_and(|l| l.trang.len() == 3) && t.man.phien.is_none());
+    assert_eq!(h.state().man.lo.as_ref().unwrap().ho_so.dpi, 400, "lượt quét dùng hồ sơ đã chọn");
+    let _ = std::fs::remove_dir_all(&goc);
+
+    let goc = goc_tam("cd_tuy_chinh");
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, MauGiaoDien::CoDien);
+    cho_thay_may(&mut h);
+    assert!(!h.state().man.mo_cau_hinh);
+    bam_vai_tro(&mut h, Role::Button, "Tùy chỉnh…");
+    assert!(h.state().man.mo_cau_hinh, "Tùy chỉnh… mở Cấu hình › Scan Canon");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn co_dien_nhieu_ho_so_khong_du_cho_gom_vao_o_khac_va_ho_so_dang_chon_van_thay() {
+    use crate::chung::cau_hinh::MauGiaoDien;
+    let goc = goc_tam("cd_o_khac");
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, MauGiaoDien::CoDien);
+    let ds: Vec<HoSoQuet> = (1..=12).map(|i| HoSoQuet { ten: format!("Hồ sơ số {i} màu 300 dpi hai mặt"), ..HoSoQuet::mac_dinh() }).collect();
+    h.state_mut().cfg.ho_so_json = serde_json::to_string(&ds).unwrap();
+    h.state_mut().cfg.ho_so_chon = 11;
+    cho_thay_may(&mut h);
+    // Hồ sơ thứ 12 bị gom nhưng đang chọn nên hiện tên ở ô gom; hồ sơ đầu vẫn là ô riêng
+    h.get_by_role_and_label(Role::RadioButton, "Hồ sơ số 1 màu 300 dpi hai mặt");
+    assert!(h.query_by_role_and_label(Role::RadioButton, "Hồ sơ số 12 màu 300 dpi hai mặt").is_none(), "tên đầy đủ nằm trong danh sách xổ");
+    assert_eq!(h.get_by_role_and_label(Role::RadioButton, "Hồ sơ khác").accesskit_node().toggled(), Some(egui::accesskit::Toggled::True));
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn red_hat_man_dau_giu_hang_tuy_chinh_va_khong_co_o_ho_so() {
+    let goc = goc_tam("rh_giu");
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    h.get_by_label("Tùy chỉnh:");
+    h.get_by_role_and_label(Role::ComboBox, "Độ phân giải");
+    assert!(h.query_by_role_and_label(Role::RadioButton, "Mặc định").is_none());
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn red_hat_man_quet_co_tab_chip_va_hop_luu_kieu_tam() {
+    let goc = goc_tam("rh_quet");
+    let dich = goc.join("ra");
+    dung_lo_duyet(&goc, &dich, false);
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    dat_thu_muc_luu(&mut h, &dich);
+    mo_lo_duyet(&mut h);
+    h.get_by_role_and_label(Role::Tab, "Tất cả (30)");
+    h.get_by_role_and_label(Role::Tab, "Nghi trắng (11)");
+    h.get_by_role_and_label(Role::Button, "Dừng");
+    h.get_by_role_and_label(Role::Button, "Bỏ lô…");
+    h.get_by_role_and_label(Role::RadioButton, "Mỗi lần nạp = 1 PDF");
+    // Đổi cách chia ở đầu lưới ghi vào lô
+    bam_vai_tro(&mut h, Role::RadioButton, "Gộp đến khi Lưu");
+    assert_eq!(h.state().man.lo.as_ref().unwrap().ho_so.chia, ChiaFile::GopToiKhiLuu);
+    // Lưu… mở hộp xác nhận; trống thư mục thì báo, Huỷ đóng không ghi gì
+    h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+    bam_vai_tro(&mut h, Role::Button, "Lưu… (1 PDF)");
+    h.run_steps(3);
+    h.get_by_label("Lưu PDF");
+    h.get_by_role_and_label(Role::Button, "Lưu 1 PDF");
+    bam_vai_tro(&mut h, Role::Button, "Huỷ");
+    h.run_steps(3);
+    assert!(h.query_by_label("Lưu PDF").is_none());
+    assert!(!dich.exists() || pdf_trong(&dich).is_empty(), "Huỷ thì không ghi gì");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Chụp màn đầu Cổ điển, màn quét và hộp Lưu Red Hat: `DEMA4_ANH=<thư mục> cargo test --release chup_scan_canon_hai_mau -- --ignored`.
+#[test]
+#[ignore = "cần GPU"]
+fn chup_scan_canon_hai_mau() {
+    use crate::chung::cau_hinh::MauGiaoDien;
+    let Some(anh) = std::env::var_os("DEMA4_ANH") else { return };
+    let anh = PathBuf::from(anh);
+    std::fs::create_dir_all(&anh).unwrap();
+    let luu = |h: &mut egui_kittest::Harness<'static, Th>, ten: &str| {
+        for _ in 0..5 {
+            h.step();
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(anh.join(format!("{ten}.png"))).unwrap();
+    };
+    // Cổ điển: màn đầu với ba hồ sơ, rồi cửa sổ hẹp để gom hồ sơ
+    let goc = goc_tam("chup_cd");
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, MauGiaoDien::CoDien);
+    h.set_size(egui::vec2(1100.0, 700.0));
+    ba_ho_so(&mut h.state_mut().cfg);
+    cho_thay_may(&mut h);
+    luu(&mut h, "cd-man-dau");
+    let dai = [HoSoQuet { ten: "Màu 300 dpi · 2 mặt".into(), ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Đen trắng 300 dpi · 2 mặt".into(), mau: Mau::DenTrang, ..HoSoQuet::mac_dinh() }, HoSoQuet { ten: "Hồ sơ đất đai 400 dpi".into(), dpi: 400, ..HoSoQuet::mac_dinh() }];
+    h.state_mut().cfg.ho_so_json = serde_json::to_string(&dai).unwrap();
+    luu(&mut h, "cd-man-dau-ho-so-dai");
+    h.set_size(egui::vec2(760.0, 700.0));
+    luu(&mut h, "cd-man-dau-hep");
+    let _ = std::fs::remove_dir_all(&goc);
+    // Red Hat: màn quét có lỗi, duyệt, hộp Lưu
+    for (ma, mau) in [("rh", MauGiaoDien::RedHat), ("cd", MauGiaoDien::CoDien)] {
+        let goc = goc_tam("chup_quet_mau");
+        let dich = goc.join("ra");
+        dung_lo_duyet(&goc, &dich, false);
+        let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, mau);
+        h.set_size(egui::vec2(1440.0, 800.0));
+        dat_thu_muc_luu(&mut h, &dich);
+        mo_lo_duyet(&mut h);
+        luu(&mut h, &format!("{ma}-man-quet"));
+        h.state_mut().man.thu_chon_tab_nghi();
+        luu(&mut h, &format!("{ma}-man-quet-nghi"));
+        h.state_mut().man.thu_dat_loi(LoiQuet::KetGiay);
+        luu(&mut h, &format!("{ma}-man-quet-loi"));
+        h.state_mut().man.loi = None;
+        h.state_mut().man.lam_duyet(duyet::ViecDuyet::GiuHet);
+        h.state_mut().man.mo_luu();
+        luu(&mut h, &format!("{ma}-hop-luu"));
+        let _ = std::fs::remove_dir_all(&goc);
+    }
 }

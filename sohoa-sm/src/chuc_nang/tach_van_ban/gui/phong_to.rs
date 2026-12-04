@@ -142,13 +142,21 @@ impl ManTach {
         let mut bam_cot_ngoai: Option<usize> = None;
         let ph = egui::Modal::new(egui::Id::unique("phong_to")).frame(khung).show(ctx, |ui| {
             ui.set_width(rong_hop);
+            let red_hat = crate::giao_dien::bang_kieu::bang(ctx).la_red_hat;
+            if red_hat {
+                // Nút viên thuốc như các nút Red Hat khác
+                let w = &mut ui.visuals_mut().widgets;
+                for kieu in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+                    kieu.corner_radius = egui::CornerRadius::same(255);
+                }
+            }
             ui.horizontal(|ui| {
-                if bieu_tuong::nut(ui, BieuTuong::TraiChevron, "Trang trước (←)", pt.co_truoc()).clicked() {
+                if nut_icon_hop(ui, red_hat, BieuTuong::TraiChevron, "Trang trước (←)", pt.co_truoc()).clicked() {
                     pt.di(false);
                 }
                 let hang = ui.max_rect();
                 ui.label(RichText::new(format!("{}.{}", self.ten_hien[t.ho_so as usize], b.vi_tri_trang(k))));
-                if bieu_tuong::nut(ui, BieuTuong::PhaiChevron, "Trang sau (→)", pt.co_sau()).clicked() {
+                if nut_icon_hop(ui, red_hat, BieuTuong::PhaiChevron, "Trang sau (→)", pt.co_sau()).clicked() {
                     pt.di(true);
                 }
                 // Giữa hàng: trạng thái trang (đậm) + vị trí, vd "Nội dung (12/215)"
@@ -217,7 +225,7 @@ impl ManTach {
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if bieu_tuong::nut(ui, BieuTuong::Dong, "Đóng (Esc)", true).clicked() {
+                    if nut_icon_hop(ui, red_hat, BieuTuong::Dong, "Đóng (Esc)", true).clicked() {
                         dong = true;
                     }
                     ui.add_space(12.0);
@@ -601,4 +609,20 @@ mod tests {
         assert_eq!(man.phong_to.as_ref().and_then(|p| p.trang()), Some(1), "hộp đứng ở trang đang xem");
         assert_eq!(man.nhan_duyet_cua(Some(1)), Nhan::Split);
     }
+}
+
+/// Nút icon 24 × 24 của hộp phóng to: Red Hat nền rê chuột bo tròn hết cỡ; Cổ điển giữ nút chung.
+fn nut_icon_hop(ui: &mut egui::Ui, red_hat: bool, bt: BieuTuong, goi_y: &str, bat: bool) -> egui::Response {
+    if !red_hat {
+        return bieu_tuong::nut(ui, bt, goi_y, bat);
+    }
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), if bat { egui::Sense::click() } else { egui::Sense::hover() });
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, goi_y));
+    let v = ui.visuals();
+    if bat && ph.hovered() {
+        ui.painter().rect_filled(r, r.height() / 2.0, v.widgets.hovered.weak_bg_fill);
+    }
+    let mau = if bat { v.text_color() } else { v.weak_text_color() };
+    bieu_tuong::ve(ui.painter(), r.shrink(4.5), bt, mau);
+    ph.on_hover_text(goi_y)
 }

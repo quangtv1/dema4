@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use super::doc_bang::BangDuLieu;
 use super::gom_nhom::HoSo;
 use super::mau::MauDaBien;
-use super::{ghep, ten_file, RangBuoc};
+use super::{ghep, pdf, ten_file, RangBuoc};
 
 pub struct YeuCau {
     pub mau: Arc<MauDaBien>,
@@ -21,6 +21,8 @@ pub struct YeuCau {
     pub mau_ten: String,
     /// File đã có: `true` ghi đè, `false` bỏ qua (không tính là lỗi).
     pub ghi_de: bool,
+    /// Ghi thêm PDF cùng tên cạnh mỗi DOCX vừa ghi (cần Word / LibreOffice; thiếu thì DOCX vẫn ghi, PDF báo lỗi).
+    pub kem_pdf: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +35,8 @@ pub enum SuKien {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TongKet {
     pub docx: usize,
+    /// Số PDF đã ghi (chỉ khi `kem_pdf`).
+    pub pdf: usize,
     pub bo_qua: usize,
     /// (tên file, lỗi)
     pub loi: Vec<(String, String)>,
@@ -50,6 +54,7 @@ pub fn thu_muc_mac_dinh(goc: &Path, file_du_lieu: &Path) -> PathBuf {
 pub fn chay(yc: &YeuCau, dung: &AtomicBool, gui: &Sender<SuKien>) -> TongKet {
     let bat_dau = Instant::now();
     let mut tk = TongKet::default();
+    let mut moi_ghi: Vec<PathBuf> = Vec::new();
     let ten = ten_file::dat_ten(&yc.mau_ten, &yc.ho_so);
     if let Err(e) = std::fs::create_dir_all(&yc.thu_muc_ra) {
         tk.loi.push((yc.thu_muc_ra.display().to_string(), format!("không tạo được thư mục: {e}")));
@@ -67,14 +72,42 @@ pub fn chay(yc: &YeuCau, dung: &AtomicBool, gui: &Sender<SuKien>) -> TongKet {
                 continue;
             }
             match ghep::ghep(&yc.mau, &yc.bang, hs, &yc.rb).and_then(|b| std::fs::write(&dich, b).map_err(|e| e.to_string())) {
-                Ok(()) => tk.docx += 1,
+                Ok(()) => {
+                    tk.docx += 1;
+                    moi_ghi.push(dich);
+                }
                 Err(e) => tk.loi.push((file, e)),
             }
         }
     }
+    if yc.kem_pdf && !moi_ghi.is_empty() {
+        chuyen_pdf(&moi_ghi, dung, gui, yc.ho_so.len(), &mut tk);
+    }
     tk.thoi_gian = bat_dau.elapsed();
     let _ = gui.send(SuKien::Xong(tk.clone()));
     tk
+}
+
+/// Chuyển các DOCX vừa ghi sang PDF theo nhóm; lỗi PDF vào `tk.loi`, không ảnh hưởng DOCX đã ghi.
+fn chuyen_pdf(docx: &[PathBuf], dung: &AtomicBool, gui: &Sender<SuKien>, tong: usize, tk: &mut TongKet) {
+    let cach = pdf::ung_vien_may();
+    if cach.is_empty() {
+        tk.loi.push(("PDF".into(), pdf::THIEU_PHAN_MEM.into()));
+        return;
+    }
+    for nhom in docx.chunks(pdf::LO_MOI_LAN) {
+        if dung.load(Ordering::Relaxed) {
+            tk.da_dung = true;
+            break;
+        }
+        let _ = gui.send(SuKien::DangTao { i: tong, ten: "Đang chuyển sang PDF…".into() });
+        let loi = pdf::chuyen(nhom, &cach);
+        tk.pdf += nhom.len() - loi.len();
+        for (d, l) in loi {
+            let ten = pdf::ten_pdf(&d).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+            tk.loi.push((ten, l));
+        }
+    }
 }
 
 #[cfg(test)]
@@ -88,7 +121,7 @@ mod tests {
         let m = mau::bien_dich(mau::MAU_CO_SAN[0].1).unwrap();
         let rb = khop::tu_khop(&m, &bang.tieu_de);
         let ho_so = kiem_tra::kiem_tra(&m, &bang, &rb).ho_so;
-        YeuCau { mau: Arc::new(m), bang: Arc::new(bang), ho_so: Arc::new(ho_so), rb, thu_muc_ra: ra.into(), mau_ten: ten_file::MAU_MAC_DINH.into(), ghi_de: false }
+        YeuCau { mau: Arc::new(m), bang: Arc::new(bang), ho_so: Arc::new(ho_so), rb, thu_muc_ra: ra.into(), mau_ten: ten_file::MAU_MAC_DINH.into(), ghi_de: false, kem_pdf: false }
     }
 
     fn thu_muc(ten: &str) -> PathBuf {

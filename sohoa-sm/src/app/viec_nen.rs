@@ -49,7 +49,8 @@ impl UngDungChinh {
             boc_tach: self.boc_tach.tien_do_chay(),
             xoa_ghim: self.xoa_ghim.dang_chay(),
             scan_canon: self.scan_canon.dang_ban(),
-            ky_so: self.ky_so.dang_chay(),
+            // Đang nhập PIN / mở khoá token: chưa ghi file nào, đóng app không cần hỏi
+            ky_so: self.ky_so.dang_ghi_file(),
         }
     }
 
@@ -121,8 +122,14 @@ impl UngDungChinh {
         }
     }
 
-    /// Có chức năng nào đang chạy (khoá menu chuyển màn; đóng app thì hỏi). Một nguồn với hộp hỏi khi đóng.
+    /// Có chức năng nào đang chạy: khoá menu chuyển màn. Gồm cả Ký số đang chờ nhập PIN / mở khoá token (chưa ghi
+    /// file nào), nên không dùng để hỏi khi đóng app — xem `co_viec_do_dang`.
     pub(super) fn dang_chay(&self) -> bool {
+        self.co_viec_do_dang() || self.ky_so.dang_chay()
+    }
+
+    /// Có việc đang ghi dở (đóng app lúc này thì mất phần dở dang): một nguồn với hộp hỏi khi đóng.
+    pub(super) fn co_viec_do_dang(&self) -> bool {
         self.viec_dang_chay().mo_ta().is_some()
     }
 }

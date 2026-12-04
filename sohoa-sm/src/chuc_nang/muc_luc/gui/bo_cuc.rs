@@ -51,8 +51,31 @@ impl ManMucLuc {
             }
         }
         // Cảnh báo đầu khung: biến chưa ghép · hồ sơ cần xem / lỗi chặn — bấm tới hồ sơ đầu tiên
+        let (chu, la_loi, hs_dau) = self.chu_kiem_tra();
+        if !chu.is_empty() {
+            let mau = if la_loi { DO } else { CAM };
+            let x_trai = rect.left() + 2.0 * rong + 30.0;
+            let mut job = egui::text::LayoutJob::single_section(chu.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.0)), color: mau, ..Default::default() });
+            job.wrap = egui::text::TextWrapping::truncate_at_width((rect.right() - 12.0 - x_trai).max(20.0));
+            let g = ui.fonts_mut(|f| f.layout_job(job));
+            let r = Rect::from_min_size(egui::pos2(rect.right() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
+            ui.painter().galley(r.min, g, mau);
+            let ph = ui.interact(r, ui.scope_id().with("ml_canh_bao"), Sense::click()).on_hover_text(&chu);
+            if let Some(i) = hs_dau {
+                if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    self.tab = Tab::KetQua;
+                    self.hs = i;
+                }
+            }
+        }
+    }
+
+    /// Dòng "Kiểm tra: …" (biến chưa ghép · hồ sơ cần xem · lỗi chặn): (chữ, là lỗi chặn, hồ sơ đầu tiên cần xem).
+    /// Chữ rỗng = không có gì để báo.
+    pub(super) fn chu_kiem_tra(&self) -> (String, bool, Option<usize>) {
+        let chua = self.mau.as_ref().map_or(0, |m| m.nhom.nhom.iter().flatten().filter(|b| m.nhom.loai(&self.rb, b) == Loai::ChuaGhep).count());
         let mut phan = Vec::new();
-        if co && chua > 0 {
+        if self.co_du_lieu() && chua > 0 {
             phan.push(format!("{chua} biến chưa ghép"));
         }
         let loi_hs: Vec<usize> = self.canh_bao_hs.iter().enumerate().filter(|(_, c)| c.is_some()).map(|(i, _)| i).collect();
@@ -66,22 +89,40 @@ impl ManMucLuc {
             None if phan.is_empty() => String::new(),
             None => format!("Kiểm tra: {}", phan.join(" · ")),
         };
-        if !chu.is_empty() {
-            let mau = if loi_chan.is_some() { DO } else { CAM };
-            let x_trai = rect.left() + 2.0 * rong + 30.0;
-            let mut job = egui::text::LayoutJob::single_section(chu.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.0)), color: mau, ..Default::default() });
-            job.wrap = egui::text::TextWrapping::truncate_at_width((rect.right() - 12.0 - x_trai).max(20.0));
-            let g = ui.fonts_mut(|f| f.layout_job(job));
-            let r = Rect::from_min_size(egui::pos2(rect.right() - 12.0 - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
-            ui.painter().galley(r.min, g, mau);
-            let ph = ui.interact(r, ui.scope_id().with("ml_canh_bao"), Sense::click()).on_hover_text(&chu);
-            if let Some(&i) = loi_hs.first() {
-                if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    self.tab = Tab::KetQua;
-                    self.hs = i;
+        (chu, loi_chan.is_some(), loi_hs.first().copied())
+    }
+
+    /// Chữ trạng thái ở dòng đáy: nhãn dạng `thuong`, số dạng `dam`.
+    pub(super) fn chu_trang_thai(&self, thuong: &egui::TextFormat, dam: &egui::TextFormat) -> egui::text::LayoutJob {
+        let mut job = egui::text::LayoutJob::default();
+        match &self.sinh {
+            Some(s) => {
+                job.append("Đang sinh ", 0.0, thuong.clone());
+                job.append(&format!("{}/{}", (s.i + 1).min(s.tong), s.tong), 0.0, dam.clone());
+                job.append(&format!(" hồ sơ · {} · đã chạy {}", s.ten, crate::giao_dien::dinh_dang::gio_phut_giay(s.bat_dau.elapsed())), 0.0, thuong.clone());
+            }
+            None if self.co_du_lieu() => {
+                for (i, (ten, so)) in [("Hồ sơ", self.kq.ho_so.len()), ("Văn bản", self.so_van_ban())].into_iter().enumerate() {
+                    job.append(&format!("{}{ten}: ", if i == 0 { "" } else { "; " }), 0.0, thuong.clone());
+                    job.append(&so_nguyen(so), 0.0, dam.clone());
                 }
             }
+            None if self.doc_nen.is_some() => job.append("Đang đọc file biên mục…", 0.0, thuong.clone()),
+            None if self.mau.is_some() && self.du_lieu.is_none() => {
+                job.append("Đã chọn mẫu · chọn ", 0.0, thuong.clone());
+                job.append("File biên mục", 0.0, dam.clone());
+                job.append(" để ghép biến và sinh mục lục", 0.0, thuong.clone());
+            }
+            None if self.mau_chon.is_empty() && self.du_lieu.is_some() => {
+                job.append("Đã đọc ", 0.0, thuong.clone());
+                job.append(&so_nguyen(self.du_lieu.as_ref().map_or(0, |d| d.bang.dong.len())), 0.0, dam.clone());
+                job.append(" dòng dữ liệu · chọn ", 0.0, thuong.clone());
+                job.append("Mẫu mục lục", 0.0, dam.clone());
+                job.append(" để tiếp tục", 0.0, thuong.clone());
+            }
+            None => {}
         }
+        job
     }
 
     pub(super) fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -101,9 +142,13 @@ impl ManMucLuc {
         }
         // Chân sidebar chỉ ở tab Mẫu: hàng "Nhóm theo"
         if mau_tab {
-            egui::Panel::bottom("ml_day_trai").exact_size(chu_de::khung(crate::giao_dien::cot_trai::CAO_DAY)).frame(egui::Frame::new().fill(Color32::from_gray(0xFA))).show(ui, |ui| {
+            // Red Hat: chân sidebar nền trắng như tấm chứa nó (không lộ góc dưới bo tròn)
+            let rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+            let nen = if rh { Color32::WHITE } else { Color32::from_gray(0xFA) };
+            let cao = chu_de::khung(crate::giao_dien::cot_trai::CAO_DAY + if rh { 8.0 } else { 0.0 });
+            egui::Panel::bottom("ml_day_trai").exact_size(cao).frame(egui::Frame::new().fill(nen)).show(ui, |ui| {
                 let d = self.du_lieu.as_ref().expect("có dữ liệu");
-                if let Some(c) = bang_bien::hang_nhom_theo(ui, &d.bang.tieu_de, &d.khac_nhau, &self.rb.cot_nhom) {
+                if let Some(c) = bang_bien::hang_nhom_theo(ui, &d.bang.tieu_de, &d.khac_nhau, &self.rb.cot_nhom, if rh { Color32::WHITE } else { Color32::from_rgb(0xF4, 0xF6, 0xF9) }) {
                     self.dat_nhom(&c);
                 }
             });
@@ -197,8 +242,11 @@ impl ManMucLuc {
     }
 
     fn thanh_cong_cu(&mut self, ui: &mut egui::Ui, trai: impl FnOnce(&mut Self, &mut egui::Ui)) {
-        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(bang_bien::CAO_DAU)), Sense::hover());
-        ui.painter().rect_filled(r, 0.0, bang_bien::NEN_DAI_DAU);
+        // Red Hat: cao bằng hàng tab "Mẫu · Kết quả" của cột trái (42) để hai đầu khối thẳng hàng
+        let rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(if rh { 42.0 } else { bang_bien::CAO_DAU })), Sense::hover());
+        let nen = if rh { Color32::WHITE } else { bang_bien::NEN_DAI_DAU };
+        ui.painter().rect_filled(r, 0.0, nen);
         ui.painter().hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(r.shrink2(egui::vec2(12.0, 0.0))).layout(Layout::left_to_right(Align::Center)));
         con.spacing_mut().item_spacing.x = 6.0;
@@ -344,34 +392,7 @@ impl ManMucLuc {
             }
             // Như prototype: nhãn xám, số đậm ("Hồ sơ: **22**; Văn bản: **326**")
             let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
-            let mut job = egui::text::LayoutJob::default();
-            match &self.sinh {
-                Some(s) => {
-                    job.append("Đang sinh ", 0.0, thuong.clone());
-                    job.append(&format!("{}/{}", (s.i + 1).min(s.tong), s.tong), 0.0, dam.clone());
-                    job.append(&format!(" hồ sơ · {} · đã chạy {}", s.ten, crate::giao_dien::dinh_dang::gio_phut_giay(s.bat_dau.elapsed())), 0.0, thuong.clone());
-                }
-                None if self.co_du_lieu() => {
-                    for (i, (ten, so)) in [("Hồ sơ", self.kq.ho_so.len()), ("Văn bản", self.so_van_ban())].into_iter().enumerate() {
-                        job.append(&format!("{}{ten}: ", if i == 0 { "" } else { "; " }), 0.0, thuong.clone());
-                        job.append(&so_nguyen(so), 0.0, dam.clone());
-                    }
-                }
-                None if self.doc_nen.is_some() => job.append("Đang đọc file biên mục…", 0.0, thuong.clone()),
-                None if self.mau.is_some() && self.du_lieu.is_none() => {
-                    job.append("Đã chọn mẫu · chọn ", 0.0, thuong.clone());
-                    job.append("File biên mục", 0.0, dam.clone());
-                    job.append(" để ghép biến và sinh mục lục", 0.0, thuong.clone());
-                }
-                None if self.mau_chon.is_empty() && self.du_lieu.is_some() => {
-                    job.append("Đã đọc ", 0.0, thuong.clone());
-                    job.append(&so_nguyen(self.du_lieu.as_ref().map_or(0, |d| d.bang.dong.len())), 0.0, dam.clone());
-                    job.append(" dòng dữ liệu · chọn ", 0.0, thuong.clone());
-                    job.append("Mẫu mục lục", 0.0, dam.clone());
-                    job.append(" để tiếp tục", 0.0, thuong.clone());
-                }
-                None => {}
-            }
+            let job = self.chu_trang_thai(&thuong, &dam);
             if !job.text.is_empty() {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
                 crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
@@ -395,8 +416,7 @@ impl ManMucLuc {
                         self.yeu_cau_sinh = true;
                     }
                 }
-                let mut pdf = false;
-                ui.add_enabled(false, egui::Checkbox::new(&mut pdf, "Kèm PDF")).on_disabled_hover_text("Xuất PDF cần Word / LibreOffice — có ở bản sau");
+                ui.add(egui::Checkbox::new(&mut self.kem_pdf, "Kèm PDF")).on_hover_text("Ghi thêm PDF cạnh mỗi DOCX (cần cài Word hoặc LibreOffice)");
         });
     }
 }

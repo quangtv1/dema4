@@ -1247,3 +1247,10 @@ fn liet_ke_kiem_tra_de_quy_nhan_file_pdf_le_va_bao_loi_thu_muc_khong_co() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+
+#[test]
+fn trang_thai_hop_tien_do_cho_co_dien_chi_hoa_chu_dau() {
+    assert_eq!(super::chay_lo::chu_thuong_dau("ĐANG KÝ SỐ"), "Đang ký số");
+    assert_eq!(super::chay_lo::chu_thuong_dau("KÝ XONG, CÓ FILE LỖI"), "Ký xong, có file lỗi");
+    assert_eq!(super::chay_lo::chu_thuong_dau(""), "");
+}

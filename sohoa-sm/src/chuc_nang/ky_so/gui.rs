@@ -319,6 +319,11 @@ impl ManKySo {
         self.chay.dang_chay()
     }
 
+    /// Đang ghi file ký (đóng app lúc này thì file đang ký dở không ghi); khác `dang_chay` ở bước nhập PIN.
+    pub fn dang_ghi_file(&self) -> bool {
+        self.chay.dang_ghi_file()
+    }
+
     /// Có hộp thoại đang mở (không nhận kéo thả).
     pub fn co_hop(&self) -> bool {
         self.chay.co_hop() || self.hop_dau || self.hoi_ghi_de || self.hoi_sua_trang.is_some()

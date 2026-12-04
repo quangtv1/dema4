@@ -13,15 +13,17 @@ use super::{hop_loai, FilePdf, Hop, ManBocTach};
 use crate::chuc_nang::boc_tach::core::chay::{doc_file, KetQua};
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
 use crate::chung::cau_hinh::CauHinhBocTach;
+use super::kieu_red_hat::{mau_noi, the};
+use crate::giao_dien::bang_kieu::BangKieu;
 use crate::giao_dien::chu_de;
-use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, NUT_HOVER, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NUT_HOVER, VIEN_NHAT, XANH_LA};
+use crate::giao_dien::rh::{self, KieuNut};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 fn cao_dau() -> f32 { chu_de::khung(30.0) }
 fn rong_so() -> f32 { chu_de::khung(34.0) }
 fn cao_dong_thu() -> f32 { chu_de::khung(28.0) }
 const NEN_CHIP: Color32 = Color32::from_rgb(0xEF, 0xEF, 0xEF);
-const NEN_DAU_BANG: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
 
 /// Bề rộng mặc định cột của dải Kết quả đọc thử (như prototype; Trích yếu rộng nhất).
 fn rong_mac_dinh(bien: &str) -> f32 {
@@ -138,9 +140,52 @@ pub(crate) fn ve(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, kh
     egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| bang(m, ui, &loai));
 }
 
+/// Tab Trường dữ liệu ở mẫu Red Hat: bảng trường, PDF và dải đọc thử, mỗi khối một tấm trắng bo góc cách nhau `khe`.
+pub(crate) fn ve_rh(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, bk: &BangKieu, sp: egui::Vec2) {
+    m.truong.nhan_thu(ui.ctx());
+    let Some(loai) = m.loai_chon().cloned() else { return };
+    m.truong.chon = m.truong.chon.min(loai.truong.len().saturating_sub(1));
+    m.truong.i_file = m.truong.i_file.min(m.files.len().saturating_sub(1));
+    let file = m.truong.file_xem(&m.files).cloned();
+    let khe = bk.khe;
+    // `khe` nằm trong panel nên mép kéo rơi đúng vào khe giữa hai khối
+    let cao_thu = if m.truong.gon_thu { cao_dong_thu() } else { 150.0 };
+    let khung_duoi = egui::Frame::new().inner_margin(egui::Margin { top: khe as i8, ..egui::Margin::ZERO });
+    let mut p_thu = egui::Panel::bottom("bt_thu_rh").show_separator_line(false).frame(khung_duoi).resizable(!m.truong.gon_thu).size_range(60.0 + khe..=360.0 + khe).default_size(cao_thu + khe);
+    if m.truong.gon_thu {
+        p_thu = p_thu.exact_size(cao_dong_thu() + khe);
+    }
+    p_thu.show(ui, |ui| {
+        the(ui, bk, egui::Margin::ZERO, true, |ui| {
+            ui.spacing_mut().item_spacing = sp;
+            dai_thu(m, ui, &loai, file.as_ref());
+        });
+    });
+    let rong_pdf = (ui.available_width() / 3.0).round();
+    egui::Panel::right("bt_pdf_rh")
+        .show_separator_line(false)
+        .resizable(true)
+        .default_size(rong_pdf + khe)
+        .size_range(240.0 + khe..=ui.available_width() * 0.7 + khe)
+        .frame(egui::Frame::new().inner_margin(egui::Margin { left: khe as i8, ..egui::Margin::ZERO }))
+        .show(ui, |ui| {
+            the(ui, bk, egui::Margin::ZERO, true, |ui| {
+                ui.spacing_mut().item_spacing = sp;
+                khung_pdf(m, ui, &loai, file.as_ref(), cfg, khoa);
+            });
+        });
+    egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
+        the(ui, bk, egui::Margin::ZERO, true, |ui| {
+            ui.spacing_mut().item_spacing = sp;
+            bang(m, ui, &loai);
+        });
+    });
+}
+
 /// Bảng trường chỉ xem: # | Tên cột + chip biến | Mô tả (Câu lệnh) | Chuẩn hoá ✎.
 fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
     let dang_chay = m.dang_chay();
+    let mau = mau_noi(ui.ctx());
     let t = &mut m.truong;
     let khung = ui.available_rect_before_wrap();
     let rong_mo_ta = (khung.width() - rong_so() - t.rong_ten - t.rong_chuan).max(120.0);
@@ -156,7 +201,7 @@ fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
     }
     // "Mô tả (Câu lệnh)": link mở popup Câu lệnh
     let g1 = p.layout_no_wrap("Mô tả (".into(), f.clone(), CHU_PHU);
-    let g2 = p.layout_no_wrap("Câu lệnh".into(), f.clone(), VIEN_TAB_CHON);
+    let g2 = p.layout_no_wrap("Câu lệnh".into(), f.clone(), mau.lien_ket);
     let x_link = x[2] + 12.0 + g1.size().x;
     let r_link = Rect::from_min_size(egui::pos2(x_link, dau.center().y - g2.size().y / 2.0), g2.size());
     p.galley(egui::pos2(x[2] + 12.0, dau.center().y - g1.size().y / 2.0), g1, CHU_PHU);
@@ -165,9 +210,9 @@ fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
     link.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, "Câu lệnh"));
     if link.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-        p.hline(r_link.x_range(), r_link.bottom() - 1.0, Stroke::new(1.0, VIEN_TAB_CHON));
+        p.hline(r_link.x_range(), r_link.bottom() - 1.0, Stroke::new(1.0, mau.lien_ket));
     }
-    p.galley(r_link.min, g2, VIEN_TAB_CHON);
+    p.galley(r_link.min, g2, mau.lien_ket);
     let mo_cau_lenh = link.on_hover_text("Xem toàn văn câu lệnh gửi mô hình đọc").clicked();
     p.text(egui::pos2(x[3] + 12.0, dau.center().y), egui::Align2::LEFT_CENTER, "Chuẩn hoá", f.clone(), CHU_PHU);
     // ✎ mở popup Chỉnh sửa loại tài liệu
@@ -185,7 +230,7 @@ fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
         let keo = ui.interact(o, ui.scope_id().with(("bt_keo_cot", k)), Sense::drag());
         if keo.hovered() || keo.dragged() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeColumn);
-            p.vline(xx, dau.y_range(), Stroke::new(1.0, VIEN_TAB_CHON));
+            p.vline(xx, dau.y_range(), Stroke::new(1.0, mau.lien_ket));
         }
         let dx = keo.drag_delta().x;
         if dx != 0.0 {
@@ -209,9 +254,9 @@ fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
             let (r, ph) = ui.allocate_exact_size(egui::vec2(than.width(), cao), Sense::click());
             let p = ui.painter();
             if t.chon == i {
-                p.rect_filled(r, 0.0, NEN_TAB_CHON);
+                p.rect_filled(r, 0.0, mau.nen_chon);
             } else if ph.hovered() {
-                p.rect_filled(r, 0.0, Color32::from_gray(0xF7));
+                p.rect_filled(r, 0.0, mau.nen_re);
             }
             p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
             p.text(egui::pos2(x[0] + 12.0, r.top() + 11.0), egui::Align2::LEFT_TOP, (i + 1).to_string(), f13.clone(), CHU_PHU);
@@ -254,7 +299,8 @@ fn bang(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu) {
 fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Option<&FilePdf>, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
     let n_file = m.files.len();
     let dang_thu = m.truong.thu.is_some();
-    let thanh = Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), cao_dau()));
+    let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+    let thanh = Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), if la_rh { chu_de::khung(44.0) } else { cao_dau() }));
     ui.painter().hline(thanh.x_range(), thanh.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(thanh.shrink2(egui::vec2(8.0, 3.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     con.spacing_mut().item_spacing.x = 2.0;
@@ -273,12 +319,15 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
     con.add_space(6.0);
     let ncc = m.ncc;
     let co_mo_hinh = ncc.is_some_and(|n| cfg.da_cai(n, khoa.get(n.ma()).map_or("", String::as_str)));
-    let nut = egui::Button::new(egui::RichText::new(if dang_thu { "Đang đọc…" } else { "Thử đọc" }).color(Color32::WHITE).size(chu_de::co(12.0))).fill(if co_mo_hinh && !dang_thu { XANH_LA } else { Color32::from_gray(0xB8) }).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0)));
-    let bam = con
-        .add_enabled(co_mo_hinh && !dang_thu && file.is_some(), nut)
-        .on_hover_text("Đọc thử file đang xem bằng mô hình đã chọn — không trừ lượt chạy")
-        .on_disabled_hover_text(if dang_thu { "Đang đọc thử" } else { "Mô hình đọc chưa khai đủ ở Cấu hình" })
-        .clicked();
+    let duoc_thu = co_mo_hinh && !dang_thu && file.is_some();
+    let nhan_thu = if dang_thu { "Đang đọc…" } else { "Thử đọc" };
+    let (goi_y, goi_y_tat) = ("Đọc thử file đang xem bằng mô hình đã chọn — không trừ lượt chạy", if dang_thu { "Đang đọc thử" } else { "Mô hình đọc chưa khai đủ ở Cấu hình" });
+    let bam = if la_rh {
+        rh::nut_xep(&mut con, nhan_thu, Some("chay_net"), KieuNut::Chinh, duoc_thu, 28.0).on_hover_text(if duoc_thu { goi_y } else { goi_y_tat }).clicked()
+    } else {
+        let nut = egui::Button::new(egui::RichText::new(nhan_thu).color(Color32::WHITE).size(chu_de::co(12.0))).fill(if co_mo_hinh && !dang_thu { XANH_LA } else { Color32::from_gray(0xB8) }).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0)));
+        con.add_enabled(duoc_thu, nut).on_hover_text(goi_y).on_disabled_hover_text(goi_y_tat).clicked()
+    };
     if bam {
         if let (Some(f), Some(n)) = (file, ncc) {
             let kn = cfg.ket_noi(n, khoa.get(n.ma()).map_or("", String::as_str));
@@ -305,12 +354,13 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
 
 /// Dải "Kết quả đọc thử": tiêu đề + trạng thái, bảng 2 dòng (tên cột | giá trị); bấm cột → chọn trường.
 fn dai_thu(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Option<&FilePdf>) {
+    let mn = mau_noi(ui.ctx());
     let t = &mut m.truong;
     let khung = ui.max_rect();
     let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width(), cao_dong_thu()));
     let ph_dau = ui.interact(dau, ui.scope_id().with("bt_dau_thu"), Sense::click());
     let p = ui.painter().clone();
-    p.rect_filled(dau, 0.0, NEN_TIEU_DE);
+    p.rect_filled(dau, 0.0, mn.nen_tieu_de);
     p.hline(dau.x_range(), dau.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     let gd = p.layout_no_wrap("Kết quả đọc thử".into(), egui::FontId::proportional(chu_de::co(12.5)), CHU);
@@ -363,13 +413,13 @@ fn dai_thu(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Opti
         let tong: f32 = rong.iter().sum();
         let (r, _) = ui.allocate_exact_size(egui::vec2(tong.max(vung.width()), 2.0 * cao_dong_thu()), Sense::hover());
         let p = ui.painter_at(Rect::from_min_max(r.min, egui::pos2(r.right(), vung.bottom())));
-        p.rect_filled(Rect::from_min_size(r.min, egui::vec2(r.width(), cao_dong_thu())), 0.0, NEN_DAU_BANG);
+        p.rect_filled(Rect::from_min_size(r.min, egui::vec2(r.width(), cao_dong_thu())), 0.0, mn.nen_dau_bang);
         let mut xx = r.left();
         for (k, ((bien, ten), w)) in cot.iter().zip(&rong).enumerate() {
             let o = Rect::from_min_size(egui::pos2(xx, r.top()), egui::vec2(*w, 2.0 * cao_dong_thu()));
             let la_chon = k >= 2 && k - 2 == t.chon;
             if la_chon {
-                p.rect_filled(o, 0.0, NEN_TAB_CHON);
+                p.rect_filled(o, 0.0, mn.nen_chon);
             }
             let ph = ui.interact(o, ui.scope_id().with(("bt_cot_thu", k)), if k >= 2 { Sense::click() } else { Sense::hover() });
             if k >= 2 {

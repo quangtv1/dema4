@@ -3,6 +3,8 @@
 
 mod bang;
 mod chay;
+mod hop_rh;
+mod kieu_red_hat;
 mod loc;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -143,6 +145,12 @@ pub(crate) struct UngDung {
     dang_go: bool,
     /// Hộp chọn thư mục đang mở (luồng nền) từ nút ở màn đầu.
     chon_tm: Option<Receiver<Option<std::path::PathBuf>>>,
+    /// Mẫu Red Hat: hộp xác nhận trước khi đếm đang mở.
+    hop_xn_dem: bool,
+    /// Mẫu Red Hat: người dùng đã đóng (✕) hộp "Đang đếm"; việc đếm vẫn chạy, nút Dừng ở hàng thư mục.
+    an_hop_dang_dem: bool,
+    /// Lần đếm gần nhất bị Dừng giữa chừng (nhãn trạng thái ở thanh tab).
+    da_dung_lan_cuoi: bool,
 }
 
 impl Default for UngDung {
@@ -176,6 +184,9 @@ impl Default for UngDung {
             quet_pdf: None,
             dang_go: false,
             chon_tm: None,
+            hop_xn_dem: false,
+            an_hop_dang_dem: false,
+            da_dung_lan_cuoi: false,
         }
     }
 }

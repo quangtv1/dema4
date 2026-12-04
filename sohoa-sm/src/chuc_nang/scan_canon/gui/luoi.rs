@@ -21,7 +21,7 @@ const LE: f32 = 16.0;
 const CAO_NGAN: f32 = 34.0;
 /// Số texture tối đa giữ lại; vượt thì bỏ các texture không vẽ ở khung hình này.
 const TEXTURE_TOI_DA: usize = 300;
-const NEN: Color32 = Color32::from_rgb(0xe4, 0xe6, 0xea);
+pub(crate) const NEN: Color32 = Color32::from_rgb(0xe4, 0xe6, 0xea);
 
 /// Mục của lưới theo thứ tự hiện.
 #[derive(Debug, Clone, PartialEq)]
@@ -335,9 +335,9 @@ fn ve_o_thieu(ui: &mut egui::Ui, r: Rect, to: u32, co: f32) {
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListItem, true, format!("Tờ {to} chưa nhận")));
 }
 
-/// Nền của vùng lưới.
-pub(crate) fn khung_nen() -> egui::Frame {
-    egui::Frame::new().fill(NEN)
+/// Khung nền của vùng lưới, tô màu `nen`.
+pub(crate) fn khung_nen(nen: Color32) -> egui::Frame {
+    egui::Frame::new().fill(nen)
 }
 
 #[cfg(test)]

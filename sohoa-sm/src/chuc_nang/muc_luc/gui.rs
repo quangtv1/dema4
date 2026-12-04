@@ -24,6 +24,8 @@ mod bo_cuc;
 mod chay;
 mod dau_vao;
 mod hop_ghep;
+mod hop_rh;
+mod kieu_red_hat;
 mod trang;
 
 use bang_bien::NhomBien;
@@ -180,6 +182,11 @@ pub struct ManMucLuc {
     pub(crate) so_da_sinh: Option<usize>,
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
     yeu_cau_sinh: bool,
+    /// Ô Kèm PDF: sinh xong ghi thêm PDF cạnh DOCX.
+    kem_pdf: bool,
+    /// Red Hat: hộp xác nhận trước khi sinh đang mở; hộp "Đang sinh" đã bị ✕ ẩn (việc sinh vẫn chạy, đáy có nút Dừng).
+    hop_xn_sinh: bool,
+    an_hop_sinh: bool,
     /// Hộp Ghép biến đang mở: ràng buộc lúc mở (Huỷ trả lại); `mo_hop` = biến đang sửa trong hộp.
     hop_ghep: Option<RangBuoc>,
     mo_hop: Option<String>,
@@ -234,6 +241,9 @@ impl ManMucLuc {
             so_da_sinh: None,
             hop_license: None,
             yeu_cau_sinh: false,
+            kem_pdf: c.kem_pdf,
+            hop_xn_sinh: false,
+            an_hop_sinh: false,
             hop_ghep: None,
             mo_hop: None,
             cfg_doi: false,
@@ -257,6 +267,7 @@ impl ManMucLuc {
     pub fn dat_lai(&mut self) {
         let mut moi = Self::moi(&CauHinhMucLuc { rong_trai: self.rong_trai, ..Default::default() });
         moi.license = self.license.clone();
+        moi.kem_pdf = self.kem_pdf;
         moi.bien_luu = std::mem::take(&mut self.bien_luu);
         *self = moi;
     }
@@ -273,6 +284,7 @@ impl ManMucLuc {
         }
         c.dong_tieu_de = self.dong_tieu_de() as u32;
         c.rong_trai = self.rong_trai;
+        c.kem_pdf = self.kem_pdf;
         // `mau` + `bien` = cách ghép biến đã lưu và mẫu nó thuộc về (mở lại app không tự chọn lại mẫu)
         c.mau = self.bien_luu.0.clone();
         c.bien = self.bien_luu.1.clone();
@@ -601,41 +613,12 @@ impl ManMucLuc {
                 _ => {}
             }
         } else {
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| {
-                self.hai_dong_dau_vao(ui);
-                ui.add_space(8.0);
-                egui::Panel::bottom("ml_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
-                    self.thanh_tab(ui);
-                    ui.add_space(-ui.spacing().item_spacing.y);
-                    let du = self.du_lieu.is_some() && self.mau.is_some();
-                    if self.du_truoc != Some(du) {
-                        self.trai_gon = !du;
-                        self.du_truoc = Some(du);
-                    }
-                    let trai = if self.trai_gon {
-                        egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::giao_dien::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-                            crate::giao_dien::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
-                        })
-                    } else {
-                        egui::Panel::left("ml_trai")
-                            .resizable(true)
-                            .default_size(self.rong_trai)
-                            .size_range(RONG_TRAI_ML.0..=RONG_TRAI_ML.1)
-                            .frame(egui::Frame::new().fill(Color32::WHITE))
-                            .show(ui, |ui| self.sidebar(ui))
-                    };
-                    // Kẻ mờ ngăn sidebar với khung xem bên phải
-                    let rt = trai.response.rect;
-                    ui.painter().vline(rt.right().round() - 0.5, rt.y_range(), Stroke::new(1.0, VIEN_NHAT));
-                    let rong = trai.response.rect.width().round();
-                    if !self.trai_gon && (rong - self.rong_trai).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
-                        self.rong_trai = rong;
-                        self.cfg_doi = true;
-                    }
-                    egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.khung_phai(ui));
-                });
-            });
+            let bk = crate::giao_dien::bang_kieu::bang(&ctx);
+            if bk.la_red_hat {
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8))).show(ui, |ui| self.ve_lam_viec_rh(ui, cfg));
+            } else {
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 })).show(ui, |ui| self.ve_lam_viec(ui, cfg, &ctx));
+            }
         }
         if std::mem::take(&mut self.yeu_cau_sinh) {
             self.bam_sinh(cfg);
@@ -643,6 +626,46 @@ impl ManMucLuc {
         self.cac_hop(&ctx, cfg);
     }
 }
+
+impl ManMucLuc {
+    /// Khung làm việc Cổ điển: hai dòng đầu vào, khung tab Mẫu / Kết quả với sidebar kéo được, dòng đáy.
+    fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &CauHinhMucLuc, ctx: &egui::Context) {
+        self.hai_dong_dau_vao(ui);
+        ui.add_space(8.0);
+        egui::Panel::bottom("ml_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
+            self.thanh_tab(ui);
+            ui.add_space(-ui.spacing().item_spacing.y);
+            let du = self.du_lieu.is_some() && self.mau.is_some();
+            if self.du_truoc != Some(du) {
+                self.trai_gon = !du;
+                self.du_truoc = Some(du);
+            }
+            let trai = if self.trai_gon {
+                egui::Panel::left("ml_trai_gon").resizable(false).exact_size(crate::giao_dien::cot_trai::RONG_GON).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
+                    crate::giao_dien::cot_trai::day(ui, "ml_day_gon", &mut String::new(), "", &mut self.trai_gon);
+                })
+            } else {
+                egui::Panel::left("ml_trai")
+                    .resizable(true)
+                    .default_size(self.rong_trai)
+                    .size_range(RONG_TRAI_ML.0..=RONG_TRAI_ML.1)
+                    .frame(egui::Frame::new().fill(Color32::WHITE))
+                    .show(ui, |ui| self.sidebar(ui))
+            };
+            // Kẻ mờ ngăn sidebar với khung xem bên phải
+            let rt = trai.response.rect;
+            ui.painter().vline(rt.right().round() - 0.5, rt.y_range(), Stroke::new(1.0, VIEN_NHAT));
+            let rong = trai.response.rect.width().round();
+            if !self.trai_gon && (rong - self.rong_trai).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
+                self.rong_trai = rong;
+                self.cfg_doi = true;
+            }
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.khung_phai(ui));
+        });
+    }
+}
+
 
 /// Hộp chọn file: Windows chạy ở luồng riêng (cửa sổ app không đứng hình) và đánh thức giao diện khi chọn xong;
 /// macOS bắt buộc mở trên luồng chính (rfd).

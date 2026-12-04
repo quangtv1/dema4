@@ -9,6 +9,12 @@ impl UngDung {
         self.thu_muc.trim().is_empty() && self.dang_dem.is_none() && self.hop_license.is_none()
     }
 
+    /// Tệp tin › Đóng thư mục: về màn đầu như lúc mới mở chức năng (giữ license và quy tắc khổ đã áp từ Cấu hình).
+    pub(crate) fn dong_thu_muc(&mut self) {
+        let (license, quy_tac) = (self.license.clone(), self.quy_tac);
+        *self = Self { license, quy_tac, ..Self::default() };
+    }
+
     /// Màn đầu: chưa có đầu vào đã chốt (thư mục, kết quả, đang đếm / quét / hỏi license) và ô đường dẫn không đang được gõ.
     /// Không dựa vào chữ trong ô, để xoá hết đường dẫn ở màn làm việc không đẩy người dùng về màn đầu.
     pub(crate) fn man_dau(&self) -> bool {
@@ -43,6 +49,7 @@ impl UngDung {
         self.da_chep_luc = None;
         self.thong_bao = None;
         self.thoi_gian_dem = None;
+        self.da_dung_lan_cuoi = false;
         self.file_cuoi = None;
         self.so_dong_da_cuon = 0;
         self.quy_tac_da_dung = None;

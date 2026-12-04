@@ -15,6 +15,11 @@ use crate::giao_dien::man_dau::{BamManDau, PhanRieng};
 
 const CAO_HANG_MAY: f32 = 30.0;
 const KHE_HANG: f32 = 10.0;
+/// Cổ điển: cao hàng Hồ sơ (ô hồ sơ, Tùy chỉnh…, Quét) và khe giữa các hàng.
+const CAO_HANG_HO_SO: f32 = 32.0;
+const KHE_HANG_CO_DIEN: f32 = 12.0;
+/// Rộng tối đa của một ô hồ sơ; tên dài hơn thì cắt "…".
+const RONG_O_HO_SO_TOI_DA: f32 = 260.0;
 const CAO_NUT_QUET: f32 = 44.0;
 const CAO_NUT_QUET_CO_DIEN: f32 = 32.0;
 /// Rộng ô chọn nơi lưu và ô tóm tắt nơi lưu.
@@ -33,6 +38,13 @@ const LE_NHAN: f32 = 76.0;
 const RONG_NHAN: f32 = 70.0;
 /// Tên máy dài hơn mức này thì cắt "…" để hàng máy vẫn vừa.
 const RONG_TEN_TOI_DA: f32 = 260.0;
+/// Màu ô hồ sơ và nút Cổ điển.
+const CHU_CD: Color32 = Color32::from_rgb(0x1f, 0x23, 0x28);
+const CHU_PHU_CD: Color32 = Color32::from_rgb(0x6b, 0x72, 0x80);
+const VIEN_O_CD: Color32 = Color32::from_rgb(0xc4, 0xc9, 0xd0);
+const VIEN_O_CHON: Color32 = Color32::from_rgb(0x9a, 0xa0, 0xa8);
+const NEN_O_CHON: Color32 = Color32::from_rgb(0xf1, 0xf2, 0xf4);
+const XAM_DAM: Color32 = Color32::from_rgb(0x37, 0x41, 0x51);
 const XAM_NHAT: Color32 = Color32::from_rgb(0x8a, 0x8f, 0x96);
 const VANG_NEN: Color32 = Color32::from_rgb(0xff, 0xfb, 0xeb);
 const VANG_VIEN: Color32 = Color32::from_rgb(0xfd, 0xe6, 0x8a);
@@ -98,7 +110,9 @@ fn ngay_cua(t: std::time::SystemTime) -> String {
 
 impl PhanRieng for D1<'_> {
     fn cao_dau_vao(&self) -> f32 {
-        if self.man.may.is_some() {
+        if self.man.may.is_some() && self.co_dien {
+            khung(CAO_HANG_MAY) + khung(CAO_HANG_HO_SO) + khung(CAO_HANG_MAY) + 2.0 * KHE_HANG_CO_DIEN + khung(CAO_DUONG_LUU) + self.cao_ket_qua_luu()
+        } else if self.man.may.is_some() {
             2.0 * khung(CAO_HANG_MAY) + self.cao_tuy_chinh() + 2.0 * KHE_HANG + khung(CAO_DUONG_LUU) + self.cao_ket_qua_luu() + 2.0 * DEM_THE
         } else {
             0.0
@@ -107,17 +121,21 @@ impl PhanRieng for D1<'_> {
 
     fn ve_dau_vao(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau> {
         self.man.may.as_ref()?;
+        if self.co_dien {
+            return self.ve_dau_vao_co_dien(ui, vung);
+        }
         let the = Rect::from_min_max(vung.min, vung.max);
         ui.painter().rect(the, 8.0, Color32::from_rgb(0xfc, 0xfc, 0xfd), Stroke::new(1.0, MD_VIEN), StrokeKind::Inside);
         let trong = the.shrink(DEM_THE);
-        self.ve_hang_may(ui, trong);
+        self.ve_hang_may(ui, trong, "Máy scan:");
         self.ve_hang_tuy_chinh(ui, trong);
-        self.ve_hang_luu(ui, trong);
+        self.ve_hang_luu(ui, trong, trong.top() + khung(CAO_HANG_MAY) + self.cao_tuy_chinh() + 2.0 * KHE_HANG);
         None
     }
 
     fn cao_dau_cot_phai(&self) -> f32 {
-        if self.man.may.is_some() { khung(if self.co_dien { CAO_NUT_QUET_CO_DIEN } else { CAO_NUT_QUET }) } else { 0.0 }
+        // Cổ điển: nút Quét nằm cuối hàng Hồ sơ, cột phải không có nút riêng
+        if self.man.may.is_some() && !self.co_dien { khung(if self.co_dien { CAO_NUT_QUET_CO_DIEN } else { CAO_NUT_QUET }) } else { 0.0 }
     }
 
     fn ve_dau_cot_phai(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau> {
@@ -154,10 +172,146 @@ impl PhanRieng for D1<'_> {
 }
 
 impl D1<'_> {
+    /// Cổ điển: ba hàng liền nhau, không khung: "Máy:", "Hồ sơ:" (ô hồ sơ, Tùy chỉnh…, Quét F5 cùng một dòng) và "Lưu vào:".
+    fn ve_dau_vao_co_dien(&mut self, ui: &mut egui::Ui, vung: Rect) -> Option<BamManDau> {
+        self.ve_hang_may(ui, vung, "Máy:");
+        let y_ho_so = vung.top() + khung(CAO_HANG_MAY) + KHE_HANG_CO_DIEN;
+        let quet = self.ve_hang_ho_so(ui, vung, y_ho_so);
+        self.ve_hang_luu(ui, vung, y_ho_so + khung(CAO_HANG_HO_SO) + KHE_HANG_CO_DIEN);
+        quet.then_some(BamManDau::Lenh(NUT_QUET))
+    }
+
+    /// Bề rộng nút Quét Cổ điển: biểu tượng, chữ, "F5".
+    fn rong_nut_quet_co_dien(ui: &egui::Ui) -> f32 {
+        let p = ui.painter();
+        let g = p.layout_no_wrap(NUT_QUET.into(), font(13.0, true), Color32::WHITE);
+        let f5 = p.layout_no_wrap("F5".into(), font(11.0, false), Color32::WHITE);
+        2.0 * 16.0 + crate::giao_dien::chu_de::co(16.0) + 7.0 + g.size().x + 7.0 + f5.size().x
+    }
+
+    /// "Hồ sơ:" + ô hồ sơ quét (đang chọn nền xám, nút tròn chọn) + "Tùy chỉnh…" + nút Quét ở mép phải. Hồ sơ không đủ
+    /// chỗ thì gom vào một ô "Khác" (hồ sơ đang chọn nằm ở ô đó nếu bị gom). Trả về `true` khi bấm Quét.
+    fn ve_hang_ho_so(&mut self, ui: &mut egui::Ui, vung: Rect, y: f32) -> bool {
+        let cao = khung(CAO_HANG_HO_SO);
+        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(crate::giao_dien::chu_de::co(RONG_NHAN), cao)), RichText::new("Hồ sơ:").size(crate::giao_dien::chu_de::co(12.5)).color(Color32::from_gray(0x33)));
+        let rong_quet = Self::rong_nut_quet_co_dien(ui);
+        let quet = self.ve_nut_quet(ui, Rect::from_min_size(egui::pos2(vung.right() - rong_quet, y), egui::vec2(rong_quet, cao)));
+        let x0 = vung.left() + crate::giao_dien::chu_de::co(LE_NHAN);
+        let x_het = vung.right() - rong_quet - 10.0;
+        let p = ui.painter().clone();
+        let chon = self.man.chon_ho_so().min(self.man.ho_so.len().saturating_sub(1));
+        let toi_da = crate::giao_dien::chu_de::co(RONG_O_HO_SO_TOI_DA);
+        // Tên hồ sơ; thêm cấu hình tóm tắt (nhạt) khi tên chưa nói rõ độ phân giải
+        let o: Vec<_> = self
+            .man
+            .ho_so
+            .iter()
+            .map(|h| {
+                let phu = (!h.ten.contains("dpi")).then(|| super::ten_the(h));
+                let g_phu = phu.as_ref().map(|t| p.layout_no_wrap(t.clone(), font(11.5, false), CHU_PHU_CD));
+                let con = toi_da - g_phu.as_ref().map_or(0.0, |g| g.size().x + 8.0);
+                let g_ten = crate::app::trang_chu::cat(&p, &h.ten, font(12.5, false), CHU_CD, con.max(40.0), false);
+                let rong = 10.0 + 14.0 + 8.0 + g_ten.size().x + g_phu.as_ref().map_or(0.0, |g| g.size().x + 8.0) + 12.0;
+                (h.ten.clone(), super::ten_the(h), g_ten, g_phu, rong)
+            })
+            .collect();
+        let g_tc = p.layout_no_wrap("Tùy chỉnh…".into(), font(12.5, false), CHU_CD);
+        let rong_tc = 10.0 + 14.0 + 6.0 + g_tc.size().x + 12.0;
+        let khe = 8.0;
+        let con_lai = (x_het - x0 - rong_tc - khe).max(0.0);
+        let rong_khac = crate::giao_dien::chu_de::co(150.0);
+        let n_hien = if o.iter().map(|d| d.4 + khe).sum::<f32>() <= con_lai {
+            o.len()
+        } else {
+            let (mut n, mut dung) = (0, 0.0);
+            while n < o.len() && dung + o[n].4 + khe <= con_lai - rong_khac - khe {
+                dung += o[n].4 + khe;
+                n += 1;
+            }
+            n
+        };
+        let mut x = x0;
+        let mut doi = None;
+        for (i, (ten, mo_ta, g_ten, g_phu, rong)) in o.iter().enumerate().take(n_hien) {
+            let ph = ve_o_ho_so(ui, egui::pos2(x, y), *rong, cao, Some(g_ten), g_phu.as_ref(), i == chon, ten, ("sc_ho_so", i));
+            if ph.on_hover_text(mo_ta).clicked() {
+                doi = Some(i);
+            }
+            x += rong + khe;
+        }
+        if n_hien < o.len() {
+            let da_chon = chon >= n_hien;
+            let chu = if da_chon { o[chon].0.clone() } else { format!("Khác ({})", o.len() - n_hien) };
+            let g = crate::app::trang_chu::cat(&p, &chu, font(12.5, false), CHU_CD, rong_khac - 10.0 - 8.0 - 8.0 - 12.0, false);
+            let ph = ve_o_ho_so(ui, egui::pos2(x, y), rong_khac, cao, Some(&g), None, da_chon, "Hồ sơ khác", "sc_ho_so_khac");
+            icon_svg::ve(ui, Rect::from_center_size(egui::pos2(x + rong_khac - 18.0, y + cao / 2.0), egui::vec2(8.0, 8.0)), "caret", Some(Color32::from_rgb(0x4b, 0x55, 0x63)));
+            let rong_ds = rong_khac;
+            egui::Popup::menu(&ph).style(odk::kieu).show(|ui| {
+                ui.set_min_width(rong_ds - 16.0);
+                for (i, d) in o.iter().enumerate().skip(n_hien) {
+                    if ui.selectable_label(i == chon, &d.0).clicked() {
+                        doi = Some(i);
+                    }
+                }
+            });
+            x += rong_khac + khe;
+        }
+        // Tùy chỉnh…: viền đứt; mở Cấu hình › Scan Canon
+        let r_tc = Rect::from_min_size(egui::pos2(x, y), egui::vec2(rong_tc, cao));
+        let ph = ui.interact(r_tc, ui.scope_id().with("sc_tuy_chinh"), Sense::click());
+        ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Tùy chỉnh…"));
+        let re = ph.hovered();
+        p.rect_filled(r_tc, 3.0, if re { Color32::from_rgb(0xe5, 0xf1, 0xfb) } else { Color32::from_rgb(0xfa, 0xfb, 0xfc) });
+        crate::giao_dien::rh::vien_dut(&p, r_tc, 3.0, Stroke::new(1.0, if re { Color32::from_rgb(0x00, 0x78, 0xd7) } else { VIEN_O_CD }), 4.0, 3.0);
+        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(r_tc.left() + 10.0 + 7.0, r_tc.center().y), egui::vec2(14.0, 14.0)), "ho_so", Some(CHU_CD), 1.6);
+        p.galley(egui::pos2(r_tc.left() + 10.0 + 14.0 + 6.0, r_tc.center().y - g_tc.size().y / 2.0), g_tc, Color32::PLACEHOLDER);
+        if ph.has_focus() {
+            p.rect_stroke(r_tc, 3.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
+        }
+        if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            self.man.mo_cau_hinh = true;
+        }
+        if let Some(i) = doi {
+            self.man.chon_ho_so_khac(i);
+        }
+        quet
+    }
+}
+
+/// Một ô hồ sơ Cổ điển: nút tròn chọn, tên, mô tả nhạt. Đang chọn: nền xám nhạt, viền xám đậm, nút tròn đặc.
+#[allow(clippy::too_many_arguments)]
+fn ve_o_ho_so(ui: &mut egui::Ui, goc: egui::Pos2, rong: f32, cao: f32, ten: Option<&std::sync::Arc<egui::Galley>>, phu: Option<&std::sync::Arc<egui::Galley>>, chon: bool, ten_ax: &str, id: impl std::hash::Hash + std::fmt::Debug) -> egui::Response {
+    let r = Rect::from_min_size(goc, egui::vec2(rong, cao));
+    let ph = ui.interact(r, ui.scope_id().with(id), Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::RadioButton, true, chon, ten_ax));
+    let p = ui.painter().clone();
+    let (nen, vien) = if chon { (NEN_O_CHON, VIEN_O_CHON) } else { (Color32::WHITE, if ph.hovered() { VIEN_O_CHON } else { VIEN_O_CD }) };
+    p.rect(r, 3.0, nen, Stroke::new(1.0, vien), StrokeKind::Inside);
+    let tam = egui::pos2(r.left() + 10.0 + 7.0, r.center().y);
+    let net = if chon { XAM_DAM } else { Color32::from_rgb(0x9a, 0xa0, 0xa6) };
+    p.circle_stroke(tam, 6.25, Stroke::new(1.5, net));
+    if chon {
+        p.circle_filled(tam, 3.5, XAM_DAM);
+    }
+    let mut x = r.left() + 10.0 + 14.0 + 8.0;
+    if let Some(g) = ten {
+        p.galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g.clone(), Color32::PLACEHOLDER);
+        x += g.size().x + 8.0;
+    }
+    if let Some(g) = phu {
+        p.galley(egui::pos2(x, r.center().y - g.size().y / 2.0), g.clone(), Color32::PLACEHOLDER);
+    }
+    if ph.has_focus() {
+        p.rect_stroke(r, 3.0, Stroke::new(2.0, MD_XANH), StrokeKind::Inside);
+    }
+    ph.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+impl D1<'_> {
     /// "Máy scan:" + ô chọn máy (chip trạng thái, bấm mở danh sách) + "Cập nhật" + "Kiểm tra kết nối" + kết quả kiểm.
-    fn ve_hang_may(&mut self, ui: &mut egui::Ui, vung: Rect) {
+    fn ve_hang_may(&mut self, ui: &mut egui::Ui, vung: Rect, nhan: &str) {
         let y = vung.top();
-        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(crate::giao_dien::chu_de::co(RONG_NHAN), khung(CAO_HANG_MAY))), RichText::new("Máy scan:").size(crate::giao_dien::chu_de::co(12.5)).color(Color32::from_gray(0x33)));
+        nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(crate::giao_dien::chu_de::co(RONG_NHAN), khung(CAO_HANG_MAY))), RichText::new(nhan).size(crate::giao_dien::chu_de::co(12.5)).color(Color32::from_gray(0x33)));
         let (cham, ten, phu) = match &self.man.ds_may {
             DsMay::ChuaDo | DsMay::DangDo => (XAM_NHAT, "Đang tìm máy quét…".to_string(), String::new()),
             DsMay::Co(_) => {
@@ -309,8 +463,7 @@ impl D1<'_> {
     }
 
     /// "Lưu vào:" + ô chọn nơi lưu + thư mục / tóm tắt đích + "Kiểm tra nơi lưu" + kết quả kiểm.
-    fn ve_hang_luu(&mut self, ui: &mut egui::Ui, vung: Rect) {
-        let y = vung.top() + khung(CAO_HANG_MAY) + self.cao_tuy_chinh() + 2.0 * KHE_HANG;
+    fn ve_hang_luu(&mut self, ui: &mut egui::Ui, vung: Rect, y: f32) {
         nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(crate::giao_dien::chu_de::co(RONG_NHAN), khung(CAO_HANG_MAY))), RichText::new("Lưu vào:").size(crate::giao_dien::chu_de::co(12.5)).color(Color32::from_gray(0x33)));
         let loai = self.man.luu_tru.loai;
         let x0 = vung.left() + crate::giao_dien::chu_de::co(LE_NHAN);

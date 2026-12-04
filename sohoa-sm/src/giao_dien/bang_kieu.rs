@@ -41,7 +41,7 @@ pub(crate) const BANG_RED_HAT: BangKieu = BangKieu {
     tam: Color32::WHITE,
     vien: Color32::TRANSPARENT,
     bo_tam: 16.0,
-    khe: 8.0,
+    khe: 4.0,
     bo_nut: 999.0,
     nut_chinh: rgb(0x0066cc),
     chu_nut_chinh: Color32::WHITE,

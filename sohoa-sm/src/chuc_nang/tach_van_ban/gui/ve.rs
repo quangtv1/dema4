@@ -123,7 +123,7 @@ impl ManTach {
         self.thanh_cong_cu(ui, cfg, viec);
         if self.bang.is_some() {
             let rh = bang_kieu::bang(ui.ctx()).la_red_hat;
-            egui::Panel::bottom("tach_trang_thai").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(if rh { Margin::symmetric(16, 7) } else { Margin::symmetric(12, 3) })).show(ui, |ui| {
+            egui::Panel::bottom("tach_trang_thai").show_separator_line(!rh).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(if rh { Margin::symmetric(16, 7) } else { Margin::symmetric(12, 3) })).show(ui, |ui| {
                 let (le, y) = if rh { (16.0, 7.5) } else { (12.0, 3.5) };
                 let mau_ke = bang_kieu::bang(ui.ctx()).vien_nhat;
                 ui.painter().hline(ui.max_rect().expand2(egui::vec2(le, 0.0)).x_range(), ui.max_rect().top() - y, Stroke::new(1.0, mau_ke));
@@ -139,7 +139,7 @@ impl ManTach {
     }
 
     /// ⓧ ở ô thư mục: lưu nhãn + cache của thư mục đang mở (như khi đổi thư mục) rồi trở về trạng thái lúc mới mở chức năng.
-    pub(super) fn dat_lai(&mut self) {
+    pub(crate) fn dat_lai(&mut self) {
         if self.phien.is_some() {
             if self.chua_luu() {
                 self.luu_nhan();

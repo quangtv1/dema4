@@ -259,9 +259,9 @@ pub fn ve(ui: &mut egui::Ui, v: &VaoBang, o_go: &mut String, re: &mut Option<Str
 }
 
 /// Hàng "Nhóm theo" (chân sidebar): thẳng cột với bảng, nền riêng; trả cột vừa chọn.
-pub fn hang_nhom_theo(ui: &mut egui::Ui, cot: &[String], khac_nhau: &[usize], hien_tai: &str) -> Option<String> {
+pub fn hang_nhom_theo(ui: &mut egui::Ui, cot: &[String], khac_nhau: &[usize], hien_tai: &str, nen: Color32) -> Option<String> {
     let r = ui.max_rect();
-    ui.painter().rect_filled(r, 0.0, Color32::from_rgb(0xF4, 0xF6, 0xF9));
+    ui.painter().rect_filled(r, 0.0, nen);
     ui.painter().hline(r.x_range(), r.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
     let mut chon = None;
     let goi_y = "Nhóm các dòng liền nhau có cùng giá trị ở cột này thành 1 hồ sơ; (số) = số giá trị khác nhau trong cột";

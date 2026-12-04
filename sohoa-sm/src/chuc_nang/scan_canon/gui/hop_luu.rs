@@ -10,7 +10,9 @@ use crate::chuc_nang::scan_canon::core::ho_so::{ChiaFile, HoSoQuet};
 use crate::chuc_nang::scan_canon::core::xuat;
 use crate::giao_dien::chu_de::{la_co_dien, MD_CHU, MD_CHU_PHU, MD_XANH};
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
+use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuBao, KieuNutHop, NutHop};
 use crate::giao_dien::khung_hop as kh;
+use crate::giao_dien::rh::{self, KieuNut};
 
 /// Con số hiển thị trong hộp Lưu (tính từ lô và cách chia đang chọn).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -94,6 +96,15 @@ impl HopLuu {
 
     /// `dich_may`: nơi tải lên sau khi lưu ("Amazon S3 · bucket/tiền-tố"); `None` khi chỉ lưu ở ổ cứng.
     pub fn ve(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
+        self.nhan_thu_muc();
+        if !la_co_dien(ctx) {
+            return self.ve_red_hat(ctx, t, luot, dich_may);
+        }
+        self.ve_co_dien(ctx, t, luot, dich_may)
+    }
+
+    /// Nhận thư mục người dùng vừa chọn ở hộp chọn thư mục của hệ điều hành (chạy nền).
+    fn nhan_thu_muc(&mut self) {
         if let Some(n) = &self.chon_tm {
             match n.try_recv() {
                 Ok(p) => {
@@ -106,6 +117,9 @@ impl HopLuu {
                 Err(TryRecvError::Disconnected) => self.chon_tm = None,
             }
         }
+    }
+
+    fn ve_co_dien(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
         let mut ket = KetQuaLuu::Mo;
         let so_pdf = t.so_pdf(self.chia);
         let hop_le = self.hop_le(t);
@@ -206,6 +220,105 @@ impl HopLuu {
     }
 }
 
+impl HopLuu {
+    /// Hộp xác nhận kiểu Red Hat: ô thư mục, tiền tố, cách chia, bảng tóm tắt và ô báo lượt; nút Huỷ / Lưu n PDF.
+    fn ve_red_hat(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
+        let so_pdf = t.so_pdf(self.chia);
+        let hop_le = self.hop_le(t);
+        let nhan_luu = format!("Lưu {so_pdf} PDF");
+        let ten = if self.thu_muc.trim().is_empty() { String::new() } else { ten_du_kien(&self.thu_muc, &self.tien_to, so_pdf) };
+        let mut mo_chon = false;
+        let kq = ht::hop(
+            ctx,
+            "sc_hop_luu",
+            "Lưu PDF",
+            |ui| {
+                ten_hop(ui, "Lưu PDF");
+                truong(ui, if dich_may.is_some() { "Trên máy" } else { "Thư mục" }, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let rong = (ui.available_width() - rh::rong_nut(ui.painter(), "Chọn…", &rh::dam(13.0), None, 14.0) - 8.0).max(80.0);
+                        ui.add_sized([rong, rh::cao(ui.ctx(), 32.0)], o_nhap_rh(&mut self.thu_muc).hint_text("Chọn thư mục lưu PDF"));
+                        mo_chon = rh::nut_xep(ui, "Chọn…", None, KieuNut::Vien, true, 32.0).clicked();
+                    });
+                });
+                if let Some(d) = dich_may {
+                    truong(ui, "Tải lên", |ui| ht::ghi_chu(ui, &format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy"), rh::CHU_PHU));
+                }
+                truong(ui, "Tiền tố", |ui| {
+                    ui.add_sized([ui.available_width(), rh::cao(ui.ctx(), 32.0)], o_nhap_rh(&mut self.tien_to));
+                });
+                let ra = if ten.is_empty() { "Tên file: <tiền tố>_NNNN.pdf — trùng tên thì tăng số, không ghi đè".to_string() } else { format!("Ra: {ten} · trùng tên thì tăng số, không ghi đè") };
+                truong(ui, "", |ui| ht::ghi_chu(ui, &ra, rh::CHU_PHU));
+                truong(ui, "Chia file", |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    kh::o_radio(ui, &mut self.chia, ChiaFile::MoiLanNap, &format!("Mỗi lần nạp giấy = 1 PDF ({} file, {} lần nạp)", t.so_pdf_moi_lan, t.so_lan_nap));
+                    kh::o_radio(ui, &mut self.chia, ChiaFile::GopToiKhiLuu, "Gộp tất cả thành 1 PDF");
+                    ht::ghi_chu(ui, "Muốn tách theo tờ index thì dùng chức năng Tách văn bản sau khi lưu.", rh::CHU_PHU);
+                });
+                let mut trang = format!("*{}* quét", t.so_trang);
+                if t.bo_b > 0 {
+                    trang += &format!(" · bỏ *{}* trắng (B)", t.bo_b);
+                }
+                if t.giu_c > 0 {
+                    trang += &format!(" · giữ *{}* (C)", t.giu_c);
+                }
+                trang += &format!(" · ghi *{}* trang", t.so_trang_pdf);
+                ht::kv(ui, &[("File tạo ra", format!("*{so_pdf}* PDF{}", if ten.is_empty() { String::new() } else { format!(": {ten}") })), ("Trang", trang), ("Định dạng", "PDF, ảnh JPEG giữ nguyên chất lượng quét".to_string())]);
+                let mut mo = self.mo_boc_tach;
+                kh::o_tick(ui, &mut mo, "Chuyển sang Bóc tách sau khi lưu");
+                self.mo_boc_tach = mo;
+                ht::ghi_chu(ui, "Bóc tách chạy với các PDF vừa lưu (nếu đã chọn loại tài liệu và mô hình) và tự tính lượt của Bóc tách.", rh::CHU_PHU);
+                let con = luot.map(|(da, han)| format!(" (còn {})", han.saturating_sub(da)));
+                ht::bao(ui, KieuBao::Vang, &format!("Mỗi PDF tính 1 lượt. Lần lưu này dùng *{so_pdf}* lượt{}. Quét mà chưa lưu, hay bỏ lô, thì không tính.", con.unwrap_or_default()));
+                if !hop_le {
+                    ht::bao(ui, KieuBao::Do, if self.thu_muc.trim().is_empty() { "Chọn thư mục lưu PDF trước khi lưu." } else { "Không có PDF nào để lưu." });
+                }
+            },
+            "Enter = Lưu · Esc = Huỷ",
+            &[NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi(&nhan_luu, KieuNutHop::Chinh).icon("luu")],
+        );
+        if mo_chon && self.chon_tm.is_none() {
+            self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ctx));
+        }
+        match kq {
+            Some(KetQuaHop::Nut(1)) if hop_le => KetQuaLuu::Luu,
+            Some(KetQuaHop::Nut(0) | KetQuaHop::Dong) => KetQuaLuu::Huy,
+            _ if hop_le && ctx.input(|i| i.key_pressed(egui::Key::Enter)) => KetQuaLuu::Luu,
+            _ => KetQuaLuu::Mo,
+        }
+    }
+}
+
+/// Tên hộp cho trình đọc màn hình (tiêu đề của hộp Red Hat được vẽ thẳng, không phải widget).
+pub(crate) fn ten_hop(ui: &mut egui::Ui, tieu_de: &str) {
+    let r = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(1.0, 1.0));
+    ui.interact(r, ui.scope_id().with(("sc_ten_hop", tieu_de)), egui::Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Heading, true, tieu_de));
+}
+
+/// Một hàng của hộp: nhãn xám bên trái (rộng cố định), nội dung bên phải.
+fn truong(ui: &mut egui::Ui, nhan: &str, noi_dung: impl FnOnce(&mut egui::Ui)) {
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 12.0;
+        let w = crate::giao_dien::chu_de::khung(96.0);
+        ui.allocate_ui(egui::vec2(w, 0.0), |ui| {
+            ui.set_width(w);
+            if !nhan.is_empty() {
+                ui.label(RichText::new(nhan).font(rh::chu(13.5)).color(rh::CHU_PHU));
+            }
+        });
+        ui.vertical(|ui| {
+            ui.set_width(ui.available_width());
+            noi_dung(ui);
+        });
+    });
+}
+
+/// Ô nhập một dòng kiểu Red Hat: chữ 13,5, cao 32.
+fn o_nhap_rh(s: &mut String) -> egui::TextEdit<'_> {
+    egui::TextEdit::singleline(s).font(rh::chu(13.5)).margin(Margin::symmetric(10, 6)).align(egui::Align2::LEFT_CENTER)
+}
+
 pub(crate) enum LuaChonNghi {
     Mo,
     Huy,
@@ -216,6 +329,9 @@ pub(crate) enum LuaChonNghi {
 
 /// Hộp hỏi khi bấm Lưu mà còn trang nghi trắng chưa duyệt. `chac` = trang máy chắc là trắng, `nghi` = trang chỉ nghi.
 pub(crate) fn hop_hoi_nghi(ctx: &egui::Context, chac: usize, nghi: usize) -> LuaChonNghi {
+    if !la_co_dien(ctx) {
+        return hop_hoi_nghi_red_hat(ctx, chac, nghi);
+    }
     let mut ket = LuaChonNghi::Mo;
     let ph = kh::hop(ctx, "sc_hoi_nghi", 460.0, format!("Còn {} trang nghi trắng chưa duyệt", chac + nghi), |ui| {
         egui::Frame::new().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
@@ -245,6 +361,83 @@ pub(crate) fn hop_hoi_nghi(ctx: &egui::Context, chac: usize, nghi: usize) -> Lua
         ket = LuaChonNghi::Huy;
     }
     ket
+}
+
+fn hop_hoi_nghi_red_hat(ctx: &egui::Context, chac: usize, nghi: usize) -> LuaChonNghi {
+    let tieu_de = format!("Còn {} trang nghi trắng chưa duyệt", chac + nghi);
+    let kq = ht::hop(
+        ctx,
+        "sc_hoi_nghi",
+        &tieu_de,
+        |ui| {
+            ten_hop(ui, &tieu_de);
+            ht::doan(ui, "Trang nghi trắng không bị bỏ khi chưa có nhãn. Chọn cách xử lý trước khi lưu:");
+            ht::bao(ui, KieuBao::Vang, &format!("*{chac}* trang máy chắc là trắng · *{nghi}* trang chỉ có số trang hoặc dấu mờ."));
+        },
+        "",
+        &[NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Giữ hết (C)", KieuNutHop::Vien), NutHop::moi("Bỏ hết (B)", KieuNutHop::Vien), NutHop::moi("Xem từng trang", KieuNutHop::Chinh)],
+    );
+    match kq {
+        Some(KetQuaHop::Nut(1)) => LuaChonNghi::GiuHet,
+        Some(KetQuaHop::Nut(2)) => LuaChonNghi::BoHet,
+        Some(KetQuaHop::Nut(3)) => LuaChonNghi::Xem,
+        Some(KetQuaHop::Nut(_) | KetQuaHop::Dong) => LuaChonNghi::Huy,
+        None => LuaChonNghi::Mo,
+    }
+}
+
+/// Hộp "Đang lưu PDF" kiểu Red Hat: phần trăm, thanh tiến độ thật (số PDF đã ghi / tổng) và nút Dừng lưu.
+/// Trả về `true` khi bấm Dừng lưu.
+pub(crate) fn hop_dang_luu_red_hat(ctx: &egui::Context, xong: usize, tong: usize) -> bool {
+    let phan = if tong == 0 { 0.0 } else { xong as f32 / tong as f32 };
+    let kq = ht::hop(
+        ctx,
+        "sc_dang_luu",
+        "Đang lưu PDF",
+        |ui| {
+            ten_hop(ui, "Đang lưu PDF");
+            ht::tien_do(ui, phan, rh::mau_cn(ui.ctx(), rh::M_SCAN).m, &format!("{xong}/{tong} PDF"), &format!("Đã ghi {xong} / {tong} PDF"));
+        },
+        "",
+        &[NutHop::moi("Dừng lưu", KieuNutHop::Do).icon("dung")],
+    );
+    matches!(kq, Some(KetQuaHop::Nut(0)))
+}
+
+/// Hộp báo lỗi kiểu Red Hat: `tieu_de`, nội dung `noi_dung` trong ô báo đỏ, nút Đóng. Trả về `true` khi đóng.
+pub(crate) fn hop_loi_red_hat(ctx: &egui::Context, id: &'static str, tieu_de: &str, noi_dung: &str) -> bool {
+    let kq = ht::hop(
+        ctx,
+        id,
+        tieu_de,
+        |ui| {
+            ten_hop(ui, tieu_de);
+            ht::bao(ui, KieuBao::Do, noi_dung);
+        },
+        "",
+        &[NutHop::moi("Đóng", KieuNutHop::Chinh)],
+    );
+    kq.is_some()
+}
+
+/// Hộp hỏi bỏ lô kiểu Red Hat: nút Bỏ lô (đỏ, không hoàn tác được) / Huỷ. `Some(true)` = bỏ, `Some(false)` = huỷ.
+pub(crate) fn hop_bo_lo_red_hat(ctx: &egui::Context, so_trang: usize) -> Option<bool> {
+    let kq = ht::hop(
+        ctx,
+        "sc_hoi_bo",
+        "Bỏ lô này?",
+        |ui| {
+            ten_hop(ui, "Bỏ lô này?");
+            ht::bao(ui, KieuBao::Do, &format!("Lô có *{so_trang}* trang chưa lưu sẽ bị xoá khỏi máy. Không thể khôi phục."));
+        },
+        "",
+        &[NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Bỏ lô", KieuNutHop::Do)],
+    );
+    match kq {
+        Some(KetQuaHop::Nut(1)) => Some(true),
+        Some(_) => Some(false),
+        None => None,
+    }
 }
 
 #[cfg(test)]

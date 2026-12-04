@@ -53,6 +53,7 @@ impl ManMucLuc {
             thu_muc_ra: thu_muc.clone(),
             mau_ten: cfg.mau_ten.clone(),
             ghi_de: cfg.ghi_de,
+            kem_pdf: self.kem_pdf,
         };
         let (gui, nhan) = mpsc::channel();
         let dung = Arc::new(AtomicBool::new(false));
@@ -61,6 +62,7 @@ impl ManMucLuc {
             sinh::chay(&yc, &dung_nen, &gui);
         });
         self.da_sinh = None;
+        self.an_hop_sinh = false;
         self.sinh = Some(DangSinh { nhan, dung, lan, i: 0, ten: "…".into(), bat_dau: Instant::now(), tong: self.kq.ho_so.len(), van_ban: self.so_van_ban(), thu_muc });
     }
 
@@ -92,7 +94,7 @@ impl ManMucLuc {
         let co_telegram = tk.docx > 0 && {
             let du_lieu = self.du_lieu.as_ref().map_or_else(|| self.file.trim().to_string(), |d| d.duong_dan.display().to_string());
             let (mau, ho_so, van_ban, tk2) = (ten_mau(&self.mau_chon), s.tong, s.van_ban, tk.clone());
-            self.license.thong_ke("thong_ke_muc_luc", move |_| crate::chung::tram::so_lieu_muc_luc(&du_lieu, &mau, ho_so, van_ban, &tk2, 0))
+            self.license.thong_ke("thong_ke_muc_luc", move |_| crate::chung::tram::so_lieu_muc_luc(&du_lieu, &mau, ho_so, van_ban, &tk2, tk2.pdf))
         };
         self.so_da_sinh = Some(tk.docx);
         self.da_sinh = Some(DaSinh { tk, tong: s.tong, van_ban: s.van_ban, thu_muc: s.thu_muc, co_telegram });
@@ -100,8 +102,14 @@ impl ManMucLuc {
 
     pub(super) fn cac_hop(&mut self, ctx: &egui::Context, cfg: &CauHinhMucLuc) {
         self.hop_ghep(ctx);
-        self.hop_dang_sinh(ctx);
-        self.hop_da_sinh(ctx);
+        if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+            self.hop_xac_nhan_sinh_rh(ctx, cfg);
+            self.hop_dang_sinh_rh(ctx);
+            self.hop_da_sinh_rh(ctx);
+        } else {
+            self.hop_dang_sinh(ctx);
+            self.hop_da_sinh(ctx);
+        }
         if let Some(h) = &mut self.hop_license {
             use crate::giao_dien::hop_license::KetQuaHop;
             match h.ve(ctx, &self.license) {
@@ -151,7 +159,7 @@ impl ManMucLuc {
         let ten_file = std::path::Path::new(self.file.trim()).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let ho_so = so_nguyen(x.tong);
         let van_ban = so_nguyen(x.van_ban);
-        let file_ra = format!("{} DOCX{}", so_nguyen(tk.docx), if tk.bo_qua > 0 { format!(" · bỏ qua {} file đã có", so_nguyen(tk.bo_qua)) } else { String::new() });
+        let file_ra = format!("{} DOCX{}{}", so_nguyen(tk.docx), if tk.pdf > 0 { format!(" · {} PDF", so_nguyen(tk.pdf)) } else { String::new() }, if tk.bo_qua > 0 { format!(" · bỏ qua {} file đã có", so_nguyen(tk.bo_qua)) } else { String::new() });
         let loi = tk.loi.len().to_string();
         let ra = x.thu_muc.display().to_string();
         let thoi_gian = crate::giao_dien::dinh_dang::thoi_gian_phut_giay(tk.thoi_gian);

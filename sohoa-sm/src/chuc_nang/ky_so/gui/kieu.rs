@@ -108,11 +108,30 @@ pub(super) fn nen_re() -> Color32 {
     if co_dien() { CD_NEN_DAI } else { NEN }
 }
 
+/// Màu chữ chính của chủ đề.
+pub(super) fn chu() -> Color32 {
+    if co_dien() { CD_CHU } else { CHU }
+}
+
+/// Bán kính góc nhỏ: `rh` ở Red Hat, `cd` ở Cổ điển.
+pub(super) fn goc(rh: u8, cd: u8) -> u8 {
+    if co_dien() { cd } else { rh }
+}
+
+/// Nền dòng / nhãn đang chọn.
+pub(super) fn nen_chon() -> Color32 {
+    if co_dien() { CD_CHON } else { XANH_NHAT }
+}
+
+/// Đường kẻ mảnh trong hộp thoại.
+pub(super) fn vien_nhat() -> Color32 {
+    if co_dien() { CD_VIEN_NHAT } else { crate::giao_dien::chu_de::VIEN_NHAT }
+}
+
 /// Khoảng hở giữa các tấm và bán kính góc tấm.
-pub(super) const HO: f32 = 8.0;
-const CAO_VAO: f32 = 58.0;
+pub(super) const HO: f32 = 4.0;
 const CAO_CONG_CU: f32 = 54.0;
-const CAO_DUOI: f32 = 50.0;
+const CAO_DUOI: f32 = 44.0;
 pub(super) const RONG_DS: f32 = 308.0;
 pub(super) const RONG_DS_GON: f32 = 48.0;
 pub(super) const RONG_PHAI: f32 = 344.0;
@@ -122,7 +141,7 @@ const CAO_NUT: f32 = 32.0;
 
 /// Chiều cao thanh vào, thanh công cụ, thanh đáy, nút và ô nhập: đổi chậm hơn chữ theo cỡ chữ giao diện.
 pub(super) fn cao_vao() -> f32 {
-    chu_de::khung(if co_dien() { 36.0 } else { CAO_VAO })
+    chu_de::khung(36.0)
 }
 pub(super) fn cao_cong_cu() -> f32 {
     chu_de::khung(if co_dien() { 34.0 } else { CAO_CONG_CU })
@@ -474,7 +493,7 @@ fn the_co_dien(ui: &mut Ui, tieu_de: &str, phai: impl FnOnce(&mut Ui), noi_dung:
 
 /// Hộp báo lỗi / cảnh báo: nền + viền theo màu, icon trái, chữ phải (hỗ trợ `RichText` nhiều đoạn qua `LayoutJob`).
 pub(super) fn hop_bao(ui: &mut Ui, icon: &str, nen: Color32, vien: Color32, mau_icon: Color32, job: egui::text::LayoutJob) {
-    egui::Frame::new().fill(nen).stroke(Stroke::new(1.0, vien)).corner_radius(8).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+    egui::Frame::new().fill(nen).stroke(Stroke::new(1.0, vien)).corner_radius(goc(8, 3)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -494,12 +513,12 @@ pub(super) fn doan(phan: &[(&str, bool)], mau: Color32) -> egui::text::LayoutJob
     job
 }
 
-/// Nút chính của thanh đáy: viên xanh rộng `rong`, cao 34, icon ký + chữ trắng; tắt thì xám.
+/// Nút chính của thanh đáy: viên xanh rộng `rong`, cao 32, icon ký + chữ trắng; tắt thì xám.
 pub(super) fn nut_cao_chinh(ui: &mut Ui, chu: &str, bat: bool, rong: f32) -> Response {
     let cd = co_dien();
     let mau_chu = if bat || cd { Color32::WHITE } else { CHU_PHU };
     let g = ui.painter().layout_no_wrap(chu.to_owned(), font(14.0, cd), mau_chu);
-    let cao = chu_de::khung(if cd { 28.0 } else { 34.0 });
+    let cao = chu_de::khung(if cd { 28.0 } else { 32.0 });
     let (r, ph) = ui.allocate_exact_size(egui::vec2(rong.max(22.0 + g.size().x + 32.0), cao), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, chu));
     // Cổ điển: xanh dương #2563eb, tắt thì xanh nhạt; góc 3
@@ -528,15 +547,68 @@ pub(super) fn hop_ks<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon: 
     hop_ks_x(ctx, id, rong, icon, tieu_de, nen_dau, mau_chu, None, noi_dung)
 }
 
-/// Như [`hop_ks`], thêm nút ✕ ở góc phải thanh tiêu đề khi có `dong_x` (được đặt `true` khi bấm).
-#[allow(clippy::too_many_arguments)]
-pub(super) fn hop_ks_x<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon: &str, tieu_de: &str, nen_dau: Color32, mau_chu: Color32, dong_x: Option<&std::cell::Cell<bool>>, noi_dung: impl FnOnce(&mut Ui) -> R) -> egui::ModalResponse<R> {
-    let khung = egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN_KHUNG)).corner_radius(16).shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(56) });
-    egui::Modal::new(egui::Id::NULL.with(id)).frame(khung).backdrop_color(Color32::from_black_alpha(64)).show(ctx, |ui| {
+/// Khung ngoài của hộp thoại: Red Hat bo 16 viền nhạt; Cổ điển bo 4, viền mảnh #cfd4da, bóng nhẹ.
+pub(super) fn khung_hop() -> egui::Frame {
+    let cd = co_dien();
+    egui::Frame::new()
+        .fill(Color32::WHITE)
+        .stroke(Stroke::new(1.0, if cd { CD_VIEN_O } else { VIEN_KHUNG }))
+        .corner_radius(goc(16, 4))
+        .shadow(egui::Shadow { offset: [0, if cd { 6 } else { 8 }], blur: if cd { 20 } else { 28 }, spread: 0, color: Color32::from_black_alpha(if cd { 44 } else { 56 }) })
+}
+
+/// Dải tiêu đề của hộp: bo hai góc trên theo khung hộp.
+fn goc_dau() -> egui::CornerRadius {
+    let b = goc(16, 4);
+    egui::CornerRadius { nw: b, ne: b, sw: 0, se: 0 }
+}
+
+/// Hộp nhỏ chỉ có tiêu đề chữ rồi thân: Red Hat dùng khung chung; Cổ điển dải xám nhạt #f3f4f6, chữ đậm, góc 4.
+pub(super) fn hop_nho<R>(ctx: &egui::Context, id: &'static str, rong: f32, tieu_de: &str, noi_dung: impl FnOnce(&mut Ui) -> R) -> egui::ModalResponse<R> {
+    if !co_dien() {
+        return crate::giao_dien::khung_hop::hop(ctx, id, rong, tieu_de, noi_dung);
+    }
+    egui::Modal::new(egui::Id::NULL.with(id)).frame(khung_hop()).backdrop_color(Color32::from_black_alpha(64)).show(ctx, |ui| {
         ui.set_width(rong);
         ui.spacing_mut().item_spacing.y = 0.0;
         ui.style_mut().text_styles.insert(egui::TextStyle::Body, font(13.0, false));
-        egui::Frame::new().fill(nen_dau).corner_radius(egui::CornerRadius { nw: 16, ne: 16, sw: 0, se: 0 }).inner_margin(egui::Margin { left: 16, right: 16, top: 11, bottom: 10 }).show(ui, |ui| {
+        ui.visuals_mut().selection.stroke = Stroke::new(1.0, CD_XANH);
+        egui::Frame::new().fill(CD_NEN_DAI).corner_radius(goc_dau()).inner_margin(egui::Margin { left: 12, right: 12, top: 9, bottom: 9 }).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.add(egui::Label::new(RichText::new(tieu_de).font(font(13.0, true)).color(CD_CHU)).truncate());
+        });
+        crate::giao_dien::khung_hop::ke_ngang(ui, CD_VIEN);
+        noi_dung(ui)
+    })
+}
+
+/// Chân hộp chứa nút: Red Hat dùng chân chung; Cổ điển nền xám nhạt, viền trên mảnh, góc dưới 4.
+pub(super) fn chan_hop(ui: &mut Ui, f: impl FnOnce(&mut Ui)) {
+    if !co_dien() {
+        crate::giao_dien::khung_hop::chan(ui, f);
+        return;
+    }
+    crate::giao_dien::khung_hop::ke_ngang(ui, CD_VIEN);
+    egui::Frame::new().fill(CD_NEN_DAI).corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: 4, se: 4 }).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            f(ui);
+        });
+    });
+}
+
+/// Như [`hop_ks`], thêm nút ✕ ở góc phải thanh tiêu đề khi có `dong_x` (được đặt `true` khi bấm).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn hop_ks_x<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon: &str, tieu_de: &str, nen_dau: Color32, mau_chu: Color32, dong_x: Option<&std::cell::Cell<bool>>, noi_dung: impl FnOnce(&mut Ui) -> R) -> egui::ModalResponse<R> {
+    let cd = co_dien();
+    // Cổ điển: dải tiêu đề luôn xám nhạt, chữ đen, kể cả hộp cảnh báo (icon cảnh báo giữ màu riêng)
+    let (nen_dau, mau_chu) = if cd { (CD_NEN_DAI, CD_CHU) } else { (nen_dau, mau_chu) };
+    egui::Modal::new(egui::Id::NULL.with(id)).frame(khung_hop()).backdrop_color(Color32::from_black_alpha(64)).show(ctx, |ui| {
+        ui.set_width(rong);
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.style_mut().text_styles.insert(egui::TextStyle::Body, font(13.0, false));
+        egui::Frame::new().fill(nen_dau).corner_radius(goc_dau()).inner_margin(if cd { egui::Margin { left: 12, right: 12, top: 9, bottom: 9 } } else { egui::Margin { left: 16, right: 16, top: 11, bottom: 10 } }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -547,7 +619,7 @@ pub(super) fn hop_ks_x<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (o, ph) = ui.allocate_exact_size(egui::vec2(22.0, chu_de::khung(18.0)), Sense::click());
                         ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Đóng cửa sổ"));
-                        ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "×", font(18.0, false), if ph.hovered() { CHU } else { CHU_PHU });
+                        ui.painter().text(o.center(), egui::Align2::CENTER_CENTER, "×", font(18.0, false), if ph.hovered() { chu() } else { CHU_PHU });
                         if ph.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                             x.set(true);
                         }
@@ -555,7 +627,7 @@ pub(super) fn hop_ks_x<R>(ctx: &egui::Context, id: &'static str, rong: f32, icon
                 }
             });
         });
-        crate::giao_dien::khung_hop::ke_ngang(ui, crate::giao_dien::chu_de::VIEN_NHAT);
+        crate::giao_dien::khung_hop::ke_ngang(ui, vien_nhat());
         noi_dung(ui)
     })
 }

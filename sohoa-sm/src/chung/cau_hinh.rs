@@ -340,6 +340,8 @@ pub struct CauHinhMucLuc {
     pub mau_ten: String,
     /// File đã có: ghi đè (`true`) hay bỏ qua.
     pub ghi_de: bool,
+    /// Sinh mục lục xong thì chuyển thêm DOCX sang PDF (Word / LibreOffice có sẵn trên máy).
+    pub kem_pdf: bool,
     pub rong_trai: f32,
     pub file: String,
     pub sheet: String,
@@ -475,6 +477,7 @@ impl Default for CauHinhMucLuc {
             thu_muc_ra: String::new(),
             mau_ten: crate::chuc_nang::muc_luc::core::ten_file::MAU_MAC_DINH.into(),
             ghi_de: true,
+            kem_pdf: false,
             rong_trai: 290.0,
             file: String::new(),
             sheet: String::new(),
@@ -729,6 +732,7 @@ impl CauHinh {
                 "ml_thu_muc_ra" => c.muc_luc.thu_muc_ra = v.to_string(),
                 "ml_mau_ten" => c.muc_luc.mau_ten = v.to_string(),
                 "ml_ghi_de" => c.muc_luc.ghi_de = bool_().unwrap_or(c.muc_luc.ghi_de),
+                "ml_kem_pdf" => c.muc_luc.kem_pdf = bool_().unwrap_or(c.muc_luc.kem_pdf),
                 "ml_rong_trai" => c.muc_luc.rong_trai = so().map_or(c.muc_luc.rong_trai, |x| (x as f32).clamp(RONG_TRAI_ML.0, RONG_TRAI_ML.1)),
                 "ml_file" => c.muc_luc.file = v.to_string(),
                 "ml_sheet" => c.muc_luc.sheet = v.to_string(),
@@ -829,7 +833,7 @@ impl CauHinh {
             s += &format!("xg_nho_thuc_hien={v}\n");
         }
         let m = &self.muc_luc;
-        s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), m.rong_trai);
+        s += &format!("ml_thu_muc_ra={}\nml_mau_ten={}\nml_ghi_de={}\nml_kem_pdf={}\nml_rong_trai={}\n", m.thu_muc_ra, m.mau_ten, bool_(m.ghi_de), bool_(m.kem_pdf), m.rong_trai);
         s += &format!("ml_file={}\nml_sheet={}\nml_dong_tieu_de={}\nml_mau={}\nml_bien={}\n", m.file, m.sheet, m.dong_tieu_de, m.mau, m.bien);
         s += &ghi_boc_tach(&self.boc_tach);
         let sc = &self.scan_canon;
@@ -1022,6 +1026,7 @@ mod tests {
                 thu_muc_ra: r"E:\Mục lục".into(),
                 mau_ten: "ML-{so_ho_so}".into(),
                 ghi_de: false,
+                kem_pdf: true,
                 rong_trai: 412.0,
                 file: r"G:\Biên mục=1.xlsx".into(),
                 sheet: "Sheet 2".into(),

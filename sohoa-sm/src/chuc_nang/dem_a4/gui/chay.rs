@@ -62,6 +62,8 @@ impl UngDung {
         let quy_tac = self.quy_tac;
 
         self.xoa_ket_qua();
+        self.hop_xn_dem = false;
+        self.an_hop_dang_dem = false;
         self.trang_thai = "Đang tìm file PDF…".into();
 
         let (gui, nhan) = mpsc::channel();
@@ -122,6 +124,7 @@ impl UngDung {
     pub(super) fn luu_va_thong_bao(&mut self, kq: &KetQuaDem, xong: DaXong) {
         self.ket_qua_chep = Some(kq.tong_hop.trim_start_matches('\n').to_string());
         self.thoi_gian_dem = Some(xong.thoi_gian);
+        self.da_dung_lan_cuoi = xong.da_dung;
         self.da_dem = Some((xong.thu_muc.clone(), kq.quy_a4.unwrap_or(0.0), kq.dong_tong_hop.len()));
         let duong_dan = dem_pdf::duong_dan_luu_mac_dinh(&xong.thu_muc);
         let ket_qua = match dem_pdf::luu_ket_qua(kq, &duong_dan) {

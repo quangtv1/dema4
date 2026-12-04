@@ -2,6 +2,36 @@
 
 use super::*;
 
+/// Bấm nút chạy ở thanh dưới. Mẫu Red Hat mở hộp xác nhận (nút xác nhận mang nhãn không kèm số, vd "Tiếp tục (1)" →
+/// "Tiếp tục"): bấm tiếp để chạy; Cổ điển chạy ngay.
+fn bam_chay(h: &mut egui_kittest::Harness<'_, UngDungChinh>, nhan: &str) {
+    use egui_kittest::kittest::Queryable;
+    let bat_dau = std::time::Instant::now();
+    while h.query_by_label(nhan).is_none() {
+        assert!(bat_dau.elapsed() < std::time::Duration::from_secs(10), "không thấy nút {nhan}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        h.run_steps(2);
+    }
+    h.get_by_label(nhan).click();
+    h.run_steps(3);
+    let cho_xn = |h: &egui_kittest::Harness<'_, UngDungChinh>| matches!(h.state().boc_tach.hop, Some(crate::chuc_nang::boc_tach::gui::Hop::XacNhanChay(..)));
+    if !cho_xn(h) {
+        return;
+    }
+    // Hộp phủ lên thanh dưới (bấm nền hộp là huỷ): thử từ nút trên cùng xuống, dừng khi hộp đóng
+    let xac_nhan = nhan.split(" (").next().unwrap_or(nhan);
+    let so_nut = h.get_all_by_label(xac_nhan).count();
+    for k in (0..so_nut).rev() {
+        if !cho_xn(h) {
+            break;
+        }
+        h.get_all_by_label(xac_nhan).nth(k).unwrap().click();
+        h.run_steps(3);
+    }
+    let bt = &h.state().boc_tach;
+    assert!(!cho_xn(h) && (bt.dang_chay() || bt.tong_ket.is_some() || bt.hop_license.is_some()), "bấm xác nhận {xac_nhan} phải chạy (không phải huỷ)");
+}
+
 #[test]
 fn cau_hinh_boc_tach_chon_ncc_mac_dinh_va_kiem_tra_ket_noi() {
     use egui_kittest::kittest::Queryable;
@@ -58,7 +88,7 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
     h.run_steps(2);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.run_steps(2);
     let bt = &h.state().boc_tach;
@@ -87,7 +117,6 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
 #[test]
 fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
-    use egui_kittest::kittest::Queryable;
     let (d, mut cfg) = boc_tach_thu("excel_sheet", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
     let ok = serde_json::json!({ "ok": true }).to_string();
     let (dc_as, nhan_as) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia((0..6).map(|_| (200, vec![], ok.clone())).collect());
@@ -106,7 +135,7 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
     h.run_steps(2);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     cho_boc_tach(&mut h, |s| s.boc_tach.sheet.as_ref().is_some_and(|q| q.trang_thai().so_dong == 3 && !q.trang_thai().con_doi));
     // Excel cạnh thư mục nguồn: 3 dòng (1 lỗi), ngày giữ dạng chữ
@@ -133,7 +162,6 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
 #[ignore]
 fn boc_tach_that_dau_cuoi_sao_luu_len_tram() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
-    use egui_kittest::kittest::Queryable;
     let (Ok(thu_muc), Ok(f_cfg)) = (std::env::var("DEMA4_E2E_THU_MUC"), std::env::var("DEMA4_E2E_CFG")) else { return };
     let cfg = crate::chung::cau_hinh::CauHinh::phan_tich(&std::fs::read_to_string(f_cfg).unwrap());
     let kt = crate::chung::license::KiemTra::that();
@@ -161,7 +189,7 @@ fn boc_tach_that_dau_cuoi_sao_luu_len_tram() {
     let n = h.state().boc_tach.files.len();
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
     h.run_steps(2);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho(&mut h, 900, &|s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     let tt = &h.state().boc_tach.tt;
     eprintln!("bóc xong: {} đọc được, {} lỗi / {n} file", tt.iter().filter(|t| matches!(t, TrangThai::Xong(_))).count(), tt.iter().filter(|t| matches!(t, TrangThai::Loi(_))).count());
@@ -196,9 +224,8 @@ fn boc_tach_license(ten: &str, han: u32, phan_hoi: Vec<Result<&'static str, u16>
 
 #[test]
 fn boc_tach_het_luot_hien_popup_khong_chay() {
-    use egui_kittest::kittest::Queryable;
     let (d, mut h, _) = boc_tach_license("het_luot", 0, vec![]);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     h.run_steps(3);
     assert!(h.state().boc_tach.hop_license.is_some(), "hết lượt → popup license");
     assert!(!h.state().boc_tach.dang_chay());
@@ -212,7 +239,7 @@ fn boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi() {
     // Lần 1: có file đọc được → trừ 1 lượt, gửi thống kê
     let (d, mut h, kt) = boc_tach_license("tru_luot", 5, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Err(500), Err(500), Err(500), Err(500)]);
     let truoc = kt.luot().unwrap().0;
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.run_steps(2);
     assert!(h.state().boc_tach.tong_ket.is_some());
@@ -224,7 +251,7 @@ fn boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi() {
     // Lần 2: lọc file lỗi, chạy lại, vẫn lỗi hết → hoàn lượt
     h.get_by_label("Xem file lỗi").click();
     h.run_steps(2);
-    h.get_by_label("Chạy lại (2)").click();
+    bam_chay(&mut h, "Chạy lại (2)");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tong_ket.is_some());
     let _ = kt.moc().recv_timeout(Duration::from_secs(5));
     assert_eq!(kt.luot().unwrap().0, truoc + 1, "không file nào đọc được → hoàn lượt");
@@ -239,7 +266,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
     // Lần 1 đọc cả 3 file; lần 2 (Tiếp tục) chỉ được đọc VB03
     let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
     let dem_dong = || std::fs::read_to_string(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d)).map_or(0, |s| s.lines().count());
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.state_mut().boc_tach.tong_ket = None;
     // Mô phỏng mở lại khi VB03 chưa đọc (tắt app giữa chừng)
@@ -249,7 +276,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
     // Lượt của lần 1 ghi lên trạm ở luồng nền: chờ xong rồi mới chụp số lượt (không thì lần sau thấy +2)
     let _ = kt.moc().recv_timeout(Duration::from_secs(5));
     let (truoc, luot) = (dem_dong(), kt.luot().unwrap().0);
-    h.get_by_label("Tiếp tục (1)").click();
+    bam_chay(&mut h, "Tiếp tục (1)");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && matches!(s.boc_tach.tt[2], TrangThai::Xong(_)));
     assert_eq!(dem_dong(), truoc + 1, "chỉ đọc 1 file chưa có kết quả, không đọc lại VB01 / VB02");
     h.state_mut().boc_tach.tong_ket = None;
@@ -274,7 +301,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
 fn dong_app_luc_dang_boc_tach_thi_hoi_khong_dong_ngay() {
     use egui_kittest::kittest::Queryable;
     let (d, mut h, _) = boc_tach_license("dong_app", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     h.run_steps(1);
     assert!(h.state().boc_tach.dang_chay(), "đã bắt đầu chạy");
     h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
@@ -297,7 +324,7 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
     use egui_kittest::kittest::Queryable;
     // Chạy: VB01 đọc được, VB02 lỗi 500, VB03 đọc được; ReOCR VB02 (2 trang) đọc được
     let (d, mut h, _) = boc_tach_license("reocr", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.state_mut().boc_tach.tong_ket = None;
     h.state_mut().boc_tach.kq.i_xem = 1;
@@ -317,9 +344,8 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
 #[test]
 fn boc_tach_xoa_hoac_sua_loai_giua_chung_khong_treo_khong_lech_cot() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
-    use egui_kittest::kittest::Queryable;
     let (d, mut h, _) = boc_tach_license("doi_loai", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
-    h.get_by_label("Bắt đầu").click();
+    bam_chay(&mut h, "Bắt đầu");
     h.run_steps(1);
     // Giữa lúc chạy: đảo thứ tự trường của loại đang dùng rồi bỏ chọn loại (như xoá loại)
     h.state_mut().boc_tach.ds_loai[0].truong.reverse();

@@ -278,6 +278,7 @@ fn muc_luc() {
         thu_muc_ra: ra_ml.clone(),
         mau_ten: ten_file::MAU_MAC_DINH.into(),
         ghi_de: true,
+        kem_pdf: false,
     };
     let (tx, _rx) = std::sync::mpsc::channel();
     let bd = Instant::now();

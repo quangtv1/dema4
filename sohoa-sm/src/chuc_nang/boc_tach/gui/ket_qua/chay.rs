@@ -18,7 +18,6 @@ use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chuc_nang::boc_tach::core::luu::{self, BanGhi};
 use crate::chung::cau_hinh::CauHinhBocTach;
-use crate::giao_dien::chu_de::{CHU, CHU_PHU};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
 impl ManBocTach {
@@ -89,6 +88,7 @@ impl ManBocTach {
         });
         self.kq.sua = None;
         self.tong_ket = None;
+        self.an_hop_chay = false;
         self.tab = crate::chuc_nang::boc_tach::gui::Tab::KetQua;
         self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, n), lan, ok: 0, loai: loai_chay, truoc: HashMap::new() });
     }
@@ -341,8 +341,8 @@ impl ManBocTach {
     }
 
     /// Dòng đáy khi đang chạy / sau khi chạy (None = chưa chạy lần nào trong danh sách này).
-    pub(crate) fn dong_trang_thai(&self, job: &mut egui::text::LayoutJob) -> bool {
-        let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
+    pub(in crate::chuc_nang::boc_tach::gui) fn dong_trang_thai(&self, job: &mut egui::text::LayoutJob, c: &crate::chuc_nang::boc_tach::gui::kieu_red_hat::ChuDay) -> bool {
+        let (thuong, dam) = (c.thuong.clone(), c.dam.clone());
         let n = self.loai_chon().map_or(0, |l| l.truong.len());
         if let Some(c) = &self.chay {
             let dang = c.ds.iter().filter(|&&i| self.tt[i] == TrangThai::Dang).count();

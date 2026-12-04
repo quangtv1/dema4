@@ -1147,6 +1147,35 @@ impl ViTri {
         }
         let (xep, co) = self.xep_trang(r.width());
         let trang_dau = (self.co_dau(&file) && !vao.an()).then(|| self.trang_ky_dang_xem());
+        // Gợi ý ở đầu vùng xem: Red Hat là một dải riêng phía trên (ảnh trang lùi xuống dưới, không nhảy khi cuộn); Cổ điển là viên nổi
+        let goi_y = if vao.an() {
+            Some("Kiểu hiển thị đang là Ẩn: vẫn ký số, không in gì lên trang")
+        } else if self.dang_dat {
+            Some("Bấm vào trang để đặt dấu · Esc để thôi")
+        } else if trang_dau.is_none() {
+            Some("File chưa có dấu · bấm + Thêm trên thanh đầu, hoặc bấm đúp vào trang để đặt dấu")
+        } else {
+            None
+        };
+        let r_goc = r;
+        let r = match goi_y {
+            Some(chu) if !kieu::co_dien() => {
+                // Viên bo tròn vàng nhạt, viền cam nhạt, có bóng mờ, nằm giữa phía trên vùng xem; trang bắt đầu dưới viên
+                let cao = chu_de::khung(40.0);
+                let p = ui.painter().with_clip_rect(r);
+                let g = p.layout_no_wrap(chu.to_owned(), font(13.0, false), Color32::from_rgb(0x96, 0x64, 0x0F));
+                let rong = (g.size().x + 36.0).min(r.width() - 16.0);
+                let cao_vien = chu_de::khung(28.0);
+                let vien = Rect::from_center_size(egui::pos2(r.center().x, r.top() + cao / 2.0 + 2.0), egui::vec2(rong, cao_vien));
+                let bo = cao_vien / 2.0;
+                p.add(egui::epaint::Shadow { offset: [0, 2], blur: 8, spread: 0, color: Color32::from_black_alpha(28) }.as_shape(vien, bo));
+                p.rect(vien, bo, kieu::VANG_NEN, Stroke::new(1.0, Color32::from_rgb(0xF0, 0xC8, 0x70)), egui::StrokeKind::Inside);
+                p.galley(egui::pos2(vien.center().x - g.size().x / 2.0, vien.center().y - g.size().y / 2.0), g, Color32::from_rgb(0x96, 0x64, 0x0F));
+                Rect::from_min_max(egui::pos2(r.left(), r.top() + cao), r.max)
+            }
+            _ => r,
+        };
+        self.co_xem = r.size();
         let chu_ky_cu = m.chu_ky.clone();
         let mut con = ui.new_child(egui::UiBuilder::new().max_rect(r));
         con.set_clip_rect(r.intersect(ui.clip_rect()));
@@ -1198,20 +1227,10 @@ impl ViTri {
                 self.trang = t;
             }
         }
-        // Gợi ý nổi ở đầu vùng xem
-        let goi_y = if vao.an() {
-            Some("Kiểu hiển thị đang là Ẩn: vẫn ký số, không in gì lên trang")
-        } else if self.dang_dat {
-            Some("Bấm vào trang để đặt dấu · Esc để thôi")
-        } else if trang_dau.is_none() {
-            Some("File chưa có dấu · bấm + Thêm trên thanh đầu, hoặc bấm đúp vào trang để đặt dấu")
-        } else {
-            None
-        };
-        if let Some(chu) = goi_y {
+        if let Some(chu) = goi_y.filter(|_| kieu::co_dien()) {
             let g = ui.painter().layout_no_wrap(chu.to_owned(), font(13.0, false), Color32::from_rgb(0x00, 0x4D, 0x99));
-            let o = Rect::from_center_size(egui::pos2(r.center().x, r.top() + chu_de::khung(20.0)), g.size() + egui::vec2(28.0, 10.0));
-            let p = ui.painter().with_clip_rect(r);
+            let o = Rect::from_center_size(egui::pos2(r_goc.center().x, r_goc.top() + chu_de::khung(20.0)), g.size() + egui::vec2(28.0, 10.0));
+            let p = ui.painter().with_clip_rect(r_goc);
             p.rect_filled(o, o.height() / 2.0, kieu::XANH_NHAT);
             p.galley(o.center() - g.size() / 2.0, g, kieu::CHU);
         }

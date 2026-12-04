@@ -544,7 +544,7 @@ impl eframe::App for UngDungChinh {
             if self.cho_dong {
                 self.ghi_gan_day();
                 self.tach.ghi_cache();
-            } else if self.dang_chay() {
+            } else if self.co_viec_do_dang() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.hoi_dong_chay = true;
             } else if self.tach.chua_luu() {

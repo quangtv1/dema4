@@ -179,7 +179,7 @@ impl ManTach {
         let vb = self.ds_vb[self.vb].clone();
         // Đáy vùng xem: trang trắng bị bỏ trong dải · số trang đang chọn (như dòng trạng thái tab Hồ sơ)
         let so_chon = self.chon_vb.so_luong();
-        egui::Panel::bottom("vb_bo_trang").frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
+        egui::Panel::bottom("vb_bo_trang").show_separator_line(!crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
             ui.painter().hline(ui.max_rect().expand2(egui::vec2(12.0, 0.0)).x_range(), ui.max_rect().top() - 3.5, Stroke::new(1.0, VIEN_NHAT));
             ui.horizontal(|ui| {
                 ui.set_min_height(chu_de::khung(22.0));
@@ -295,13 +295,13 @@ impl ManTach {
         let ten = van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so);
         let so_chon = self.chon_vb.so_luong();
         let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
-        let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_DIEU_HUONG }).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
+        let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_DIEU_HUONG }).inner_margin(Margin::symmetric(12, if bk.la_red_hat { 0 } else { 4 })).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().interact_size.y = chu_de::khung(22.0);
             ui.spacing_mut().button_padding.x = 6.0;
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.horizontal(|ui| {
-                ui.set_height(chu_de::khung(30.0));
+                ui.set_height(chu_de::khung(if bk.la_red_hat { super::kieu_red_hat::CAO_TIEU_DE } else { 30.0 }));
                 if ui.add_enabled(self.vb > 0, nut_phang(atom(BieuTuong::TraiChevron, 15.0), false)).on_hover_text("Văn bản trước (PgUp)").clicked() {
                     viec.push(Viec::DoiVb(-1));
                 }

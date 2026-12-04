@@ -185,6 +185,16 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "cd_thu_muc",
     "cd_pdf",
     "cd_bang",
+    // Bộ nét mảnh xám 16 px của cột trái và đầu trang Cấu hình Cổ điển
+    "cdch_dem",
+    "cdch_tach",
+    "cdch_muc_luc",
+    "cdch_boc",
+    "cdch_ghim",
+    "cdch_ky",
+    "cdch_scan",
+    "cdch_giao_dien",
+    "cdch_du_lieu",
 );
 
 fn svg_cua(khoa: &str) -> &'static str {

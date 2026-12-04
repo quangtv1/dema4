@@ -473,3 +473,182 @@ fn chup_giao_dien_hai_mau_menu_cau_hinh_tro_giup() {
         }
     }
 }
+
+/// Sinh mục lục: Red Hat bấm "Sinh mục lục" mở hộp xác nhận (Huỷ thì không sinh, Sinh thì chạy rồi hiện hộp kết quả);
+/// Cổ điển bấm là sinh luôn, không qua hộp xác nhận.
+#[test]
+fn muc_luc_hai_mau_nut_sinh_qua_hop_xac_nhan_o_red_hat() {
+    for km in HAI_MAU {
+        let ctx = km.ten;
+        let ra = std::env::temp_dir().join(format!("dema4_ml_hai_mau_{}_{}", km.ma, std::process::id()));
+        let _ = std::fs::remove_dir_all(&ra);
+        let mut h = harness(Man::MucLuc, km.mau, 14);
+        h.state_mut().muc_luc = crate::chuc_nang::muc_luc::gui::tests::man_thu(5);
+        h.state_mut().cfg.muc_luc.thu_muc_ra = ra.display().to_string();
+        h.run_steps(6);
+        let bam_sinh = |h: &mut H| {
+            let ds: Vec<_> = h.get_all_by_role_and_label(Role::Button, "Sinh mục lục").collect();
+            ds.last().expect("nút Sinh mục lục").click();
+            h.run_steps(4);
+        };
+        if km.mau == MauGiaoDien::RedHat {
+            bam_sinh(&mut h);
+            assert!(co_nhan(&h, "Huỷ"), "{ctx}: bấm Sinh mục lục phải hiện hộp xác nhận (có nút Huỷ)");
+            h.get_by_label("Huỷ").click();
+            h.run_steps(4);
+            assert!(!h.state().muc_luc.dang_chay() && !ra.exists(), "{ctx}: Huỷ không sinh");
+            bam_sinh(&mut h);
+            bam_sinh(&mut h);
+        } else {
+            bam_sinh(&mut h);
+            assert!(!co_nhan(&h, "Huỷ"), "{ctx}: Cổ điển không có hộp xác nhận");
+        }
+        cho(&mut h, "Sinh mục lục", |s| !s.muc_luc.dang_chay());
+        h.run_steps(4);
+        assert!(ra.is_dir() && std::fs::read_dir(&ra).unwrap().count() > 0, "{ctx}: phải ghi ra file DOCX");
+        assert!(co_nhan(&h, "Mở thư mục"), "{ctx}: sinh xong hiện hộp kết quả");
+        let _ = std::fs::remove_dir_all(&ra);
+    }
+}
+
+/// Nút Đếm: Red Hat mở hộp xác nhận (Huỷ thì không đếm; Đếm thì đếm xong, hộp "Đã đếm xong" đóng được); Cổ điển đếm luôn
+/// và hiện popup kết quả.
+#[test]
+fn nut_dem_hai_mau_hop_xac_nhan_chi_co_o_red_hat() {
+    for km in HAI_MAU {
+        let dir = ThuMucTam::hai_pdf("dem_nut");
+        let kt = crate::chung::license::KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(100)));
+        kt.mo_app();
+        kt.moc().recv().unwrap();
+        let mut h = harness(Man::Dem, km.mau, 14);
+        h.state_mut().dem.license = kt;
+        h.state_mut().dem.thu_muc = dir.0.display().to_string();
+        h.run_steps(6);
+        h.get_all_by_label("Đếm").next().unwrap().click();
+        h.run_steps(4);
+        if km.mau == MauGiaoDien::RedHat {
+            assert!(co_nhan(&h, "Huỷ"), "{}: bấm Đếm phải hiện hộp xác nhận (có nút Huỷ)", km.ten);
+            assert!(h.state().dem.dang_dem.is_none(), "{}: chưa xác nhận thì chưa đếm", km.ten);
+            h.get_by_label("Huỷ").click();
+            h.run_steps(4);
+            assert!(!co_nhan(&h, "Huỷ") && h.state().dem.dang_dem.is_none(), "{}: Huỷ đóng hộp, không đếm", km.ten);
+            h.get_all_by_label("Đếm").next().unwrap().click();
+            h.run_steps(4);
+            // Hộp vẽ sau cùng nên nút Đếm của hộp là nút cuối
+            h.get_all_by_label("Đếm").last().unwrap().click();
+            h.run_steps(4);
+        }
+        cho(&mut h, "đếm xong", |s| s.dem.thong_bao.is_some());
+        h.run_steps(4);
+        assert!(co_nhan(&h, "Đóng"), "{}: hộp kết quả có nút Đóng", km.ten);
+        // Red Hat: nút ✕ của hộp cũng có nhãn "Đóng"; nút ở chân hộp vẽ sau cùng
+        h.get_all_by_label("Đóng").last().unwrap().click();
+        h.run_steps(4);
+        assert!(h.state().dem.thong_bao.is_none(), "{}: Đóng đóng hộp kết quả", km.ten);
+        assert!(h.state().dem.dang_dem.is_none());
+    }
+}
+
+// ---------- Bóc tách dữ liệu ----------
+
+/// Bóc tách ở hai mẫu: màn làm việc có nút chạy; Red Hat mở hộp xác nhận (Huỷ thì không chạy, xác nhận thì chạy rồi hiện
+/// hộp kết quả), Cổ điển chạy ngay không hỏi.
+#[test]
+fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
+    use crate::chuc_nang::boc_tach::gui::{ket_qua::TrangThai, Hop};
+    for km in HAI_MAU {
+        let ctx = km.ten;
+        let (d, mut cfg) = boc_tach_thu(&format!("hai_mau_{}", km.ma), vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+        cfg.giao_dien = CauHinhGiaoDien { mau: km.mau, ..Default::default() };
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
+        });
+        let c = h.ctx.clone();
+        let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
+        h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &c);
+        cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
+        (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+        h.run_steps(3);
+        assert!(co_nhan(&h, "Bắt đầu"), "{ctx}: thiếu nút Bắt đầu");
+        assert!(!h.state().boc_tach.man_dau(), "{ctx}: đã có thư mục thì vào màn làm việc");
+
+        h.get_by_label("Bắt đầu").click();
+        h.run_steps(3);
+        if km.mau == MauGiaoDien::RedHat {
+            assert!(matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))), "{ctx}: bấm Bắt đầu phải mở hộp xác nhận");
+            assert!(co_nhan(&h, "Huỷ"), "{ctx}: hộp xác nhận có nút Huỷ");
+            h.get_by_label("Huỷ").click();
+            h.run_steps(3);
+            assert!(h.state().boc_tach.hop.is_none() && !h.state().boc_tach.dang_chay(), "{ctx}: Huỷ không chạy");
+            assert!(h.state().boc_tach.tt.iter().all(|t| matches!(t, TrangThai::Cho)), "{ctx}: Huỷ không đọc file nào");
+            h.get_by_label("Bắt đầu").click();
+            h.run_steps(3);
+            // Nút "Bắt đầu" của thanh dưới nằm sau lớp phủ của hộp: thử từng nút cùng nhãn, chỉ nút trong hộp nhận bấm
+            let so = h.get_all_by_label("Bắt đầu").count();
+            for k in (0..so).rev() {
+                if !matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))) {
+                    break;
+                }
+                h.get_all_by_label("Bắt đầu").nth(k).unwrap().click();
+                h.run_steps(3);
+            }
+            assert!(!matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))), "{ctx}: xác nhận đóng hộp");
+        }
+        cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
+        h.run_steps(3);
+        assert!(h.state().boc_tach.tong_ket.is_some(), "{ctx}: chạy xong hiện hộp kết quả");
+        assert!(co_nhan(&h, "Đóng"), "{ctx}: hộp kết quả có nút Đóng");
+        // Red Hat có thêm nút ✕ cùng tên "Đóng" ở đầu hộp: bấm nút đầu tiên
+        h.get_all_by_label("Đóng").next().unwrap().click();
+        h.run_steps(3);
+        assert!(h.state().boc_tach.tong_ket.is_none(), "{ctx}: Đóng tắt hộp kết quả");
+        let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+}
+
+/// Ảnh màn Bóc tách hai mẫu (giới thiệu, Trường dữ liệu, Kết quả bóc, hộp xác nhận, đang bóc, xong).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release chup_boc_tach_hai_mau -- --ignored
+#[test]
+#[ignore = "cần GPU"]
+fn chup_boc_tach_hai_mau() {
+    use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
+    let Some(anh) = anh_dir() else { return };
+    for km in HAI_MAU {
+        let (d, mut cfg) = boc_tach_thu(&format!("chup_hai_mau_{}", km.ma), vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+        cfg.giao_dien = CauHinhGiaoDien { mau: km.mau, ..Default::default() };
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
+        });
+        let c = h.ctx.clone();
+        let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
+        h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &c);
+        cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
+        h.state_mut().boc_tach.ncc = Some(NhaCungCap::NoiBo);
+        h.state_mut().boc_tach.loai = None;
+        chup(&mut h, &anh, &format!("{}-boc-tach-gioi-thieu.png", km.ma));
+        h.state_mut().boc_tach.loai = Some(0);
+        h.state_mut().boc_tach.tab = crate::chuc_nang::boc_tach::gui::Tab::Truong;
+        chup(&mut h, &anh, &format!("{}-boc-tach-truong.png", km.ma));
+        h.state_mut().boc_tach.tab = crate::chuc_nang::boc_tach::gui::Tab::KetQua;
+        chup(&mut h, &anh, &format!("{}-boc-tach-ket-qua-chua-chay.png", km.ma));
+        h.get_by_label("Bắt đầu").click();
+        chup(&mut h, &anh, &format!("{}-boc-tach-xac-nhan.png", km.ma));
+        if km.mau == MauGiaoDien::RedHat {
+            let so = h.get_all_by_label("Bắt đầu").count();
+            for k in (0..so).rev() {
+                h.get_all_by_label("Bắt đầu").nth(k).unwrap().click();
+                h.run_steps(2);
+            }
+        }
+        cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
+        chup(&mut h, &anh, &format!("{}-boc-tach-xong.png", km.ma));
+        h.state_mut().boc_tach.tong_ket = None;
+        h.state_mut().boc_tach.kq.i_xem = 0;
+        chup(&mut h, &anh, &format!("{}-boc-tach-ket-qua.png", km.ma));
+        let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
+        let _ = std::fs::remove_dir_all(d.parent().unwrap());
+    }
+}

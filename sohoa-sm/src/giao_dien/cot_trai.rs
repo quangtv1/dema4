@@ -114,7 +114,7 @@ pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut
     // Red Hat: nền trắng như khối chứa nó (không lộ góc dưới bo tròn), đường kẻ nhạt, nút thu gọn tròn
     let (nen, vien, le) = if bk.la_red_hat { (bk.tam, bk.vien_nhat, egui::Margin { left: 12, right: 8, top: 0, bottom: 0 }) } else { (NEN_DAY, VIEN_NHAT, egui::Margin::symmetric(6, 0)) };
     let cao = khung(if bk.la_red_hat { CAO_DAY + 10.0 } else { CAO_DAY });
-    egui::Panel::bottom(egui::Id::unique(id)).exact_size(cao).frame(egui::Frame::new().fill(nen).inner_margin(le)).show(ui, |ui| {
+    egui::Panel::bottom(egui::Id::unique(id)).exact_size(cao).show_separator_line(!bk.la_red_hat).frame(egui::Frame::new().fill(nen).inner_margin(le)).show(ui, |ui| {
         let vung = ui.max_rect();
         ui.painter().hline(vung.expand2(egui::vec2(le.left as f32, 0.0)).x_range(), vung.top() + 0.5, Stroke::new(1.0, vien));
         ui.horizontal_centered(|ui| {

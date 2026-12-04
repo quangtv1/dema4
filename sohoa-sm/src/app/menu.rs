@@ -259,7 +259,7 @@ fn thanh_do(ui: &egui::Ui, r: egui::Rect) {
     ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(r.left(), r.bottom() - 2.0), r.max), 0.0, crate::giao_dien::rh::DO_RH);
 }
 
-/// (tên, icon, màu) của chức năng đang mở, cho nhãn ở mép phải thanh menu. Trang chủ và Ký số không có nhãn.
+/// (tên, icon, màu) của chức năng đang mở, cho nhãn ở mép phải thanh menu. Trang chủ không có nhãn.
 fn nhan_chuc_nang(man: Man) -> Option<(&'static str, &'static str, crate::giao_dien::rh::Mau)> {
     use crate::giao_dien::rh;
     Some(match man {
@@ -269,6 +269,7 @@ fn nhan_chuc_nang(man: Man) -> Option<(&'static str, &'static str, crate::giao_d
         Man::BocTach => ("Bóc tách dữ liệu", "rh_boc", rh::M_BOC),
         Man::XoaGhim => ("Xóa ghim", "rh_ghim", rh::M_GHIM),
         Man::ScanCanon => ("Scan Canon", "rh_scan", rh::M_SCAN),
+        Man::Ky => ("Ký số", "rh_ky", rh::M_KY),
         Man::ChuanTen => ("Đổi tên (Bàn giao)", "rh_ten", rh::M_DANG_PHAT_TRIEN),
         Man::Aip => ("Đóng gói SIP", "rh_goi", rh::M_DANG_PHAT_TRIEN),
         _ => return None,
@@ -550,13 +551,23 @@ impl UngDungChinh {
             }
         });
         vach(ui);
-        let mo = (man == Man::XoaGhim && self.xoa_ghim.dang_mo()) || (man == Man::Ky && self.ky_so.dang_mo() && !self.ky_so.dang_chay());
-        if ui.add_enabled_ui(mo, |ui| muc(ui, "Đóng thư mục", None)).inner.on_disabled_hover_text("Chưa mở thư mục").clicked() {
+        // Đóng thư mục: về màn đầu của chức năng; đang chạy thì không cho (dừng hoặc chờ xong trước)
+        let mo = match man {
+            Man::XoaGhim => self.xoa_ghim.dang_mo(),
+            Man::Ky => self.ky_so.dang_mo() && !self.ky_so.dang_chay(),
+            Man::Dem => !self.dem.man_dau() && self.dem.dang_dem.is_none(),
+            Man::Tach => !self.tach.man_dau() && !self.tach.dang_chay(),
+            Man::BocTach => !self.boc_tach.man_dau() && !self.boc_tach.dang_chay(),
+            _ => false,
+        };
+        if ui.add_enabled_ui(mo, |ui| muc(ui, "Đóng thư mục", None)).inner.on_disabled_hover_text("Chưa mở thư mục hoặc đang chạy").clicked() {
             ui.close();
-            if man == Man::Ky {
-                self.ky_so.dong();
-            } else {
-                self.xoa_ghim.dong();
+            match man {
+                Man::Ky => self.ky_so.dong(),
+                Man::Dem => self.dem.dong_thu_muc(),
+                Man::Tach => self.tach.dat_lai(),
+                Man::BocTach => self.boc_tach.dat_lai(),
+                _ => self.xoa_ghim.dong(),
             }
         }
     }

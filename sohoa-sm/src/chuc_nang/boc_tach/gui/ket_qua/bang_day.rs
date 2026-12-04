@@ -2,13 +2,13 @@
 
 use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 
-use super::{cao_dong_bang, TrangThai, NAU, NEN_DAU_BANG, XANH_DOC};
+use super::{cao_dong_bang, TrangThai, NAU, XANH_DOC};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
 use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de;
-use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, NEN_TIEU_DE, VIEN_NHAT};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN_NHAT};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 /// Bảng "Kết quả bóc" ở đáy: # | Tên file | Số trang | các trường; tiêu đề "Mở Excel · Mở GSheet"; thu / mở.
@@ -17,10 +17,13 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width(), cao_dong_bang()));
     let ph_dau = ui.interact(Rect::from_min_max(dau.min, egui::pos2(dau.right() - 260.0, dau.bottom())), ui.scope_id().with("bt_kq_dau"), Sense::click());
     let p = ui.painter().clone();
-    p.rect_filled(dau, 0.0, NEN_TIEU_DE);
+    let mau = crate::chuc_nang::boc_tach::gui::kieu_red_hat::mau_noi(ui.ctx());
+    let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+    p.rect_filled(dau, 0.0, mau.nen_tieu_de);
     p.hline(dau.x_range(), dau.top() + 0.5, Stroke::new(1.0, VIEN_NHAT));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-    let gd = p.layout_no_wrap("Kết quả bóc".into(), egui::FontId::proportional(chu_de::co(12.5)), CHU);
+    let f_tieu_de = if la_rh { crate::giao_dien::rh::dam(13.5) } else { egui::FontId::proportional(chu_de::co(12.5)) };
+    let gd = p.layout_no_wrap("Kết quả bóc".into(), f_tieu_de, CHU);
     let mut x = dau.left() + 12.0;
     p.galley(egui::pos2(x, dau.center().y - gd.size().y / 2.0), gd.clone(), CHU);
     x += gd.size().x + 10.0;
@@ -96,7 +99,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
         let rong_bang = tong.max(vung.width());
         let (r_dau, _) = ui.allocate_exact_size(egui::vec2(rong_bang, cao_dong_bang()), Sense::hover());
         let p = ui.painter().clone();
-        p.rect_filled(r_dau, 0.0, NEN_DAU_BANG);
+        p.rect_filled(r_dau, 0.0, mau.nen_dau_bang);
         p.hline(r_dau.x_range(), r_dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
         let mut xx = r_dau.left();
         for (k, ((b, ten), w)) in cot.iter().zip(&rong).enumerate() {
@@ -124,7 +127,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
                 let (r, ph) = ui.allocate_exact_size(egui::vec2(rong_bang, cao_dong_bang()), Sense::click());
                 let p = ui.painter();
                 if i == m.kq.i_xem {
-                    p.rect_filled(r, 0.0, NEN_TAB_CHON);
+                    p.rect_filled(r, 0.0, mau.nen_chon);
                 }
                 p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_gray(0xEC)));
                 let fp = &m.files[i];

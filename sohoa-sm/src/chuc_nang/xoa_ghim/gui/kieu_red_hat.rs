@@ -52,9 +52,9 @@ impl ManXoaGhim {
         egui::CentralPanel::default().frame(nen).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             egui::Panel::bottom("xg_duoi_rh").show_separator_line(false).frame(egui::Frame::new().inner_margin(Margin { top: khe as i8, ..Margin::ZERO })).show(ui, |ui| {
-                bang_kieu::tam(ui, bk, Margin::symmetric(20, 8), false, |ui| {
+                bang_kieu::tam(ui, bk, Margin::symmetric(20, 0), false, |ui| {
                     ui.spacing_mut().item_spacing = sp;
-                    let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(38.0)), Sense::hover());
+                    let (o, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(44.0)), Sense::hover());
                     self.thanh_duoi_trong(ui, o);
                 });
             });
@@ -102,7 +102,7 @@ impl ManXoaGhim {
         let duoc = n > 0 && self.chay.is_none();
         let chu = if self.thu_muc.is_some() { format!("Thực hiện ({n})") } else { "Thực hiện".to_string() };
         let f = rh::dam(14.5);
-        let cao = chu_de::khung(38.0);
+        let cao = chu_de::khung(32.0);
         let rong = rh::rong_nut(ui.painter(), &chu, &f, Some(16.0), 24.0);
         let (o, _) = ui.allocate_exact_size(egui::vec2(rong, cao), Sense::hover());
         let ph = rh::nut(ui, o, ui.scope_id().with("xg_chay_rh"), &chu, Some(("chay_net", 16.0)), f, KieuNut::Chinh, duoc);

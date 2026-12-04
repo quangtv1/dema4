@@ -19,16 +19,21 @@ use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chuc_nang::boc_tach::core::luu::BanGhi;
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinhBocTach};
 use crate::giao_dien::chu_de;
-use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TAB_CHON, VIEN, VIEN_NHAT};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
 use crate::chuc_nang::muc_luc::core::khop::chuan_hoa as dang_so;
+use super::kieu_red_hat::mau_noi;
 
 mod bang_day;
+mod bo_cuc_rh;
 mod chay;
+mod hop_rh;
 
 use bang_day::bang_day;
+pub(crate) use bo_cuc_rh::ve_rh;
+pub(crate) use hop_rh::{hop_xac_nhan_chay, ThongTinChay};
 
 fn cao_dau() -> f32 { chu_de::khung(30.0) }
 fn cao_dong() -> f32 { chu_de::khung(29.0) }
@@ -40,7 +45,6 @@ const RONG_GON: f32 = 44.0;
 fn rong_nhan_form() -> f32 { chu_de::khung(104.0) }
 const XANH_DOC: Color32 = Color32::from_rgb(0x1E, 0x6F, 0xD0);
 const NAU: Color32 = Color32::from_rgb(0x8A, 0x4B, 0x08);
-const NEN_DAU_BANG: Color32 = Color32::from_rgb(0xF3, 0xF3, 0xF3);
 const CAM_CB: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
 
 /// Trạng thái 1 file.
@@ -238,18 +242,18 @@ pub(crate) fn ve(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, kh
     trai.show(ui, |ui| {
         let r = ui.max_rect();
         ui.painter().vline(r.right() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
-        sidebar(m, ui, &loai, &hien);
+        sidebar(m, ui, &loai, &hien, cao_dau());
     });
     egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| chi_tiet(m, ui, &loai, cfg, khoa));
     m.kq.cuon_toi = false;
 }
 
 /// Sidebar: # | Tên file | Trang | Trường; vạch tiến độ dưới tên file đang bóc; ô tìm + nút thu gọn ở đáy.
-fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[usize]) {
+fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[usize], cao_hang_dau: f32) {
     let khung = ui.max_rect();
     let gon = m.kq.gon_trai;
     let p = ui.painter().clone();
-    let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width() - 1.0, cao_dau()));
+    let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width() - 1.0, cao_hang_dau));
     p.hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     let f = egui::FontId::proportional(chu_de::co(12.0));
     let x_trang = dau.right() - rong_truong() - rong_trang();
@@ -269,6 +273,7 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
         }
     }
     let n = loai.truong.len();
+    let mau = mau_noi(ui.ctx());
     let mut bam = None;
     sa.show_rows(&mut con, cao_dong(), hien.len(), |ui, pham_vi| {
         for k in pham_vi {
@@ -276,9 +281,9 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
             let (r, ph) = ui.allocate_exact_size(egui::vec2(than.width(), cao_dong()), Sense::click());
             let p = ui.painter();
             if i == m.kq.i_xem {
-                p.rect_filled(r, 0.0, NEN_TAB_CHON);
+                p.rect_filled(r, 0.0, mau.nen_chon);
             } else if ph.hovered() {
-                p.rect_filled(r, 0.0, Color32::from_gray(0xF7));
+                p.rect_filled(r, 0.0, mau.nen_re);
             }
             p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, Color32::from_gray(0xEC)));
             let f13 = egui::FontId::proportional(chu_de::co(12.5));
@@ -328,6 +333,9 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
         m.kq.gon_trai = !gon;
     }
     if !gon {
+        if crate::giao_dien::bang_kieu::bang(con.ctx()).la_red_hat {
+            super::kieu_red_hat::kieu_o(&mut con, chu_de::khung(28.0));
+        }
         con.add(kh::o_nhap(&mut m.kq.loc).desired_width(con.available_width()).hint_text("Tìm file, lỗi, 5/6…")).on_hover_text("Lọc theo tên file hoặc cột Trường: lỗi, đọc, -, 5/6");
     }
     // Giữ bề rộng panel (kéo được), không co theo nội dung
@@ -339,21 +347,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     let i = m.kq.i_xem;
     let n_file = m.files.len();
     let Some(fp) = m.files.get(i).cloned() else { return };
-    let tt = m.tt.get(i).cloned().unwrap_or(TrangThai::Cho);
-    // Giá trị hiện tại + bản sửa
-    let goc: Vec<String> = match &tt {
-        TrangThai::Xong(b) => b.theo_truong(loai),
-        _ => vec![String::new(); loai.truong.len()],
-    };
-    let can_moi = match &m.kq.sua {
-        Some((j, g, b)) => *j != i || b.len() != goc.len() || (*g != goc && b == g),
-        None => true,
-    };
-    if can_moi {
-        m.kq.sua = Some((i, goc.clone(), goc.clone()));
-        m.kq.o_so = (i + 1).to_string();
-    }
-    let doi = m.kq.sua.as_ref().is_some_and(|(_, g, b)| g != b);
+    let (tt, doi) = chuan_bi_sua(m, loai, i);
     let thanh = Rect::from_min_size(ui.max_rect().min, egui::vec2(ui.max_rect().width(), cao_dau()));
     ui.painter().hline(thanh.x_range(), thanh.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(thanh.shrink2(egui::vec2(8.0, 3.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -375,14 +369,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         toi = Some(i + 1);
     }
     con.add_space(8.0);
-    let (tt_chu, tt_mau) = match &tt {
-        TrangThai::Xong(_) if m.kq.loi_doc_lai.as_ref().is_some_and(|(j, _)| *j == i) => (format!("ReOCR lỗi, giữ kết quả cũ: {}", m.kq.loi_doc_lai.as_ref().map_or("", |(_, e)| e.as_str())), DO),
-        TrangThai::Xong(b) if b.canh_bao.is_some() => (format!("Cần kiểm tra: {}", b.canh_bao.as_deref().unwrap_or("")), CAM_CB),
-        TrangThai::Cho => ("Chưa đọc".to_string(), CHU_PHU),
-        TrangThai::Dang => ("Đang đọc…".to_string(), CHU_PHU),
-        TrangThai::Xong(b) => (format!("Đã đọc: {} s", giay(Duration::from_secs_f32(b.giay))), CHU_PHU),
-        TrangThai::Loi(e) => (format!("Lỗi: {e}"), DO),
-    };
+    let (tt_chu, tt_mau) = chu_trang_thai(m, i, &tt);
     let rong_chu = (con.available_width() - 210.0).max(60.0);
     let mut job = egui::text::LayoutJob::default();
     job.append(&fp.ten, 0.0, crate::giao_dien::widget::chu_dong(CHU, false));
@@ -429,19 +416,7 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         }
     });
     ui.allocate_rect(thanh, Sense::hover());
-    if luu {
-        luu_sua(m, loai, i, &fp.ten, fp.so_trang);
-        // Lưu: ghi lại Excel ngay; Sheet bật cờ, ghi lại cả tab trong ≤ 1 phút
-        m.ghi_excel(cfg);
-        m.sua_sheet(cfg, khoa, ui.ctx());
-    }
-    if ocr_lai {
-        m.doc_lai(i, cfg, khoa, ui.ctx());
-    }
-    if let Some(k) = toi {
-        m.kq.i_xem = k;
-        m.kq.cuon_toi = true;
-    }
+    ap_dung_viec(m, ui.ctx(), loai, cfg, khoa, i, &fp, VietThanh { luu, ocr_lai, toi });
     let vung = Rect::from_min_max(egui::pos2(thanh.left(), thanh.bottom()), ui.max_rect().max);
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(vung));
     let rong_form = (vung.width() * 0.45).round();
@@ -456,19 +431,77 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     });
 }
 
+/// Việc người dùng bấm ở thanh công cụ của chi tiết file.
+struct VietThanh {
+    luu: bool,
+    ocr_lai: bool,
+    toi: Option<usize>,
+}
+
+/// Chuẩn bị bản sửa tay của file `i`: nạp giá trị hiện có khi đổi file / có kết quả mới; trả (trạng thái, đang có sửa chưa Lưu).
+fn chuan_bi_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize) -> (TrangThai, bool) {
+    let tt = m.tt.get(i).cloned().unwrap_or(TrangThai::Cho);
+    // Giá trị hiện tại + bản sửa
+    let goc: Vec<String> = match &tt {
+        TrangThai::Xong(b) => b.theo_truong(loai),
+        _ => vec![String::new(); loai.truong.len()],
+    };
+    let can_moi = match &m.kq.sua {
+        Some((j, g, b)) => *j != i || b.len() != goc.len() || (*g != goc && b == g),
+        None => true,
+    };
+    if can_moi {
+        m.kq.sua = Some((i, goc.clone(), goc.clone()));
+        m.kq.o_so = (i + 1).to_string();
+    }
+    let doi = m.kq.sua.as_ref().is_some_and(|(_, g, b)| g != b);
+    (tt, doi)
+}
+
+/// Chữ và màu trạng thái của file `i` (đã đọc bao lâu, lỗi, cần kiểm tra…).
+fn chu_trang_thai(m: &ManBocTach, i: usize, tt: &TrangThai) -> (String, Color32) {
+    match tt {
+        TrangThai::Xong(_) if m.kq.loi_doc_lai.as_ref().is_some_and(|(j, _)| *j == i) => (format!("ReOCR lỗi, giữ kết quả cũ: {}", m.kq.loi_doc_lai.as_ref().map_or("", |(_, e)| e.as_str())), DO),
+        TrangThai::Xong(b) if b.canh_bao.is_some() => (format!("Cần kiểm tra: {}", b.canh_bao.as_deref().unwrap_or("")), CAM_CB),
+        TrangThai::Cho => ("Chưa đọc".to_string(), CHU_PHU),
+        TrangThai::Dang => ("Đang đọc…".to_string(), CHU_PHU),
+        TrangThai::Xong(b) => (format!("Đã đọc: {} s", giay(Duration::from_secs_f32(b.giay))), CHU_PHU),
+        TrangThai::Loi(e) => (format!("Lỗi: {e}"), DO),
+    }
+}
+
+/// Làm các việc đã bấm ở thanh công cụ: Lưu (ghi Excel, báo Sheet), ReOCR, chuyển file.
+fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, i: usize, fp: &super::FilePdf, viec: VietThanh) {
+    if viec.luu {
+        luu_sua(m, loai, i, &fp.ten, fp.so_trang);
+        // Lưu: ghi lại Excel ngay; Sheet bật cờ, ghi lại cả tab trong ≤ 1 phút
+        m.ghi_excel(cfg);
+        m.sua_sheet(cfg, khoa, ctx);
+    }
+    if viec.ocr_lai {
+        m.doc_lai(i, cfg, khoa, ctx);
+    }
+    if let Some(k) = viec.toi {
+        m.kq.i_xem = k;
+        m.kq.cuon_toi = true;
+    }
+}
+
 /// Các trường: nhãn | ô (Trích yếu / Nội dung nhiều dòng); đang bóc → vòng xoay + "Đang bóc".
 fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangThai) {
     let Some((_, _, ban)) = &mut m.kq.sua else { return };
     if ban.len() != loai.truong.len() {
         return;
     }
+    let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
     egui::ScrollArea::vertical().id_salt("bt_kq_form_cuon").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
         for (k, tr) in loai.truong.iter().enumerate() {
             let nhieu_dong = matches!(tr.bien.as_str(), "trich_yeu" | "noi_dung");
             ui.horizontal_top(|ui| {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan_form(), chu_de::khung(26.0)), Sense::hover());
-                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, egui::FontId::proportional(chu_de::co(12.5)), CHU);
+                let (f_nhan, mau_nhan) = if la_rh { (crate::giao_dien::rh::chu(13.0), crate::giao_dien::rh::CHU_VUA) } else { (egui::FontId::proportional(chu_de::co(12.5)), CHU) };
+                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, f_nhan, mau_nhan);
                 let w = ui.available_width();
                 if *tt == TrangThai::Dang {
                     let cao = if nhieu_dong { chu_de::khung(56.0) } else { chu_de::khung(26.0) };
@@ -512,6 +545,15 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
     let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(Path::new(m.thu_muc.trim()), &b);
     m.tt[i] = TrangThai::Xong(b);
     m.kq.sua = None;
+}
+
+/// Hộp "Đã bóc tách xong" theo mẫu giao diện đang dùng (cùng kết quả như `ve_tong_ket`).
+pub(crate) fn ve_tong_ket_theo_giao_dien(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<bool> {
+    if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+        hop_rh::ve_tong_ket_rh(ctx, t, link_sheet)
+    } else {
+        ve_tong_ket(ctx, t, link_sheet)
+    }
 }
 
 /// Popup "Đã bóc tách xong": trả `Some(true)` = Xem file lỗi, `Some(false)` = Đóng.

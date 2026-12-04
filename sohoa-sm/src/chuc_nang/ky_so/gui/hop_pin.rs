@@ -42,29 +42,29 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
     let mut kq = KetQuaPin::Mo;
     let id_o = egui::Id::NULL.with("ks_pin_o");
     let sai = h.loi.is_some();
-    kieu::hop_ks(ctx, "ks_pin", 420.0, "chia_khoa", "Nhập mã PIN của token", kh::NEN_DAU_HOP, kieu::CHU, |ui| {
+    kieu::hop_ks(ctx, "ks_pin", 420.0, "chia_khoa", "Nhập mã PIN của token", kh::NEN_DAU_HOP, kieu::chu(), |ui| {
         egui::Frame::new().inner_margin(egui::Margin { left: 16, right: 16, top: 14, bottom: 12 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 8.0;
             // Thẻ chứng thư thu gọn
-            egui::Frame::new().fill(kieu::NEN_DAY).stroke(Stroke::new(1.0, kieu::VIEN_KHUNG)).corner_radius(5).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+            egui::Frame::new().fill(kieu::NEN_DAY).stroke(Stroke::new(1.0, kieu::vien_khung())).corner_radius(kieu::goc(5, 3)).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 10.0;
                     let (o, _) = ui.allocate_exact_size(egui::vec2(34.0, 34.0), Sense::hover());
-                    ui.painter().rect_filled(o, 6.0, NHAN_KY_SO.nen_16());
+                    ui.painter().rect_filled(o, f32::from(kieu::goc(6, 3)), NHAN_KY_SO.nen_16());
                     icon_svg::ve_net(ui, egui::Rect::from_center_size(o.center(), egui::vec2(20.0, 20.0)), "token", Some(NHAN_KY_SO.dam), 1.5);
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.add(egui::Label::new(RichText::new(&h.tom_tat.ten).font(font(13.0, false)).color(kieu::CHU)).truncate());
+                        ui.add(egui::Label::new(RichText::new(&h.tom_tat.ten).font(font(13.0, false)).color(kieu::chu())).truncate());
                         ui.add(egui::Label::new(RichText::new(&h.tom_tat.dong_phu).font(font(11.5, false)).color(kieu::CHU_PHU)).truncate());
                     });
                 });
             });
-            ui.label(RichText::new("Mã PIN").font(font(13.5, false)).color(kieu::CHU));
+            ui.label(RichText::new("Mã PIN").font(font(13.5, false)).color(kieu::chu()));
             let co_focus = ui.memory(|m| m.has_focus(id_o));
-            let vien = if sai { kieu::DO } else if co_focus { kieu::XANH } else { kieu::VIEN };
-            egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(if sai || co_focus { 1.5 } else { 1.0 }, vien)).corner_radius(4).show(ui, |ui| {
+            let vien = if sai { kieu::DO } else if co_focus { kieu::nhan() } else { kieu::vien_o() };
+            egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(if sai || co_focus { 1.5 } else { 1.0 }, vien)).corner_radius(kieu::goc(4, 3)).show(ui, |ui| {
                 // Ô nhập thật vẫn nhận phím nhưng chữ, con trỏ và vùng bôi đen của nó trong suốt; phần nhìn thấy là hàng
                 // chấm to vẽ đè lên, chạy từ trái sang phải (mỗi ký tự một chấm).
                 const CAO_O: f32 = 50.0;
@@ -97,13 +97,13 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
                 // Chấm đầu tiên nằm sát mép trái ô, các chấm sau nối dần sang phải
                 let x0 = o.left() + 20.0;
                 for i in 0..so {
-                    pt.circle_filled(egui::pos2(x0 + buoc * i as f32, o.center().y), ban_kinh, kieu::CHU);
+                    pt.circle_filled(egui::pos2(x0 + buoc * i as f32, o.center().y), ban_kinh, kieu::chu());
                 }
                 if co_focus {
                     // Con trỏ nhấp nháy ngay sau chấm cuối (ô trống thì ở chỗ chấm đầu tiên)
                     let x = if so == 0 { x0 - ban_kinh } else { x0 + rong + ban_kinh + 6.0 };
                     if ui.input(|i| i.time).fract() < 0.55 {
-                        pt.line_segment([egui::pos2(x, o.center().y - 11.0), egui::pos2(x, o.center().y + 11.0)], Stroke::new(1.6, kieu::XANH));
+                        pt.line_segment([egui::pos2(x, o.center().y - 11.0), egui::pos2(x, o.center().y + 11.0)], Stroke::new(1.6, kieu::nhan()));
                     }
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
                 }
@@ -121,7 +121,7 @@ pub(super) fn ve(ctx: &egui::Context, h: &mut HopPin) -> KetQuaPin {
             kieu::tick_chu(ui, &mut h.nho, "Nhớ mã PIN trên máy này");
             ui.add(egui::Label::new(RichText::new("Chỉ bật trên máy riêng. Xoá ở Cấu hình › Ký số hoặc nút Xoá PIN đã lưu.").font(font(11.5, false)).color(kieu::CHU_PHU)).wrap());
         });
-        kh::chan(ui, |ui| {
+        kieu::chan_hop(ui, |ui| {
             ui.label(RichText::new(if h.chi_ket_noi { "Enter = Kết nối · Esc = Huỷ" } else { "Enter = Ký · Esc = Huỷ" }).font(font(11.5, false)).color(kieu::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let nhan = if h.chi_ket_noi { "Kết nối".to_owned() } else if h.so_file > 0 { format!("Ký {} file", h.so_file) } else { "Ký".to_owned() };

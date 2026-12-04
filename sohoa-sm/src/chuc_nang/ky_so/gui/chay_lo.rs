@@ -147,6 +147,12 @@ impl ChayLo {
         self.mo.is_some() || self.lo.as_ref().is_some_and(|l| l.ket_thuc.is_none())
     }
 
+    /// Lô ký đang ghi file (đã qua bước nhập PIN, chưa kết thúc). Đang chờ nhập PIN / mở khoá token thì chưa có file nào
+    /// đang ghi dở nên đóng app không mất gì.
+    pub(super) fn dang_ghi_file(&self) -> bool {
+        self.lo.as_ref().is_some_and(|l| l.ket_thuc.is_none())
+    }
+
     pub(super) fn co_hop(&self) -> bool {
         self.mo.is_some() || self.pin.is_some() || self.lo.is_some() || self.trung.is_some() || self.hop_license.is_some() || self.loi.is_some() || self.mo_khoa_cho
     }
@@ -552,9 +558,9 @@ impl ManKySo {
         let Some(ke) = &self.chay.trung else { return };
         let so_trung = ke.iter().filter(|k| k.da_co).count();
         let mut chon: Option<Option<XuLyTrung>> = None;
-        kh::hop(ctx, "ks_trung_ten", 440.0, "File kết quả đã có", |ui| {
+        kieu::hop_nho(ctx, "ks_trung_ten", 440.0, "File kết quả đã có", |ui| {
             kh::than_chu(ui, &format!("Đã có {so_trung} file kết quả trùng tên trong thư mục ra. *Giữ cả hai* thêm (1), (2)… vào tên file mới; *Ghi đè* thay bản đã ký trước (không bao giờ đụng file gốc)."));
-            kh::chan(ui, |ui| {
+            kieu::chan_hop(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if kieu::nut(ui, None, "Ghi đè", KieuNut::Thuong, true).clicked() {
                         chon = Some(Some(XuLyTrung::GhiDe));
@@ -599,9 +605,9 @@ impl ManKySo {
     fn hop_loi(&mut self, ctx: &egui::Context) {
         let Some(loi) = &self.chay.loi else { return };
         let mut dong = false;
-        kh::hop(ctx, "ks_loi", 440.0, "Không ký được", |ui| {
+        kieu::hop_nho(ctx, "ks_loi", 440.0, "Không ký được", |ui| {
             kh::than_chu(ui, loi);
-            kh::chan(ui, |ui| {
+            kieu::chan_hop(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if kieu::nut(ui, None, "Đóng", KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                         dong = true;
@@ -653,12 +659,12 @@ impl ManKySo {
         } else {
             ("Đang chuẩn bị ký", "Đang mở khoá token và ký thử. Nếu token hiện hộp nhập mã PIN riêng, hãy nhập ở đó.")
         };
-        kh::hop(ctx, "ks_dang_mo", 380.0, tieu_de, |ui| {
+        kieu::hop_nho(ctx, "ks_dang_mo", 380.0, tieu_de, |ui| {
             egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.add(egui::Spinner::new());
-                    ui.add(egui::Label::new(RichText::new(loi_nhan).font(font(13.5, false)).color(kieu::CHU)).wrap());
+                    ui.add(egui::Label::new(RichText::new(loi_nhan).font(font(13.5, false)).color(kieu::chu())).wrap());
                 });
             });
         });
@@ -685,8 +691,8 @@ impl ManKySo {
             (Some(_), _) => ("KÝ XONG, CÓ FILE LỖI", Color32::from_rgb(0x1E, 0x4F, 0x18), kieu::XANH_LA),
             (None, Some(LyDoTamDung::RutToken)) => ("MẤT KẾT NỐI TOKEN", kieu::DO_DAM, kieu::CAM),
             (None, Some(LyDoTamDung::NguoiDung)) => ("ĐANG TẠM DỪNG", kieu::CHU_PHU, kieu::CHU_MO),
-            (None, None) if lo.luot > 1 => ("ĐANG KÝ LẠI FILE LỖI", kieu::XANH_CHU, kieu::XANH),
-            (None, None) => ("ĐANG KÝ SỐ", kieu::XANH_CHU, kieu::XANH),
+            (None, None) if lo.luot > 1 => ("ĐANG KÝ LẠI FILE LỖI", kieu::XANH_CHU, kieu::nhan()),
+            (None, None) => ("ĐANG KÝ SỐ", kieu::XANH_CHU, kieu::nhan()),
         };
         // Dòng chính: đang ký thì là tên file đang ký (token ký từng file một nên đó là file kế tiếp của lượt này)
         let ten_dang_ky = lo.yc.files.get(lo.ok + lo.loi).and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
@@ -723,24 +729,39 @@ impl ManKySo {
         let ky_lai_duoc = xong && loi_chung.is_none() && !lo.loi_i.is_empty() && self.chay.khoa.is_some();
         let so_loi_ky_lai = lo.loi_i.len();
         let mut viec = ViecTienDo::Khong;
-        let khung = egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, kieu::VIEN_KHUNG)).corner_radius(16).shadow(egui::Shadow { offset: [0, 8], blur: 28, spread: 0, color: Color32::from_black_alpha(56) });
-        egui::Modal::new(egui::Id::NULL.with("ks_tien_do")).frame(khung).backdrop_color(Color32::from_black_alpha(64)).show(ctx, |ui| {
+        let cd = kieu::co_dien();
+        // Dòng trạng thái: Red Hat chữ hoa nhỏ ở đầu thân; Cổ điển chữ thường, đậm, nằm trong dải tiêu đề xám nhạt
+        let mau_tt = if cd && mau_tt == kieu::XANH_CHU { kieu::CD_XANH } else { mau_tt };
+        let trang_thai = if cd { chu_thuong_dau(trang_thai) } else { trang_thai.to_owned() };
+        let dong_trang_thai = |ui: &mut egui::Ui| {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(&trang_thai).font(if cd { font(13.0, true) } else { font(11.5, false) }).color(mau_tt));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if loi_chung.is_none() {
+                        ui.label(RichText::new(format!("{:.0}%", phan(da) * 100.0)).font(font(if cd { 13.5 } else { 15.0 }, false)).color(kieu::chu()));
+                    }
+                });
+            });
+        };
+        egui::Modal::new(egui::Id::NULL.with("ks_tien_do")).frame(kieu::khung_hop()).backdrop_color(Color32::from_black_alpha(64)).show(ctx, |ui| {
             kieu::ap_kieu(ui);
             ui.set_width(420.0);
             ui.spacing_mut().item_spacing.y = 0.0;
-            egui::Frame::new().inner_margin(egui::Margin { left: 20, right: 20, top: 18, bottom: 14 }).show(ui, |ui| {
+            if cd {
+                egui::Frame::new().fill(kieu::CD_NEN_DAI).corner_radius(egui::CornerRadius { nw: 4, ne: 4, sw: 0, se: 0 }).inner_margin(egui::Margin { left: 12, right: 12, top: 9, bottom: 9 }).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    dong_trang_thai(ui);
+                });
+                kh::ke_ngang(ui, kieu::CD_VIEN);
+            }
+            egui::Frame::new().inner_margin(if cd { egui::Margin { left: 12, right: 12, top: 12, bottom: 12 } } else { egui::Margin { left: 20, right: 20, top: 18, bottom: 14 } }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.spacing_mut().item_spacing.y = 8.0;
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(trang_thai).font(font(11.5, false)).color(mau_tt));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if loi_chung.is_none() {
-                            ui.label(RichText::new(format!("{:.0}%", phan(da) * 100.0)).font(font(15.0, false)).color(kieu::CHU));
-                        }
-                    });
-                });
+                if !cd {
+                    dong_trang_thai(ui);
+                }
                 if loi_chung.is_none() {
-                    ui.add(egui::Label::new(RichText::new(&dong_chinh).font(font(16.0, false)).color(kieu::CHU)).truncate()).on_hover_text(&dong_chinh);
+                    ui.add(egui::Label::new(RichText::new(&dong_chinh).font(font(16.0, false)).color(kieu::chu())).truncate()).on_hover_text(&dong_chinh);
                     thanh_tien_do(ui, phan(ok), phan(loi), mau_ky);
                     ui.add(egui::Label::new(RichText::new(dong_phu).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate());
                     ba_con_so(ui, ok, con_lai, loi, &nguoi_ky);
@@ -763,8 +784,8 @@ impl ManKySo {
                     khung_file_loi(ui, &lo.bang);
                 }
             });
-            kh::ke_ngang(ui, kieu::VIEN_NHAT);
-            egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 10)).show(ui, |ui| {
+            kh::ke_ngang(ui, kieu::vien_nhat());
+            egui::Frame::new().fill(if cd { kieu::CD_NEN_DAI } else { Color32::TRANSPARENT }).corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: kieu::goc(16, 4), se: kieu::goc(16, 4) }).inner_margin(if cd { egui::Margin::symmetric(12, 8) } else { egui::Margin::symmetric(16, 10) }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
@@ -895,6 +916,12 @@ impl ManKySo {
     }
 }
 
+/// Chữ hoa chuyển thành chữ thường, chỉ chữ cái đầu viết hoa ("ĐANG KÝ SỐ" thành "Đang ký số").
+pub(super) fn chu_thuong_dau(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|d| d.to_string() + &c.as_str().to_lowercase()).unwrap_or_default()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ViecTienDo {
     Khong,
@@ -934,13 +961,13 @@ fn ba_con_so(ui: &mut egui::Ui, ok: usize, con: usize, loi: usize, nguoi_ky: &st
         let muc = |ui: &mut egui::Ui, mau: Color32, so: usize, nhan: &str, do_chu: bool| {
             let (c, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
             ui.painter().circle_filled(c.center(), 4.0, mau);
-            let mau_chu = if do_chu { kieu::DO_DAM } else { kieu::CHU };
+            let mau_chu = if do_chu { kieu::DO_DAM } else { kieu::chu() };
             ui.label(RichText::new(so.to_string()).font(font(12.5, false)).color(mau_chu));
             ui.label(RichText::new(nhan).font(font(12.5, false)).color(if do_chu { kieu::DO_DAM } else { kieu::CHU_VUA }));
             ui.add_space(9.0);
         };
         muc(ui, kieu::XANH_LA, ok, "đã ký", false);
-        muc(ui, kieu::VIEN, con, "chưa ký", false);
+        muc(ui, kieu::vien_o(), con, "chưa ký", false);
         muc(ui, kieu::DO, loi, "lỗi", loi > 0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add(egui::Label::new(RichText::new(nguoi_ky).font(font(12.0, false)).color(kieu::CHU_PHU)).truncate()).on_hover_text("Chứng thư đang dùng để ký");
@@ -950,7 +977,7 @@ fn ba_con_so(ui: &mut egui::Ui, ok: usize, con: usize, loi: usize, nguoi_ky: &st
 
 /// Khung đỏ nhạt chỉ nêu các file lỗi / chưa ký: chấm · tên · lý do (rê chuột xem đủ lý do).
 fn khung_file_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
-    egui::Frame::new().fill(Color32::from_rgb(0xFD, 0xF1, 0xF0)).stroke(Stroke::new(1.0, Color32::from_rgb(0xF3, 0xC6, 0xC1))).corner_radius(10).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+    egui::Frame::new().fill(Color32::from_rgb(0xFD, 0xF1, 0xF0)).stroke(Stroke::new(1.0, Color32::from_rgb(0xF3, 0xC6, 0xC1))).corner_radius(kieu::goc(10, 3)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().max_height(96.0).auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(7.0, 4.0);
@@ -959,7 +986,7 @@ fn khung_file_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
                     let (o, _) = ui.allocate_exact_size(egui::vec2(6.0, crate::giao_dien::chu_de::khung(14.0)), Sense::hover());
                     ui.painter().circle_filled(o.center(), 3.0, if *chua_ky { kieu::CAM } else { kieu::DO });
                     let rong_ten = (ui.available_width() * 0.45).max(60.0);
-                    let g = crate::app::trang_chu::cat(ui.painter(), ten, font(12.5, false), kieu::CHU, rong_ten, false);
+                    let g = crate::app::trang_chu::cat(ui.painter(), ten, font(12.5, false), kieu::chu(), rong_ten, false);
                     let (o_ten, ph) = ui.allocate_exact_size(g.size(), Sense::hover());
                     ui.painter().galley(o_ten.min, g, Color32::PLACEHOLDER);
                     ph.on_hover_text(ten);

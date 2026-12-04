@@ -7,6 +7,7 @@ use eframe::egui::{self, Align, Color32, CornerRadius, Layout, Margin, RichText,
 
 use super::loc::lien_ket;
 use super::{BoLoc, LocKySo, UngDung, DO_SAM, THONG_BAO_THONG_KE};
+use crate::giao_dien::bang_kieu;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, HO_FONT_DAM, NEN, NEN_TIEU_DE, NUT_HOVER, VIEN, VIEN_NHAT, XAM_TIEN_DO, XANH_COBALT, XANH_LA};
@@ -39,7 +40,7 @@ impl UngDung {
         self.nhan_so_pdf();
         ui.horizontal(|ui| {
             let ranh = self.dang_dem.is_none();
-            let nhan = ui.label("Chọn thư mục pdf:");
+            let nhan = ui.label("Thư mục PDF:");
             let rong_o = ui.available_width() - 2.0 * (RONG_NUT + ui.spacing().item_spacing.x);
             let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(rong_o).margin(LE_O_CO_NUT_XOA);
             let phan_hoi = ui.add_enabled(ranh, o).labelled_by(nhan.id);
@@ -330,6 +331,8 @@ impl UngDung {
                 }
                 _ => {}
             }
+        } else if bang_kieu::bang(&ctx).la_red_hat {
+            self.ve_lam_viec_rh(ui);
         } else {
             egui::Panel::bottom("trang_thai").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 4, bottom: 8 })).show(ui, |ui| self.thanh_trang_thai(ui));
             egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 10, bottom: 4 })).show(ui, |ui| {
@@ -341,6 +344,10 @@ impl UngDung {
             });
         }
 
-        self.popup_xong(&ctx);
+        if bang_kieu::bang(&ctx).la_red_hat {
+            self.hop_dem_rh(&ctx);
+        } else {
+            self.popup_xong(&ctx);
+        }
     }
 }

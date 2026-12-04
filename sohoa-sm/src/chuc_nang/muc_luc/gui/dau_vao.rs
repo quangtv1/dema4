@@ -54,7 +54,7 @@ impl ManMucLuc {
 
     /// Bảng dưới dòng 1: các dòng đầu sheet, cột đầu = số dòng như Excel; dòng tiêu đề tô nền xanh nhạt + đậm,
     /// dòng phía trên nó chữ mờ (bị bỏ qua) — dữ liệu lấy từ dòng ngay sau dòng tô nền. Cột co theo chữ, cuộn ngang.
-    fn xem_dong_dau(ui: &mut egui::Ui, dau: &[(usize, Vec<String>)], dong_tieu_de: usize) {
+    pub(super) fn xem_dong_dau(ui: &mut egui::Ui, dau: &[(usize, Vec<String>)], dong_tieu_de: usize) {
         let cao = chu_de::khung(22.0);
         const NEN_DAU: Color32 = Color32::from_rgb(0xDC, 0xE8, 0xF7);
         let f = egui::FontId::proportional(chu_de::co(12.0));

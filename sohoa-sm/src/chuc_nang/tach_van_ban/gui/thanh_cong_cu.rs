@@ -29,7 +29,7 @@ impl ManTach {
             ui.spacing_mut().button_padding.x = 6.0;
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.horizontal(|ui| {
-                ui.set_height(chu_de::khung(30.0));
+                ui.set_height(chu_de::khung(if bk.la_red_hat { super::kieu_red_hat::CAO_TIEU_DE } else { 30.0 }));
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // Bộ lọc: 5 mục gom vào 1 tab thả xuống (mang tên mục đang chọn); Điểm cắt là tab riêng
                 let muc = self.loc_menu;
@@ -100,7 +100,14 @@ impl ManTach {
                         Sap::DungLuongTang => "Nhỏ → lớn",
                         Sap::DungLuongGiam => "Lớn → nhỏ",
                     };
-                    let r = ui.add(nut_phang((atom(BieuTuong::SapXep, 15.0), ten_sap, atom(BieuTuong::ChevronXuong, 11.0)), false)).on_hover_text("Sắp xếp");
+                    let r = ui.scope(|ui| {
+                        // Red Hat: icon cách chữ 8 px (mặc định 4)
+                        if bk.la_red_hat {
+                            ui.spacing_mut().icon_spacing = 8.0;
+                        }
+                        ui.add(nut_phang((atom(BieuTuong::SapXep, 15.0), ten_sap, atom(BieuTuong::ChevronXuong, 11.0)), false)).on_hover_text("Sắp xếp")
+                    })
+                    .inner;
                     egui::Popup::menu(&r).show(|ui| {
                         for (s, icon, ten) in [(Sap::ThuTu, BieuTuong::DanhSachSo, "Thứ tự trang"), (Sap::DungLuongTang, BieuTuong::TangDan, "Dung lượng: nhỏ → lớn"), (Sap::DungLuongGiam, BieuTuong::GiamDan, "Dung lượng: lớn → nhỏ")] {
                             if muc_menu_icon(ui, icon, ten, self.sap == s, 200.0).clicked() {
@@ -230,7 +237,8 @@ pub(super) enum NoiDungNut {
 
 /// Nhóm nút cùng loại: nền #EDF1F6 bo 4, nút không viền sát nhau.
 pub(super) fn nhom_nut(ui: &mut egui::Ui, f: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(NEN_NHOM_NUT).corner_radius(4).inner_margin(Margin::symmetric(2, 1)).show(ui, |ui| {
+    let bo = if crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat { 255 } else { 4 };
+    egui::Frame::new().fill(NEN_NHOM_NUT).corner_radius(bo).inner_margin(Margin::symmetric(2, 1)).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 1.0;
         ui.horizontal(f);
     });
@@ -252,13 +260,14 @@ pub(super) fn nut_nhom(ui: &mut egui::Ui, nd: NoiDungNut, (het, mot_phan): (bool
     };
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, &ten));
     let mo = if bat { 1.0 } else { 0.4 };
+    let bo = if crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat { r.height() / 2.0 } else { 3.0 };
     let p = ui.painter();
     if bat && het {
-        p.rect_filled(r, 3.0, XANH_NUT);
+        p.rect_filled(r, bo, XANH_NUT);
     } else if bat && mot_phan {
-        p.rect(r, 3.0, Color32::WHITE, Stroke::new(2.0, XANH_NUT), StrokeKind::Inside);
+        p.rect(r, bo, Color32::WHITE, Stroke::new(2.0, XANH_NUT), StrokeKind::Inside);
     } else if bat && ph.hovered() {
-        p.rect_filled(r, 3.0, NEN_NHOM_HOVER);
+        p.rect_filled(r, bo, NEN_NHOM_HOVER);
     }
     match nd {
         NoiDungNut::Chu(c, mau) => {

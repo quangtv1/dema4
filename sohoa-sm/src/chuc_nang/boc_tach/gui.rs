@@ -22,6 +22,7 @@ use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 pub mod cau_hinh;
 mod hop_loai;
 pub(crate) mod ket_qua;
+mod kieu_red_hat;
 mod truong;
 mod xem_pdf;
 
@@ -67,6 +68,8 @@ pub(crate) enum Hop {
     /// Hỏi trước khi đọc lại cả thư mục (kể cả file đã có kết quả); danh sách file lập lúc bấm xác nhận
     /// (thư mục có thể đã đổi trong lúc hộp đang mở).
     XacNhanChayLai,
+    /// Mẫu Red Hat: hộp xác nhận trước khi chạy `ds` (nút chạy nào đã bấm) — Cổ điển chạy ngay.
+    XacNhanChay(Vec<usize>, ket_qua::NutChay),
 }
 
 pub struct ManBocTach {
@@ -123,6 +126,8 @@ pub struct ManBocTach {
     cho_tu_scan: Vec<PathBuf>,
     /// Dòng thông báo ngắn ở cuối màn (hiện vài giây).
     ghi_chu: Option<(String, std::time::Instant)>,
+    /// Mẫu Red Hat: đã bấm ✕ ở hộp "Đang bóc tách" (việc vẫn chạy, nút Dừng ở thanh dưới); hết lần chạy thì hiện lại.
+    pub(crate) an_hop_chay: bool,
 }
 
 /// Loại tài liệu chọn sẵn khi mở màn Bóc tách.
@@ -167,6 +172,7 @@ impl Default for ManBocTach {
             cho_chay: None,
             cho_tu_scan: Vec::new(),
             ghi_chu: None,
+            an_hop_chay: false,
         };
         // Mở màn là đã chọn sẵn loại tài liệu mặc định
         m.loai = m.loai_mac_dinh();
@@ -371,8 +377,14 @@ impl ManBocTach {
         if self.man_dau() {
             self.xu_ly_man_dau(crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::BOC_TACH), &ctx);
         } else {
-            let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
+            let bk = crate::giao_dien::bang_kieu::bang(&ctx);
+            if bk.la_red_hat {
+                let khung = egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8));
+                egui::CentralPanel::default().frame(khung).show(ui, |ui| cfg_doi = self.ve_lam_viec_rh(ui, cfg, khoa));
+            } else {
+                let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
+                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
+            }
         }
         if let Some(ds) = self.yeu_cau_chay.take() {
             self.bat_dau(ds, cfg, khoa, &ctx);
@@ -698,33 +710,75 @@ impl ManBocTach {
         }
     }
 
+    /// Nội dung dòng đáy: File PDF · Trang sẽ đọc · Ước tính (song song), hoặc trạng thái chạy / lỗi quét; kiểu chữ theo `c`.
+    fn job_dong_day(&self, cfg: &CauHinhBocTach, c: &kieu_red_hat::ChuDay) -> egui::text::LayoutJob {
+        let mut job = egui::text::LayoutJob::default();
+        if self.dong_trang_thai(&mut job, c) {
+        } else if self.quet.is_some() {
+            job.append("Đang tìm file PDF…", 0.0, c.thuong.clone());
+        } else if let Some(e) = &self.loi_quet {
+            job.append(e, 0.0, c.loi.clone());
+        } else if !self.files.is_empty() {
+            job.append("File PDF: ", 0.0, c.thuong.clone());
+            job.append(&so_nguyen(self.files.len()), 0.0, c.dam.clone());
+            if self.loai.is_some() {
+                let trang = self.so_trang_doc();
+                job.append(" · Trang sẽ đọc: ", 0.0, c.thuong.clone());
+                job.append(&so_nguyen(trang), 0.0, c.dam.clone());
+                if let Some(n) = self.ncc {
+                    let ss = cfg.mo_hinh(n).song_song.max(1);
+                    let giay = trang as f32 * self.truong.giay_moi_trang().unwrap_or(GIAY_MOI_TRANG) / ss as f32;
+                    job.append(&format!(" · Ước tính ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(Duration::from_secs_f32(giay))), 0.0, c.thuong.clone());
+                    job.append(&format!(" ({ss} yêu cầu song song)"), 0.0, c.mo.clone());
+                }
+            }
+        } else if !self.thu_muc.trim().is_empty() {
+            job.append("Không có file PDF trong thư mục này", 0.0, c.thuong.clone());
+        }
+        job
+    }
+
+    /// Nút chạy chính theo trạng thái: (loại nút, nhãn, gợi ý, bật được, danh sách file đang hiện theo ô lọc).
+    fn nut_chay_hien_tai(&self) -> (ket_qua::NutChay, String, String, bool, Vec<usize>) {
+        let san_sang = self.san_sang();
+        let hien = if san_sang { self.hien() } else { vec![] };
+        let nut = ket_qua::nut_chay(&self.tt, self.kq.loc.trim().is_empty(), hien.len());
+        let (chu, goi_y) = match nut {
+            _ if !san_sang => ("Bắt đầu".to_string(), "Chọn nguồn văn bản, mô hình đọc và loại tài liệu trước".to_string()),
+            ket_qua::NutChay::BatDau => ("Bắt đầu".into(), "Đọc mọi file PDF trong thư mục".into()),
+            ket_qua::NutChay::TiepTuc(n) => (format!("Tiếp tục ({n})"), format!("Chỉ đọc {n} file chưa có kết quả — file đã đọc giữ nguyên, không đọc lại")),
+            ket_qua::NutChay::ChayLaiTatCa => ("Chạy lại tất cả".into(), "Mọi file đã có kết quả — đọc lại cả thư mục (hỏi xác nhận trước)".into()),
+            ket_qua::NutChay::ChayLaiLoc(k) => (format!("Chạy lại ({k})"), format!("Đọc lại {k} file đang hiện theo bộ lọc")),
+        };
+        let bat = san_sang && !hien.is_empty() && self.kq.doc_lai.is_none();
+        (nut, chu, goi_y, bat, hien)
+    }
+
+    /// Bấm nút chạy chính. `xac_nhan` (mẫu Red Hat): hỏi trước, trừ "Chạy lại tất cả" vốn đã có hộp riêng; Cổ điển chạy ngay.
+    fn bam_nut_chay(&mut self, nut: ket_qua::NutChay, hien: Vec<usize>, xac_nhan: bool) {
+        match nut {
+            ket_qua::NutChay::ChayLaiTatCa => self.hop = Some(Hop::XacNhanChayLai),
+            _ => {
+                let ds = if let ket_qua::NutChay::TiepTuc(_) = nut { ket_qua::chi_so_chua_doc(&self.tt) } else { hien };
+                if xac_nhan {
+                    self.hop = Some(Hop::XacNhanChay(ds, nut));
+                } else {
+                    self.yeu_cau_chay = Some(ds);
+                }
+            }
+        }
+    }
+
     /// Dòng đáy: File PDF · Trang sẽ đọc · Ước tính (song song) + nút Bắt đầu.
     fn dong_day(&mut self, ui: &mut egui::Ui, cfg: &CauHinhBocTach) {
         ui.horizontal(|ui| {
-            let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
-            let mut job = egui::text::LayoutJob::default();
-            if self.dong_trang_thai(&mut job) {
-            } else if self.quet.is_some() {
-                job.append("Đang tìm file PDF…", 0.0, thuong.clone());
-            } else if let Some(e) = &self.loi_quet {
-                job.append(e, 0.0, crate::giao_dien::widget::chu_dong(DO, false));
-            } else if !self.files.is_empty() {
-                job.append("File PDF: ", 0.0, thuong.clone());
-                job.append(&so_nguyen(self.files.len()), 0.0, dam.clone());
-                if self.loai.is_some() {
-                    let trang = self.so_trang_doc();
-                    job.append(" · Trang sẽ đọc: ", 0.0, thuong.clone());
-                    job.append(&so_nguyen(trang), 0.0, dam.clone());
-                    if let Some(n) = self.ncc {
-                        let ss = cfg.mo_hinh(n).song_song.max(1);
-                        let giay = trang as f32 * self.truong.giay_moi_trang().unwrap_or(GIAY_MOI_TRANG) / ss as f32;
-                        job.append(&format!(" · Ước tính ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(Duration::from_secs_f32(giay))), 0.0, thuong.clone());
-                        job.append(&format!(" ({ss} yêu cầu song song)"), 0.0, crate::giao_dien::widget::chu_dong(CHU_MO, false));
-                    }
-                }
-            } else if !self.thu_muc.trim().is_empty() {
-                job.append("Không có file PDF trong thư mục này", 0.0, thuong.clone());
-            }
+            let kieu = kieu_red_hat::ChuDay {
+                thuong: crate::giao_dien::widget::chu_dong(CHU_PHU, false),
+                dam: crate::giao_dien::widget::chu_dong(CHU, true),
+                mo: crate::giao_dien::widget::chu_dong(CHU_MO, false),
+                loi: crate::giao_dien::widget::chu_dong(DO, false),
+            };
+            let job = self.job_dong_day(cfg, &kieu);
             if !job.text.is_empty() {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
                 bt::ve(ui.painter(), r, BieuTuong::ThongTin, CHU_PHU);
@@ -738,23 +792,9 @@ impl ManBocTach {
                     }
                     return;
                 }
-                let bat = self.san_sang();
-                let hien = if bat { self.hien() } else { vec![] };
-                let nut = ket_qua::nut_chay(&self.tt, self.kq.loc.trim().is_empty(), hien.len());
-                let (chu, goi_y) = match nut {
-                    _ if !bat => ("Bắt đầu".to_string(), "Chọn nguồn văn bản, mô hình đọc và loại tài liệu trước".to_string()),
-                    ket_qua::NutChay::BatDau => ("Bắt đầu".into(), "Đọc mọi file PDF trong thư mục".into()),
-                    ket_qua::NutChay::TiepTuc(n) => (format!("Tiếp tục ({n})"), format!("Chỉ đọc {n} file chưa có kết quả — file đã đọc giữ nguyên, không đọc lại")),
-                    ket_qua::NutChay::ChayLaiTatCa => ("Chạy lại tất cả".into(), "Mọi file đã có kết quả — đọc lại cả thư mục (hỏi xác nhận trước)".into()),
-                    ket_qua::NutChay::ChayLaiLoc(k) => (format!("Chạy lại ({k})"), format!("Đọc lại {k} file đang hiện theo bộ lọc")),
-                };
-                let bat = bat && !hien.is_empty() && self.kq.doc_lai.is_none();
+                let (nut, chu, goi_y, bat, hien) = self.nut_chay_hien_tai();
                 if ui.add_enabled(bat, nut_mau(&chu, if bat { XANH_LA } else { NUT_TAT }).min_size(egui::vec2(chu_de::khung(130.0), chu_de::khung(28.0)))).on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
-                    match nut {
-                        ket_qua::NutChay::TiepTuc(_) => self.yeu_cau_chay = Some(ket_qua::chi_so_chua_doc(&self.tt)),
-                        ket_qua::NutChay::ChayLaiTatCa => self.hop = Some(Hop::XacNhanChayLai),
-                        _ => self.yeu_cau_chay = Some(hien.clone()),
-                    }
+                    self.bam_nut_chay(nut, hien, false);
                 }
                 // Còn file chưa đọc: "Chạy lại tất cả" là nút phụ, vẫn phải xác nhận
                 if bat && matches!(nut, ket_qua::NutChay::TiepTuc(_)) && ui.add(egui::Button::new("Chạy lại tất cả").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(28.0)))).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
@@ -766,7 +806,7 @@ impl ManBocTach {
 
     fn cac_hop(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
         if let Some(t) = &self.tong_ket {
-            match ket_qua::ve_tong_ket(ctx, t, &cfg.sheet_link) {
+            match ket_qua::ve_tong_ket_theo_giao_dien(ctx, t, &cfg.sheet_link) {
                 Some(true) => {
                     self.tong_ket = None;
                     self.tab = Tab::KetQua;
@@ -776,10 +816,12 @@ impl ManBocTach {
                 None => {}
             }
         }
+        self.hop_dang_chay_rh(ctx);
         // Đang chạy: không áp thay đổi loại tài liệu (đóng popup nếu đang mở)
-        if self.dang_chay() && matches!(self.hop, Some(Hop::Sua(_) | Hop::XacNhanXoa(_) | Hop::LuuMoi(..) | Hop::XacNhanChayLai)) {
+        if self.dang_chay() && matches!(self.hop, Some(Hop::Sua(_) | Hop::XacNhanXoa(_) | Hop::LuuMoi(..) | Hop::XacNhanChayLai | Hop::XacNhanChay(..))) {
             self.hop = None;
         }
+        let la_red_hat = crate::giao_dien::bang_kieu::bang(ctx).la_red_hat;
         let Some(hop) = &mut self.hop else { return };
         let mut dong = false;
         let mut sau: Option<Hop> = None;
@@ -822,7 +864,8 @@ impl ManBocTach {
             Hop::XacNhanChayLai => {
                 let tong = self.files.len();
                 let da_co = (0..tong).filter(|&i| !matches!(self.tt.get(i), Some(ket_qua::TrangThai::Cho) | None)).count();
-                match hop_loai::ve_xn_chay_lai(ctx, tong, da_co) {
+                let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &self.thu_muc, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), ncc: self.ncc, cfg }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
+                match tra_loi {
                     Some(true) => {
                         self.yeu_cau_chay = Some((0..tong).collect());
                         dong = true;
@@ -831,6 +874,14 @@ impl ManBocTach {
                     None => {}
                 }
             }
+            Hop::XacNhanChay(ds, nut) => match ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &self.thu_muc, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), ncc: self.ncc, cfg }, ds, *nut, 0) {
+                Some(true) => {
+                    self.yeu_cau_chay = Some(std::mem::take(ds));
+                    dong = true;
+                }
+                Some(false) => dong = true,
+                None => {}
+            },
             Hop::LuuMoi(b, ten) => {
                 let da_co: Vec<String> = self.ds_loai.iter().map(|l| l.ten.clone()).collect();
                 match hop_loai::ve_luu_moi(ctx, ten, &self.ds_loai[b.chi_so].ten, &da_co) {

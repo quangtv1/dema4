@@ -6,7 +6,6 @@
 use eframe::egui::{self, Color32, FontFamily, FontId, Rect, RichText, Sense, Stroke};
 
 use super::super::hop_cau_hinh::{HopCauHinh, TabCauHinh};
-use super::red_hat::kieu_rh;
 use super::{chu_trang_thai, KetQuaTrang, CUA_SO};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::chu_de::{co, khung, nhan, ChuDam, HO_FONT_DAM, MD_CHU as CHU, MD_CHU_PHU as CHU_PHU, MD_VIEN as VIEN};
@@ -28,6 +27,21 @@ const NET_XAM: Color32 = Color32::from_rgb(0x4B, 0x55, 0x63);
 const CAO_DAU: f32 = 78.0;
 const CAO_HANG_NUT: f32 = 40.0;
 const CAO_NUT: f32 = 26.0;
+
+/// Icon nét mảnh 16 px của từng tab ở cột trái và đầu trang.
+fn icon_cd(t: TabCauHinh) -> &'static str {
+    match t {
+        TabCauHinh::Dem => "cdch_dem",
+        TabCauHinh::Tach => "cdch_tach",
+        TabCauHinh::MucLuc => "cdch_muc_luc",
+        TabCauHinh::BocTach => "cdch_boc",
+        TabCauHinh::XoaGhim => "cdch_ghim",
+        TabCauHinh::KySo => "cdch_ky",
+        TabCauHinh::ScanCanon => "cdch_scan",
+        TabCauHinh::GiaoDien => "cdch_giao_dien",
+        TabCauHinh::DuLieu => "cdch_du_lieu",
+    }
+}
 
 fn chu_thuong(x: f32) -> FontId {
     FontId::proportional(co(x))
@@ -197,7 +211,7 @@ impl HopCauHinh {
             p.rect_filled(o, 5.0, NEN_RE);
         }
         let x_bt = if thu { o.center().x } else { o.left() + 18.0 };
-        icon_svg::ve_net(ui, Rect::from_center_size(egui::pos2(x_bt, o.center().y), egui::vec2(18.0, 18.0)), kieu_rh(t).0, Some(if chon { ma.chinh } else { NET_XAM }), 1.6);
+        icon_svg::ve(ui, Rect::from_center_size(egui::pos2(x_bt, o.center().y), egui::vec2(16.0, 16.0)), icon_cd(t), Some(if chon { ma.chinh } else { NET_XAM }));
         let doi = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && self.doi(t);
         if !thu {
             let mau = if chon { ma.dam } else { CHU };
@@ -283,7 +297,7 @@ impl HopCauHinh {
         let cao_chu = g_ten.size().y + if co_mo_ta { 3.0 + g_mo.size().y } else { 0.0 };
         let y_ten = cot.top() + ((cao_dau - cao_chu) / 2.0).max(10.0);
         let o_icon = Rect::from_center_size(egui::pos2(cot.left() + 4.0 + 9.0, y_ten + g_ten.size().y / 2.0), egui::vec2(18.0, 18.0));
-        icon_svg::ve_net(ui, o_icon, kieu_rh(t).0, Some(ma.chinh), 1.7);
+        icon_svg::ve(ui, Rect::from_center_size(o_icon.center(), egui::vec2(16.0, 16.0)), icon_cd(t), Some(ma.chinh));
         let cao_ten = g_ten.size().y;
         p.galley(egui::pos2(cot.left() + 4.0 + 28.0, y_ten), g_ten, CHU);
         if co_mo_ta {

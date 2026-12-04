@@ -120,7 +120,7 @@ fn muc(ui: &mut egui::Ui, tieu_de: &str, phai: Option<String>, noi_dung: impl Fn
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 8.0;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(tieu_de).font(font(13.5, false)).color(kieu::CHU));
+            ui.label(RichText::new(tieu_de).font(font(13.5, false)).color(kieu::chu()));
             if let Some(p) = phai {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(RichText::new(p).font(font(13.0, false)).color(kieu::CHU_PHU));
@@ -136,11 +136,11 @@ fn nut_zoom(ui: &mut egui::Ui, chu: &str, rong: f32, bat: bool, ten: &str, bo: (
     let (r, ph) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(26.0)), if bat { Sense::click() } else { Sense::hover() });
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, bat, ten));
     let re = bat && ph.hovered();
-    let bo_goc = (r.height() / 2.0) as u8;
+    let bo_goc = if kieu::co_dien() { 3 } else { (r.height() / 2.0) as u8 };
     let (trai, phai) = (if bo.0 { bo_goc } else { 0 }, if bo.1 { bo_goc } else { 0 });
     let goc = egui::CornerRadius { nw: trai, sw: trai, ne: phai, se: phai };
-    ui.painter().rect(r, goc, if re { kieu::XANH_NHAT } else { Color32::WHITE }, Stroke::new(1.0, kieu::VIEN), StrokeKind::Inside);
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font(if rong > 40.0 { 12.0 } else { 15.0 }, false), if !bat { kieu::CHU_MO } else if re { kieu::XANH_CHU } else { kieu::CHU });
+    ui.painter().rect(r, goc, if re { kieu::nen_chon() } else { Color32::WHITE }, Stroke::new(1.0, kieu::vien_o()), StrokeKind::Inside);
+    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, chu, font(if rong > 40.0 { 12.0 } else { 15.0 }, false), if !bat { kieu::CHU_MO } else if re { kieu::XANH_CHU } else { kieu::chu() });
     if bat { ph.on_hover_cursor(egui::CursorIcon::PointingHand) } else { ph }
 }
 
@@ -338,7 +338,7 @@ impl ThietKe {
     pub(super) fn ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhKySo, co_mm: &mut (f64, f64), nguoi: &NguoiXem, cao: f32) -> bool {
         let mut doi = false;
         let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
-        ui.painter().rect(r, 12.0, NEN_BAN, Stroke::new(1.0, kieu::VIEN_KHUNG), StrokeKind::Inside);
+        ui.painter().rect(r, f32::from(kieu::goc(12, 3)), NEN_BAN, Stroke::new(1.0, kieu::vien_khung()), StrokeKind::Inside);
         let mut zoom = self.zoom.unwrap_or(1.0).clamp(ZOOM_KHOANG.0, ZOOM_KHOANG.1);
         let hang = Rect::from_min_max(r.min + egui::vec2(12.0, chu_de::khung(9.0)), egui::pos2(r.right() - 12.0, r.top() + chu_de::khung(37.0)));
         ui.scope_builder(egui::UiBuilder::new().max_rect(hang).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
@@ -421,7 +421,7 @@ impl ThietKe {
             // Ô thông tin đang đổi kiểu chữ: bấm để chọn một đoạn (giữ Shift để chọn thêm), kéo để bôi đen nhiều
             // đoạn; ô không dời, không đổi cỡ. Nội dung không sửa được.
             if phan == Phan::Chu && self.sua_chu {
-                ui.painter().rect_stroke(rr, 0.0, Stroke::new(2.0, kieu::XANH), StrokeKind::Outside);
+                ui.painter().rect_stroke(rr, 0.0, Stroke::new(2.0, kieu::nhan()), StrokeKind::Outside);
                 if let Some(c) = &chu_ve {
                     let tai = ph.interact_pointer_pos().map(|p| c.ky_tu_tai(p));
                     let trong = |lo: usize, hi: usize| -> Vec<(usize, usize)> { c.doan.iter().filter(|(_, r)| r.start < hi && r.end > lo).map(|(k, _)| *k).collect() };
@@ -462,9 +462,9 @@ impl ThietKe {
                 self.thoi_sua_chu();
             }
             if chon {
-                ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.5, kieu::XANH), StrokeKind::Inside);
+                ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.5, kieu::nhan()), StrokeKind::Inside);
             } else if ph.hovered() {
-                ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.0, kieu::XANH.gamma_multiply(0.5)), StrokeKind::Inside);
+                ui.painter().rect_stroke(rr, 0.0, Stroke::new(1.0, kieu::nhan().gamma_multiply(0.5)), StrokeKind::Inside);
             }
             if ph.clicked() || ph.drag_started() {
                 self.chon = Some(phan);
@@ -489,7 +489,7 @@ impl ThietKe {
                 let tam = egui::pos2(rr.center().x + f32::from(dx) * rr.width() / 2.0, rr.center().y + f32::from(dy) * rr.height() / 2.0);
                 let pt = ui.interact(Rect::from_center_size(tam, Vec2::splat(14.0)), ui.scope_id().with(("ks_tk_tay", dx, dy)), Sense::drag());
                 pt.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Tay nắm phần {dx} {dy}")));
-                ui.painter().rect(Rect::from_center_size(tam, Vec2::splat(8.0)), 0.0, Color32::WHITE, Stroke::new(1.5, kieu::XANH), StrokeKind::Inside);
+                ui.painter().rect(Rect::from_center_size(tam, Vec2::splat(8.0)), 0.0, Color32::WHITE, Stroke::new(1.5, kieu::nhan()), StrokeKind::Inside);
                 if pt.drag_started() {
                     self.keo = Some(KeoPhan { phan, tay: Some((dx, dy)), o_dau: b, tong: Vec2::ZERO });
                 }
@@ -569,9 +569,9 @@ impl ThietKe {
                 for (i, (ky, bat, goi_y)) in [("A", deu_thuong, "Thường"), ("B", deu_dam, "Đậm"), ("I", deu_nghieng, "Nghiêng")].into_iter().enumerate() {
                     let (o, ph) = ui.allocate_exact_size(Vec2::splat(canh), Sense::click());
                     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, bat, goi_y));
-                    let (nen, mau) = if bat { (kieu::XANH, Color32::WHITE) } else if ph.hovered() { (kieu::XANH_NHAT, kieu::XANH_CHU) } else { (Color32::WHITE, kieu::CHU) };
-                    ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.5)), 6.0, Color32::from_black_alpha(34));
-                    ui.painter().rect(o, 6.0, nen, Stroke::new(1.0, if bat { kieu::XANH } else { kieu::VIEN }), StrokeKind::Inside);
+                    let (nen, mau) = if bat { (kieu::nhan(), Color32::WHITE) } else if ph.hovered() { (kieu::nen_chon(), kieu::XANH_CHU) } else { (Color32::WHITE, kieu::chu()) };
+                    ui.painter().rect_filled(o.translate(egui::vec2(0.0, 1.5)), f32::from(kieu::goc(6, 3)), Color32::from_black_alpha(34));
+                    ui.painter().rect(o, f32::from(kieu::goc(6, 3)), nen, Stroke::new(1.0, if bat { kieu::nhan() } else { kieu::vien_o() }), StrokeKind::Inside);
                     let mut job = egui::text::LayoutJob::simple_singleline(ky.to_owned(), font(14.5, i == 1), mau);
                     if let Some(doan) = job.sections.first_mut() {
                         doan.format.italics = i == 2;
@@ -622,10 +622,10 @@ impl ThietKe {
                 for (i, goi_y) in ["Xoay 90° theo chiều kim đồng hồ", "Lật trên – dưới", "Lật trái – phải"].into_iter().enumerate() {
                     let (o, ph) = ui.allocate_exact_size(Vec2::splat(CANH), Sense::click());
                     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, goi_y));
-                    let (nen, mau) = if ph.hovered() { (kieu::XANH_NHAT, kieu::XANH_CHU) } else { (Color32::WHITE, kieu::CHU) };
+                    let (nen, mau) = if ph.hovered() { (kieu::nen_chon(), kieu::XANH_CHU) } else { (Color32::WHITE, kieu::chu()) };
                     let p = ui.painter();
-                    p.rect_filled(o.translate(egui::vec2(0.0, 1.5)), 6.0, Color32::from_black_alpha(34));
-                    p.rect(o, 6.0, nen, Stroke::new(1.0, kieu::VIEN), StrokeKind::Inside);
+                    p.rect_filled(o.translate(egui::vec2(0.0, 1.5)), f32::from(kieu::goc(6, 3)), Color32::from_black_alpha(34));
+                    p.rect(o, f32::from(kieu::goc(6, 3)), nen, Stroke::new(1.0, kieu::vien_o()), StrokeKind::Inside);
                     let c = o.center();
                     if i == 0 {
                         icon_svg::ve_net(ui, Rect::from_center_size(c, Vec2::splat(16.0)), "xoay_phai", Some(mau), 1.6);
@@ -677,7 +677,7 @@ impl ThietKe {
                     let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(36.0)), Sense::click());
                     let chon = self.chon == Some(phan);
                     if chon || ph.hovered() {
-                        ui.painter().rect_filled(r, 6.0, if chon { kieu::XANH_NHAT } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
+                        ui.painter().rect_filled(r, f32::from(kieu::goc(6, 3)), if chon { kieu::nen_chon() } else { Color32::from_rgb(0xF1, 0xF5, 0xFB) });
                     }
                     let o_nho = Rect::from_min_size(r.min + egui::vec2(6.0, 4.0), Vec2::splat(28.0));
                     match self.anh_xem(ui.ctx(), &duong, cfg.huong_anh(phan == Phan::Anh2)) {
@@ -693,7 +693,7 @@ impl ThietKe {
                     let g_co = ui.painter().layout_no_wrap(co_o, font(13.0, false), kieu::CHU_PHU);
                     let rong_co = g_co.size().x;
                     ui.painter().galley(egui::pos2(r.right() - 86.0 - rong_co, r.center().y - g_co.size().y / 2.0), g_co, kieu::CHU_PHU);
-                    let g = crate::app::trang_chu::cat(ui.painter(), &ten, font(13.5, false), kieu::CHU, (r.width() - 44.0 - 96.0 - rong_co).max(20.0), true);
+                    let g = crate::app::trang_chu::cat(ui.painter(), &ten, font(13.5, false), kieu::chu(), (r.width() - 44.0 - 96.0 - rong_co).max(20.0), true);
                     ui.painter().galley(egui::pos2(r.left() + 42.0, r.center().y - g.size().y / 2.0), g, Color32::PLACEHOLDER);
                     let so_anh = if phan == Phan::Anh { "" } else { " 2" };
                     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Chọn ảnh{so_anh}")));

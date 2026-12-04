@@ -19,14 +19,43 @@ use crate::giao_dien::hop_thuc_hien::nut_do;
 use crate::giao_dien::icon_svg;
 use crate::giao_dien::rh::{self, KieuNut};
 
+/// Chiều cao hàng tiêu đề (tab Hồ sơ | Văn bản ở cột trái, thanh công cụ / điều hướng ở vùng duyệt): hai bên bằng nhau.
+pub(super) const CAO_TIEU_DE: f32 = 36.0;
+
+/// Che bốn góc ngoài của một khối bằng màu nền: nội dung vẽ tràn góc vuông (chân cột trái, lưới trang, thanh trạng thái)
+/// bị cắt theo cung bo `bo` của khối.
+fn che_goc(p: &egui::Painter, r: Rect, bo: f32, mau: Color32) {
+    const DOAN: usize = 12;
+    let mut mesh = egui::Mesh::default();
+    // (góc vuông, tâm cung, góc bắt đầu của cung)
+    let cac_goc = [
+        (r.left_top(), egui::pos2(r.left() + bo, r.top() + bo), std::f32::consts::PI),
+        (r.right_top(), egui::pos2(r.right() - bo, r.top() + bo), std::f32::consts::PI * 1.5),
+        (r.right_bottom(), egui::pos2(r.right() - bo, r.bottom() - bo), 0.0),
+        (r.left_bottom(), egui::pos2(r.left() + bo, r.bottom() - bo), std::f32::consts::FRAC_PI_2),
+    ];
+    for (goc, tam, bd) in cac_goc {
+        let dau = mesh.vertices.len() as u32;
+        mesh.colored_vertex(goc, mau);
+        for i in 0..=DOAN {
+            let a = bd + std::f32::consts::FRAC_PI_2 * i as f32 / DOAN as f32;
+            mesh.colored_vertex(tam + bo * egui::vec2(a.cos(), a.sin()), mau);
+        }
+        for i in 0..DOAN as u32 {
+            mesh.add_triangle(dau, dau + 1 + i, dau + 2 + i);
+        }
+    }
+    p.add(egui::Shape::mesh(mesh));
+}
+
 /// Panel cột trái: mở rộng = kéo đổi bề rộng 160–520 px; thu gọn = cố định. `khe` = khoảng cách tới vùng duyệt, nằm trong
 /// panel nên mép kéo rơi đúng vào khe giữa hai khối.
 fn cot_trai_panel_rh(id: &'static str, gon: bool, rong: f32, khe: f32) -> egui::Panel {
     let khung = egui::Frame::new().inner_margin(Margin { right: khe as i8, ..Margin::ZERO });
     if gon {
-        egui::Panel::left(egui::Id::unique(id).with("gon")).resizable(false).exact_size(cot_trai::RONG_GON + khe).frame(khung)
+        egui::Panel::left(egui::Id::unique(id).with("gon")).resizable(false).show_separator_line(false).exact_size(cot_trai::RONG_GON + khe).frame(khung)
     } else {
-        egui::Panel::left(id).resizable(true).default_size(rong + khe).size_range(160.0 + khe..=520.0 + khe).frame(khung)
+        egui::Panel::left(id).resizable(true).show_separator_line(false).default_size(rong + khe).size_range(160.0 + khe..=520.0 + khe).frame(khung)
     }
 }
 
@@ -63,8 +92,8 @@ impl ManTach {
             });
             ui.add_space(khe);
         }
-        egui::Panel::bottom("tach_day").frame(egui::Frame::new().inner_margin(Margin { top: khe as i8, ..Margin::ZERO })).show(ui, |ui| {
-            bang_kieu::tam(ui, bk, Margin::symmetric(20, 8), false, |ui| {
+        egui::Panel::bottom("tach_day").show_separator_line(false).frame(egui::Frame::new().inner_margin(Margin { top: khe as i8, ..Margin::ZERO })).show(ui, |ui| {
+            bang_kieu::tam(ui, bk, Margin::symmetric(20, 0), false, |ui| {
                 ui.spacing_mut().item_spacing = sp;
                 self.dong_thong_tin_tach_rh(ui, cfg);
             });
@@ -94,7 +123,7 @@ impl ManTach {
                 cfg.rong_cot_trai = rong;
                 self.cfg_doi = true;
             }
-            egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
+            let phai = egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
                 bang_kieu::tam(ui, bk, Margin::ZERO, true, |ui| {
                     ui.spacing_mut().item_spacing = sp;
                     match self.tab {
@@ -103,6 +132,11 @@ impl ManTach {
                     }
                 });
             });
+            // Chân cột trái, lưới và thanh trạng thái tô góc vuông: che bằng màu nền để khối giữ bo góc đúng kiểu
+            let bo = chu_de::bo_tam();
+            let khoi_trai = Rect::from_min_max(trai.response.rect.min, egui::pos2(trai.response.rect.right() - khe, trai.response.rect.bottom()));
+            che_goc(ui.painter(), khoi_trai, bo, bk.nen);
+            che_goc(ui.painter(), phai.response.rect, bo, bk.nen);
         });
     }
 
@@ -118,7 +152,7 @@ impl ManTach {
             let nhan = ui.label(RichText::new("Thư mục hồ sơ PDF:").font(rh::chu(13.5)).color(rh::CHU));
             let f = rh::dam(13.0);
             let rong_nut = |chu: &str, p: &egui::Painter| rh::rong_nut(p, chu, &f, Some(15.0), 14.0);
-            let rong_o = (ui.available_width() - rong_nut("Chọn", ui.painter()) - rong_nut(nhan_pt, ui.painter()) - 20.0).max(120.0);
+            let rong_o = (ui.available_width() - rong_nut("Chọn", ui.painter()) - rong_nut(nhan_pt, ui.painter()) - 3.0 * 10.0).max(120.0);
             let (r, _) = ui.allocate_exact_size(egui::vec2(rong_o, chu_de::khung(34.0)), Sense::hover());
             let p = ui.painter();
             p.rect(r, 6.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xc7, 0xc7, 0xc7)), StrokeKind::Inside);
@@ -160,7 +194,7 @@ impl ManTach {
 
     /// Hàng tab đầu cột trái: Hồ sơ (n) | Văn bản (n), gạch chân tím màu chức năng ở tab đang chọn.
     fn hang_tab_rh(&mut self, ui: &mut egui::Ui) {
-        let cao = chu_de::khung(42.0);
+        let cao = chu_de::khung(CAO_TIEU_DE);
         let bk = bang_kieu::bang(ui.ctx());
         let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
@@ -203,7 +237,7 @@ impl ManTach {
         let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
         let (chu_tt, _) = self.chu_trang_thai();
         ui.horizontal(|ui| {
-            ui.set_min_height(chu_de::khung(38.0));
+            ui.set_min_height(chu_de::khung(44.0));
             ui.spacing_mut().item_spacing.x = 18.0;
             let (o, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
             let an = cfg.an_dong_thu_muc;
@@ -223,7 +257,7 @@ impl ManTach {
             }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if self.tach.is_some() {
-                    if nut_do(ui, "Dừng", Some("dung"), true, 38.0).on_hover_text("Dừng tách (hồ sơ đang làm vẫn xong)").clicked() {
+                    if nut_do(ui, "Dừng", Some("dung"), true, 32.0).on_hover_text("Dừng tách (hồ sơ đang làm vẫn xong)").clicked() {
                         self.dung_tach();
                     }
                     nhan_trang_thai(ui, &chu_tt);
@@ -240,7 +274,7 @@ impl ManTach {
                 let bat = khoa.is_none();
                 let f = rh::dam(14.5);
                 let rong = rh::rong_nut(ui.painter(), "Tách", &f, Some(16.0), 26.0);
-                let (r, _) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(38.0)), Sense::hover());
+                let (r, _) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(32.0)), Sense::hover());
                 let ph = rh::nut(ui, r, ui.scope_id().with("nut_tach_rh"), "Tách", Some(("chay_net", 16.0)), f, KieuNut::Chinh, bat);
                 if ph.on_hover_text(khoa.as_deref().unwrap_or(&goi_y)).clicked() {
                     self.bam_nut_tach_rh(cfg);

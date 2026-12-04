@@ -423,6 +423,19 @@ impl ManScanCanon {
         self.chon
     }
 
+    /// Chọn hồ sơ khác làm hồ sơ đang dùng; `ve` báo cấu hình đổi để nơi gọi ghi lại vị trí đã chọn.
+    pub(crate) fn chon_ho_so_khac(&mut self, i: usize) {
+        if i >= self.ho_so.len() || i == self.chon {
+            return;
+        }
+        // Hồ sơ nhắm máy khác thì kết quả kiểm tra kết nối của máy cũ không còn đúng
+        if self.ho_so[i].thiet_bi != self.ho_so[self.chon.min(self.ho_so.len() - 1)].thiet_bi {
+            self.ket_qua_kiem_tra = None;
+        }
+        self.chon = i;
+        self.chon_doi = true;
+    }
+
     pub(crate) fn bao(&mut self, chu: impl Into<String>) {
         self.thong_bao = Some((chu.into(), Instant::now()));
     }
@@ -1363,24 +1376,32 @@ impl ManScanCanon {
         if let Some(x) = &self.xuat {
             let (xong, tong) = (x.tien_do.xong, x.tien_do.tong);
             let mut huy = false;
-            kh::hop(ctx, "sc_dang_luu", 380.0, "Đang lưu PDF", |ui| {
-                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    ui.label(egui::RichText::new(format!("Đã ghi {xong} / {tong} PDF")).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU));
-                    ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
+            if !crate::giao_dien::chu_de::la_co_dien(ctx) {
+                huy = hop_luu::hop_dang_luu_red_hat(ctx, xong, tong);
+            } else {
+                kh::hop(ctx, "sc_dang_luu", 380.0, "Đang lưu PDF", |ui| {
+                    egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 8.0;
+                        ui.label(egui::RichText::new(format!("Đã ghi {xong} / {tong} PDF")).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU));
+                        ui.add(egui::ProgressBar::new(if tong == 0 { 0.0 } else { xong as f32 / tong as f32 }).desired_height(8.0));
+                    });
+                    kh::chan(ui, |ui| {
+                        if ui.add(kh::nut_chan("Dừng lưu")).clicked() {
+                            huy = true;
+                        }
+                    });
                 });
-                kh::chan(ui, |ui| {
-                    if ui.add(kh::nut_chan("Dừng lưu")).clicked() {
-                        huy = true;
-                    }
-                });
-            });
+            }
             if huy {
                 x.nen.huy();
             }
         }
-        if let Some(e) = self.hop_loi.clone() {
+        if let Some(e) = self.hop_loi.clone().filter(|_| !crate::giao_dien::chu_de::la_co_dien(ctx)) {
+            if hop_luu::hop_loi_red_hat(ctx, "sc_hop_loi", "Không lưu được", &e) {
+                self.hop_loi = None;
+            }
+        } else if let Some(e) = self.hop_loi.clone() {
             let mut dong = false;
             let ph = kh::hop(ctx, "sc_hop_loi", 440.0, "Không lưu được", |ui| {
                 egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
@@ -1423,22 +1444,26 @@ impl ManScanCanon {
         if let Some(h) = self.hoi_bo.clone() {
             use crate::giao_dien::khung_hop as kh;
             let mut quyet = None;
-            let ph = kh::hop(ctx, "sc_hoi_bo", 420.0, "Bỏ lô này?", |ui| {
-                egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.add(egui::Label::new(egui::RichText::new(format!("Lô có {} trang chưa lưu sẽ bị xoá khỏi máy. Không thể khôi phục.", h.so_trang)).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
+            if !crate::giao_dien::chu_de::la_co_dien(ctx) {
+                quyet = hop_luu::hop_bo_lo_red_hat(ctx, h.so_trang);
+            } else {
+                let ph = kh::hop(ctx, "sc_hoi_bo", 420.0, "Bỏ lô này?", |ui| {
+                    egui::Frame::new().inner_margin(egui::Margin::symmetric(16, 14)).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.add(egui::Label::new(egui::RichText::new(format!("Lô có {} trang chưa lưu sẽ bị xoá khỏi máy. Không thể khôi phục.", h.so_trang)).size(crate::giao_dien::chu_de::co(13.0)).color(MD_CHU)).wrap());
+                    });
+                    kh::chan(ui, |ui| {
+                        if ui.add(egui::Button::new(egui::RichText::new("Bỏ lô").size(crate::giao_dien::chu_de::co(12.0)).color(Color32::WHITE)).fill(Color32::from_rgb(0xb9, 0x1c, 0x1c)).min_size(egui::vec2(crate::giao_dien::chu_de::khung(64.0), crate::giao_dien::chu_de::khung(24.0)))).clicked() {
+                            quyet = Some(true);
+                        }
+                        if ui.add(kh::nut_chan("Huỷ")).clicked() {
+                            quyet = Some(false);
+                        }
+                    });
                 });
-                kh::chan(ui, |ui| {
-                    if ui.add(egui::Button::new(egui::RichText::new("Bỏ lô").size(crate::giao_dien::chu_de::co(12.0)).color(Color32::WHITE)).fill(Color32::from_rgb(0xb9, 0x1c, 0x1c)).min_size(egui::vec2(crate::giao_dien::chu_de::khung(64.0), crate::giao_dien::chu_de::khung(24.0)))).clicked() {
-                        quyet = Some(true);
-                    }
-                    if ui.add(kh::nut_chan("Huỷ")).clicked() {
-                        quyet = Some(false);
-                    }
-                });
-            });
-            if ph.should_close() && quyet.is_none() {
-                quyet = Some(false);
+                if ph.should_close() && quyet.is_none() {
+                    quyet = Some(false);
+                }
             }
             match quyet {
                 Some(true) => {

@@ -136,6 +136,65 @@ fn nut_copy_chi_co_ket_qua_sau_khi_dem_xong() {
     let _ = std::fs::remove_dir_all(std::env::temp_dir().join("dema4_kiem_thu_copy"));
 }
 
+/// License còn `luot` lượt (0 = hết lượt), đã hỏi trạm giả xong.
+fn license_gia(luot: u32) -> Arc<crate::chung::license::KiemTra> {
+    let kt = crate::chung::license::KiemTra::gia(Arc::new(crate::chung::tram::KhoGia::moi(luot)));
+    kt.mo_app();
+    kt.moc().recv().unwrap();
+    kt
+}
+
+#[test]
+fn bam_dem_red_hat_bao_loi_hoi_xac_nhan_hoac_hien_hop_license() {
+    let ctx = egui::Context::default();
+    let thu_muc = std::env::temp_dir().join(format!("dema4_bam_dem_rh_{}", std::process::id()));
+    std::fs::create_dir_all(&thu_muc).unwrap();
+
+    // Chưa chọn thư mục: báo lỗi như bản Cổ điển, không mở hộp
+    let mut app = UngDung { license: license_gia(5), ..UngDung::default() };
+    app.bam_dem_rh(&ctx);
+    assert!(app.trang_thai.starts_with("Lỗi"), "{}", app.trang_thai);
+    assert!(!app.hop_xn_dem && app.hop_license.is_none());
+
+    // Thư mục có thật, còn lượt: mở hộp xác nhận, chưa đếm
+    app.thu_muc = thu_muc.display().to_string();
+    app.bam_dem_rh(&ctx);
+    assert!(app.hop_xn_dem && app.dang_dem.is_none());
+
+    // Hết lượt: hiện hộp Liên hệ Sao Mai thay vì hộp xác nhận
+    let mut het = UngDung { license: license_gia(0), thu_muc: thu_muc.display().to_string(), ..UngDung::default() };
+    het.bam_dem_rh(&ctx);
+    assert!(!het.hop_xn_dem && het.hop_license.is_some() && het.dang_dem.is_none());
+    let _ = std::fs::remove_dir_all(&thu_muc);
+}
+
+#[test]
+fn hop_dang_dem_red_hat_nut_dung_dat_co_dung_roi_bo_nut() {
+    use egui_kittest::kittest::Queryable;
+    let (gui, nhan) = mpsc::channel::<SuKien>(); // giữ đầu gửi để app coi như đang đếm
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 700.0)).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let mut app = UngDung::default();
+        app.thu_muc = "/a/Ban_giao".into();
+        app.tien_do = Some((3, 10));
+        app.dang_dem = Some(DangDem { nhan, dung: Arc::new(AtomicBool::new(false)), thu_muc: "/a/Ban_giao".into(), bat_dau: Instant::now(), lan: app.license.bat_dau(crate::chung::license::ChucNang::Dem).unwrap() });
+        app
+    });
+    h.run_steps(4);
+    // Hàng thư mục có nút Dừng; hộp "Đang đếm" vẽ sau nên nút Dừng của hộp là nút cuối
+    assert!(h.get_all_by_label("Dừng").count() >= 2, "hộp Đang đếm phải có nút Dừng");
+    h.get_all_by_label("Dừng").last().unwrap().click();
+    h.run_steps(4);
+    let dung = h.state().dang_dem.as_ref().map(|d| d.dung.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(dung, Some(true), "bấm Dừng đặt cờ dừng");
+    assert!(h.query_by_label("Dừng").is_none(), "đang dừng: không còn nút Dừng");
+    h.get_by_label("Đang dừng");
+    if let Some(d) = h.state_mut().dang_dem.take() {
+        h.state().license.ket_thuc(&d.lan, false);
+    }
+    drop(gui);
+}
+
 #[test]
 #[ignore = "cần GPU và file mẫu, chỉ chạy tay khi chỉnh giao diện"]
 fn chup_giao_dien() {

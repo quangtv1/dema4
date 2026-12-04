@@ -222,10 +222,25 @@ pub fn atom_mau(bt: BieuTuong, co: f32, mau: Color32) -> egui::Atom<'static> {
     egui::Atom::paint(Vec2::splat(co), move |ui, a| ve(ui.painter(), a.rect, bt, if ui.is_enabled() { mau } else { mau.gamma_multiply(0.45) }))
 }
 
-/// Mục menu chọn 1 (menu lọc / sắp xếp): icon nét mảnh đầu dòng, chữ, ✓ xanh ở cuối dòng khi đang chọn.
+/// Mục menu chọn 1 (menu lọc / sắp xếp), bố cục như menu lọc của Xóa ghim: đệm trái 12 · icon 16 · cách chữ 10 · chữ;
+/// ✓ xanh ở cuối dòng khi đang chọn. Vẽ tay để khoảng icon–chữ cố định (không phụ thuộc bề rộng dấu cách của phông).
 pub fn muc_menu_icon(ui: &mut egui::Ui, icon: BieuTuong, chu: impl Into<String>, dang_chon: bool, rong: f32) -> Response {
-    let r = ui.add(egui::Button::new(format!("      {}", chu.into())).min_size(egui::vec2(rong, 0.0)));
-    ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.left() + 14.0, r.rect.center().y), egui::vec2(14.0, 14.0)), icon, Color32::from_gray(0x55));
+    const DEM: f32 = 12.0;
+    const ICON: f32 = 16.0;
+    const CACH: f32 = 10.0;
+    let chu = chu.into();
+    let f = egui::TextStyle::Button.resolve(ui.style());
+    let mau = ui.visuals().widgets.inactive.text_color();
+    let g = ui.painter().layout_no_wrap(chu.clone(), f, mau);
+    let can = DEM + ICON + CACH + g.size().x + 28.0;
+    let rong = if ui.is_sizing_pass() { can.max(rong) } else { can.max(rong).max(ui.available_width()) };
+    let (o, r) = ui.allocate_exact_size(egui::vec2(rong, g.size().y + 2.0 * ui.spacing().button_padding.y + 4.0), Sense::click());
+    if r.hovered() {
+        ui.painter().rect_filled(o, ui.visuals().widgets.hovered.corner_radius, ui.visuals().widgets.hovered.weak_bg_fill);
+    }
+    ve(ui.painter(), Rect::from_center_size(egui::pos2(o.left() + DEM + ICON / 2.0, o.center().y), egui::vec2(14.0, 14.0)), icon, Color32::from_gray(0x55));
+    ui.painter().galley(egui::pos2(o.left() + DEM + ICON + CACH, o.center().y - g.size().y / 2.0), g, mau);
+    r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, chu.as_str()));
     if dang_chon {
         ve(ui.painter(), Rect::from_center_size(egui::pos2(r.rect.right() - 12.0, r.rect.center().y), egui::vec2(12.0, 12.0)), BieuTuong::Dau, crate::giao_dien::chu_de::VIEN_TAB_CHON);
     }

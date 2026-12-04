@@ -465,13 +465,14 @@ fn ky_so_dang_chay_khoa_menu_va_hoi_khi_dong_app() {
     cho(&mut h, |a| a.ky_so.chay.hop_pin_dang_mo());
     assert!(!h.state().ky_so.hop_dau, "không mở popup thiết kế dấu");
     assert!(h.state().dang_chay(), "đang mở khoá token: khoá menu chuyển màn");
+    assert!(!h.state().viec_dang_chay().ky_so, "đang nhập PIN: chưa ghi file nào, đóng app không hỏi");
     h.run_steps(4);
     h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").focus();
     h.get_by_role_and_label(Role::PasswordInput, "Mã PIN").type_text(crate::chuc_nang::ky_so::gui::tests::PIN_DUNG);
     h.run_steps(2);
     h.key_press(egui::Key::Enter);
-    // Kết nối xong thì ký luôn: đang chạy
-    cho(&mut h, |a| a.ky_so.dang_chay());
+    // Kết nối xong thì ký luôn: đang ghi file
+    cho(&mut h, |a| a.ky_so.dang_ghi_file());
     let viec = h.state().viec_dang_chay();
     assert!(viec.ky_so, "cờ ký số của việc đang chạy nối vào màn Ký số");
     assert_eq!(viec.mo_ta().as_deref(), Some("ký số — file đang ký dở không ghi"));
