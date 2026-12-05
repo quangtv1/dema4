@@ -189,7 +189,7 @@ impl ManBocTach {
         let f_nut = rh::dam(13.0);
         let rong_cot_nut = {
             let p = ui.painter();
-            rh::rong_nut(p, "Chọn", &f_nut, Some(15.0), 14.0).max(rh::rong_nut(p, "Đang thử…", &f_nut, None, 14.0))
+            rh::rong_nut(p, "Chọn", &f_nut, Some(15.0), 14.0).max(rh::rong_nut(p, "Đang thử…", &f_nut, None, 14.0)).max(rh::rong_nut(p, "Đồng bộ", &f_nut, None, 14.0))
         };
         // Bề rộng của ô đường dẫn: phần còn lại sau nhãn, ô Máy tính, nút, khối phải và 4 khoảng cách
         let rong_giua = (ui.available_width() - rong_nhan - rong_nguon - rong_cot_nut - rong_phai - 4.0 * khe_x).max(120.0);
@@ -201,13 +201,8 @@ impl ManBocTach {
                 egui::ComboBox::from_id_salt("bt_nguon")
                     .icon(mui_ten_chon)
                     .width(rong_nguon)
-                    .selected_text(RichText::new("Máy tính").font(rh::chu(13.5)))
-                    .show_ui(ui, |ui| {
-                        let _ = ui.selectable_label(true, "Máy tính");
-                        for ten in ["Google Drive", "Google Cloud Storage", "Kho S3"] {
-                            ui.add_enabled(false, egui::Button::selectable(false, ten)).on_disabled_hover_text("Có ở bản sau");
-                        }
-                    })
+                    .selected_text(RichText::new(self.ten_nguon(cfg)).font(rh::chu(13.5)))
+                    .show_ui(ui, |ui| self.menu_nguon(ui, cfg))
                     .response
                     .labelled_by(nh.id);
             });
@@ -215,13 +210,25 @@ impl ManBocTach {
             let (r, _) = ui.allocate_exact_size(egui::vec2(rong_giua, cao), Sense::hover());
             ui.painter().rect(r, 6.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xc7, 0xc7, 0xc7)), StrokeKind::Inside);
             ui.painter().hline(r.x_range().shrink(5.0), r.bottom() - 0.5, Stroke::new(1.0, rh::CHU_MO));
-            let co_x = !self.thu_muc.is_empty();
+            let co_x = !self.thu_muc.is_empty() && !self.la_kho;
             let vung_go = Rect::from_min_max(r.min + egui::vec2(10.0, 0.0), egui::pos2(r.right() - if co_x { 34.0 } else { 10.0 }, r.bottom()));
             // Ô gõ đặt trong khung vẽ tay, ở lớp con để không kéo con trỏ bố cục của hàng lùi lại
-            let go = egui::TextEdit::singleline(&mut self.thu_muc).frame(egui::Frame::NONE).font(rh::chu(13.5)).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(vung_go.width()).min_size(vung_go.size()).align(egui::Align2::LEFT_CENTER);
+            // Nguồn kho: ô chỉ để xem `s3://…` (đổi thư mục bằng ô Nguồn văn bản); nguồn Máy tính: ô gõ đường dẫn thư mục
+            let mut chu_kho = self.duong_dan_kho(cfg);
+            let la_kho = self.la_kho;
+            let go = if la_kho {
+                egui::TextEdit::singleline(&mut chu_kho).interactive(false).hint_text("Chọn kho ở ô Nguồn văn bản")
+            } else {
+                egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)")
+            }
+            .frame(egui::Frame::NONE)
+            .font(rh::chu(13.5))
+            .desired_width(vung_go.width())
+            .min_size(vung_go.size())
+            .align(egui::Align2::LEFT_CENTER);
             let mut o_go = ui.new_child(egui::UiBuilder::new().max_rect(vung_go).layout(Layout::left_to_right(Align::Center)));
             let ph = o_go.add(go).labelled_by(nh.id);
-            self.dang_go = ph.has_focus();
+            self.dang_go = ph.has_focus() && !la_kho;
             if co_x && nut_x(ui, egui::pos2(r.right() - 18.0, r.center().y), "Xoá đường dẫn") {
                 self.dang_go = false;
                 ph.surrender_focus();
@@ -231,7 +238,12 @@ impl ManBocTach {
                 let tm = self.thu_muc.clone();
                 self.chon_thu_muc(tm, ui.ctx());
             }
-            if nut_rong(ui, "Chọn", Some("rh_thu_muc"), KieuNut::Vien, self.chon_tm.is_none(), rong_cot_nut).clicked() {
+            if la_kho {
+                let dang = self.dang_dong_bo();
+                if nut_rong(ui, if dang { "Dừng" } else { "Đồng bộ" }, Some("rh_dong_bo"), KieuNut::Vien, !self.dang_chay(), rong_cot_nut).on_hover_text("Tải PDF mới / đã đổi từ kho về máy rồi mở như thư mục").clicked() {
+                    self.bam_dong_bo(cfg, ui.ctx());
+                }
+            } else if nut_rong(ui, "Chọn", Some("rh_thu_muc"), KieuNut::Vien, self.chon_tm.is_none(), rong_cot_nut).clicked() {
                 self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
             }
             ui.allocate_ui_with_layout(egui::vec2(rong_phai, cao), Layout::left_to_right(Align::Center), |ui| {
@@ -447,13 +459,15 @@ impl ManBocTach {
         ui.horizontal(|ui| {
             ui.set_min_height(cao);
             ui.spacing_mut().item_spacing.x = 18.0;
-            let rong_chu = (ui.available_width() - rong_nut_phai - 24.0).max(60.0);
+            let rong_doi = if self.co_nut_noi_ket_qua(cfg) { 64.0 } else { 0.0 };
+            let rong_chu = (ui.available_width() - rong_nut_phai - rong_doi - 24.0).max(60.0);
             if !job.text.is_empty() {
                 job.wrap = egui::text::TextWrapping::truncate_at_width(rong_chu);
                 let g = ui.fonts_mut(|f| f.layout_job(job));
                 let ph = ui.label(g.clone());
                 ph.on_hover_text(g.text());
             }
+            self.nut_noi_ket_qua(ui, cfg);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(c) = &self.chay {
                     let dung = c.dung.load(std::sync::atomic::Ordering::Relaxed);

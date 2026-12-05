@@ -510,7 +510,7 @@ const HD_SCAN_CANON: &[Khoi] = &[
     Khoi::Bang(&[
         ("Cài đặt", "Windows: cài trình điều khiển Canon (CaptureOnTouch) và TWAIN DSM. macOS dùng SANE: `brew install sane-backends`."),
         ("Kết quả", "Chỉ xuất PDF. Mỗi file PDF tính 1 lượt, dùng chung hạn mức với các chức năng khác."),
-        ("Lưu lên máy chủ", "MinIO (mạng LAN), Amazon S3, Google Cloud Storage: PDF ghi ở máy trước rồi tải lên; lỗi thì bản trên máy vẫn còn và có nút *Thử lại tải lên*. Khoá truy cập nhập ở Cấu hình › Scan Canon, lưu trong Keychain / DPAPI."),
+        ("Lưu lên máy chủ", "MinIO (mạng LAN), Amazon S3, Google Cloud Storage: PDF ghi ở máy trước rồi tải lên; lỗi thì bản trên máy vẫn còn và có nút *Thử lại tải lên*. Khoá truy cập nhập ở Cấu hình › Scan Canon, lưu mã hoá trong thư mục dữ liệu của app, gắn với máy này."),
         ("Lô chưa lưu", "Đóng app hoặc đổi chức năng khi còn lô chưa lưu thì app hỏi; lô tạm được khôi phục ở lần mở sau."),
         ("Nạp chồng, kẹt giấy", "Máy báo nạp chồng hoặc kẹt giấy thì lô tạm dừng, các trang đã quét được giữ lại. Gỡ giấy rồi quét tiếp phần còn lại."),
         ("Ngưỡng trắng", "Chỉnh ở Cấu hình › Scan Canon; mặc định theo giấy A4 thường, hãy thử trên vài tờ của bạn."),

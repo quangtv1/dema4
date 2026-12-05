@@ -6,6 +6,7 @@ use super::nut::{self, Nut};
 use super::{font, DsMay, LoChuaLuu, ManScanCanon, NUT_QUET, XANH_NUT};
 use crate::chuc_nang::scan_canon::core::ho_so::{DPI_HOP_LE, JPEG_Q_LON_NHAT, JPEG_Q_NHO_NHAT};
 use crate::chuc_nang::scan_canon::core::luu_tru::LoaiLuuTru;
+use crate::giao_dien::kho_dam_may::{self, LuaChonNoi};
 use crate::chuc_nang::scan_canon::core::may_quet::{KhoGiay, LoiQuet, Mat, Mau};
 use crate::giao_dien::chu_de::{khung, MD_CHU, MD_CHU_PHU, MD_VIEN, MD_XANH};
 use crate::giao_dien::icon_svg;
@@ -467,33 +468,52 @@ impl D1<'_> {
         nhan_trai(ui, Rect::from_min_size(egui::pos2(vung.left(), y), egui::vec2(crate::giao_dien::chu_de::co(RONG_NHAN), khung(CAO_HANG_MAY))), RichText::new("Lưu vào:").size(crate::giao_dien::chu_de::co(12.5)).color(Color32::from_gray(0x33)));
         let loai = self.man.luu_tru.loai;
         let x0 = vung.left() + crate::giao_dien::chu_de::co(LE_NHAN);
-        let mut chon = loai;
+        // Ô chọn: Ổ cứng, các kho đã đăng nhập (chọn là mở hộp chọn nơi lưu), "+ Đăng nhập kho…"
+        let ma_chon = self.man.kho_dang_chon().map(|k| k.ma.clone());
+        let (khoa_hien, ds) = kho_dam_may::muc_noi_luu(&self.man.kho_ds, loai == LoaiLuuTru::OCung, &self.man.luu_tru.kho_ma, &*self.man.kho_bi_mat);
+        let mut chon = khoa_hien.clone();
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0, y), egui::vec2(RONG_O_LUU, khung(CAO_HANG_MAY)))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
-            let ds: Vec<(LoaiLuuTru, String)> = LoaiLuuTru::TAT_CA.iter().map(|l| (*l, l.ten().to_string())).collect();
             odk::combo(ui, "sc_luu_vao", &mut chon, &ds, "Lưu vào", RONG_O_LUU - 22.0);
         });
-        self.man.chon_loai_luu(chon);
+        if chon != khoa_hien {
+            match kho_dam_may::lua_chon_tu_khoa(&chon) {
+                Some(LuaChonNoi::MucDau) => self.man.chon_o_cung(),
+                Some(LuaChonNoi::DangNhap) => self.man.mo_dang_nhap_kho(),
+                Some(LuaChonNoi::Kho(ma)) => self.man.chon_kho_luu(&ma),
+                None => {}
+            }
+        }
 
         // Đường dẫn đầy đủ nằm riêng một dòng dưới ô chọn, thẳng mép trái ô
         let (chu, mau_chu) = if loai == LoaiLuuTru::OCung {
             let t = self.man.luu_tru.thu_muc.trim().to_string();
             if t.is_empty() { ("Chưa chọn thư mục".to_string(), XAM_NHAT) } else { (t, MD_CHU) }
         } else {
-            let t = self.man.luu_tru.tom_tat();
-            if t == "Chưa cấu hình" { (t, VANG_DAM) } else { (Self::duong_dan_may(loai, self.man.luu_tru.dich(loai).map_or("", |d| d.endpoint.as_str()), &t), MD_CHU) }
+            match (self.man.kho_dang_chon(), self.man.duong_dan_noi_luu()) {
+                (Some(k), Some(d)) => (format!("{} · {d}", k.ten), MD_CHU),
+                (Some(_), None) => ("Chưa chọn bucket và thư mục trên kho".to_string(), VANG_DAM),
+                (None, _) => ("Kho này đã đăng xuất: chọn kho khác hoặc đăng nhập lại".to_string(), VANG_DAM),
+            }
         };
         ui.scope_builder(egui::UiBuilder::new().max_rect(Rect::from_min_size(egui::pos2(x0, y + khung(CAO_HANG_MAY)), egui::vec2(vung.right() - x0, khung(CAO_DUONG_LUU)))).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
             ui.add(egui::Label::new(RichText::new(&chu).size(crate::giao_dien::chu_de::co(12.0)).color(mau_chu)).truncate()).on_hover_text(&chu);
         });
         let x_nut = x0 + RONG_O_LUU + 8.0;
         let y_nut = y + (khung(CAO_HANG_MAY) - khung(28.0)) / 2.0;
-        let sua = Nut::moi(if loai == LoaiLuuTru::OCung { "Chọn…" } else { "Cấu hình…" });
+        let nhan_sua = match (loai == LoaiLuuTru::OCung, &ma_chon) {
+            (true, _) => "Chọn…",
+            (false, Some(_)) => "Chọn thư mục…",
+            (false, None) => "Đăng nhập kho…",
+        };
+        let sua = Nut::moi(nhan_sua);
         if nut::ve(ui, egui::pos2(x_nut, y_nut), &sua, "sc_sua_noi_luu").clicked() {
-            if loai == LoaiLuuTru::OCung {
-                let ctx = ui.ctx().clone();
-                self.man.chon_thu_muc_luu(&ctx);
-            } else {
-                self.man.mo_cau_hinh = true;
+            match (loai == LoaiLuuTru::OCung, ma_chon) {
+                (true, _) => {
+                    let ctx = ui.ctx().clone();
+                    self.man.chon_thu_muc_luu(&ctx);
+                }
+                (false, Some(ma)) => self.man.chon_kho_luu(&ma),
+                (false, None) => self.man.mo_dang_nhap_kho(),
             }
         }
         let dang_kiem = self.man.dang_kiem_tra_luu();
@@ -517,18 +537,6 @@ impl D1<'_> {
             });
         }
     }
-
-    /// Đường dẫn đích đám mây dạng `minio://host/bucket/tiền-tố` (S3 AWS không có máy chủ riêng: `s3://bucket/tiền-tố`).
-fn duong_dan_may(loai: LoaiLuuTru, endpoint: &str, bucket_tien_to: &str) -> String {
-    let scheme = match loai {
-        LoaiLuuTru::MinIo => "minio",
-        LoaiLuuTru::S3 => "s3",
-        LoaiLuuTru::Gcs => "gcs",
-        LoaiLuuTru::OCung => "file",
-    };
-    let host = endpoint.trim().trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/');
-    if host.is_empty() { format!("{scheme}://{bucket_tien_to}") } else { format!("{scheme}://{host}/{bucket_tien_to}") }
-}
 
 /// Nút Quét xanh đặc, cao bằng thẻ. Trả về `true` khi bấm (chỉ khi thấy máy).
     fn ve_nut_quet(&mut self, ui: &mut egui::Ui, r: Rect) -> bool {

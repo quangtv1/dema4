@@ -8,7 +8,9 @@ use eframe::egui::{self, Color32, Margin, RichText};
 
 use crate::chuc_nang::scan_canon::core::ho_so::{ChiaFile, HoSoQuet};
 use crate::chuc_nang::scan_canon::core::xuat;
+use crate::chung::luu_tru_s3::kho_dang_nhap::KhoDangNhap;
 use crate::giao_dien::chu_de::{la_co_dien, MD_CHU, MD_CHU_PHU, MD_XANH};
+use crate::giao_dien::kho_dam_may::{self, LuaChonNoi};
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuBao, KieuNutHop, NutHop};
 use crate::giao_dien::khung_hop as kh;
@@ -75,6 +77,24 @@ pub(crate) enum KetQuaLuu {
     Mo,
     Huy,
     Luu,
+    /// Chọn nơi lưu khác ở menu "Đổi…" (hộp vẫn mở).
+    DoiNoiLuu(LuaChonNoi),
+}
+
+/// Nơi tải lên hiện tại và các kho có thể đổi sang.
+pub(crate) struct NoiLuuHien<'a> {
+    /// "Tên kho · s3://bucket/thư-mục"; `None` khi chỉ lưu ở ổ cứng.
+    pub dich_may: Option<&'a str>,
+    pub ds_kho: &'a [KhoDangNhap],
+    pub ma_dang_chon: Option<&'a str>,
+    /// Kho khoá truy cập (để hiện trạng thái khoá từng kho trong menu).
+    pub bm: &'a dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat,
+}
+
+/// Nút "Đổi…" và menu chọn nơi lưu ở hàng "Tải lên" của hộp.
+fn nut_doi_noi_luu(ui: &mut egui::Ui, noi: &NoiLuuHien, nut: impl FnOnce(&mut egui::Ui) -> egui::Response) -> Option<LuaChonNoi> {
+    let r = nut(ui);
+    kho_dam_may::menu_noi_luu(&r, Some(("Ổ cứng (không tải lên)", noi.dich_may.is_none())), noi.ds_kho, noi.ma_dang_chon, noi.bm)
 }
 
 pub(crate) struct HopLuu {
@@ -94,13 +114,13 @@ impl HopLuu {
         !self.thu_muc.trim().is_empty() && t.so_pdf(self.chia) > 0
     }
 
-    /// `dich_may`: nơi tải lên sau khi lưu ("Amazon S3 · bucket/tiền-tố"); `None` khi chỉ lưu ở ổ cứng.
-    pub fn ve(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
+    /// `noi`: nơi tải lên sau khi lưu (kho · bucket/thư mục) và các kho có thể đổi sang.
+    pub fn ve(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, noi: &NoiLuuHien) -> KetQuaLuu {
         self.nhan_thu_muc();
         if !la_co_dien(ctx) {
-            return self.ve_red_hat(ctx, t, luot, dich_may);
+            return self.ve_red_hat(ctx, t, luot, noi);
         }
-        self.ve_co_dien(ctx, t, luot, dich_may)
+        self.ve_co_dien(ctx, t, luot, noi)
     }
 
     /// Nhận thư mục người dùng vừa chọn ở hộp chọn thư mục của hệ điều hành (chạy nền).
@@ -119,8 +139,9 @@ impl HopLuu {
         }
     }
 
-    fn ve_co_dien(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
+    fn ve_co_dien(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, noi: &NoiLuuHien) -> KetQuaLuu {
         let mut ket = KetQuaLuu::Mo;
+        let dich_may = noi.dich_may;
         let so_pdf = t.so_pdf(self.chia);
         let hop_le = self.hop_le(t);
         let ph = kh::hop(ctx, "sc_hop_luu", 560.0, "Lưu PDF", |ui| {
@@ -138,12 +159,19 @@ impl HopLuu {
                         self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
                     }
                 });
-                if let Some(d) = dich_may {
-                    ui.horizontal(|ui| {
-                        nhan(ui, "Tải lên");
-                        ui.add(egui::Label::new(RichText::new(format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy")).size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU)).wrap());
+                ui.horizontal(|ui| {
+                    nhan(ui, "Tải lên");
+                    let chu = match dich_may {
+                        Some(d) => format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy"),
+                        None => "Không tải lên: chỉ lưu ở ổ cứng".to_string(),
+                    };
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some(l) = nut_doi_noi_luu(ui, noi, |ui| ui.add(kh::nut_chan("Đổi…")).on_hover_text("Chọn Ổ cứng hoặc một kho đã đăng nhập")) {
+                            ket = KetQuaLuu::DoiNoiLuu(l);
+                        }
+                        ui.add(egui::Label::new(RichText::new(chu).size(crate::giao_dien::chu_de::co(11.5)).color(MD_CHU)).wrap());
                     });
-                }
+                });
                 ui.horizontal(|ui| {
                     nhan(ui, "Tiền tố");
                     let rong = ui.available_width();
@@ -222,7 +250,9 @@ impl HopLuu {
 
 impl HopLuu {
     /// Hộp xác nhận kiểu Red Hat: ô thư mục, tiền tố, cách chia, bảng tóm tắt và ô báo lượt; nút Huỷ / Lưu n PDF.
-    fn ve_red_hat(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, dich_may: Option<&str>) -> KetQuaLuu {
+    fn ve_red_hat(&mut self, ctx: &egui::Context, t: &TomTatLuu, luot: Option<(u32, u32)>, noi: &NoiLuuHien) -> KetQuaLuu {
+        let dich_may = noi.dich_may;
+        let mut doi_noi = None;
         let so_pdf = t.so_pdf(self.chia);
         let hop_le = self.hop_le(t);
         let nhan_luu = format!("Lưu {so_pdf} PDF");
@@ -242,9 +272,16 @@ impl HopLuu {
                         mo_chon = rh::nut_xep(ui, "Chọn…", None, KieuNut::Vien, true, 32.0).clicked();
                     });
                 });
-                if let Some(d) = dich_may {
-                    truong(ui, "Tải lên", |ui| ht::ghi_chu(ui, &format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy"), rh::CHU_PHU));
-                }
+                truong(ui, "Tải lên", |ui| {
+                    let chu = match dich_may {
+                        Some(d) => format!("{d} — tải sau khi lưu xong; lỗi mạng không làm mất file trên máy"),
+                        None => "Không tải lên: chỉ lưu ở ổ cứng".to_string(),
+                    };
+                    ht::ghi_chu(ui, &chu, rh::CHU_PHU);
+                    if let Some(l) = nut_doi_noi_luu(ui, noi, |ui| rh::nut_xep(ui, "Đổi…", None, KieuNut::Vien, true, 28.0).on_hover_text("Chọn Ổ cứng hoặc một kho đã đăng nhập")) {
+                        doi_noi = Some(l);
+                    }
+                });
                 truong(ui, "Tiền tố", |ui| {
                     ui.add_sized([ui.available_width(), rh::cao(ui.ctx(), 32.0)], o_nhap_rh(&mut self.tien_to));
                 });
@@ -280,6 +317,9 @@ impl HopLuu {
         );
         if mo_chon && self.chon_tm.is_none() {
             self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ctx));
+        }
+        if let Some(l) = doi_noi {
+            return KetQuaLuu::DoiNoiLuu(l);
         }
         match kq {
             Some(KetQuaHop::Nut(1)) if hop_le => KetQuaLuu::Luu,

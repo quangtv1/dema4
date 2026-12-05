@@ -39,7 +39,7 @@ fn icon_cd(t: TabCauHinh) -> &'static str {
         TabCauHinh::KySo => "cdch_ky",
         TabCauHinh::ScanCanon => "cdch_scan",
         TabCauHinh::GiaoDien => "cdch_giao_dien",
-        TabCauHinh::DuLieu => "cdch_du_lieu",
+        TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => "cdch_du_lieu",
     }
 }
 
@@ -173,6 +173,7 @@ impl HopCauHinh {
             }
             self.cd_nhom(ui, "ỨNG DỤNG");
             self.cd_muc(ui, TabCauHinh::GiaoDien);
+            self.cd_muc(ui, TabCauHinh::KhoDamMay);
             self.cd_muc(ui, TabCauHinh::DuLieu);
         });
         if co_ghi {
@@ -266,7 +267,7 @@ impl HopCauHinh {
         let ds = self.ds_doi();
         let (n, co_tab) = (ds.len(), self.doi(t));
         let co_nut = !(matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && n == 0);
-        let co_md = t != TabCauHinh::DuLieu;
+        let co_md = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::KhoDamMay);
         let sai = !self.loi().is_empty();
         let p = ui.painter().clone();
         // Nhãn trạng thái: tính trước bề rộng để biết cụm nút chiếm bao nhiêu

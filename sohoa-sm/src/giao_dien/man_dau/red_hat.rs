@@ -3,7 +3,7 @@
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, StrokeKind};
 
-use super::{chu_nhan, doan, BamManDau, CotPhu, KhoiPhu, ManDau, NutVao, PhanRieng, TheDuoi, CAM_LOI, THOI_GIAN_BAO_LOI, id_loi_dan, ve_lop_phu};
+use super::{menu_nguon_khac, chu_nhan, doan, BamManDau, CotPhu, KhoiPhu, ManDau, NutVao, PhanRieng, TheDuoi, CAM_LOI, THOI_GIAN_BAO_LOI, id_loi_dan, ve_lop_phu};
 use crate::app::trang_chu::ChonChucNang;
 use crate::giao_dien::chan_trang::{self, ViecChung};
 use crate::giao_dien::gan_day::ChucNang;
@@ -200,11 +200,9 @@ fn ve_vung_tha(ui: &mut egui::Ui, md: &ManDau, r: Rect) -> Option<BamManDau> {
         let kieu = if i == 0 { rh::KieuNut::Chinh } else { rh::KieuNut::VienXanh };
         let ph = rh::nut(ui, o, ui.scope_id().with(("md_nut", i)), ten, icon.map(|k| (k, 17.0)), f_nut.clone(), kieu, true);
         if bam.is_none() {
-            egui::Popup::menu(&ph).show(|ui| {
-                for nguon in ["Google Drive", "Google Cloud Storage", "Kho S3"] {
-                    ui.add_enabled(false, egui::Button::selectable(false, nguon)).on_disabled_hover_text("Có ở bản sau");
-                }
-            });
+            if let Some(b) = menu_nguon_khac(&ph) {
+                kq = Some(b);
+            }
         } else if ph.clicked() {
             kq = bam.clone();
         }

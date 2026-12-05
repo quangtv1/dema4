@@ -144,6 +144,7 @@ impl ManBocTach {
                     self.thoi_gian_chay = Some(c.bat_dau.elapsed());
                     self.ms_chay_sao_luu.store(c.bat_dau.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
                     self.ghi_excel(cfg);
+                    self.len_bucket_ngay();
                     self.license.ket_thuc(&c.lan, c.ok > 0);
                     let mut tk = self.tinh_tong_ket(&c, &loai);
                     tk.co_telegram = c.ok > 0 && {

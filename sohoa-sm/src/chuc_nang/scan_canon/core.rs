@@ -1,13 +1,12 @@
 //! Phần xử lý của Scan Canon (không dùng egui).
 
-pub(crate) mod bi_mat;
+// Máy khách S3, cấu hình đích và kho bí mật nay nằm ở phần dùng chung; giữ tên cũ cho đường dẫn của Scan Canon.
+pub(crate) use crate::chung::luu_tru_s3::{bi_mat, luu_tru, s3};
 pub(crate) mod gia;
 pub(crate) mod giao_thuc;
 pub(crate) mod ho_so;
 pub(crate) mod lo;
-pub(crate) mod luu_tru;
 pub(crate) mod may_quet;
-pub(crate) mod s3;
 pub(crate) mod sane;
 pub(crate) mod tai_len;
 pub(crate) mod tien_trinh;

@@ -1,7 +1,7 @@
 //! Phần cấu hình mỗi chức năng sửa ở trang Cấu hình — để biết chức năng nào còn thay đổi chưa lưu (chấm cam).
 //! Trường không thuộc chức năng nào là trạng thái giao diện các màn tự nhớ (độ rộng cột, cỡ ảnh, file gần nhất…).
 
-use crate::chung::cau_hinh::{CauHinh, CauHinhMucLuc, CauHinhXoaGhim};
+use crate::chung::cau_hinh::{CauHinh, CauHinhBocTach, CauHinhMucLuc, CauHinhXoaGhim};
 use super::hop_cau_hinh::TabCauHinh;
 
 /// Bản cấu hình chỉ giữ các trường của `tab` (còn lại mặc định) — so 2 bản này để biết `tab` có đổi.
@@ -27,7 +27,9 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
             let m = &c.muc_luc;
             CauHinh { muc_luc: CauHinhMucLuc { thu_muc_ra: m.thu_muc_ra.clone(), mau_ten: m.mau_ten.clone(), ghi_de: m.ghi_de, ..Default::default() }, ..md }
         }
-        TabCauHinh::BocTach => CauHinh { boc_tach: c.boc_tach.clone(), ..md },
+        // Danh sách kho đã đăng nhập là của mục Kho đám mây, không tính vào Bóc tách
+        TabCauHinh::BocTach => CauHinh { boc_tach: CauHinhBocTach { kho: Vec::new(), ..c.boc_tach.clone() }, ..md },
+        TabCauHinh::KhoDamMay => CauHinh { boc_tach: CauHinhBocTach { kho: c.boc_tach.kho.clone(), ..CauHinhBocTach::default() }, ..md },
         // Độ rộng danh sách do màn Xóa ghim tự nhớ
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
         TabCauHinh::KySo => CauHinh { ky_so: c.ky_so.chi_phan_cau_hinh(), ..md },
@@ -47,7 +49,7 @@ mod tests {
     use super::*;
     use crate::chung::cau_hinh::CauHinhScanCanon;
 
-    const MOI_TAB: [TabCauHinh; 9] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::GiaoDien, TabCauHinh::DuLieu];
+    const MOI_TAB: [TabCauHinh; 10] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::GiaoDien, TabCauHinh::DuLieu, TabCauHinh::KhoDamMay];
 
     /// Đổi 1 trường của 1 chức năng → chỉ chức năng đó báo đổi; trường giao diện không làm chức năng nào đổi.
     #[test]

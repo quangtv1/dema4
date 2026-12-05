@@ -450,7 +450,7 @@ impl UngDungChinh {
                     return; // nhãn thư mục đang mở chưa lưu được — giữ nguyên, lỗi hiện ở dòng trạng thái màn Tách
                 }
             }
-            ChucNang::BocTach => self.boc_tach.mo_tu_gan_day(&m.duong_dan, m.loai.as_deref(), ctx),
+            ChucNang::BocTach => self.boc_tach.mo_tu_gan_day(&m.duong_dan, m.loai.as_deref(), m.kho.as_ref(), &self.cfg.boc_tach, ctx),
             ChucNang::MucLuc => self.muc_luc.mo_tu_gan_day(&m.duong_dan, m.sheet.clone(), m.dong_tieu_de, m.mau.as_deref(), ctx),
             ChucNang::XoaGhim => {
                 self.xoa_ghim.mo_tu_gan_day(&m.duong_dan);
@@ -620,7 +620,7 @@ impl eframe::App for UngDungChinh {
             }
             Man::Dem => self.dem.ve(ui),
             Man::ScanCanon => {
-                if self.scan_canon.ve(ui, &mut self.cfg.scan_canon) {
+                if self.scan_canon.ve(ui, &mut self.cfg.scan_canon, &mut self.cfg.boc_tach.kho) {
                     self.cfg.scan_canon.ho_so_chon = self.scan_canon.chon_ho_so();
                     let _ = crate::chung::cau_hinh::ghi(&self.cfg);
                 }
@@ -796,6 +796,11 @@ impl UngDungChinh {
         // Giao diện: áp vào cấu hình đang dùng và ghi ngay
         if std::mem::take(&mut hop.doi_gd) {
             self.cfg.giao_dien = hop.nhap.giao_dien.clone();
+            let _ = crate::chung::cau_hinh::ghi(&self.cfg);
+        }
+        // Kho đám mây: khoá đã nằm ở kho khoá nên danh sách kho cũng lưu ngay, không phụ thuộc nút Lưu
+        if std::mem::take(&mut hop.doi_kho) {
+            self.cfg.boc_tach.kho = hop.nhap.boc_tach.kho.clone();
             let _ = crate::chung::cau_hinh::ghi(&self.cfg);
         }
         let (moi, dong) = match kq {

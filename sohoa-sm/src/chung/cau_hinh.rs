@@ -406,6 +406,13 @@ pub const TOKEN_KHOANG: (u32, u32) = (256, 16384);
 /// Cấu hình + lựa chọn gần nhất của màn Bóc tách (khoá `bt_*` trong file).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CauHinhBocTach {
+    /// Kho đã đăng nhập, DÙNG CHUNG cho cả ứng dụng (Bóc tách, Scan Canon, mục Kho đám mây ở Cấu hình): không bí mật (tên,
+    /// loại, địa chỉ, thư mục dùng lần trước); khoá truy cập ở kho bí mật hệ điều hành. Giữ ở nhóm này và khoá `bt_kho`
+    /// để file cấu hình cũ đọc được nguyên; chức năng khác đọc qua `CauHinh::kho` / `kho_mut`.
+    /// Nguồn đang dùng ở màn Bóc tách (Máy tính hay một thư mục trong kho) là trạng thái của màn, không lưu ở đây.
+    pub kho: Vec<crate::chung::luu_tru_s3::kho_dang_nhap::KhoDangNhap>,
+    /// Nơi đẩy kết quả bóc tách lên kho do người dùng chọn thay cho mặc định `<tiền tố nguồn>/ket_qua/`; `None` = mặc định.
+    pub noi_ket_qua: Option<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>,
     /// Theo thứ tự `NhaCungCap::TAT_CA`.
     pub mo_hinh: [MoHinhBocTach; 5],
     /// ★ Mặc định: chọn sẵn và đứng đầu danh sách Mô hình đọc ở màn Bóc tách.
@@ -428,6 +435,8 @@ pub struct CauHinhBocTach {
 impl Default for CauHinhBocTach {
     fn default() -> Self {
         Self {
+            kho: Vec::new(),
+            noi_ket_qua: None,
             mo_hinh: NhaCungCap::TAT_CA.map(MoHinhBocTach::mac_dinh),
             // Máy chủ nội bộ chọn sẵn (đã có địa chỉ và model mặc định)
             mac_dinh: Some(NhaCungCap::NoiBo),
@@ -554,6 +563,11 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         "sheet_cach" => b.sheet_cach = if v == "apps_script" { CachGhiSheet::AppsScript } else { CachGhiSheet::ServiceAccount },
         "sheet_file_khoa" => b.sheet_file_khoa = v.into(),
         "ghi_sheet" => b.ghi_sheet = bool_().unwrap_or(b.ghi_sheet),
+        "kho" => b.kho = crate::chung::luu_tru_s3::kho_dang_nhap::doc_ds_json(v),
+        "noi_ket_qua" => b.noi_ket_qua = serde_json::from_str::<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>(v).ok().filter(|n| !n.ma_kho.trim().is_empty() && !n.bucket.trim().is_empty()),
+        // Cấu hình bản cũ khai ba đích cố định: chuyển thành kho đã đăng nhập (một lần; đã có kho thì thôi).
+        // `bt_nguon` cũ (nguồn đang chọn) bỏ qua: nguồn mặc định là Máy tính.
+        "nguon_kho" if b.kho.is_empty() => b.kho = crate::chung::luu_tru_s3::kho_dang_nhap::tu_cau_hinh_cu(v),
         _ => {
             // bt_<mã nhà cung cấp>_<thông số>
             let Some(n) = NhaCungCap::TAT_CA.into_iter().find(|n| k.starts_with(n.ma()) && k[n.ma().len()..].starts_with('_')) else { return };
@@ -594,6 +608,10 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     let cach = if b.sheet_cach == CachGhiSheet::AppsScript { "apps_script" } else { "service_account" };
     s += &format!("bt_thu_muc_excel={}\nbt_sheet_link={}\nbt_sheet_tab={}\nbt_sheet_cach={cach}\nbt_sheet_file_khoa={}\n", b.thu_muc_excel, b.sheet_link, b.sheet_tab, b.sheet_file_khoa);
     s += &format!("bt_ghi_sheet={}\n", bool_(b.ghi_sheet));
+    s += &format!("bt_kho={}\n", crate::chung::luu_tru_s3::kho_dang_nhap::ghi_ds_json(&b.kho).replace(['\r', '\n'], ""));
+    if let Some(n) = &b.noi_ket_qua {
+        s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));
+    }
     s
 }
 
@@ -773,6 +791,13 @@ impl CauHinh {
         // Sửa hệ số A0 có thể làm hệ số cố định thấp hơn → kiểm lại sau cùng
         if c.kiem_tra().contains(&LoiCauHinh::A0LonHeSo) {
             c.a0_lon_he_so = c.he_so[0];
+        }
+        // Nơi lưu Scan Canon bản cũ khai ba đích cố định: chuyển thành kho đã đăng nhập (một lần)
+        if !c.scan_canon.luu_tru_json.trim().is_empty() {
+            let mut luu = crate::chung::luu_tru_s3::luu_tru::CauHinhLuuTru::doc_json(&c.scan_canon.luu_tru_json);
+            if crate::chung::luu_tru_s3::kho_dang_nhap::chuyen_luu_tru_scan_cu(&mut luu, &mut c.boc_tach.kho) {
+                c.scan_canon.luu_tru_json = luu.ghi_json();
+            }
         }
         c
     }
@@ -1053,9 +1078,15 @@ mod tests {
                 b.mo_hinh_mut(NhaCungCap::Gemini).vertex = false;
                 b.sheet_cach = CachGhiSheet::AppsScript;
                 (b.ghi_sheet, b.sheet_file_khoa) = (true, r"D:\khoa=1.json".into());
+                use crate::chung::luu_tru_s3::kho_dang_nhap::{KhoDangNhap, ViTriKho};
+                use crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru;
+                b.kho = vec![
+                    KhoDangNhap { ma: "a1b2c3d4".into(), ten: "RustFS 10.20.0.36=1".into(), loai: LoaiLuuTru::MinIo, dia_chi: "http://10.20.0.36:9000".into(), khong_liet_ke_bucket: false, lan_cuoi: Some(ViTriKho { bucket: "kho=1".into(), tien_to: "boc/2026/".into(), vung: String::new() }), goi_y_khoa: String::new() },
+                    KhoDangNhap { ma: "e5f6a7b8".into(), ten: "Amazon S3 – AKIA…".into(), loai: LoaiLuuTru::S3, dia_chi: String::new(), khong_liet_ke_bucket: true, lan_cuoi: None, goi_y_khoa: String::new() },
+                ];
                 b
             },
-            scan_canon: CauHinhScanCanon { ho_so_json: r#"[{"ten":"Hồ sơ A=1","dpi":300}]"#.into(), ho_so_chon: 2, nguong_trang: 0.5, nguong_nghi: 2.5, luu_tru_json: r#"{"loai":"S3","s3":{"bucket":"b=1"}}"#.into() },
+            scan_canon: CauHinhScanCanon { ho_so_json: r#"[{"ten":"Hồ sơ A=1","dpi":300}]"#.into(), ho_so_chon: 2, nguong_trang: 0.5, nguong_nghi: 2.5, luu_tru_json: r#"{"loai":"S3","kho_ma":"k=1","vi_tri":{"bucket":"b=1","tien_to":"x/","vung":"ap-southeast-1"}}"#.into() },
             xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
             ky_so: CauHinhKySo { ly_do: "Phê duyệt".into(), tsa: "https://tsa.example.vn/x".into(), nho_pin: true, ..Default::default() },
         };
@@ -1068,11 +1099,90 @@ mod tests {
     }
 
     #[test]
+    fn kho_da_dang_nhap_mac_dinh_rong_va_khong_chua_khoa_bi_mat() {
+        use crate::chung::luu_tru_s3::kho_dang_nhap::KhoDangNhap;
+        use crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru;
+        assert!(CauHinh::phan_tich("dem=1\n").boc_tach.kho.is_empty());
+        let mut c = CauHinh::default();
+        c.boc_tach.kho = vec![KhoDangNhap { ma: "k1".into(), ten: "RustFS a".into(), loai: LoaiLuuTru::MinIo, dia_chi: "http://10.0.0.5:9000".into(), khong_liet_ke_bucket: false, lan_cuoi: None, goi_y_khoa: String::new() }];
+        let nd = c.noi_dung();
+        assert!(nd.contains("bt_kho=[{"));
+        assert!(!nd.contains("secret") && !nd.contains("access") && !nd.contains("bt_nguon"), "khoá truy cập không vào file cấu hình");
+        assert_eq!(CauHinh::phan_tich(&nd).boc_tach.kho, c.boc_tach.kho);
+        assert!(CauHinh::phan_tich("bt_kho=hong\n").boc_tach.kho.is_empty(), "JSON hỏng không làm hỏng file");
+    }
+
+    #[test]
+    fn cau_hinh_cu_ba_dich_chuyen_thanh_kho_mot_lan() {
+        use crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru;
+        let cu = "bt_nguon=kho_s3\nbt_nguon_kho={\"loai\":\"Gcs\",\"thu_muc\":\"/x\",\"minio\":{\"endpoint\":\"http://10.0.0.5:9000\",\"bucket\":\"b\",\"tien_to\":\"boc\"},\"gcs\":{\"bucket\":\"gk\"}}\ndem=1\n";
+        let c = CauHinh::phan_tich(cu);
+        let ma: Vec<_> = c.boc_tach.kho.iter().map(|k| (k.ma.as_str(), k.loai)).collect();
+        assert_eq!(ma, [("minio", LoaiLuuTru::MinIo), ("gcs", LoaiLuuTru::Gcs)]);
+        assert_eq!(c.boc_tach.kho[0].dia_chi, "http://10.0.0.5:9000");
+        assert_eq!(c.boc_tach.kho[0].lan_cuoi.as_ref().map(|v| (v.bucket.as_str(), v.tien_to.as_str())), Some(("b", "boc/")));
+        // Ghi lại ở dạng mới; đọc lại không nhân đôi
+        let nd = c.noi_dung();
+        assert!(nd.contains("bt_kho=") && !nd.contains("bt_nguon"));
+        assert_eq!(CauHinh::phan_tich(&nd).boc_tach.kho, c.boc_tach.kho);
+        // File có cả hai dạng: dạng mới thắng, dù đứng trước hay sau
+        let moi = "bt_kho=[{\"ma\":\"k9\",\"loai\":\"S3\",\"ten\":\"Amazon S3\"}]\n";
+        for gop in [format!("{moi}{cu}"), format!("{cu}{moi}")] {
+            let k = CauHinh::phan_tich(&gop).boc_tach.kho;
+            assert_eq!(k.iter().map(|x| x.ma.as_str()).collect::<Vec<_>>(), ["k9"], "{gop}");
+        }
+        assert!(CauHinh::phan_tich("bt_nguon_kho=hong\nbt_nguon=gcs\n").boc_tach.kho.is_empty());
+    }
+
+    #[test]
+    fn noi_luu_scan_canon_cu_chuyen_thanh_kho_chung_mot_lan_khong_lam_hong_file() {
+        use crate::chung::luu_tru_s3::kho_dang_nhap::ViTriKho;
+        use crate::chung::luu_tru_s3::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
+        let cu = "dem=1\nsc_luu={\"loai\":\"MinIo\",\"thu_muc\":\"/quet\",\"minio\":{\"endpoint\":\"http://10.0.0.5:9000\",\"vung\":\"us-east-1\",\"bucket\":\"kho\",\"tien_to\":\"scan\"}}\nbt_kho=[{\"ma\":\"k9\",\"loai\":\"S3\",\"ten\":\"Amazon S3\"}]\n";
+        let c = CauHinh::phan_tich(cu);
+        assert_eq!(c.boc_tach.kho.iter().map(|k| k.ma.as_str()).collect::<Vec<_>>(), ["k9", "sc-minio"], "kho của Scan Canon vào danh sách chung, không đè kho đã có");
+        assert_eq!(c.boc_tach.kho[1].dia_chi, "http://10.0.0.5:9000");
+        let luu = CauHinhLuuTru::doc_json(&c.scan_canon.luu_tru_json);
+        assert_eq!((luu.loai, luu.kho_ma.as_str(), luu.thu_muc.as_str()), (LoaiLuuTru::MinIo, "sc-minio", "/quet"));
+        assert_eq!(luu.vi_tri, ViTriKho { bucket: "kho".into(), tien_to: "scan/".into(), vung: String::new() });
+        assert!(luu.minio.endpoint.is_empty(), "đích cũ đã để trống");
+        // Ghi rồi đọc lại: không nhân đôi, không đổi
+        let nd = c.noi_dung();
+        assert!(!nd.contains("secret") && !nd.contains("access"));
+        let lai = CauHinh::phan_tich(&nd);
+        assert_eq!((lai.boc_tach.kho.clone(), lai.scan_canon.luu_tru_json.clone()), (c.boc_tach.kho.clone(), c.scan_canon.luu_tru_json.clone()));
+        // Đăng xuất kho đó rồi đọc lại: không bị chuyển lại
+        let mut sau = lai;
+        sau.boc_tach.kho.retain(|k| k.ma != "sc-minio");
+        assert_eq!(CauHinh::phan_tich(&sau.noi_dung()).boc_tach.kho.len(), 1);
+        // JSON hỏng / cấu hình mới không bị đụng
+        for hong in ["sc_luu=hong\n", "sc_luu=\n", "sc_luu={\"loai\":\"OCung\"}\n"] {
+            assert!(CauHinh::phan_tich(hong).boc_tach.kho.is_empty(), "{hong:?}");
+        }
+        assert_eq!(CauHinh::phan_tich("sc_luu=hong\n").scan_canon.luu_tru_json, "hong");
+    }
+
+    #[test]
+    fn noi_ket_qua_boc_tach_di_roi_ve_va_hong_thi_bo() {
+        use crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho;
+        assert_eq!(CauHinh::phan_tich("dem=1\n").boc_tach.noi_ket_qua, None);
+        let mut c = CauHinh::default();
+        c.boc_tach.noi_ket_qua = Some(NguonKho { ma_kho: "k1".into(), bucket: "ket=qua".into(), tien_to: "a/b/".into(), vung: "us-east-1".into() });
+        let nd = c.noi_dung();
+        assert!(nd.contains("bt_noi_ket_qua={"));
+        assert_eq!(CauHinh::phan_tich(&nd).boc_tach.noi_ket_qua, c.boc_tach.noi_ket_qua);
+        assert!(!CauHinh::default().noi_dung().contains("bt_noi_ket_qua"), "mặc định thì không ghi");
+        for hong in ["bt_noi_ket_qua=hong\n", "bt_noi_ket_qua={\"ma_kho\":\"\",\"bucket\":\"b\"}\n", "bt_noi_ket_qua={\"ma_kho\":\"k\",\"bucket\":\" \"}\n"] {
+            assert_eq!(CauHinh::phan_tich(hong).boc_tach.noi_ket_qua, None, "{hong:?}");
+        }
+    }
+
+    #[test]
     fn khoa_scan_canon_di_roi_ve_va_thieu_thi_mac_dinh() {
         let md = CauHinhScanCanon::default();
         assert_eq!(CauHinh::phan_tich("dem=1\n").scan_canon, md, "khoá thiếu → mặc định");
-        let c = CauHinh::phan_tich("sc_ho_so=[{\"ten\":\"a=b\"}]\nsc_luu={\"loai\":\"MinIo\"}\nsc_chon=3\nsc_nguong_trang=0.8\nsc_nguong_nghi=2.9\n");
-        assert_eq!(c.scan_canon, CauHinhScanCanon { ho_so_json: "[{\"ten\":\"a=b\"}]".into(), ho_so_chon: 3, nguong_trang: 0.8, nguong_nghi: 2.9, luu_tru_json: "{\"loai\":\"MinIo\"}".into() });
+        let c = CauHinh::phan_tich("sc_ho_so=[{\"ten\":\"a=b\"}]\nsc_luu={\"loai\":\"OCung\"}\nsc_chon=3\nsc_nguong_trang=0.8\nsc_nguong_nghi=2.9\n");
+        assert_eq!(c.scan_canon, CauHinhScanCanon { ho_so_json: "[{\"ten\":\"a=b\"}]".into(), ho_so_chon: 3, nguong_trang: 0.8, nguong_nghi: 2.9, luu_tru_json: "{\"loai\":\"OCung\"}".into() });
         assert_eq!(CauHinh::phan_tich(&c.noi_dung()).scan_canon, c.scan_canon, "ghi rồi đọc lại");
         assert_eq!(CauHinh::phan_tich("sc_nguong_trang=abc\nsc_nguong_nghi=500\nsc_chon=-1\n").scan_canon, md, "giá trị sai / ngoài khoảng bị bỏ");
         let nguoc = CauHinh::phan_tich("sc_nguong_trang=5\nsc_nguong_nghi=2\n").scan_canon;

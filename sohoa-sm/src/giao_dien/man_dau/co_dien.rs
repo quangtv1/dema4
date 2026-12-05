@@ -6,7 +6,7 @@
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
-use super::{chu_nhan, doan, id_loi_dan, BamManDau, KhoiPhu, ManDau, NutVao, PhanRieng, TheDuoi, CAM_LOI, THOI_GIAN_BAO_LOI};
+use super::{menu_nguon_khac, chu_nhan, doan, id_loi_dan, BamManDau, KhoiPhu, ManDau, NutVao, PhanRieng, TheDuoi, CAM_LOI, THOI_GIAN_BAO_LOI};
 use crate::giao_dien::chan_trang::{self, ViecChung};
 use crate::giao_dien::chu_de::{co, khung, MD_LINK};
 use crate::giao_dien::gan_day::ChucNang;
@@ -259,11 +259,9 @@ fn ve_hang_vao(ui: &mut egui::Ui, md: &ManDau, goc: egui::Pos2, rong: f32) -> Op
         }
         let ph = ph.on_hover_cursor(egui::CursorIcon::PointingHand);
         if bam.is_none() {
-            egui::Popup::menu(&ph).show(|ui| {
-                for nguon in ["Google Drive", "Google Cloud Storage", "Kho S3"] {
-                    ui.add_enabled(false, egui::Button::selectable(false, nguon)).on_disabled_hover_text("Có ở bản sau");
-                }
-            });
+            if let Some(b) = menu_nguon_khac(&ph) {
+                kq = Some(b);
+            }
         } else if ph.clicked() {
             kq = bam.clone();
         }

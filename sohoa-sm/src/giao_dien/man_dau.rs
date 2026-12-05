@@ -120,6 +120,10 @@ pub enum BamManDau {
     Dan(PathBuf),
     /// Nút lệnh `NutVao::Lenh`: mang chữ của nút.
     Lenh(&'static str),
+    /// Mục kho thứ `i` trong menu "Nguồn khác" (xem `dat_kho_nguon_khac`).
+    Kho(usize),
+    /// Mục "+ Đăng nhập kho…" của menu "Nguồn khác".
+    DangNhapKho,
 }
 
 /// Chữ nút ở tấm "Chỉ cần kiểm tra chữ ký?" của Ký số.
@@ -340,6 +344,36 @@ pub(crate) fn duong_dan_dan(chu: &str, nhan: NhanVao) -> Result<PathBuf, ()> {
         }
     }
     Err(())
+}
+
+fn id_kho_nguon_khac() -> egui::Id {
+    egui::Id::NULL.with("man_dau_kho_nguon_khac")
+}
+
+/// Tên các kho đã đăng nhập cho menu "Nguồn khác…" của màn đầu (gọi trước khi vẽ màn đầu mỗi khung hình).
+pub fn dat_kho_nguon_khac(ctx: &egui::Context, ten: Vec<String>) {
+    ctx.data_mut(|d| d.insert_temp(id_kho_nguon_khac(), ten));
+}
+
+/// Menu của nút "Nguồn khác…": các kho đã đăng nhập, "+ Đăng nhập kho…", Google Drive (chưa có).
+fn menu_nguon_khac(nut: &egui::Response) -> Option<BamManDau> {
+    let ds = nut.ctx.data(|d| d.get_temp::<Vec<String>>(id_kho_nguon_khac())).unwrap_or_default();
+    let mut kq = None;
+    egui::Popup::menu(nut).show(|ui| {
+        for (i, ten) in ds.iter().enumerate() {
+            if ui.button(ten).clicked() {
+                kq = Some(BamManDau::Kho(i));
+            }
+        }
+        if !ds.is_empty() {
+            ui.separator();
+        }
+        if ui.button("+ Đăng nhập kho…").clicked() {
+            kq = Some(BamManDau::DangNhapKho);
+        }
+        ui.add_enabled(false, egui::Button::selectable(false, "Google Drive (Sắp có)")).on_disabled_hover_text("Có ở bản sau");
+    });
+    kq
 }
 
 fn id_loi_dan() -> egui::Id {
@@ -616,7 +650,8 @@ mod tests {
         t.h.run();
         t.h.get_by_role_and_label(Role::Button, "Nguồn khác…").click();
         t.h.run();
-        t.h.get_by_label("Google Drive");
+        t.h.get_by_label("Google Drive (Sắp có)");
+        t.h.get_by_label("+ Đăng nhập kho…");
         assert!(co_dien::ap_dung(&KY_SO) && !co_dien::ap_dung(&DOI_TEN) && co_dien::ap_dung(&MUC_LUC));
     }
 
@@ -636,8 +671,28 @@ mod tests {
         t.h.get_by_role_and_label(Role::Button, "Chọn thư mục");
         t.h.get_by_role_and_label(Role::Button, "Nguồn khác…").click();
         t.h.run();
-        t.h.get_by_label("Google Drive");
-        t.h.get_by_label("Kho S3");
+        t.h.get_by_label("Google Drive (Sắp có)");
+        t.h.get_by_label("+ Đăng nhập kho…");
+    }
+
+    #[test]
+    fn nguon_khac_liet_ke_kho_da_dang_nhap_va_tra_dung_viec_bam() {
+        for co_dien in [false, true] {
+            let mut t = dung_voi(&BOC_TACH, rong(), co_dien);
+            dat_kho_nguon_khac(&t.h.ctx, vec!["RustFS 10.20.0.36".into(), "Amazon S3 – AKIA…".into()]);
+            t.h.run();
+            t.h.get_by_role_and_label(Role::Button, "Nguồn khác…").click();
+            t.h.run();
+            t.h.get_by_label("Amazon S3 – AKIA…");
+            t.h.get_by_label("RustFS 10.20.0.36").click();
+            t.h.run();
+            assert_eq!(t.bam.borrow_mut().take(), Some(BamManDau::Kho(0)), "cổ điển = {co_dien}");
+            t.h.get_by_role_and_label(Role::Button, "Nguồn khác…").click();
+            t.h.run();
+            t.h.get_by_label("+ Đăng nhập kho…").click();
+            t.h.run();
+            assert_eq!(t.bam.borrow_mut().take(), Some(BamManDau::DangNhapKho), "cổ điển = {co_dien}");
+        }
     }
 
     #[test]

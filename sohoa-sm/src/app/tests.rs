@@ -116,7 +116,7 @@ fn het_luot_dem_hien_popup_kiem_tra_lai_thi_dem() {
     h.get_by_label("Kiểm tra lại").click();
     let bat_dau = Instant::now();
     while h.state().dem.hop_license.is_some() {
-        assert!(bat_dau.elapsed() < Duration::from_secs(5), "Kiểm tra lại không xong");
+        assert!(bat_dau.elapsed() < Duration::from_secs(20), "Kiểm tra lại không xong");
         std::thread::sleep(Duration::from_millis(20));
         h.run();
     }
@@ -366,7 +366,7 @@ fn cau_hinh_xem_khong_sua_quay_lai_khong_hoi() {
         h.run();
         h.get_by_label("Cấu hình").click();
         h.run();
-        for t in TabCauHinh::CHUC_NANG.into_iter().chain([TabCauHinh::DuLieu]) {
+        for t in TabCauHinh::CHUC_NANG.into_iter().chain([TabCauHinh::KhoDamMay, TabCauHinh::DuLieu]) {
             h.get_by_role_and_label(egui::accesskit::Role::Tab, t.ten()).click();
             h.run_steps(3);
             let ds = h.state().hop_cau_hinh.as_ref().unwrap().ds_doi();

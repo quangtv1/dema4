@@ -16,14 +16,20 @@ const BI_MAT: Option<&str> = option_env!("DEMA4_KHOA_CACHE");
 
 /// Bản build này có lưu khoá ra đĩa được không.
 pub fn co_luu() -> bool {
-    BI_MAT.is_some_and(|s| !s.is_empty())
+    bi_mat_build().is_some()
+}
+
+/// Bí mật lúc build (`DEMA4_KHOA_CACHE`); thiếu hoặc rỗng → `None`.
+pub(crate) fn bi_mat_build() -> Option<&'static str> {
+    BI_MAT.filter(|s| !s.is_empty())
 }
 
 pub fn file_mac_dinh() -> PathBuf {
     crate::chung::du_lieu_an::goc_du_lieu().join("boc_tach").join("khoa.bin")
 }
 
-fn khoa(bi_mat: &str, ma_may: &str) -> [u8; 32] {
+/// SHA-256(bí mật ‖ 0 ‖ ID gốc máy): khoá AES-256 dùng chung với kho khoá nơi lưu đám mây (macOS).
+pub(crate) fn khoa(bi_mat: &str, ma_may: &str) -> [u8; 32] {
     let mut h = Sha256::new();
     h.update(bi_mat.as_bytes());
     h.update([0]);

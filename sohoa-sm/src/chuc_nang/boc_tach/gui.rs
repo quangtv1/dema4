@@ -23,6 +23,8 @@ pub mod cau_hinh;
 mod hop_loai;
 pub(crate) mod ket_qua;
 mod kieu_red_hat;
+mod len_bucket;
+mod nguon_kho;
 mod truong;
 mod xem_pdf;
 
@@ -128,6 +130,22 @@ pub struct ManBocTach {
     ghi_chu: Option<(String, std::time::Instant)>,
     /// Mẫu Red Hat: đã bấm ✕ ở hộp "Đang bóc tách" (việc vẫn chạy, nút Dừng ở thanh dưới); hết lần chạy thì hiện lại.
     pub(crate) an_hop_chay: bool,
+    /// Nguồn đang dùng là một thư mục trên kho đám mây (`None` = Máy tính). Chỉ sống trong phiên làm việc của màn.
+    nguon: Option<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>,
+    /// `nguon` còn khớp một kho đã đăng nhập (cập nhật mỗi khung hình): màn đầu không thay cho màn làm việc.
+    la_kho: bool,
+    /// Hộp đăng nhập kho / chọn thư mục trên kho đang mở.
+    hop_kho: Option<nguon_kho::HopKho>,
+    /// Kho bí mật của hệ điều hành (nạp lần đầu dùng): khoá truy cập của nguồn kho.
+    kho_bi_mat: Option<std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat>>,
+    /// Đồng bộ bucket → bộ đệm đang chạy.
+    dong_bo: Option<nguon_kho::DongBoKho>,
+    /// Kết quả đồng bộ gần nhất (thanh đáy).
+    ket_qua_kho: Option<nguon_kho::KetQuaKho>,
+    /// Đẩy kết quả lên bucket của thư mục đang mở.
+    len_bucket: len_bucket::LenBucket,
+    /// Việc chọn ở menu "Đổi…" nơi đẩy kết quả (dòng đáy vẽ, `ve` xử lý vì cần sửa Cấu hình).
+    viec_noi_ket_qua: Option<crate::giao_dien::kho_dam_may::LuaChonNoi>,
 }
 
 /// Loại tài liệu chọn sẵn khi mở màn Bóc tách.
@@ -173,6 +191,14 @@ impl Default for ManBocTach {
             cho_tu_scan: Vec::new(),
             ghi_chu: None,
             an_hop_chay: false,
+            nguon: None,
+            la_kho: false,
+            hop_kho: None,
+            kho_bi_mat: None,
+            dong_bo: None,
+            ket_qua_kho: None,
+            len_bucket: Default::default(),
+            viec_noi_ket_qua: None,
         };
         // Mở màn là đã chọn sẵn loại tài liệu mặc định
         m.loai = m.loai_mac_dinh();
@@ -220,6 +246,11 @@ impl ManBocTach {
         } else {
             self.ghi_chu = Some(("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu.".into(), std::time::Instant::now()));
         }
+    }
+
+    /// Dòng thông báo ngắn ở cuối màn.
+    fn thong_bao_ngan(&mut self, chu: &str) {
+        self.ghi_chu = Some((chu.to_string(), std::time::Instant::now()));
     }
 
     fn ve_ghi_chu(&mut self, ctx: &egui::Context) {
@@ -277,14 +308,21 @@ impl ManBocTach {
                 }
                 let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu, xong: (xong + loi) as u32, tong: tong as u32, loi: loi > 0 });
                 m.loai = Some(l.ten.clone());
+                m.kho = self.nguon.clone();
                 m
             }
-            None => MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu: format!("{} file PDF · chưa chọn loại tài liệu", so(tong)), ..Default::default() }),
+            None => {
+                let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu: format!("{} file PDF · chưa chọn loại tài liệu", so(tong)), ..Default::default() });
+                m.kho = self.nguon.clone();
+                m
+            }
         })
     }
 
     /// Mở từ Làm tiếp gần đây: thư mục + loại tài liệu (còn trong danh sách) + tab Kết quả; kết quả cũ nạp khi quét xong.
-    pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, ctx: &egui::Context) {
+    /// `kho` = thư mục trên kho đám mây mà `thu_muc` (bộ đệm) là bản tải về: mở lại đúng nguồn kho đó.
+    pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, kho: Option<&crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        self.mo_nguon_gan_day(kho, cfg);
         self.loai = loai.and_then(|t| self.ds_loai.iter().position(|l| l.ten == t)).or_else(|| self.loai_mac_dinh());
         if self.loai.is_some() {
             self.tab = Tab::KetQua;
@@ -369,13 +407,22 @@ impl ManBocTach {
         if !std::mem::replace(&mut self.da_mac_dinh, true) {
             self.ncc = cfg.mac_dinh.filter(|n| cfg.da_cai(*n, khoa.get(n.ma()).map_or("", String::as_str)));
         }
+        // Kho đã đăng xuất ở Cấu hình: về nguồn Máy tính
+        if self.nguon.is_some() && self.nguon_dang_dung(cfg).is_none() {
+            self.nguon = None;
+        }
+        self.la_kho = self.nguon.is_some();
         self.nhan_nen(&ctx);
+        self.nhan_dong_bo(&ctx);
+        self.nhan_len_bucket(&ctx, cfg);
         self.nhan_chay(&ctx, cfg);
         self.nhan_doc_lai(&ctx, cfg, khoa);
         self.nop_sheet();
         let mut cfg_doi = false;
         if self.man_dau() {
-            self.xu_ly_man_dau(crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::BOC_TACH), &ctx);
+            crate::giao_dien::man_dau::dat_kho_nguon_khac(&ctx, cfg.kho.iter().map(|k| k.ten.clone()).collect());
+            let bam = crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::BOC_TACH);
+            self.xu_ly_man_dau(bam, cfg, &ctx);
         } else {
             let bk = crate::giao_dien::bang_kieu::bang(&ctx);
             if bk.la_red_hat {
@@ -390,6 +437,8 @@ impl ManBocTach {
             self.bat_dau(ds, cfg, khoa, &ctx);
         }
         self.cac_hop(&ctx, cfg);
+        cfg_doi |= self.xu_ly_noi_ket_qua(cfg);
+        cfg_doi |= self.ve_hop_kho(&ctx, cfg);
         self.ve_ghi_chu(&ctx);
         if let Some(h) = &mut self.hop_license {
             use crate::giao_dien::hop_license::KetQuaHop;
@@ -412,7 +461,7 @@ impl ManBocTach {
 
     /// Màn đầu: chưa có thư mục, danh sách file, lượt quét hay lượt chạy nào (trạng thái đã chốt, không xét chữ đang gõ).
     pub(crate) fn man_dau(&self) -> bool {
-        self.thu_muc.trim().is_empty() && !self.dang_go && self.files.is_empty() && self.quet.is_none() && !self.dang_chay()
+        self.thu_muc.trim().is_empty() && !self.dang_go && self.files.is_empty() && self.quet.is_none() && !self.dang_chay() && !self.la_kho && self.dong_bo.is_none()
     }
 
     #[cfg(test)]
@@ -429,9 +478,15 @@ impl ManBocTach {
         true
     }
 
-    fn xu_ly_man_dau(&mut self, bam: Option<crate::giao_dien::man_dau::BamManDau>, ctx: &egui::Context) {
+    fn xu_ly_man_dau(&mut self, bam: Option<crate::giao_dien::man_dau::BamManDau>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
         use crate::giao_dien::man_dau::BamManDau;
         match bam {
+            Some(BamManDau::Kho(i)) => {
+                if let Some(ma) = cfg.kho.get(i).map(|k| k.ma.clone()) {
+                    self.mo_hop_duyet(cfg, &ma);
+                }
+            }
+            Some(BamManDau::DangNhapKho) => self.mo_hop_dang_nhap(),
             Some(BamManDau::MoThuMuc) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ctx)),
             Some(BamManDau::Dan(p)) => {
                 self.mo_duong_dan(p, ctx);
@@ -505,31 +560,37 @@ impl ManBocTach {
                 egui::ComboBox::from_id_salt("bt_nguon")
                     .icon(mui_ten_chon)
                     .width(rong_nguon())
-                    .selected_text("Máy tính")
-                    .show_ui(ui, |ui| {
-                        let _ = ui.selectable_label(true, "Máy tính");
-                        for ten in ["Google Drive", "Google Cloud Storage", "Kho S3"] {
-                            ui.add_enabled(false, egui::Button::selectable(false, ten)).on_disabled_hover_text("Có ở bản sau");
-                        }
-                    })
+                    .selected_text(self.ten_nguon(cfg))
+                    .show_ui(ui, |ui| self.menu_nguon(ui, cfg))
                     .response
                     .labelled_by(nhan.id);
             });
             // Bề rộng còn lại đã trừ ô Máy tính → ô đường dẫn kết thúc thẳng ô Mô hình đọc dòng dưới
             let w = rong_giua(ui);
-            let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
-            self.dang_go = r.has_focus();
-            if !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
+            if self.la_kho {
+                // Nguồn kho: ô đường dẫn `s3://…` chỉ để xem; đổi thư mục bằng ô Nguồn văn bản
+                let mut hien = self.duong_dan_kho(cfg);
                 self.dang_go = false;
-                r.surrender_focus();
-                self.chon_thu_muc(String::new(), ui.ctx());
-            }
-            if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                let tm = self.thu_muc.clone();
-                self.chon_thu_muc(tm, ui.ctx());
-            }
-            if ui.add_enabled(self.chon_tm.is_none(), nut("Chọn")).clicked() {
-                self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
+                ui.add(egui::TextEdit::singleline(&mut hien).hint_text("Chọn kho ở ô Nguồn văn bản").desired_width(w).interactive(false).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
+                let dang = self.dang_dong_bo();
+                if ui.add_enabled(!self.dang_chay(), nut(if dang { "Dừng" } else { "Đồng bộ" })).on_hover_text("Tải PDF mới / đã đổi từ kho về máy rồi mở như thư mục").clicked() {
+                    self.bam_dong_bo(cfg, ui.ctx());
+                }
+            } else {
+                let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
+                self.dang_go = r.has_focus();
+                if !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
+                    self.dang_go = false;
+                    r.surrender_focus();
+                    self.chon_thu_muc(String::new(), ui.ctx());
+                }
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    let tm = self.thu_muc.clone();
+                    self.chon_thu_muc(tm, ui.ctx());
+                }
+                if ui.add_enabled(self.chon_tm.is_none(), nut("Chọn")).clicked() {
+                    self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
+                }
             }
             ui.add_space(10.0);
             ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
@@ -713,6 +774,9 @@ impl ManBocTach {
     /// Nội dung dòng đáy: File PDF · Trang sẽ đọc · Ước tính (song song), hoặc trạng thái chạy / lỗi quét; kiểu chữ theo `c`.
     fn job_dong_day(&self, cfg: &CauHinhBocTach, c: &kieu_red_hat::ChuDay) -> egui::text::LayoutJob {
         let mut job = egui::text::LayoutJob::default();
+        if self.dong_chu_dong_bo(&mut job, c) {
+            return job;
+        }
         if self.dong_trang_thai(&mut job, c) {
         } else if self.quet.is_some() {
             job.append("Đang tìm file PDF…", 0.0, c.thuong.clone());
@@ -735,6 +799,7 @@ impl ManBocTach {
         } else if !self.thu_muc.trim().is_empty() {
             job.append("Không có file PDF trong thư mục này", 0.0, c.thuong.clone());
         }
+        self.them_tinh_trang_kho(&mut job, c);
         job
     }
 
@@ -784,6 +849,7 @@ impl ManBocTach {
                 bt::ve(ui.painter(), r, BieuTuong::ThongTin, CHU_PHU);
                 ui.label(job);
             }
+            self.nut_noi_ket_qua(ui, cfg);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(c) = &self.chay {
                     let dung = c.dung.load(std::sync::atomic::Ordering::Relaxed);

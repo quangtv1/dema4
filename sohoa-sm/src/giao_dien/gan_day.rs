@@ -62,6 +62,9 @@ pub struct MucGanDay {
     pub sheet: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dong_tieu_de: Option<u32>,
+    /// Bóc tách mở từ kho đám mây: kho + bucket + thư mục (không có khoá; `duong_dan` là bộ đệm trên máy).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kho: Option<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>,
     pub tinh: TinhTrang,
     /// Lúc ghi (unix ms).
     pub luc: u64,
@@ -69,7 +72,7 @@ pub struct MucGanDay {
 
 impl MucGanDay {
     pub fn moi(cn: ChucNang, duong_dan: impl Into<String>, tinh: TinhTrang) -> Self {
-        MucGanDay { cn, duong_dan: duong_dan.into(), loai: None, mau: None, sheet: None, dong_tieu_de: None, tinh, luc: bay_gio_ms() }
+        MucGanDay { cn, duong_dan: duong_dan.into(), loai: None, mau: None, sheet: None, dong_tieu_de: None, kho: None, tinh, luc: bay_gio_ms() }
     }
 
     /// Cùng chức năng + cùng thư mục / file → cùng 1 dòng. So theo khoá thư mục dữ liệu (chuẩn hoá đường dẫn, NFC,

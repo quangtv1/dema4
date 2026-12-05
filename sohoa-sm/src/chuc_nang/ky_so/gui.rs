@@ -924,7 +924,8 @@ impl ManKySo {
                 self.tab = Tab::KiemTra;
                 self.chon_thu_muc();
             }
-            Some(BamManDau::Lenh(_)) | None => {}
+            // Menu kho đám mây chỉ có ở Bóc tách
+            Some(BamManDau::Lenh(_) | BamManDau::Kho(_) | BamManDau::DangNhapKho) | None => {}
         }
     }
 

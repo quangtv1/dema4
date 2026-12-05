@@ -8,6 +8,7 @@ pub(crate) mod duyet_thu_muc;
 pub(crate) mod ghi_file;
 pub(crate) mod kho;
 pub(crate) mod license;
+pub(crate) mod luu_tru_s3;
 pub(crate) mod moc_sua;
 pub(crate) mod pdf;
 pub(crate) mod phan_tich;

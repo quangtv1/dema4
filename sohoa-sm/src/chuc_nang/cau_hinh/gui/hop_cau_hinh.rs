@@ -23,6 +23,8 @@ pub enum TabCauHinh {
     GiaoDien,
     /// Dữ liệu ứng dụng: thư mục dữ liệu, xoá cache, dọn dữ liệu cũ (không có tuỳ chọn để lưu).
     DuLieu,
+    /// Kho đám mây: danh sách kho đã đăng nhập dùng chung cho Bóc tách và Scan Canon.
+    KhoDamMay,
 }
 
 impl TabCauHinh {
@@ -40,6 +42,7 @@ impl TabCauHinh {
             TabCauHinh::ScanCanon => "Scan Canon",
             TabCauHinh::GiaoDien => "Giao diện",
             TabCauHinh::DuLieu => "Dữ liệu ứng dụng",
+            TabCauHinh::KhoDamMay => "Kho đám mây",
         }
     }
 
@@ -54,6 +57,7 @@ impl TabCauHinh {
             TabCauHinh::ScanCanon => "Hồ sơ quét và ngưỡng dò trang trắng.",
             TabCauHinh::GiaoDien => "Mẫu giao diện, phông chữ, cỡ chữ, màu nhấn và hiệu ứng — áp cho mọi màn của ứng dụng.",
             TabCauHinh::DuLieu => "Thư mục dữ liệu, cache phân tích và dọn dữ liệu cũ — dùng chung mọi chức năng.",
+            TabCauHinh::KhoDamMay => "Kho RustFS / MinIO, Amazon S3, Google Cloud Storage đã đăng nhập — Bóc tách và Scan Canon dùng chung.",
         }
     }
 }
@@ -93,6 +97,8 @@ pub struct HopCauHinh {
     pub kho_pin: Box<dyn crate::chuc_nang::ky_so::core::pin::KhoPin>,
     /// Tab Scan Canon: danh sách hồ sơ đang sửa, ô đổi tên, thanh ngưỡng, danh sách máy (app nạp khi mở).
     pub scan: than_scan::TrangThaiScan,
+    /// Mục Kho đám mây: hộp đăng nhập / xem kho, kiểm tra kết nối, đổi tên, đăng xuất.
+    pub kho: than_kho::TrangThaiKho,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
     pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
@@ -107,6 +113,8 @@ pub struct HopCauHinh {
     pub doi_giao_dien: bool,
     /// Vừa đổi ở mục Giao diện (`nhap.giao_dien`): app áp vào cấu hình đang dùng và ghi ngay.
     pub doi_gd: bool,
+    /// Vừa đổi danh sách kho đám mây: app áp vào cấu hình đang dùng và ghi ngay.
+    pub doi_kho: bool,
     /// Đang hỏi "Lưu thay đổi trước khi quay lại?".
     pub(crate) hoi_roi: bool,
     pub(crate) toast: Option<(String, std::time::Instant)>,
@@ -200,6 +208,7 @@ impl HopCauHinh {
             xg: Default::default(),
             kho_pin: crate::chuc_nang::ky_so::core::pin::kho_pin(),
             scan: Default::default(),
+            kho: Default::default(),
             du_lieu: None,
             goc: cfg.clone(),
             khoa_goc: Default::default(),
@@ -209,6 +218,7 @@ impl HopCauHinh {
             thu_ds: cfg.ch_thu_ds,
             doi_giao_dien: false,
             doi_gd: false,
+            doi_kho: false,
             hoi_roi: false,
             toast: None,
         };
@@ -231,7 +241,7 @@ impl HopCauHinh {
 
     /// Các chức năng còn thay đổi chưa lưu (thứ tự sidebar).
     pub fn ds_doi(&self) -> Vec<TabCauHinh> {
-        TabCauHinh::CHUC_NANG.into_iter().filter(|t| self.doi(*t)).collect()
+        TabCauHinh::CHUC_NANG.into_iter().chain([TabCauHinh::KhoDamMay]).filter(|t| self.doi(*t)).collect()
     }
 
     /// Huỷ mọi thay đổi: nháp = bản đang dùng.
@@ -273,7 +283,8 @@ impl HopCauHinh {
                 self.ap_giao_dien(gd);
                 return;
             }
-            TabCauHinh::DuLieu => return,
+            // Danh sách kho đã đăng nhập không có "mặc định": khôi phục sẽ xoá kho của người dùng
+            TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => return,
         };
         self.dong_bo_o();
     }
@@ -319,10 +330,21 @@ impl HopCauHinh {
             TabCauHinh::Tach => self.tab_tach(ui),
             TabCauHinh::Dem => self.tab_dem(ui),
             TabCauHinh::MucLuc => self.tab_muc_luc(ui),
-            TabCauHinh::BocTach => self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa),
+            TabCauHinh::BocTach => {
+                self.bt.ve(ui, &mut self.nhap.boc_tach, &mut self.khoa);
+                if std::mem::take(&mut self.bt.sang_kho) {
+                    self.tab = TabCauHinh::KhoDamMay;
+                }
+            }
             TabCauHinh::XoaGhim => self.xg.ve(ui, &mut self.nhap.xoa_ghim),
             TabCauHinh::KySo => self.tab_ky_so(ui),
-            TabCauHinh::ScanCanon => self.tab_scan(ui),
+            TabCauHinh::ScanCanon => {
+                self.tab_scan(ui);
+                if std::mem::take(&mut self.scan.sang_kho) {
+                    self.tab = TabCauHinh::KhoDamMay;
+                }
+            }
+            TabCauHinh::KhoDamMay => self.tab_kho(ui),
             TabCauHinh::GiaoDien => self.tab_giao_dien(ui),
             TabCauHinh::DuLieu => {
                 use super::du_lieu::ViecDuLieu;
@@ -334,11 +356,22 @@ impl HopCauHinh {
                 }
             }
         }
+        // Đăng nhập / đổi tên / xoá kho: danh sách kho (và khoá của nó) lưu ngay, Huỷ bản nháp không làm mất kho
+        if std::mem::take(&mut self.kho.doi) | std::mem::take(&mut self.scan.kho_doi) {
+            self.ap_kho_ngay();
+        }
+    }
+
+    /// Danh sách kho trong bản nháp thành bản đang dùng (không đụng phần nháp khác); app ghi cấu hình khi thấy `doi_kho`.
+    fn ap_kho_ngay(&mut self) {
+        self.goc.boc_tach.kho = self.nhap.boc_tach.kho.clone();
+        self.doi_kho = true;
     }
 }
 
 mod than_dem;
 mod than_giao_dien;
+mod than_kho;
 mod than_ky_so;
 mod than_muc_luc;
 pub mod than_scan;
@@ -637,30 +670,6 @@ mod tests {
     }
 
     #[test]
-    fn than_scan_doi_loai_noi_luu_chi_hien_o_cua_loai_do() {
-        use egui::accesskit::Role;
-        use egui_kittest::kittest::Queryable;
-        let mut h = harness_scan(CauHinh::default());
-        h.run();
-        let co = |h: &egui_kittest::Harness<'static, HopCauHinh>, nhan: &str| h.query_by_label(nhan).is_some();
-        for nhan in ["Địa chỉ máy chủ", "Vùng (region)", "Bucket", "Thư mục con", "Kiểm tra kết nối"] {
-            assert!(!co(&h, nhan), "ổ cứng không có {nhan}");
-        }
-        assert!(co(&h, "Thư mục ở máy"));
-        chon_luu_vao(&mut h, "MinIO (mạng LAN)");
-        for nhan in ["Địa chỉ máy chủ", "Vùng (region)", "Bucket", "Thư mục con", "Khoá truy cập (Access key)", "Thư mục ở máy"] {
-            assert!(co(&h, nhan), "MinIO có {nhan}");
-        }
-        assert!(h.query_by_role_and_label(Role::Button, "Kiểm tra kết nối").is_some());
-        chon_luu_vao(&mut h, "Amazon S3");
-        assert!(co(&h, "Vùng (region)") && co(&h, "Bucket"));
-        assert!(h.query_by_role_and_label(Role::TextInput, "Địa chỉ máy chủ").is_none(), "S3 không nhập địa chỉ");
-        chon_luu_vao(&mut h, "Ổ cứng");
-        assert!(!co(&h, "Bucket") && !co(&h, "Khoá truy cập (Access key)"));
-        assert!(co(&h, "Thư mục ở máy"));
-    }
-
-    #[test]
     fn than_scan_khoi_phuc_mac_dinh_ve_ho_so_co_san() {
         let mut h = harness_scan(cfg_hai_ho_so());
         h.run();
@@ -683,9 +692,10 @@ mod tests {
         h.get_by_label("Máy không hỗ trợ");
     }
 
-    use crate::chuc_nang::scan_canon::core::bi_mat::{self, KhoBoNho};
+    use crate::chuc_nang::scan_canon::core::bi_mat::KhoBoNho;
     use crate::chuc_nang::scan_canon::core::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
     use crate::chuc_nang::scan_canon::core::s3::may_chu_gia::MayChuGia;
+    use crate::chung::luu_tru_s3::kho_dang_nhap::KhoDangNhap;
 
     fn chon_luu_vao(h: &mut egui_kittest::Harness<'static, HopCauHinh>, muc: &str) {
         use egui_kittest::kittest::Queryable;
@@ -704,58 +714,89 @@ mod tests {
         h.run();
     }
 
-    #[test]
-    fn than_scan_noi_luu_chon_dich_nhap_khoa_vao_kho_bi_mat_khong_vao_cau_hinh() {
-        use egui::accesskit::Role;
-        use egui_kittest::kittest::Queryable;
-        let mut h = harness_scan(CauHinh::default());
+    /// Cấu hình có một kho RustFS trỏ vào máy chủ giả (bucket "kho" duy nhất), khoá nằm trong kho bí mật giả.
+    fn cfg_co_kho(may_chu: &MayChuGia) -> (CauHinh, std::sync::Arc<KhoBoNho>) {
+        let mut cfg = CauHinh::default();
+        cfg.boc_tach.kho = vec![KhoDangNhap { ma: "k1".into(), ten: "RustFS thu".into(), loai: LoaiLuuTru::MinIo, dia_chi: may_chu.dia_chi(), khong_liet_ke_bucket: false, lan_cuoi: None, goi_y_khoa: String::new() }];
         let kho = std::sync::Arc::new(KhoBoNho::default());
-        h.state_mut().scan.dat_kho(kho.clone());
-        h.run();
-        assert!(h.query_by_role_and_label(Role::TextInput, "Bucket").is_none(), "ổ cứng: không có ô bucket");
-        chon_luu_vao(&mut h, "MinIO (mạng LAN)");
-        go(&mut h, Role::TextInput, "Địa chỉ máy chủ", "http://192.168.1.10:9000");
-        go(&mut h, Role::TextInput, "Bucket", "kho");
-        go(&mut h, Role::TextInput, "Thư mục con", "/quet/2026/");
-        go(&mut h, Role::TextInput, "Khoá truy cập (Access key)", "AKIAEXAMPLE");
-        go(&mut h, Role::PasswordInput, "Khoá bí mật (Secret key)", "SECRET-KHONG-DUOC-LO");
-        h.get_by_role_and_label(Role::Button, "Lưu khoá").click();
-        h.run();
-        h.get_by_label("Đã lưu khoá vào kho bí mật của hệ điều hành.");
-        let k = bi_mat::doc_truy_cap(&*kho, LoaiLuuTru::MinIo).expect("khoá đã vào kho");
-        assert_eq!((k.access.as_str(), k.bi_mat.as_str()), ("AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO"));
-        let cfg = &h.state().nhap.scan_canon;
-        let luu = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
-        assert_eq!((luu.loai, luu.minio.endpoint.as_str(), luu.minio.bucket.as_str(), luu.minio.tien_to.as_str()), (LoaiLuuTru::MinIo, "http://192.168.1.10:9000", "kho", "/quet/2026/"));
-        assert!(!cfg.luu_tru_json.contains("SECRET-KHONG-DUOC-LO") && !cfg.luu_tru_json.contains("AKIAEXAMPLE") && !cfg.ho_so_json.contains("SECRET"), "khoá không vào cấu hình");
-        assert!(h.state().doi(TabCauHinh::ScanCanon));
-        h.get_by_role_and_label(Role::Button, "Xoá khoá").click();
-        h.run();
-        assert!(bi_mat::doc_truy_cap(&*kho, LoaiLuuTru::MinIo).is_none());
+        crate::chung::luu_tru_s3::bi_mat::luu_truy_cap_ma(&*kho, "k1", "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
+        (cfg, kho)
     }
 
-    #[test]
-    fn than_scan_noi_luu_kiem_tra_ket_noi_chay_nen_va_bao_ket_qua() {
-        use egui::accesskit::Role;
-        use egui_kittest::kittest::Queryable;
-        let may_chu = MayChuGia::chay(std::sync::Arc::new(|_, _| (200, String::new())));
-        let mut cfg = CauHinh::default();
-        let mut luu = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, ..Default::default() };
-        luu.minio.endpoint = may_chu.dia_chi();
-        luu.minio.bucket = "kho".into();
-        cfg.scan_canon.luu_tru_json = luu.ghi_json();
-        let mut h = harness_scan(cfg);
-        let kho = std::sync::Arc::new(KhoBoNho::default());
-        bi_mat::luu_truy_cap(&*kho, LoaiLuuTru::MinIo, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
-        h.state_mut().scan.dat_kho(kho);
-        h.run();
-        h.get_by_role_and_label(Role::Button, "Kiểm tra kết nối").click();
+    fn may_chu_mot_bucket() -> MayChuGia {
+        MayChuGia::chay(std::sync::Arc::new(|y, _| {
+            if y.phuong_thuc != "GET" {
+                (200, String::new())
+            } else if y.duong_dan == "/" {
+                (200, "<ListAllMyBucketsResult><Buckets><Bucket><Name>kho</Name></Bucket></Buckets></ListAllMyBucketsResult>".into())
+            } else {
+                (200, "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>".into())
+            }
+        }))
+    }
+
+    fn cho_hop(h: &mut egui_kittest::Harness<'static, HopCauHinh>, dk: impl Fn(&HopCauHinh) -> bool) {
         let het = std::time::Instant::now() + std::time::Duration::from_secs(20);
-        while h.query_by_label_contains("Kết nối tốt").is_none() {
-            assert!(std::time::Instant::now() < het, "hết thời gian chờ kiểm tra");
+        while !dk(h.state()) {
+            assert!(std::time::Instant::now() < het, "hết thời gian chờ");
             h.step();
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
-        assert_eq!(may_chu.so_yeu_cau(), 2);
+        h.step();
+    }
+
+    #[test]
+    fn than_scan_noi_luu_la_o_cung_hoac_kho_chung_chon_thu_muc_tren_kho_bang_hop() {
+        use egui::accesskit::Role;
+        use egui_kittest::kittest::Queryable;
+        let may_chu = may_chu_mot_bucket();
+        let (cfg, kho) = cfg_co_kho(&may_chu);
+        let mut h = harness_scan(cfg);
+        h.state_mut().scan.dat_kho(kho);
+        h.run();
+        let co = |h: &egui_kittest::Harness<'static, HopCauHinh>, nhan: &str| h.query_by_label(nhan).is_some();
+        for nhan in ["Địa chỉ máy chủ", "Vùng (region)", "Bucket", "Khoá truy cập (Access key)", "Kiểm tra kết nối"] {
+            assert!(!co(&h, nhan), "form khai địa chỉ / bucket / khoá không còn: {nhan}");
+        }
+        assert!(co(&h, "Thư mục ở máy") && !co(&h, "Thư mục trên kho"), "ổ cứng: chỉ thư mục ở máy");
+        // Chọn kho đã đăng nhập: mở hộp chọn nơi lưu; xác nhận thì ghi vào bản nháp
+        chon_luu_vao(&mut h, "RustFS thu");
+        assert_eq!(h.state().scan.ten_hop(), "noi_luu");
+        assert_eq!(h.state().scan.luu().loai, LoaiLuuTru::OCung, "chưa xác nhận thì chưa đổi");
+        cho_hop(&mut h, |h| h.scan.hop_san_sang());
+        h.get_by_role_and_label(Role::Button, "Lưu vào thư mục này").click();
+        cho_hop(&mut h, |h| h.scan.ten_hop().is_empty());
+        let cfg = &h.state().nhap.scan_canon;
+        let luu = CauHinhLuuTru::doc_json(&cfg.luu_tru_json);
+        assert_eq!((luu.loai, luu.kho_ma.as_str(), luu.vi_tri.bucket.as_str()), (LoaiLuuTru::MinIo, "k1", "kho"));
+        assert!(!cfg.luu_tru_json.contains("SECRET-KHONG-DUOC-LO") && !cfg.luu_tru_json.contains("AKIAEXAMPLE"), "khoá không vào cấu hình");
+        assert!(h.state().doi(TabCauHinh::ScanCanon));
+        assert!(!h.state().doi(TabCauHinh::KhoDamMay), "chọn nơi lưu không đụng danh sách kho");
+        h.run();
+        assert!(co(&h, "Thư mục trên kho") && co(&h, "s3://kho"), "hiện s3://bucket/thư-mục");
+        h.get_by_role_and_label(Role::Button, "Chọn thư mục…");
+        // Quản lý kho: chuyển sang mục Kho đám mây
+        h.get_by_role_and_label(Role::Button, "Quản lý kho…").click();
+        h.run();
+        assert!(h.state().scan.sang_kho);
+        // Về Ổ cứng
+        chon_luu_vao(&mut h, "Ổ cứng");
+        assert!(!co(&h, "Thư mục trên kho") && co(&h, "Thư mục ở máy"));
+        assert_eq!(CauHinhLuuTru::doc_json(&h.state().nhap.scan_canon.luu_tru_json).loai, LoaiLuuTru::OCung);
+        // "+ Đăng nhập kho…" mở hộp đăng nhập
+        chon_luu_vao(&mut h, "+ Đăng nhập kho…");
+        assert_eq!(h.state().scan.ten_hop(), "dang_nhap");
+        assert!(h.query_all_by_label("Access key").count() >= 1, "hộp đăng nhập hiện ra");
+    }
+
+    #[test]
+    fn than_scan_kho_da_dang_xuat_thi_hien_ro_va_khong_the_chon_thu_muc() {
+        use egui_kittest::kittest::Queryable;
+        let mut cfg = CauHinh::default();
+        cfg.scan_canon.luu_tru_json = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, kho_ma: "da-xoa".into(), ..Default::default() }.ghi_json();
+        let mut h = harness_scan(cfg);
+        h.run();
+        h.get_by_label("Kho này đã đăng xuất");
+        assert!(h.query_by_role_and_label(egui::accesskit::Role::Button, "Chọn thư mục…").is_none());
     }
 }

@@ -29,7 +29,7 @@ pub(super) fn kieu_rh(t: TabCauHinh) -> (&'static str, rh::Mau) {
         TabCauHinh::KySo => ("rh_ky", rh::M_KY),
         TabCauHinh::ScanCanon => ("rh_scan", rh::M_SCAN),
         TabCauHinh::GiaoDien => ("rh_cau_hinh", rh::M_DANG_PHAT_TRIEN),
-        TabCauHinh::DuLieu => ("rh_du_lieu", rh::M_DANG_PHAT_TRIEN),
+        TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => ("rh_du_lieu", rh::M_DANG_PHAT_TRIEN),
     }
 }
 
@@ -128,6 +128,7 @@ impl HopCauHinh {
             }
             self.nhom(ui, "ỨNG DỤNG");
             self.muc(ui, TabCauHinh::GiaoDien);
+            self.muc(ui, TabCauHinh::KhoDamMay);
             self.muc(ui, TabCauHinh::DuLieu);
         });
         if co_ghi {
@@ -203,7 +204,7 @@ impl HopCauHinh {
         let g_tt = p.layout_no_wrap(chu_tt.clone(), f_nut.clone(), mau_tt);
         let g_md = p.layout_no_wrap("Khôi phục mặc định".into(), rh::chu(13.5), CHU);
         let (w_luu, w_huy, w_tt) = (rh::rong_nut(&p, "Lưu", &f_nut, None, 16.0), rh::rong_nut(&p, "Huỷ thay đổi", &f_nut, None, 14.0), g_tt.size().x + 35.0);
-        let co_md = t != TabCauHinh::DuLieu;
+        let co_md = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::KhoDamMay);
         let rong_cum = 32.0 + if co_nut { 8.0 + w_luu + 8.0 + w_huy + 8.0 + w_tt + if co_md { 12.0 + g_md.size().x } else { 0.0 } } else { 0.0 };
         let trong = chinh.width() - 40.0;
         let hai_hang = trong - rong_cum - 14.0 < 260.0;

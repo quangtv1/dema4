@@ -1,11 +1,22 @@
 //! Nơi lưu PDF sau khi quét: ổ cứng, MinIO (LAN), Amazon S3, Google Cloud Storage. Ba đích đám mây dùng chung một
 //! máy khách S3 (`s3.rs`). Phần không bí mật (endpoint, vùng, bucket, tiền tố) lưu trong cấu hình dạng JSON; khoá
-//! truy cập và khoá bí mật chỉ nằm trong kho bí mật của hệ điều hành (`bi_mat.rs`), không bao giờ vào JSON hay log.
+//! truy cập và khoá bí mật chỉ nằm trong kho khoá mã hoá của app (`bi_mat.rs`), không bao giờ vào JSON hay log.
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
+
+/// Thư mục trong một bucket: nơi duyệt lần trước của một kho, nơi một nguồn trỏ tới, nơi lưu PDF / kết quả.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViTriKho {
+    pub bucket: String,
+    /// Đã chuẩn hoá: rỗng hoặc "a/b/".
+    pub tien_to: String,
+    /// Vùng đã dò được của bucket (Amazon S3); rỗng = chưa biết.
+    pub vung: String,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LoaiLuuTru {
@@ -16,18 +27,6 @@ pub enum LoaiLuuTru {
 }
 
 impl LoaiLuuTru {
-    pub const TAT_CA: [LoaiLuuTru; 4] = [LoaiLuuTru::OCung, LoaiLuuTru::MinIo, LoaiLuuTru::S3, LoaiLuuTru::Gcs];
-
-    /// Tên trên giao diện.
-    pub fn ten(self) -> &'static str {
-        match self {
-            LoaiLuuTru::OCung => "Ổ cứng",
-            LoaiLuuTru::MinIo => "MinIO (mạng LAN)",
-            LoaiLuuTru::S3 => "Amazon S3",
-            LoaiLuuTru::Gcs => "Google Cloud Storage (trả phí)",
-        }
-    }
-
     /// Khoá ngắn để đặt tên mục trong kho bí mật.
     pub fn khoa(self) -> &'static str {
         match self {
@@ -70,17 +69,23 @@ pub const GCS_ENDPOINT: &str = "https://storage.googleapis.com";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CauHinhLuuTru {
+    /// `OCung`: chỉ ở máy. Loại khác: ghi ở máy rồi tải thêm lên kho `kho_ma` (loại của kho đó).
     pub loai: LoaiLuuTru,
     /// Thư mục ghi PDF ở máy (luôn ghi ở máy trước, cả khi tải thêm lên đám mây). Trống = chưa có, xem `nhan_thu_muc_cu`.
     pub thu_muc: String,
+    /// Ba đích khai trực tiếp của bản cũ: chỉ còn để đọc và chuyển thành kho đã đăng nhập (xem `kho_dang_nhap`), rồi để trống.
     pub minio: DichMay,
     pub s3: DichMay,
     pub gcs: DichMay,
+    /// Mã kho đã đăng nhập (danh sách chung của ứng dụng) nhận bản tải lên; rỗng = chưa chọn.
+    pub kho_ma: String,
+    /// Bucket và thư mục trong kho đó.
+    pub vi_tri: ViTriKho,
 }
 
 impl Default for CauHinhLuuTru {
     fn default() -> Self {
-        Self { loai: LoaiLuuTru::OCung, thu_muc: String::new(), minio: DichMay::mac_dinh(LoaiLuuTru::MinIo), s3: DichMay::mac_dinh(LoaiLuuTru::S3), gcs: DichMay::mac_dinh(LoaiLuuTru::Gcs) }
+        Self { loai: LoaiLuuTru::OCung, thu_muc: String::new(), minio: DichMay::mac_dinh(LoaiLuuTru::MinIo), s3: DichMay::mac_dinh(LoaiLuuTru::S3), gcs: DichMay::mac_dinh(LoaiLuuTru::Gcs), kho_ma: String::new(), vi_tri: ViTriKho::default() }
     }
 }
 
@@ -104,51 +109,26 @@ impl CauHinhLuuTru {
             minio: doc_dich(&m, "minio", md.minio),
             s3: doc_dich(&m, "s3", md.s3),
             gcs: doc_dich(&m, "gcs", md.gcs),
+            kho_ma: lay::<String>(&m, "kho_ma", md.kho_ma).trim().to_string(),
+            vi_tri: {
+                let v: ViTriKho = lay(&m, "vi_tri", md.vi_tri);
+                ViTriKho { bucket: v.bucket.trim().to_string(), tien_to: chuan_hoa_tien_to(&v.tien_to), vung: v.vung.trim().to_string() }
+            },
         }
     }
 
     /// Cấu hình cũ chưa có thư mục ở nơi lưu: lấy thư mục của hồ sơ cũ, trống nữa thì Desktop. `true` khi có đổi.
-    pub fn nhan_thu_muc_cu(&mut self, thu_muc_ho_so: &str) -> bool {
+    pub fn nhan_thu_muc_cu(&mut self, thu_muc_ho_so: &str, thu_muc_desktop: &str) -> bool {
         if !self.thu_muc.trim().is_empty() {
             return false;
         }
         let cu = thu_muc_ho_so.trim();
-        self.thu_muc = if cu.is_empty() { super::ho_so::thu_muc_desktop() } else { cu.to_string() };
+        self.thu_muc = if cu.is_empty() { thu_muc_desktop.to_string() } else { cu.to_string() };
         true
     }
 
     pub fn ghi_json(&self) -> String {
         serde_json::to_string(self).unwrap_or_default()
-    }
-
-    pub fn dich(&self, loai: LoaiLuuTru) -> Option<&DichMay> {
-        match loai {
-            LoaiLuuTru::OCung => None,
-            LoaiLuuTru::MinIo => Some(&self.minio),
-            LoaiLuuTru::S3 => Some(&self.s3),
-            LoaiLuuTru::Gcs => Some(&self.gcs),
-        }
-    }
-
-    pub fn dich_mut(&mut self, loai: LoaiLuuTru) -> Option<&mut DichMay> {
-        match loai {
-            LoaiLuuTru::OCung => None,
-            LoaiLuuTru::MinIo => Some(&mut self.minio),
-            LoaiLuuTru::S3 => Some(&mut self.s3),
-            LoaiLuuTru::Gcs => Some(&mut self.gcs),
-        }
-    }
-
-    /// Một dòng tóm tắt đích đang chọn cho màn đầu: "bucket/tiền-tố" hoặc "Chưa cấu hình".
-    pub fn tom_tat(&self) -> String {
-        match self.dich(self.loai) {
-            None => String::new(),
-            Some(d) if d.bucket.trim().is_empty() => "Chưa cấu hình".into(),
-            Some(d) => {
-                let tt = chuan_hoa_tien_to(&d.tien_to);
-                format!("{}/{}", d.bucket.trim(), tt)
-            }
-        }
     }
 }
 
@@ -209,6 +189,32 @@ pub fn kiem_hop_le(loai: LoaiLuuTru, d: &DichMay, truy_cap: Option<&KhoaTruyCap>
         Some(k) if !k.access.trim().is_empty() && !k.bi_mat.trim().is_empty() => Ok(()),
         _ => Err("Chưa nhập khoá truy cập (Access key) và khoá bí mật (Secret key).".into()),
     }
+}
+
+/// `s3://bucket/tiền-tố` (Google Cloud Storage: `gs://…`) để hiện cho người dùng.
+pub fn duong_dan_hien(loai: LoaiLuuTru, d: &DichMay) -> String {
+    let tien_to = chuan_hoa_tien_to(&d.tien_to);
+    let tien_to = tien_to.trim_end_matches('/');
+    let giao_thuc = if loai == LoaiLuuTru::Gcs { "gs" } else { "s3" };
+    if tien_to.is_empty() { format!("{giao_thuc}://{}", d.bucket.trim()) } else { format!("{giao_thuc}://{}/{tien_to}", d.bucket.trim()) }
+}
+
+/// Tên một thư mục con (một cấp) để tạo trong bucket: trả tên đã bỏ khoảng trắng hai đầu, hoặc câu báo lỗi.
+pub fn kiem_ten_thu_muc(t: &str) -> Result<String, String> {
+    let t = t.trim();
+    if t.is_empty() {
+        return Err("Nhập tên thư mục.".into());
+    }
+    if t.contains(['/', '\\']) {
+        return Err("Tên thư mục chỉ một cấp: không chứa dấu / hay \\ (vào thư mục rồi tạo tiếp).".into());
+    }
+    if t == "." || t == ".." || t.chars().any(char::is_control) {
+        return Err("Tên thư mục không hợp lệ.".into());
+    }
+    if t.len() > 200 {
+        return Err("Tên thư mục quá dài (tối đa 200 ký tự).".into());
+    }
+    Ok(t.to_string())
 }
 
 /// `http(s)://host[:port]` hợp lệ (không đường dẫn, không thông tin đăng nhập) → URL gốc.
@@ -275,14 +281,30 @@ mod tests {
     }
 
     #[test]
-    fn tom_tat_cho_man_dau() {
-        let mut c = CauHinhLuuTru::default();
-        assert_eq!(c.tom_tat(), "");
-        c.loai = LoaiLuuTru::S3;
-        assert_eq!(c.tom_tat(), "Chưa cấu hình");
-        c.s3.bucket = "kho".into();
-        c.s3.tien_to = "/quet/".into();
-        assert_eq!(c.tom_tat(), "kho/quet/");
+    fn noi_luu_theo_kho_di_het_vong_va_thieu_thi_mac_dinh() {
+        let c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, thu_muc: "/quet".into(), kho_ma: "k1".into(), vi_tri: ViTriKho { bucket: "kho".into(), tien_to: "quet/2026/".into(), vung: "ap-southeast-1".into() }, ..Default::default() };
+        assert_eq!(CauHinhLuuTru::doc_json(&c.ghi_json()), c);
+        let thieu = CauHinhLuuTru::doc_json(r#"{"loai":"S3"}"#);
+        assert_eq!((thieu.kho_ma.as_str(), thieu.vi_tri.bucket.as_str()), ("", ""));
+        let le = CauHinhLuuTru::doc_json(r#"{"loai":"S3","kho_ma":" k2 ","vi_tri":{"bucket":" b ","tien_to":"/x//y"}}"#);
+        assert_eq!((le.kho_ma.as_str(), le.vi_tri.bucket.as_str(), le.vi_tri.tien_to.as_str()), ("k2", "b", "x/y/"), "chuẩn hoá khi đọc");
+        assert!(!c.ghi_json().contains("secret"));
+    }
+
+    #[test]
+    fn ten_thu_muc_moi_mot_cap_va_hop_le() {
+        assert_eq!(kiem_ten_thu_muc("  HS-01 "), Ok("HS-01".to_string()));
+        for sai in ["", "   ", "a/b", "a\\b", ".", "..", "a\nb"] {
+            assert!(kiem_ten_thu_muc(sai).is_err(), "{sai:?}");
+        }
+        assert!(kiem_ten_thu_muc(&"x".repeat(201)).is_err());
+    }
+
+    #[test]
+    fn duong_dan_hien_theo_loai() {
+        let d = DichMay { endpoint: "http://10.20.0.50:9000".into(), vung: "us-east-1".into(), bucket: "kho".into(), tien_to: "/quet//2026/".into() };
+        assert_eq!(duong_dan_hien(LoaiLuuTru::MinIo, &d), "s3://kho/quet/2026");
+        assert_eq!(duong_dan_hien(LoaiLuuTru::Gcs, &DichMay { tien_to: String::new(), ..d }), "gs://kho");
     }
 
     #[test]

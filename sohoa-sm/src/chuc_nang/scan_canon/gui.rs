@@ -15,7 +15,7 @@ use eframe::egui::{self, Color32};
 use super::core::bi_mat::{self, KhoBiMat};
 use super::core::gia;
 use super::core::ho_so::{ChiaFile, HoSoQuet};
-use super::core::luu_tru::{kiem_hop_le, CauHinhLuuTru, LoaiLuuTru};
+use super::core::luu_tru::{CauHinhLuuTru, LoaiLuuTru};
 use super::core::lo::{self, Lo, LoaiMay, MucHoanTac, TomTatLo, TrangLo};
 use super::core::may_quet::{so_tu_ten_tep, LoiQuet, Mat, MatTrang, MayQuet, Mau, ThietBi};
 use super::core::s3::{self, KhachS3};
@@ -32,6 +32,10 @@ use crate::giao_dien::bo_chon::BoChon;
 use crate::giao_dien::chu_de::{HO_FONT_DAM, MD_CHU, MD_CHU_PHU};
 use crate::giao_dien::gan_day::MucGanDay;
 use crate::giao_dien::hop_license::{HopLicense, KetQuaHop};
+use crate::chung::luu_tru_s3::kho_dang_nhap::{self as kdn, KhoDangNhap, NguonKho};
+use crate::giao_dien::kho_dam_may::dang_nhap::{HopDangNhap, KetQuaDangNhap};
+use crate::giao_dien::kho_dam_may::duyet::{HopDuyet, KetQuaDuyet};
+use crate::giao_dien::kho_dam_may::{self, LuaChonNoi};
 use crate::giao_dien::man_dau::{self, BamManDau};
 
 mod d1;
@@ -87,6 +91,13 @@ pub(crate) struct KetQuaKiemTraLuu {
     /// `Ok(mô tả)` hoặc `Err(lý do)`.
     pub ket_qua: Result<String, String>,
     pub gio: String,
+}
+
+/// Hộp về kho đang mở trên màn Scan Canon.
+pub(crate) enum HopKhoSc {
+    DangNhap(HopDangNhap),
+    /// Chọn kho, bucket, thư mục nhận bản tải lên (kho mã này).
+    NoiLuu(HopDuyet),
 }
 
 /// Việc tải PDF lên đám mây đang chạy nền.
@@ -215,8 +226,14 @@ pub struct ManScanCanon {
     luu_tru: CauHinhLuuTru,
     luu_tru_nguon: Option<String>,
     ghi_luu_tru: bool,
-    /// Kho bí mật giữ khoá truy cập của các đích đám mây.
+    /// Kho bí mật giữ khoá truy cập của các kho đã đăng nhập.
     kho_bi_mat: Arc<dyn KhoBiMat>,
+    /// Kho đã đăng nhập dùng chung cho cả ứng dụng (bản chép lấy từ cấu hình mỗi khung hình).
+    kho_ds: Vec<KhoDangNhap>,
+    /// Hộp đăng nhập kho / chọn nơi lưu trên kho đang mở.
+    hop_kho: Option<HopKhoSc>,
+    /// Việc chọn ở menu nơi lưu của hộp Lưu PDF (xử lý ở `ve`).
+    viec_noi_luu: Option<LuaChonNoi>,
     nhan_kiem_tra_luu: Option<Receiver<Result<String, String>>>,
     ket_qua_kiem_tra_luu: Option<KetQuaKiemTraLuu>,
     chon_thu_muc: Option<Receiver<Option<PathBuf>>>,
@@ -386,6 +403,9 @@ impl ManScanCanon {
             luu_tru_nguon: None,
             ghi_luu_tru: false,
             kho_bi_mat: bi_mat::kho_he_thong(),
+            kho_ds: Vec::new(),
+            hop_kho: None,
+            viec_noi_luu: None,
             nhan_kiem_tra_luu: None,
             ket_qua_kiem_tra_luu: None,
             chon_thu_muc: None,
@@ -442,8 +462,9 @@ impl ManScanCanon {
 
     /// Vẽ cả màn. Trả về `true` khi cấu hình đổi (chọn hồ sơ khác, hoặc lưu đổi thư mục / tiền tố của hồ sơ) để nơi
     /// gọi ghi lại.
-    pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhScanCanon) -> bool {
+    pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhScanCanon, kho: &mut Vec<KhoDangNhap>) -> bool {
         let ctx = ui.ctx().clone();
+        self.kho_ds.clone_from(kho);
         self.dong_bo_cau_hinh(cfg);
         if self.may.is_some() && self.ds_may == DsMay::ChuaDo {
             self.tim_may(&ctx);
@@ -465,6 +486,8 @@ impl ManScanCanon {
         self.ve_hop(&ctx);
         self.ve_hop_luu(&ctx);
         self.ve_hop_tai_len(&ctx);
+        self.xu_ly_viec_noi_luu();
+        self.ve_hop_kho(&ctx, kho);
         self.ve_thong_bao(&ctx);
         if let Some(lo) = &mut self.lo {
             // Nhãn đổi liên tục (ghi tối đa 1 lần / giây): còn thay đổi chưa ghi thì hẹn khung hình sau để ghi nốt
@@ -519,7 +542,7 @@ impl ManScanCanon {
             self.luu_tru_nguon = Some(cfg.luu_tru_json.clone());
             // Cấu hình cũ chưa có thư mục ở nơi lưu: lấy thư mục của hồ sơ cũ rồi ghi lại vào cấu hình
             let cu = self.ho_so_chon().thu_muc_dich.clone();
-            if self.luu_tru.nhan_thu_muc_cu(&cu) {
+            if self.luu_tru.nhan_thu_muc_cu(&cu, &super::core::ho_so::thu_muc_desktop()) {
                 self.ghi_luu_tru = true;
             }
         }
@@ -588,12 +611,116 @@ impl ManScanCanon {
         }
     }
 
-    /// Chọn nơi lưu; đổi đích thì bỏ kết quả kiểm tra của đích cũ.
-    pub(crate) fn chon_loai_luu(&mut self, loai: LoaiLuuTru) {
-        if self.luu_tru.loai != loai {
-            self.luu_tru.loai = loai;
+    /// Chọn nơi lưu là Ổ cứng; đổi đích thì bỏ kết quả kiểm tra của đích cũ.
+    pub(crate) fn chon_o_cung(&mut self) {
+        if self.luu_tru.loai != LoaiLuuTru::OCung {
+            self.luu_tru.loai = LoaiLuuTru::OCung;
             self.ghi_luu_tru = true;
             self.ket_qua_kiem_tra_luu = None;
+        }
+    }
+
+    /// Kho đã đăng nhập đang là nơi tải lên (`None` = Ổ cứng, hoặc kho đã đăng xuất).
+    pub(crate) fn kho_dang_chon(&self) -> Option<&KhoDangNhap> {
+        if self.luu_tru.loai == LoaiLuuTru::OCung {
+            return None;
+        }
+        self.kho_ds.iter().find(|k| k.ma == self.luu_tru.kho_ma)
+    }
+
+    /// Tên nơi tải lên để báo người dùng: tên kho, hoặc "Kho đám mây" khi kho đã đăng xuất.
+    fn ten_noi_luu(&self) -> String {
+        self.kho_dang_chon().map_or_else(|| "Kho đám mây".to_string(), |k| k.ten.clone())
+    }
+
+    /// `s3://bucket/thư-mục` của nơi tải lên; `None` khi lưu ở Ổ cứng hoặc kho đã đăng xuất.
+    pub(crate) fn duong_dan_noi_luu(&self) -> Option<String> {
+        let k = self.kho_dang_chon()?;
+        (!self.luu_tru.vi_tri.bucket.trim().is_empty()).then(|| k.duong_dan(&self.luu_tru.vi_tri))
+    }
+
+    /// Chọn kho `ma` làm nơi lưu: mở hộp chọn bucket / thư mục (vào đúng chỗ đã lưu lần trước nếu cùng kho).
+    pub(crate) fn chon_kho_luu(&mut self, ma: &str) {
+        let vi_tri = (self.luu_tru.kho_ma == ma).then(|| self.luu_tru.vi_tri.clone());
+        match kho_dam_may::mo_hop_cho_kho(&*self.kho_bi_mat, &self.kho_ds, ma, vi_tri) {
+            Some(kho_dam_may::HopChoKho::NoiLuu(h)) => self.hop_kho = Some(HopKhoSc::NoiLuu(h)),
+            Some(kho_dam_may::HopChoKho::KetNoi(h)) => self.hop_kho = Some(HopKhoSc::DangNhap(h)),
+            None => {}
+        }
+    }
+
+    pub(crate) fn mo_dang_nhap_kho(&mut self) {
+        if self.hop_kho.is_none() {
+            self.hop_kho = Some(HopKhoSc::DangNhap(HopDangNhap::moi()));
+        }
+    }
+
+    /// Xử lý việc chọn ở menu nơi lưu của hộp Lưu PDF.
+    fn xu_ly_viec_noi_luu(&mut self) {
+        match self.viec_noi_luu.take() {
+            Some(LuaChonNoi::MucDau) => self.chon_o_cung(),
+            Some(LuaChonNoi::Kho(ma)) => self.chon_kho_luu(&ma),
+            Some(LuaChonNoi::DangNhap) => self.mo_dang_nhap_kho(),
+            None => {}
+        }
+    }
+
+    /// Nơi lưu mới đã chọn và ghi thử được: đặt kho, bucket, thư mục.
+    fn ap_noi_luu_kho(&mut self, n: NguonKho) {
+        let Some(loai) = self.kho_ds.iter().find(|k| k.ma == n.ma_kho).map(|k| k.loai) else { return };
+        self.luu_tru.loai = loai;
+        self.luu_tru.vi_tri = n.vi_tri();
+        self.luu_tru.kho_ma = n.ma_kho;
+        self.ghi_luu_tru = true;
+        self.ket_qua_kiem_tra_luu = None;
+    }
+
+    /// Vẽ hộp về kho đang mở. Đăng nhập thành công thì thêm kho vào danh sách chung `kho` (cấu hình đổi).
+    fn ve_hop_kho(&mut self, ctx: &egui::Context, kho: &mut Vec<KhoDangNhap>) {
+        let Some(hop) = self.hop_kho.take() else { return };
+        let tiep = match hop {
+            HopKhoSc::DangNhap(mut h) => {
+                let bm = Arc::clone(&self.kho_bi_mat);
+                match h.ve(ctx, &bm, kho) {
+                    KetQuaDangNhap::Mo => Some(HopKhoSc::DangNhap(h)),
+                    KetQuaDangNhap::Huy | KetQuaDangNhap::Xong => None,
+                    KetQuaDangNhap::DaLuu(k) => {
+                        match kho.iter_mut().find(|x| x.ma == k.ma) {
+                            Some(x) => *x = k,
+                            None => kho.push(k),
+                        }
+                        self.kho_ds.clone_from(kho);
+                        self.chon_doi = true;
+                        Some(HopKhoSc::DangNhap(h))
+                    }
+                    // "Duyệt kho…" sau khi đăng nhập: chọn luôn thư mục lưu trên kho đó
+                    KetQuaDangNhap::Duyet(ma) => {
+                        self.chon_kho_luu(&ma);
+                        self.hop_kho.take()
+                    }
+                }
+            }
+            HopKhoSc::NoiLuu(mut h) => match h.ve(ctx) {
+                KetQuaDuyet::Mo => Some(HopKhoSc::NoiLuu(h)),
+                KetQuaDuyet::NoiLuu(n) => {
+                    self.ap_noi_luu_kho(n);
+                    None
+                }
+                KetQuaDuyet::Huy | KetQuaDuyet::Chon(_) => None,
+            },
+        };
+        if self.hop_kho.is_none() {
+            self.hop_kho = tiep;
+        }
+    }
+
+    /// Hộp về kho đang mở: "dang_nhap", "noi_luu" hoặc "" (cho test giao diện).
+    #[cfg(test)]
+    pub(crate) fn ten_hop_kho(&self) -> &'static str {
+        match &self.hop_kho {
+            Some(HopKhoSc::DangNhap(_)) => "dang_nhap",
+            Some(HopKhoSc::NoiLuu(_)) => "noi_luu",
+            None => "",
         }
     }
 
@@ -622,14 +749,21 @@ impl ManScanCanon {
         self.nhan_kiem_tra_luu.is_some()
     }
 
-    /// Máy khách S3 theo đích đang chọn, với khoá đọc từ kho bí mật. Chưa đủ cấu hình / khoá thì báo lý do.
+    /// Máy khách S3 theo kho và thư mục đang chọn, với khoá đọc từ kho bí mật. Chưa đủ cấu hình / khoá thì báo lý do.
     fn khach_s3(&self, kiem_tra: bool) -> Result<KhachS3, s3::LoiS3> {
-        let loai = self.luu_tru.loai;
-        let Some(d) = self.luu_tru.dich(loai) else { return Err(s3::LoiS3::CauHinh("Ổ cứng không tải lên đám mây.".into())) };
-        let Some(k) = bi_mat::doc_truy_cap(&*self.kho_bi_mat, loai) else {
-            return Err(s3::LoiS3::CauHinh(kiem_hop_le(loai, d, None).err().unwrap_or_else(|| "Chưa nhập khoá truy cập.".into())));
+        if self.luu_tru.loai == LoaiLuuTru::OCung {
+            return Err(s3::LoiS3::CauHinh("Ổ cứng không tải lên đám mây.".into()));
+        }
+        let Some(kho) = self.kho_dang_chon() else {
+            return Err(s3::LoiS3::CauHinh("Kho đã chọn không còn trong danh sách kho đã đăng nhập: chọn lại nơi lưu.".into()));
         };
-        KhachS3::tu_cau_hinh(loai, d, &k, kiem_tra)
+        if self.luu_tru.vi_tri.bucket.trim().is_empty() {
+            return Err(s3::LoiS3::CauHinh("Chưa chọn bucket và thư mục lưu trên kho.".into()));
+        }
+        let Some(k) = kdn::doc_khoa(&*self.kho_bi_mat, kho) else {
+            return Err(s3::LoiS3::CauHinh(format!("Chưa có khoá truy cập của kho {}: đăng nhập lại ở Cấu hình › Kho đám mây.", kho.ten)));
+        };
+        KhachS3::tu_cau_hinh(kho.loai, &kho.dich(&self.luu_tru.vi_tri), &k, kiem_tra)
     }
 
     /// Kiểm tra nơi lưu đang chọn ở luồng nền: ổ cứng = thư mục có và ghi được; đám mây = ghi rồi xoá một file thử nhỏ.
@@ -681,7 +815,7 @@ impl ManScanCanon {
     /// Tải các PDF đã ghi ở máy lên đích đám mây đang chọn (luồng nền). Không dựng được máy khách thì hiện ngay
     /// danh sách "chưa lên" để thử lại sau khi sửa cấu hình.
     fn bat_dau_tai_len(&mut self, tep: Vec<PathBuf>, da_len: usize, ctx: &egui::Context) {
-        let ten = self.luu_tru.loai.ten();
+        let ten = self.ten_noi_luu();
         match self.khach_s3(false) {
             Ok(khach) => {
                 let dich = format!("{ten} · {}", khach.mo_ta());
@@ -692,7 +826,7 @@ impl ManScanCanon {
             Err(e) => {
                 let ly_do = e.chu();
                 let ket_qua = KetQuaTaiLen { that_bai: tep.into_iter().map(|p| (p, ly_do.clone())).collect(), ..Default::default() };
-                self.tai_len_loi = Some(LoiTaiLen { ket_qua, da_len, dich: ten.to_string() });
+                self.tai_len_loi = Some(LoiTaiLen { ket_qua, da_len, dich: ten });
             }
         }
     }
@@ -1224,7 +1358,7 @@ impl ManScanCanon {
         // Đích đám mây chưa đủ cấu hình / khoá: báo trước khi ghi PDF, để khỏi ghi xong mới biết không tải lên được
         if self.luu_tru.loai.la_may_chu() {
             if let Err(e) = self.khach_s3(false) {
-                self.hop_loi = Some(format!("Chưa tải lên được {}: {} Mở Cấu hình › Scan Canon để sửa, hoặc chọn Ổ cứng ở màn đầu.", self.luu_tru.loai.ten(), e.chu()));
+                self.hop_loi = Some(format!("Chưa tải lên được {}: {} Chọn lại nơi lưu ở ô Lưu vào, hoặc chọn Ổ cứng.", self.ten_noi_luu(), e.chu()));
                 self.hop_luu = Some(h);
                 return;
             }
@@ -1364,13 +1498,20 @@ impl ManScanCanon {
                 }
             }
         }
+        let dich_may = self.luu_tru.loai.la_may_chu().then(|| format!("{} · {}", self.ten_noi_luu(), self.duong_dan_noi_luu().unwrap_or_else(|| "chưa chọn thư mục".into())));
+        let ma_chon = self.kho_dang_chon().map(|k| k.ma.clone());
+        let (ds_kho, dang_chon_kho) = (self.kho_ds.clone(), self.hop_kho.is_some());
+        let bm_luu = Arc::clone(&self.kho_bi_mat);
         if let Some(h) = &mut self.hop_luu {
             let (tt, luot) = (self.lo.as_ref().map(hop_luu::tom_tat).unwrap_or_default(), self.license.luot());
-            let dich_may = self.luu_tru.loai.la_may_chu().then(|| format!("{} · {}", self.luu_tru.loai.ten(), self.luu_tru.tom_tat()));
-            match h.ve(ctx, &tt, luot, dich_may.as_deref()) {
+            let noi = hop_luu::NoiLuuHien { dich_may: dich_may.as_deref(), ds_kho: &ds_kho, ma_dang_chon: ma_chon.as_deref(), bm: &*bm_luu };
+            // Đang chọn kho / đăng nhập kho: hộp Lưu tạm ẩn, xong thì hiện lại
+            let ket = if dang_chon_kho { hop_luu::KetQuaLuu::Mo } else { h.ve(ctx, &tt, luot, &noi) };
+            match ket {
                 hop_luu::KetQuaLuu::Mo => {}
                 hop_luu::KetQuaLuu::Huy => self.hop_luu = None,
                 hop_luu::KetQuaLuu::Luu => self.xac_nhan_luu(ctx),
+                hop_luu::KetQuaLuu::DoiNoiLuu(l) => self.viec_noi_luu = Some(l),
             }
         }
         if let Some(x) = &self.xuat {

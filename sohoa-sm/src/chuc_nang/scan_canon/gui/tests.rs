@@ -11,7 +11,8 @@ use super::*;
 use crate::chuc_nang::scan_canon::core::gia::{self, MayQuetGia};
 use crate::chuc_nang::scan_canon::core::bi_mat::{self, KhoBoNho};
 use crate::chuc_nang::scan_canon::core::giao_thuc;
-use crate::chuc_nang::scan_canon::core::luu_tru::{CauHinhLuuTru, DichMay};
+use crate::chuc_nang::scan_canon::core::luu_tru::CauHinhLuuTru;
+use crate::chung::luu_tru_s3::kho_dang_nhap::ViTriKho;
 use crate::chuc_nang::scan_canon::core::s3::may_chu_gia::{KichBan, MayChuGia};
 use crate::chuc_nang::scan_canon::core::lo::Nhan;
 use crate::chuc_nang::scan_canon::core::may_quet::{CauHinhQuet, KhoGiay, LenhCon, SuKienQuet};
@@ -19,6 +20,8 @@ use crate::chuc_nang::scan_canon::core::may_quet::{CauHinhQuet, KhoGiay, LenhCon
 struct Th {
     man: ManScanCanon,
     cfg: CauHinhScanCanon,
+    /// Kho đã đăng nhập dùng chung (trong app là `cfg.boc_tach.kho`).
+    kho: Vec<KhoDangNhap>,
 }
 
 /// Việc của tiến trình con: chạy lại file test này với con giả; chỉ làm gì khi có biến môi trường.
@@ -113,7 +116,7 @@ fn dung_mau(may: Option<Arc<dyn MayQuet>>, goc: &Path, mau: crate::chung::cau_hi
 }
 
 fn dung_backend_mau(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path, license: Arc<KiemTra>, mau: crate::chung::cau_hinh::MauGiaoDien) -> egui_kittest::Harness<'static, Th> {
-    let th = Th { man: ManScanCanon::moi(may, ten, goc.to_path_buf(), license), cfg: cfg_nho(goc) };
+    let th = Th { man: ManScanCanon::moi(may, ten, goc.to_path_buf(), license), cfg: cfg_nho(goc), kho: Vec::new() };
     let mut da_cai = false;
     egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 870.0)).build_ui_state(
         move |ui, th: &mut Th| {
@@ -124,7 +127,7 @@ fn dung_backend_mau(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path
             }
             crate::giao_dien::chan_trang::dat_thong_tin(ui.ctx(), crate::giao_dien::chan_trang::ThongTinMay { ten_pc: "PC".into(), mac: "AA".into(), ip: "1.2.3.4".into() });
             crate::giao_dien::lich_su_mo::dat_du_lieu(ui.ctx(), &[], &[]);
-            th.man.ve(ui, &mut th.cfg);
+            th.man.ve(ui, &mut th.cfg, &mut th.kho);
         },
         th,
     )
@@ -1059,15 +1062,30 @@ fn ho_so_trong_cau_hinh(h: &egui_kittest::Harness<'static, Th>) -> HoSoQuet {
     doc_ds_ho_so(&h.state().cfg.ho_so_json).remove(0)
 }
 
-/// Đặt nơi lưu là `loai` (đích MinIO trỏ vào máy chủ giả, bucket "kho", tiền tố "quet") và cho khoá vào kho giả.
-fn dat_may_chu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) -> Arc<KhoBoNho> {
+/// Mã và tên kho thử trong danh sách chung.
+const MA_KHO: &str = "k1";
+const TEN_KHO: &str = "RustFS thu";
+
+/// Kho RustFS / MinIO thử trỏ vào máy chủ giả.
+fn kho_thu(may_chu: &MayChuGia) -> KhoDangNhap {
+    KhoDangNhap { ma: MA_KHO.into(), ten: TEN_KHO.into(), loai: LoaiLuuTru::MinIo, dia_chi: may_chu.dia_chi(), khong_liet_ke_bucket: false, lan_cuoi: None, goi_y_khoa: String::new() }
+}
+
+/// Đăng nhập kho thử (khoá vào kho bí mật giả, kho vào danh sách chung) và chưa chọn nơi lưu.
+fn dang_nhap_kho_thu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) -> Arc<KhoBoNho> {
     let kho = Arc::new(KhoBoNho::default());
-    bi_mat::luu_truy_cap(&*kho, LoaiLuuTru::MinIo, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
-    let mut c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, thu_muc: CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, ..Default::default() };
-    c.minio = DichMay { endpoint: may_chu.dia_chi(), vung: "us-east-1".into(), bucket: "kho".into(), tien_to: "quet".into() };
-    h.state_mut().cfg.luu_tru_json = c.ghi_json();
+    bi_mat::luu_truy_cap_ma(&*kho, MA_KHO, "AKIAEXAMPLE", "SECRET-KHONG-DUOC-LO").unwrap();
+    h.state_mut().kho = vec![kho_thu(may_chu)];
     h.state_mut().man.kho_bi_mat = kho.clone();
     h.state_mut().man.nghi_thu_lai = Duration::from_millis(1);
+    kho
+}
+
+/// Đặt nơi lưu là kho thử trỏ vào máy chủ giả (bucket "kho", thư mục "quet/") và cho khoá vào kho giả.
+fn dat_may_chu(h: &mut egui_kittest::Harness<'static, Th>, may_chu: &MayChuGia) -> Arc<KhoBoNho> {
+    let kho = dang_nhap_kho_thu(h, may_chu);
+    let c = CauHinhLuuTru { loai: LoaiLuuTru::MinIo, thu_muc: CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).thu_muc, kho_ma: MA_KHO.into(), vi_tri: ViTriKho { bucket: "kho".into(), tien_to: "quet/".into(), vung: "us-east-1".into() }, ..Default::default() };
+    h.state_mut().cfg.luu_tru_json = c.ghi_json();
     // Đổi đích thì màn đầu tự kiểm lại nơi lưu: chờ xong rồi bỏ các yêu cầu đó để test đếm đúng việc mình bấm
     h.step();
     cho_thay_may(h);
@@ -1162,10 +1180,19 @@ fn chup_man_dau_v3() {
     let _ = std::fs::remove_dir_all(&goc);
 }
 
+/// Ở cả hai mẫu giao diện (Red Hat và Cổ điển): dòng "Lưu vào" có menu Ổ cứng / kho / đăng nhập; chọn kho mở hộp chọn nơi lưu.
 #[test]
-fn chon_noi_luu_doi_dich_hien_tom_tat_va_ghi_cau_hinh() {
-    let goc = goc_tam("noi_luu");
-    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+fn chon_noi_luu_menu_co_o_cung_kho_va_dang_nhap_chon_kho_mo_hop_chon_thu_muc() {
+    use crate::chung::cau_hinh::MauGiaoDien;
+    for mau in [MauGiaoDien::RedHat, MauGiaoDien::CoDien] {
+        kiem_chon_noi_luu(mau);
+    }
+}
+
+fn kiem_chon_noi_luu(mau: crate::chung::cau_hinh::MauGiaoDien) {
+    let goc = goc_tam(&format!("noi_luu_{mau:?}"));
+    let may_chu = MayChuGia::chay(kich_ban_chon_noi_luu());
+    let mut h = dung_mau(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc, mau);
     cho_thay_may(&mut h);
     h.get_by_label(goc.display().to_string().as_str());
     h.state_mut().man.dat_thu_muc_luu(String::new());
@@ -1173,19 +1200,97 @@ fn chon_noi_luu_doi_dich_hien_tom_tat_va_ghi_cau_hinh() {
     h.step();
     h.get_by_label("Chưa chọn thư mục");
     h.get_by_role_and_label(Role::Button, "Chọn…");
-    chon_o(&mut h, "Lưu vào", "Amazon S3");
-    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::S3);
-    assert_eq!(CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json).loai, LoaiLuuTru::S3, "đã ghi vào cấu hình");
-    h.get_by_label("Chưa cấu hình");
-    h.get_by_role_and_label(Role::Button, "Cấu hình…").click();
+    let _kho = dang_nhap_kho_thu(&mut h, &may_chu);
     h.step();
-    assert!(std::mem::take(&mut h.state_mut().man.mo_cau_hinh));
-    assert!(h.query_by_role_and_label(Role::Button, "Chọn…").is_none());
-    chon_o(&mut h, "Lưu vào", "MinIO (mạng LAN)");
-    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::MinIo);
+    // Menu: Ổ cứng, kho đã đăng nhập, + Đăng nhập kho…
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào").hover();
+    h.step();
+    h.get_by_role_and_label(Role::ComboBox, "Lưu vào").click();
+    h.step();
+    h.step();
+    for muc in ["Ổ cứng", TEN_KHO, "+ Đăng nhập kho…"] {
+        assert!(h.query_all_by_label(muc).count() >= 1, "thiếu mục {muc}");
+    }
+    // Chọn kho: mở hộp "Chọn nơi lưu"; huỷ thì nơi lưu không đổi
+    bam_nhan(&mut h, TEN_KHO);
+    cho(&mut h, |t| t.man.ten_hop_kho() == "noi_luu");
+    h.step();
+    assert!(h.query_all_by_label("Lưu vào thư mục này").count() >= 1, "hộp Chọn nơi lưu có nút xác nhận");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung, "chưa xác nhận thì chưa đổi");
+    bam_nut(&mut h, "Huỷ");
+    h.step();
+    assert_eq!(h.state().man.ten_hop_kho(), "");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung);
+    // Chọn lại, vào thư mục, xác nhận: ghi thử được thì lưu vào cấu hình
+    chon_o(&mut h, "Lưu vào", TEN_KHO);
+    cho(&mut h, |t| t.man.ten_hop_kho() == "noi_luu");
+    cho_hop_san_sang(&mut h);
+    bam_nut(&mut h, "Lưu vào thư mục này");
+    cho(&mut h, |t| t.man.ten_hop_kho().is_empty());
+    h.step();
+    let luu = CauHinhLuuTru::doc_json(&h.state().cfg.luu_tru_json);
+    assert_eq!((luu.loai, luu.kho_ma.as_str(), luu.vi_tri.bucket.as_str(), luu.vi_tri.tien_to.as_str()), (LoaiLuuTru::MinIo, MA_KHO, "kho", ""), "đã ghi vào cấu hình");
+    h.get_by_label_contains("RustFS thu · s3://kho");
+    h.get_by_role_and_label(Role::Button, "Chọn thư mục…");
+    {
+        let g = may_chu.yeu_cau.lock().unwrap();
+        assert!(g.iter().any(|y| y.phuong_thuc == "PUT" && y.duong_dan == "/kho/.sohoa-sm-kiem-tra-ghi"), "ghi thử một đối tượng nhỏ trước khi nhận");
+        assert!(g.iter().any(|y| y.phuong_thuc == "DELETE" && y.duong_dan == "/kho/.sohoa-sm-kiem-tra-ghi"), "rồi xoá nó");
+    }
+    // Về Ổ cứng
     chon_o(&mut h, "Lưu vào", "Ổ cứng");
     assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung);
     h.get_by_role_and_label(Role::Button, "Chọn…");
+    // "+ Đăng nhập kho…" mở hộp đăng nhập
+    chon_o(&mut h, "Lưu vào", "+ Đăng nhập kho…");
+    assert_eq!(h.state().man.ten_hop_kho(), "dang_nhap");
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Máy chủ giả có một bucket "kho", gốc trống; PUT / DELETE nhận hết.
+fn kich_ban_chon_noi_luu() -> KichBan {
+    Arc::new(|y, _| {
+        if y.phuong_thuc != "GET" {
+            return (200, String::new());
+        }
+        if y.duong_dan == "/" {
+            return (200, "<ListAllMyBucketsResult><Buckets><Bucket><Name>kho</Name></Bucket></Buckets></ListAllMyBucketsResult>".into());
+        }
+        (200, "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>".into())
+    })
+}
+
+/// Chờ hộp "Chọn nơi lưu" liệt kê xong (nút xác nhận bật).
+fn cho_hop_san_sang(h: &mut egui_kittest::Harness<'static, Th>) {
+    cho(h, |t| matches!(&t.man.hop_kho, Some(HopKhoSc::NoiLuu(d)) if d.san_sang()));
+}
+
+#[test]
+fn chon_noi_luu_khong_ghi_duoc_thi_bao_loi_va_giu_hop() {
+    let goc = goc_tam("noi_luu_403");
+    let may_chu = MayChuGia::chay(Arc::new(|y, _| {
+        if y.phuong_thuc == "PUT" {
+            return (403, "<Error><Code>AccessDenied</Code></Error>".into());
+        }
+        if y.duong_dan == "/" {
+            return (200, "<ListAllMyBucketsResult><Buckets><Bucket><Name>kho</Name></Bucket></Buckets></ListAllMyBucketsResult>".into());
+        }
+        (200, "<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>".into())
+    }));
+    let mut h = dung(Some(MayTheoLuot::moi(vec![(3, None, 0)])), &goc);
+    cho_thay_may(&mut h);
+    let _kho = dang_nhap_kho_thu(&mut h, &may_chu);
+    h.step();
+    chon_o(&mut h, "Lưu vào", TEN_KHO);
+    cho(&mut h, |t| t.man.ten_hop_kho() == "noi_luu");
+    cho_hop_san_sang(&mut h);
+    bam_nut(&mut h, "Lưu vào thư mục này");
+    cho(&mut h, |t| matches!(&t.man.hop_kho, Some(HopKhoSc::NoiLuu(d)) if d.loi().is_some()));
+    h.step();
+    h.get_by_label_contains("Không ghi được vào s3://kho");
+    assert_eq!(h.state().man.ten_hop_kho(), "noi_luu", "lỗi thì không đóng hộp");
+    assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung, "nơi lưu chưa đổi");
+    assert!(!h.state().cfg.luu_tru_json.contains("SECRET-KHONG-DUOC-LO"));
     let _ = std::fs::remove_dir_all(&goc);
 }
 
@@ -1222,7 +1327,7 @@ fn kiem_tra_may_chu_ket_noi_tot_va_sai_khoa_hien_mau_va_ly_do() {
     let _kho = dat_may_chu(&mut h, &ok);
     h.step();
     h.step();
-    assert!(h.query_all_by_label_contains("kho/quet/").count() >= 1);
+    assert!(h.query_all_by_label_contains("s3://kho/quet").count() >= 1);
     bam_nut(&mut h, "Kiểm tra nơi lưu");
     cho(&mut h, |t| t.man.ket_qua_kiem_tra_luu.is_some());
     h.get_by_label_contains("Kết nối tốt · ghi được vào kho/quet/");
@@ -1255,7 +1360,7 @@ fn kiem_tra_may_chu_ket_noi_tot_va_sai_khoa_hien_mau_va_ly_do() {
     let truoc = thieu.so_yeu_cau();
     bam_nut(&mut h, "Kiểm tra nơi lưu");
     h.step();
-    h.get_by_label_contains("Chưa nhập khoá truy cập");
+    h.get_by_label_contains("Chưa có khoá truy cập của kho RustFS thu");
     assert_eq!(thieu.so_yeu_cau(), truoc);
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -1285,7 +1390,7 @@ fn luu_len_may_chu_ghi_pdf_o_may_truoc_roi_tai_len_tung_file_va_khong_lo_khoa() 
     h.step();
     h.step();
     h.step();
-    h.get_by_label_contains("MinIO (mạng LAN) · kho/quet/ — tải sau khi lưu xong");
+    h.get_by_label_contains("RustFS thu · s3://kho/quet — tải sau khi lưu xong");
     bam_nut(&mut h, "Lưu 2 PDF");
     cho(&mut h, |t| t.man.man_dau() && t.man.xuat.is_none() && t.man.tai_len.is_none() && t.man.tai_len_loi.is_none());
     let pdf = pdf_trong(&dich);
@@ -1321,7 +1426,7 @@ fn tai_len_loi_giu_pdf_tren_may_hien_hop_thu_lai_va_boc_tach_cho_den_khi_xong() 
     luu_hai_pdf(&mut h);
     cho(&mut h, |t| t.man.tai_len_loi.is_some());
     h.get_by_label("Chưa tải lên được");
-    h.get_by_label_contains("Đã tải 0 PDF lên MinIO (mạng LAN) · kho/quet/; còn 2 PDF chưa lên.");
+    h.get_by_label_contains("Đã tải 0 PDF lên RustFS thu · kho/quet/; còn 2 PDF chưa lên.");
     h.get_by_label_contains("scan_0001.pdf — Sai khoá truy cập");
     h.get_by_role_and_label(Role::Button, "Thử lại tải lên");
     assert_eq!(pdf_trong(&dich).len(), 2, "PDF vẫn nằm trên máy");
@@ -1374,7 +1479,7 @@ fn luu_len_may_chu_chua_co_khoa_bao_truoc_khi_ghi_pdf() {
     h.step();
     h.step();
     h.get_by_label("Không lưu được");
-    h.get_by_label_contains("Chưa nhập khoá truy cập");
+    h.get_by_label_contains("Chưa có khoá truy cập của kho RustFS thu");
     assert!(pdf_trong(&dich).is_empty() && h.state().man.xuat.is_none(), "chưa ghi gì khi chưa đủ cấu hình");
     assert_eq!(may_chu.so_yeu_cau(), 0);
     let _ = std::fs::remove_dir_all(&goc);
@@ -1418,9 +1523,8 @@ fn chup_man_dau_tuy_chinh() {
     h.get_by_role_and_label(Role::ComboBox, "Lưu vào").click();
     h.step();
     luu(&mut h, "man-dau-chon-noi-luu");
-    bam_nhan(&mut h, "Amazon S3");
+    bam_nhan(&mut h, "Ổ cứng");
     h.step();
-    luu(&mut h, "man-dau-s3-chua-cau-hinh");
     // MinIO đã cấu hình, kiểm tra kết nối tốt
     let may_chu = MayChuGia::chay(Arc::new(|_, _| (200, String::new())));
     let _kho = dat_may_chu(&mut h, &may_chu);

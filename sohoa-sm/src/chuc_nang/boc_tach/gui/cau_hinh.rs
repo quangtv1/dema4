@@ -15,6 +15,8 @@ use crate::chuc_nang::cau_hinh::gui as gc;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
 
+mod nguon;
+
 /// Cao nút bước.
 fn cao_buoc() -> f32 { chu_de::khung(46.0) }
 const NEN_CHON: Color32 = Color32::from_rgb(0xEE, 0xF5, 0xFE);
@@ -50,6 +52,12 @@ pub struct TabBocTach {
     ghi_thu: Option<mpsc::Receiver<Result<String, String>>>,
     kq_ghi_thu: Option<Result<String, String>>,
     da_chep_script: bool,
+    /// Bấm "Quản lý kho đám mây…": trang Cấu hình chuyển sang mục Kho đám mây (lấy bằng `take`).
+    pub sang_kho: bool,
+    /// Kho bí mật của hệ điều hành (nạp lần đầu dùng): khoá của kho khi duyệt chọn nơi đẩy kết quả.
+    kho_bi_mat: Option<std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat>>,
+    /// Hộp "Chọn nơi lưu" của mục Ghi kết quả đang mở.
+    hop_noi_ket_qua: Option<crate::giao_dien::kho_dam_may::duyet::HopDuyet>,
 }
 
 /// Mặc định tab Bóc tách: chỉ phần Nâng cao (ảnh gửi đi, token, song song, chờ); giữ nhà cung cấp, model, Sheet, lựa chọn gần nhất.
@@ -98,6 +106,9 @@ impl TabBocTach {
             ghi_thu: None,
             kq_ghi_thu: None,
             da_chep_script: false,
+            sang_kho: false,
+            kho_bi_mat: None,
+            hop_noi_ket_qua: None,
         }
     }
 
@@ -113,7 +124,7 @@ impl TabBocTach {
         ui.add_space(gc::KHE_THE);
         match self.muc {
             Muc::MoHinh => self.muc_mo_hinh(ui, ch, khoa),
-            Muc::Nguon => muc_nguon(ui),
+            Muc::Nguon => self.sang_kho |= nguon::ve(ui, ch),
             Muc::Ghi => self.muc_ghi(ui, ch, khoa),
         }
     }
@@ -125,7 +136,7 @@ impl TabBocTach {
             None => "Chưa chọn mô hình mặc định".into(),
         };
         let ghi = if ch.ghi_sheet || !ch.sheet_link.trim().is_empty() { "Excel + Google Sheet" } else { "Excel" };
-        let o = [(Muc::Nguon, BieuTuong::ThuMuc, "Nguồn văn bản", "Máy tính".to_string()), (Muc::MoHinh, BieuTuong::MoHinhDoc, "Mô hình đọc", mo_hinh), (Muc::Ghi, BieuTuong::BangKetQua, "Ghi kết quả", ghi.into())];
+        let o = [(Muc::Nguon, BieuTuong::ThuMuc, "Nguồn văn bản", nguon::tom_tat(ch)), (Muc::MoHinh, BieuTuong::MoHinhDoc, "Mô hình đọc", mo_hinh), (Muc::Ghi, BieuTuong::BangKetQua, "Ghi kết quả", ghi.into())];
         let mui = 24.0;
         let rong = (ui.available_width() - 2.0 * mui) / 3.0;
         ui.horizontal(|ui| {
@@ -401,6 +412,61 @@ impl TabBocTach {
             },
         );
         gc::the_tuy_bien(ui, |ui| tieu_de_phu(ui, "Google Sheet", "— ghi thêm 1 dòng sau mỗi file"), |ui| self.the_sheet(ui, ch, khoa));
+        gc::the_tuy_bien(ui, |ui| tieu_de_phu(ui, "Kho đám mây", "— khi nguồn văn bản là kho"), |ui| self.the_noi_ket_qua(ui, ch));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn dat_kho_bi_mat(&mut self, kho: std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat>) {
+        self.kho_bi_mat = Some(kho);
+    }
+
+    fn kho_bi_mat(&mut self) -> std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat> {
+        std::sync::Arc::clone(self.kho_bi_mat.get_or_insert_with(crate::chung::luu_tru_s3::bi_mat::kho_he_thong))
+    }
+
+    /// Thẻ "Kho đám mây" của mục Ghi kết quả: nơi đẩy Excel + JSONL lên kho (mặc định `<tiền tố nguồn>/ket_qua/`).
+    fn the_noi_ket_qua(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach) {
+        use crate::giao_dien::kho_dam_may::duyet::KetQuaDuyet;
+        use crate::giao_dien::kho_dam_may::{self, LuaChonNoi};
+        if let Some(mut h) = self.hop_noi_ket_qua.take() {
+            match h.ve(ui.ctx()) {
+                KetQuaDuyet::NoiLuu(n) => ch.noi_ket_qua = Some(n),
+                KetQuaDuyet::Mo => self.hop_noi_ket_qua = Some(h),
+                KetQuaDuyet::Huy | KetQuaDuyet::Chon(_) => {}
+            }
+        }
+        let hien = match &ch.noi_ket_qua {
+            Some(n) => match ch.kho.iter().find(|k| k.ma == n.ma_kho) {
+                Some(k) => format!("{} · {}", k.ten, k.duong_dan(&n.vi_tri())),
+                None => "Kho đã đăng xuất: đang dùng mặc định".to_string(),
+            },
+            None => "Mặc định: thư mục ket_qua trong thư mục nguồn trên kho".to_string(),
+        };
+        let mut viec = None;
+        let bm_menu = self.kho_bi_mat();
+        dong(ui, "Đẩy kết quả lên", |ui| {
+            ui.add(egui::Label::new(RichText::new(&hien).color(CHU)).truncate());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let r = ui.add(kh::nut_chan("Đổi…")).on_hover_text("Chọn kho, bucket và thư mục khác để đẩy kết quả lên");
+                viec = kho_dam_may::menu_noi_luu(&r, Some(("Mặc định (cạnh thư mục nguồn)", ch.noi_ket_qua.is_none())), &ch.kho, ch.noi_ket_qua.as_ref().map(|n| n.ma_kho.as_str()), &*bm_menu);
+            });
+        });
+        goi_y(ui, "Chỉ áp dụng khi nguồn văn bản là kho đám mây: Excel và file JSONL lên đúng thư mục này. Kết quả trên máy luôn được ghi trước.");
+        match viec {
+            Some(LuaChonNoi::MucDau) => ch.noi_ket_qua = None,
+            Some(LuaChonNoi::Kho(ma)) => {
+                let vi_tri = ch.noi_ket_qua.as_ref().filter(|n| n.ma_kho == ma).map(crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho::vi_tri);
+                let bm = self.kho_bi_mat();
+                match kho_dam_may::mo_hop_cho_kho(&*bm, &ch.kho, &ma, vi_tri) {
+                    Some(kho_dam_may::HopChoKho::NoiLuu(h)) => self.hop_noi_ket_qua = Some(h),
+                    // Kho chưa có khoá: sang mục Kho đám mây để kết nối
+                    Some(kho_dam_may::HopChoKho::KetNoi(_)) => self.sang_kho = true,
+                    None => {}
+                }
+            }
+            Some(LuaChonNoi::DangNhap) => self.sang_kho = true,
+            None => {}
+        }
     }
 
     fn the_sheet(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
@@ -506,41 +572,6 @@ impl TabBocTach {
             }
         });
     }
-}
-
-/// Mục Nguồn văn bản: bản đầu chỉ Máy tính; Drive / Cloud Storage / S3 có ở bản sau.
-fn muc_nguon(ui: &mut egui::Ui) {
-    gc::the_tuy_bien(
-        ui,
-        |ui| buoc(ui, 1, "Chọn nguồn"),
-        |ui| {
-            let o = [(BieuTuong::ThuMuc, "Máy tính", "Luôn dùng được", true), (BieuTuong::GgDrive, "Google Drive", "Sắp có", false), (BieuTuong::DamMay, "Google Cloud Storage", "Sắp có", false), (BieuTuong::KhoS3, "Kho S3", "Sắp có", false)];
-            let rong = (ui.available_width() - 3.0 * 8.0) / 4.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                for (icon, ten, phu, bat) in o {
-                    let (r, p) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(42.0)), if bat { Sense::click() } else { Sense::hover() });
-                    o_chon(ui, r, &p, bat, bat, 5);
-                    bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon, if bat { CHU } else { CHU_MO });
-                    hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 40.0, ten, phu, !bat, 12.5);
-                    if !bat {
-                        p.on_hover_text("Có ở bản sau");
-                    }
-                }
-            });
-            ui.add_space(4.0);
-        },
-    );
-    gc::the_tuy_bien(
-        ui,
-        |ui| buoc(ui, 2, "Thư mục"),
-        |ui| {
-            dong(ui, "Thư mục", |ui| {
-                ui.label(RichText::new("Chọn ở màn chính (nút Chọn); gồm cả thư mục con.").color(CHU_PHU));
-            });
-            goi_y(ui, "Thư mục Google Drive for Desktop, ổ mạng cũng chọn như thư mục trên máy.");
-        },
-    );
 }
 
 /// Email `client_email` trong file khoá service account.
