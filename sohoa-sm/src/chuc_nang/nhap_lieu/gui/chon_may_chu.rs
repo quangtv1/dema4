@@ -1,5 +1,6 @@
 //! Khung chọn máy chủ của màn Nhaplieu.com: bản online, máy chủ nội bộ (nhập IP hoặc chọn máy tự dò được trong LAN),
-//! hoặc máy này làm máy chủ (tải / cài gói, bật / tắt, xem tài khoản quản trị ban đầu). Khung web ẩn trong lúc mở.
+//! hoặc máy này làm máy chủ (cài / cập nhật bằng Docker, bật / tắt, xem tài khoản quản trị ban đầu). Khung web ẩn
+//! trong lúc mở.
 
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -9,7 +10,9 @@ use eframe::egui::{self, Color32};
 use super::{danh_thuc, ManNhapLieu, MD_CHU, MD_CHU_PHU};
 use crate::chuc_nang::nhap_lieu::core::do_tim::{self, MayChuTimThay};
 use crate::chuc_nang::nhap_lieu::core::may_chu::{self, CaiDat};
-use crate::chuc_nang::nhap_lieu::core::may_chu_noi_bo::ip_lan;
+use crate::chuc_nang::nhap_lieu::core::may_chu_noi_bo::{
+    self as mc, ip_lan, CauHinhMayChu, ThuMuc, BUCKET, CONG_DO, NHANH_MAC_DINH, REPO_MAC_DINH, TRANG_TAI_DOCKER, VOLUME_MONGO, VOLUME_RUSTFS,
+};
 use crate::chuc_nang::nhap_lieu::core::quan_ly::TrangThai;
 use crate::giao_dien::widget::nut;
 
@@ -166,80 +169,134 @@ impl ManNhapLieu {
         });
     }
 
-    /// Phần "máy này làm máy chủ": trạng thái, cài gói, bật / tắt, địa chỉ cho máy khác, tài khoản quản trị.
+    /// Phần "máy này làm máy chủ" (Docker): trạng thái, cài đặt / cập nhật, bật / tắt, địa chỉ cho máy khác, tài
+    /// khoản quản trị, nguồn mã nguồn.
     fn ve_may_nay(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        if let Some(p) = self.chon_zip.as_ref().and_then(|rx| rx.try_recv().ok()) {
-            self.chon_zip = None;
-            if let Some(p) = p {
-                self.ql.cai_tu_file(p, danh_thuc(&ctx));
-            }
-        }
+        self.kiem_tra_lan_dau(&ctx);
         let cd = self.cd_may.get_or_insert_with(|| self.ql.cau_hinh()).clone();
         let tt = self.ql.trang_thai();
-        let ban = tt.dang_ban() || self.chon_zip.is_some();
+        let ban = tt.dang_ban();
 
         // Trạng thái
         let (chu, mau) = match &tt {
-            TrangThai::ChuaCai => ("Chưa cài gói máy chủ.".to_string(), MD_CHU_PHU),
-            TrangThai::DangTai { da, tong } => (format!("Đang tải gói… {}", tien_do_byte(*da, *tong)), MD_CHU),
-            TrangThai::DangGiaiNen { da, tong } => (format!("Đang cài… {da}/{tong} file"), MD_CHU),
-            TrangThai::DaCai { phien_ban } => (format!("Đã cài bản {phien_ban} — máy chủ đang tắt."), MD_CHU_PHU),
-            TrangThai::DangKhoiDong { phien_ban } => (format!("Đang bật máy chủ (bản {phien_ban})… lần đầu có thể mất vài chục giây."), MD_CHU),
+            TrangThai::DangKiemTra => ("Đang kiểm tra máy chủ…".to_string(), MD_CHU),
+            TrangThai::ChuaCai => (
+                "Chưa cài máy chủ. Bấm \"Cài đặt\": dema4 tải mã nguồn từ GitHub rồi Docker Desktop dựng và chạy máy chủ.".to_string(),
+                MD_CHU_PHU,
+            ),
+            TrangThai::KhongCoDocker => ("Máy này chưa có Docker Desktop. Máy chủ Nhập liệu chạy bằng Docker.".to_string(), DO),
+            TrangThai::DockerChuaChay { .. } => ("Docker Desktop chưa chạy.".to_string(), DO),
+            TrangThai::DangMoDocker => ("Đang mở Docker Desktop… (có thể mất 1–2 phút)".to_string(), MD_CHU),
+            TrangThai::DangTai { da, tong } => (format!("Đang tải mã nguồn… {}", tien_do_byte(*da, *tong)), MD_CHU),
+            TrangThai::DangBat { phien_ban, .. } => (format!("Đang bật máy chủ (bản {phien_ban})…"), MD_CHU),
             TrangThai::DangDung => ("Đang tắt máy chủ…".to_string(), MD_CHU),
-            TrangThai::DangChay { phien_ban, cong } => (format!("Đang chạy (bản {phien_ban}, cổng {cong})."), XANH),
+            TrangThai::DangChuyen { .. } => ("Đang chuyển thư mục máy chủ…".to_string(), MD_CHU),
+            TrangThai::DaCai { phien_ban } => (format!("Đã cài bản {phien_ban}. Máy chủ đang tắt."), MD_CHU_PHU),
+            TrangThai::ChuaSanSang { phien_ban, ly_do } => (format!("Máy chủ (bản {phien_ban}) đang khởi động hoặc gặp lỗi: {ly_do}"), MD_CHU),
+            TrangThai::DangChay { phien_ban, cong } => (format!("Đang chạy (bản {phien_ban}, cổng {cong}). Tắt dema4 thì máy chủ vẫn chạy."), XANH),
             TrangThai::Loi { loi, .. } => (format!("Lỗi: {loi}"), DO),
         };
-        ui.label(egui::RichText::new(chu).color(mau));
+        ui.horizontal(|ui| {
+            if ban {
+                ui.spinner();
+            }
+            ui.label(egui::RichText::new(chu).color(mau));
+        });
         match &tt {
             TrangThai::DangTai { da, tong: Some(t) } if *t > 0 => {
                 ui.add(egui::ProgressBar::new(*da as f32 / *t as f32).desired_width(360.0));
             }
-            TrangThai::DangGiaiNen { da, tong } if *tong > 0 => {
-                ui.add(egui::ProgressBar::new(*da as f32 / *tong as f32).desired_width(360.0));
+            TrangThai::DangBat { dong, .. } | TrangThai::DangChuyen { dong } => {
+                ui.label(egui::RichText::new(dong).monospace().size(11.0).color(MD_CHU_PHU));
             }
             _ => {}
         }
         if ban {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
+
+        // Docker Desktop chưa có / chưa chạy
+        match &tt {
+            TrangThai::KhongCoDocker => {
+                ui.label(
+                    egui::RichText::new(
+                        "Cài Docker Desktop (cần quyền quản trị, bật WSL 2; có thể phải khởi động lại máy), mở nó lên một lần rồi bấm \"Kiểm tra lại\".",
+                    )
+                    .color(MD_CHU_PHU),
+                );
+                ui.horizontal(|ui| {
+                    if ui.add(nut("Tải Docker Desktop")).on_hover_text(TRANG_TAI_DOCKER).clicked() {
+                        ctx.open_url(egui::OpenUrl::new_tab(TRANG_TAI_DOCKER));
+                    }
+                    if ui.add(nut("Kiểm tra lại")).clicked() {
+                        self.ql.kiem_tra(danh_thuc(&ctx));
+                    }
+                });
+            }
+            TrangThai::DockerChuaChay { .. } => {
+                ui.horizontal(|ui| {
+                    if ui.add(nut("Mở Docker Desktop")).clicked() {
+                        self.ql.mo_docker(danh_thuc(&ctx));
+                    }
+                    if ui.add(nut("Kiểm tra lại")).clicked() {
+                        self.ql.kiem_tra(danh_thuc(&ctx));
+                    }
+                });
+            }
+            _ => {}
+        }
         ui.add_space(6.0);
 
-        // Bật / tắt
+        // Bật / tắt, cài đặt / cập nhật
         ui.horizontal(|ui| {
-            if let Some(_cong) = tt.dang_chay() {
-                if ui.add_enabled(!ban, nut("Tắt máy chủ")).clicked() {
+            if tt.container_dang_chay() {
+                if ui.add_enabled(!ban, nut("Tắt máy chủ")).on_hover_text("Dừng các container; dữ liệu giữ nguyên").clicked() {
                     self.ql.dung(danh_thuc(&ctx));
                 }
             } else if ui.add_enabled(!ban && tt.da_cai(), nut("Bật máy chủ")).clicked() {
                 self.ql.bat_dau(danh_thuc(&ctx));
             }
-            if ui.add_enabled(!ban, nut(if tt.da_cai() { "Cập nhật từ file .zip…" } else { "Cài từ file .zip…" })).clicked() {
-                self.chon_zip = Some(chon_file_zip(&ctx));
+            let (nhan, goi_y) = if tt.da_cai() {
+                ("Cập nhật", "Tải mã nguồn mới nhất từ GitHub, dựng lại và chạy. Dữ liệu giữ nguyên.")
+            } else {
+                ("Cài đặt", "Tải mã nguồn từ GitHub, Docker dựng và chạy máy chủ (lần đầu 10–20 phút, tải vài GB).")
+            };
+            if ui.add_enabled(!ban, nut(nhan)).on_hover_text(goi_y).clicked() {
+                self.ql.cai_dat(danh_thuc(&ctx));
             }
-            if ui.add(nut("Mở thư mục máy chủ")).on_hover_text("Chương trình, dữ liệu, file Sheet và nhật ký").clicked() {
+            if ui.add(nut("Xem nhật ký")).on_hover_text("Nhật ký các container (backend, AI, MongoDB, RustFS) và các lần cài / bật / tắt").clicked() {
+                self.ql.xem_nhat_ky(danh_thuc(&ctx));
+            }
+            if ui.add(nut("Mở thư mục máy chủ")).on_hover_text("Mã nguồn, file upload, Sheet, cấu hình và nhật ký").clicked() {
                 let _ = std::fs::create_dir_all(&self.ql.thu_muc().0);
                 crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&self.ql.thu_muc().0);
             }
         });
-
-        // Tải gói qua mạng
+        // Terminal: gõ lệnh docker compose của máy chủ (đã đặt sẵn khoá, thư mục)
         ui.horizontal(|ui| {
-            let nhan = ui.label("Địa chỉ tải gói");
-            let mut nguon = cd.nguon().to_string();
-            let o = ui
-                .add(egui::TextEdit::singleline(&mut nguon).hint_text("https://…/nhaplieu-may-chu-win-x64.zip").desired_width(300.0))
-                .labelled_by(nhan.id)
-                .on_hover_text("Mặc định: bản phát hành nhaplieu-may-chu trên GitHub dema4. Xoá trắng để về mặc định.");
-            if o.changed() {
-                if let Some(c) = &mut self.cd_may {
-                    c.dat_nguon(&nguon);
-                    c.ghi(self.ql.thu_muc());
-                }
+            let goi_y = "Mở PowerShell ở thư mục mã nguồn máy chủ. Lệnh nl = docker compose của máy chủ: nl ps, nl logs -f rustfs, nl restart backend…";
+            if ui.add_enabled(tt.da_cai(), nut("Mở terminal")).on_hover_text(goi_y).clicked() {
+                let _ = self.ql.mo_terminal(false);
             }
-            let co_nguon = nguon.trim().starts_with("http");
-            if ui.add_enabled(!ban && co_nguon, nut(if tt.da_cai() { "Tải bản mới" } else { "Tải và cài đặt" })).clicked() {
-                self.ql.tai_va_cai(nguon.trim().to_string(), danh_thuc(&ctx));
+            let goi_y = "Mở PowerShell chạy nl logs -f: log mọi dịch vụ, cập nhật liên tục (Ctrl+C để dừng)";
+            if ui.add_enabled(tt.da_cai(), nut("Xem log trực tiếp")).on_hover_text(goi_y).clicked() {
+                let _ = self.ql.mo_terminal(true);
+            }
+        });
+
+        // Thư mục lưu trữ (chọn được; đổi thì chuyển toàn bộ dữ liệu sang)
+        let td = self.ql.thu_muc();
+        ui.horizontal(|ui| {
+            ui.label("Thư mục lưu trữ:");
+            ui.label(egui::RichText::new(td.0.display().to_string()).monospace().size(11.0));
+            let goi_y = "File upload, Sheet, mã nguồn, cấu hình và nhật ký nằm ở đây. \
+                         Đổi thì dema4 tắt máy chủ, chuyển toàn bộ sang thư mục mới rồi bật lại. \
+                         Cơ sở dữ liệu MongoDB và kho file RustFS vẫn nằm trong Docker (volume).";
+            if ui.add_enabled(!ban, nut("Đổi thư mục…")).on_hover_text(goi_y).clicked() {
+                if let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục lưu dữ liệu máy chủ Nhập liệu").pick_folder() {
+                    self.ql.doi_thu_muc(p, danh_thuc(&ctx));
+                }
             }
         });
 
@@ -249,8 +306,16 @@ impl ManNhapLieu {
             let ip = ip_lan().unwrap_or_else(|| "<IP máy này>".into());
             ui.label(format!("Máy khác trong mạng: mở http://{ip}:{cong} bằng trình duyệt, hoặc trong dema4 chọn Máy chủ nội bộ → máy này sẽ hiện trong danh sách dò."));
             ui.label(
-                egui::RichText::new("Lần đầu bật, Windows có thể hỏi cho phép Node.js qua tường lửa — chọn Cho phép (mạng riêng) để máy khác vào được.")
-                    .color(MD_CHU_PHU),
+                egui::RichText::new(format!(
+                    "Cơ sở dữ liệu và file PDF/ảnh (RustFS) nằm trong volume Docker {VOLUME_MONGO}, {VOLUME_RUSTFS}; file upload và Sheet nằm trong thư mục lưu trữ (du_lieu)."
+                ))
+                .color(MD_CHU_PHU),
+            );
+            ui.label(
+                egui::RichText::new(format!(
+                    "Máy khác không vào được: cho phép Docker Desktop qua tường lửa Windows (mạng riêng), cổng {cong}/TCP và {CONG_DO}/UDP."
+                ))
+                .color(MD_CHU_PHU),
             );
         }
         if tt.da_cai() {
@@ -263,6 +328,40 @@ impl ManNhapLieu {
             });
             ui.label(egui::RichText::new("Đăng nhập rồi đổi mật khẩu; tạo tài khoản cho người nhập liệu trong phần Quản lý người dùng.").color(MD_CHU_PHU));
         }
+
+        if tt.da_cai() {
+            ui.add_space(4.0);
+            egui::CollapsingHeader::new("Thông tin truy cập (cơ sở dữ liệu, kho file) — chỉ trên máy này")
+                .id_salt("truy_cap")
+                .show(ui, |ui| ve_truy_cap(ui, &td, &cd));
+        }
+
+        // Nguồn mã nguồn (đổi khi dùng fork / nhánh khác hoặc repo riêng tư)
+        ui.add_space(4.0);
+        egui::CollapsingHeader::new(format!("Nguồn mã: {} (nhánh {})", cd.repo(), cd.nhanh())).id_salt("nguon_ma").show(ui, |ui| {
+            let mut sua = cd.clone();
+            let mut doi = false;
+            egui::Grid::new("nguon_ma_luoi").num_columns(2).spacing([8.0, 4.0]).show(ui, |ui| {
+                let n = ui.label("Repo GitHub");
+                doi |= ui.add_enabled(!ban, egui::TextEdit::singleline(&mut sua.repo).hint_text(REPO_MAC_DINH).desired_width(260.0)).labelled_by(n.id).changed();
+                ui.end_row();
+                let n = ui.label("Nhánh");
+                doi |= ui.add_enabled(!ban, egui::TextEdit::singleline(&mut sua.nhanh).hint_text(NHANH_MAC_DINH).desired_width(260.0)).labelled_by(n.id).changed();
+                ui.end_row();
+                let n = ui.label("Token GitHub");
+                doi |= ui
+                    .add_enabled(!ban, egui::TextEdit::singleline(&mut sua.github_token).password(true).hint_text("chỉ cần khi repo riêng tư").desired_width(260.0))
+                    .labelled_by(n.id)
+                    .on_hover_text("Fine-grained token, quyền Contents: Read-only cho repo này. Lưu trong cau_hinh.json trên máy này.")
+                    .changed();
+                ui.end_row();
+            });
+            ui.label(egui::RichText::new("Để trống = mặc định. Đổi xong bấm \"Cập nhật\" để tải mã nguồn theo nguồn mới.").color(MD_CHU_PHU));
+            if doi {
+                sua.ghi(&self.ql.thu_muc());
+                self.cd_may = Some(sua);
+            }
+        });
     }
 }
 
@@ -320,6 +419,65 @@ fn ve_noi_bo(ui: &mut egui::Ui, s: &mut SuaMayChu, ctx: &egui::Context) {
     }
 }
 
+/// Địa chỉ, tài khoản và thư mục để người quản trị xem cơ sở dữ liệu (MongoDB Compass) và kho file (trang quản trị
+/// RustFS) ngay trên máy chủ. Các cổng chỉ mở ở 127.0.0.1.
+fn ve_truy_cap(ui: &mut egui::Ui, td: &ThuMuc, cd: &CauHinhMayChu) {
+    if !mc::nguon_co_truy_cap(td) {
+        ui.label(
+            egui::RichText::new("Bản máy chủ đang cài chưa mở cổng cơ sở dữ liệu / kho file và còn giữ file trong Docker. Bấm \"Cập nhật\" để dùng phần này.")
+                .color(DO),
+        );
+    }
+    let web = format!("http://127.0.0.1:{}", cd.cong());
+    let rustfs_web = cd.trang_rustfs();
+    let s3 = format!("http://127.0.0.1:{}", cd.cong_s3());
+    let mongo = cd.chuoi_mongo();
+    egui::Grid::new("truy_cap_luoi").num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
+        let dong = |ui: &mut egui::Ui, nhan: &str, hien: &str, chep: Option<&str>, mo: Option<&str>, goi_y: &str| {
+            ui.label(nhan).on_hover_text(goi_y);
+            ui.label(egui::RichText::new(hien).monospace().size(11.0));
+            ui.horizontal(|ui| {
+                if let Some(c) = chep {
+                    if ui.add(nut("Sao chép")).on_hover_text(format!("Sao chép {nhan}")).clicked() {
+                        ui.ctx().copy_text(c.to_string());
+                    }
+                }
+                if let Some(m) = mo {
+                    if ui.add(nut("Mở")).on_hover_text(format!("Mở {nhan}")).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(m));
+                    }
+                }
+            });
+            ui.end_row();
+        };
+        dong(ui, "Web", &web, Some(&web), Some(&web), "Giao diện web Nhập liệu trên máy này");
+        dong(ui, "MongoDB", &mongo, Some(&mongo), None, "Dán vào MongoDB Compass (hoặc mongosh). Không cần mật khẩu; chỉ máy này kết nối được.");
+        dong(ui, "Volume CSDL", VOLUME_MONGO, None, None, "Volume Docker chứa cơ sở dữ liệu");
+        dong(ui, "Volume kho file", VOLUME_RUSTFS, None, None, "Volume Docker chứa kho file RustFS (xem file qua trang quản trị RustFS)");
+        dong(ui, "RustFS quản trị", &rustfs_web, Some(&rustfs_web), Some(&rustfs_web), "Trang quản trị kho file: đăng nhập bằng Access key / Secret key bên dưới");
+        dong(ui, "RustFS S3", &format!("{s3}  (bucket {BUCKET})"), Some(&s3), None, "Địa chỉ S3 cho công cụ như S3 Browser, rclone, aws cli");
+        dong(ui, "Access key", &cd.s3_access_key, Some(&cd.s3_access_key), None, "Tài khoản RustFS");
+        dong(ui, "Secret key", "••••••••••••", Some(&cd.s3_secret_key), None, "Mật khẩu RustFS");
+        for (nhan, p) in [("Thư mục upload", td.uploads()), ("Thư mục Sheet", td.sheet())] {
+            ui.label(nhan);
+            ui.label(egui::RichText::new(p.display().to_string()).monospace().size(11.0));
+            if ui.add(nut("Mở")).on_hover_text(format!("Mở {nhan}")).clicked() {
+                let _ = std::fs::create_dir_all(&p);
+                crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&p);
+            }
+            ui.end_row();
+        }
+    });
+    ui.label(
+        egui::RichText::new(
+            "Các cổng trên chỉ mở ở 127.0.0.1: máy khác trong mạng LAN không vào được. Xem và tải file PDF/ảnh qua trang quản trị \
+             RustFS. Trang quản trị báo \"Service not ready\" thì RustFS đang khởi động: chờ vài giây, hoặc bấm \"Xem log trực tiếp\". Đổi cổng: sửa cong_mongo, \
+             cong_s3, cong_rustfs_web trong cau_hinh.json rồi bật lại máy chủ.",
+        )
+        .color(MD_CHU_PHU),
+    );
+}
+
 fn tien_do_byte(da: u64, tong: Option<u64>) -> String {
     let mb = |b: u64| b as f64 / 1_048_576.0;
     match tong {
@@ -327,21 +485,3 @@ fn tien_do_byte(da: u64, tong: Option<u64>) -> String {
         _ => format!("{:.0} MB", mb(da)),
     }
 }
-
-/// Hộp chọn gói .zip ở luồng riêng (Windows) để cửa sổ app không đứng hình.
-fn chon_file_zip(ctx: &egui::Context) -> Receiver<Option<std::path::PathBuf>> {
-    let (tx, rx) = mpsc::channel();
-    let ctx = ctx.clone();
-    let mo = move || {
-        let p = rfd::FileDialog::new().set_title("Chọn gói máy chủ Nhập liệu").add_filter("Gói máy chủ", &["zip"]).pick_file();
-        let _ = tx.send(p);
-        ctx.request_repaint();
-    };
-    if cfg!(windows) {
-        std::thread::spawn(mo);
-    } else {
-        mo();
-    }
-    rx
-}
-

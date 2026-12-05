@@ -2,7 +2,8 @@
 //! còn lại của màn + thanh đáy chung. Khung web tạo lần đầu vào màn và giữ sống khi rời màn (chỉ ẩn), nên trang đang
 //! nhập dở và phiên đăng nhập còn nguyên khi quay lại.
 //! Nút "Máy chủ: …" chọn mở bản online, máy chủ nội bộ trong mạng LAN (`http://<IP>:<cổng>`, có dò tự động) hoặc
-//! cho chính máy này làm máy chủ (cài + chạy gói máy chủ Nhập liệu trong lúc app mở — xem `gui/chon_may_chu.rs`).
+//! cho chính máy này làm máy chủ (tải mã nguồn từ GitHub, chạy bằng Docker Desktop; máy chủ chạy độc lập với app —
+//! xem `core/may_chu_noi_bo.rs`, `gui/chon_may_chu.rs`).
 
 mod chon_may_chu;
 
@@ -35,12 +36,10 @@ pub(crate) struct ManNhapLieu {
     sua: Option<SuaMayChu>,
     /// Máy chủ Nhập liệu chạy trên chính máy này.
     ql: QuanLyMayChu,
-    /// Cấu hình máy chủ trên máy này (đọc khi cần: tài khoản quản trị, nguồn tải gói…).
+    /// Cấu hình máy chủ trên máy này (đọc khi cần: tài khoản quản trị, nguồn mã…).
     cd_may: Option<CauHinhMayChu>,
-    /// Hộp chọn file gói .zip đang mở (luồng nền).
-    chon_zip: Option<std::sync::mpsc::Receiver<Option<std::path::PathBuf>>>,
-    /// Đã thử tự bật máy chủ lúc mở app.
-    da_tu_bat: bool,
+    /// Tự hỏi Docker trạng thái máy chủ khi cần (test tắt để không chạy `docker`).
+    tu_kiem: bool,
     /// Cổng máy chủ trên máy này mà khung web đã mở (máy chủ vừa lên → mở lại trang).
     da_mo_cong: Option<u16>,
 }
@@ -49,7 +48,7 @@ impl Default for ManNhapLieu {
     fn default() -> Self {
         // Test không đụng tới thư mục máy chủ thật
         let td = if cfg!(test) { ThuMuc(std::env::temp_dir().join(format!("dema4_nl_maychu_{}", std::process::id()))) } else { ThuMuc::mac_dinh() };
-        Self { khung: None, loi: None, cd: CaiDat::doc(), sua: None, ql: QuanLyMayChu::moi(td), cd_may: None, chon_zip: None, da_tu_bat: false, da_mo_cong: None }
+        Self { khung: None, loi: None, cd: CaiDat::doc(), sua: None, ql: QuanLyMayChu::moi(td), cd_may: None, tu_kiem: !cfg!(test), da_mo_cong: None }
     }
 }
 
@@ -73,13 +72,17 @@ impl ManNhapLieu {
         self.khung.is_some()
     }
 
-    /// Gọi mỗi khung hình từ app (ở mọi màn): máy này làm máy chủ thì tự bật máy chủ một lần lúc mở app.
+    /// Gọi mỗi khung hình từ app (ở mọi màn): máy này làm máy chủ thì hỏi Docker trạng thái máy chủ một lần lúc mở
+    /// app (máy chủ chạy độc lập, không tự bật: người dùng đã tắt thì để tắt).
     pub(crate) fn nhip(&mut self, ctx: &egui::Context) {
-        if std::mem::replace(&mut self.da_tu_bat, true) {
-            return;
+        if self.cd.lam_may_chu {
+            self.kiem_tra_lan_dau(ctx);
         }
-        if self.cd.lam_may_chu && self.ql.trang_thai().da_cai() {
-            self.ql.bat_dau(danh_thuc(ctx));
+    }
+
+    fn kiem_tra_lan_dau(&mut self, ctx: &egui::Context) {
+        if self.tu_kiem && !self.ql.da_khoi_dong() {
+            self.ql.kiem_tra(danh_thuc(ctx));
         }
     }
 
@@ -103,18 +106,17 @@ impl ManNhapLieu {
     /// Lưu lựa chọn máy chủ và mở trang đầu của máy chủ mới trong khung web.
     fn dung_may_chu(&mut self, cd: CaiDat, ctx: &egui::Context) {
         cd.ghi();
-        let bo_may_nay = self.cd.lam_may_chu && !cd.lam_may_chu;
+        // Chuyển sang máy chủ khác không tắt máy chủ trên máy này: nó chạy độc lập, có thể đang phục vụ máy khác
         self.cd = cd;
         self.sua = None;
         self.loi = None;
         self.da_mo_cong = None;
-        if bo_may_nay && self.ql.trang_thai().dang_chay().is_some() {
-            // Chuyển sang máy chủ khác: máy chủ trên máy này không cần chạy nữa
-            self.ql.dung(danh_thuc(ctx));
-        }
         if self.cd.lam_may_chu {
-            if !self.ql.trang_thai().dang_chay().is_some() && self.ql.trang_thai().da_cai() {
+            let tt = self.ql.trang_thai();
+            if matches!(tt, TrangThai::DaCai { .. }) {
                 self.ql.bat_dau(danh_thuc(ctx));
+            } else {
+                self.kiem_tra_lan_dau(ctx);
             }
             return; // khung web mở trang khi máy chủ đã lên (xem `ve`)
         }
@@ -335,11 +337,11 @@ mod tests {
         h.run_steps(2);
         h.get_by_label("Máy này làm máy chủ (cài Nhập liệu trên máy này)").click();
         h.run_steps(2);
-        assert!(h.query_all_by_label_contains("Chưa cài gói máy chủ").next().is_some());
-        h.get_by_label("Cài từ file .zip…");
-        // Chưa cài thì nút Bật bị khoá; địa chỉ tải gói có sẵn mặc định nên tải được ngay
+        assert!(h.query_all_by_label_contains("Chưa cài máy chủ").next().is_some());
+        // Chưa cài thì nút Bật bị khoá; nguồn mã có sẵn mặc định (repo + nhánh) nên cài được ngay
         assert!(h.get_by_label("Bật máy chủ").accesskit_node().is_disabled());
-        assert!(!h.get_by_label("Tải và cài đặt").accesskit_node().is_disabled());
+        assert!(!h.get_by_label("Cài đặt").accesskit_node().is_disabled());
+        assert!(h.query_all_by_label_contains("local-lan").next().is_some(), "hiện nhánh mã nguồn sẽ tải");
         h.get_by_label("Lưu và mở").click();
         h.run_steps(2);
         assert!(h.state().cd.lam_may_chu);
