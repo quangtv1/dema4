@@ -130,6 +130,8 @@ pub enum BamManDau {
 pub const NUT_KIEM_TRA: &str = "Kiểm tra";
 /// Chữ nút đầu danh sách chứng thư của Ký số.
 pub const NUT_QUET_LAI: &str = "Quét lại";
+/// Chữ nút ở tấm "Chưa có file Excel biên mục?" của Đóng gói SIP.
+pub const NUT_EXCEL_MAU: &str = "Tải file mẫu";
 
 const NHAN_THU_MUC: NhanVao = NhanVao { thu_muc: true, pdf: false, bien_muc: false };
 
@@ -282,23 +284,23 @@ pub const KY_SO: ManDau = ManDau {
 
 pub const AIP: ManDau = ManDau {
     ten: "Đóng gói SIP",
-    mo_ta: "Đóng gói hồ sơ thành gói tin nộp lưu (SIP): gom văn bản PDF, siêu dữ liệu và mục lục thành gói chuẩn, kèm mã kiểm tra toàn vẹn.",
-    cn: None,
-    vao: &[NutVao::ThuMuc("Chọn thư mục")],
+    mo_ta: "Đóng gói hồ sơ thành gói thông tin nộp lưu (SIP) theo Thông tư 05/2025/TT-BNV: mỗi hồ sơ một file ZIP gồm văn bản PDF, siêu dữ liệu EAD từ file Excel biên mục, METS và mã SHA-256 kiểm tra toàn vẹn. File gốc giữ nguyên.",
+    cn: Some(ChucNang::DongGoi),
+    vao: &[NutVao::ThuMuc("Mở thư mục")],
     nhan: NHAN_THU_MUC,
     buoc: [
-        BuocDau { ten: "Chọn hồ sơ", goi_y: "Văn bản đã tách và file biên mục." },
-        BuocDau { ten: "Kiểm tra", goi_y: "Đủ văn bản, siêu dữ liệu, PDF/A, chữ ký số." },
-        BuocDau { ten: "Đóng gói", goi_y: "Gói SIP từng hồ sơ, kèm mã kiểm tra." },
+        BuocDau { ten: "Mở thư mục hồ sơ", goi_y: "PDF đặt tên theo mã định danh, kèm file Excel biên mục." },
+        BuocDau { ten: "Kiểm tra", goi_y: "Tự đối chiếu siêu dữ liệu, số trang, PDF/A, chữ ký số." },
+        BuocDau { ten: "Đóng gói", goi_y: "Nhập mã phông, bấm Đóng gói — ra ZIP + báo cáo Excel." },
     ],
-    dang_phat_trien: true,
+    dang_phat_trien: false,
     rh_icon: "rh_goi",
-    rh: rh::M_DANG_PHAT_TRIEN,
-    the: &["Gói tin nộp lưu", "Siêu dữ liệu + mục lục", "Mã kiểm tra toàn vẹn"],
-    tha: "",
-    ghi: "",
-    phim: &[(&["F1"], "hướng dẫn")],
-    the_duoi: TheDuoi::KeTiep(ChonChucNang::ChuanTen),
+    rh: rh::M_GOI,
+    the: &["Theo TT 05/2025/TT-BNV", "METS + EAD + schema", "Mã SHA-256", "File gốc giữ nguyên"],
+    tha: "Kéo thả thư mục hồ sơ vào đây",
+    ghi: "Thư mục gồm PDF (tên file = mã định danh) và file Excel biên mục · gói ZIP ghi ra <nguồn>_SIP",
+    phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    the_duoi: TheDuoi::Lenh { icon: "bang_tinh", tieu_de: "Chưa có file Excel biên mục?", mo_ta: "Tải file mẫu đúng TT 05: sheet Hồ sơ, Văn bản và danh mục mã.", nut: NUT_EXCEL_MAU },
 };
 
 pub const SCAN_CANON: ManDau = ManDau {
@@ -810,8 +812,8 @@ mod tests {
         assert!(t.h.query_by_label("dán đường dẫn").is_none(), "không nhận dán");
         assert!(t.h.query_by_role_and_label(Role::Button, "Chọn thư mục").is_none(), "không có nút mở đầu vào");
         assert!(t.h.query_by_role_and_label(Role::Label, "Gần đây").is_none(), "không có lịch sử");
-        // Tấm dưới cột phải dẫn sang chức năng đang phát triển còn lại
-        t.h.get_by_role_and_label(Role::Label, "Cùng đang phát triển: Đóng gói SIP");
+        // Tấm dưới cột phải dẫn sang bước kế tiếp (Đóng gói SIP đã dùng được)
+        t.h.get_by_role_and_label(Role::Label, "Bước kế tiếp: Đóng gói SIP");
         t.h.get_by_role_and_label(Role::Button, "Mở").click();
         t.h.run();
         assert_eq!(chan_trang::lay_viec(&t.h.ctx), Some(ViecChung::MoChucNang(ChonChucNang::Aip)));
@@ -885,7 +887,7 @@ mod tests {
         let Some(thu_muc) = std::env::var_os("DEMA4_ANH") else { return };
         let thu_muc = PathBuf::from(thu_muc);
         let tt = |chu: &str, xong, tong| TinhTrang { chu: chu.into(), xong, tong, loi: false };
-        for (ten, md, cn) in [("dem", &DEM, ChucNang::Dem), ("tach", &TACH, ChucNang::Tach), ("muc-luc", &MUC_LUC, ChucNang::MucLuc), ("boc-tach", &BOC_TACH, ChucNang::BocTach), ("xoa-ghim", &XOA_GHIM, ChucNang::XoaGhim), ("scan", &SCAN_CANON, ChucNang::ScanCanon), ("ky-so", &KY_SO, ChucNang::KySo), ("doi-ten", &DOI_TEN, ChucNang::Dem), ("sip", &AIP, ChucNang::Dem)] {
+        for (ten, md, cn) in [("dem", &DEM, ChucNang::Dem), ("tach", &TACH, ChucNang::Tach), ("muc-luc", &MUC_LUC, ChucNang::MucLuc), ("boc-tach", &BOC_TACH, ChucNang::BocTach), ("xoa-ghim", &XOA_GHIM, ChucNang::XoaGhim), ("scan", &SCAN_CANON, ChucNang::ScanCanon), ("ky-so", &KY_SO, ChucNang::KySo), ("doi-ten", &DOI_TEN, ChucNang::Dem), ("sip", &AIP, ChucNang::DongGoi)] {
             let duoi = if cn == ChucNang::MucLuc { ".xlsx" } else { "" };
             let ds = vec![
                 MucGanDay::moi(cn, format!("D:\\HoSo\\HoSo_2026_Q4{duoi}"), tt("Đã xong 48/48 file", 48, 48)),

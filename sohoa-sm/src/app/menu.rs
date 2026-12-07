@@ -157,7 +157,7 @@ fn kieu_chuc_nang(cn: crate::app::trang_chu::ChonChucNang) -> (&'static str, cra
         C::XoaGhim => ("rh_ghim", rh::M_GHIM, false),
         C::ChuanTen => ("rh_ten", rh::M_DANG_PHAT_TRIEN, true),
         C::Ky => ("rh_ky", rh::M_KY, false),
-        C::Aip => ("rh_goi", rh::M_DANG_PHAT_TRIEN, true),
+        C::Aip => ("rh_goi", rh::M_GOI, false),
         C::ScanCanon => ("rh_scan", rh::M_SCAN, false),
     }
 }
@@ -271,7 +271,7 @@ fn nhan_chuc_nang(man: Man) -> Option<(&'static str, &'static str, crate::giao_d
         Man::ScanCanon => ("Scan Canon", "rh_scan", rh::M_SCAN),
         Man::Ky => ("Ký số", "rh_ky", rh::M_KY),
         Man::ChuanTen => ("Đổi tên (Bàn giao)", "rh_ten", rh::M_DANG_PHAT_TRIEN),
-        Man::Aip => ("Đóng gói SIP", "rh_goi", rh::M_DANG_PHAT_TRIEN),
+        Man::Aip => ("Đóng gói SIP", "rh_goi", rh::M_GOI),
         _ => return None,
     })
 }
@@ -485,13 +485,15 @@ impl UngDungChinh {
                 _ => {}
             }
         }
-        let duoc_tm = matches!(man, Man::Dem | Man::Tach | Man::BocTach | Man::XoaGhim | Man::Ky);
+        let duoc_tm = matches!(man, Man::Dem | Man::Tach | Man::BocTach | Man::XoaGhim | Man::Ky | Man::Aip);
         if ui.add_enabled_ui(duoc_tm, |ui| muc(ui, "Mở thư mục…", Some("Ctrl+Shift+O"))).inner.on_disabled_hover_text("Chọn chức năng làm việc theo thư mục trước").clicked() {
             ui.close();
             if man == Man::XoaGhim {
                 self.xoa_ghim.chon_thu_muc();
             } else if man == Man::Ky {
                 self.ky_so.chon_thu_muc();
+            } else if man == Man::Aip {
+                self.dong_goi.chon_thu_muc();
             } else if let Some(p) = rfd::FileDialog::new().set_title("Chọn thư mục chứa PDF").pick_folder() {
                 let p = p.display().to_string();
                 match man {
@@ -520,6 +522,7 @@ impl UngDungChinh {
                         crate::giao_dien::gan_day::ChucNang::XoaGhim => "Xóa ghim",
                         crate::giao_dien::gan_day::ChucNang::ScanCanon => "Scan Canon",
                         crate::giao_dien::gan_day::ChucNang::KySo => "Ký số",
+                        crate::giao_dien::gan_day::ChucNang::DongGoi => "Đóng gói SIP",
                     };
                     let nut = ui.add_enabled_ui(!self.gan_day.mat(i), |ui| muc(ui, &format!("{cn} · {}", m.ten()), None)).inner.on_hover_text(&m.duong_dan).on_disabled_hover_text("Không tìm thấy — chọn lại ở Trang chủ");
                     if nut.clicked() {
@@ -543,6 +546,7 @@ impl UngDungChinh {
         let ra = match man {
             Man::XoaGhim => self.xoa_ghim.thu_muc_ket_qua_hien_tai().filter(|p| p.is_dir()),
             Man::Ky => self.ky_so.thu_muc_ket_qua().filter(|p| p.is_dir()),
+            Man::Aip => self.dong_goi.thu_muc_ra().filter(|p| p.is_dir()),
             _ => None,
         };
         if ui.add_enabled_ui(ra.is_some(), |ui| muc(ui, "Mở thư mục kết quả", None)).inner.on_disabled_hover_text("Chưa có thư mục kết quả").clicked() {
@@ -578,6 +582,7 @@ impl UngDungChinh {
         let mo = match man {
             Man::XoaGhim => self.xoa_ghim.dang_mo(),
             Man::Ky => self.ky_so.dang_mo() && !self.ky_so.dang_chay(),
+            Man::Aip => self.dong_goi.dang_mo() && !self.dong_goi.dang_chay(),
             Man::Dem => !self.dem.man_dau() && self.dem.dang_dem.is_none(),
             Man::Tach => !self.tach.man_dau() && !self.tach.dang_chay(),
             Man::BocTach => !self.boc_tach.man_dau() && !self.boc_tach.dang_chay(),
@@ -587,6 +592,7 @@ impl UngDungChinh {
             ui.close();
             match man {
                 Man::Ky => self.ky_so.dong(),
+                Man::Aip => self.dong_goi.dong(),
                 Man::Dem => self.dem.dong_thu_muc(),
                 Man::Tach => self.tach.dat_lai(),
                 Man::BocTach => self.boc_tach.dat_lai(),

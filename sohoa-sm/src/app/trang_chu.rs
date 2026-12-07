@@ -66,7 +66,7 @@ const CAC_O: [O; 10] = [
     O { khoa: "xoa_ghim", cn: Some(ChonChucNang::XoaGhim), ten: "Xóa ghim", tom: "Xoá vết ghim, Crop, xoay, bỏ trang trắng", dang_phat_trien: false },
     O { khoa: "doi_ten", cn: Some(ChonChucNang::ChuanTen), ten: "Đổi tên (Bàn giao)", tom: "Đổi tên file, thư mục theo quy tắc bàn giao", dang_phat_trien: true },
     O { khoa: "ky_so", cn: Some(ChonChucNang::Ky), ten: "Ký số", tom: "Ký PDF bằng USB token, kiểm tra chữ ký", dang_phat_trien: false },
-    O { khoa: "aip", cn: Some(ChonChucNang::Aip), ten: "Đóng gói SIP", tom: "Gói hồ sơ nộp lưu, kèm mã toàn vẹn", dang_phat_trien: true },
+    O { khoa: "aip", cn: Some(ChonChucNang::Aip), ten: "Đóng gói SIP", tom: "Gói SIP nộp lưu theo TT 05, kèm mã toàn vẹn", dang_phat_trien: false },
     O { khoa: "scan_canon", cn: Some(ChonChucNang::ScanCanon), ten: "Scan Canon", tom: "Quét tài liệu từ máy scan Canon ra PDF", dang_phat_trien: false },
     O { khoa: "nhaplieu", cn: None, ten: "Nhaplieu.com", tom: "Kết nối nền tảng nhập liệu Nhaplieu.com", dang_phat_trien: true },
 ];

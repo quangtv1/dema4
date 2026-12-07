@@ -19,6 +19,8 @@ pub(super) struct ViecDangChay {
     /// Đang quét hoặc ghi PDF.
     pub(super) scan_canon: bool,
     pub(super) ky_so: bool,
+    /// Đang ghi gói SIP (quét kiểm tra chỉ đọc nên không tính).
+    pub(super) dong_goi: bool,
 }
 
 impl ViecDangChay {
@@ -30,7 +32,7 @@ impl ViecDangChay {
         if let Some((xong, tong)) = self.boc_tach {
             return Some(format!("bóc tách {xong}/{tong} file — file đang đọc dở sẽ mất, lượt gọi mô hình đã tốn"));
         }
-        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
+        [(self.tach, "tách văn bản"), (self.muc_luc, "sinh mục lục"), (self.xoa_ghim, "xoá ghim — file đang làm dở không ghi"), (self.scan_canon, "quét hoặc ghi PDF — trang đã quét còn giữ trong lô tạm"), (self.ky_so, "ký số — file đang ký dở không ghi"), (self.dong_goi, "đóng gói SIP — gói đang ghi dở bị huỷ, gói đã xong vẫn giữ"), (self.phan_tich, "phân tích"), (self.dem, "đếm trang")]
             .into_iter()
             .find(|(co, _)| *co)
             .map(|(_, chu)| chu.to_string())
@@ -51,6 +53,7 @@ impl UngDungChinh {
             scan_canon: self.scan_canon.dang_ban(),
             // Đang nhập PIN / mở khoá token: chưa ghi file nào, đóng app không cần hỏi
             ky_so: self.ky_so.dang_ghi_file(),
+            dong_goi: self.dong_goi.dang_goi(),
         }
     }
 
@@ -122,10 +125,10 @@ impl UngDungChinh {
         }
     }
 
-    /// Có chức năng nào đang chạy: khoá menu chuyển màn. Gồm cả Ký số đang chờ nhập PIN / mở khoá token (chưa ghi
+    /// Có chức năng nào đang chạy: khoá menu chuyển màn. Gồm cả Ký số đang chờ nhập PIN / mở khoá token và Đóng gói SIP đang quét (chưa ghi
     /// file nào), nên không dùng để hỏi khi đóng app — xem `co_viec_do_dang`.
     pub(super) fn dang_chay(&self) -> bool {
-        self.co_viec_do_dang() || self.ky_so.dang_chay()
+        self.co_viec_do_dang() || self.ky_so.dang_chay() || self.dong_goi.dang_chay()
     }
 
     /// Có việc đang ghi dở (đóng app lúc này thì mất phần dở dang): một nguồn với hộp hỏi khi đóng.

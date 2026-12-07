@@ -15,8 +15,11 @@ fn thu_muc_tam(ten: &str) -> PathBuf {
     d
 }
 
+/// Một sheet mẫu: (tên, dòng tiêu đề, các dòng dữ liệu).
+type SheetMau<'a> = (&'a str, Vec<&'a str>, Vec<Vec<&'a str>>);
+
 /// Ghi Excel: mỗi sheet = (tên, tiêu đề, các dòng).
-fn ghi_excel(p: &Path, sheets: &[(&str, Vec<&str>, Vec<Vec<&str>>)]) {
+fn ghi_excel(p: &Path, sheets: &[SheetMau]) {
     let mut wb = rust_xlsxwriter::Workbook::new();
     for (ten, td, dong) in sheets {
         let ws = wb.add_worksheet();
@@ -124,7 +127,20 @@ fn van_ban_khong_co_dong_excel_la_loi() {
     assert_eq!(hs.muc_do(), MucDo::Loi);
     let v3 = hs.van_ban.iter().find(|v| v.doc_id.ends_with(".3")).unwrap();
     assert!(v3.loi.iter().any(|l| l.contains("Không có dòng nào")));
-    assert!(hs.canh_bao.iter().any(|c| c.contains("tổng số tài liệu 2")));
+    assert!(hs.loi.iter().any(|c| c.contains("tổng số tài liệu 2")));
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+#[test]
+fn thieu_van_ban_so_voi_excel_la_loi() {
+    let goc = thu_muc_tam("thieu_pdf");
+    dung_mau(&goc);
+    std::fs::remove_file(goc.join("HS 160").join("H49.2001.160.2.pdf")).unwrap();
+    let kq = kiem_tra::quet(&goc, LoaiGoi::HoSo, None, &AtomicBool::new(false), &TienDoQuet::default());
+    let hs = &kq.ho_so[0];
+    assert_eq!(hs.muc_do(), MucDo::Loi, "thiếu văn bản so với Excel bị chặn");
+    assert!(hs.loi.iter().any(|c| c.contains("có trong Excel nhưng không có file PDF")), "{:?}", hs.loi);
+    assert!(hs.loi.iter().any(|c| c.contains("tổng số tài liệu 2")), "{:?}", hs.loi);
     let _ = std::fs::remove_dir_all(&goc);
 }
 

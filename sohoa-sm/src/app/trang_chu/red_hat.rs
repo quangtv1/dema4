@@ -390,7 +390,7 @@ fn kieu_rh(khoa: &str) -> (&'static str, rh::Mau) {
         "xoa_ghim" => ("rh_ghim", rh::M_GHIM),
         "doi_ten" => ("rh_ten", rh::M_DANG_PHAT_TRIEN),
         "ky_so" => ("rh_ky", rh::M_KY),
-        "aip" => ("rh_goi", rh::M_DANG_PHAT_TRIEN),
+        "aip" => ("rh_goi", rh::M_GOI),
         "scan_canon" => ("rh_scan", rh::M_SCAN),
         _ => ("rh_web", rh::M_DANG_PHAT_TRIEN),
     }
@@ -556,6 +556,7 @@ fn o_cua(cn: gan_day::ChucNang) -> &'static O {
         gan_day::ChucNang::XoaGhim => "xoa_ghim",
         gan_day::ChucNang::ScanCanon => "scan_canon",
         gan_day::ChucNang::KySo => "ky_so",
+        gan_day::ChucNang::DongGoi => "aip",
     };
     CAC_O.iter().find(|o| o.khoa == khoa).unwrap_or(&CAC_O[0])
 }

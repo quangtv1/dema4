@@ -214,7 +214,7 @@ fn menu_tha_hai_mau_co_muc_va_chuc_nang_chuyen_man() {
 }
 
 /// Mỗi màn chính dựng được ở hai mẫu, hai cỡ; menu Chức năng đánh dấu đúng mục đang mở; hai chức năng đang phát triển
-/// có nhãn; Ký số Cổ điển không có "Danh sách chứng thư".
+/// có nhãn, Đóng gói SIP có nút tải file mẫu; Ký số Cổ điển không có "Danh sách chứng thư".
 #[test]
 fn trang_chinh_chuc_nang_hai_mau_co_vao_duoc() {
     for km in HAI_MAU {
@@ -228,8 +228,12 @@ fn trang_chinh_chuc_nang_hai_mau_co_vao_duoc() {
                 let muc = h.get_by_role_and_label(Role::MenuItem, ten_chuc_nang(man));
                 assert_eq!(muc.accesskit_node().toggled(), Some(Toggled::True), "{ctx}: mục menu không đánh dấu đang mở");
                 dong_menu(&mut h);
-                if matches!(man, Man::ChuanTen | Man::Aip) {
+                if man == Man::ChuanTen {
                     assert!(co_nhan(&h, "Chức năng này chưa dùng được"), "{ctx}: thiếu nhãn chưa dùng được");
+                }
+                if man == Man::Aip {
+                    assert!(!co_nhan(&h, "Chức năng này chưa dùng được"), "{ctx}: Đóng gói SIP là chức năng thật");
+                    assert!(co_nhan(&h, crate::giao_dien::man_dau::NUT_EXCEL_MAU), "{ctx}: màn đầu Đóng gói SIP thiếu nút tải file mẫu");
                 }
                 if man == Man::Ky {
                     let co_ds = co_nhan(&h, "Danh sách chứng thư");
@@ -242,7 +246,7 @@ fn trang_chinh_chuc_nang_hai_mau_co_vao_duoc() {
     }
 }
 
-/// Màn làm việc có thư mục: Đếm, Tách (phân tích → nút Tách → hộp xác nhận Huỷ), Xóa ghim, Ký số vào được và
+/// Màn làm việc có thư mục: Đếm, Tách (phân tích → nút Tách → hộp xác nhận Huỷ), Xóa ghim, Ký số, Đóng gói SIP vào được và
 /// Tệp tin › Đóng thư mục bật.
 #[test]
 fn man_lam_viec_hai_mau_co_vao_duoc_khi_co_thu_muc() {
@@ -311,6 +315,21 @@ fn man_lam_viec_hai_mau_co_vao_duoc_khi_co_thu_muc() {
             assert!(h.state_mut().ky_so.mo_duong_dan(dir.0.clone()), "{ctx}: Ký số mở được thư mục PDF");
             h.run_steps(6);
             assert!(h.state().ky_so.dang_mo(), "{ctx}: Ký số đang mở thư mục");
+
+            // Đóng gói SIP: màn làm việc dựng được ở cả hai mẫu (kiểu Red Hat) sau khi quét xong
+            let dir = ThuMucTam::moi("dong_goi");
+            crate::chuc_nang::dong_goi_sip::core::tests::dung_mau(&dir.0);
+            let mut h = harness(Man::Aip, km.mau, co);
+            assert!(h.state_mut().dong_goi.mo_duong_dan(dir.0.clone()), "{ctx}: Đóng gói SIP mở được thư mục");
+            let t = Instant::now();
+            while h.state().dong_goi.dang_chay() {
+                assert!(t.elapsed() < Duration::from_secs(15), "{ctx}: Đóng gói SIP quét không xong");
+                std::thread::sleep(Duration::from_millis(20));
+                h.run_steps(2);
+            }
+            h.run_steps(4);
+            assert!(h.state().dong_goi.dang_mo(), "{ctx}: Đóng gói SIP đang mở thư mục");
+            assert!(co_thu_muc_dang_mo(&mut h), "{ctx}: Đóng gói SIP có thư mục → Đóng thư mục bật");
         }
     }
 }

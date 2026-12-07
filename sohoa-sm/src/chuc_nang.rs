@@ -3,6 +3,7 @@
 pub(crate) mod boc_tach;
 pub(crate) mod cau_hinh;
 pub(crate) mod dem_a4;
+pub(crate) mod dong_goi_sip;
 pub(crate) mod ky_so;
 pub(crate) mod muc_luc;
 pub(crate) mod scan_canon;

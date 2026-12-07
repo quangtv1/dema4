@@ -282,6 +282,19 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::KySo))));
+    h.get_all_by_label("Đóng").last().unwrap().click();
+    h.run();
+    h.get_by_label("Chức năng").click();
+    h.run();
+    h.get_by_role_and_label(Role::MenuItem, "Đóng gói SIP").click();
+    h.run();
+    assert_eq!(h.state().man, Man::Aip);
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
+    h.get_by_role_and_label(Role::Button, crate::giao_dien::man_dau::NUT_EXCEL_MAU);
+    assert!(h.query_by_label("Chức năng này chưa dùng được").is_none(), "Đóng gói SIP là chức năng thật");
+    h.key_press(egui::Key::F1);
+    h.run();
+    assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::DongGoi))));
 }
 
 /// Đang phân tích: khoá menu Chức năng + Cấu hình; nút Dừng vẫn bấm được.

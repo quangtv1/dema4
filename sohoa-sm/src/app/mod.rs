@@ -134,6 +134,7 @@ struct UngDungChinh {
     xoa_ghim: crate::chuc_nang::xoa_ghim::gui::ManXoaGhim,
     scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon,
     ky_so: crate::chuc_nang::ky_so::gui::ManKySo,
+    dong_goi: crate::chuc_nang::dong_goi_sip::gui::ManDongGoi,
     /// Đã đặt cửa sổ chính làm cha cho hộp PIN của middleware token (Windows).
     #[cfg(windows)]
     da_dat_cua_so_cha: bool,
@@ -192,7 +193,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, man_sau_cau_hinh: None }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, man_sau_cau_hinh: None }
     }
 }
 
@@ -223,6 +224,7 @@ impl UngDungChinh {
             Man::XoaGhim => crate::app::tro_giup::TabHuongDan::XoaGhim,
             Man::ScanCanon => crate::app::tro_giup::TabHuongDan::ScanCanon,
             Man::Ky => crate::app::tro_giup::TabHuongDan::KySo,
+            Man::Aip => crate::app::tro_giup::TabHuongDan::DongGoi,
             _ => crate::app::tro_giup::TabHuongDan::Dem,
         }
     }
@@ -379,6 +381,7 @@ impl UngDungChinh {
             Man::XoaGhim => self.xoa_ghim.muc_gan_day(),
             Man::ScanCanon => self.scan_canon.muc_gan_day(),
             Man::Ky => self.ky_so.muc_gan_day(),
+            Man::Aip => self.dong_goi.muc_gan_day(),
             _ => None,
         };
         if let Some(m) = m {
@@ -401,6 +404,7 @@ impl UngDungChinh {
             Man::XoaGhim => self.xoa_ghim.muc_gan_day(),
             Man::ScanCanon => self.scan_canon.muc_gan_day(),
             Man::Ky => self.ky_so.muc_gan_day(),
+            Man::Aip => self.dong_goi.muc_gan_day(),
             _ => None,
         };
         let Some(m) = m else {
@@ -427,6 +431,7 @@ impl UngDungChinh {
             ChucNang::XoaGhim => Man::XoaGhim,
             ChucNang::ScanCanon => Man::ScanCanon,
             ChucNang::KySo => Man::Ky,
+            ChucNang::DongGoi => Man::Aip,
         };
         if self.man == man {
             // Mở từ menu Gần đây ngay trong màn đó: ghi dòng của việc đang làm rồi đặt lại màn như khi chuyển màn
@@ -462,6 +467,7 @@ impl UngDungChinh {
                 }
             }
             ChucNang::KySo => self.ky_so.mo_tu_gan_day(&m.duong_dan),
+            ChucNang::DongGoi => self.dong_goi.mo_tu_gan_day(&m.duong_dan),
         }
         m.luc = crate::giao_dien::gan_day::bay_gio_ms();
         self.gan_day.them(m);
@@ -686,10 +692,15 @@ impl eframe::App for UngDungChinh {
                     self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::KySo));
                 }
             }
+            Man::Aip => {
+                self.dong_goi.ve(ui);
+                if std::mem::take(&mut self.dong_goi.mo_huong_dan) {
+                    self.tro_giup = Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::DongGoi));
+                }
+            }
             // Chức năng đang phát triển: màn đầu ở trạng thái đang phát triển (Đầu vào tắt, ô ghi chú)
-            Man::ChuanTen | Man::Aip => {
-                let md = if self.man == Man::ChuanTen { &crate::giao_dien::man_dau::DOI_TEN } else { &crate::giao_dien::man_dau::AIP };
-                crate::giao_dien::man_dau::ve(ui, md);
+            Man::ChuanTen => {
+                crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::DOI_TEN);
             }
         }
         }

@@ -34,7 +34,7 @@ fn thong_tin_cn(cn: ChonChucNang) -> (&'static str, &'static str, rh::Mau, bool)
         ChonChucNang::ScanCanon => ("Scan Canon", "rh_scan", rh::M_SCAN, false),
         ChonChucNang::Ky => ("Ký số", "rh_ky", rh::M_KY, false),
         ChonChucNang::ChuanTen => ("Đổi tên (Bàn giao)", "rh_ten", rh::M_DANG_PHAT_TRIEN, true),
-        ChonChucNang::Aip => ("Đóng gói SIP", "rh_goi", rh::M_DANG_PHAT_TRIEN, true),
+        ChonChucNang::Aip => ("Đóng gói SIP", "rh_goi", rh::M_GOI, false),
     }
 }
 

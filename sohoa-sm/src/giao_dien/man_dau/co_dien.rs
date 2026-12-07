@@ -1,7 +1,7 @@
 //! Trang chính kiểu Cổ điển: dải đầu xám trơn cao 84 (icon nét đen trắng trên ô trắng viền mảnh, tên cỡ 17, mô tả, liên kết
 //! "Hướng dẫn" bên phải), hàng "Đầu vào:" (ô chọn + nút mở), danh sách "Gần đây" một cột bên trái và cột "Cách làm" (bước
 //! đánh số nối nét dọc) bên phải. Dữ liệu và việc bấm dùng chung với bản Red Hat (`ManDau`, `BamManDau`); danh sách phụ
-//! (`CotPhu`) không có ở kiểu này. Riêng Ký số giữ thêm nhãn tính năng cạnh tên, phím tắt và ô "Chỉ cần kiểm tra chữ ký?"
+//! (`CotPhu`) không có ở kiểu này. Riêng Ký số và Đóng gói SIP giữ thêm nhãn tính năng cạnh tên, phím tắt và ô "Chỉ cần kiểm tra chữ ký?"
 //! dưới các bước.
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
@@ -51,9 +51,9 @@ pub(super) fn ap_dung(md: &ManDau) -> bool {
     !md.dang_phat_trien
 }
 
-/// Chức năng giữ nhãn tính năng cạnh tên, phím tắt và ô lời mời dưới các bước (hiện chỉ Ký số).
+/// Chức năng giữ nhãn tính năng cạnh tên, phím tắt và ô lời mời dưới các bước (Ký số, Đóng gói SIP).
 fn co_phan_phu(md: &ManDau) -> bool {
-    md.cn == Some(ChucNang::KySo)
+    matches!(md.cn, Some(ChucNang::KySo | ChucNang::DongGoi))
 }
 
 fn icon_chuc_nang(cn: Option<ChucNang>) -> &'static str {
@@ -65,6 +65,7 @@ fn icon_chuc_nang(cn: Option<ChucNang>) -> &'static str {
         Some(ChucNang::XoaGhim) => "cd_ghim",
         Some(ChucNang::ScanCanon) => "cd_scan",
         Some(ChucNang::KySo) => "cd_ky",
+        Some(ChucNang::DongGoi) => "cd_goi",
         None => "cd_doi_ten",
     }
 }

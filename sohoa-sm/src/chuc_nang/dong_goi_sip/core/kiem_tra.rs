@@ -3,7 +3,7 @@
 //! Ghép như `kssm.be`: mã định danh văn bản = tên file PDF (không đuôi); file Excel biên mục là file gần nhất (cùng
 //! thư mục PDF, không có thì thư mục cha); hồ sơ = dòng sheet cấp gói có mã dài nhất mà `docId` bằng nó hoặc bắt đầu
 //! bằng `mã + "."`. Khác bản web: văn bản không có dòng Excel là **lỗi** (bản web lặng lẽ đóng gói thiếu siêu dữ liệu),
-//! và thêm cảnh báo lệch tổng số tài liệu / số trang, tên file có ký tự ngoài `A-Z a-z 0-9 . _ -`.
+//! lệch tổng số tài liệu hoặc thiếu văn bản so với Excel cũng là **lỗi**; lệch số trang là cảnh báo, cũng như tên file có ký tự ngoài `A-Z a-z 0-9 . _ -`.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -353,7 +353,8 @@ fn gan_dong_van_ban(vbs: &mut [VanBan], x: &ExcelDoc, dong_vb: &HashMap<String, 
     }
 }
 
-/// Lỗi / cảnh báo cấp hồ sơ: không có PDF, lệch tổng số tài liệu / số trang, văn bản trong Excel thiếu PDF.
+/// Lỗi / cảnh báo cấp hồ sơ. Lỗi (chặn đóng gói): không có PDF, lệch tổng số tài liệu, văn bản trong Excel thiếu PDF.
+/// Cảnh báo: lệch tổng số trang.
 fn danh_gia_ho_so(hs: &mut HoSo, vbs: &[VanBan], x: &ExcelDoc, loai: LoaiGoi) {
     let tr = loai.truong();
     if vbs.is_empty() {
@@ -361,7 +362,7 @@ fn danh_gia_ho_so(hs: &mut HoSo, vbs: &[VanBan], x: &ExcelDoc, loai: LoaiGoi) {
     }
     if let Ok(n) = hs.dong.lay(tr, "totalDoc").parse::<usize>() {
         if n != vbs.len() {
-            hs.canh_bao.push(format!("Excel ghi tổng số tài liệu {n}, tìm thấy {} file PDF", vbs.len()));
+            hs.loi.push(format!("Excel ghi tổng số tài liệu {n}, tìm thấy {} file PDF", vbs.len()));
         }
     }
     if loai == LoaiGoi::HoSo {
@@ -373,7 +374,7 @@ fn danh_gia_ho_so(hs: &mut HoSo, vbs: &[VanBan], x: &ExcelDoc, loai: LoaiGoi) {
         }
     }
     // Văn bản trong Excel thuộc hồ sơ (theo mã) nhưng không có PDF
-    let ma = khoa(&hs.dong.lay(tr, "fileCode").to_string());
+    let ma = khoa(hs.dong.lay(tr, "fileCode"));
     if !ma.is_empty() {
         let co: std::collections::HashSet<String> = vbs.iter().map(|v| khoa(&v.doc_id)).collect();
         let thieu: Vec<String> = x
@@ -390,7 +391,7 @@ fn danh_gia_ho_so(hs: &mut HoSo, vbs: &[VanBan], x: &ExcelDoc, loai: LoaiGoi) {
         if !thieu.is_empty() {
             let dau: Vec<&str> = thieu.iter().take(5).map(String::as_str).collect();
             let them = if thieu.len() > 5 { format!(" và {} văn bản khác", thieu.len() - 5) } else { String::new() };
-            hs.canh_bao.push(format!("{} văn bản có trong Excel nhưng không có file PDF: {}{them}", thieu.len(), dau.join(", ")));
+            hs.loi.push(format!("{} văn bản có trong Excel nhưng không có file PDF: {}{them}", thieu.len(), dau.join(", ")));
         }
     }
 }

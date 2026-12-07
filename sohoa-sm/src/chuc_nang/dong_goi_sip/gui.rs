@@ -178,7 +178,7 @@ impl ManDongGoi {
     }
 
     /// Thư mục ghi gói: chọn riêng, không thì `<nguồn>_SIP` cạnh nguồn.
-    pub(super) fn thu_muc_ra(&self) -> Option<PathBuf> {
+    pub fn thu_muc_ra(&self) -> Option<PathBuf> {
         if let Some(p) = &self.thu_muc_ra_rieng {
             return Some(p.clone());
         }
@@ -219,7 +219,7 @@ impl ManDongGoi {
     }
 
     /// Đóng thư mục: về màn đầu.
-    pub(super) fn dong(&mut self) {
+    pub fn dong(&mut self) {
         if self.dang_chay() {
             return;
         }
@@ -468,7 +468,7 @@ impl ManDongGoi {
                     self.bao("Chỉ nhận thư mục (chứa PDF và file Excel biên mục)");
                 }
             }
-            if !ctx.text_edit_focused() && !egui::Popup::is_any_open(&ctx) && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
+            if !ctx.text_edit_focused() && !egui::Popup::is_any_open(&ctx) && ctx.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::O)) {
                 self.chon_thu_muc();
             }
         }
@@ -499,7 +499,7 @@ impl ManDongGoi {
                 self.mo_duong_dan(p);
             }
             Some(BamManDau::Lenh(l)) if l == man_dau::NUT_EXCEL_MAU => self.luu_excel_mau(),
-            Some(BamManDau::MoFile) | Some(BamManDau::Lenh(_)) | None => {}
+            Some(BamManDau::MoFile) | Some(BamManDau::Kho(_)) | Some(BamManDau::DangNhapKho) | Some(BamManDau::Lenh(_)) | None => {}
         }
     }
 }

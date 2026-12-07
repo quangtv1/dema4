@@ -69,6 +69,8 @@ pub(crate) const M_BOC: Mau = Mau::moi(0xca6c0f, 0xffe8cc);
 pub(crate) const M_GHIM: Mau = Mau::moi(0x147878, 0xdaf2f2);
 pub(crate) const M_SCAN: Mau = Mau::moi(0xa21caf, 0xf8e3fb);
 pub(crate) const M_KY: Mau = Mau::moi(0xc9190b, 0xfce3e3);
+/// Đóng gói SIP: nâu vàng (hộp lưu trữ), khác cam của Bóc tách.
+pub(crate) const M_GOI: Mau = Mau::moi(0x8a6000, 0xf9eccb);
 pub(crate) const M_DANG_PHAT_TRIEN: Mau = Mau::moi(0x6a6e73, 0xededed);
 
 /// Màu riêng của chức năng theo cấu hình: tắt "Màu riêng từng chức năng" → một màu xám cho mọi chức năng.
@@ -299,7 +301,7 @@ mod tests {
 
     #[test]
     fn mau_chuc_nang_khac_nhau() {
-        let ds = [M_DEM, M_TACH, M_MUC_LUC, M_BOC, M_GHIM, M_SCAN, M_KY, M_DANG_PHAT_TRIEN];
+        let ds = [M_DEM, M_TACH, M_MUC_LUC, M_BOC, M_GHIM, M_SCAN, M_KY, M_GOI, M_DANG_PHAT_TRIEN];
         for (i, a) in ds.iter().enumerate() {
             for b in &ds[i + 1..] {
                 assert_ne!(a, b);

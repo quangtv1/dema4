@@ -100,6 +100,13 @@ jobs:
           cargo test --release -- chuc_nang::ky_so 2>&1 | tee test-ky-so.log
           grep -Eq 'test result: ok\. [1-9][0-9]* passed' test-ky-so.log
 
+      # Đóng gói SIP: lõi (đọc Excel, kiểm tra, METS/EAD, ghi ZIP, SHA-256) + màn; ghi ZIP qua tên tạm rồi đổi tên nên cần thử trên cả Windows
+      - name: Test đóng gói SIP
+        shell: bash
+        run: |
+          cargo test --release -- chuc_nang::dong_goi_sip 2>&1 | tee test-dong-goi-sip.log
+          grep -Eq 'test result: ok\. [1-9][0-9]* passed' test-dong-goi-sip.log
+
       # Logic trạm license (Apps Script) chạy được bằng Node — test 1 lần trên macOS
       - name: Test trạm license (Node)
         if: runner.os == 'macOS'
