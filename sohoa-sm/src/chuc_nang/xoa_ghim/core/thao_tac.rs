@@ -335,9 +335,8 @@ mod tests {
         assert!(nghieng(ApTrang::TatCa, -450).hop_le() && !nghieng(ApTrang::TatCa, 451).hop_le());
     }
 
-    /// 200 trang, mỗi trang 4 dải mép riêng (800 vùng) + thao tác riêng: dựng biến đổi cả file nhanh.
-    #[test]
-    fn giai_800_vung_200_trang_du_nhanh() {
+    /// 200 trang, mỗi trang 4 dải mép riêng (800 vùng) + thao tác riêng.
+    fn vung_va_thao_tac_200_trang() -> (Vec<Vung>, Vec<ThaoTac>) {
         let mut vung = Vec::new();
         let mut tt = Vec::new();
         for t in 0..200 {
@@ -346,10 +345,27 @@ mod tests {
             }
             tt.push(xoay(ApTrang::MotTrang(t), 90));
         }
+        (vung, tt)
+    }
+
+    /// Giải 800 vùng / 200 trang ra đúng biến đổi của từng trang (không phụ thuộc đồng hồ).
+    #[test]
+    fn giai_800_vung_200_trang_ra_dung_bien_doi() {
+        let (vung, tt) = vung_va_thao_tac_200_trang();
+        let ra: Vec<BienDoiTrang> = (0..200).map(|t| giai_trang(&[], &vung, &[], &tt, t, None)).collect();
+        assert_eq!(ra.len(), 200);
+        assert!(ra.iter().all(|b| b.xoay == 90 && b.khung.is_some()));
+    }
+
+    /// Đo thời gian dựng biến đổi cả file 200 trang (chạy tay: `cargo test --release -- --ignored`).
+    #[test]
+    #[ignore = "đo hiệu năng, chạy tay ở bản release"]
+    fn giai_800_vung_200_trang_du_nhanh() {
+        let (vung, tt) = vung_va_thao_tac_200_trang();
         let bat = std::time::Instant::now();
         let ra: Vec<BienDoiTrang> = (0..200).map(|t| giai_trang(&[], &vung, &[], &tt, t, None)).collect();
         let troi = bat.elapsed();
-        assert!(ra.iter().all(|b| b.xoay == 90 && b.khung.is_some()));
+        assert_eq!(ra.len(), 200);
         assert!(troi < std::time::Duration::from_millis(5), "mất {troi:?}");
     }
 }
