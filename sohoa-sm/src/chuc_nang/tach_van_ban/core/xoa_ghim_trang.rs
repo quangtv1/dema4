@@ -21,7 +21,8 @@ pub const XOA_GHIM_TACH: u8 = KHAC_TU + 32;
 
 /// Giới hạn khi đọc kho (chặn dữ liệu lạ cấp bộ nhớ quá mức).
 pub const TOI_DA_LAN: usize = 4096;
-pub const TOI_DA_CHAN: usize = 512;
+/// Bằng giới hạn trường số vùng (u16) khi ghi: mọi bản ghi ghi được thì đọc lại được, không mất lần xoá lặng lẽ.
+pub const TOI_DA_CHAN: usize = u16::MAX as usize;
 pub const TOI_DA_TRANG: usize = 200_000;
 
 /// Độ phân giải lưới vẽ mặt nạ nét bút (điểm ảnh / inch) — chỉ phụ thuộc khổ trang, không phụ thuộc ảnh scan, để cùng nét
@@ -478,6 +479,14 @@ mod tests {
         }
     }
 
+    /// Trang có nhiều hơn 512 vùng bảo vệ (mô hình AI đếm được nhiều khối) vẫn đọc lại đủ lần xoá.
+    #[test]
+    fn nhieu_vung_bao_ve_van_doc_lai_du() {
+        let chan: Vec<VungBaoVe> = (0..600).map(|i| VungBaoVe { x: 0.001 * i as f32, y: 0.0, rong: 0.001, cao: 0.001 }).collect();
+        let d = DuLieuXoaGhim { luc: 1, lan: vec![LanXoa { hinh: HinhXoa::chu_nhat(0.1, 0.1, 0.2, 0.2), trang: TapTrang::mot(1), chan, ai: true, nen_trang: false }] };
+        assert_eq!(DuLieuXoaGhim::giai_ma(&d.ma_hoa()), Some(d));
+    }
+
     #[test]
     fn giai_ma_chan_du_lieu_lang_va_hong() {
         let d = DuLieuXoaGhim { luc: 1, lan: mau() };
@@ -651,6 +660,58 @@ mod tests_tach {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// PDF 2 trang (ảnh Flate xám + JPEG xám) với `/Rotate` = `r` ở cả hai trang.
+    fn pdf_2_trang_xoay_nguon(r: i32) -> Vec<u8> {
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let mut trang = Vec::new();
+        for k in 0..2 {
+            let (khoa, du_lieu) = if k == 0 {
+                (format!("/Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8"), anh_xam(W, H, 235, &VET))
+            } else {
+                (format!("/Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode"), jpeg_xam(W, H, 235, &VET, 80))
+            };
+            let anh = p.luong(&format!("/Type /XObject /Subtype /Image {khoa}"), &du_lieu);
+            let nd = p.luong("", format!("q {W} 0 0 {H} 0 0 cm /Im0 Do Q").as_bytes());
+            trang.push(p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Rotate {r} /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>")));
+        }
+        p.ket_thuc(cha, &trang, "")
+    }
+
+    /// Mọi tổ hợp `/Rotate` của trang nguồn × xoay thêm của Tách: xem trước (PDF tạm) == trang xuất từng điểm ảnh, và
+    /// trang đã có luồng ảnh được sửa (không so sánh rỗng).
+    #[test]
+    fn xuat_khop_xem_truoc_moi_goc_xoay_va_rotate_nguon() {
+        let d = thu_muc_tam("goc_xoay");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let ds = vec![vung_vet(TapTrang::moi([1, 2], LocTrang::Moi))];
+        for r in [0, 90, 180, 270] {
+            let pdf = nguon.join(format!("nguon_{r}.pdf"));
+            std::fs::write(&pdf, pdf_2_trang_xoay_nguon(r)).unwrap();
+            let src = PdfDocument::open(pdf.to_str().unwrap()).unwrap();
+            for goc in [0u16, 90, 180, 270] {
+                let hs = vec![ho_so(&pdf, &[], &[(2, goc)])];
+                let tc = TuyChonTach { xoa_ghim: vec![ds.clone()], ..Default::default() };
+                let kq = tach_thu_muc_voi(&nguon, &d.join(format!("ra_{r}_{goc}")), &hs, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+                assert!(kq.loi.is_empty(), "rotate {r}, xoay {goc}: {:?}", kq.loi);
+                assert_eq!(kq.dong.len(), 1, "rotate {r}, xoay {goc}");
+                let out = PdfDocument::open(kq.dong[0].file_ra.to_str().unwrap()).unwrap();
+                assert_eq!(out.page_count().unwrap(), 2);
+                for so in [1usize, 2] {
+                    let g = if so == 2 { goc } else { 0 };
+                    let kqs = sua_trang(&src, so, &ds).unwrap();
+                    assert_eq!(kqs.luong.len(), 1, "rotate {r}, trang {so}: không sửa luồng ảnh");
+                    let (tam, _) = tao_trang_xem_truoc(&src, so, g, &ds).unwrap();
+                    let (a, b) = (ve_trang_doc(&tam, 1, 72.0), ve_trang_doc(&out, so, 72.0));
+                    assert_eq!((a.rong, a.cao), (b.rong, b.cao), "rotate {r}, xoay {goc}, trang {so}: kích thước");
+                    assert_eq!(a.du_lieu, b.du_lieu, "rotate {r}, xoay {goc}, trang {so}: xem trước khác xuất");
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn van_ban_khong_trang_xoa_van_chep_nguyen_luong_anh_va_ho_so_khong_xoa_byte_nhu_cu() {
         let d = thu_muc_tam("khong_xoa");
@@ -679,6 +740,7 @@ mod tests_tach {
         let (ra_a, ra_b) = (d.join("a"), d.join("b"));
         let khong_nhan = tach_thu_muc(&nguon, &ra_a, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(khong_nhan.sao_nguyen, 1);
+        assert_eq!(std::fs::read(&khong_nhan.dong[0].file_ra).unwrap(), std::fs::read(&pdf).unwrap(), "hồ sơ nguyên vẹn phải chép đúng từng byte (giữ chữ ký số)");
         let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]], ..Default::default() };
         let co_xoa = tach_thu_muc_voi(&nguon, &ra_b, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert_eq!(co_xoa.sao_nguyen, 0);
@@ -760,6 +822,90 @@ mod tests_tach {
         assert!(kq.loi.is_empty(), "{:?}", kq.loi);
         assert!(kq.canh_bao.iter().any(|c| c.contains("trang 9") && c.contains("4 trang")), "{:?}", kq.canh_bao);
         assert_eq!(kq.sao_nguyen, 1, "lần xoá bị bỏ nên vẫn chép nguyên");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Trang 200 × 280 có ảnh chỉ phủ góc dưới-trái (100 × 100 điểm).
+    fn pdf_anh_goc_trai_duoi() -> Vec<u8> {
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let anh = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8"), &anh_xam(W, H, 235, &VET));
+        let nd = p.luong("", b"q 100 0 0 100 0 0 cm /Im0 Do Q");
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
+        p.ket_thuc(cha, &[t], "")
+    }
+
+    /// Nét bút chỉ 1 điểm (bấm không kéo): xoá được chấm đó, không panic, luồng ảnh của trang đổi.
+    #[test]
+    fn net_mot_diem_xoa_duoc_cham_khong_panic() {
+        let src = PdfDocument::from_bytes(&pdf_scan_4_trang()).unwrap();
+        let net = NetBut { ap_trang: ApTrang::TatCa, muc: 100, be_day_px: 40, dau: net_but::DauBut::Tron, diem: vec![(0.5, 0.5)] };
+        let ds = vec![LanXoa { hinh: HinhXoa::net(net), trang: TapTrang::mot(1), chan: vec![], ai: false, nen_trang: false }];
+        let kq = sua_trang(&src, 1, &ds).unwrap();
+        assert_eq!(kq.luong.len(), 1, "nét 1 điểm không sửa được ảnh: {:?}", kq.khong_sua);
+        assert_ne!(kq.luong[0].luong, luong_anh(&src, 0));
+    }
+
+    /// Vùng xoá không chạm ảnh nào của trang (chỉ có chữ / vector ở đó): không đổi luồng ảnh, vẫn ghi file, báo cảnh báo.
+    #[test]
+    fn vung_xoa_ngoai_anh_bao_canh_bao_va_giu_nguyen_anh() {
+        let d = thu_muc_tam("ngoai_anh");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let pdf = nguon.join("hs.pdf");
+        std::fs::write(&pdf, pdf_anh_goc_trai_duoi()).unwrap();
+        let ds = vec![LanXoa { hinh: HinhXoa::chu_nhat(0.6, 0.05, 0.3, 0.2), trang: TapTrang::mot(1), chan: vec![], ai: false, nen_trang: false }];
+        let tc = TuyChonTach { xoa_ghim: vec![ds], ..Default::default() };
+        let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+        assert!(kq.loi.is_empty(), "{:?}", kq.loi);
+        assert_eq!(kq.dong.len(), 1);
+        assert!(kq.canh_bao.iter().any(|c| c.contains("không chạm ảnh")), "{:?}", kq.canh_bao);
+        let out = PdfDocument::open(kq.dong[0].file_ra.to_str().unwrap()).unwrap();
+        assert_eq!(luong_anh(&out, 0), luong_anh(&PdfDocument::open(pdf.to_str().unwrap()).unwrap(), 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Thư mục đích của hồ sơ bị một file cùng tên chiếm chỗ: báo lỗi của hồ sơ đó, không panic, không ghi gì.
+    #[test]
+    fn thu_muc_ra_bi_file_chiem_cho_bao_loi_khong_panic() {
+        let d = thu_muc_tam("ra_la_file");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let pdf = nguon.join("hs.pdf");
+        std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
+        let ra = d.join("ra");
+        std::fs::create_dir_all(&ra).unwrap();
+        std::fs::write(ra.join("hs"), b"file").unwrap();
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]], ..Default::default() };
+        let kq = tach_thu_muc_voi(&nguon, &ra, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+        assert!(kq.dong.is_empty());
+        assert_eq!(kq.loi.len(), 1, "{:?}", kq.loi);
+        assert!(kq.loi[0].1.contains("không tạo được thư mục"), "{:?}", kq.loi);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Phạm vi Lẻ: chỉ trang 1 và 3 bị sửa luồng ảnh khi xuất; trang 2 và 4 giữ nguyên luồng gốc.
+    #[test]
+    fn pham_vi_le_chi_sua_trang_le_khi_xuat() {
+        let d = thu_muc_tam("le");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let pdf = nguon.join("hs.pdf");
+        std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi(1..=4, LocTrang::Le))]], ..Default::default() };
+        let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+        assert!(kq.loi.is_empty(), "{:?}", kq.loi);
+        let out = PdfDocument::open(kq.dong[0].file_ra.to_str().unwrap()).unwrap();
+        let src = PdfDocument::open(pdf.to_str().unwrap()).unwrap();
+        assert_eq!(out.page_count().unwrap(), 4);
+        for i in 0..4 {
+            let (goc, moi) = (luong_anh(&src, i), luong_anh(&out, i));
+            if i % 2 == 0 {
+                assert_ne!(goc, moi, "trang {} lẻ phải bị sửa", i + 1);
+            } else {
+                assert_eq!(goc, moi, "trang {} chẵn không được đổi", i + 1);
+            }
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
