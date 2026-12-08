@@ -135,7 +135,8 @@ fn dung_backend_mau(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path
 
 /// Chạy khung hình tới khi `dk` đúng (tối đa 60 giây).
 fn cho(h: &mut egui_kittest::Harness<'static, Th>, dk: impl Fn(&Th) -> bool) {
-    let het = Instant::now() + Duration::from_secs(60);
+    // Chỉ là chốt chặn treo (máy chạy cả bộ test cùng build khác có thể rất chậm), không phải ngưỡng hiệu năng
+    let het = Instant::now() + Duration::from_secs(180);
     loop {
         h.step();
         if dk(h.state()) {
