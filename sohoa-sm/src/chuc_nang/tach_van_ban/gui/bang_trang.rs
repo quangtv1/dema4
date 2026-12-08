@@ -694,7 +694,6 @@ impl BangTrang {
     }
 
     /// Thứ tự hiện của lưới (bỏ trang đã xoá), không ẩn trang theo loại.
-    #[cfg(test)]
     pub fn thu_tu(&self, l: Loc, ho_so: Option<u32>, sap: Sap) -> Vec<u32> {
         self.thu_tu_hien(l, ho_so, sap, HienThiTrang::default()).0
     }

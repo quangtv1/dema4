@@ -33,7 +33,7 @@ impl ManTach {
     /// bỏ qua trang ẩn (đọc cùng `an` với lưới), nên bỏ tick ngay trong hộp là hiện lại trang được.
     pub(super) fn ds_cho_hop(&self) -> Vec<u32> {
         match (&self.bang, self.tab) {
-            (Some(b), Tab::HoSo) => b.thu_tu_hien(self.loc, self.ho_so_loc, self.sap, bang_trang::HienThiTrang::default()).0,
+            (Some(b), Tab::HoSo) => b.thu_tu(self.loc, self.ho_so_loc, self.sap),
             _ => self.trang_vb_hien(),
         }
     }

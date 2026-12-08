@@ -688,6 +688,41 @@ mod tests_tach {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Chip chọn trang + xoá ghim + nén Mức 1 trong cùng một lần tách: đúng trang theo chip, vết đã xoá, không lớn hơn
+    /// file gốc, trang xem trước == trang xuất.
+    #[test]
+    fn tach_voi_chip_xoa_ghim_va_nen_muc_1_xuat_dung_trang_va_khop_xem_truoc() {
+        use crate::chuc_nang::tach_van_ban::core::cat_nang_cao::CatNangCao;
+        use crate::chung::cau_hinh::CauHinhNen;
+        let d = thu_muc_tam("chip_xoa_nen");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let pdf = nguon.join("hs.pdf");
+        std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
+        let ds = vec![vung_vet(TapTrang::mot(2))];
+        let tc = TuyChonTach { xoa_ghim: vec![ds.clone()], cat: CatNangCao::moi(vec!["2-3".into()]), nen: CauHinhNen::default() };
+        let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+        assert!(kq.loi.is_empty(), "{:?}", kq.loi);
+        assert_eq!(kq.sao_nguyen, 0, "có chip + lần xoá thì phải ghi lại file");
+        assert_eq!(kq.dong.len(), 1);
+        let ra = &kq.dong[0].file_ra;
+        let out = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+        assert_eq!(out.page_count().unwrap(), 2, "chip 2-3 lấy đúng 2 trang");
+        assert!(std::fs::metadata(ra).unwrap().len() <= std::fs::metadata(&pdf).unwrap().len(), "dung lượng vượt file gốc");
+        // Vết ghim của trang 2 không còn trong file xuất (gồm cả luồng ảnh gốc), trang 3 (không xoá) vẫn còn nguyên
+        let bytes = std::fs::read(ra).unwrap();
+        let tim = |kim: &[u8]| bytes.windows(kim.len()).any(|w| w == kim);
+        let goc_p2 = jpeg_xam(W, H, 235, &VET, 80);
+        assert!(!tim(&goc_p2[200..400]), "luồng ảnh gốc trang 2 còn trong file xuất");
+        let src = PdfDocument::open(pdf.to_str().unwrap()).unwrap();
+        let (tam, _) = tao_trang_xem_truoc(&src, 2, 0, &ds).unwrap();
+        let (a, b) = (ve_trang_doc(&tam, 1, 72.0), ve_trang_doc(&out, 1, 72.0));
+        assert_eq!((a.rong, a.cao), (b.rong, b.cao));
+        assert_eq!(a.du_lieu, b.du_lieu, "xem trước khác xuất");
+        assert!(diem(&b, 35, 45)[0] > 150, "vết còn");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn lan_xoa_vuot_so_trang_bi_bo_va_bao_khong_loi() {
         let d = thu_muc_tam("vuot");

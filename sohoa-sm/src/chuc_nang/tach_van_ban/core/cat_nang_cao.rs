@@ -358,6 +358,14 @@ mod tests {
     use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, Nhan};
     use std::collections::BTreeMap;
 
+    #[test]
+    fn so_trang_lay_dem_trang_chip_lay_va_none_khi_khong_chip() {
+        assert_eq!(CatNangCao::default().so_trang_lay(6), None);
+        let c = CatNangCao::moi(vec!["2-3".into()]);
+        assert_eq!(c.so_trang_lay(6), Some(2));
+        assert_eq!(CatNangCao::moi(vec!["đầu".into(), "cuối".into()]).so_trang_lay(6), Some(2));
+    }
+
     fn khoa(s: &str) -> String {
         doc_chip(s).unwrap_or_else(|e| panic!("{s}: {e}")).khoa()
     }
