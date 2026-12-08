@@ -399,6 +399,7 @@ const HD_TACH: &[Khoi] = &[
         "Tab *Văn bản*: xem trước từng văn bản (Lưới · 1 trang · 2 trang); xoay hoặc *Bỏ khỏi văn bản* nếu cần.",
         "*Tách* → `<gốc>_vanban`, giữ nguyên cấu trúc thư mục; mỗi hồ sơ một thư mục chứa `<hồ sơ>.1.pdf`…",
     ]),
+    Khoi::Ghi("Dung lượng file ra: *Cấu hình › Tách văn bản › Nén ảnh scan*. *Tối ưu không mất* (bật sẵn) mã lại JPEG nhỏ hơn mà điểm ảnh giữ nguyên từng bit. *Tự nhận xám / đen trắng* (tắt sẵn, có mất) đổi trang không màu sang JPEG xám hoặc CCITT G4; trang có dấu đỏ, chữ ký xanh giữ màu. Số điểm ảnh và dpi không đổi."),
     Khoi::Muc("Nhãn trang"),
     Khoi::Bang(&[
         ("{s}Split", "Văn bản mới bắt đầu từ trang này, trang được giữ. Dùng khi thiếu tờ index."),

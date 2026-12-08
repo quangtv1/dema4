@@ -46,6 +46,8 @@ calamine = { version = "0.37.0", features = ["dates"] }
 encoding_rs = "0.8.44"
 serde = { version = "1.0.229", features = ["derive"] }
 jpeg-encoder = "0.7.1"
+# CCITT G4: nén trang chữ đen trắng khi Tách; mã lại ảnh 1 bit khi xoá ghim trong ảnh scan (MIT; có sẵn qua tiff)
+fax = "0.2"
 aes-gcm = "0.10"
 rust_xlsxwriter = { version = "0.102.0", default-features = false }
 unicode-normalization = "0.1"
@@ -77,8 +79,6 @@ pdf-writer = "0.15"
 subsetter = "0.2"
 ttf-parser = "0.25"
 miniz_oxide = "0.8"
-# Mã lại ảnh 1 bit thành CCITT G4 khi xoá ghim trong ảnh scan (đã có sẵn qua tiff)
-fax = "0.2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 
 [target.'cfg(windows)'.dependencies]

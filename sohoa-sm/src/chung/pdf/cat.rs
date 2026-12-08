@@ -5,6 +5,7 @@
 //!   → tài nguyên dùng chung giữa các trang chỉ chép 1 lần;
 //! - `cat_bang_xoa`: mở lại PDF nguồn, xoá các trang ngoài dải rồi lưu có dọn đối tượng thừa.
 
+use crate::chung::cau_hinh::CauHinhNen;
 use mupdf::pdf::{PdfDocument, PdfObject, PdfWriteOptions};
 use std::path::Path;
 
@@ -20,15 +21,15 @@ fn goc_moi(goc_cu: i32, goc: u16) -> i32 {
     (goc_cu + goc as i32).rem_euclid(360)
 }
 
-/// Tạo `dich` gồm các trang `trang` (1-based, đúng thứ tự, kèm góc xoay thêm) của `nguon`.
+/// Tạo `dich` gồm các trang `trang` (1-based, đúng thứ tự, kèm góc xoay thêm) của `nguon`, chép nguyên luồng ảnh.
+#[allow(dead_code)] // đường Tách đi qua `cat_bang_ghep_nen`; giữ làm đường chép nguyên cho test đối chiếu
 pub fn cat_bang_ghep(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Result<(), String> {
-    let src = PdfDocument::open(nguon.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(loi)?;
-    let mut dst = PdfDocument::new();
-    let mut ghep = dst.new_graft_map().map_err(loi)?;
-    for (thu_tu, &(so, goc)) in trang.iter().enumerate() {
-        ghep_trang(&src, so - 1, &mut dst, &mut ghep, thu_tu, goc)?;
-    }
-    dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, PdfWriteOptions::default()).map_err(loi)
+    cat_bang_ghep_nen(nguon, trang, dich, &CauHinhNen::TAT)
+}
+
+/// Như `cat_bang_ghep`, sau khi ghép xong áp `nen` cho ảnh scan (xem `nen_anh`). `nen` tắt → giống hệt `cat_bang_ghep`.
+pub fn cat_bang_ghep_nen(nguon: &Path, trang: &[(usize, u16)], dich: &Path, nen: &CauHinhNen) -> Result<(), String> {
+    cat_chung(nguon, trang, dich, None, nen).map(|_| ())
 }
 
 /// Cách sửa ảnh trang khi cắt: `can_sua(so)` cho biết trang gốc `so` (1-based) có cần sửa không; `sua` tính luồng ảnh mới
@@ -42,9 +43,15 @@ pub struct BoSuaTrang<'a> {
 /// Số trang cần sửa tính song song mỗi lô (mỗi trang giữ luồng ảnh đã sửa trong bộ nhớ tới khi ghép).
 const LO_TRANG_SUA: usize = 10;
 
-/// Như `cat_bang_ghep`; trang `can_sua` được thay luồng ảnh theo `bo.sua` (chép-khi-sửa, không đụng trang khác).
+/// Như `cat_bang_ghep_nen`; trang `can_sua` được thay luồng ảnh theo `bo.sua` (chép-khi-sửa, không đụng trang khác),
+/// rồi mới áp `nen` (ảnh đã xoá được nén tiếp, ảnh gốc đã bị loại khỏi file nên không sống lại).
 /// Trả cảnh báo `(trang gốc, nội dung)` cho trang không sửa được (hoặc chỉ sửa một phần); trang đó vẫn được ghép nguyên.
-pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: &BoSuaTrang) -> Result<Vec<(usize, String)>, String> {
+pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: &BoSuaTrang, nen: &CauHinhNen) -> Result<Vec<(usize, String)>, String> {
+    cat_chung(nguon, trang, dich, Some(bo), nen)
+}
+
+/// Đường cắt duy nhất: ghép trang → (nếu có `bo`) sửa ảnh → áp nén → lưu (dọn đối tượng thừa khi có sửa).
+fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSuaTrang>, nen: &CauHinhNen) -> Result<Vec<(usize, String)>, String> {
     use rayon::prelude::*;
     let duong = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
     let src = PdfDocument::open(duong).map_err(loi)?;
@@ -53,10 +60,8 @@ pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: 
     let mut canh_bao = Vec::new();
     let mut thu_tu = 0usize;
     for lo in trang.chunks(LO_TRANG_SUA) {
-        let can: Vec<usize> = lo.iter().map(|&(so, _)| so).filter(|&so| (bo.can_sua)(so)).collect();
-        let mut kq: std::collections::HashMap<usize, Result<super::sua_anh::KetQuaTrang, String>> = if can.is_empty() {
-            Default::default()
-        } else {
+        let can: Vec<usize> = bo.map_or_else(Vec::new, |bo| lo.iter().map(|&(so, _)| so).filter(|&so| (bo.can_sua)(so)).collect());
+        let mut kq: std::collections::HashMap<usize, Result<super::sua_anh::KetQuaTrang, String>> = if let (false, Some(bo)) = (can.is_empty(), bo) {
             bo.pool.install(|| {
                 can.par_iter()
                     .map_init(
@@ -65,6 +70,8 @@ pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: 
                     )
                     .collect()
             })
+        } else {
+            Default::default()
         };
         for &(so, goc) in lo {
             ghep_trang(&src, so - 1, &mut dst, &mut ghep, thu_tu, goc)?;
@@ -81,9 +88,12 @@ pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: 
             thu_tu += 1;
         }
     }
+    super::nen_anh::ap_nen_tai_lieu(&mut dst, nen)?;
     // Dọn đối tượng không còn ai trỏ tới: ảnh gốc (có vết ghim) đã ghép vào trước khi thay không được ở lại trong file
     let mut tuy_chon = PdfWriteOptions::default();
-    tuy_chon.set_garbage_level(1);
+    if bo.is_some() {
+        tuy_chon.set_garbage_level(1);
+    }
     dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, tuy_chon).map_err(loi)?;
     Ok(canh_bao)
 }

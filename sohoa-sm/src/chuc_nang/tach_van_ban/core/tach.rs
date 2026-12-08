@@ -3,7 +3,8 @@
 //! Thư mục ra `<cha>/<tên nguồn>_vanban` giữ nguyên cấu trúc thư mục nguồn và thêm 1 tầng thư mục hồ sơ:
 //! `mau2/HOP 462/4766/4766.pdf` → `mau2_vanban/HOP 462/4766/4766/4766.1.pdf`.
 
-use crate::chung::pdf::cat::{cat_bang_ghep, cat_bang_ghep_sua, BoSuaTrang};
+use crate::chung::cau_hinh::CauHinhNen;
+use crate::chung::pdf::cat::{cat_bang_ghep_nen, cat_bang_ghep_sua, BoSuaTrang};
 use super::xoa_ghim_trang::{self, LanXoa};
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
 use super::cat_nang_cao::CatNangCao;
@@ -68,13 +69,21 @@ pub struct HoSoTach {
 }
 
 /// Tuỳ chọn áp cho cả lô khi tách (mặc định = tách theo nhãn như thường).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct TuyChonTach {
     /// Lần xoá ghim theo từng hồ sơ (cùng chỉ số với `ho_so`; thiếu → hồ sơ không có lần xoá). Trang có lần xoá được sửa
     /// thẳng luồng ảnh; văn bản không trang nào bị xoá giữ nguyên đường chép cũ.
     pub xoa_ghim: Vec<Vec<LanXoa>>,
     /// Cắt nâng cao: chip dải trang áp cho mọi văn bản của mọi hồ sơ (rỗng = không áp).
     pub cat: CatNangCao,
+    /// Nén ảnh scan sau khi xoá ghim (mặc định tắt: chép nguyên luồng ảnh).
+    pub nen: CauHinhNen,
+}
+
+impl Default for TuyChonTach {
+    fn default() -> Self {
+        TuyChonTach { xoa_ghim: Vec::new(), cat: CatNangCao::default(), nen: CauHinhNen::TAT }
+    }
 }
 
 impl TuyChonTach {
@@ -209,14 +218,14 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
             co_van_ban_xoa = true;
             let sua = |doc: &mupdf::pdf::PdfDocument, so: usize| xoa_ghim_trang::sua_trang(doc, so, &xoa);
             let bo = BoSuaTrang { pool: crate::chuc_nang::xoa_ghim::core::xuat::pool(), can_sua: &co_xoa, sua: &sua };
-            cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo)
+            cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen)
                 .map(|cb| canh_bao_xoa.extend(cb.into_iter().map(|(so, nd)| format!("{}: trang {so}: {nd}", ho_so.pdf.display()))))
                 .map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         } else if dai.nguyen_ven {
             // Không nhãn, không xoay: chép từng byte (giữ cả chữ ký số), không ghi lại bằng MuPDF
             std::fs::copy(&ho_so.pdf, &tam).map(|_| ()).map_err(|e| format!("không chép được {}: {e}", ra.display()))
         } else {
-            cat_bang_ghep(&ho_so.pdf, &vb.trang_giu, &tam).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
+            cat_bang_ghep_nen(&ho_so.pdf, &vb.trang_giu, &tam, &tuy.nen).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         };
         if let Err(e) = ghi.and_then(|_| std::fs::rename(&tam, &ra).map_err(|e| format!("không đổi tên file tạm thành {}: {e}", ra.display()))) {
             let _ = std::fs::remove_file(&tam);

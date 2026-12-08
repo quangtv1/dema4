@@ -284,7 +284,7 @@ impl ManTach {
             }
         };
         let ho_so = ho_so_tach(phien, b);
-        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone() };
+        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone(), nen: cfg.nen };
         let so_lieu = telegram::SoLieuTach { ho_so: ho_so.len(), bo_index: b.tong.index as usize, bo_trang: b.tong.trang as usize, split: b.tong.split as usize, ..Default::default() };
         let thong_ke = thong_ke_lo(phien, b, cfg);
         let nguong = (cfg.nguong_trang, cfg.nguong_nghi);

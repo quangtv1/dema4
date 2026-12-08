@@ -264,6 +264,8 @@ pub struct CauHinh {
     pub muc_luc: CauHinhMucLuc,
     pub boc_tach: CauHinhBocTach,
     pub xoa_ghim: CauHinhXoaGhim,
+    /// Nén ảnh scan khi Tách (khoá `nen_*`).
+    pub nen: CauHinhNen,
     pub scan_canon: CauHinhScanCanon,
     /// Khoá `ky_so.*`: phân tích / ghi ở `ky_so::core::cau_hinh`.
     pub ky_so: CauHinhKySo,
@@ -332,6 +334,30 @@ pub enum KieuBo {
 impl Default for CauHinhXoaGhim {
     fn default() -> Self {
         CauHinhXoaGhim { lo_10: true, tu_luu_phut: 0, tung_trang: false, thu_nho: true, khung_dich: true, cuon_cung: true, rong_ds: 282.0, kieu_bo: KieuBo::default(), nho_thuc_hien: None }
+    }
+}
+
+/// Nén ảnh scan khi Tách (giữ nguyên số điểm ảnh / dpi). Tắt cả hai → chép nguyên luồng ảnh như trước.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CauHinhNen {
+    /// Mã lại Huffman tối ưu cho luồng JPEG: điểm ảnh giải mã ra giống hệt, dung lượng không tăng.
+    pub toi_uu_khong_mat: bool,
+    /// Trang thực chất không màu: xám → JPEG xám, chữ đen trắng → CCITT G4. **Có mất** (bỏ màu nhạt, nhị phân hoá).
+    pub tu_nhan_xam_den_trang: bool,
+}
+
+impl CauHinhNen {
+    /// Không đổi luồng ảnh nào.
+    pub const TAT: CauHinhNen = CauHinhNen { toi_uu_khong_mat: false, tu_nhan_xam_den_trang: false };
+
+    pub fn dang_tat(&self) -> bool {
+        !self.toi_uu_khong_mat && !self.tu_nhan_xam_den_trang
+    }
+}
+
+impl Default for CauHinhNen {
+    fn default() -> Self {
+        CauHinhNen { toi_uu_khong_mat: true, tu_nhan_xam_den_trang: false }
     }
 }
 
@@ -538,6 +564,7 @@ impl Default for CauHinh {
             muc_luc: CauHinhMucLuc::default(),
             boc_tach: CauHinhBocTach::default(),
             xoa_ghim: CauHinhXoaGhim::default(),
+            nen: CauHinhNen::default(),
             scan_canon: CauHinhScanCanon::default(),
             ky_so: CauHinhKySo::default(),
         }
@@ -730,6 +757,8 @@ impl CauHinh {
                 "tu_kiem_cap_nhat" => c.tu_kiem_cap_nhat = bool_().unwrap_or(c.tu_kiem_cap_nhat),
                 "tc_so_cot" => c.tc_so_cot = v.trim().parse::<u8>().ok().filter(|n| (TC_SO_COT.0..=TC_SO_COT.2).contains(n)).unwrap_or(c.tc_so_cot),
                 "tc_thu_tu" => c.tc_thu_tu = v.split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect(),
+                "nen_toi_uu" => c.nen.toi_uu_khong_mat = bool_().unwrap_or(c.nen.toi_uu_khong_mat),
+                "nen_xam" => c.nen.tu_nhan_xam_den_trang = bool_().unwrap_or(c.nen.tu_nhan_xam_den_trang),
                 "xg_lo_10" => c.xoa_ghim.lo_10 = bool_().unwrap_or(c.xoa_ghim.lo_10),
                 "xg_tu_luu" => c.xoa_ghim.tu_luu_phut = so().map_or(c.xoa_ghim.tu_luu_phut, |x| (x as u16).min(120)),
                 "xg_tung_trang" => c.xoa_ghim.tung_trang = bool_().unwrap_or(c.xoa_ghim.tung_trang),
@@ -845,6 +874,7 @@ impl CauHinh {
             s += &format!("tc_so_cot={}\n", self.tc_so_cot);
         }
         s += &self.giao_dien.ghi_khoa();
+        s += &format!("nen_toi_uu={}\nnen_xam={}\n", bool_(self.nen.toi_uu_khong_mat), bool_(self.nen.tu_nhan_xam_den_trang));
         let x = &self.xoa_ghim;
         s += &format!(
             "xg_lo_10={}\nxg_tu_luu={}\nxg_tung_trang={}\nxg_thu_nho={}\nxg_khung_dich={}\nxg_cuon_cung={}\nxg_rong_ds={}\nxg_kieu_bo={}\n",
@@ -1088,6 +1118,7 @@ mod tests {
             },
             scan_canon: CauHinhScanCanon { ho_so_json: r#"[{"ten":"Hồ sơ A=1","dpi":300}]"#.into(), ho_so_chon: 2, nguong_trang: 0.5, nguong_nghi: 2.5, luu_tru_json: r#"{"loai":"S3","kho_ma":"k=1","vi_tri":{"bucket":"b=1","tien_to":"x/","vung":"ap-southeast-1"}}"#.into() },
             xoa_ghim: CauHinhXoaGhim { lo_10: false, tu_luu_phut: 5, tung_trang: true, thu_nho: false, khung_dich: false, cuon_cung: false, rong_ds: 360.0, kieu_bo: KieuBo::CaroCheo, nho_thuc_hien: Some((KieuGhi::CanhFile, false)) },
+            nen: CauHinhNen { toi_uu_khong_mat: false, tu_nhan_xam_den_trang: true },
             ky_so: CauHinhKySo { ly_do: "Phê duyệt".into(), tsa: "https://tsa.example.vn/x".into(), nho_pin: true, ..Default::default() },
         };
         assert!(c.kiem_tra().is_empty(), "{:?}", c.kiem_tra());

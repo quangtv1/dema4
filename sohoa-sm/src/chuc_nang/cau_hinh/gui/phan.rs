@@ -21,6 +21,7 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
             thu_muc_ra: c.thu_muc_ra.clone(),
             mau_ten: c.mau_ten.clone(),
             luu_nhan: c.luu_nhan,
+            nen: c.nen,
             ..md
         },
         TabCauHinh::MucLuc => {
@@ -90,6 +91,7 @@ mod tests {
             thu_muc_ra: _,
             mau_ten: _,
             luu_nhan: _,
+            nen: _,
             // Mục lục (thư mục ra / mẫu tên / ghi đè) — còn lại là lựa chọn gần nhất của màn
             muc_luc: _,
             boc_tach: _,
