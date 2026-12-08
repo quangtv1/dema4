@@ -201,10 +201,13 @@ fn don_bo_pdf_lau_khong_thay_giu_pdf_moi_thay() {
         k.ghi_tach(id, &bt(3, 1)).unwrap();
         k.ghi_phan_tich(id, &trang(3));
         k.ghi_boc(id, Path::new("/x/boc_tach.jsonl"));
+        k.ghi_khac(crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::XOA_GHIM_TACH, id, b"lan xoa");
     }
     assert_eq!(k.don(1_000).unwrap(), 1);
     assert!(k.tach((1, 10)).is_none() && k.phan_tich((1, 10)).is_none() && k.boc((1, 10)).is_none());
     assert!(k.tach((2, 20)).is_some() && k.boc((2, 20)).is_some());
+    let xg = crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::XOA_GHIM_TACH;
+    assert!(k.khac(xg, (1, 10)).is_none() && k.khac(xg, (2, 20)).is_some(), "lần xoá ghim đi theo id: PDF lâu không thấy thì dọn");
     drop(k);
     let mut k = Kho::mo(&d.join("kho.bin")).unwrap();
     assert_eq!((k.so_khoa(), k.duong_dan.len(), k.tach((2, 20)).is_some()), (1, 1, true), "mở lại vẫn đúng");
