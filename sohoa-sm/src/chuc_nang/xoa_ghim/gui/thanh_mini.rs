@@ -179,7 +179,6 @@ impl ManXoaGhim {
             if nut(ui, "but_long", self.but.bat, true, "Bút lông xoá", super::thanh_tren::TIP_BUT).clicked() {
                 self.bat_but();
             }
-            self.o_be_day_but(ui);
         }
         vach(ui);
         // Phạm vi trang

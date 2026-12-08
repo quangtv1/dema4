@@ -376,7 +376,6 @@ impl ManXoaGhim {
             if ib(ui, che, "but_long", "Bút lông", self.but.bat.then_some(MauBat::Xanh), true, "Bút lông xoá", TIP_BUT).clicked() {
                 self.bat_but();
             }
-            self.o_be_day_but(ui);
         }
         vach(ui);
         let huy_hieu = self.radio_pham_vi(ui, che);
