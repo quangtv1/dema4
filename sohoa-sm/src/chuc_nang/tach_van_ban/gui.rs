@@ -11,6 +11,8 @@ pub mod tab_van_ban;
 pub mod van_ban;
 pub mod xem_trang;
 
+mod anh_ai;
+mod anh_da_sua;
 mod bang_ho_so;
 mod du_lieu;
 mod kieu_red_hat;
@@ -71,7 +73,7 @@ const SU_KIEN_MOI_KHUNG: usize = 5_000;
 
 pub(super) const NEN_HOVER: Color32 = Color32::from_rgb(0xE5, 0xF3, 0xFF);
 pub(super) const VIEN_CHON: Color32 = Color32::from_rgb(0x99, 0xD1, 0xFF);
-pub(super) use crate::giao_dien::luoi_chon::{NEN_CHON, XANH_NUT};
+pub(super) use crate::giao_dien::luoi_chon::XANH_NUT;
 pub(super) const CAM: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
 const NEN_TRANG_NHAN: Color32 = Color32::from_rgb(0xEA, 0xF3, 0xFC);
@@ -189,6 +191,14 @@ pub struct ManTach {
     dang_xem: Vec<u32>,
     hoi_phan_tich_lai: bool,
     anh: Option<AnhNho>,
+    /// Ảnh trang đã xoá ghim (dựng ở luồng nền từ lần xoá) — thay `anh` cho trang có lần xoá.
+    anh_sua: Option<anh_da_sua::AnhSua>,
+    /// Khối AI layout của trang (tính nền) cho lần xoá trong hộp Xem lớn.
+    ai_trang: Option<anh_ai::AiTrang>,
+    /// Công cụ Xóa ghim của hộp Xem lớn (công cụ, độ to bút, phạm vi, vùng bảo vệ, lớp phủ tạm).
+    xg: phong_to::xoa_ghim::XoaGhimHop,
+    /// Có lần xoá chưa ghi kho (lưu tự động gom ~1 s sau lần xoá cuối).
+    luu_cho: Option<Instant>,
     // Tab Văn bản
     ds_vb: Vec<van_ban::MucVanBan>,
     khoa_ds_vb: Option<u64>,
@@ -320,6 +330,10 @@ impl Default for ManTach {
             dang_xem: Vec::new(),
             hoi_phan_tich_lai: false,
             anh: None,
+            anh_sua: None,
+            ai_trang: None,
+            xg: Default::default(),
+            luu_cho: None,
             ds_vb: Vec::new(),
             khoa_ds_vb: None,
             luc_tinh_vb: None,

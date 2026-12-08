@@ -11,8 +11,12 @@
 mod cot_anh_nho;
 pub mod nen_loai_trang;
 mod phim;
+pub(super) mod xoa_ghim;
+mod ve_xoa_ghim;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_xoa_ghim;
 
 use std::time::Instant;
 
@@ -21,10 +25,13 @@ use eframe::egui::{self, Align, Align2, Color32, Margin, Rect, RichText, Stroke,
 use self::nen_loai_trang::LoaiNen;
 use super::bang_trang::{ten_nhan, BangTrang};
 use super::bang_trang::{HienThiTrang, LoaiAn};
+use self::ve_xoa_ghim::{DauVaoLop, DauVaoNhom, LenhXg};
+use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::VungBaoVe;
 use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, ve_net_dut, Loc, ManTach, NoiDungNut, Tab, Viec, CAM, MAU_S};
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
-use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use super::anh_da_sua::{lay_anh, ve_dau_xoa, UU_TIEN_DANG_XEM, UU_TIEN_LAN_CAN};
+use crate::giao_dien::anh_nho::{self, bac_cho, YeuCau};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::chu_de::{self, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::icon_svg;
@@ -57,9 +64,6 @@ fn di_hien(pt: &mut PhongTo, hien: &[usize], toi: bool) {
         pt.cuon_cot = true;
     }
 }
-
-/// Khung dành cho nhóm Xóa ghim (vẽ / xoá / in ảnh): nhóm này được gắn vào đây, giữa nút Xoá và nhóm zoom.
-fn ve_nhom_xoa_ghim(_ui: &mut egui::Ui, _trang: u32) {}
 
 impl ManTach {
     /// Thông báo nổi: 1 dòng nền vàng nhạt "Trang L1_05_13.2 vừa được gán Trắng" góc dưới phải (ngay phía trên dòng
@@ -237,7 +241,18 @@ impl ManTach {
 
     pub(super) fn hop_phong_to(&mut self, ctx: &egui::Context, cfg: &mut CauHinh) {
         if self.phong_to.is_none() {
+            // Hộp vừa đóng: ghi ngay các lần xoá đang chờ gom, rồi bỏ trạng thái dở dang của công cụ
+            if self.xg.dang_mo {
+                self.xg.dong_hop();
+                if self.luu_cho.take().is_some() {
+                    self.luu_nhan();
+                }
+            }
             return;
+        }
+        // Hộp vừa mở: bút Xóa ghim bật sẵn, phạm vi Trang chọn
+        if !self.xg.dang_mo {
+            self.xg.mo_hop();
         }
         let la_vb = self.tab == Tab::VanBan;
         let loc = if la_vb { Loc::TatCa } else { self.loc };
@@ -271,14 +286,24 @@ impl ManTach {
         let hien = self.an.chi_so_hien(b, &pt.ds);
         let mut dong = false;
         if esc {
-            if self.hien_thi_mo {
+            // Hỏi xoá vẽ / menu nổi Xóa ghim → menu Hiển thị → nhãn đang chọn → thôi vẽ → bỏ chọn vùng bảo vệ → đóng
+            if self.xg.hoi_xoa_ve || self.xg.pop.is_some() {
+                self.xg.esc();
+            } else if self.hien_thi_mo {
                 self.hien_thi_mo = false;
             } else if co_chon_nghi {
                 self.chon_nghi = None;
-            } else {
+            } else if !self.xg.esc() {
                 dong = true;
             }
         }
+        if phim.but {
+            self.xg.bat_tat_but();
+        }
+        if phim.co_but != 0 && self.xg.cong_cu == xoa_ghim::CongCu::But {
+            self.xg.doi_co(phim.co_but > 0, phim.co_but_lon);
+        }
+        let mut lenh_xg: Vec<LenhXg> = Vec::new();
         // Nghi xoay: S / I / B áp ngay, C về chiều gốc; còn lại chỉ chọn nhãn, Enter / Xong mới áp
         let gan = |n: Nhan| match (loc, n) {
             (Loc::NghiXoay, Nhan::NoiDung) => Viec::VeGoc,
@@ -286,7 +311,12 @@ impl ManTach {
             (_, n) => Viec::ChonNghi(n),
         };
         if xoa_bs || phim.xoa {
-            viec.push(if la_vb { Viec::BoKhoiVb } else { Viec::Xoa });
+            // Đang chọn vùng bảo vệ: Delete xoá vùng đó, không xoá trang
+            if self.xg.chon_bv.is_empty() {
+                viec.push(if la_vb { Viec::BoKhoiVb } else { Viec::Xoa });
+            } else {
+                lenh_xg.push(LenhXg::XoaBaoVeChon);
+            }
         }
         if phim.trang != 0 {
             di_hien(pt, &hien, phim.trang > 0);
@@ -328,6 +358,27 @@ impl ManTach {
         let mut bam_cot_ngoai: Option<usize> = None;
         let sink = egui::Id::unique("phong_to_tieu_diem_phim");
         let (mut ht, mut ht_mo) = (self.an, self.hien_thi_mo);
+        // Xóa ghim: khối AI của trang (tính nền khi AI bật), lý do trang không sửa được, số trang đang chọn
+        let (h_k, so_k) = (t.ho_so as usize, t.so);
+        let ma_k = b.ma_xoa(k);
+        let co_mo_hinh = crate::chuc_nang::xoa_ghim::core::mo_hinh::co_san();
+        let ai_chan: std::sync::Arc<Vec<VungBaoVe>> = match (&self.ai_trang, self.xg.ai && co_mo_hinh) {
+            (Some(a), true) => {
+                a.yeu(h_k, so_k as usize);
+                a.lay(h_k, so_k as usize).unwrap_or_default()
+            }
+            _ => Default::default(),
+        };
+        let ly_do_k: Option<String> = self.anh_sua.as_ref().filter(|_| ma_k != 0).map(|a| a.ly_do(k, ma_k).join("; ")).filter(|s| !s.is_empty());
+        let so_chon = {
+            let chon = if la_vb { &self.chon_vb } else { &self.chon };
+            let mut ds_chon = chon.theo_thu_tu(&pt.ds);
+            if !ds_chon.contains(&k) {
+                ds_chon.push(k);
+            }
+            ds_chon.len()
+        };
+        let hep = ctx.content_rect().width() <= ve_xoa_ghim::MAN_HEP;
         let ph = egui::Modal::new(egui::Id::unique("phong_to")).frame(khung).show(ctx, |ui| {
             ui.set_width(rong_hop);
             // Widget nhận tiêu điểm cố định: Tab / mũi tên không dời tiêu điểm sang nút nào (Enter không bấm nhầm nút)
@@ -395,7 +446,7 @@ impl ManTach {
                         viec.push(if la_vb { Viec::BoKhoiVb } else { Viec::Xoa });
                     }
                 });
-                ve_nhom_xoa_ghim(ui, k);
+                ve_xoa_ghim::ve_nhom(ui, ctx, &mut self.xg, &DauVaoNhom { so_chon, co_xoa_trang: ma_k != 0, hep, co_mo_hinh }, &mut lenh_xg);
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if nut_icon_hop(ui, red_hat, BieuTuong::Dong, "Đóng (Esc)", true).clicked() {
                         dong = true;
@@ -435,6 +486,7 @@ impl ManTach {
                     cot_anh_nho::DauVao { ctx, b, ten_hien: &self.ten_hien, ds: &pt.ds, hien: &hien, i_dang: pt.i, cao: cao_vung, cuon: std::mem::take(&mut pt.cuon_cot) },
                     &mut self.anh,
                     &mut self.yeu_cau_anh,
+                    &mut self.anh_sua,
                 ) {
                     bam_cot_ngoai = Some(i);
                 }
@@ -450,13 +502,36 @@ impl ManTach {
                     let kich = egui::vec2(cao_100 * w / h.max(1.0) * k_ty, cao_100 * k_ty);
                     let px = (if t.sua.goc % 180 == 90 { kich.y } else { kich.x }) * ctx.pixels_per_point();
                     let bac = bac_cho(px);
-                    let khoa = KhoaAnh { trang: k, bac };
-                    let tex = self.anh.as_mut().and_then(|a| {
-                        if !a.co(&khoa) {
-                            self.yeu_cau_anh.push(YeuCau { khoa, file: t.ho_so as usize, so: t.so as usize });
+                    // Ảnh lớn của trang đang xem lên đầu hàng đợi; ±2 trang lân cận (theo hướng duyệt) xếp sau cùng
+                    let dau_hang = self.yeu_cau_anh.len();
+                    let at = lay_anh(&mut self.anh, &mut self.yeu_cau_anh, &mut self.anh_sua, b, k, bac, UU_TIEN_DANG_XEM);
+                    let hien_nay: Vec<YeuCau> = self.yeu_cau_anh.drain(dau_hang..).collect();
+                    self.yeu_cau_anh.splice(0..0, hien_nay);
+                    if let Some(vt) = hien.iter().position(|&j| j == pt.i) {
+                        let huong: i64 = if self.xg.huong < 0 { -1 } else { 1 };
+                        for d in [huong, 2 * huong, -huong] {
+                            let Some(&j) = usize::try_from(vt as i64 + d).ok().and_then(|x| hien.get(x)) else { continue };
+                            let kn = pt.ds[j];
+                            let tn = &b.trang[kn as usize];
+                            let (wn, hn) = if tn.sua.goc % 180 == 90 { (tn.cao, tn.rong) } else { (tn.rong, tn.cao) };
+                            let px_n = (if tn.sua.goc % 180 == 90 { cao_100 * k_ty } else { cao_100 * wn / hn.max(1.0) * k_ty }) * ctx.pixels_per_point();
+                            let _ = lay_anh(&mut self.anh, &mut self.yeu_cau_anh, &mut self.anh_sua, b, kn, bac_cho(px_n), UU_TIEN_LAN_CAN);
                         }
-                        a.lay(k, bac)
-                    });
+                    }
+                    if !at.cu {
+                        if let Some((kt, t0)) = self.xg.tha_luc {
+                            if kt == k {
+                                self.xg.do_tha_in_ms = Some(t0.elapsed().as_secs_f32() * 1000.0);
+                                self.xg.tha_luc = None;
+                            }
+                        }
+                    }
+                    if at.tex.is_some() {
+                        if let Some(t0) = self.xg.mo_luc.take() {
+                            self.xg.do_mo_ms = Some(t0.elapsed().as_secs_f32() * 1000.0);
+                        }
+                    }
+                    let tex = at.tex.clone();
                     egui::ScrollArea::both().id_salt("phong_to_cuon").max_height(cao_100).min_scrolled_height(cao_100).auto_shrink([false, false]).show(ui, |ui| {
                         let rong_vung = ui.available_width().max(kich.x);
                         let (vung, _) = ui.allocate_exact_size(egui::vec2(rong_vung, kich.y.max(cao_100)), egui::Sense::hover());
@@ -489,6 +564,8 @@ impl ManTach {
                         if nen_loai_trang::kieu(loai).vach_cam_trai {
                             p.rect_filled(Rect::from_min_size(anh.min - egui::vec2(9.0, 0.0), egui::vec2(5.0, anh.height())), 0.0, CAM);
                         }
+                        ve_dau_xoa(p, anh, &at);
+                        ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
                     });
                 });
             });
@@ -524,8 +601,15 @@ impl ManTach {
         self.hien_thi_mo = ht_mo;
         if dong || ph.should_close() {
             self.phong_to = None;
+            self.xg.dong_hop();
+            if self.luu_cho.take().is_some() {
+                self.luu_nhan();
+            }
             ctx.memory_mut(|m| m.surrender_focus(sink));
             return;
+        }
+        for l in lenh_xg {
+            self.ap_lenh_xg(l, k, cfg);
         }
         // Đổi trang bằng phím / bấm cột ảnh thì nhãn xem trước của trang cũ không còn nghĩa
         if self.phong_to.as_ref().and_then(|p| p.trang()) != Some(k) {
@@ -581,6 +665,8 @@ impl ManTach {
             }
             // Hoàn tác / làm lại: trang về / rời bộ lọc → nạp lại thứ tự lưới (hoặc danh sách văn bản), hộp đứng ở trang vừa chọn
             if matches!(v, Viec::HoanTac | Viec::LamLai) {
+                // Lớp phủ tạm của lần xoá vừa gỡ / làm lại không còn đúng: bỏ, ảnh cũ + "đang cập nhật" tới khi ảnh đúng về
+                self.xg.phu_tam.clear();
                 if la_vb {
                     let muc_tieu = self.chon_vb.tieu_diem.unwrap_or(k);
                     let ds = ds_cu.map(|d| d.0).unwrap_or_default();
@@ -617,8 +703,76 @@ impl ManTach {
             }
         }
         self.chinh_trang_hien();
+        // Hướng duyệt gần nhất (cho prefetch)
+        if let Some(pt) = &self.phong_to {
+            if pt.i != self.xg.i_truoc {
+                self.xg.huong = if pt.i > self.xg.i_truoc { 1 } else { -1 };
+                self.xg.i_truoc = pt.i;
+            }
+        }
         if self.phong_to.is_none() {
             ctx.memory_mut(|m| m.surrender_focus(sink));
+        }
+    }
+
+    /// Áp việc của nhóm Xóa ghim cho trang `k` đang xem: thả chuột → lần xoá (phạm vi lúc thả, vùng bảo vệ + khối AI chụp
+    /// lúc này) vào bảng trang thành 1 bước hoàn tác; vẽ / xoá vùng bảo vệ; bỏ lần xoá của trang.
+    fn ap_lenh_xg(&mut self, lenh: LenhXg, k: u32, cfg: &CauHinh) {
+        let nhom = self.nhom();
+        let la_vb = self.tab == Tab::VanBan;
+        let (Some(pt), Some(b)) = (&self.phong_to, &self.bang) else { return };
+        let (h, so) = (b.trang[k as usize].ho_so as usize, b.trang[k as usize].so);
+        // Trang đang hiện (đã bỏ trang ẩn theo Hiển thị) và trang đang chọn
+        let hien: Vec<u32> = self.an.chi_so_hien(b, &pt.ds).iter().map(|&j| pt.ds[j]).collect();
+        let chon: Vec<u32> = if la_vb { self.chon_vb.theo_thu_tu(&pt.ds) } else { self.chon.theo_thu_tu(&pt.ds) };
+        let tap = xoa_ghim::tap_theo_pham_vi(self.xg.pham, b, &hien, &chon, k);
+        match lenh {
+            LenhXg::Xoa(hinh) => {
+                let ai: Vec<VungBaoVe> = match (&self.ai_trang, self.xg.ai && crate::chuc_nang::xoa_ghim::core::mo_hinh::co_san()) {
+                    (Some(a), true) => a.lay_hoac_tinh(h, so as usize).to_vec(),
+                    _ => Vec::new(),
+                };
+                let lan = xoa_ghim::dung_lan_xoa(&hinh, &tap, &self.xg.bao_ve, &ai, (h, so), self.xg.nen_trang);
+                if lan.is_empty() {
+                    self.bao = Some(("Phạm vi đã chọn không có trang nào đang hiện — chưa xoá gì".to_string(), Instant::now()));
+                    return;
+                }
+                let ap_vao_k = lan.iter().any(|(hh, l)| *hh == h && l.trang.ap_dung(so));
+                let phu = xoa_ghim::hinh_phu(&hinh, self.xg.be_day);
+                let nen_trang = self.xg.nen_trang;
+                let Some(b) = self.bang.as_mut() else { return };
+                if b.them_xoa_ghim_nhieu(nhom, &lan, &[k]) == 0 {
+                    return;
+                }
+                if let (true, Some(hinh)) = (ap_vao_k, phu) {
+                    self.xg.phu_tam.entry(k).or_default().push(xoa_ghim::PhuTam { hinh, nen_trang });
+                    self.xg.tha_luc = Some((k, Instant::now()));
+                }
+                if cfg.luu_nhan == LuuNhan::TuDong {
+                    self.luu_cho = Some(Instant::now());
+                }
+            }
+            LenhXg::BaoVe(x, y, rong, cao) => {
+                let mut ids = Vec::new();
+                for (hh, t) in tap {
+                    let id = self.xg.cap_id();
+                    ids.push(id);
+                    self.xg.bao_ve.push(xoa_ghim::VungBv { id, ho_so: hh, trang: t, x, y, rong, cao });
+                }
+                self.xg.chon_bv = ids;
+            }
+            LenhXg::XoaBaoVeChon => {
+                self.xg.xoa_bao_ve_chon();
+            }
+            LenhXg::XoaVeTrang => {
+                let Some(b) = self.bang.as_mut() else { return };
+                if b.bo_xoa_ghim_trang(nhom, h, so, &[k]) > 0 {
+                    self.xg.phu_tam.remove(&k);
+                    if cfg.luu_nhan == LuuNhan::TuDong {
+                        self.luu_cho = Some(Instant::now());
+                    }
+                }
+            }
         }
     }
 }

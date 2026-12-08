@@ -72,7 +72,6 @@ pub struct TapTrang {
 }
 
 impl TapTrang {
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn moi(tap: impl IntoIterator<Item = u32>, loc: LocTrang) -> Self {
         let mut tap: Vec<u32> = tap.into_iter().filter(|&t| t >= 1).collect();
         tap.sort_unstable();
@@ -80,13 +79,24 @@ impl TapTrang {
         TapTrang { tap, loc }
     }
 
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
+    #[allow(dead_code)] // chỉ test dùng
     pub fn mot(so: u32) -> Self {
         Self::moi([so], LocTrang::Moi)
     }
 
     pub fn tap(&self) -> &[u32] {
         &self.tap
+    }
+
+    /// Bỏ trang `so` khỏi tập; trả `true` nếu có bỏ.
+    pub fn bo(&mut self, so: u32) -> bool {
+        match self.tap.binary_search(&so) {
+            Ok(i) => {
+                self.tap.remove(i);
+                true
+            }
+            Err(_) => false,
+        }
     }
 
     pub fn ap_dung(&self, so: u32) -> bool {
@@ -135,7 +145,6 @@ impl HinhXoa {
     }
 
     /// Nét bút (đưa về `ApTrang::TatCa` — phạm vi trang nằm ở `LanXoa::trang`).
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn net(mut n: NetBut) -> Self {
         n.ap_trang = ApTrang::TatCa;
         HinhXoa::Net(n)
@@ -170,19 +179,30 @@ pub fn ap_trang(l: &LanXoa, so: u32) -> bool {
     l.trang.ap_dung(so)
 }
 
-/// Mã băm tất định của các lần xoá áp cho trang `so` (0 = không có lần nào): khoá đệm ảnh nhỏ / luồng đã sửa. Đổi hình,
-/// bảo vệ, màu phủ hoặc thứ tự → đổi mã; đổi phạm vi trang của lần xoá không áp vào `so` → không đổi.
-#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
-pub fn ma_xoa_trang(ds: &[LanXoa], so: u32) -> u64 {
+/// Mã băm tất định của riêng nội dung 1 lần xoá (không gồm tập trang).
+pub fn ma_lan(l: &LanXoa) -> u64 {
+    let mut b = Vec::new();
+    ma_hoa_noi_dung(l, &mut b);
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for x in b {
+        h = (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// Mã của từng lần xoá trong `ds` (tính 1 lần để gấp cho nhiều trang qua `ma_xoa_trang_tu`).
+pub fn ma_cac_lan(ds: &[LanXoa]) -> Vec<u64> {
+    ds.iter().map(ma_lan).collect()
+}
+
+/// Như `ma_xoa_trang` nhưng dùng mã từng lần đã tính (`ma[i]` ứng với `ds[i]`) — tính cho cả hồ sơ không phải mã hoá lại
+/// hình mỗi trang.
+pub fn ma_xoa_trang_tu(ds: &[LanXoa], ma: &[u64], so: u32) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut co = false;
-    for l in ds.iter().filter(|l| ap_trang(l, so)) {
+    for (_, &m) in ds.iter().zip(ma).filter(|(l, _)| ap_trang(l, so)) {
         co = true;
-        let mut b = Vec::new();
-        ma_hoa_noi_dung(l, &mut b);
-        for x in b {
-            h = (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
-        }
+        h = (h ^ m).wrapping_mul(0x0000_0100_0000_01b3);
         h = (h ^ 0xFF).wrapping_mul(0x0000_0100_0000_01b3);
     }
     if co {
@@ -190,6 +210,13 @@ pub fn ma_xoa_trang(ds: &[LanXoa], so: u32) -> u64 {
     } else {
         0
     }
+}
+
+/// Mã băm tất định của các lần xoá áp cho trang `so` (0 = không có lần nào): khoá đệm ảnh nhỏ / luồng đã sửa. Đổi hình,
+/// bảo vệ, màu phủ hoặc thứ tự → đổi mã; đổi phạm vi trang của lần xoá không áp vào `so` → không đổi.
+#[cfg(test)]
+pub fn ma_xoa_trang(ds: &[LanXoa], so: u32) -> u64 {
+    ma_xoa_trang_tu(ds, &ma_cac_lan(ds), so)
 }
 
 /// Chữ ký (băm tất định) của cả danh sách, gồm tập trang; danh sách rỗng → 0.
@@ -212,7 +239,6 @@ pub fn co_xoa_trang(ds: &[LanXoa], so: u32) -> bool {
 
 /// Đổi khung điểm ảnh (của ảnh `rong × cao` chiếm cả trang hiển thị) sang vùng bảo vệ tỉ lệ trang — để nơi tạo lần xoá
 /// chụp khối AI (`xu_ly::khung_ai`) vào `chan`.
-#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
 pub fn chan_tu_khung_diem(khung: &[Hcn], rong: i64, cao: i64) -> Vec<VungBaoVe> {
     if rong <= 0 || cao <= 0 {
         return Vec::new();
@@ -272,7 +298,6 @@ pub fn sua_trang(doc: &PdfDocument, so: usize, ds: &[LanXoa]) -> Result<KetQuaTr
 
 /// PDF tạm 1 trang gồm trang `so` của `src` (xoay thêm `goc`) đã thay luồng ảnh — render bằng đúng hàm render hiện có cho
 /// xem trước; trùng từng byte với trang tương ứng trong file xuất.
-#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
 pub fn tao_trang_xem_truoc(src: &PdfDocument, so: usize, goc: u16, ds: &[LanXoa]) -> Result<(PdfDocument, KetQuaTrang), String> {
     let kq = sua_trang(src, so, ds)?;
     let mut dst = PdfDocument::new();

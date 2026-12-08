@@ -1,6 +1,6 @@
 //! Phím trong hộp Xem lớn (đọc 1 lần mỗi khung): ←↑ / →↓ trang trước–tiếp · Ctrl/Cmd+mũi tên hồ sơ (tab Hồ sơ) hoặc
 //! văn bản (tab Văn bản) trước–tiếp · + / − thu phóng · S I B C chọn nhãn · Tab / Shift+Tab nhãn kế · Enter áp ·
-//! R / Shift+R xoay 90° / 180° · Delete xoá · Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z.
+//! R / Shift+R xoay 90° / 180° · Delete xoá · Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z · P bút Xóa ghim · `[` `]` độ to bút.
 
 use eframe::egui::{self, Key};
 
@@ -22,6 +22,11 @@ pub struct PhimHop {
     pub xoa: bool,
     pub hoan_tac: bool,
     pub lam_lai: bool,
+    /// P: bật / tắt bút Xóa ghim.
+    pub but: bool,
+    /// `[` −1 / `]` +1 đổi độ to bút (Shift: bước lớn).
+    pub co_but: i32,
+    pub co_but_lon: bool,
 }
 
 /// Vòng nhãn của Tab: Nội dung → Trắng → Index → Split → Nội dung. Trang Nghi coi như Nội dung (nhãn hiện tại).
@@ -70,6 +75,16 @@ pub fn doc(i: &egui::InputState) -> PhimHop {
             p.nhan = Some(n);
         }
     }
+    if bam(Key::P) {
+        p.but = true;
+    }
+    if bam(Key::OpenBracket) {
+        p.co_but = -1;
+    }
+    if bam(Key::CloseBracket) {
+        p.co_but = 1;
+    }
+    p.co_but_lon = m.shift;
     if bam(Key::Tab) {
         p.vong = Some(m.shift);
     }

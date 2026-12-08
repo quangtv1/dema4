@@ -34,10 +34,16 @@ impl ManTach {
         self.nhan_ket_qua_tach();
         if let (None, Some(p)) = (&self.anh, &self.phien) {
             self.anh = Some(AnhNho::moi(p.duong_dan_pdf(), 2, ctx.clone()));
+            self.anh_sua = Some(super::anh_da_sua::AnhSua::moi(p.duong_dan_pdf(), 2, ctx.clone()));
+            self.ai_trang = Some(super::anh_ai::AiTrang::moi(p.duong_dan_pdf(), ctx.clone()));
         }
         if let Some(a) = &mut self.anh {
             a.nhan_anh(&ctx);
         }
+        if let Some(a) = &mut self.anh_sua {
+            a.nhan_anh(&ctx);
+        }
+        self.luu_gom(&ctx, cfg);
         if self.dang_chay() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -70,14 +76,18 @@ impl ManTach {
             let khung = if bk.la_red_hat { egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8)) } else { egui::Frame::new().fill(NEN).inner_margin(Margin { left: 12, right: 12, top: 8, bottom: 0 }) };
             egui::CentralPanel::default().frame(khung).show(ui, |ui| self.ve_lam_viec(ui, cfg, &ch, &ctx, &mut viec));
         }
-        if let Some(a) = &mut self.anh {
-            a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
-        }
         for v in viec {
             self.lam(v, cfg);
         }
         self.hop_phan_tich_lai(&ctx, &ch);
         self.hop_phong_to(&ctx, cfg);
+        // Gửi yêu cầu ảnh sau khi hộp đã xếp phần của nó (cùng khung, không trễ 1 khung)
+        if let Some(a) = &mut self.anh {
+            a.yeu_cau(std::mem::take(&mut self.yeu_cau_anh));
+        }
+        if let Some(a) = &mut self.anh_sua {
+            a.gui_yeu_cau();
+        }
         self.hop_cat_nang_cao(&ctx);
         self.ve_bao_noi(&ctx);
         self.hop_tach(&ctx, cfg);

@@ -11,7 +11,8 @@ use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBAL
 use crate::giao_dien::dinh_dang::so_nguyen;
 
 use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
-use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use crate::giao_dien::anh_nho::{self, bac_cho};
+use super::anh_da_sua::{lay_anh, ve_dau_xoa, UU_TIEN_LUOI};
 use super::bang_trang::{ten_nhan, BangTrang, KhoiVanBan, Loc};
 use super::phong_to::nen_loai_trang::{self, LoaiNen};
 use super::sap_xep;
@@ -90,7 +91,8 @@ impl ManTach {
         let hien_ten_file = self.ho_so_loc.is_none() && b.ho_so.len() > 1;
         let dem_pham_vi = self.ho_so_loc.map_or(b.tong, |h| b.dem_ho_so(h));
         let chon = &mut self.chon;
-        let mut anh_nho = self.anh.as_mut();
+        let anh_nho = &mut self.anh;
+        let anh_sua = &mut self.anh_sua;
         // Lưới hiện nhiều ô cùng lúc: tối đa bậc 240 px (ảnh lớn có LRU nhỏ, không đủ cho cả màn)
         let bac = bac_cho(co * ui.ctx().pixels_per_point()).min(if co > 230.0 { 3 } else { 1 });
         let yeu_cau = &mut self.yeu_cau_anh;
@@ -166,13 +168,8 @@ impl ManTach {
                 let nhan_t = t.nhan();
                 let nghi_t = t.nghi_trang();
                 let nghi_x = t.nghi_xoay();
-                let tex = anh_nho.as_mut().and_then(|a| {
-                    let khoa = KhoaAnh { trang: k, bac };
-                    if !a.co(&khoa) {
-                        yeu_cau.push(YeuCau { khoa, file: t.ho_so as usize, so: t.so as usize });
-                    }
-                    a.lay(k, bac)
-                });
+                let at = lay_anh(anh_nho, yeu_cau, anh_sua, b, k, bac, UU_TIEN_LUOI);
+                let tex = at.tex.clone();
                 let anh = match &tex {
                     Some(tex) => {
                         let r = anh_nho::ve_xoay(&painter, hop, tex, t.sua.goc);
@@ -203,6 +200,7 @@ impl ManTach {
                         painter.rect_stroke(anh, 0.0, Stroke::new(1.0, VIEN_NHAT), StrokeKind::Outside);
                     }
                 }
+                ve_dau_xoa(&painter, anh, &at);
                 // Cắt nâng cao: trang được lấy viền tím + "số file·nhãn chip"; trang giữ lại mà không lấy thì mờ
                 if let Some(hh) = huy_hieu {
                     match hh.get(&k) {

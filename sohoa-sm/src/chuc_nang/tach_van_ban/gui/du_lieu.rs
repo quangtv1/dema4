@@ -23,6 +23,9 @@ use super::anh_nho::KhoaAnh;
 use super::bang_trang::{BangTrang, Loc};
 use super::chon::BoChon;
 
+/// Gom các lần lưu tự động của lần xoá ghim.
+pub(super) const GOM_LUU: std::time::Duration = std::time::Duration::from_millis(1000);
+
 impl ManTach {
     /// Giả lập đang đọc thư mục (kênh không bao giờ trả) — cho test khoá menu.
     #[cfg(test)]
@@ -84,6 +87,7 @@ impl ManTach {
         self.dat_lai_cat();
         self.phien = None;
         self.anh = None;
+        self.dat_lai_anh_sua();
         self.vi_tri_loc.clear();
         self.chon = BoChon::default();
         self.loc = Loc::TatCa;
@@ -312,6 +316,7 @@ impl ManTach {
                     self.dat_lai_cat();
                     self.phien = None;
                     self.anh = None;
+                    self.dat_lai_anh_sua();
                     self.vi_tri_loc.clear();
                     self.chon = BoChon::default();
                     self.chon_vb = BoChon::default();
@@ -412,7 +417,31 @@ impl ManTach {
         }
     }
 
+    /// Đổi thư mục / phiên: bỏ ảnh đã sửa, khối AI và vùng bảo vệ (chỉ số hồ sơ đổi nghĩa).
+    pub(super) fn dat_lai_anh_sua(&mut self) {
+        self.anh_sua = None;
+        self.ai_trang = None;
+        self.xg = Default::default();
+        self.luu_cho = None;
+    }
+
     // ---- Lưu ----
+
+    /// Lưu tự động gom: lần xoá ghim trong hộp Xem lớn chỉ ghi kho sau `GOM_LUU` kể từ lần xoá cuối (không ghi từng nét).
+    pub(super) fn luu_gom(&mut self, ctx: &eframe::egui::Context, cfg: &crate::chung::cau_hinh::CauHinh) {
+        let Some(t) = self.luu_cho else { return };
+        if cfg.luu_nhan != crate::chung::cau_hinh::LuuNhan::TuDong {
+            self.luu_cho = None;
+            return;
+        }
+        let da = t.elapsed();
+        if da >= GOM_LUU {
+            self.luu_cho = None;
+            self.luu_nhan();
+        } else {
+            ctx.request_repaint_after(GOM_LUU - da);
+        }
+    }
 
     pub fn luu_nhan(&mut self) {
         if self.bang.is_none() {

@@ -195,7 +195,8 @@ fn lam_viec(hang: &(Mutex<HangCho>, Condvar), pdf: &[PathBuf], gui: &Sender<(Kho
     }
 }
 
-fn render(doc: &mupdf::Document, so: usize, rong: u32) -> Option<ColorImage> {
+/// Render trang `so` (1-based) của `doc` ở bề ngang `rong` px — hàm duy nhất cho ảnh nhỏ, xem trước và so khớp xuất.
+pub fn render(doc: &mupdf::Document, so: usize, rong: u32) -> Option<ColorImage> {
     let trang = doc.load_page(so as i32 - 1).ok()?;
     let hop = trang.bounds().ok()?;
     let ty_le = rong as f32 / (hop.x1 - hop.x0).max(1.0);

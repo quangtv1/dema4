@@ -202,7 +202,7 @@ impl ManTach {
         if x.loi.len() > 5 {
             loi.push(format!("… và {} lỗi khác — bấm Mở log để xem đủ.", x.loi.len() - 5));
         }
-        let canh_bao = (x.so_canh_bao > 0).then(|| format!("{} cảnh báo (dải chỉ có trang trắng / hồ sơ 0 trang không sinh văn bản) — xem trong log.", x.so_canh_bao));
+        let canh_bao = (x.so_canh_bao > 0).then(|| format!("{} cảnh báo (trang không xoá được ghim, dải chỉ có trang trắng, hồ sơ 0 trang) — xem trong log.", x.so_canh_bao));
         let tieu_de = format!("{}{}", if x.da_dung { "Đã dừng tách " } else { "Đã tách xong " }, x.ten_thu_muc);
         let nut = [NutHop::moi("Mở log", KieuNutHop::VienXanh), NutHop::moi("Mở thư mục", KieuNutHop::VienXanh), NutHop::moi("Đóng", KieuNutHop::Chinh)];
         let kq = ht::hop(

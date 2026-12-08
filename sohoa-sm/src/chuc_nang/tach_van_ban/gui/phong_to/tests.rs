@@ -286,6 +286,11 @@ fn esc_theo_tang_xem_truoc_roi_dong() {
     man.hien_thi_mo = true;
     kh.bam(&mut man, egui::Key::Escape);
     assert!(!man.hien_thi_mo && man.phong_to.is_some());
+    // Bút Xóa ghim bật sẵn khi mở hộp: Esc thôi vẽ, rồi mới đóng
+    assert_eq!(man.xg.cong_cu, xoa_ghim::CongCu::But);
+    kh.bam(&mut man, egui::Key::Escape);
+    assert_eq!(man.xg.cong_cu, xoa_ghim::CongCu::Tat);
+    assert!(man.phong_to.is_some(), "Esc thôi vẽ chưa đóng hộp");
     kh.bam(&mut man, egui::Key::Escape);
     assert!(man.phong_to.is_none(), "Esc cuối: đóng hộp");
 }
@@ -472,6 +477,10 @@ fn ve_hop_ca_hai_tab_va_menu_hien_thi() {
         man.borrow_mut().an = HienThiTrang { an_trang: true, an_index: true, an_noi_dung: true };
         man.borrow_mut().hien_thi_mo = false;
         h.run_steps(3);
+        assert!(man.borrow().phong_to.is_some());
+        // Esc đầu thôi vẽ (bút bật sẵn), Esc sau đóng hộp
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
         assert!(man.borrow().phong_to.is_some());
         h.key_press(egui::Key::Escape);
         h.run_steps(2);

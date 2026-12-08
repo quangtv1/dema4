@@ -93,7 +93,7 @@ pub(super) struct XongTach {
     da_dung: bool,
     khong_xoa: Vec<PathBuf>,
     loi: Vec<String>,
-    /// Số cảnh báo (dải chỉ có trang trắng, hồ sơ 0 trang) — chi tiết trong log.
+    /// Số cảnh báo (trang không xoá được ghim, dải chỉ có trang trắng, hồ sơ 0 trang) — chi tiết trong log.
     so_canh_bao: usize,
     co_telegram: bool,
 }
@@ -534,7 +534,7 @@ impl ManTach {
                 khung_hop::ghi_gon(ui, &format!("… và {} lỗi khác — bấm Mở log để xem đủ.", x.loi.len() - 5), DO);
             }
             if x.so_canh_bao > 0 {
-                khung_hop::ghi_gon(ui, &format!("{} cảnh báo (dải chỉ có trang trắng / hồ sơ 0 trang không sinh văn bản) — xem trong log.", x.so_canh_bao), CHU_PHU);
+                khung_hop::ghi_gon(ui, &format!("{} cảnh báo (trang không xoá được ghim, dải chỉ có trang trắng, hồ sơ 0 trang) — xem trong log.", x.so_canh_bao), CHU_PHU);
             }
             if x.co_telegram {
                 khung_hop::ghi_gon(ui, "Thông tin tách thư mục đã được ghi lại", CHU_PHU);

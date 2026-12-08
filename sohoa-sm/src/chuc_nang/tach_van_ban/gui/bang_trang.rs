@@ -10,6 +10,7 @@ use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, BangNhan,
 use crate::chuc_nang::tach_van_ban::core::thu_tu::{self, ViTriChen};
 use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::LanXoa;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use crate::chuc_nang::tach_van_ban::core::phan_tich::{gan_nhan, NhanTuDong};
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
@@ -247,7 +248,9 @@ pub struct BangTrang {
     /// Vị trí hiện tại (1-based) của từng trang trong bảng (nghịch đảo của `hoan_vi`).
     vi_tri: Vec<u32>,
     /// Lần xoá ghim của từng hồ sơ (chỉ số = `ho_so`), theo thứ tự tạo — lưu kho theo id nội dung PDF.
-    xoa_ghim: Vec<Vec<LanXoa>>,
+    xoa_ghim: Vec<Arc<Vec<LanXoa>>>,
+    /// Mã đệm ảnh của từng trang (0 = trang không có lần xoá): tính lại cho cả hồ sơ mỗi khi danh sách của nó đổi.
+    ma_xoa: Vec<u64>,
     /// Tăng mỗi khi có trang đổi (để giao diện biết khi nào tính lại số liệu tốn công).
     pub phien_ban: u64,
     /// Cắt nâng cao đang áp cho cả thư mục. Không lưu: bảng trang dựng lại khi mở thư mục nên chip luôn bắt đầu rỗng.
@@ -266,8 +269,9 @@ impl BangTrang {
         }
         let hoan_vi: Vec<Vec<u32>> = (0..ho_so.len()).map(|h| (1..=dau[h + 1] - dau[h]).collect()).collect();
         let vi_tri: Vec<u32> = trang.iter().map(|t| t.so).collect();
-        let xoa_ghim = vec![Vec::new(); ho_so.len()];
-        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], xoa_ghim, ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0, cat: CatNangCao::default() };
+        let xoa_ghim: Vec<Arc<Vec<LanXoa>>> = (0..ho_so.len()).map(|_| Arc::new(Vec::new())).collect();
+        let ma_xoa = vec![0; trang.len()];
+        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], xoa_ghim, ma_xoa, ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0, cat: CatNangCao::default() };
         for t in &b.trang {
             let d = Dem::cua(t);
             b.dem_ho_so[t.ho_so as usize].cong(d, 1);
@@ -394,9 +398,8 @@ impl BangTrang {
         let mut tong = buoc.doi.len() + buoc.xg.len();
         for (h, truoc, sau) in &buoc.xg {
             let (hien_tai, dich) = if lam_lai { (truoc, sau) } else { (sau, truoc) };
-            if self.xoa_ghim[*h] == *hien_tai {
-                self.xoa_ghim[*h] = dich.clone();
-                self.phien_ban += 1;
+            if *self.xoa_ghim[*h] == *hien_tai {
+                self.dat_xoa_ghim(*h, dich.clone());
             } else {
                 bo_qua += 1;
             }
@@ -621,52 +624,93 @@ impl BangTrang {
         &self.xoa_ghim[h]
     }
 
+    /// Bản chia sẻ của danh sách lần xoá (đưa cho luồng dựng ảnh mà không sao chép).
+    pub fn xoa_ghim_arc(&self, h: usize) -> Arc<Vec<LanXoa>> {
+        self.xoa_ghim[h].clone()
+    }
+
+    /// Mã đệm ảnh của trang `k` (chỉ số bảng): 0 = không có lần xoá nào áp vào trang.
+    pub fn ma_xoa(&self, k: u32) -> u64 {
+        self.ma_xoa.get(k as usize).copied().unwrap_or(0)
+    }
+
     /// Có hồ sơ nào đang có lần xoá ghim không.
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
+    #[cfg(test)]
     pub fn co_xoa_ghim(&self) -> bool {
         self.xoa_ghim.iter().any(|d| !d.is_empty())
+    }
+
+    /// Đặt danh sách lần xoá của hồ sơ `h` và tính lại mã đệm các trang của hồ sơ.
+    fn dat_xoa_ghim(&mut self, h: usize, ds: Vec<LanXoa>) {
+        let ma = crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::ma_cac_lan(&ds);
+        for k in self.dau[h] as usize..self.dau[h + 1] as usize {
+            self.ma_xoa[k] = crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::ma_xoa_trang_tu(&ds, &ma, self.trang[k].so);
+        }
+        self.xoa_ghim[h] = Arc::new(ds);
+        self.phien_ban += 1;
     }
 
     /// Nạp lần xoá đã lưu của hồ sơ `h` lúc mở thư mục (không ghi hoàn tác, không đặt cờ chưa lưu).
     pub fn nap_xoa_ghim(&mut self, h: usize, ds: Vec<LanXoa>) {
         if h < self.xoa_ghim.len() {
-            self.xoa_ghim[h] = ds;
-            self.phien_ban += 1;
+            self.dat_xoa_ghim(h, ds);
         }
     }
 
-    /// Sửa danh sách lần xoá của các hồ sơ `ho_so` bằng `f` (thêm / bỏ / đổi), thành **1 bước** hoàn tác của nhóm `nhom`
-    /// (ảnh chụp danh sách trước / sau). Trả số hồ sơ thật sự đổi (0 → không ghi bước).
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
-    pub fn sua_xoa_ghim(&mut self, nhom: Nhom, mo_ta: &str, ho_so: &[usize], chon: &[u32], f: impl Fn(&mut Vec<LanXoa>)) -> usize {
+    /// Sửa danh sách lần xoá của các hồ sơ `ho_so` bằng `f(hồ sơ, danh sách)` (thêm / bỏ / đổi), thành **1 bước** hoàn
+    /// tác của nhóm `nhom` (ảnh chụp danh sách trước / sau). Trả số hồ sơ thật sự đổi (0 → không ghi bước).
+    pub fn sua_xoa_ghim_h(&mut self, nhom: Nhom, mo_ta: &str, ho_so: &[usize], chon: &[u32], f: impl Fn(usize, &mut Vec<LanXoa>)) -> usize {
         let mut xg = Vec::new();
         for &h in ho_so {
-            let Some(truoc) = self.xoa_ghim.get(h).cloned() else { continue };
+            let Some(truoc) = self.xoa_ghim.get(h).map(|d| d.to_vec()) else { continue };
             let mut sau = truoc.clone();
-            f(&mut sau);
+            f(h, &mut sau);
             if sau != truoc {
-                self.xoa_ghim[h] = sau.clone();
+                self.dat_xoa_ghim(h, sau.clone());
                 xg.push((h, truoc, sau));
             }
         }
         let n = xg.len();
         if n > 0 {
-            self.phien_ban += 1;
             self.ghi_buoc(nhom, Buoc { mo_ta: mo_ta.to_string(), doi: Vec::new(), thu_tu: Vec::new(), xg, chon: chon.to_vec() });
         }
         n
     }
 
+    /// Như `sua_xoa_ghim_h` với cùng 1 hàm sửa cho mọi hồ sơ.
+    #[cfg(test)]
+    pub fn sua_xoa_ghim(&mut self, nhom: Nhom, mo_ta: &str, ho_so: &[usize], chon: &[u32], f: impl Fn(&mut Vec<LanXoa>)) -> usize {
+        self.sua_xoa_ghim_h(nhom, mo_ta, ho_so, chon, |_, d| f(d))
+    }
+
+    /// Thêm các lần xoá `(hồ sơ, lần)` vào cuối danh sách của từng hồ sơ — **1 bước** hoàn tác.
+    pub fn them_xoa_ghim_nhieu(&mut self, nhom: Nhom, lan: &[(usize, LanXoa)], chon: &[u32]) -> usize {
+        let mut ho_so: Vec<usize> = lan.iter().map(|(h, _)| *h).collect();
+        ho_so.sort_unstable();
+        ho_so.dedup();
+        self.sua_xoa_ghim_h(nhom, "xoá ghim", &ho_so, chon, |h, d| d.extend(lan.iter().filter(|(x, _)| *x == h).map(|(_, l)| l.clone())))
+    }
+
     /// Thêm 1 lần xoá vào cuối danh sách của hồ sơ `h` (1 bước hoàn tác).
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
+    #[cfg(test)]
     pub fn them_xoa_ghim(&mut self, nhom: Nhom, h: usize, lan: LanXoa, chon: &[u32]) -> usize {
-        self.sua_xoa_ghim(nhom, "xoá ghim", &[h], chon, |d| d.push(lan.clone()))
+        self.them_xoa_ghim_nhieu(nhom, &[(h, lan)], chon)
+    }
+
+    /// Bỏ trang gốc `so` khỏi mọi lần xoá của hồ sơ `h` (lần xoá hết trang thì bỏ luôn) — 1 bước hoàn tác.
+    pub fn bo_xoa_ghim_trang(&mut self, nhom: Nhom, h: usize, so: u32, chon: &[u32]) -> usize {
+        self.sua_xoa_ghim_h(nhom, "bỏ xoá ghim của trang", &[h], chon, |_, d| {
+            for l in d.iter_mut() {
+                l.trang.bo(so);
+            }
+            d.retain(|l| !l.trang.tap().is_empty());
+        })
     }
 
     /// Bỏ lần xoá thứ `i` (từ 0) của hồ sơ `h` (1 bước hoàn tác); `i` ngoài danh sách → không làm gì.
-    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
+    #[cfg(test)]
     pub fn bo_xoa_ghim(&mut self, nhom: Nhom, h: usize, i: usize, chon: &[u32]) -> usize {
-        self.sua_xoa_ghim(nhom, "bỏ xoá ghim", &[h], chon, |d| {
+        self.sua_xoa_ghim_h(nhom, "bỏ xoá ghim", &[h], chon, |_, d| {
             if i < d.len() {
                 d.remove(i);
             }

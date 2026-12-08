@@ -6,14 +6,17 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Align, Color32, Margin, Pos2, Rect, RichText, Sense, Stroke, StrokeKind};
 use egui_extras::{Column, TableBuilder};
 
-use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
+use crate::giao_dien::anh_nho::{self, bac_cho, YeuCau};
+use super::anh_da_sua::{lay_anh, ve_dau_xoa, AnhSua, UU_TIEN_LUOI};
+use super::bang_trang::BangTrang;
+use super::phong_to::nen_loai_trang::{self, LoaiNen};
 use crate::giao_dien::bieu_tuong::{self, atom, nut_phang, BieuTuong};
 use crate::giao_dien::bo_chon::{BoCucLuoi, PhimDiChuyen, PhimPhu};
 use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
 use super::sap_xep;
 use super::van_ban::{self, MucVanBan};
 use super::xem_trang::{self, TY_LE};
-use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, VACH_DONG, VIEN_CHON};
+use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_HOVER, VACH_DONG, VIEN_CHON};
 use crate::chung::cau_hinh::{CauHinh, CheDoVb};
 use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -388,6 +391,7 @@ impl ManTach {
         let n = trang.len();
         let chon = &mut self.chon_vb;
         let anh = &mut self.anh;
+        let anh_sua = &mut self.anh_sua;
         let yeu_cau = &mut self.yeu_cau_anh;
         let mut keo_tu = self.keo_tu_vb;
         let mut giu = self.giu_trang;
@@ -430,9 +434,9 @@ impl ManTach {
                     let k = trang[i];
                     let t = &b.trang[k as usize];
                     let o = Rect::from_min_size(goc + egui::Vec2::from(bc.goc_o(i)), egui::vec2(co, cao_o));
-                    ve_nen_o(&painter, o, chon.co(k), hover == Some(k), chon.tieu_diem == Some(k));
+                    ve_nen_o(&painter, o, chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k));
                     let hop = Rect::from_min_size(o.min, egui::vec2(co, cao_anh));
-                    let r = ve_anh(&painter, anh, yeu_cau, hop, k, t.ho_so, t.so, t.sua.goc, bac);
+                    let r = ve_anh(&painter, anh, yeu_cau, anh_sua, b, hop, k, bac);
                     let viền = if i == 0 && vb.mo_dau_split { Stroke::new(2.0, CAM) } else { Stroke::new(1.0, VIEN_NHAT) };
                     painter.rect_stroke(r, 0.0, viền, StrokeKind::Outside);
                     ve_goc_xoay(&painter, r, t.sua.goc, &font);
@@ -475,6 +479,7 @@ impl ManTach {
         let n = vb.trang.len();
         let chon = &mut self.chon_vb;
         let anh = &mut self.anh;
+        let anh_sua = &mut self.anh_sua;
         let yeu_cau = &mut self.yeu_cau_anh;
         let mut vung_cuon = egui::ScrollArea::both().id_salt(("trang_vb", hai_trang)).auto_shrink(false);
         if std::mem::take(&mut self.dat_giua_ngang) {
@@ -521,10 +526,10 @@ impl ManTach {
                 }
                 let k = vb.trang[i];
                 let t = &b.trang[k as usize];
-                ve_nen_o(&painter, r.expand2(egui::vec2(0.0, 9.0)).translate(egui::vec2(0.0, 9.0)), chon.co(k), hover == Some(k), chon.tieu_diem == Some(k));
+                ve_nen_o(&painter, r.expand2(egui::vec2(0.0, 9.0)).translate(egui::vec2(0.0, 9.0)), chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k));
                 let bac = bac_cho(o.rong * ppp);
                 painter.add(egui::epaint::Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(46) }.as_shape(r, 0.0));
-                let ra = ve_anh(&painter, anh, yeu_cau, r, k, t.ho_so, t.so, t.sua.goc, bac);
+                let ra = ve_anh(&painter, anh, yeu_cau, anh_sua, b, r, k, bac);
                 if i == 0 && vb.mo_dau_split {
                     painter.rect_stroke(ra, 0.0, Stroke::new(2.0, CAM), StrokeKind::Outside);
                 }
@@ -537,11 +542,12 @@ impl ManTach {
     }
 }
 
-/// Nền ô: đang chọn / rê chuột / tiêu điểm (giống lưới tab Hồ sơ).
-fn ve_nen_o(painter: &egui::Painter, o: Rect, chon: bool, hover: bool, tieu_diem: bool) {
+/// Nền ô: đang chọn (nền hoạ tiết theo loại trang như ô chọn của lưới tab Hồ sơ) / rê chuột / tiêu điểm.
+fn ve_nen_o(painter: &egui::Painter, o: Rect, chon: Option<LoaiNen>, hover: bool, tieu_diem: bool) {
     let nen = o.expand(4.0);
-    if chon {
-        painter.rect(nen, 2.0, NEN_CHON, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
+    if let Some(loai) = chon {
+        nen_loai_trang::ve_nen(painter, nen, loai, 0.5);
+        painter.rect_stroke(nen, 2.0, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
     } else if hover {
         painter.rect_filled(nen, 2.0, NEN_HOVER);
     }
@@ -550,18 +556,14 @@ fn ve_nen_o(painter: &egui::Painter, o: Rect, chon: bool, hover: bool, tieu_diem
     }
 }
 
-/// Vẽ ảnh trang vừa `hop` (xoay theo góc); chưa có ảnh → khung xám + gửi yêu cầu render. Trả hình chữ nhật ảnh.
+/// Vẽ ảnh trang `k` vừa `hop` (xoay theo góc); chưa có ảnh → khung xám + gửi yêu cầu render. Trang có lần xoá ghim dùng
+/// ảnh đã sửa (+ dấu ✓ / đang cập nhật). Trả hình chữ nhật ảnh.
 #[allow(clippy::too_many_arguments)]
-fn ve_anh(painter: &egui::Painter, anh: &mut Option<anh_nho::AnhNho>, yeu_cau: &mut Vec<YeuCau>, hop: Rect, k: u32, ho_so: u32, so: u32, goc: u16, bac: u8) -> Rect {
-    let khoa = KhoaAnh { trang: k, bac };
-    let tex = anh.as_mut().and_then(|a| {
-        if !a.co(&khoa) {
-            yeu_cau.push(YeuCau { khoa, file: ho_so as usize, so: so as usize });
-        }
-        a.lay(k, bac)
-    });
-    match tex {
-        Some(tex) => anh_nho::ve_xoay(painter, hop, &tex, goc),
+fn ve_anh(painter: &egui::Painter, anh: &mut Option<anh_nho::AnhNho>, yeu_cau: &mut Vec<YeuCau>, sua: &mut Option<AnhSua>, b: &BangTrang, hop: Rect, k: u32, bac: u8) -> Rect {
+    let goc = b.trang[k as usize].sua.goc;
+    let at = lay_anh(anh, yeu_cau, sua, b, k, bac, UU_TIEN_LUOI);
+    let r = match &at.tex {
+        Some(tex) => anh_nho::ve_xoay(painter, hop, tex, goc),
         None => {
             let (w, h) = if goc % 180 == 90 { (1.414, 1.0) } else { (1.0, 1.414) };
             let k = (hop.width() / w).min(hop.height() / h);
@@ -569,7 +571,9 @@ fn ve_anh(painter: &egui::Painter, anh: &mut Option<anh_nho::AnhNho>, yeu_cau: &
             painter.rect_filled(r, 0.0, NEN_ANH_CHO);
             r
         }
-    }
+    };
+    ve_dau_xoa(painter, r, &at);
+    r
 }
 
 fn ve_goc_xoay(painter: &egui::Painter, r: Rect, goc: u16, font: &egui::FontId) {

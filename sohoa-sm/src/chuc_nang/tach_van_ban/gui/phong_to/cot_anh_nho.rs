@@ -7,7 +7,8 @@ use eframe::egui::{self, Align, Color32, Rect, Stroke, StrokeKind};
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chuc_nang::tach_van_ban::gui::bang_trang::{BangTrang, TrangMeta};
 use crate::chuc_nang::tach_van_ban::gui::{ve_net_dut, CAM};
-use crate::giao_dien::anh_nho::{self, bac_cho, AnhNho, KhoaAnh, YeuCau};
+use crate::chuc_nang::tach_van_ban::gui::anh_da_sua::{lay_anh, ve_dau_xoa, AnhSua, UU_TIEN_COT};
+use crate::giao_dien::anh_nho::{self, bac_cho, AnhNho, YeuCau};
 use crate::giao_dien::chu_de::{self, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 
 pub const RONG_COT: f32 = 104.0;
@@ -40,7 +41,7 @@ pub fn kieu_vien(t: &TrangMeta) -> (Color32, bool) {
 }
 
 /// Vẽ cột; trả về vị trí (trong `ds`) của ô vừa được bấm.
-pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut Vec<YeuCau>) -> Option<usize> {
+pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut Vec<YeuCau>, sua: &mut Option<AnhSua>) -> Option<usize> {
     let DauVao { ctx, b, ten_hien, ds, hien, i_dang, cao, cuon } = dv;
     let mut bam = None;
     ui.allocate_ui_with_layout(egui::vec2(RONG_COT, cao), egui::Layout::top_down(Align::Min), |ui| {
@@ -66,20 +67,15 @@ pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut
                 }
                 let r_anh = Rect::from_min_size(o.min + egui::vec2(6.0, 4.0), egui::vec2(o_w, o_w * 1.414));
                 let bac = bac_cho(o_w * ppp);
-                let khoa = KhoaAnh { trang: kk, bac };
-                let tex = anh.as_mut().and_then(|a| {
-                    if !a.co(&khoa) {
-                        yeu_cau.push(YeuCau { khoa, file: tk.ho_so as usize, so: tk.so as usize });
-                    }
-                    a.lay(kk, bac)
-                });
-                let ve_r = match &tex {
+                let at = lay_anh(anh, yeu_cau, sua, b, kk, bac, UU_TIEN_COT);
+                let ve_r = match &at.tex {
                     Some(tex) => anh_nho::ve_xoay(ui.painter(), r_anh, tex, tk.sua.goc),
                     None => {
                         ui.painter().rect_filled(r_anh, 0.0, Color32::from_gray(232));
                         r_anh
                     }
                 };
+                ve_dau_xoa(ui.painter(), ve_r, &at);
                 let (mau, dut) = kieu_vien(tk);
                 let p = ui.painter();
                 if dut {
