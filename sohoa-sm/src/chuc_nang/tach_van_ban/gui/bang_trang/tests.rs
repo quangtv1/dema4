@@ -429,7 +429,8 @@ fn xoa_ghim_them_bo_hoan_tac_lam_lai_theo_nhom_va_doi_chu_ky() {
     assert!(!b.co_xoa_ghim() && b.chu_ky_xoa_ghim(0) == 0);
     let pb0 = b.phien_ban;
     assert_eq!(b.them_xoa_ghim(TC, 0, lan_xoa(2), &[3]), 1);
-    assert!(b.chua_luu && b.phien_ban > pb0 && b.co_xoa_ghim());
+    assert!(b.chua_luu && b.co_xoa_ghim());
+    assert_eq!(b.phien_ban, pb0, "lần xoá không đổi nhãn / thứ tự → không buộc tính lại văn bản và thứ tự lưới");
     let ck1 = b.chu_ky_xoa_ghim(0);
     assert_ne!(ck1, 0);
     assert_eq!(b.chu_ky_xoa_ghim(1), 0, "hồ sơ khác không đổi");

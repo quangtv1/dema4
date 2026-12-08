@@ -1,6 +1,6 @@
 //! Vẽ khung màn Tách: hàng thư mục, hàng tab, gợi ý Phân tích, dòng trạng thái, hộp hỏi Phân tích lại.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
@@ -24,6 +24,17 @@ impl ManTach {
     // ---- Vẽ ----
 
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
+        let t0 = Instant::now();
+        self.ve_noi_dung(ui, cfg);
+        if self.do_nhip.bat() {
+            self.do_nhip.ghi(t0.elapsed());
+            let ctx = ui.ctx().clone();
+            let ms_dung = self.anh_sua.as_ref().and_then(|a| a.dung_ms_cuoi);
+            self.do_nhip.ve(&ctx, &[("thả→in", self.xg.do_tha_in_ms), ("mở hộp", self.xg.do_mo_ms), ("dựng ảnh sửa", ms_dung)]);
+        }
+    }
+
+    fn ve_noi_dung(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
         if self.cho_mo_lai && self.chay.is_none() && self.tach.is_none() {
             self.cho_mo_lai = false;
             self.bat_dau(&cfg.cau_hinh_phan_tich(), false);

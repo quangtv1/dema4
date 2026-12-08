@@ -14,6 +14,7 @@ pub mod xem_trang;
 mod anh_ai;
 mod anh_da_sua;
 mod bang_ho_so;
+mod do_nhip;
 mod du_lieu;
 mod kieu_red_hat;
 mod luoi;
@@ -25,6 +26,8 @@ mod xu_ly_viec;
 mod tests;
 #[cfg(test)]
 mod tests_hien_thi;
+#[cfg(test)]
+mod tests_hieu_nang;
 
 
 use bang_ho_so::cot_trai_panel;
@@ -199,6 +202,8 @@ pub struct ManTach {
     xg: phong_to::xoa_ghim::XoaGhimHop,
     /// Có lần xoá chưa ghi kho (lưu tự động gom ~1 s sau lần xoá cuối).
     luu_cho: Option<Instant>,
+    /// Đo nhịp ẩn (biến môi trường `SOHOA_DO_NHIP=1`).
+    do_nhip: do_nhip::DoNhip,
     // Tab Văn bản
     ds_vb: Vec<van_ban::MucVanBan>,
     khoa_ds_vb: Option<u64>,
@@ -334,6 +339,7 @@ impl Default for ManTach {
             ai_trang: None,
             xg: Default::default(),
             luu_cho: None,
+            do_nhip: Default::default(),
             ds_vb: Vec::new(),
             khoa_ds_vb: None,
             luc_tinh_vb: None,

@@ -647,7 +647,8 @@ impl BangTrang {
             self.ma_xoa[k] = crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::ma_xoa_trang_tu(&ds, &ma, self.trang[k].so);
         }
         self.xoa_ghim[h] = Arc::new(ds);
-        self.phien_ban += 1;
+        // Không đổi `phien_ban`: lần xoá không đổi nhãn / thứ tự / văn bản nên danh sách văn bản, thứ tự lưới và huy hiệu
+        // chip không phải tính lại (hồ sơ nghìn trang: mỗi nét bút sẽ tốn hàng chục ms vô ích).
     }
 
     /// Nạp lần xoá đã lưu của hồ sơ `h` lúc mở thư mục (không ghi hoàn tác, không đặt cờ chưa lưu).

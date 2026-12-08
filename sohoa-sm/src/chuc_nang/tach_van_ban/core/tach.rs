@@ -216,7 +216,13 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
         bao(SuKienTach::BatDauVanBan { ho_so: chi_so, ten: ten.clone() });
         let ghi = if vb.trang_giu.iter().any(|&(so, _)| co_xoa(so)) {
             co_van_ban_xoa = true;
-            let sua = |doc: &mupdf::pdf::PdfDocument, so: usize| xoa_ghim_trang::sua_trang(doc, so, &xoa);
+            // Bộ nhớ dùng chung với Xóa ghim: mỗi trang đang sửa xin phần ước tính (ảnh cỡ trang 300 dpi × 3 bản) trước khi
+            // giải mã, đợi khi tổng đang dùng của cả tiến trình vượt ngân sách theo RAM.
+            let sua = |doc: &mupdf::pdf::PdfDocument, so: usize| {
+                let (w, h) = crate::chung::pdf::sua_anh::kich_thuoc_hien_thi(doc, so)?;
+                let _phan = crate::chuc_nang::xoa_ghim::core::gioi_han::toan_cuc().xin(crate::chuc_nang::xoa_ghim::core::gioi_han::byte_trang_nghieng((w / 72.0 * 300.0) as usize, (h / 72.0 * 300.0) as usize));
+                xoa_ghim_trang::sua_trang(doc, so, &xoa)
+            };
             let bo = BoSuaTrang { pool: crate::chuc_nang::xoa_ghim::core::xuat::pool(), can_sua: &co_xoa, sua: &sua };
             cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen)
                 .map(|cb| canh_bao_xoa.extend(cb.into_iter().map(|(so, nd)| format!("{}: trang {so}: {nd}", ho_so.pdf.display()))))

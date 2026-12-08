@@ -16,6 +16,8 @@ mod chung;
 mod dong_lenh;
 mod giao_dien;
 #[cfg(test)]
+mod kiem_thu_hieu_nang_tach;
+#[cfg(test)]
 mod kiem_thu_lo_lon;
 #[cfg(test)]
 mod kiem_thu_tai;
