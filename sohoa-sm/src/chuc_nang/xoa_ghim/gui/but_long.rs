@@ -73,6 +73,7 @@ fn chon_dau(ui: &mut egui::Ui, id: &str, dau: &mut DauBut) -> bool {
             ve_mau_dau(ui.painter(), o, d, mau_chu);
         }
     });
+    r.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Đầu bút"));
     let o = Rect::from_min_size(egui::pos2(r.response.rect.left() + 6.0, r.response.rect.center().y - 7.0), egui::vec2(RONG_MAU, 14.0));
     ve_mau_dau(ui.painter(), o, *dau, mau_chu);
     *dau != truoc
@@ -217,23 +218,26 @@ impl ManXoaGhim {
         }
     }
 
-    /// Thanh trượt độ to cạnh nút bút (chỉ khi bút bật).
-    pub(super) fn o_be_day_but(&mut self, ui: &mut egui::Ui) {
-        if !self.but.bat {
+    /// Thanh nổi của bút ở góc trên trái khung Gốc (chỉ khi bút bật): độ to + loại đầu bút. Không đặt trong hàng nút
+    /// vì bút bật sẵn lúc mở màn — thêm ~170 điểm vào hàng sẽ đẩy nút Scan hướng… xuống dưới nhóm phải ở mọi bề rộng.
+    pub(super) fn thanh_but_noi(&mut self, ui: &egui::Ui, goc: Rect) {
+        if !self.but.bat || self.cong_cu != CongCu::XoaGhim || !self.dang_mo() {
             return;
         }
-        // Thanh độ to, ngay dưới là hộp chọn đầu bút
-        ui.vertical(|ui| {
-            ui.spacing_mut().slider_width = 90.0;
-            ui.spacing_mut().item_spacing.y = 2.0;
-            let r = ui
-                .add(egui::Slider::new(&mut self.but.be_day, BE_DAY_MIN..=BE_DAY_MAX).logarithmic(true).suffix(" px"))
-                .on_hover_text("Độ to bút lông (điểm ảnh ở 120 dpi) · [ ] đổi nhanh (Shift: bước lớn)");
-            let truoc = self.but.dau;
-            chon_dau(ui, "xg_dau_but", &mut self.but.dau);
-            if r.changed() || r.dragged() || self.but.dau != truoc {
-                self.but.xem = Some((Instant::now(), self.but.be_day, self.but.dau));
-            }
+        egui::Area::new(ui.scope_id().with("xg_thanh_but_noi")).order(egui::Order::Middle).fixed_pos(goc.left_top() + egui::vec2(10.0, 8.0)).show(ui.ctx(), |ui| {
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().slider_width = 90.0;
+                    let r = ui
+                        .add(egui::Slider::new(&mut self.but.be_day, BE_DAY_MIN..=BE_DAY_MAX).logarithmic(true).suffix(" px"))
+                        .on_hover_text("Độ to bút lông (điểm ảnh ở 120 dpi) · [ ] đổi nhanh (Shift: bước lớn)");
+                    let truoc = self.but.dau;
+                    chon_dau(ui, "xg_dau_but", &mut self.but.dau);
+                    if r.changed() || r.dragged() || self.but.dau != truoc {
+                        self.but.xem = Some((Instant::now(), self.but.be_day, self.but.dau));
+                    }
+                });
+            });
         });
     }
 

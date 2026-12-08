@@ -144,6 +144,44 @@ fn chup_man_xoa_ghim() {
     h.render().unwrap().save(anh.join("xoa-ghim-xong.png")).unwrap();
 }
 
+/// Màn Xóa ghim chưa bật bút lông, phạm vi Mọi trang: để thử chọn / vẽ vùng, phím, thao tác theo phạm vi.
+/// Mặc định thật của màn (bút bật sẵn, Trang chọn) kiểm ở `mo_xoa_ghim_bat_san_but_long_pham_vi_trang_chon`.
+fn man_khong_but() -> ManXoaGhim {
+    let mut man = ManXoaGhim::default();
+    man.but.bat = false;
+    man.loc_trang = LocTrang::TatCa;
+    man.pham_vi_nho[0] = LocTrang::TatCa;
+    man
+}
+
+#[test]
+fn mo_xoa_ghim_bat_san_but_long_pham_vi_trang_chon() {
+    use egui_kittest::kittest::Queryable;
+    let d = thu_muc_mau("mac_dinh_but", &[("a.pdf", 3)]);
+    let mut man = ManXoaGhim::default();
+    man.mo_thu_muc(d.clone());
+    let (man, mut h) = khung_thu(man, 1600.0, 900.0);
+    cho_so_trang(&man, &mut h, 3);
+    assert!(man.borrow().but.bat, "mở Xóa ghim: bút lông bật sẵn");
+    assert_eq!(man.borrow().loc_trang, LocTrang::TrangChon);
+    h.get_by_label("Đầu bút");
+    // Esc thôi bút (chưa vẽ gì); phạm vi giữ nguyên, thanh độ to / đầu bút ẩn
+    h.key_press(egui::Key::Escape);
+    h.run_steps(2);
+    assert!(!man.borrow().but.bat);
+    assert!(h.query_by_label("Đầu bút").is_none());
+    assert_eq!(man.borrow().loc_trang, LocTrang::TrangChon);
+    // Mọi trang rồi bật bút (P) → tự chuyển Trang chọn
+    h.get_by_label("Mọi trang").click();
+    h.run_steps(2);
+    assert_eq!(man.borrow().loc_trang, LocTrang::TatCa);
+    h.key_press(egui::Key::P);
+    h.run_steps(2);
+    assert!(man.borrow().but.bat);
+    assert_eq!(man.borrow().loc_trang, LocTrang::TrangChon);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Thư mục tạm có `ten` PDF (số trang theo danh sách).
 fn thu_muc_mau(ten: &str, ds: &[(&str, usize)]) -> PathBuf {
     let d = std::env::temp_dir().join(format!("dema4_man_xg_{ten}_{}", std::process::id()));
@@ -497,7 +535,7 @@ fn o_to_nen_trang_bat_tat_duoc() {
 fn thanh_mini_du_chuc_nang() {
     use egui_kittest::kittest::{NodeT, Queryable};
     let d = thu_muc_mau("mini", &[("a.pdf", 2)]);
-    let mut man = ManXoaGhim::default();
+    let mut man = man_khong_but();
     man.mo_thu_muc(d.clone());
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -880,7 +918,7 @@ fn bam_thuc_hien_mo_hop_va_chua_chay_ngay() {
 /// Màn mở thư mục 1 file `so_trang` trang, đã đọc xong số trang.
 fn man_nhieu_trang(ten: &str, so_trang: usize) -> (std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, egui_kittest::Harness<'static>, PathBuf) {
     let d = thu_muc_mau(ten, &[("a.pdf", so_trang)]);
-    let mut man = ManXoaGhim::default();
+    let mut man = man_khong_but();
     man.mo_thu_muc(d.clone());
     let (man, mut h) = khung_thu(man, 1600.0, 900.0);
     cho_so_trang(&man, &mut h, so_trang);
@@ -1641,7 +1679,7 @@ type KhungThu = (std::rc::Rc<std::cell::RefCell<ManXoaGhim>>, egui_kittest::Harn
 /// Màn mở 1 file `so_trang` trang, tỉ lệ cố định 50 % (trang đầu thấy trọn trong khung), chờ biết số trang.
 fn man_goc_dich(ten: &str, so_trang: usize) -> KhungThu {
     let d = thu_muc_mau(ten, &[("a.pdf", so_trang)]);
-    let mut man = ManXoaGhim::default();
+    let mut man = man_khong_but();
     man.mo_thu_muc(d.clone());
     man.ty_le = TyLe::CoDinh(0.5);
     let (man, mut h) = khung_thu(man, 1600.0, 900.0);
@@ -2048,7 +2086,7 @@ fn mot_khung_giu_moi_trang_moi_muc_khung_rieng_thang_khung_chung() {
 
 #[test]
 fn trang_chon_keo_khung_giu_cung_do_doi_cho_cac_trang_chon() {
-    let (man, mut h, d) = man_goc_dich("crop_nhom", 4);
+    let (man, mut h, d) = man_goc_dich("crop_keo_nhom", 4);
     h.run_steps(1);
     let mut m = man.borrow_mut();
     m.chon_cong_cu(CongCu::Crop);
@@ -2388,7 +2426,8 @@ fn chi_xin_lai_anh_dich_khi_dung_keo_thanh_nghieng() {
         m.nghieng_moi_keo = true;
         m.bo.dat_nghieng(&Muc::Chung(ApTrang::TatCa), 60, false);
     }
-    h.step();
+    // Đúng 1 khung hình: mã mới được ghi giờ ở khung này, nên còn nguyên 150 ms chờ. Bước thứ hai đo theo đồng hồ thật,
+    // khi máy tải nặng (nhiều test chạy song song) 1 khung hình hơn 150 ms thì hết chờ và test chập chờn.
     h.step();
     assert!(man.borrow().cho_anh.is_empty(), "chưa xin ảnh khi còn đang kéo");
     assert_eq!(man.borrow().bd_hien[0].nghieng, 60, "Gốc đã nghiêng ngay");
@@ -2505,7 +2544,7 @@ mod nghi {
 
     /// Mở thư mục, chờ biết số trang + dữ liệu Nghi.
     pub(super) fn man_nghi(d: &Path, so_trang: usize) -> (Man, Khung) {
-        let mut man = ManXoaGhim::default();
+        let mut man = man_khong_but();
         man.mo_thu_muc(d.to_path_buf());
         man.ty_le = TyLe::CoDinh(0.5);
         let (man, mut h) = khung_nhanh(man, 1600.0, 900.0);
@@ -2563,7 +2602,7 @@ mod nghi {
         for f in ["a.pdf", "b.pdf"] {
             pdf_scan(&d.join(f));
         }
-        let mut man = ManXoaGhim::default();
+        let mut man = man_khong_but();
         man.mo_thu_muc(d.clone());
         let (man, mut h) = khung_nhanh(man, 1600.0, 900.0);
         cho_so_trang(&man, &mut h, 4);
@@ -3447,7 +3486,7 @@ mod khoa_luoi {
         let ten_file: Vec<String> = (0..so_file).map(|i| format!("f{i:02}.pdf")).collect();
         let ds: Vec<&str> = ten_file.iter().map(String::as_str).collect();
         let d = nghi::thu_muc_da_quet(ten, &ds);
-        let mut man = ManXoaGhim::default();
+        let mut man = man_khong_but();
         man.mo_thu_muc(d.clone());
         man.ty_le = TyLe::CoDinh(0.5);
         let (man, mut h) = khung_ppp(man, rong, cao, ppp);
@@ -4140,7 +4179,7 @@ mod scan_lai {
 
     /// Mở thư mục `d` (file chưa Scan, đã biết số trang).
     fn man_chua_scan(d: &Path, so_trang: usize) -> (Man, Khung) {
-        let mut man = ManXoaGhim::default();
+        let mut man = man_khong_but();
         man.mo_thu_muc(d.to_path_buf());
         man.ty_le = TyLe::CoDinh(0.5);
         let (man, mut h) = super::nghi::khung_nhanh(man, 1600.0, 900.0);

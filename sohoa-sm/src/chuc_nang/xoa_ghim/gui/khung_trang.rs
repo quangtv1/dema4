@@ -440,6 +440,7 @@ impl ManXoaGhim {
             }
         }
         let (og, trang_tren) = self.khung_xem(ui, o_goc, true, &bo_cuc, noi, ep_goc);
+        self.thanh_but_noi(ui, o_goc);
         let od = if co_dich { self.khung_xem(ui, o_dich, false, &bo_cuc, noi, ep_dich).0 } else { og };
         // Kéo thanh cuộn ngang → bỏ neo (người dùng muốn tự xem lệch)
         if self.neo_ngang && ui.input(|i| i.pointer.any_down()) && ((ep_goc.is_none() && (og.x - self.cuon_goc.x).abs() > 0.5) || (co_dich && ep_dich.is_none() && (od.x - self.cuon_dich.x).abs() > 0.5)) {
