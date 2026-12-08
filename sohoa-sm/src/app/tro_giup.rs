@@ -359,6 +359,8 @@ pub enum Khoi {
     Buoc(&'static [&'static str]),
     Bang(&'static [(&'static str, &'static str)]),
     Ghi(&'static str),
+    /// Cây thư mục / khối chữ đều nét giữ nguyên xuống dòng và thụt lề.
+    Cay(&'static str),
 }
 
 
@@ -509,6 +511,39 @@ const HD_DONG_GOI: &[Khoi] = &[
         "Sửa lỗi trong Excel / tên file rồi bấm *Kiểm tra lại*. Hồ sơ có lỗi (kể cả thiếu văn bản so với Excel hoặc lệch tổng số văn bản) không được đóng; hồ sơ chỉ có cảnh báo được đóng khi bật *Đóng cả hồ sơ có cảnh báo*.",
         "Nhập *Mã phông* và *Người đóng gói* ở cột phải, chọn cách đặt tên ZIP, bỏ tick hồ sơ chưa muốn đóng, rồi bấm *Đóng gói SIP*.",
     ]),
+    Khoi::Muc("Cây thư mục đầu vào|ví dụ một lô 2 hồ sơ"),
+    Khoi::Cay(
+        r"Lo_nop_2024/                       ← thư mục bấm Mở thư mục
+├── bien_muc.xlsx                   ← Excel biên mục: sheet Hồ sơ + sheet Văn bản
+├── HS 160/                         ← 1 hồ sơ (tên thư mục tuỳ ý)
+│   ├── H49.2001.160.1.pdf          ← Mã định danh văn bản = Mã hồ sơ + . + số thứ tự
+│   ├── H49.2001.160.2.pdf
+│   └── H49.2001.160.3.pdf
+└── HS 161/
+    ├── bien_muc.xlsx               ← (tuỳ chọn) Excel riêng, dùng trước file ở thư mục cha
+    ├── H49.2001.161.1.pdf
+    └── H49.2001.161.2.pdf",
+    ),
+    Khoi::Bang(&[
+        ("Ghép hồ sơ", "PDF thuộc hồ sơ có *Mã hồ sơ* dài nhất mà tên file bằng mã đó hoặc bắt đầu bằng `mã.` — `H49.2001.160.2.pdf` → hồ sơ `H49.2001.160`. Thư mục con đặt tên gì cũng được."),
+        ("Excel tương ứng", "Sheet *Hồ sơ*: 1 dòng `H49.2001.160`, *Tổng số tài liệu trong hồ sơ* = 3. Sheet *Văn bản*: 3 dòng, *Mã định danh* `H49.2001.160.1` … `.3`, *Mã lưu trữ* `H49.2001.160.0000001` … `.0000003`."),
+        ("Tài liệu rời lẻ", "Cùng cách xếp; sheet cấp gói là *Tài liệu rời lẻ*, mỗi dòng một gói `SIP_tailieu`."),
+    ]),
+    Khoi::Muc("Cây kết quả|mỗi hồ sơ một gói ZIP"),
+    Khoi::Cay(
+        r"Lo_nop_2024_SIP/
+├── H49.2001.160.zip
+│   └── uuid-…/
+│       ├── METS.xml
+│       ├── metadata/descriptive/EAD.xml
+│       ├── schemas/                ← 8 file .xsd
+│       └── representations/rep1/
+│           ├── METS.xml
+│           ├── metadata/descriptive/EAD_DOC_H49.2001.160.1.xml …
+│           └── data/H49.2001.160.1.pdf …
+├── H49.2001.161.zip
+└── bao_cao_dong_goi_….xlsx",
+    ),
     Khoi::Muc("File Excel biên mục"),
     Khoi::Bang(&[
         ("Sheet cấp gói", "*Hồ sơ* (gói `SIP_hoso`, 18 trường) hoặc *Tài liệu rời lẻ* (gói `SIP_tailieu`, 5 trường). Mỗi dòng là một gói."),
@@ -622,6 +657,12 @@ pub fn ve_khoi(ui: &mut egui::Ui, khoi: &[Khoi]) {
                 }
             }
             Khoi::Bang(dong) => ve_bang(ui, dong),
+            Khoi::Cay(t) => {
+                egui::Frame::new().fill(rh::XAM).corner_radius(12).inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(RichText::new(*t).font(egui::FontId::monospace(chu_de::co(12.5))).color(rh::CHU)).extend());
+                });
+            }
             Khoi::Ghi(t) => {
                 ui.add_space(12.0);
                 let khung = egui::Frame::new().fill(rh::XAM).corner_radius(12).inner_margin(Margin { left: 17, right: 14, top: 12, bottom: 12 }).show(ui, |ui| {

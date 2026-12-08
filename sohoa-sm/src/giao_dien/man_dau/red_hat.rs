@@ -383,6 +383,19 @@ fn ve_cot_phai(ui: &mut egui::Ui, md: &ManDau, vung: Rect, rieng: Option<&mut (d
         let h_goi_y = goi_y.size().y;
         p.galley(egui::pos2(x_chu, y + h_ten + 1.0), goi_y, rh::CHU_PHU);
         y += (h_ten + 1.0 + h_goi_y).max(26.0) + 7.0 + 2.0;
+        // Cây thư mục mẫu dưới bước 1 — chỉ khi tấm còn chỗ cho 2 bước sau và phím tắt
+        if i == 0 && md.cn.is_some() {
+            let cao = super::cao_cay_mau(ui, md, rong - 38.0);
+            // Chỗ cần cho các bước còn lại (đo đúng chữ) + một hàng phím tắt
+            let con_lai: f32 = md.buoc[1..].iter().map(|b| {
+                let h_ten = p.layout_no_wrap(b.ten.into(), rh::dam(14.5), rh::CHU).size().y;
+                let h_goi_y = doan(ui, b.goi_y, rh::chu(13.0), rh::CHU_PHU, rong - 38.0, co(19.0), 3).size().y;
+                7.0 + (h_ten + 1.0 + h_goi_y).max(26.0) + 9.0
+            }).sum::<f32>() + 8.0 + 12.0 + khung(26.0);
+            if cao > 0.0 && y + cao + 12.0 + con_lai <= tam_hd.bottom() {
+                y += super::ve_cay_mau(ui, md, egui::pos2(x + 38.0, y + 2.0), rong - 38.0, md.rh.m) + 12.0;
+            }
+        }
     }
     // Phím tắt: kẻ ngang phía trên, mỗi mục [phím] việc, tự xuống hàng
     y += 8.0;

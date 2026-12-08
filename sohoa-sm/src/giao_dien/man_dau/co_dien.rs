@@ -326,7 +326,14 @@ fn ve_cach_lam(ui: &mut egui::Ui, md: &ManDau, vung: Rect, rieng: Option<&mut (d
         p.galley(tam - so.size() / 2.0, so, CHU);
         chu_nhan(ui, ("md_cd_buoc", i), egui::pos2(x + 28.0, y + 5.0), ten, b.ten);
         chu_nhan(ui, ("md_cd_buoc_goi_y", i), egui::pos2(x + 28.0, y + 5.0 + h_ten + 1.0), goi_y, b.goi_y);
-        let cao = 5.0 + (h_ten + 1.0 + h_goi_y).max(khung(20.0)) + 5.0 + 9.0;
+        let mut cao = 5.0 + (h_ten + 1.0 + h_goi_y).max(khung(20.0)) + 5.0 + 9.0;
+        // Cây thư mục mẫu dưới bước 1 — chỉ khi cột còn chỗ cho các bước sau
+        if i == 0 {
+            let c = super::cao_cay_mau(ui, md, rong - 28.0);
+            if c > 0.0 && y + cao + c + 200.0 <= vung.bottom() {
+                cao += super::ve_cay_mau(ui, md, egui::pos2(x + 28.0, y + cao - 4.0), rong - 28.0, CHU) + 10.0;
+            }
+        }
         if i + 1 < n {
             p.vline(tam.x, egui::Rangef::new(tam.y + khung(13.0), y + cao + 5.0), Stroke::new(1.0, NOI_BUOC));
         }

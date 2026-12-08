@@ -97,6 +97,8 @@ pub struct ManDau {
     pub ghi: &'static str,
     /// Phím tắt ở cuối tấm Hướng dẫn: (các phím, việc). "Ctrl" hiện thành "Cmd" trên macOS.
     pub phim: &'static [(&'static [&'static str], &'static str)],
+    /// Cây thư mục mẫu hiện ngay dưới bước 1: (tên tab, cây, chú thích). Rỗng = không có.
+    pub cay_mau: &'static [(&'static str, &'static str, &'static str)],
     pub the_duoi: TheDuoi,
 }
 
@@ -153,6 +155,7 @@ pub const DEM: ManDau = ManDau {
     tha: "Kéo thả thư mục vào đây",
     ghi: "Đếm mọi file PDF trong thư mục và các thư mục con",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::Tach),
 };
 
@@ -174,6 +177,7 @@ pub const TACH: ManDau = ManDau {
     tha: "Kéo thả thư mục hồ sơ vào đây",
     ghi: "Mỗi hồ sơ một thư mục văn bản, kèm log kết quả",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::BocTach),
 };
 
@@ -195,6 +199,7 @@ pub const MUC_LUC: ManDau = ManDau {
     tha: "Kéo thả file biên mục .xlsx, .csv vào đây",
     ghi: "Mỗi hồ sơ một file mục lục DOCX",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::ChuanTen),
 };
 
@@ -216,6 +221,7 @@ pub const BOC_TACH: ManDau = ManDau {
     tha: "Kéo thả thư mục văn bản vào đây",
     ghi: "Thử đọc vài văn bản ở tab Trường dữ liệu trước khi chạy cả lô",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::MucLuc),
 };
 
@@ -237,6 +243,7 @@ pub const XOA_GHIM: ManDau = ManDau {
     tha: "Kéo thả thư mục hoặc file PDF vào đây",
     ghi: "Kết quả ghi ra thư mục <nguồn>_xoaghim cạnh nguồn",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::Dem),
 };
 
@@ -258,6 +265,7 @@ pub const DOI_TEN: ManDau = ManDau {
     tha: "",
     ghi: "",
     phim: &[(&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::Aip),
 };
 
@@ -279,6 +287,7 @@ pub const KY_SO: ManDau = ManDau {
     tha: "Kéo thả thư mục hoặc file PDF vào đây",
     ghi: "Thư mục con được ký luôn · bản đã ký ghi cạnh file gốc với tên *_signed.pdf",
     phim: &[(&["R"], "xoay trang"), (&["Delete"], "bỏ trang / xoá dấu"), (&["Ctrl", "Z"], "hoàn tác"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::Lenh { icon: "khien_dung", tieu_de: "Chỉ cần kiểm tra chữ ký?", mo_ta: "Xem văn bản đã ký có hợp lệ, có bị sửa sau khi ký không.", nut: NUT_KIEM_TRA },
 };
 
@@ -300,8 +309,88 @@ pub const AIP: ManDau = ManDau {
     tha: "Kéo thả thư mục hồ sơ vào đây",
     ghi: "Thư mục gồm PDF (tên file = mã định danh) và file Excel biên mục · gói ZIP ghi ra <nguồn>_SIP",
     phim: &[(&["Ctrl", "V"], "dán đường dẫn"), (&["F1"], "hướng dẫn")],
+    cay_mau: CAY_MAU_SIP,
     the_duoi: TheDuoi::Lenh { icon: "bang_tinh", tieu_de: "Chưa có file Excel biên mục?", mo_ta: "Tải file mẫu đúng TT 05: sheet Hồ sơ, Văn bản và danh mục mã.", nut: NUT_EXCEL_MAU },
 };
+
+/// Cây thư mục mẫu của Đóng gói SIP (tab Hồ sơ mặc định).
+const CAY_MAU_SIP: &[(&str, &str, &str)] = &[
+    (
+        "Hồ sơ",
+        r"Lo_nop_2024/
+├─ bien_muc.xlsx
+├─ HS 160/
+│  ├─ H49.2001.160.1.pdf
+│  └─ H49.2001.160.2.pdf
+└─ HS 161/
+   └─ H49.2001.161.1.pdf",
+        "Excel: sheet Hồ sơ (1 dòng = 1 ZIP) + Văn bản. Tên PDF = mã hồ sơ + . + số thứ tự.",
+    ),
+    (
+        "Tài liệu rời lẻ",
+        r"Lo_tai_lieu_2024/
+├─ Goi 01/
+│  ├─ bien_muc.xlsx
+│  └─ VB001.pdf
+└─ Goi 02/
+   ├─ bien_muc.xlsx
+   └─ VB002.pdf",
+        "Mỗi thư mục 1 gói: Excel có sheet Tài liệu rời lẻ (1 dòng) + Văn bản.",
+    ),
+];
+
+/// Chiều cao khối cây mẫu (tab + khung cây + chú thích) ở bề ngang `rong`; 0 nếu chức năng không có cây mẫu.
+pub(crate) fn cao_cay_mau(ui: &egui::Ui, md: &ManDau, rong: f32) -> f32 {
+    md.cay_mau.iter().map(|(_, cay, ghi)| {
+        let h_cay = ui.painter().layout_no_wrap((*cay).into(), font_cay(), rh::CHU).size().y;
+        let h_ghi = doan(ui, ghi, rh::chu(11.5), rh::CHU_PHU, rong, chu_de::co(15.0), 2).size().y;
+        chu_de::khung(22.0) + 6.0 + h_cay + 14.0 + 4.0 + h_ghi
+    }).fold(0.0, f32::max)
+}
+
+fn font_cay() -> egui::FontId {
+    egui::FontId::monospace(chu_de::co(11.5))
+}
+
+/// Vẽ cây mẫu từ `goc`, rộng `rong`: hàng tab (nhớ tab đang chọn theo chức năng), khung chữ đều nét, chú thích.
+/// `mau` = màu tab đang chọn. Trả chiều cao đã vẽ.
+pub(crate) fn ve_cay_mau(ui: &mut egui::Ui, md: &ManDau, goc: egui::Pos2, rong: f32, mau: Color32) -> f32 {
+    if md.cay_mau.is_empty() {
+        return 0.0;
+    }
+    let id = egui::Id::unique(("md_cay_mau", md.ten));
+    let mut chon = ui.ctx().data(|d| d.get_temp::<usize>(id)).unwrap_or(0).min(md.cay_mau.len() - 1);
+    let p = ui.painter().clone();
+    let h_tab = chu_de::khung(22.0);
+    let mut x = goc.x;
+    for (i, (ten, _, _)) in md.cay_mau.iter().enumerate() {
+        let w = p.layout_no_wrap((*ten).into(), rh::chu(12.0), rh::CHU).size().x + 22.0;
+        let o = Rect::from_min_size(egui::pos2(x, goc.y), egui::vec2(w, h_tab));
+        let ph = ui.interact(o, id.with(i), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        if ph.clicked() {
+            chon = i;
+            ui.ctx().data_mut(|d| d.insert_temp(id, i));
+        }
+        let dang = i == chon;
+        ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, dang, *ten));
+        let (nen, chu) = if dang { (mau, Color32::WHITE) } else if ph.hovered() { (rh::XAM, rh::CHU) } else { (Color32::WHITE, rh::CHU_VUA) };
+        p.rect(o, h_tab / 2.0, nen, Stroke::new(1.0, if dang { mau } else { rh::VIEN }), egui::StrokeKind::Inside);
+        let g = p.layout_no_wrap((*ten).into(), if dang { rh::dam(12.0) } else { rh::chu(12.0) }, chu);
+        p.galley(o.center() - g.size() / 2.0, g, chu);
+        x = o.right() + 6.0;
+    }
+    let (_, cay, ghi) = md.cay_mau[chon];
+    let g = p.layout_no_wrap(cay.into(), font_cay(), rh::CHU);
+    let khung = Rect::from_min_size(egui::pos2(goc.x, goc.y + h_tab + 6.0), egui::vec2(rong, g.size().y + 14.0));
+    p.rect(khung, 8.0, rh::XAM, Stroke::new(1.0, rh::VIEN_NHAT), egui::StrokeKind::Inside);
+    p.with_clip_rect(khung.shrink(1.0)).galley(khung.min + egui::vec2(12.0, 7.0), g, rh::CHU);
+    ui.interact(khung, id.with("cay"), Sense::hover()).widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, cay));
+    let g_ghi = doan(ui, ghi, rh::chu(11.5), rh::CHU_PHU, rong, chu_de::co(15.0), 2);
+    let y_ghi = khung.bottom() + 4.0;
+    let h_ghi = g_ghi.size().y;
+    chu_nhan(ui, id.with("ghi"), egui::pos2(goc.x, y_ghi), g_ghi, ghi);
+    y_ghi + h_ghi - goc.y
+}
 
 pub const SCAN_CANON: ManDau = ManDau {
     ten: "Scan Canon",
@@ -321,6 +410,7 @@ pub const SCAN_CANON: ManDau = ManDau {
     tha: "Đặt giấy vào khay rồi bấm Quét",
     ghi: "Trang hiện dần khi máy nạp; trang trắng chỉ bị bỏ khi bạn xác nhận",
     phim: &[(&["F5"], "quét"), (&["F1"], "hướng dẫn")],
+    cay_mau: &[],
     the_duoi: TheDuoi::KeTiep(ChonChucNang::XoaGhim),
 };
 
@@ -915,5 +1005,22 @@ mod tests {
             h.run_steps(4);
             h.render().unwrap().save(thu_muc.join(format!("md-{ten}.png"))).unwrap();
         }
+    }
+
+    #[test]
+    fn sip_hien_cay_mau_duoi_buoc_1_mac_dinh_tab_ho_so() {
+        let mut da_cai = false;
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 750.0)).build_ui(move |ui| {
+            if !std::mem::replace(&mut da_cai, true) {
+                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+            }
+            let _ = ve_voi(ui, &AIP, None, None);
+        });
+        h.run();
+        assert!(h.query_by_label("Tài liệu rời lẻ").is_some(), "có tab Tài liệu rời lẻ");
+        assert!(h.query_by_label_contains("H49.2001.160.1.pdf").is_some(), "mặc định hiện cây Hồ sơ");
+        h.get_by_label("Tài liệu rời lẻ").click();
+        h.run();
+        assert!(h.query_by_label_contains("VB001.pdf").is_some(), "bấm tab đổi sang cây Tài liệu rời lẻ");
     }
 }

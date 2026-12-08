@@ -268,6 +268,14 @@ fn ve_khoi(ui: &mut egui::Ui, khoi: &[Khoi]) {
                     ui.add_space(7.0);
                 }
             }
+            Khoi::Cay(t) => {
+                ui.add_space(4.0);
+                egui::Frame::new().fill(Color32::from_gray(0xF6)).stroke(Stroke::new(1.0, KE_NHE)).inner_margin(Margin::symmetric(12, 9)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.add(egui::Label::new(RichText::new(*t).font(egui::FontId::monospace(crate::giao_dien::chu_de::co(12.0))).color(CHU)).extend());
+                });
+                ui.add_space(8.0);
+            }
             Khoi::Bang(dong) => {
                 for (ten, mo_ta) in dong.iter() {
                     if let Some(nhom) = ten.strip_prefix('#') {
