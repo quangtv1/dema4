@@ -200,7 +200,8 @@ pub struct DaiVanBan {
     pub canh_bao: Vec<String>,
 }
 
-/// Tính các văn bản của 1 hồ sơ `so_trang` trang theo thứ tự gốc.
+/// Tính các văn bản của 1 hồ sơ `so_trang` trang theo thứ tự gốc (đường thật dùng `tinh_dai_theo_thu_tu`).
+#[cfg(test)]
 pub fn tinh_dai(so_trang: usize, nhan: &BTreeMap<usize, Nhan>, xoay: &BTreeMap<usize, Xoay>) -> DaiVanBan {
     tinh_dai_theo_thu_tu(&(1..=so_trang).collect::<Vec<_>>(), nhan, xoay)
 }
