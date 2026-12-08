@@ -81,6 +81,7 @@ impl ManTach {
             return;
         }
         self.bang = None;
+        self.dat_lai_cat();
         self.phien = None;
         self.anh = None;
         self.vi_tri_loc.clear();
@@ -169,6 +170,7 @@ impl ManTach {
         self.ten_hien = ten_hien_ho_so(&bang.ho_so);
         self.ten_cot = kem_duoi(&self.ten_hien, &bang.ho_so);
         self.bang = Some(bang);
+        self.dat_lai_cat();
         self.phien = Some(phien);
         self.chay = None;
         self.chay_phan_con_thieu(ch);
@@ -307,6 +309,7 @@ impl ManTach {
                     }
                     self.ghi_cache();
                     self.bang = None;
+                    self.dat_lai_cat();
                     self.phien = None;
                     self.anh = None;
                     self.vi_tri_loc.clear();
@@ -505,6 +508,7 @@ impl ManTach {
     /// ghi bản cũ trong bộ nhớ đè lên dữ liệu vừa nhập.
     pub fn bo_phien_khong_luu(&mut self) {
         self.bang = None;
+        self.dat_lai_cat();
         self.phien = None;
         self.khong_ghi_cache = true;
     }

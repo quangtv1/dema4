@@ -23,6 +23,7 @@ impl ManTach {
             None => b.tong,
         };
         let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
+        let mut neo_cat = None;
         let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_TAB }).inner_margin(Margin { left: 0, right: 8, top: 0, bottom: 0 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().interact_size.y = chu_de::khung(22.0);
@@ -92,6 +93,8 @@ impl ManTach {
                         viec.push(Viec::Xoa);
                     }
                 });
+                ui.add_space(8.0);
+                neo_cat = Some(super::cat_nang_cao::nut_cat_nang_cao(ui, b.cat().chip().len(), self.o_chip.mo, viec));
                 // Dồn phải: xoay · cỡ ảnh · sắp xếp
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
@@ -124,6 +127,7 @@ impl ManTach {
             });
         });
         ui.painter().hline(thanh.response.rect.x_range(), thanh.response.rect.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
+        self.o_chip.neo = neo_cat;
         self.thanh_hoi(ui, &ds, viec);
     }
 

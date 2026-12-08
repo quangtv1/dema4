@@ -594,7 +594,7 @@ mod tests_tach {
         // Index ở trang 3 → 2 văn bản; trang 2 xoay thêm 90
         let hs = vec![ho_so(&pdf, &[(3, Nhan::Index)], &[(2, 90)])];
         let ra = d.join("ra");
-        let tc = TuyChonTach { xoa_ghim: vec![ds.clone()] };
+        let tc = TuyChonTach { xoa_ghim: vec![ds.clone()], ..Default::default() };
         let kq = tach_thu_muc_voi(&nguon, &ra, &hs, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert!(kq.loi.is_empty(), "{:?}", kq.loi);
         assert_eq!(kq.sao_nguyen, 0);
@@ -643,7 +643,7 @@ mod tests_tach {
             assert_eq!(std::fs::read(&a.file_ra).unwrap(), std::fs::read(&b.file_ra).unwrap());
         }
         // Lần xoá chỉ ở trang 4: văn bản chứa trang 1–2 giữ đúng byte như đường cũ
-        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(4))]] };
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(4))]], ..Default::default() };
         let kq4 = tach_thu_muc_voi(&nguon, &ra_xoa4, &[ho_so(&pdf, &nhan, &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert!(kq4.loi.is_empty(), "{:?}", kq4.loi);
         let vb_khong_xoa = kq_cu.dong.iter().position(|x| !x.trang_dai.contains(&4)).expect("có văn bản không chứa trang 4");
@@ -654,7 +654,7 @@ mod tests_tach {
         let (ra_a, ra_b) = (d.join("a"), d.join("b"));
         let khong_nhan = tach_thu_muc(&nguon, &ra_a, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
         assert_eq!(khong_nhan.sao_nguyen, 1);
-        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]] };
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]], ..Default::default() };
         let co_xoa = tach_thu_muc_voi(&nguon, &ra_b, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert_eq!(co_xoa.sao_nguyen, 0);
         let (goc, moi) = (std::fs::read(&pdf).unwrap(), std::fs::read(&co_xoa.dong[0].file_ra).unwrap());
@@ -678,7 +678,7 @@ mod tests_tach {
         std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
         let goc_p1 = anh_xam(W, H, 235, &VET); // ảnh trang 1, lưu thô không nén trong PDF nguồn
         let ra = d.join("ra");
-        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]] };
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]], ..Default::default() };
         let kq = tach_thu_muc_voi(&nguon, &ra, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         let bytes = std::fs::read(&kq.dong[0].file_ra).unwrap();
         let tim = |kim: &[u8]| bytes.windows(kim.len()).any(|w| w == kim);
@@ -695,7 +695,7 @@ mod tests_tach {
         std::fs::create_dir_all(&nguon).unwrap();
         let pdf = nguon.join("hs.pdf");
         std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
-        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi([2, 9], LocTrang::Moi))]] };
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi([2, 9], LocTrang::Moi))]], ..Default::default() };
         let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert!(kq.loi.is_empty(), "{:?}", kq.loi);
         assert!(kq.canh_bao.iter().any(|c| c.contains("trang 9") && c.contains("4 trang")), "{:?}", kq.canh_bao);
@@ -715,7 +715,7 @@ mod tests_tach {
         let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
         let pdf = nguon.join("jpx.pdf");
         std::fs::write(&pdf, p.ket_thuc(cha, &[t], "")).unwrap();
-        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]] };
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]], ..Default::default() };
         let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert!(kq.loi.is_empty(), "{:?}", kq.loi);
         assert_eq!(kq.dong.len(), 1);
@@ -788,7 +788,7 @@ mod tests_tach {
             let pdf = nguon.join("hs.pdf");
             std::fs::write(&pdf, p.ket_thuc(cha, &trang, "")).unwrap();
             let goc_kb = std::fs::metadata(&pdf).unwrap().len() / 1024;
-            let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi(1..=so_trang as u32, LocTrang::Moi))]] };
+            let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi(1..=so_trang as u32, LocTrang::Moi))]], ..Default::default() };
             let t0 = std::time::Instant::now();
             let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
             let giay = t0.elapsed().as_secs_f64();

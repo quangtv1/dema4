@@ -4,6 +4,7 @@
 //! File này giữ trạng thái màn (`ManTach`, `Viec`, hằng số lưới); phần xử lý / vẽ chia theo vùng màn ở các file con.
 
 pub mod bang_trang;
+mod cat_nang_cao;
 pub mod nut_tach;
 pub mod phong_to;
 pub mod tab_van_ban;
@@ -131,6 +132,10 @@ enum Viec {
     KeoVaoVb(u32, usize),
     /// Đảo ngược thứ tự các trang đang chọn trong chính các vị trí của chúng.
     DaoNguoc,
+    /// Mở / đóng ô nổi Cắt nâng cao.
+    MoCatNangCao,
+    /// Sang tab Văn bản xem các file Cắt nâng cao tạo ra (nháy dòng đổi).
+    XemFileCat,
 }
 
 pub struct ManTach {
@@ -249,6 +254,10 @@ pub struct ManTach {
     da_tach: Option<(usize, usize)>,
     /// Hộp Xuất / Nhập phiên đang mở: tắt phím tắt (modal chỉ chặn chuột).
     pub khoa_phim: bool,
+    /// Cắt nâng cao: ô nổi chip, bảng huy hiệu trên lưới, dòng văn bản đang nháy (chip nằm trong `BangTrang`, không lưu).
+    o_chip: cat_nang_cao::OChip,
+    huy_hieu: Option<cat_nang_cao::HuyHieu>,
+    nhay_vb: Option<(Vec<usize>, Instant)>,
 }
 
 /// Danh sách hồ sơ xem trước: thư mục đã quét, kết quả đang chờ, tên hiển thị + số trang (nếu có cache).
@@ -346,6 +355,9 @@ impl Default for ManTach {
             cho_luu_kho: false,
             da_tach: None,
             khoa_phim: false,
+            o_chip: Default::default(),
+            huy_hieu: None,
+            nhay_vb: None,
         }
     }
 }

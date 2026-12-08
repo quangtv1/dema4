@@ -63,6 +63,7 @@ impl ManTach {
         let mut giu = self.giu_trang.filter(|_| cho_keo_trang);
         let mut cuon_toi = self.cuon_toi.take();
         let mut dang_xem = Vec::new();
+        let huy_hieu = self.huy_hieu.as_ref().map(|h| &h.trang);
         let mut so_cot = 1;
         let mut so_hang_nhin = 1;
         egui::ScrollArea::vertical().id_salt("luoi_ho_so").auto_shrink(false).show_viewport(ui, |ui, vp| {
@@ -157,6 +158,16 @@ impl ManTach {
                         Nhan::NoiDung if nghi_x.is_some() => ve_net_dut(&painter, anh, Stroke::new(1.5, CAM), 4.0),
                         Nhan::NoiDung => {
                             painter.rect_stroke(anh, 0.0, Stroke::new(1.0, VIEN_NHAT), StrokeKind::Outside);
+                        }
+                    }
+                    // Cắt nâng cao: trang được lấy viền tím + "số file·nhãn chip"; trang giữ lại mà không lấy thì mờ
+                    if let Some(hh) = huy_hieu {
+                        match hh.get(&k) {
+                            Some((so, nhan_chip)) => super::cat_nang_cao::ve_huy_hieu(&painter, anh, &format!("{so}·{nhan_chip}"), font.clone()),
+                            None if matches!(nhan_t, Nhan::NoiDung | Nhan::Split) => {
+                                painter.rect_filled(anh, 0.0, Color32::from_white_alpha(150));
+                            }
+                            None => {}
                         }
                     }
                     if t.tu_dong.is_none() {

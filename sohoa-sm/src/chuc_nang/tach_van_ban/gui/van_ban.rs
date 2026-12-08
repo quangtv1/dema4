@@ -29,11 +29,26 @@ pub struct TongVanBan {
     pub quy_a4: f64,
 }
 
-/// Mọi văn bản của mọi hồ sơ, theo thứ tự hồ sơ rồi số part.
+/// Mọi văn bản của mọi hồ sơ, theo thứ tự hồ sơ rồi số part (đã áp Cắt nâng cao nếu có chip).
 pub fn tinh(b: &BangTrang) -> Vec<MucVanBan> {
+    tinh_voi(b, |h| b.van_ban(h))
+}
+
+/// Như [`tinh`] nhưng chỉ cắt theo nhãn, chưa áp Cắt nâng cao.
+pub fn tinh_theo_nhan(b: &BangTrang) -> Vec<MucVanBan> {
+    tinh_voi(b, |h| b.van_ban_theo_nhan(h))
+}
+
+/// Chỉ số các văn bản trong `moi` có trang khác (hoặc không có) văn bản cùng hồ sơ + cùng điểm bắt đầu trong `goc`.
+pub fn dong_doi(moi: &[MucVanBan], goc: &[MucVanBan]) -> Vec<usize> {
+    let cu: std::collections::HashMap<(u32, usize), &Vec<u32>> = goc.iter().map(|v| ((v.ho_so, v.tu), &v.trang)).collect();
+    (0..moi.len()).filter(|&i| cu.get(&(moi[i].ho_so, moi[i].tu)).is_none_or(|t| **t != moi[i].trang)).collect()
+}
+
+fn tinh_voi(b: &BangTrang, van_ban: impl Fn(usize) -> crate::chuc_nang::tach_van_ban::core::nhan::DaiVanBan) -> Vec<MucVanBan> {
     let mut ds = Vec::new();
     for h in 0..b.ho_so.len() {
-        for vb in b.van_ban(h).van_ban {
+        for vb in van_ban(h).van_ban {
             let trang: Vec<u32> = vb.trang_giu.iter().map(|&(so, _)| b.chi_so(h, so)).collect();
             let mo_dau_split = trang.first().is_some_and(|&k| b.trang[k as usize].nhan() == Nhan::Split);
             ds.push(MucVanBan { ho_so: h as u32, so: vb.so, tu: vb.tu, den: vb.den, trang, bo: vb.bo, mo_dau_split });
@@ -157,6 +172,25 @@ mod tests {
         assert_eq!(giu_vi_tri(Some(&moi2[1]), 1, &tinh(&b)), 0);
         // Danh sách rỗng
         assert_eq!(giu_vi_tri(Some(&moi2[1]), 5, &[]), 0);
+    }
+
+    #[test]
+    fn cat_nang_cao_doi_danh_sach_van_ban_va_dong_doi() {
+        let mut b = bang();
+        let goc = tinh(&b);
+        assert_eq!(goc.len(), 3);
+        b.dat_cat(vec!["đầu".into()]);
+        let moi = tinh(&b);
+        assert_eq!(moi.iter().map(|v| (v.ho_so, v.so, v.trang.len())).collect::<Vec<_>>(), [(0, 1, 1), (0, 2, 1), (1, 1, 1)]);
+        assert_eq!(moi[1].trang, [2], "trang đầu sau bỏ index, trắng của part 2 (gốc 3–6)");
+        assert_eq!(tinh_theo_nhan(&b), goc, "không áp chip thì như cũ");
+        // part 1 (1 trang) và b (3 trang → 1): chỉ part 2 và b khác nhau
+        assert_eq!(dong_doi(&moi, &goc), [1, 2]);
+        // chip lấy hết → không đổi dòng nào; bỏ chip → không đổi
+        b.dat_cat(vec!["1-99".into()]);
+        assert_eq!(dong_doi(&tinh(&b), &goc), Vec::<usize>::new());
+        b.dat_cat(Vec::new());
+        assert_eq!(tinh(&b), goc);
     }
 
     #[test]

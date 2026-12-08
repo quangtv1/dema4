@@ -129,6 +129,12 @@ impl ManTach {
                         // Hồ sơ không mở được lúc phân tích: tên đỏ, lý do khi di chuột
                         let loi_hs = h.and_then(|h| self.phien.as_ref()?.ho_so.get(h as usize)?.loi.as_deref());
                         let ten = if loi_hs.is_some() { dam(ten).color(DO) } else { dam(ten) };
+                        // Cắt nâng cao đang áp: dấu kéo tím trước tên hồ sơ
+                        if h.is_some() && b.cat().co_chip() {
+                            let (r, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), egui::Sense::hover());
+                            crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::Keo, super::cat_nang_cao::TIM);
+                            ui.add_space(3.0);
+                        }
                         let r = ui.add(egui::Label::new(ten).truncate());
                         if let Some(h) = h {
                             r.on_hover_text(match loi_hs {

@@ -52,6 +52,7 @@ impl ManTach {
         self.cap_nhat_thu_tu();
         self.nhay_trang_cuoi();
         self.cap_nhat_ds_vb();
+        self.cap_nhat_huy_hieu();
         let mut viec = self.phim_tat(&ctx);
         viec.extend(self.phim_tat_vb(&ctx));
 
@@ -77,6 +78,7 @@ impl ManTach {
         }
         self.hop_phan_tich_lai(&ctx, &ch);
         self.hop_phong_to(&ctx, cfg);
+        self.hop_cat_nang_cao(&ctx);
         self.ve_bao_noi(&ctx);
         self.hop_tach(&ctx, cfg);
     }
@@ -314,6 +316,13 @@ impl ManTach {
             }
             ui.label(job);
             self.bao_tam(ui);
+            // Cắt nâng cao đang áp: nhắc luôn ở đáy, link sang tab Văn bản xem các file sẽ tạo
+            if let Some(chu) = self.chu_cat_nang_cao() {
+                ui.label(RichText::new(format!(" · {chu}")).color(super::cat_nang_cao::TIM));
+                if ui.link(format!("{} file →", so_nguyen(self.ds_vb.len()))).on_hover_text("Xem các file sẽ tạo ở tab Văn bản").clicked() {
+                    viec.push(Viec::XemFileCat);
+                }
+            }
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 if cfg.luu_nhan == LuuNhan::BangTay && ui.add_enabled(b.chua_luu, nut_nho("Lưu nhãn")).on_hover_text("Ctrl+S").clicked() {
                     viec.push(Viec::LuuNhan);

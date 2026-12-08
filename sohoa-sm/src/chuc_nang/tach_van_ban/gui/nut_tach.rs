@@ -232,7 +232,7 @@ impl ManTach {
                 if nghi_trang + nghi_xoay > 0 {
                     goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}) và Nghi xoay ({nghi_xoay}) trước khi tách");
                 }
-                let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra);
+                let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
                 let bat = khoa.is_none();
                 let nut = nut_mau("Tách", if bat { XANH_LA } else { Color32::from_rgb(0xB8, 0xB8, 0xB8) }).min_size(egui::vec2(chu_de::khung(110.0), chu_de::khung(28.0)));
                 if ui.add_enabled(bat, nut).on_hover_text(&goi_y).on_disabled_hover_text(khoa.as_deref().unwrap_or_default()).clicked() {
@@ -248,6 +248,10 @@ impl ManTach {
 
     /// Thứ tự kiểm: còn trang Nghi → hộp "Chưa tách được"; nhãn chưa lưu → hỏi Lưu / Bỏ / Huỷ; rồi tách.
     pub(super) fn bam_tach(&mut self, cfg: &CauHinh) {
+        if let Some(ly_do) = self.ly_do_chip_loi() {
+            self.trang_thai = ly_do;
+            return;
+        }
         let Some(b) = &self.bang else { return };
         let (nt, nx) = b.con_nghi();
         if nt + nx > 0 {
@@ -280,7 +284,7 @@ impl ManTach {
             }
         };
         let ho_so = ho_so_tach(phien, b);
-        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect() };
+        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone() };
         let so_lieu = telegram::SoLieuTach { ho_so: ho_so.len(), bo_index: b.tong.index as usize, bo_trang: b.tong.trang as usize, split: b.tong.split as usize, ..Default::default() };
         let thong_ke = thong_ke_lo(phien, b, cfg);
         let nguong = (cfg.nguong_trang, cfg.nguong_nghi);

@@ -6,6 +6,7 @@
 use crate::chung::pdf::cat::{cat_bang_ghep, cat_bang_ghep_sua, BoSuaTrang};
 use super::xoa_ghim_trang::{self, LanXoa};
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
+use super::cat_nang_cao::CatNangCao;
 use super::nhan::{tinh_dai_theo_thu_tu, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
 use rayon::prelude::*;
@@ -66,12 +67,14 @@ pub struct HoSoTach {
     pub id: Option<(u64, u64)>,
 }
 
-/// Tuỳ chọn thêm cho 1 lần tách (mặc định = không có gì thêm → như `tach_thu_muc`).
+/// Tuỳ chọn áp cho cả lô khi tách (mặc định = tách theo nhãn như thường).
 #[derive(Debug, Clone, Default)]
 pub struct TuyChonTach {
     /// Lần xoá ghim theo từng hồ sơ (cùng chỉ số với `ho_so`; thiếu → hồ sơ không có lần xoá). Trang có lần xoá được sửa
     /// thẳng luồng ảnh; văn bản không trang nào bị xoá giữ nguyên đường chép cũ.
     pub xoa_ghim: Vec<Vec<LanXoa>>,
+    /// Cắt nâng cao: chip dải trang áp cho mọi văn bản của mọi hồ sơ (rỗng = không áp).
+    pub cat: CatNangCao,
 }
 
 impl TuyChonTach {
@@ -160,7 +163,7 @@ pub fn chu_panic(p: &(dyn std::any::Any + Send)) -> String {
 const DUOI_TAM: &str = ".tmp";
 
 /// Tách 1 hồ sơ vào `thu_muc_ho_so` (= `<ra>/<thư mục con>/<hồ sơ>/`). Trả các dòng log + có chép nguyên không.
-fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: &str, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
+fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: &str, tuy: &TuyChonTach, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
     let ten_ho_so = ho_so.pdf.file_stem().ok_or("tên file không hợp lệ")?.to_string_lossy().into_owned();
     let so_trang = so_trang_pdf(&ho_so.pdf)?;
     if so_trang == 0 {
@@ -178,7 +181,7 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
         canh_bao_thu_tu.push(format!("{}: thứ tự trang đã lưu không khớp {so_trang} trang của file — tách theo thứ tự gốc", ho_so.pdf.display()));
         (1..=so_trang).collect()
     };
-    let dai = tinh_dai_theo_thu_tu(&thu_tu, &ho_so.nhan, &ho_so.xoay);
+    let dai = tuy.cat.ap(tinh_dai_theo_thu_tu(&thu_tu, &ho_so.nhan, &ho_so.xoay));
     // Lần xoá áp vào trang vượt số trang file (dữ liệu của bản file khác) → bỏ cả lần xoá đó, báo
     let mut canh_bao_xoa = Vec::new();
     let xoa: Vec<LanXoa> = xoa_ghim
@@ -249,8 +252,11 @@ pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung
     tach_thu_muc_voi(nguon, ra, ho_so, mau, dung, bao, &TuyChonTach::default())
 }
 
-/// Như `tach_thu_muc`, thêm `tuy_chon` (lần xoá ghim theo hồ sơ…).
-pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo, tuy_chon: &TuyChonTach) -> Result<KetQuaTach, String> {
+/// Như `tach_thu_muc`, thêm `tuy` (lần xoá ghim theo hồ sơ, cắt nâng cao).
+pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo, tuy: &TuyChonTach) -> Result<KetQuaTach, String> {
+    if let Some(e) = tuy.cat.loi() {
+        return Err(format!("Cắt nâng cao còn chip lỗi: {e}"));
+    }
     kiem_mau_ten(mau)?;
     let tung: Vec<(usize, Result<KetQuaHoSo, String>)> = ho_so
         .par_iter()
@@ -269,7 +275,7 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
                     return (i, Err("file đã thay đổi so với lúc phân tích — mở lại thư mục / Phân tích lại rồi tách".to_string()));
                 }
             }
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, tuy_chon.xoa_ghim_cua(i), &thu_muc_hs, mau, i, bao)))
+            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, tuy.xoa_ghim_cua(i), &thu_muc_hs, mau, tuy, i, bao)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ khi tách: {}", chu_panic(&*p))))
                 .map_err(ro_loi);
             let (so_trang, dung_luong) = kq.as_ref().map_or((0, 0), |k| k.0.iter().fold((0, 0), |(t, d), x| (t + x.so_trang, d + x.dung_luong)));
@@ -658,6 +664,71 @@ pub(crate) mod tests {
         assert!(dong[1].contains("\t4-5\t") && dong[1].ends_with("\t[]\t2"), "{}", dong[1]);
         assert!(dong[2].contains("\t1-2, 6\t") && dong[2].ends_with("\t[]\t3"), "{}", dong[2]);
         assert!(dong[3].contains("\t3, 2, 1\t"), "{}", dong[3]);
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
+    fn cat_nang_cao_xuat_dung_trang() {
+        let goc = thu_muc_tam("cat_nc");
+        let nguon = goc.join("mau");
+        std::fs::create_dir_all(&nguon).unwrap();
+        tao_pdf(&nguon.join("a.pdf"), 12);
+        tao_pdf(&nguon.join("b.pdf"), 3);
+        // a: Index 1, trắng 4, Split 7, trắng 10 → văn bản [2,3,5,6] và [7,8,9,11,12]; b: không nhãn, 1 văn bản
+        let nhan: BTreeMap<usize, Nhan> = [(1, Nhan::Index), (4, Nhan::Trang), (7, Nhan::Split), (10, Nhan::Trang)].into_iter().collect();
+        let ho_so = vec![
+            HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+            HoSoTach { pdf: nguon.join("b.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+        ];
+        let ra = thu_muc_ra(&nguon, None).unwrap();
+        let tuy = TuyChonTach { cat: CatNangCao::moi(vec!["đầu".into(), "3-4".into(), "cuối".into()]), ..Default::default() };
+        let kq = tach_thu_muc_voi(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy).unwrap();
+        assert!(kq.loi.is_empty(), "{:?}", kq.loi);
+        assert_eq!(chu_cac_trang(&ra.join("a").join("a.1.pdf")), vec!["Trang 2", "Trang 5", "Trang 6"]);
+        assert_eq!(chu_cac_trang(&ra.join("a").join("a.2.pdf")), vec!["Trang 7", "Trang 9", "Trang 11", "Trang 12"]);
+        assert_eq!(chu_cac_trang(&ra.join("b").join("b.1.pdf")), vec!["Trang 1", "Trang 3"], "không nhãn nhưng có chip: không chép nguyên");
+        assert_eq!(kq.sao_nguyen, 0);
+        // Log: trang bỏ gồm trang trắng và trang không lấy, theo vị trí; dải trang chỉ liệt kê trang đã lấy
+        let log = noi_dung_log(&kq.dong);
+        let dong: Vec<&str> = log.lines().collect();
+        assert!(dong[1].contains("\t2, 5-6\t") && dong[1].ends_with("\t[3, 4]\t3"), "{}", dong[1]);
+        assert!(dong[2].contains("\t7, 9, 11-12\t") && dong[2].ends_with("\t[8, 10]\t4"), "{}", dong[2]);
+        // Chip lấy hết 1 văn bản không còn trang (a part 1 chỉ có 4 trang, chip 5 vượt) → không file, có cảnh báo
+        let tuy2 = TuyChonTach { cat: CatNangCao::moi(vec!["5".into()]), ..Default::default() };
+        let ra2 = goc.join("ra2");
+        let kq2 = tach_thu_muc_voi(&nguon, &ra2, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy2).unwrap();
+        assert!(!ra2.join("a").join("a.2.pdf").exists());
+        assert_eq!(chu_cac_trang(&ra2.join("a").join("a.1.pdf")), vec!["Trang 12"], "văn bản 5 trang lấy trang thứ 5; văn bản 4 trang bị bỏ nên văn bản kia thành part 1");
+        assert!(!ra2.join("b").join("b.1.pdf").exists());
+        assert_eq!(kq2.canh_bao.len(), 2, "{:?}", kq2.canh_bao);
+        assert!(kq2.canh_bao.iter().all(|c| c.contains("không có trang theo chip")));
+        // Chip lỗi → từ chối tách
+        let tuy3 = TuyChonTach { cat: CatNangCao::moi(vec!["5-3".into()]), ..Default::default() };
+        assert!(tach_thu_muc_voi(&nguon, &goc.join("ra3"), &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy3).is_err());
+        assert!(!goc.join("ra3").exists());
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
+    fn khong_chip_cho_ket_qua_giong_duong_cu() {
+        let goc = thu_muc_tam("khong_chip");
+        let nguon = goc.join("mau");
+        std::fs::create_dir_all(&nguon).unwrap();
+        tao_pdf(&nguon.join("a.pdf"), 8);
+        tao_pdf(&nguon.join("b.pdf"), 3);
+        let nhan: BTreeMap<usize, Nhan> = [(1, Nhan::Index), (4, Nhan::Trang), (6, Nhan::Split)].into_iter().collect();
+        let ho_so = vec![
+            HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+            HoSoTach { pdf: nguon.join("b.pdf"), nhan: BTreeMap::new(), xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None },
+        ];
+        let (ra_cu, ra_moi) = (goc.join("cu"), goc.join("moi"));
+        let kq_cu = tach_thu_muc(&nguon, &ra_cu, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}).unwrap();
+        let kq_moi = tach_thu_muc_voi(&nguon, &ra_moi, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &TuyChonTach::default()).unwrap();
+        assert_eq!((kq_cu.dong.len(), kq_cu.sao_nguyen), (kq_moi.dong.len(), kq_moi.sao_nguyen));
+        for (c, m) in kq_cu.dong.iter().zip(&kq_moi.dong) {
+            assert_eq!((c.tu, c.den, &c.trang_dai, &c.trang_bo, c.so_trang), (m.tu, m.den, &m.trang_dai, &m.trang_bo, m.so_trang));
+            assert_eq!(std::fs::read(&c.file_ra).unwrap(), std::fs::read(&m.file_ra).unwrap());
+        }
         let _ = std::fs::remove_dir_all(&goc);
     }
 

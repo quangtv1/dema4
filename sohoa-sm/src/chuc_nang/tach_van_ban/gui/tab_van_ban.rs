@@ -217,6 +217,12 @@ impl ManTach {
         let ho_so_keo = self.ds_vb.get(vb).map(|m| m.ho_so);
         let mut duoi_tro_moi = None;
         let Some(b) = &self.bang else { return };
+        // Cắt nâng cao: dòng nào đổi thì nháy sau khi bấm "N file →"; mỗi dòng ghi thêm trang gốc đã lấy
+        let co_chip = b.cat().co_chip();
+        let nhay: Option<&Vec<usize>> = self.nhay_vb.as_ref().filter(|(_, t)| super::cat_nang_cao::nhay_vb_sang(*t)).map(|(d, _)| d);
+        if self.nhay_vb.is_some() {
+            ui.ctx().request_repaint_after(Duration::from_millis(100));
+        }
         // Cột trái: tên file văn bản sẽ ghi ra (luôn đuôi `.pdf` thường)
         let ten_vb = |m: &MucVanBan| van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so) + ".pdf";
         // Văn bản hiện trong cột: khớp ô tìm theo tên
@@ -265,6 +271,9 @@ impl ManTach {
                 });
                 row.col(|ui| {
                     ke_duoi(ui, vach);
+                    if nhay.is_some_and(|d| d.contains(&i)) {
+                        ui.painter().rect_filled(ui.max_rect().expand2(egui::vec2(ui.spacing().item_spacing.x / 2.0, 0.0)), 0.0, super::cat_nang_cao::NEN_NHAY_DONG);
+                    }
                     ui.add_space(super::LE_O_BANG);
                     if m.mo_dau_split {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), Sense::hover());
@@ -272,6 +281,11 @@ impl ManTach {
                         ui.add_space(3.0);
                     }
                     ui.label(dam(ten_vb(m))).on_hover_text(&b.ho_so[m.ho_so as usize]);
+                    if co_chip {
+                        let goc: Vec<usize> = m.trang.iter().map(|&k| b.trang[k as usize].so as usize).collect();
+                        let chu = format!("· tr. {}", crate::chuc_nang::tach_van_ban::core::cat_nang_cao::gon_trang(&goc, b.so_trang(m.ho_so as usize)));
+                        ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(11.5)).color(super::cat_nang_cao::TIM)).truncate());
+                    }
                 });
                 row.col(|ui| {
                     ke_duoi(ui, vach);
