@@ -3872,12 +3872,16 @@ mod nhan_trang {
         man.xac_nhan_thuc_hien(hop);
         chay_xong(&mut man);
         assert!(man.bo.da_ghi_de, "file đang xem đã là kết quả ghi đè");
+        // Đóng hộp kết quả (hộp đang mở thì phím tắt không chạy) và bỏ thông báo "đã ghi đè" còn lại từ lúc nạp lại file:
+        // thông báo phải do chính phím B tạo ra, không phải dư âm (hết hạn sau vài giây khi máy tải)
+        man.da_chay = None;
         let (man, mut h) = khung_thu(man, 1400.0, 900.0);
         cho_so_trang(&man, &mut h, 2);
         cho_den(&man, &mut h, "bảng nhãn đã nạp", |m| m.loc_nhan.id(0).is_some());
         assert!(man.borrow().bo.da_ghi_de, "khung hình không làm mất cờ đã ghi đè");
         assert_eq!(man.borrow().loc_nhan.id(0), man.borrow().bo.id_file, "bảng nhãn theo id hiện tại của file");
         let id = man.borrow().bo.id_file.unwrap();
+        man.borrow_mut().toast = None;
         phim(&mut h, egui::Key::B);
         assert!(man.borrow().toast.as_ref().is_some_and(|(t, _)| t == DA_GHI_DE_THONG_BAO), "{:?}", man.borrow().toast);
         assert!(kho_xg::doc_duyet(&mut kho_xg::kho(), id).is_none_or(|f| f.trang.is_empty()), "không ghi nhãn Trắng cho file đã ghi đè");
