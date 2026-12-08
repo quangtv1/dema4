@@ -191,6 +191,11 @@ fn thu_muc_mau(ten: &str, ds: &[(&str, usize)]) -> PathBuf {
         let p = d.join(f);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         crate::chung::thu_nghiem::tao_pdf(&p, *n);
+        // Kho nhãn là một kho dùng chung cho cả tiến trình test, khoá theo nội dung PDF: các mẫu giống hệt nhau sẽ
+        // chia sẻ nhãn giữa các test. Thêm một dòng chú thích riêng cho từng file để mỗi file mẫu có id riêng.
+        let mut bytes = std::fs::read(&p).unwrap();
+        bytes.extend_from_slice(format!("\n%{ten}/{f}\n").as_bytes());
+        std::fs::write(&p, bytes).unwrap();
     }
     d
 }
