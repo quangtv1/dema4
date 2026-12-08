@@ -5,6 +5,7 @@
 //! (chỉ trang bị đổi + giá trị trước/sau), đặt cờ chưa lưu, cập nhật số đếm cộng dồn — không quét lại cả bảng.
 
 use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
+use crate::chuc_nang::tach_van_ban::core::cat_nang_cao::CatNangCao;
 use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
 use crate::chuc_nang::tach_van_ban::core::thu_tu::{self, ViTriChen};
 use std::collections::BTreeMap;
@@ -229,6 +230,8 @@ pub struct BangTrang {
     vi_tri: Vec<u32>,
     /// Tăng mỗi khi có trang đổi (để giao diện biết khi nào tính lại số liệu tốn công).
     pub phien_ban: u64,
+    /// Cắt nâng cao đang áp cho cả thư mục. Không lưu: bảng trang dựng lại khi mở thư mục nên chip luôn bắt đầu rỗng.
+    cat: CatNangCao,
 }
 
 impl BangTrang {
@@ -243,7 +246,7 @@ impl BangTrang {
         }
         let hoan_vi: Vec<Vec<u32>> = (0..ho_so.len()).map(|h| (1..=dau[h + 1] - dau[h]).collect()).collect();
         let vi_tri: Vec<u32> = trang.iter().map(|t| t.so).collect();
-        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0 };
+        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0, cat: CatNangCao::default() };
         for t in &b.trang {
             let d = Dem::cua(t);
             b.dem_ho_so[t.ho_so as usize].cong(d, 1);
@@ -265,8 +268,25 @@ impl BangTrang {
         (self.dau[h + 1] - self.dau[h]) as usize
     }
 
-    /// Các văn bản sẽ tách từ hồ sơ `h` theo thứ tự trang + nhãn + góc hiện tại.
+    pub fn cat(&self) -> &CatNangCao {
+        &self.cat
+    }
+
+    /// Đặt bộ chip Cắt nâng cao (chuỗi người gõ); đổi thật mới tăng `phien_ban` để danh sách văn bản, lưới, đếm tính lại.
+    pub fn dat_cat(&mut self, chip: Vec<String>) {
+        if self.cat.chip() != chip.as_slice() {
+            self.cat = CatNangCao::moi(chip);
+            self.phien_ban += 1;
+        }
+    }
+
+    /// Các văn bản sẽ tách từ hồ sơ `h` theo thứ tự trang + nhãn + góc hiện tại, sau khi áp Cắt nâng cao.
     pub fn van_ban(&self, h: usize) -> DaiVanBan {
+        self.cat.ap(self.van_ban_theo_nhan(h))
+    }
+
+    /// Như [`Self::van_ban`] nhưng chưa áp Cắt nâng cao (cắt theo nhãn S / I, bỏ trắng).
+    pub fn van_ban_theo_nhan(&self, h: usize) -> DaiVanBan {
         let (mut nhan, mut xoay) = (BTreeMap::new(), BTreeMap::new());
         for t in &self.trang[self.dau[h] as usize..self.dau[h + 1] as usize] {
             let n = t.nhan();

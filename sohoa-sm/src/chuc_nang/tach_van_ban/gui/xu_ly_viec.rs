@@ -51,6 +51,19 @@ impl ManTach {
                 self.phong_to = Some(phong_to::PhongTo::moi(thu_tu, k));
                 return;
             }
+            Viec::MoCatNangCao => {
+                if self.o_chip.mo {
+                    self.o_chip.mo = false;
+                } else {
+                    self.o_chip.mo_ra();
+                }
+                return;
+            }
+            Viec::XemFileCat => {
+                self.o_chip.mo = false;
+                self.xem_file_cat();
+                return;
+            }
             Viec::CheDoVb(c) => {
                 cfg.che_do_vb = c;
                 self.cfg_doi = true;
@@ -175,7 +188,7 @@ impl ManTach {
                 };
                 self.bao = Some((chu, Instant::now()));
             }
-            Viec::ChonTat | Viec::BoChon | Viec::DoiVb(_) | Viec::DenVb(_) | Viec::PhongTo(_) | Viec::CheDoVb(_) | Viec::NacVb(_) | Viec::ApNhanHop(_) => {}
+            Viec::ChonTat | Viec::BoChon | Viec::MoCatNangCao | Viec::XemFileCat | Viec::DoiVb(_) | Viec::DenVb(_) | Viec::PhongTo(_) | Viec::CheDoVb(_) | Viec::NacVb(_) | Viec::ApNhanHop(_) => {}
             Viec::DatLoc(l) => {
                 if let Some(k) = self.chon.tieu_diem {
                     self.vi_tri_loc.insert(self.loc, k);

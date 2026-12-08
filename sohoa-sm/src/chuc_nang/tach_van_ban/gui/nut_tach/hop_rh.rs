@@ -46,13 +46,17 @@ impl ManTach {
             Ok(p) => format!("*{}*\nGiữ nguyên cấu trúc thư mục, mỗi hồ sơ một thư mục; file gốc không bị sửa.", p.display()),
             Err(e) => e.clone(),
         };
-        let hang = [
+        let mut hang = vec![
             ("Hồ sơ", format!("*{}* hồ sơ PDF", so_nguyen(b.ho_so.len()))),
             ("Văn bản tạo ra", format!("*{}* văn bản", so_nguyen(tong.so_van_ban))),
             ("Trang", format!("giữ *{}* · bỏ *{}* ({} tờ index, {} trang trắng)", so_nguyen(tong.so_trang), so_nguyen(index + trang), so_nguyen(index), so_nguyen(trang))),
-            ("Tên văn bản", cfg.mau_ten.clone()),
-            ("Lưu vào", noi_ghi),
         ];
+        // Chip Cắt nâng cao không lưu: nhắc lại ngay trước khi tách để khỏi quên chip còn bật
+        if b.cat().co_chip() {
+            hang.push(("Cắt nâng cao", format!("*{}* — mỗi văn bản chỉ lấy các trang này", b.cat().tom_tat())));
+        }
+        hang.push(("Tên văn bản", cfg.mau_ten.clone()));
+        hang.push(("Lưu vào", noi_ghi));
         let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Tách", KieuNutHop::Chinh).icon("chay_net")];
         let kq = ht::hop(
             ctx,
