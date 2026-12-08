@@ -135,7 +135,8 @@ fn dung_backend_mau(may: Option<Arc<dyn MayQuet>>, ten: &'static str, goc: &Path
 
 /// Chạy khung hình tới khi `dk` đúng (tối đa 60 giây).
 fn cho(h: &mut egui_kittest::Harness<'static, Th>, dk: impl Fn(&Th) -> bool) {
-    let het = Instant::now() + Duration::from_secs(60);
+    // Chỉ là chốt chặn treo (máy chạy cả bộ test cùng build khác có thể rất chậm), không phải ngưỡng hiệu năng
+    let het = Instant::now() + Duration::from_secs(180);
     loop {
         h.step();
         if dk(h.state()) {
@@ -316,19 +317,37 @@ impl MayQuet for MayTrong {
     }
 }
 
-/// Máy có hai thiết bị; kiểm tra kết nối trả kết quả đặt trước sau `tre_kiem` ms.
+/// Cổng do test đóng/mở: việc nền chờ cổng mở mới chạy tiếp, nên test giữ được trạng thái "đang tìm / đang kiểm" bao lâu tuỳ ý
+/// mà không phụ thuộc đồng hồ (máy chạy song song nhiều test chậm thất thường).
+pub(crate) type Cong = Arc<std::sync::atomic::AtomicBool>;
+
+fn cho_cong(cong: &Option<Cong>) {
+    let het = Instant::now() + Duration::from_secs(60);
+    while let Some(c) = cong {
+        if c.load(std::sync::atomic::Ordering::SeqCst) || Instant::now() > het {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Máy có hai thiết bị; liệt kê / kiểm tra kết nối trả kết quả đặt trước sau `tre_*` ms và sau khi cổng tương ứng mở.
 pub(crate) struct MayHaiMay {
     ket_qua_kiem: Result<(), LoiQuet>,
     tre_liet_ke: u64,
     tre_kiem: u64,
+    cong_liet_ke: Option<Cong>,
+    cong_kiem: Option<Cong>,
 }
 
 impl MayQuet for MayHaiMay {
     fn liet_ke(&self) -> Result<Vec<ThietBi>, LoiQuet> {
+        cho_cong(&self.cong_liet_ke);
         std::thread::sleep(Duration::from_millis(self.tre_liet_ke));
         Ok(vec![ThietBi { ma: "may:a".into(), ten: "Máy A".into() }, ThietBi { ma: "may:b".into(), ten: "Máy B".into() }])
     }
     fn kiem_tra_ket_noi(&self, _: &ThietBi) -> Result<(), LoiQuet> {
+        cho_cong(&self.cong_kiem);
         std::thread::sleep(Duration::from_millis(self.tre_kiem));
         self.ket_qua_kiem.clone()
     }
@@ -341,7 +360,13 @@ impl MayQuet for MayHaiMay {
 }
 
 pub(crate) fn hai_may(ket_qua_kiem: Result<(), LoiQuet>, tre_liet_ke: u64, tre_kiem: u64) -> Option<Arc<dyn MayQuet>> {
-    Some(Arc::new(MayHaiMay { ket_qua_kiem, tre_liet_ke, tre_kiem }))
+    Some(Arc::new(MayHaiMay { ket_qua_kiem, tre_liet_ke, tre_kiem, cong_liet_ke: None, cong_kiem: None }))
+}
+
+/// Như `hai_may` nhưng liệt kê và kiểm tra kết nối chỉ chạy khi test mở cổng (đóng sẵn): trả (máy, cổng liệt kê, cổng kiểm).
+fn hai_may_cong(ket_qua_kiem: Result<(), LoiQuet>) -> (Option<Arc<dyn MayQuet>>, Cong, Cong) {
+    let (cl, ck): (Cong, Cong) = Default::default();
+    (Some(Arc::new(MayHaiMay { ket_qua_kiem, tre_liet_ke: 0, tre_kiem: 0, cong_liet_ke: Some(cl.clone()), cong_kiem: Some(ck.clone()) })), cl, ck)
 }
 
 /// Chuột tới `nhan` (một khung hình) rồi bấm, theo `bam_nut` nhưng với widget bất kỳ nhãn `nhan`.
@@ -411,22 +436,29 @@ fn kiem_tra_ket_noi_loi_hien_ly_do_va_cach_khac_phuc() {
 #[test]
 fn kiem_tra_ket_noi_khoa_nut_va_doi_chu_khi_dang_kiem_va_khi_dang_tim() {
     let goc = goc_tam("kt_ban");
-    let mut h = dung(hai_may(Ok(()), 300, 600), &goc);
-    // Đang tìm máy: ô máy, Cập nhật, Kiểm tra kết nối đều khoá
+    let (may, cong_liet_ke, cong_kiem) = hai_may_cong(Ok(()));
+    let mut h = dung(may, &goc);
+    // Đang tìm máy (cổng liệt kê đóng): ô máy, Cập nhật, Kiểm tra kết nối đều khoá
     h.step();
     h.step();
     h.get_by_label("Đang tìm máy quét…");
     assert!(bi_khoa(&h, Role::ComboBox, "Máy quét"));
     assert!(bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
     assert!(bi_khoa(&h, Role::Button, "Cập nhật"));
+    let mo = std::sync::atomic::Ordering::SeqCst;
+    cong_liet_ke.store(true, mo);
+    cong_kiem.store(true, mo);
     cho_thay_may(&mut h);
     assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
+    // Đóng cổng kiểm: lần bấm tay dừng ở trạng thái "Đang kiểm…" tới khi test mở cổng
+    cong_kiem.store(false, mo);
     bam_nut(&mut h, "Kiểm tra kết nối");
     h.step();
     h.step();
     assert!(h.state().man.dang_kiem_tra(), "kiểm ở luồng nền, giao diện không bị chặn");
     assert!(bi_khoa(&h, Role::Button, "Đang kiểm…"));
     assert!(bi_khoa(&h, Role::Button, "Cập nhật"));
+    cong_kiem.store(true, mo);
     cho(&mut h, |t| t.man.ket_qua_kiem_tra.is_some());
     assert!(!bi_khoa(&h, Role::Button, "Kiểm tra kết nối"));
     let _ = std::fs::remove_dir_all(&goc);

@@ -2,8 +2,6 @@
 //! trắng bo 16 px, nút dạng viên, ô nhập bo 6 px, chữ #151515, nhấn xanh #0066cc. Chủ đề Cổ điển dùng cùng bố cục
 //! nhưng phẳng: không khe giữa các vùng, góc 3 px, kẻ mảnh, nhấn xanh #2563eb; bảng màu ở nhóm `CD_*`.
 
-use std::sync::atomic::{AtomicBool, Ordering};
-
 use eframe::egui::{self, Color32, FontId, Rect, Response, RichText, Sense, Stroke, StrokeKind, Ui};
 
 use crate::giao_dien::{chu_de, icon_svg};
@@ -58,14 +56,26 @@ pub(super) const CD_NEN_DUOI: Color32 = Color32::from_rgb(0xF7, 0xF8, 0xF9);
 pub(super) const CD_CHU: Color32 = Color32::from_rgb(0x1F, 0x23, 0x28);
 
 /// Chủ đề đang vẽ là Cổ điển; đặt mỗi khung hình ở đầu màn Ký số (`dat_co_dien`), các hàm vẽ đọc lại.
-static CO_DIEN: AtomicBool = AtomicBool::new(false);
+/// Khi chạy test, mỗi test (một luồng) có bản riêng để các test Ký số song song ở hai mẫu giao diện không lệch nhau.
+#[cfg(not(test))]
+static CO_DIEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+#[cfg(test)]
+thread_local! {
+    static CO_DIEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 pub(super) fn dat_co_dien(bat: bool) {
-    CO_DIEN.store(bat, Ordering::Relaxed);
+    #[cfg(not(test))]
+    CO_DIEN.store(bat, std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    CO_DIEN.with(|c| c.set(bat));
 }
 
 pub(super) fn co_dien() -> bool {
-    CO_DIEN.load(Ordering::Relaxed)
+    #[cfg(not(test))]
+    return CO_DIEN.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(test)]
+    return CO_DIEN.with(std::cell::Cell::get);
 }
 
 /// Khoảng hở giữa các tấm (Cổ điển: các vùng liền nhau, chỉ kẻ mảnh).

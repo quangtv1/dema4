@@ -1,7 +1,6 @@
 //! Chủ đề giao diện chung: bảng màu, họ font, cài font và kiểu egui cho cả app.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use eframe::egui::{self, epaint::text::VariationCoords, Color32, CornerRadius, FontData, FontTweak, RichText, Stroke, TextStyle};
@@ -152,12 +151,53 @@ fn id_da_ap() -> egui::Id {
     egui::Id::NULL.with("chu_de_giao_dien_da_ap")
 }
 
-/// Hệ số cỡ chữ cho chữ tự vẽ (`rh::chu` / `rh::dam` không có `ctx`): bit của f32, 1.0 = cỡ 14.
-static HE_SO_CO: AtomicU32 = AtomicU32::new(0x3F80_0000);
+/// Hệ số cỡ chữ và bo góc tấm cho hình / chữ tự vẽ không có `ctx` (`rh::chu`, `rh::dam`, `rh::tam`…): mỗi lần `dat` ghi lại.
+/// Chạy thật thì cả app dùng một bản; khi chạy test, mỗi test (một luồng) có bản riêng — các test mở nhiều app song song
+/// với cỡ chữ / bo góc khác nhau, dùng chung một bản thì test này làm lệch kích thước giao diện của test kia.
+#[cfg(not(test))]
+mod toan_cuc {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    /// Bit của f32, 1.0 = cỡ 14.
+    static HE_SO_CO: AtomicU32 = AtomicU32::new(0x3F80_0000);
+    static BO_TAM: AtomicU32 = AtomicU32::new(16);
+
+    pub fn he_so_co() -> f32 {
+        f32::from_bits(HE_SO_CO.load(Ordering::Relaxed))
+    }
+    pub fn bo_tam() -> f32 {
+        BO_TAM.load(Ordering::Relaxed) as f32
+    }
+    pub fn dat(he_so_co: f32, bo_tam: u8) {
+        HE_SO_CO.store(he_so_co.to_bits(), Ordering::Relaxed);
+        BO_TAM.store(u32::from(bo_tam), Ordering::Relaxed);
+    }
+}
+
+#[cfg(test)]
+mod toan_cuc {
+    use std::cell::Cell;
+
+    thread_local! {
+        static HE_SO_CO: Cell<f32> = const { Cell::new(1.0) };
+        static BO_TAM: Cell<u8> = const { Cell::new(16) };
+    }
+
+    pub fn he_so_co() -> f32 {
+        HE_SO_CO.with(Cell::get)
+    }
+    pub fn bo_tam() -> f32 {
+        f32::from(BO_TAM.with(Cell::get))
+    }
+    pub fn dat(he_so_co: f32, bo_tam: u8) {
+        HE_SO_CO.with(|c| c.set(he_so_co));
+        BO_TAM.with(|c| c.set(bo_tam));
+    }
+}
 
 /// Hệ số cỡ chữ đang áp (cỡ / 14); chữ tự vẽ nhân với số này.
 pub(crate) fn he_so_co() -> f32 {
-    f32::from_bits(HE_SO_CO.load(Ordering::Relaxed))
+    toan_cuc::he_so_co()
 }
 
 /// Cỡ chữ `x` (px, viết theo cỡ Vừa 14) theo cỡ chữ đang chọn ở Cấu hình › Giao diện. Mọi cỡ chữ ghi tay đi qua đây.
@@ -176,12 +216,9 @@ pub(crate) fn khung(x: f32) -> f32 {
     x * he_so_khung()
 }
 
-/// Bo góc tấm đang áp (px) cho hình tự vẽ không có `ctx` (`rh::tam`, khung Cấu hình, Ký số).
-static BO_TAM: AtomicU32 = AtomicU32::new(16);
-
-/// Bo góc tấm của Red Hat Console đang chọn (Tròn 16 / Vừa 8 / Vuông 0).
+/// Bo góc tấm của Red Hat Console đang chọn (Tròn 16 / Vừa 8 / Vuông 0), cho hình tự vẽ không có `ctx`.
 pub(crate) fn bo_tam() -> f32 {
-    BO_TAM.load(Ordering::Relaxed) as f32
+    toan_cuc::bo_tam()
 }
 
 /// Chủ đề đang dùng; chưa đặt thì là mặc định (Red Hat Console).
@@ -206,8 +243,7 @@ pub(crate) fn dat(ctx: &egui::Context, cd: ChuDe) {
     if cu.thu_phong != cd.thu_phong {
         ctx.set_zoom_factor(f32::from(cd.thu_phong) / 100.0);
     }
-    HE_SO_CO.store(cd.he_so_co().to_bits(), Ordering::Relaxed);
-    BO_TAM.store(u32::from(cd.bo_tam), Ordering::Relaxed);
+    toan_cuc::dat(cd.he_so_co(), cd.bo_tam);
     ctx.data_mut(|d| d.insert_temp(id_da_ap(), cd));
 }
 
@@ -492,8 +528,7 @@ pub(crate) fn cai_giao_dien(ctx: &egui::Context) {
     });
     cap_nhat_kieu(ctx, &cd);
     ctx.set_zoom_factor(f32::from(cd.thu_phong) / 100.0);
-    HE_SO_CO.store(cd.he_so_co().to_bits(), Ordering::Relaxed);
-    BO_TAM.store(u32::from(cd.bo_tam), Ordering::Relaxed);
+    toan_cuc::dat(cd.he_so_co(), cd.bo_tam);
     ctx.data_mut(|d| d.insert_temp(id_da_ap(), cd));
 }
 

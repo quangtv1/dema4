@@ -195,8 +195,9 @@ pub fn chay_lo(
                         }
                     };
                     let kq = ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh, nguoi_ky, giu);
-                    // Lỗi vì rút token: không phải lỗi của file, đưa lại hàng chờ và tạm dừng lô.
-                    if kq.is_err() && (dk.da_rut_token() || con_cam.is_some_and(|c| !c())) {
+                    // Lỗi vì rút token: không phải lỗi của file, đưa lại hàng chờ và tạm dừng lô. Mã lỗi `TokenRemoved` đủ để kết luận
+                    // (cờ rút token có thể đã bị `tiep_tuc` xoá và token đã cắm lại trước khi file này kịp xét).
+                    if kq.as_ref().is_err_and(|e| e.code == ErrorCode::TokenRemoved) || (kq.is_err() && (dk.da_rut_token() || con_cam.is_some_and(|c| !c()))) {
                         dk.bao_rut_token();
                         hang.lock().unwrap_or_else(PoisonError::into_inner).push_front(i);
                         dang_ky.fetch_sub(1, Ordering::SeqCst);

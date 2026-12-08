@@ -216,6 +216,8 @@ fn boc_tach_license(ten: &str, han: u32, phan_hoi: Vec<Result<&'static str, u16>
     let ctx = h.ctx.clone();
     let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
+    // Khoảng ghi lại cả bảng rút ngắn cho test (thật: 1 phút)
+    h.state_mut().boc_tach.khoang_sheet = std::time::Duration::from_millis(300);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
     (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
     h.run_steps(2);
@@ -246,8 +248,7 @@ fn boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi() {
     let _ = kt.moc().recv_timeout(Duration::from_secs(5));
     assert_eq!(kt.luot().unwrap().0, truoc + 1, "1 lần Bắt đầu = 1 lượt");
     // Sao lưu kết quả lên trạm luôn chạy (không cần bật Google Sheet ở Cấu hình)
-    cho_boc_tach(&mut h, |s| s.boc_tach.sao_luu.as_ref().is_some_and(|q| q.trang_thai().lan_ghi.is_some()));
-    assert_eq!(h.state().boc_tach.sao_luu.as_ref().unwrap().trang_thai().so_dong, 3);
+    cho_boc_tach(&mut h, |s| s.boc_tach.sao_luu.as_ref().is_some_and(|q| q.trang_thai().so_dong == 3 && !q.trang_thai().con_doi));
     // Lần 2: lọc file lỗi, chạy lại, vẫn lỗi hết → hoàn lượt
     h.get_by_label("Xem file lỗi").click();
     h.run_steps(2);
