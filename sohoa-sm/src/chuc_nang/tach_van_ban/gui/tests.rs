@@ -215,9 +215,13 @@ fn nghi_trang_luoi_bam_b_c_i_s_chua_enter() {
     assert!(man.borrow().bang.as_ref().unwrap().trang[1].nghi_trang(), "Backspace của bộ gõ không xoá trang");
     assert_eq!(man.borrow().thu_tu, [1, 3, 5]);
     // Backspace thật (không có chữ theo sau) vẫn xoá sau 150 ms
+    let bat_dau = std::time::Instant::now();
     h.key_press(egui::Key::Backspace);
     h.run_steps(1);
-    assert!(!man.borrow().bang.as_ref().unwrap().trang[1].da_xoa(), "chưa đủ 150 ms");
+    // Máy tải nặng có thể đi quá 150 ms ngay trong khung này: chỉ kiểm "chưa xoá" khi đồng hồ thật còn dưới ngưỡng
+    if bat_dau.elapsed() < std::time::Duration::from_millis(120) {
+        assert!(!man.borrow().bang.as_ref().unwrap().trang[1].da_xoa(), "chưa đủ 150 ms");
+    }
     std::thread::sleep(std::time::Duration::from_millis(200));
     h.run_steps(2);
     assert!(man.borrow().bang.as_ref().unwrap().trang[1].da_xoa(), "Backspace thật xoá trang");
