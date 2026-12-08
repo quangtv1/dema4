@@ -30,6 +30,12 @@ Chọn thư mục (gồm cả thư mục con) → **Đếm**. Lọc theo khổ (
 
 Nhãn, cache và log nằm trong [thư mục dữ liệu](#dữ-liệu-làm-việc-và-làm-tiếp-trên-máy-khác), không ghi vào thư mục đầu vào.
 
+**Cắt nâng cao** (ô chip trên thanh Tách): gõ dải trang rồi Enter — `3`, `3-4`, `5-last`, `last-2`, `đầu`, `cuối`. Chip áp cho mọi hồ sơ của thư mục; trong từng văn bản chỉ giữ các trang theo chip, đánh số lại liên tục. Chip đỏ (sai cú pháp) chặn tách. Chip không lưu: mở lại hoặc đổi thư mục thì ô trống.
+
+**Xóa ghim theo trang** (hộp Xem lớn, nhóm Xóa ghim, bút bật sẵn): kéo vùng hoặc tô nét; phạm vi Mọi trang / Lẻ / Chẵn / Trang chọn; áp ngay khi thả chuột, Ctrl+Z hoàn tác. Khi tách, ảnh scan của trang có lần xoá được sửa thật, file ra không còn ảnh gốc chứa vết; trang không có lần xoá chép nguyên. Lớp chữ OCR ẩn trong vùng xoá được giữ. JPEG 2000, ảnh nội tuyến và trang không có ảnh không xoá được: tách vẫn chạy, cảnh báo ghi vào log. Lần xoá lưu theo hồ sơ, Xuất / Nhập phiên làm việc mang theo.
+
+**Sắp xếp và Hiển thị**: *Sắp xếp ▾ › Lát văn bản* xếp trang theo từng văn bản; *Hiển thị* ẩn trang trắng / index / nội dung để duyệt gọn — chỉ đổi trang đang thấy, không đổi nhãn hay kết quả tách.
+
 **Nén ảnh scan khi tách** (Cấu hình › Tách văn bản › mục 3): giữ nguyên số điểm ảnh và dpi, chỉ đổi cách lưu ảnh JPEG của trang. Hồ sơ chép nguyên (không nhãn, không xoay) vẫn chép từng byte và không qua bước này.
 - **Tối ưu không mất** (bật sẵn): mã lại bảng Huffman của JPEG như `jpegtran -optimize`, điểm ảnh giống hệt từng bit, dung lượng chỉ giảm hoặc giữ nguyên (thường −5–15 %). Ảnh không phải JPEG (JPX, JBIG2, Flate…) giữ nguyên.
 - **Tự nhận xám / đen trắng** (tắt sẵn, **có mất**): trang scan màu mà thực chất không có màu → trang xám đổi sang JPEG xám (bỏ kênh màu, −20–35 %), trang chữ đen trắng đổi sang CCITT G4 (nét chữ nhị phân hoá theo Otsu, −80–95 %). Trang có dấu đỏ, chữ ký xanh hoặc nét màu mảnh giữ màu; nghi ngờ thì giữ nguyên. Giấy ngả vàng nhẹ mà chữ xám trung tính có thể bị xếp là trang màu (an toàn, chỉ mất cơ hội nén). Nên thử trên vài hồ sơ rồi so mắt trước khi dùng cho cả lô.
