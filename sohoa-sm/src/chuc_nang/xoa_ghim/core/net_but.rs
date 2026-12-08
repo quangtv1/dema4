@@ -313,17 +313,18 @@ mod tests {
 
     #[test]
     fn choi_day_gan_kin_mep_tua_va_cung_net_cung_hinh() {
-        // Nét ngang dài, bản 60 px: lõi gần kín, nhưng không kín hẳn như đầu tròn
+        // Nét ngang dài, bản 60 px (bán kính 30): đo cả bề ngang đầu tròn (y 70..130). Lõi chổi kín, nhưng mép thưa sợi
+        // và đứt mực nên tổng gần kín mà không kín hẳn như đầu tròn (vùng giữa ±25 px thì chổi kín đặc như tròn)
         let phu = |dau: DauBut| {
             let n = NetBut { dau, ..net(vec![(0.1, 0.5), (0.9, 0.5)], 60) };
             let (k, m) = n.mat_na(400, 200, 120.0).unwrap();
             let mut co = 0;
-            for y in 75..125 {
+            for y in 70..130 {
                 for x in 120..280 {
                     co += o(&k, &m, x, y) as usize;
                 }
             }
-            co as f32 / (50.0 * 160.0)
+            co as f32 / (60.0 * 160.0)
         };
         let (tron, choi) = (phu(DauBut::Tron), phu(DauBut::ChoiDay));
         assert!(choi > 0.8 && choi < tron, "chổi gần kín, có kẽ sợi: {choi} / tròn {tron}");
