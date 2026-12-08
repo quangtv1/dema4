@@ -3,7 +3,8 @@
 //! Thư mục ra `<cha>/<tên nguồn>_vanban` giữ nguyên cấu trúc thư mục nguồn và thêm 1 tầng thư mục hồ sơ:
 //! `mau2/HOP 462/4766/4766.pdf` → `mau2_vanban/HOP 462/4766/4766/4766.1.pdf`.
 
-use crate::chung::pdf::cat::cat_bang_ghep;
+use crate::chung::cau_hinh::CauHinhNen;
+use crate::chung::pdf::cat::cat_bang_ghep_nen;
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
 use super::nhan::{tinh_dai_theo_thu_tu, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
@@ -145,7 +146,7 @@ pub fn chu_panic(p: &(dyn std::any::Any + Send)) -> String {
 const DUOI_TAM: &str = ".tmp";
 
 /// Tách 1 hồ sơ vào `thu_muc_ho_so` (= `<ra>/<thư mục con>/<hồ sơ>/`). Trả các dòng log + có chép nguyên không.
-fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
+fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, bao: BaoTienDo, nen: &CauHinhNen) -> Result<KetQuaHoSo, String> {
     let ten_ho_so = ho_so.pdf.file_stem().ok_or("tên file không hợp lệ")?.to_string_lossy().into_owned();
     let so_trang = so_trang_pdf(&ho_so.pdf)?;
     if so_trang == 0 {
@@ -176,7 +177,7 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
             // Không nhãn, không xoay: chép từng byte (giữ cả chữ ký số), không ghi lại bằng MuPDF
             std::fs::copy(&ho_so.pdf, &tam).map(|_| ()).map_err(|e| format!("không chép được {}: {e}", ra.display()))
         } else {
-            cat_bang_ghep(&ho_so.pdf, &vb.trang_giu, &tam).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
+            cat_bang_ghep_nen(&ho_so.pdf, &vb.trang_giu, &tam, nen).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         };
         if let Err(e) = ghi.and_then(|_| std::fs::rename(&tam, &ra).map_err(|e| format!("không đổi tên file tạm thành {}: {e}", ra.display()))) {
             let _ = std::fs::remove_file(&tam);
@@ -208,6 +209,12 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
 /// Tách mọi hồ sơ (song song theo hồ sơ). `nguon` = thư mục đầu vào (để giữ cấu trúc thư mục con), `ra` = thư mục ra.
 /// `bao` nhận tiến độ từng văn bản / hồ sơ; `dung` bật → bỏ các hồ sơ chưa bắt đầu.
 pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo) -> Result<KetQuaTach, String> {
+    tach_thu_muc_nen(nguon, ra, ho_so, mau, dung, bao, &CauHinhNen::TAT)
+}
+
+/// Như `tach_thu_muc`, thêm nén ảnh scan theo `nen` (xem `chung::pdf::nen_anh`); `nen` tắt → giống hệt `tach_thu_muc`.
+/// Hồ sơ chép nguyên (không nhãn, không xoay) vẫn chép từng byte, không qua nén.
+pub fn tach_thu_muc_nen(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo, nen: &CauHinhNen) -> Result<KetQuaTach, String> {
     kiem_mau_ten(mau)?;
     let tung: Vec<(usize, Result<KetQuaHoSo, String>)> = ho_so
         .par_iter()
@@ -226,7 +233,7 @@ pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung
                     return (i, Err("file đã thay đổi so với lúc phân tích — mở lại thư mục / Phân tích lại rồi tách".to_string()));
                 }
             }
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, &thu_muc_hs, mau, i, bao)))
+            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, &thu_muc_hs, mau, i, bao, nen)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ khi tách: {}", chu_panic(&*p))))
                 .map_err(ro_loi);
             let (so_trang, dung_luong) = kq.as_ref().map_or((0, 0), |k| k.0.iter().fold((0, 0), |(t, d), x| (t + x.so_trang, d + x.dung_luong)));

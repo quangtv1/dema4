@@ -190,6 +190,30 @@ impl HopCauHinh {
                 },
             );
         });
+        the(ui, "3. Nén ảnh scan khi tách", Some("Giảm dung lượng file văn bản mà giữ nguyên số điểm ảnh (300 dpi). Hồ sơ chép nguyên (không nhãn, không xoay) vẫn chép từng byte."), None, |ui| {
+            dong(
+                ui,
+                true,
+                |ui| {
+                    kh::o_tick(ui, &mut self.nhap.nen.toi_uu_khong_mat, "Tối ưu không mất");
+                    thong_tin(ui, "Mã lại bảng Huffman của ảnh JPEG (như jpegtran -optimize): điểm ảnh giống hệt từng bit, dung lượng giảm khoảng 5–15 %. Chỉ áp cho ảnh JPEG; ảnh dạng khác giữ nguyên.");
+                },
+                |ui| {
+                    ui.label(RichText::new("Không làm đổi hình ảnh").color(CHU_PHU));
+                },
+            );
+            dong(
+                ui,
+                false,
+                |ui| {
+                    kh::o_tick(ui, &mut self.nhap.nen.tu_nhan_xam_den_trang, "Tự nhận xám / đen trắng");
+                    thong_tin(ui, "Trang scan màu nhưng thực chất không có màu: trang xám đổi sang JPEG xám (giảm 20–35 %), trang chữ đen trắng đổi sang CCITT G4 (giảm 80–95 %, nét chữ nhị phân hoá). Trang có dấu đỏ / chữ ký xanh giữ màu. Có mất thông tin màu nhạt và mức xám.");
+                },
+                |ui| {
+                    ui.label(RichText::new("Có mất — mặc định tắt").color(CHU_PHU));
+                },
+            );
+        });
     }
 
     /// Thanh khoảng ngưỡng của Tách.

@@ -46,6 +46,8 @@ calamine = { version = "0.37.0", features = ["dates"] }
 encoding_rs = "0.8.44"
 serde = { version = "1.0.229", features = ["derive"] }
 jpeg-encoder = "0.7.1"
+# Nén CCITT G4 cho trang chữ đen trắng khi Tách (MIT; đã có sẵn trong cây phụ thuộc qua tiff)
+fax = "0.2"
 aes-gcm = "0.10"
 rust_xlsxwriter = { version = "0.102.0", default-features = false }
 unicode-normalization = "0.1"

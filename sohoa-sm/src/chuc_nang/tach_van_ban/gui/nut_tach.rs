@@ -287,11 +287,11 @@ impl ManTach {
         let ten_thu_muc = Path::new(self.thu_muc.trim().trim_end_matches(['/', '\\'])).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let (gui, nhan) = mpsc::channel();
         let (tien_do, dung) = (Arc::new(TienDoTach::default()), Arc::new(AtomicBool::new(false)));
-        let (td2, dung2, ra2, mau) = (tien_do.clone(), dung.clone(), ra.clone(), cfg.mau_ten.clone());
+        let (td2, dung2, ra2, mau, nen) = (tien_do.clone(), dung.clone(), ra.clone(), cfg.mau_ten.clone(), cfg.nen);
         let tong = ho_so.len();
         std::thread::spawn(move || {
             // Panic ngoài dự kiến → báo lỗi thường cho người dùng, không sập app
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach::tach_thu_muc(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk))))
+            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach::tach_thu_muc_nen(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk), &nen)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ: {}", tach::chu_panic(&*p))));
             let _ = gui.send(kq);
         });

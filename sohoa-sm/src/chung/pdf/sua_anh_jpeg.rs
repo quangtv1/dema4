@@ -47,6 +47,7 @@ extern "C" {
     fn sua_jpeg_thong_tin(h: *mut SuaJpegC, o: *mut InfoC, loi: *mut c_char, cap_loi: usize) -> i32;
     fn sua_jpeg_hang(h: *mut SuaJpegC, tp: i32, hang: u32) -> *mut i16;
     fn sua_jpeg_ghi(h: *mut SuaJpegC, out: *mut *const u8, n: *mut usize, loi: *mut c_char, cap_loi: usize) -> i32;
+    fn sua_jpeg_ghi_xam(h: *mut SuaJpegC, out: *mut *const u8, n: *mut usize, loi: *mut c_char, cap_loi: usize) -> i32;
 }
 
 fn doc_loi(buf: &[c_char; CAP_LOI], mac_dinh: &str) -> String {
@@ -301,6 +302,61 @@ fn sua_thanh_phan(
                 khoi[i] = lam_tron_he_so(moi[i], q[i]);
             }
             kq.khoi_mot_phan += 1;
+        }
+    }
+    Ok(())
+}
+
+// --- Dùng cho nén ảnh khi Tách (`nen_anh`): đọc thông tin, duyệt khối, ghi lại không mất / thành xám ---
+
+/// Không gian màu libjpeg của luồng (`J_COLOR_SPACE`): chỉ các giá trị `nen_anh` cần.
+pub(super) const KG_XAM: i32 = 1;
+pub(super) const KG_YCC: i32 = 3;
+pub(super) const KG_CMYK: i32 = 4;
+pub(super) const KG_YCCK: i32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct ThongTinJpeg {
+    pub rong: u32,
+    pub cao: u32,
+    pub so_tp: usize,
+    pub khong_gian: i32,
+}
+
+pub(super) fn doc_thong_tin(dct: &[u8]) -> Result<ThongTinJpeg, String> {
+    let hs = HeSo::mo(dct)?;
+    Ok(ThongTinJpeg { rong: hs.info.rong, cao: hs.info.cao, so_tp: hs.so_tp(), khong_gian: hs.info.khong_gian })
+}
+
+/// Mã lại luồng bằng Huffman tối ưu, hệ số / bảng lượng tử giữ nguyên (điểm ảnh giải mã ra giống hệt).
+pub(super) fn ghi_lai_toi_uu(dct: &[u8]) -> Result<Vec<u8>, String> {
+    HeSo::mo(dct)?.ghi()
+}
+
+/// JPEG YCbCr → JPEG xám từ hệ số kênh Y (không giải mã điểm ảnh).
+pub(super) fn ghi_xam(dct: &[u8]) -> Result<Vec<u8>, String> {
+    let mut hs = HeSo::mo(dct)?;
+    let mut loi = [0 as c_char; CAP_LOI];
+    let mut p: *const u8 = std::ptr::null();
+    let mut n = 0usize;
+    // SAFETY: như `HeSo::ghi`; bộ đệm kết quả do lớp C giữ tới khi đóng `raw`, ta chép ra ngay.
+    let ok = unsafe { sua_jpeg_ghi_xam(hs.raw, &mut p, &mut n, loi.as_mut_ptr(), CAP_LOI) };
+    if ok == 0 || p.is_null() {
+        return Err(format!("JPEG: không ghi được ảnh xám: {}", doc_loi(&loi, "lỗi không rõ")));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(p, n) }.to_vec())
+}
+
+/// Duyệt từng khối DCT của các thành phần từ `tu_tp` trở đi: `f(thành phần, hệ số 64, bảng lượng tử 64)`.
+pub(super) fn duyet_khoi(dct: &[u8], tu_tp: usize, mut f: impl FnMut(usize, &[i16], &[u16; 64])) -> Result<(), String> {
+    let mut hs = HeSo::mo(dct)?;
+    for tp in tu_tp..hs.so_tp() {
+        let (rk, ck, q) = (hs.info.tp[tp].rong_khoi as usize, hs.info.tp[tp].cao_khoi, hs.info.tp[tp].luong_tu);
+        for by in 0..ck {
+            let hang = hs.hang(tp, by)?;
+            for bx in 0..rk {
+                f(tp, &hang[bx * 64..bx * 64 + 64], &q);
+            }
         }
     }
     Ok(())

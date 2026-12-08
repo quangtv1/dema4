@@ -217,3 +217,48 @@ int sua_jpeg_ghi(SuaJpeg *h, const uint8_t **out, size_t *n, char *loi, size_t c
 	*n = (size_t)h->out_size;
 	return 1;
 }
+
+/*
+ * Như sua_jpeg_ghi nhưng chỉ giữ thành phần 0 (Y của JPEG YCbCr) và ghi thành JPEG xám 1 thành phần:
+ * hệ số Y + bảng lượng tử Y giữ nguyên, nên giải mã ra đúng kênh sáng của ảnh gốc. Chỉ nhận nguồn YCbCr.
+ */
+int sua_jpeg_ghi_xam(SuaJpeg *h, const uint8_t **out, size_t *n, char *loi, size_t cap_loi)
+{
+	free(h->out_buf);
+	h->out_buf = NULL;
+	h->out_size = 0;
+	if (h->src.jpeg_color_space != JCS_YCbCr || h->src.num_components != 3) {
+		chep_loi(loi, cap_loi, "nguồn không phải JPEG YCbCr");
+		return 0;
+	}
+	nap_bo_nho(&h->mem_dst);
+	h->dst.err = &h->err.pub;
+	h->dst.client_data = &h->mem_dst;
+	if (setjmp(h->err.jb)) {
+		chep_loi(loi, cap_loi, h->err.msg);
+		return 0;
+	}
+	jpeg_create_compress(&h->dst);
+	h->dst_tao = 1;
+	jpeg_mem_dest(&h->dst, &h->out_buf, &h->out_size);
+	jpeg_copy_critical_parameters(&h->src, &h->dst);
+	h->dst.num_components = 1;
+	h->dst.jpeg_color_space = JCS_GRAYSCALE;
+	h->dst.comp_info[0].h_samp_factor = 1;
+	h->dst.comp_info[0].v_samp_factor = 1;
+	h->dst.write_JFIF_header = TRUE;
+	h->dst.write_Adobe_marker = FALSE;
+	h->dst.arith_code = FALSE;
+	h->dst.optimize_coding = TRUE;
+	h->dst.restart_interval = h->src.restart_interval;
+	h->dst.restart_in_rows = 0;
+	if (h->src.progressive_mode)
+		jpeg_simple_progression(&h->dst);
+	jpeg_write_coefficients(&h->dst, h->coef);
+	jpeg_finish_compress(&h->dst);
+	jpeg_destroy_compress(&h->dst);
+	h->dst_tao = 0;
+	*out = h->out_buf;
+	*n = (size_t)h->out_size;
+	return 1;
+}

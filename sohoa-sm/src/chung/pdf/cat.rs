@@ -5,6 +5,7 @@
 //!   → tài nguyên dùng chung giữa các trang chỉ chép 1 lần;
 //! - `cat_bang_xoa`: mở lại PDF nguồn, xoá các trang ngoài dải rồi lưu có dọn đối tượng thừa.
 
+use crate::chung::cau_hinh::CauHinhNen;
 use mupdf::pdf::{PdfDocument, PdfObject, PdfWriteOptions};
 use std::path::Path;
 
@@ -20,14 +21,21 @@ fn goc_moi(goc_cu: i32, goc: u16) -> i32 {
     (goc_cu + goc as i32).rem_euclid(360)
 }
 
-/// Tạo `dich` gồm các trang `trang` (1-based, đúng thứ tự, kèm góc xoay thêm) của `nguon`.
+/// Tạo `dich` gồm các trang `trang` (1-based, đúng thứ tự, kèm góc xoay thêm) của `nguon`, chép nguyên luồng ảnh.
+#[allow(dead_code)] // đường Tách đi qua `cat_bang_ghep_nen`; giữ làm đường chép nguyên cho test đối chiếu
 pub fn cat_bang_ghep(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Result<(), String> {
+    cat_bang_ghep_nen(nguon, trang, dich, &CauHinhNen::TAT)
+}
+
+/// Như `cat_bang_ghep`, sau khi ghép xong áp `nen` cho ảnh scan (xem `nen_anh`). `nen` tắt → giống hệt `cat_bang_ghep`.
+pub fn cat_bang_ghep_nen(nguon: &Path, trang: &[(usize, u16)], dich: &Path, nen: &CauHinhNen) -> Result<(), String> {
     let src = PdfDocument::open(nguon.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(loi)?;
     let mut dst = PdfDocument::new();
     let mut ghep = dst.new_graft_map().map_err(loi)?;
     for (thu_tu, &(so, goc)) in trang.iter().enumerate() {
         ghep_trang(&src, so - 1, &mut dst, &mut ghep, thu_tu, goc)?;
     }
+    super::nen_anh::ap_nen_tai_lieu(&mut dst, nen)?;
     dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, PdfWriteOptions::default()).map_err(loi)
 }
 

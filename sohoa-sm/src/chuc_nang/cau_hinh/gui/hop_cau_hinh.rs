@@ -153,6 +153,7 @@ pub fn mac_dinh_tach(c: &CauHinh) -> CauHinh {
         thu_muc_ra: md.thu_muc_ra,
         mau_ten: md.mau_ten,
         luu_nhan: md.luu_nhan,
+        nen: md.nen,
         ..c.clone()
     }
 }

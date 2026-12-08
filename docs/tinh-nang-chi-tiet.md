@@ -30,6 +30,11 @@ Chọn thư mục (gồm cả thư mục con) → **Đếm**. Lọc theo khổ (
 
 Nhãn, cache và log nằm trong [thư mục dữ liệu](#dữ-liệu-làm-việc-và-làm-tiếp-trên-máy-khác), không ghi vào thư mục đầu vào.
 
+**Nén ảnh scan khi tách** (Cấu hình › Tách văn bản › mục 3): giữ nguyên số điểm ảnh và dpi, chỉ đổi cách lưu ảnh JPEG của trang. Hồ sơ chép nguyên (không nhãn, không xoay) vẫn chép từng byte và không qua bước này.
+- **Tối ưu không mất** (bật sẵn): mã lại bảng Huffman của JPEG như `jpegtran -optimize`, điểm ảnh giống hệt từng bit, dung lượng chỉ giảm hoặc giữ nguyên (thường −5–15 %). Ảnh không phải JPEG (JPX, JBIG2, Flate…) giữ nguyên.
+- **Tự nhận xám / đen trắng** (tắt sẵn, **có mất**): trang scan màu mà thực chất không có màu → trang xám đổi sang JPEG xám (bỏ kênh màu, −20–35 %), trang chữ đen trắng đổi sang CCITT G4 (nét chữ nhị phân hoá theo Otsu, −80–95 %). Trang có dấu đỏ, chữ ký xanh hoặc nét màu mảnh giữ màu; nghi ngờ thì giữ nguyên. Giấy ngả vàng nhẹ mà chữ xám trung tính có thể bị xếp là trang màu (an toàn, chỉ mất cơ hội nén). Nên thử trên vài hồ sơ rồi so mắt trước khi dùng cho cả lô.
+- Chưa làm: nén lại JPEG chất lượng thấp hơn (mozjpeg, vướng trùng ký hiệu `jpeg_*` với MuPDF) và tách nền / chữ (MRC, phải hạ dpi nền).
+
 ## Sinh mục lục hồ sơ
 
 1. **File biên mục**: Excel (.xlsx .xlsb .xls) hoặc CSV, mỗi văn bản một dòng, các dòng cùng hồ sơ liền nhau; chọn sheet và **Dòng tiêu đề** (nút ⌄ xem 10 dòng đầu).
