@@ -417,7 +417,7 @@ const HD_TACH: &[Khoi] = &[
     Khoi::Muc("Xóa ghim theo trang"),
     Khoi::Ghi("Hộp Xem lớn có nhóm **Xóa ghim** (bút bật sẵn): kéo vùng hoặc tô nét để xoá; phạm vi Mọi trang / Lẻ / Chẵn / Trang chọn; thả chuột là áp ngay, [Ctrl+Z] hoàn tác. Khi tách, luồng ảnh scan của trang được sửa thật nên file ra không còn vết cũ. Lớp chữ ẩn (OCR) trong vùng xoá được giữ. Trang chỉ có chữ / vector, ảnh JPEG 2000 hoặc ảnh nội tuyến không xoá được: tách vẫn chạy, cảnh báo ghi vào log. Lần xoá lưu theo hồ sơ, Xuất / Nhập phiên làm việc mang theo."),
     Khoi::Muc("Sắp xếp · Hiển thị"),
-    Khoi::Ghi("*Sắp xếp ▾ › Lát văn bản* xếp trang theo từng văn bản. *Hiển thị* ẩn trang trắng / index / nội dung để duyệt gọn: chỉ đổi những trang đang thấy, nhãn, thứ tự và kết quả tách không đổi."),
+    Khoi::Ghi("*Sắp xếp › Lát văn bản* xếp trang theo từng văn bản. *Hiển thị* ẩn trang trắng / index / nội dung để duyệt gọn: chỉ đổi những trang đang thấy, nhãn, thứ tự và kết quả tách không đổi."),
     Khoi::Muc("Phím tắt"),
     Khoi::Bang(&[
         ("#Chọn trang · cả 2 tab", ""),
