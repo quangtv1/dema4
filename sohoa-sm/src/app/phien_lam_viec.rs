@@ -24,6 +24,7 @@ use crate::chung::du_lieu_an::thu_muc_an;
 use crate::chung::kho::{self, BanTach, Id, Kho};
 use crate::chung::moc_sua::{self, Moc};
 use crate::chuc_nang::tach_van_ban::core::nhan;
+use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{self, DuLieuXoaGhim};
 
 /// Gói từ bản app mới hơn (phiên bản gói lớn hơn) → từ chối, không đoán.
 pub const PHIEN_BAN_GOI: u32 = 2;
@@ -37,10 +38,14 @@ const F_JSONL: &str = "boc_tach.jsonl";
 const THU_MUC_CACHE: &str = "cache";
 const F_TACH: &str = "tach.bin";
 const F_PHAN_TICH: &str = "phan_tich.bin";
+/// Lần xoá ghim của Tách theo id nội dung PDF (bản ghi y như trong kho). Chỉ bản ghi này — chip Cắt nâng cao không lưu.
+const F_TACH_XOA_GHIM: &str = "tach_xoa_ghim.bin";
 
 const TOI_DA_MANIFEST: u64 = 64 << 20;
 const TOI_DA_FILE: u64 = 200 << 20;
 const TOI_DA_BIN: u64 = 1 << 20;
+/// Mỗi bản ghi lần xoá ghim (nét bút có thể dài).
+const TOI_DA_BAN_XOA: usize = 16 << 20;
 const TOI_DA_KHO: u64 = 2 << 30;
 const TOI_DA_MUC: usize = 500_000;
 
@@ -125,6 +130,9 @@ pub struct BaoCaoGop {
     /// Bản ghi Xóa ghim (vùng, nhật ký) lấy từ gói / giữ bản máy này.
     pub xoa_ghim_nhan: usize,
     pub xoa_ghim_giu: usize,
+    /// Hồ sơ có lần xoá ghim của Tách lấy từ gói / giữ bản máy này (mốc sau cùng thắng).
+    pub lan_xoa_nhan: usize,
+    pub lan_xoa_giu: usize,
 }
 
 // ---------- Khoá liên tiến trình ----------
@@ -241,7 +249,7 @@ fn xuat_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
         use rayon::prelude::*;
         pdf.par_iter().map(|(_, (p, n))| cache_trang::van_tay_file(p, *n).ok()).collect()
     };
-    let (mut tach, mut phan_tich, mut so_ho_so) = (Vec::new(), Vec::new(), 0);
+    let (mut tach, mut phan_tich, mut lan_xoa, mut so_ho_so) = (Vec::new(), Vec::new(), Vec::new(), 0);
     let mut theo_khoa: HashMap<String, Id> = HashMap::new();
     {
         let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
@@ -260,6 +268,10 @@ fn xuat_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
             if let Some(trang) = k.phan_tich(id) {
                 let kf = cache_trang::KhoaFile { duong_dan: String::new(), kich_thuoc: id.1, sua_luc: 0, van_tay: id.0 };
                 ghi_ban(&mut phan_tich, id, &cache_trang::ma_hoa(&kf, &trang));
+            }
+            // Bản rỗng (bia mộ, mang mốc) cũng đi theo để việc bỏ hết lần xoá lan sang máy kia
+            if let Some(nd) = k.khac(xoa_ghim_trang::XOA_GHIM_TACH, id).filter(|nd| DuLieuXoaGhim::giai_ma(nd).is_some()) {
+                ghi_ban(&mut lan_xoa, id, &nd);
             }
         }
     }
@@ -304,6 +316,9 @@ fn xuat_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
         them(F_JSONL, jsonl_goi.as_bytes())?;
         if !xoa_ghim.is_empty() {
             them(xoa_ghim::F_XOA_GHIM, &xoa_ghim)?;
+        }
+        if !lan_xoa.is_empty() {
+            them(F_TACH_XOA_GHIM, &lan_xoa)?;
         }
         z.finish().map_err(|e| loi(&e))?;
         Ok(())
@@ -383,6 +398,8 @@ struct NoiDungGoi {
     khong_id: Vec<String>,
     tach: Vec<(Id, BanTach)>,
     phan_tich: HashMap<Id, Vec<u8>>,
+    /// Lần xoá ghim của Tách (bản ghi hợp lệ; sai dạng bỏ qua).
+    lan_xoa: Vec<(Id, DuLieuXoaGhim)>,
     ban_ghi: Vec<BanGhi>,
 }
 
@@ -390,7 +407,7 @@ struct NoiDungGoi {
 /// thước ở máy này). `may`: đường dẫn tương đối ở máy này → (đường dẫn, kích thước, id).
 fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>) -> Result<NoiDungGoi, String> {
     let mut theo_khoa: HashMap<String, Id> = HashMap::new();
-    let mut nd = NoiDungGoi { pdf: HashMap::new(), khong_id: Vec::new(), tach: Vec::new(), phan_tich: HashMap::new(), ban_ghi: Vec::new() };
+    let mut nd = NoiDungGoi { pdf: HashMap::new(), khong_id: Vec::new(), tach: Vec::new(), phan_tich: HashMap::new(), lan_xoa: Vec::new(), ban_ghi: Vec::new() };
     for p in &goi.manifest.pdf {
         let k = crate::chung::duong_dan::chuan_duong_dan(&p.khoa);
         let id = p.ma.map(|m| (m, p.kich_thuoc)).or_else(|| may.get(&k).filter(|(_, n, _)| *n == p.kich_thuoc).and_then(|(_, _, id)| *id));
@@ -430,6 +447,10 @@ fn doc_noi_dung(goi: &mut Goi, may: &HashMap<String, (PathBuf, u64, Option<Id>)>
             let so_trang = trang.as_ref().map_or(0, |t| t.len() as u32);
             nd.tach.push((id, BanTach { so_trang, nhan: n, xoay: x, duyet, thu_tu: Vec::new(), luc: m.luc, chu_ky, bia_mo: false }));
         }
+    }
+    if goi.manifest.phien_ban_goi >= 2 {
+        let b = goi.doc(F_TACH_XOA_GHIM, TOI_DA_KHO)?.unwrap_or_default();
+        nd.lan_xoa = doc_ban(&b).into_iter().filter(|(_, x)| x.len() <= TOI_DA_BAN_XOA).filter_map(|(id, x)| Some((id, DuLieuXoaGhim::giai_ma(x)?))).collect();
     }
     nd.ban_ghi = luu::doc_tat_ca(&goi.doc_chu(F_JSONL)?)
         .into_values()
@@ -554,6 +575,23 @@ fn nhap_trong(goc: &Path, file_zip: &Path, file_loai: &Path, kho: &std::sync::Mu
                 }
                 gop::KetQua::GiuMay => bc.giu += 1,
                 gop::KetQua::Giong => {}
+            }
+        }
+        // Lần xoá ghim theo trang: cũng theo id, mốc sau cùng thắng (bằng mốc → giữ máy này)
+        let mut da_xoa: HashSet<Id> = HashSet::new();
+        for (id, mut d) in nd.lan_xoa {
+            if !may_id.contains_key(&id) || !da_xoa.insert(id) {
+                continue;
+            }
+            let (luc, lech) = gop::kep(d.luc, bay_gio);
+            bc.lech_dong_ho += lech as usize;
+            d.luc = luc;
+            let cu = xoa_ghim_trang::doc_kho(&mut k, id);
+            if k.khac(xoa_ghim_trang::XOA_GHIM_TACH, id).is_some() && cu.luc >= d.luc {
+                bc.lan_xoa_giu += (cu != d) as usize;
+            } else {
+                xoa_ghim_trang::ghi_kho(&mut k, id, &d);
+                bc.lan_xoa_nhan += 1;
             }
         }
         k.day().map_err(|e| format!("không ghi được vào kho: {e}"))?;

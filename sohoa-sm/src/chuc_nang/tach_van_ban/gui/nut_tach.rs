@@ -280,6 +280,7 @@ impl ManTach {
             }
         };
         let ho_so = ho_so_tach(phien, b);
+        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect() };
         let so_lieu = telegram::SoLieuTach { ho_so: ho_so.len(), bo_index: b.tong.index as usize, bo_trang: b.tong.trang as usize, split: b.tong.split as usize, ..Default::default() };
         let thong_ke = thong_ke_lo(phien, b, cfg);
         let nguong = (cfg.nguong_trang, cfg.nguong_nghi);
@@ -291,7 +292,7 @@ impl ManTach {
         let tong = ho_so.len();
         std::thread::spawn(move || {
             // Panic ngoài dự kiến → báo lỗi thường cho người dùng, không sập app
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach::tach_thu_muc(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk))))
+            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach::tach_thu_muc_voi(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk), &tuy_chon)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ: {}", tach::chu_panic(&*p))));
             let _ = gui.send(kq);
         });

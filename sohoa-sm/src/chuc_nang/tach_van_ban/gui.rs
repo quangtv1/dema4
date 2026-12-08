@@ -237,6 +237,8 @@ pub struct ManTach {
     /// Chữ ký phần Tách (kể cả nhãn tự động) của từng hồ sơ (đường dẫn) lúc mở / lần ghi gần nhất — chỉ ghi hồ sơ có
     /// chữ ký đổi (2 PDF giống hệt trong thư mục: chỉ bản vừa sửa, không đè qua lại).
     ck_da_ghi: std::collections::HashMap<String, u64>,
+    /// Chữ ký lần xoá ghim của từng hồ sơ (đường dẫn) lúc mở / lần ghi gần nhất.
+    ck_xoa_da_ghi: std::collections::HashMap<String, u64>,
     /// PDF trùng id mà khác số trang với bản ghi trong kho (file khác): không đọc, không bao giờ ghi đè.
     id_bo_qua: std::collections::HashSet<crate::chung::kho::Id>,
     /// Vừa ghi kết quả phân tích: lưu nhãn tự động theo (sau khi nhận sự kiện).
@@ -339,6 +341,7 @@ impl Default for ManTach {
             cho_mo_lai: false,
             moc_kho: Default::default(),
             ck_da_ghi: Default::default(),
+            ck_xoa_da_ghi: Default::default(),
             id_bo_qua: Default::default(),
             cho_luu_kho: false,
             da_tach: None,

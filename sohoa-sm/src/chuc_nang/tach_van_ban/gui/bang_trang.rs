@@ -7,6 +7,7 @@
 use crate::chung::pdf::cache_trang::{DANG_CHINH_XOAY, DA_XOA, GIU_NOI_DUNG};
 use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, BangNhan, BangXoay, DaiVanBan, Nhan, Xoay};
 use crate::chuc_nang::tach_van_ban::core::thu_tu::{self, ViTriChen};
+use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::LanXoa;
 use std::collections::BTreeMap;
 use crate::chuc_nang::tach_van_ban::core::phan_tich::{gan_nhan, NhanTuDong};
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
@@ -182,6 +183,8 @@ struct Buoc {
     doi: Vec<(u32, Sua, Sua)>,
     /// Đổi thứ tự trang (kéo thả, đảo ngược) — hoàn tác được như đổi nhãn.
     thu_tu: Vec<DoiThuTu>,
+    /// Đổi danh sách lần xoá ghim của hồ sơ: (hồ sơ, trước, sau) — ảnh chụp cả danh sách.
+    xg: Vec<(usize, Vec<LanXoa>, Vec<LanXoa>)>,
     /// Vùng chọn lúc làm (trả lại khi hoàn tác / làm lại).
     chon: Vec<u32>,
 }
@@ -227,6 +230,8 @@ pub struct BangTrang {
     hoan_vi: Vec<Vec<u32>>,
     /// Vị trí hiện tại (1-based) của từng trang trong bảng (nghịch đảo của `hoan_vi`).
     vi_tri: Vec<u32>,
+    /// Lần xoá ghim của từng hồ sơ (chỉ số = `ho_so`), theo thứ tự tạo — lưu kho theo id nội dung PDF.
+    xoa_ghim: Vec<Vec<LanXoa>>,
     /// Tăng mỗi khi có trang đổi (để giao diện biết khi nào tính lại số liệu tốn công).
     pub phien_ban: u64,
 }
@@ -243,7 +248,8 @@ impl BangTrang {
         }
         let hoan_vi: Vec<Vec<u32>> = (0..ho_so.len()).map(|h| (1..=dau[h + 1] - dau[h]).collect()).collect();
         let vi_tri: Vec<u32> = trang.iter().map(|t| t.so).collect();
-        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0 };
+        let xoa_ghim = vec![Vec::new(); ho_so.len()];
+        let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], xoa_ghim, ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0 };
         for t in &b.trang {
             let d = Dem::cua(t);
             b.dem_ho_so[t.ho_so as usize].cong(d, 1);
@@ -316,7 +322,7 @@ impl BangTrang {
         }
         let n = doi.len();
         if n > 0 {
-            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi, thu_tu: Vec::new(), chon: chon.to_vec() });
+            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi, thu_tu: Vec::new(), xg: Vec::new(), chon: chon.to_vec() });
         }
         n
     }
@@ -350,7 +356,16 @@ impl BangTrang {
                 bo_qua += 1;
             }
         }
-        let mut tong = buoc.doi.len();
+        let mut tong = buoc.doi.len() + buoc.xg.len();
+        for (h, truoc, sau) in &buoc.xg {
+            let (hien_tai, dich) = if lam_lai { (truoc, sau) } else { (sau, truoc) };
+            if self.xoa_ghim[*h] == *hien_tai {
+                self.xoa_ghim[*h] = dich.clone();
+                self.phien_ban += 1;
+            } else {
+                bo_qua += 1;
+            }
+        }
         for d in &buoc.thu_tu {
             tong += d.so_trang;
             let (hien_tai, dich) = if lam_lai { (&d.truoc, &d.sau) } else { (&d.sau, &d.truoc) };
@@ -514,7 +529,7 @@ impl BangTrang {
         }
         let n: usize = buoc.iter().map(|d| d.so_trang).sum();
         if n > 0 {
-            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi: Vec::new(), thu_tu: buoc, chon: chon.to_vec() });
+            self.ghi_buoc(nhom, Buoc { mo_ta: format!("{mo_ta} {n} trang"), doi: Vec::new(), thu_tu: buoc, xg: Vec::new(), chon: chon.to_vec() });
         }
         n
     }
@@ -555,6 +570,66 @@ impl BangTrang {
         }
         let doi: Vec<(usize, Vec<u32>, usize)> = theo_ho_so.into_iter().filter_map(|(h, so)| Some((h, thu_tu::dao_nguoc(&self.hoan_vi[h], &so)?, so.len()))).collect();
         self.doi_thu_tu(nhom, "Đảo ngược", doi, chon)
+    }
+
+    // ---- Xoá ghim theo trang (dữ liệu; giao diện vẽ ở hộp Xem lớn) ----
+
+    /// Lần xoá ghim của hồ sơ `h`, theo thứ tự tạo (thứ tự áp khi xuất).
+    pub fn xoa_ghim(&self, h: usize) -> &[LanXoa] {
+        &self.xoa_ghim[h]
+    }
+
+    /// Có hồ sơ nào đang có lần xoá ghim không.
+    pub fn co_xoa_ghim(&self) -> bool {
+        self.xoa_ghim.iter().any(|d| !d.is_empty())
+    }
+
+    /// Nạp lần xoá đã lưu của hồ sơ `h` lúc mở thư mục (không ghi hoàn tác, không đặt cờ chưa lưu).
+    pub fn nap_xoa_ghim(&mut self, h: usize, ds: Vec<LanXoa>) {
+        if h < self.xoa_ghim.len() {
+            self.xoa_ghim[h] = ds;
+            self.phien_ban += 1;
+        }
+    }
+
+    /// Sửa danh sách lần xoá của các hồ sơ `ho_so` bằng `f` (thêm / bỏ / đổi), thành **1 bước** hoàn tác của nhóm `nhom`
+    /// (ảnh chụp danh sách trước / sau). Trả số hồ sơ thật sự đổi (0 → không ghi bước).
+    pub fn sua_xoa_ghim(&mut self, nhom: Nhom, mo_ta: &str, ho_so: &[usize], chon: &[u32], f: impl Fn(&mut Vec<LanXoa>)) -> usize {
+        let mut xg = Vec::new();
+        for &h in ho_so {
+            let Some(truoc) = self.xoa_ghim.get(h).cloned() else { continue };
+            let mut sau = truoc.clone();
+            f(&mut sau);
+            if sau != truoc {
+                self.xoa_ghim[h] = sau.clone();
+                xg.push((h, truoc, sau));
+            }
+        }
+        let n = xg.len();
+        if n > 0 {
+            self.phien_ban += 1;
+            self.ghi_buoc(nhom, Buoc { mo_ta: mo_ta.to_string(), doi: Vec::new(), thu_tu: Vec::new(), xg, chon: chon.to_vec() });
+        }
+        n
+    }
+
+    /// Thêm 1 lần xoá vào cuối danh sách của hồ sơ `h` (1 bước hoàn tác).
+    pub fn them_xoa_ghim(&mut self, nhom: Nhom, h: usize, lan: LanXoa, chon: &[u32]) -> usize {
+        self.sua_xoa_ghim(nhom, "xoá ghim", &[h], chon, |d| d.push(lan.clone()))
+    }
+
+    /// Bỏ lần xoá thứ `i` (từ 0) của hồ sơ `h` (1 bước hoàn tác); `i` ngoài danh sách → không làm gì.
+    pub fn bo_xoa_ghim(&mut self, nhom: Nhom, h: usize, i: usize, chon: &[u32]) -> usize {
+        self.sua_xoa_ghim(nhom, "bỏ xoá ghim", &[h], chon, |d| {
+            if i < d.len() {
+                d.remove(i);
+            }
+        })
+    }
+
+    /// Chữ ký lần xoá của hồ sơ `h` (0 = không có) — lần lưu sau chỉ ghi kho hồ sơ có chữ ký đổi.
+    pub fn chu_ky_xoa_ghim(&self, h: usize) -> u64 {
+        crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::chu_ky_danh_sach(&self.xoa_ghim[h])
     }
 
     // ---- Hiển thị ----

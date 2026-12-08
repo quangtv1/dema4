@@ -417,3 +417,65 @@ fn nap_thu_tu_da_luu_chi_nhan_hoan_vi_du_trang() {
     assert_eq!(hien(&b, 0), [2, 1, 5, 4, 3]);
     assert_eq!(b.thu_tu_luu(0), [3, 1, 2, 6, 5, 4]);
 }
+
+fn lan_xoa(so: u32) -> LanXoa {
+    use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{HinhXoa, TapTrang};
+    LanXoa { hinh: HinhXoa::chu_nhat(0.1, 0.1, 0.2, 0.2), trang: TapTrang::mot(so), chan: vec![], ai: false, nen_trang: false }
+}
+
+#[test]
+fn xoa_ghim_them_bo_hoan_tac_lam_lai_theo_nhom_va_doi_chu_ky() {
+    let mut b = bang();
+    assert!(!b.co_xoa_ghim() && b.chu_ky_xoa_ghim(0) == 0);
+    let pb0 = b.phien_ban;
+    assert_eq!(b.them_xoa_ghim(TC, 0, lan_xoa(2), &[3]), 1);
+    assert!(b.chua_luu && b.phien_ban > pb0 && b.co_xoa_ghim());
+    let ck1 = b.chu_ky_xoa_ghim(0);
+    assert_ne!(ck1, 0);
+    assert_eq!(b.chu_ky_xoa_ghim(1), 0, "hồ sơ khác không đổi");
+    assert_eq!(b.them_xoa_ghim(TC, 0, lan_xoa(3), &[]), 1);
+    assert_eq!(b.xoa_ghim(0).len(), 2);
+    assert_ne!(b.chu_ky_xoa_ghim(0), ck1);
+    // Một lần sửa nhiều hồ sơ = 1 bước
+    assert_eq!(b.sua_xoa_ghim(TC, "xoá ghim hàng loạt", &[0, 1], &[], |d| d.push(lan_xoa(1))), 2);
+    assert_eq!(b.buoc_ke(TC, false), Some("xoá ghim hàng loạt"));
+    let kq = b.hoan_tac(TC).unwrap();
+    assert_eq!((kq.so_trang, kq.bo_qua), (2, 0));
+    assert_eq!((b.xoa_ghim(0).len(), b.xoa_ghim(1).len()), (2, 0));
+    // Nhóm khác không đụng
+    assert!(b.hoan_tac(Nhom::VanBan).is_none());
+    // Làm lại trả đúng danh sách
+    b.lam_lai(TC).unwrap();
+    assert_eq!((b.xoa_ghim(0).len(), b.xoa_ghim(1).len()), (3, 1));
+    // Hoàn tác hết → rỗng, chữ ký 0
+    while b.hoan_tac(TC).is_some() {}
+    assert!(!b.co_xoa_ghim() && b.chu_ky_xoa_ghim(0) == 0);
+    // Bỏ lần xoá thứ i; i ngoài danh sách không ghi bước
+    b.them_xoa_ghim(TC, 0, lan_xoa(2), &[]);
+    b.them_xoa_ghim(TC, 0, lan_xoa(5), &[]);
+    assert_eq!(b.bo_xoa_ghim(TC, 0, 9, &[]), 0);
+    assert_eq!(b.bo_xoa_ghim(TC, 0, 0, &[]), 1);
+    assert_eq!(b.xoa_ghim(0), [lan_xoa(5)]);
+    b.hoan_tac(TC).unwrap();
+    assert_eq!(b.xoa_ghim(0), [lan_xoa(2), lan_xoa(5)]);
+}
+
+#[test]
+fn xoa_ghim_hoan_tac_bo_qua_khi_danh_sach_da_doi_o_nhom_khac() {
+    let mut b = bang();
+    b.them_xoa_ghim(TC, 0, lan_xoa(2), &[]);
+    // Nhóm Index sửa tiếp cùng hồ sơ
+    b.them_xoa_ghim(Nhom::Loc(Loc::Index), 0, lan_xoa(4), &[]);
+    let kq = b.hoan_tac(TC).unwrap();
+    assert_eq!((kq.so_trang, kq.bo_qua), (0, 1), "danh sách đã khác ảnh chụp sau → không ghi đè");
+    assert_eq!(b.xoa_ghim(0).len(), 2);
+}
+
+#[test]
+fn xoa_ghim_nap_khong_ghi_hoan_tac_khong_dat_chua_luu() {
+    let mut b = bang();
+    b.nap_xoa_ghim(1, vec![lan_xoa(1)]);
+    assert!(!b.chua_luu && b.buoc_ke(TC, false).is_none());
+    assert_eq!(b.xoa_ghim(1).len(), 1);
+    b.nap_xoa_ghim(99, vec![lan_xoa(1)]); // hồ sơ không có → bỏ qua, không panic
+}

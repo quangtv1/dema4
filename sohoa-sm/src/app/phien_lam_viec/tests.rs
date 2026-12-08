@@ -565,3 +565,71 @@ fn nhap_goi_phien_cu_khong_hoi_sinh_nhan_da_bo() {
     let mut k = xa.lock().unwrap();
     assert!(xg::doc_duyet(&mut k, ia).is_some_and(|f| f.trang.is_empty()), "gói cũ không hồi sinh nhãn đã bỏ");
 }
+
+fn lan_xoa(x: f32, trang: &[u32]) -> crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::LanXoa {
+    use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{HinhXoa, LanXoa, TapTrang};
+    LanXoa { hinh: HinhXoa::chu_nhat(x, 0.1, 0.2, 0.2), trang: TapTrang::moi(trang.iter().copied(), Default::default()), chan: vec![], ai: false, nen_trang: false }
+}
+
+fn dat_xoa(k: &Mutex<Kho>, pdf: &Path, luc: u64, lan: Vec<crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::LanXoa>) {
+    let i = id(k, pdf);
+    let mut g = k.lock().unwrap();
+    xoa_ghim_trang::ghi_kho(&mut g, i, &DuLieuXoaGhim { luc, lan });
+    g.day().unwrap();
+}
+
+fn doc_xoa(k: &Mutex<Kho>, pdf: &Path) -> DuLieuXoaGhim {
+    let i = id(k, pdf);
+    xoa_ghim_trang::doc_kho(&mut k.lock().unwrap(), i)
+}
+
+/// Lần xoá ghim của Tách đi theo gói: nhập vào máy rỗng giữ nguyên; mốc cũ hơn không đè; mốc mới hơn (kể cả bỏ hết) thắng;
+/// gói không có lần xoá → không thêm mục thừa.
+#[test]
+fn lan_xoa_ghim_xuat_nhap_giu_moc_sau_cung_thang() {
+    let (d, f_loai) = tam("lan_xoa");
+    let (ka, kb) = (may(&d, "A"), may(&d, "B"));
+    let (a, b) = (thu_muc(&d, "A"), thu_muc(&d, "B"));
+    // Chưa có lần xoá nào → gói không có mục riêng
+    let goi0 = d.join("A0.zip");
+    xuat_trong(&a, &goi0, &f_loai, &ka, &xg()).unwrap();
+    assert!(!ten_trong_goi(&goi0).contains(&F_TACH_XOA_GHIM.to_string()));
+
+    let lan_a = vec![lan_xoa(0.1, &[1, 2]), lan_xoa(0.5, &[3])];
+    dat_xoa(&ka, &a.join("a.pdf"), 2_000, lan_a.clone());
+    dat_xoa(&ka, &a.join("b.pdf"), 1_000, vec![lan_xoa(0.2, &[1])]);
+    let goi = d.join("A.zip");
+    xuat_trong(&a, &goi, &f_loai, &ka, &xg()).unwrap();
+    assert!(ten_trong_goi(&goi).contains(&F_TACH_XOA_GHIM.to_string()));
+    // Máy B rỗng: lấy hết; b.pdf B đã có bản mới hơn → giữ
+    dat_xoa(&kb, &b.join("b.pdf"), 5_000, vec![lan_xoa(0.9, &[2])]);
+    let bc = nhap_trong(&b, &goi, &f_loai, &kb, &xg()).unwrap();
+    assert_eq!((bc.lan_xoa_nhan, bc.lan_xoa_giu), (1, 1), "{bc:?}");
+    assert_eq!(doc_xoa(&kb, &b.join("a.pdf")), DuLieuXoaGhim { luc: 2_000, lan: lan_a.clone() });
+    assert_eq!(doc_xoa(&kb, &b.join("b.pdf")).luc, 5_000, "mốc cũ hơn không đè");
+    // Nhập lần nữa: a.pdf giống hệt → không đổi; b.pdf vẫn giữ bản máy này
+    let bc = nhap_trong(&b, &goi, &f_loai, &kb, &xg()).unwrap();
+    assert_eq!((bc.lan_xoa_nhan, bc.lan_xoa_giu), (0, 1), "{bc:?}");
+    // A bỏ hết lần xoá a.pdf (bia mộ mốc mới hơn) → B bỏ theo
+    dat_xoa(&ka, &a.join("a.pdf"), 9_000, vec![]);
+    let goi2 = d.join("A2.zip");
+    xuat_trong(&a, &goi2, &f_loai, &ka, &xg()).unwrap();
+    nhap_trong(&b, &goi2, &f_loai, &kb, &xg()).unwrap();
+    let con = doc_xoa(&kb, &b.join("a.pdf"));
+    assert!(con.lan.is_empty() && con.luc == 9_000, "{con:?}");
+    // Gói chứa bản ghi hỏng / id không có ở máy → bỏ qua, không lỗi
+    let rac = {
+        let mut x = Vec::new();
+        ghi_ban(&mut x, (1, 2), b"khong phai ban ghi");
+        ghi_ban(&mut x, id(&ka, &a.join("c.pdf")), &DuLieuXoaGhim { luc: 1, lan: vec![lan_xoa(0.1, &[1])] }.ma_hoa());
+        x
+    };
+    let goi3 = d.join("rac.zip");
+    let pdf: Vec<PdfGoi> = pdf_tren_may(&a).into_iter().map(|(k, (p, n))| PdfGoi { khoa: k, kich_thuoc: n, ma: cache_trang::van_tay_file(&p, n).ok() }).collect();
+    tao_goi(&goi3, &[(F_MANIFEST, &manifest(2, pdf)), (F_TACH_XOA_GHIM, &rac)]);
+    let bc = nhap_trong(&b, &goi3, &f_loai, &kb, &xg()).unwrap();
+    assert_eq!(bc.lan_xoa_nhan, 1, "chỉ bản ghi hợp lệ của PDF có ở máy: {bc:?}");
+    let _ = std::fs::remove_dir_all(thu_muc_an(&a));
+    let _ = std::fs::remove_dir_all(thu_muc_an(&b));
+    let _ = std::fs::remove_dir_all(&d);
+}

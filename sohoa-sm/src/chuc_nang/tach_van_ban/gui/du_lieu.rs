@@ -10,6 +10,7 @@ use eframe::egui;
 
 use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
 use crate::chuc_nang::tach_van_ban::core::nhan;
+use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{self, LanXoa};
 use crate::chuc_nang::tach_van_ban::core::phan_tich::gan_nhan;
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
@@ -115,6 +116,7 @@ impl ManTach {
         // (không gắn nhãn của file khác).
         let (mut nf, mut xf) = (nhan::BangNhan::new(), nhan::BangXoay::new());
         let mut thu_tu_luu: Vec<(usize, Vec<u32>)> = Vec::new();
+        let mut xoa_ghim_luu: Vec<(usize, Vec<LanXoa>)> = Vec::new();
         self.moc_kho.clear();
         self.id_bo_qua.clear();
         {
@@ -122,6 +124,13 @@ impl ManTach {
             for (i, h) in phien.ho_so.iter_mut().enumerate() {
                 h.trang.iter_mut().for_each(|t| t.trang_thai = 0);
                 let Some(id) = h.id else { continue };
+                // Lần xoá ghim theo id nội dung, độc lập với nhãn (không mất khi Phân tích lại)
+                if h.loi.is_none() {
+                    let d = xoa_ghim_trang::doc_kho(&mut k, id);
+                    if !d.lan.is_empty() {
+                        xoa_ghim_luu.push((i, d.lan));
+                    }
+                }
                 let Some(bt) = k.tach(id) else { continue };
                 // Khác số trang → file khác trùng id: không gắn nhãn, không ghi đè
                 if h.loi.is_none() && bt.so_trang != 0 && bt.so_trang as usize != h.trang.len() {
@@ -150,6 +159,10 @@ impl ManTach {
         for (h, ds) in &thu_tu_luu {
             bang.nap_thu_tu(*h, ds);
         }
+        for (h, lan) in xoa_ghim_luu {
+            bang.nap_xoa_ghim(h, lan);
+        }
+        self.ck_xoa_da_ghi = (0..bang.ho_so.len()).map(|h| (bang.ho_so[h].clone(), bang.chu_ky_xoa_ghim(h))).collect();
         // Chữ ký lúc mở (nhãn đang hiện, kể cả tự động): lần lưu sau chỉ ghi PDF có chữ ký khác
         let ck = bang.chu_ky_ho_so(false);
         self.ck_da_ghi = ck.into_iter().collect();
@@ -462,6 +475,20 @@ impl ManTach {
             k.them_tach(id, &bt);
             self.moc_kho.insert(id, (luc, ck));
             self.ck_da_ghi.insert(h.tuong_doi.clone(), ck);
+        }
+        // Lần xoá ghim: mỗi id 1 bản ghi riêng (mốc sửa tăng dần); PDF trùng id chỉ ghi bản vừa đổi
+        let mut da_xoa: std::collections::HashSet<crate::chung::kho::Id> = Default::default();
+        for (i, h) in p.ho_so.iter().enumerate() {
+            let (Some(id), None) = (h.id, &h.loi) else { continue };
+            let ck = b.chu_ky_xoa_ghim(i);
+            if self.id_bo_qua.contains(&id) || self.ck_xoa_da_ghi.get(&h.tuong_doi).copied().unwrap_or(0) == ck || da_xoa.contains(&id) {
+                continue;
+            }
+            da_xoa.insert(id);
+            let luc_cu = k.khac(xoa_ghim_trang::XOA_GHIM_TACH, id).and_then(|nd| xoa_ghim_trang::luc_cua(&nd)).unwrap_or(0);
+            let d = xoa_ghim_trang::DuLieuXoaGhim { luc: bay_gio.max(luc_cu + 1), lan: b.xoa_ghim(i).to_vec() };
+            xoa_ghim_trang::ghi_kho(&mut k, id, &d);
+            self.ck_xoa_da_ghi.insert(h.tuong_doi.clone(), ck);
         }
         k.day()
     }

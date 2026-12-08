@@ -188,6 +188,19 @@ pub fn ma_xoa_trang(ds: &[LanXoa], so: u32) -> u64 {
     }
 }
 
+/// Chữ ký (băm tất định) của cả danh sách, gồm tập trang; danh sách rỗng → 0.
+pub fn chu_ky_danh_sach(ds: &[LanXoa]) -> u64 {
+    if ds.is_empty() {
+        return 0;
+    }
+    let b = DuLieuXoaGhim { luc: 0, lan: ds.to_vec() }.ma_hoa();
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for x in b {
+        h = (h ^ u64::from(x)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h | 1
+}
+
 /// Có lần xoá nào áp cho trang `so` không.
 pub fn co_xoa_trang(ds: &[LanXoa], so: u32) -> bool {
     ds.iter().any(|l| ap_trang(l, so))

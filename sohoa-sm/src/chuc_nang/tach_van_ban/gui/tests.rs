@@ -787,3 +787,50 @@ fn keo_tha_luu_thu_tu_mo_lai_giu_va_thu_tu_sai_bi_bo() {
     let _ = std::fs::remove_dir_all(thu_muc_an(&goc));
     let _ = std::fs::remove_dir_all(&goc);
 }
+
+/// Lần xoá ghim theo id nội dung PDF: lưu khi sửa, mở lại thư mục (kể cả đổi tên) vẫn còn; Phân tích lại không làm mất;
+/// hoàn tác về rỗng ghi bia mộ nên mở lại không còn.
+#[test]
+fn lan_xoa_ghim_luu_kho_mo_lai_van_con() {
+    use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{HinhXoa, LanXoa, TapTrang};
+    let p = std::env::temp_dir().join(format!("dema4_xoa_ghim_kho_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&p);
+    let con = p.join("Con");
+    std::fs::create_dir_all(&con).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&con.join("a.pdf"), 3);
+    let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
+    let ch = cfg.cau_hinh_phan_tich();
+    let mo = |tm: &Path| {
+        let mut m = ManTach { thu_muc: tm.display().to_string(), ..Default::default() };
+        m.bam_phan_tich(&ch);
+        cho_xong(&mut m, &ch);
+        m
+    };
+    let lan = LanXoa { hinh: HinhXoa::chu_nhat(0.1, 0.2, 0.3, 0.1), trang: TapTrang::moi([1, 3], Default::default()), chan: vec![], ai: false, nen_trang: true };
+    let mut m = mo(&con);
+    assert!(m.bang.as_ref().unwrap().xoa_ghim(0).is_empty());
+    m.bang.as_mut().unwrap().them_xoa_ghim(super::bang_trang::Nhom::VanBan, 0, lan.clone(), &[]);
+    assert!(m.chua_luu());
+    m.ghi_het_xuong_dia();
+    drop(m);
+    let moi = p.join("Con_da_doi_ten");
+    std::fs::rename(&con, &moi).unwrap();
+    for tm in [moi.clone(), p.clone()] {
+        let m = mo(&tm);
+        let b = m.bang.as_ref().unwrap();
+        let h = b.ho_so.iter().position(|h| h.ends_with("a.pdf")).unwrap();
+        assert_eq!(b.xoa_ghim(h), [lan.clone()], "{}", tm.display());
+        assert!(!m.chua_luu(), "nạp lúc mở không đặt cờ chưa lưu");
+    }
+    // Phân tích lại: nhãn về tự động nhưng lần xoá còn
+    let mut m = mo(&moi);
+    m.bat_dau(&ch, true);
+    cho_xong(&mut m, &ch);
+    assert_eq!(m.bang.as_ref().unwrap().xoa_ghim(0), [lan.clone()]);
+    // Bỏ hết lần xoá → mở lại không còn (bia mộ mang mốc mới)
+    m.bang.as_mut().unwrap().bo_xoa_ghim(super::bang_trang::Nhom::VanBan, 0, 0, &[]);
+    m.ghi_het_xuong_dia();
+    drop(m);
+    assert!(mo(&moi).bang.as_ref().unwrap().xoa_ghim(0).is_empty());
+    let _ = std::fs::remove_dir_all(&p);
+}
