@@ -701,10 +701,16 @@ mod tests {
     fn chon_luu_vao(h: &mut egui_kittest::Harness<'static, HopCauHinh>, muc: &str) {
         use egui_kittest::kittest::Queryable;
         let vai_tro = egui::accesskit::Role::ComboBox;
+        // Rê chuột tới trước rồi mới bấm (egui xác định đích bấm theo vùng widget của khung hình trước). Chọn xong có thể
+        // mở hộp duyệt kho tải nền, bảng vẽ lại liên tục tới khi tải xong: chạy số khung cố định, chờ điều kiện ở `cho_hop`.
+        h.get_by_role_and_label(vai_tro, "Lưu vào").hover();
+        h.step();
         h.get_by_role_and_label(vai_tro, "Lưu vào").click();
-        h.run();
+        h.run_steps(3);
+        h.get_by_label(muc).hover();
+        h.step();
         h.get_by_label(muc).click();
-        h.run();
+        h.run_steps(3);
     }
 
     fn go(h: &mut egui_kittest::Harness<'static, HopCauHinh>, vai_tro: egui::accesskit::Role, nhan: &str, chu: &str) {

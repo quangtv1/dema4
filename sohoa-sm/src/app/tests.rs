@@ -118,7 +118,8 @@ fn het_luot_dem_hien_popup_kiem_tra_lai_thi_dem() {
     while h.state().dem.hop_license.is_some() {
         assert!(bat_dau.elapsed() < Duration::from_secs(20), "Kiểm tra lại không xong");
         std::thread::sleep(Duration::from_millis(20));
-        h.run();
+        // Khi được cấp lượt, luồng đếm nền chạy và bảng vẽ lại mỗi khung hình: chờ theo từng khung, không đợi "hết vẽ lại"
+        h.step();
     }
     assert!(h.state().dem.dang_dem.is_some() || h.state().dem.thong_bao.is_some(), "được cấp lượt → đếm chạy luôn");
     let _ = std::fs::remove_dir_all(&goc);
