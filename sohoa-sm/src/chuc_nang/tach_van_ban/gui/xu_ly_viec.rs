@@ -29,6 +29,15 @@ impl ManTach {
         }
     }
 
+    /// Danh sách trang của hộp Xem lớn: cùng phạm vi với lưới / văn bản đang xem nhưng **chưa** lọc theo Hiển thị — hộp tự
+    /// bỏ qua trang ẩn (đọc cùng `an` với lưới), nên bỏ tick ngay trong hộp là hiện lại trang được.
+    pub(super) fn ds_cho_hop(&self) -> Vec<u32> {
+        match (&self.bang, self.tab) {
+            (Some(b), Tab::HoSo) => b.thu_tu_hien(self.loc, self.ho_so_loc, self.sap, bang_trang::HienThiTrang::default()).0,
+            _ => self.trang_vb_hien(),
+        }
+    }
+
     pub(super) fn nhom(&self) -> Nhom {
         match self.tab {
             Tab::HoSo => Nhom::Loc(self.loc),
@@ -48,7 +57,7 @@ impl ManTach {
             Viec::DoiVb(d) => return self.doi_vb((self.vb as i64 + d as i64).max(0) as usize),
             Viec::DenVb(i) => return self.doi_vb(i),
             Viec::PhongTo(k) => {
-                self.phong_to = Some(phong_to::PhongTo::moi(thu_tu, k));
+                self.phong_to = Some(phong_to::PhongTo::moi(self.ds_cho_hop(), k));
                 return;
             }
             Viec::MoCatNangCao => {

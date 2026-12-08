@@ -17,7 +17,7 @@ use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 mod hien_thi;
 mod lat;
 
-pub use hien_thi::{HienThiTrang, SoLoai};
+pub use hien_thi::{HienThiTrang, LoaiAn, SoLoai};
 pub use lat::KhoiVanBan;
 
 /// Cờ của trang (3 bit đầu trùng `trang_thai` trong cache).
@@ -438,6 +438,13 @@ impl BangTrang {
         };
         // Trang đã mang đúng nhãn đó giữ nguyên (trừ C trên trang Nghi trắng: bỏ cờ)
         self.sua(nhom, &mo_ta, &ap, chon, |t| if t.nhan() == dich && !t.nghi_trang() { t.sua } else { Sua { tay: Some(dich), ..t.sua } })
+    }
+
+    /// Đặt thẳng nhãn `nhan` cho các trang `ds` (không bật/tắt, không lọc theo nhãn cũ): hộp Xem lớn đổi được
+    /// Index → Split trong 1 bước hoàn tác. Trang đã mang đúng nhãn đó giữ nguyên.
+    pub fn dat_nhan(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32], nhan: Nhan) -> usize {
+        let mo_ta = if nhan == Nhan::NoiDung { "bỏ nhãn".to_string() } else { format!("gán {}", ten_nhan(nhan)) };
+        self.sua(nhom, &mo_ta, ds, chon, |t| if t.nhan() == nhan && !t.nghi_trang() { t.sua } else { Sua { tay: Some(nhan), ..t.sua } })
     }
 
     /// Xoá khỏi lưới: trang thành nội dung (bỏ nhãn, bỏ cờ Nghi trắng) + ẩn; vẫn có trong file tách.

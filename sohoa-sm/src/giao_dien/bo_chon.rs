@@ -449,7 +449,8 @@ impl PhongTo {
         self.ds.get(self.i).copied()
     }
 
-    /// ‹ / ›: vô hiệu ở đầu / cuối.
+    /// ‹ / ›: vô hiệu ở đầu / cuối. (Hộp Xem lớn của Tách văn bản tự đi theo trang đang hiện nên không dùng.)
+    #[allow(dead_code)]
     pub fn di(&mut self, toi: bool) {
         if toi {
             self.i = (self.i + 1).min(self.ds.len().saturating_sub(1));
@@ -459,10 +460,12 @@ impl PhongTo {
         self.cuon_cot = true;
     }
 
+    #[allow(dead_code)]
     pub fn co_truoc(&self) -> bool {
         self.i > 0
     }
 
+    #[allow(dead_code)]
     pub fn co_sau(&self) -> bool {
         self.i + 1 < self.ds.len()
     }

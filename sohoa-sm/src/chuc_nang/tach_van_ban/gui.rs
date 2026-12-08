@@ -266,6 +266,8 @@ pub struct ManTach {
     o_chip: cat_nang_cao::OChip,
     huy_hieu: Option<cat_nang_cao::HuyHieu>,
     nhay_vb: Option<(Vec<usize>, Instant)>,
+    /// Menu Hiển thị của hộp Xem lớn đang mở (trạng thái giao diện; loại trang ẩn nằm ở `an`, dùng chung với lưới).
+    pub(crate) hien_thi_mo: bool,
 }
 
 /// Danh sách hồ sơ xem trước: thư mục đã quét, kết quả đang chờ, tên hiển thị + số trang (nếu có cache).
@@ -368,6 +370,7 @@ impl Default for ManTach {
             o_chip: Default::default(),
             huy_hieu: None,
             nhay_vb: None,
+            hien_thi_mo: false,
         }
     }
 }

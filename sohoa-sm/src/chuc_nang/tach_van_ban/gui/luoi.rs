@@ -10,9 +10,10 @@ use crate::giao_dien::bieu_tuong::{self, BieuTuong};
 use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
-use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_CHON, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
+use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
 use crate::giao_dien::anh_nho::{self, bac_cho, KhoaAnh, YeuCau};
 use super::bang_trang::{ten_nhan, BangTrang, KhoiVanBan, Loc};
+use super::phong_to::nen_loai_trang::{self, LoaiNen};
 use super::sap_xep;
 use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
 use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
@@ -150,7 +151,9 @@ impl ManTach {
                 let o = Rect::from_min_size(goc + egui::Vec2::from(bc.goc_o(i)), egui::vec2(co, cao_o));
                 let nen_o = o.expand(4.0);
                 if chon.co(k) {
-                    painter.rect(nen_o, 2.0, NEN_CHON, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
+                    // Ô đang chọn: nền hoạ tiết theo loại trang (thu nhỏ) như vùng ảnh hộp Xem lớn, viền chọn giữ nguyên
+                    nen_loai_trang::ve_nen(&painter, nen_o, LoaiNen::tu_trang(t), 0.5);
+                    painter.rect_stroke(nen_o, 2.0, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
                 } else if hover == Some(k) {
                     painter.rect_filled(nen_o, 2.0, NEN_HOVER);
                 }

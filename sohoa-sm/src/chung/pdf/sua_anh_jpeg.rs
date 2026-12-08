@@ -392,7 +392,7 @@ pub(super) fn ghi_lai_toi_uu(dct: &[u8]) -> Result<Vec<u8>, String> {
 
 /// JPEG YCbCr → JPEG xám từ hệ số kênh Y (không giải mã điểm ảnh).
 pub(super) fn ghi_xam(dct: &[u8]) -> Result<Vec<u8>, String> {
-    let mut hs = HeSo::mo(dct)?;
+    let hs = HeSo::mo(dct)?;
     let mut loi = [0 as c_char; CAP_LOI];
     let mut p: *const u8 = std::ptr::null();
     let mut n = 0usize;
