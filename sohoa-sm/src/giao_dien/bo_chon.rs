@@ -242,8 +242,20 @@ impl BoChon {
     }
 }
 
-/// Bố cục lưới ô cùng cỡ: ô (hàng, cột) ở `(le + cot·(rong+khe_x), hang·(cao+khe_y))` trong toạ độ nội dung.
+/// Khối ô liên tiếp của lưới có tiêu đề riêng (vd 1 văn bản): mỗi khối bắt đầu hàng mới, trên cùng là hàng tiêu đề
+/// cao `tieu_de` chạy suốt bề ngang. Ô `dau..dau + so` của lưới thuộc khối.
 #[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Khoi {
+    pub dau: usize,
+    pub so: usize,
+    /// Toạ độ y (nội dung) mép trên của hàng tiêu đề.
+    pub y: f32,
+    pub tieu_de: f32,
+}
+
+/// Bố cục lưới ô cùng cỡ: ô (hàng, cột) ở `(le + cot·(rong+khe_x), hang·(cao+khe_y))` trong toạ độ nội dung.
+/// `khoi` rỗng = một lưới liền; có khối thì ô xếp theo từng khối (xem [`Khoi`]).
+#[derive(Debug, Clone, PartialEq)]
 pub struct BoCucLuoi {
     pub so_cot: usize,
     pub rong_o: f32,
@@ -251,6 +263,7 @@ pub struct BoCucLuoi {
     pub khe_x: f32,
     pub khe_y: f32,
     pub le_trai: f32,
+    pub khoi: Vec<Khoi>,
 }
 
 impl BoCucLuoi {
@@ -258,7 +271,7 @@ impl BoCucLuoi {
     #[allow(dead_code)] // chỉ test dùng, chưa nối vào giao diện
     pub fn moi(rong: f32, rong_o: f32, cao_o: f32, khe_x: f32, khe_y: f32) -> Self {
         let so_cot = (((rong + khe_x) / (rong_o + khe_x)).floor() as usize).max(1);
-        Self { so_cot, rong_o, cao_o, khe_x, khe_y, le_trai: 0.0 }
+        Self { so_cot, rong_o, cao_o, khe_x, khe_y, le_trai: 0.0, khoi: Vec::new() }
     }
 
     /// Lưới chia đều bề ngang như CSS `repeat(auto-fill, minmax(rong_o + dem, 1fr))` + `gap: khe` của prototype:
@@ -266,14 +279,57 @@ impl BoCucLuoi {
     pub fn deu(rong: f32, rong_o: f32, cao_o: f32, dem: f32, khe: f32, khe_y: f32) -> Self {
         let so_cot = (((rong + khe) / (rong_o + dem + khe)).floor() as usize).max(1);
         let cot = ((rong - khe * (so_cot - 1) as f32) / so_cot as f32).max(rong_o);
-        Self { so_cot, rong_o, cao_o, khe_x: cot + khe - rong_o, khe_y, le_trai: (cot - rong_o) / 2.0 }
+        Self { so_cot, rong_o, cao_o, khe_x: cot + khe - rong_o, khe_y, le_trai: (cot - rong_o) / 2.0, khoi: Vec::new() }
+    }
+
+    /// Chia lưới thành khối theo số ô từng khối (liên tiếp từ ô 0; khối 0 ô bị bỏ), mỗi khối có hàng tiêu đề cao `tieu_de`.
+    pub fn dat_khoi(&mut self, so_o: &[usize], tieu_de: f32) {
+        self.khoi.clear();
+        let (mut dau, mut y) = (0, 0.0);
+        for &so in so_o.iter().filter(|&&s| s > 0) {
+            let k = Khoi { dau, so, y, tieu_de };
+            y += self.cao_khoi(&k);
+            dau += so;
+            self.khoi.push(k);
+        }
+    }
+
+    fn cao_khoi(&self, k: &Khoi) -> f32 {
+        k.tieu_de + k.so.div_ceil(self.so_cot) as f32 * self.cao_hang()
+    }
+
+    /// Khối chứa ô `i` (lưới liền = 1 khối ảo gồm cả `n` ô).
+    fn khoi_cua_o(&self, i: usize, n: usize) -> Khoi {
+        if self.khoi.is_empty() {
+            return Khoi { dau: 0, so: n, y: 0.0, tieu_de: 0.0 };
+        }
+        self.khoi[self.khoi.partition_point(|k| k.dau <= i).saturating_sub(1)]
+    }
+
+    /// Khối có mép trên không quá `y` (khối cuối nếu `y` quá thấp, khối đầu nếu `y` âm).
+    fn khoi_tai_y(&self, y: f32, n: usize) -> Khoi {
+        if self.khoi.is_empty() {
+            return Khoi { dau: 0, so: n, y: 0.0, tieu_de: 0.0 };
+        }
+        self.khoi[self.khoi.partition_point(|k| k.y <= y).saturating_sub(1)]
+    }
+
+    /// Tổng chiều cao nội dung của `n` ô.
+    pub fn cao_noi_dung(&self, n: usize) -> f32 {
+        match self.khoi.last() {
+            Some(k) => k.y + self.cao_khoi(k),
+            None => self.so_hang(n) as f32 * self.cao_hang(),
+        }
     }
 
     /// Góc trái trên của ô thứ `i` (toạ độ nội dung, chưa cộng gốc).
     pub fn goc_o(&self, i: usize) -> (f32, f32) {
-        (self.le_trai + (i % self.so_cot) as f32 * (self.rong_o + self.khe_x), (i / self.so_cot) as f32 * self.cao_hang())
+        let k = self.khoi_cua_o(i, i + 1);
+        let l = i - k.dau;
+        (self.le_trai + (l % self.so_cot) as f32 * (self.rong_o + self.khe_x), k.y + k.tieu_de + (l / self.so_cot) as f32 * self.cao_hang())
     }
 
+    /// Số hàng ô của lưới liền (`khoi` rỗng); lưới có khối dùng [`Self::cao_noi_dung`].
     pub fn so_hang(&self, n: usize) -> usize {
         n.div_ceil(self.so_cot)
     }
@@ -282,16 +338,57 @@ impl BoCucLuoi {
         self.cao_o + self.khe_y
     }
 
-    /// Vị trí (thứ tự hiện) của ô tại điểm, None nếu điểm rơi vào khe hoặc ngoài lưới.
+    /// Vị trí (thứ tự hiện) của ô tại điểm, None nếu điểm rơi vào khe, hàng tiêu đề khối hoặc ngoài lưới.
     pub fn o_tai(&self, x: f32, y: f32, n: usize) -> Option<usize> {
-        let (x, y) = (x - self.le_trai, y);
+        let x = x - self.le_trai;
         if x < 0.0 || y < 0.0 {
+            return None;
+        }
+        let k = self.khoi_tai_y(y, n);
+        let y = y - k.y - k.tieu_de;
+        if y < 0.0 {
             return None;
         }
         let (cot, hang) = ((x / (self.rong_o + self.khe_x)) as usize, (y / self.cao_hang()) as usize);
         let trong_o = x - cot as f32 * (self.rong_o + self.khe_x) < self.rong_o && y - hang as f32 * self.cao_hang() < self.cao_o;
-        let i = hang * self.so_cot + cot;
-        (cot < self.so_cot && trong_o && i < n).then_some(i)
+        let l = hang * self.so_cot + cot;
+        (cot < self.so_cot && trong_o && l < k.so && k.dau + l < n).then_some(k.dau + l)
+    }
+
+    /// Ô gần nhất với điểm (kẹp vào khối / hàng / cột gần nhất) và tỉ lệ ngang của điểm trong ô (có thể < 0 hay > 1 ở
+    /// khe). Điểm ở hàng trống cuối khối trả ô cuối khối với tỉ lệ 1. Dùng cho chỗ thả khi kéo trang.
+    pub fn o_gan(&self, x: f32, y: f32, n: usize) -> Option<(usize, f32)> {
+        if n == 0 {
+            return None;
+        }
+        let k = self.khoi_tai_y(y, n);
+        let so_hang_khoi = k.so.div_ceil(self.so_cot).max(1);
+        let hang = (((y - k.y - k.tieu_de) / self.cao_hang()).floor().max(0.0) as usize).min(so_hang_khoi - 1);
+        let buoc = self.rong_o + self.khe_x;
+        let xx = x - self.le_trai;
+        let cot = ((xx / buoc).floor().max(0.0) as usize).min(self.so_cot - 1);
+        let ti_le = (xx - cot as f32 * buoc) / self.rong_o;
+        let l = hang * self.so_cot + cot;
+        Some(if l >= k.so { (k.dau + k.so - 1, 1.0) } else { (k.dau + l, ti_le) })
+    }
+
+    /// Chỉ số các khối có phần giao đoạn y `[y0, y1]` (rỗng với lưới liền).
+    pub fn khoi_trong(&self, y0: f32, y1: f32) -> std::ops::Range<usize> {
+        let dau = self.khoi.partition_point(|k| k.y + self.cao_khoi(k) <= y0);
+        let cuoi = self.khoi.partition_point(|k| k.y < y1);
+        dau.min(cuoi)..cuoi
+    }
+
+    /// Khoảng ô (thứ tự hiện) có thể giao đoạn y `[y0, y1]` — chỉ vẽ các ô này. Lưới 1000+ ô vẫn tính theo công thức /
+    /// tìm nhị phân, không duyệt mọi ô.
+    pub fn o_trong(&self, y0: f32, y1: f32, n: usize) -> std::ops::Range<usize> {
+        let ao = [Khoi { dau: 0, so: n, y: 0.0, tieu_de: 0.0 }];
+        let ds: &[Khoi] = if self.khoi.is_empty() { &ao } else { &self.khoi[self.khoi_trong(y0, y1)] };
+        let (Some(dau), Some(cuoi)) = (ds.first(), ds.last()) else { return 0..0 };
+        let hang = |k: &Khoi, y: f32| (y - k.y - k.tieu_de) / self.cao_hang();
+        let tu = dau.dau + (hang(dau, y0).floor().max(0.0) as usize * self.so_cot).min(dau.so);
+        let den = cuoi.dau + (hang(cuoi, y1).ceil().max(0.0) as usize * self.so_cot).min(cuoi.so);
+        tu.min(n)..den.min(n).max(tu.min(n))
     }
 
     /// Vị trí các ô giao hình chữ nhật (2 góc bất kỳ), theo thứ tự hiện. Tính theo công thức, không duyệt mọi ô.
@@ -302,19 +399,27 @@ impl BoCucLuoi {
         // Ô c giao khoảng [x0, x1] khi c·buoc < x1 và c·buoc + rong > x0
         let c_dau = (((x0 - self.rong_o) / buoc_x).floor() as isize + 1).max(0) as usize;
         let c_cuoi = ((x1 / buoc_x).ceil() as isize - 1).min(self.so_cot as isize - 1);
-        let h_dau = (((y0 - self.cao_o) / self.cao_hang()).floor() as isize + 1).max(0) as usize;
-        let h_cuoi = (y1 / self.cao_hang()).ceil() as isize - 1;
-        if c_cuoi < c_dau as isize || h_cuoi < h_dau as isize {
+        if c_cuoi < c_dau as isize {
             return Vec::new();
         }
+        let ao = [Khoi { dau: 0, so: n, y: 0.0, tieu_de: 0.0 }];
+        let ds_khoi: &[Khoi] = if self.khoi.is_empty() { &ao } else { &self.khoi[self.khoi_trong(y0, y1)] };
         let mut ds = Vec::new();
-        for h in h_dau..=h_cuoi as usize {
-            for c in c_dau..=c_cuoi as usize {
-                let i = h * self.so_cot + c;
-                if i >= n {
-                    return ds;
+        for k in ds_khoi {
+            let (y0, y1) = (y0 - k.y - k.tieu_de, y1 - k.y - k.tieu_de);
+            let h_dau = (((y0 - self.cao_o) / self.cao_hang()).floor() as isize + 1).max(0) as usize;
+            let h_cuoi = ((y1 / self.cao_hang()).ceil() as isize - 1).min(k.so.div_ceil(self.so_cot) as isize - 1);
+            if h_cuoi < h_dau as isize {
+                continue;
+            }
+            for h in h_dau..=h_cuoi as usize {
+                for c in c_dau..=c_cuoi as usize {
+                    let l = h * self.so_cot + c;
+                    if l >= k.so || k.dau + l >= n {
+                        break;
+                    }
+                    ds.push(k.dau + l);
                 }
-                ds.push(i);
             }
         }
         ds
@@ -563,5 +668,126 @@ mod tests {
         assert_eq!(p.trang(), Some(7));
         assert!(!p.co_truoc());
         assert_eq!(PhongTo::moi(vec![1, 2], 99).i, 0, "trang không còn trong danh sách → đầu");
+    }
+
+    /// Lưới 4 cột chia khối 3 / 9 / 4 / 1 ô, tiêu đề 28.
+    fn lat() -> BoCucLuoi {
+        let mut l = BoCucLuoi::moi(4.0 * 128.0 - 28.0 + 50.0, 100.0, 120.0, 28.0, 22.0);
+        l.dat_khoi(&[3, 9, 0, 4, 1], 28.0);
+        l
+    }
+
+    #[test]
+    fn khoi_xep_hang_moi_cho_moi_khoi_va_bo_khoi_rong() {
+        let l = lat();
+        assert_eq!(l.khoi.len(), 4, "khối 0 ô bị bỏ");
+        // Khối 0: y 0, tiêu đề 28, 1 hàng (142) → khối 1 bắt đầu ở 170
+        assert_eq!(l.khoi.iter().map(|k| (k.dau, k.so, k.y)).collect::<Vec<_>>(), [(0, 3, 0.0), (3, 9, 170.0), (12, 4, 170.0 + 28.0 + 3.0 * 142.0), (16, 1, 170.0 + 28.0 + 3.0 * 142.0 + 28.0 + 142.0)]);
+        assert_eq!(l.goc_o(0), (0.0, 28.0));
+        assert_eq!(l.goc_o(3), (0.0, 198.0), "khối 1 bắt đầu hàng mới, cột 0");
+        assert_eq!(l.goc_o(5), (256.0, 198.0));
+        assert_eq!(l.goc_o(11), (0.0, 198.0 + 2.0 * 142.0));
+        assert_eq!(l.cao_noi_dung(17), 170.0 + (28.0 + 3.0 * 142.0) + (28.0 + 142.0) + (28.0 + 142.0));
+    }
+
+    #[test]
+    fn khoi_o_tai_khop_goc_o_moi_o_va_tieu_de_khong_phai_o() {
+        let l = lat();
+        for i in 0..17 {
+            let (x, y) = l.goc_o(i);
+            assert_eq!(l.o_tai(x + 5.0, y + 5.0, 17), Some(i), "ô {i}");
+            assert_eq!(l.o_tai(x + 99.0, y + 119.0, 17), Some(i), "góc dưới ô {i}");
+        }
+        assert_eq!(l.o_tai(10.0, 10.0, 17), None, "hàng tiêu đề");
+        assert_eq!(l.o_tai(10.0, 175.0, 17), None, "tiêu đề khối 1");
+        assert_eq!(l.o_tai(300.0, 60.0, 17), Some(2));
+        assert_eq!(l.o_tai(400.0, 60.0, 17), None, "hàng đầu khối 0 chỉ có 3 ô: cột 3 trống");
+        assert_eq!(l.o_tai(10.0, 1e6, 17), None);
+    }
+
+    #[test]
+    fn khoi_10000_o_goc_o_va_o_tai_khop_nhau() {
+        let mut l = BoCucLuoi::moi(4.0 * 128.0 - 28.0 + 50.0, 100.0, 120.0, 28.0, 22.0);
+        let so_o: Vec<usize> = (0..1000).map(|i| 1 + (i * 7) % 19).collect();
+        let n: usize = so_o.iter().sum();
+        l.dat_khoi(&so_o, 28.0);
+        assert!(n > 5000);
+        for i in 0..n {
+            let (x, y) = l.goc_o(i);
+            assert_eq!(l.o_tai(x + 1.0, y + 1.0, n), Some(i));
+        }
+        let cuoi = l.khoi.last().unwrap();
+        assert!((l.cao_noi_dung(n) - (cuoi.y + 28.0 + cuoi.so.div_ceil(4) as f32 * 142.0)).abs() < 0.01);
+    }
+
+    #[test]
+    fn khoi_o_trong_chi_tra_o_gan_vung_nhin() {
+        let l = lat();
+        // Vùng nhìn gói trong khối 1: hàng 1 → y từ 198 + 142 + 1 tới 198 + 142 + 50
+        let r = l.o_trong(198.0 + 143.0, 198.0 + 190.0, 17);
+        assert_eq!(r, 7..11, "chỉ hàng 1 của khối 1 (ô 7..=10)");
+        // Cả lưới
+        assert_eq!(l.o_trong(0.0, 1e6, 17), 0..17);
+        // Chỉ hàng tiêu đề đầu → rỗng hoặc ô khối 0 không xa
+        assert!(l.o_trong(0.0, 20.0, 17).is_empty());
+        // Qua ranh khối 1 → khối 2: hàng cuối khối 1 (ô 11) rồi hàng đầu khối 2 (ô 12..16)
+        let r = l.o_trong(198.0 + 3.0 * 142.0 - 10.0, 198.0 + 3.0 * 142.0 + 40.0, 17);
+        assert_eq!(r, 11..16);
+        // Lưới liền: giống công thức hàng
+        let m = BoCucLuoi::moi(4.0 * 128.0 - 28.0 + 50.0, 100.0, 120.0, 28.0, 22.0);
+        assert_eq!(m.o_trong(0.0, 1e6, 10), 0..10);
+        assert_eq!(m.o_trong(150.0, 160.0, 10), 4..8);
+        assert_eq!(m.o_trong(1e6, 2e6, 10), 10..10);
+    }
+
+    #[test]
+    fn khoi_o_giao_khung_theo_tung_o() {
+        let l = lat();
+        for (a, b) in [((0.0, 0.0), (513.0, 5000.0)), ((50.0, 40.0), (150.0, 220.0)), ((300.0, 150.0), (40.0, 600.0)), ((0.0, 190.0), (20.0, 200.0)), ((400.0, 30.0), (500.0, 60.0))] {
+            let tung_o: Vec<usize> = (0..17)
+                .filter(|&i| {
+                    let (x, y) = l.goc_o(i);
+                    let (x0, x1, y0, y1) = (f32::min(a.0, b.0), f32::max(a.0, b.0), f32::min(a.1, b.1), f32::max(a.1, b.1));
+                    x < x1 && x + 100.0 > x0 && y < y1 && y + 120.0 > y0
+                })
+                .collect();
+            assert_eq!(l.o_giao_khung(a, b, 17), tung_o, "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn khoi_o_gan_kep_vao_khoi_gan_nhat() {
+        let l = lat();
+        // Hàng trống cuối khối 0 (chỉ 3 ô, cột 3 trống) → ô cuối khối, tỉ lệ 1
+        assert_eq!(l.o_gan(400.0, 60.0, 17), Some((2, 1.0)));
+        // Trên tiêu đề / trước khối đầu: kẹp ô đầu khối đầu
+        assert_eq!(l.o_gan(50.0, -10.0, 17).map(|(i, _)| i), Some(0));
+        // Dưới khối 1, trên khối 2 (khe): kẹp hàng cuối khối 1
+        assert_eq!(l.o_gan(50.0, 198.0 + 3.0 * 142.0 + 5.0, 17).map(|(i, _)| i), Some(12), "tiêu đề khối 2 → ô đầu khối 2");
+        assert_eq!(l.o_gan(50.0, 198.0 + 3.0 * 142.0 - 5.0, 17).map(|(i, _)| i), Some(11), "khe cuối khối 1 → hàng cuối khối 1");
+        assert_eq!(l.o_gan(50.0, 1e6, 17).map(|(i, _)| i), Some(16));
+        assert_eq!(l.o_gan(0.0, 0.0, 0), None);
+    }
+
+    /// Lưới liền (khối rỗng, như màn Xóa ghim) giữ đúng công thức đều cũ: ô i ở (le + cột·bước, hàng·cao_hàng).
+    #[test]
+    fn luoi_lien_khoi_rong_giu_cong_thuc_cu() {
+        for (rong, dem) in [(900.0, 0.0), (1234.0, 18.0), (300.0, 0.0), (80.0, 0.0)] {
+            let l = BoCucLuoi::deu(rong, 120.0, 200.0, dem, 12.0, 20.0);
+            assert!(l.khoi.is_empty());
+            let n = 57;
+            for i in 0..n {
+                let (hang, cot) = (i / l.so_cot, i % l.so_cot);
+                let mong = (l.le_trai + cot as f32 * (l.rong_o + l.khe_x), hang as f32 * l.cao_hang());
+                assert_eq!(l.goc_o(i), mong);
+                assert_eq!(l.o_tai(mong.0 + 1.0, mong.1 + 1.0, n), Some(i));
+            }
+            assert_eq!(l.cao_noi_dung(n), l.so_hang(n) as f32 * l.cao_hang());
+            assert_eq!(l.o_trong(0.0, 1e6, n), 0..n);
+            // Hàng đang thấy theo công thức cũ: hang_dau..hang_cuoi
+            let (y0, y1) = (3.5 * l.cao_hang(), 6.2 * l.cao_hang());
+            let (hd, hc) = ((y0 / l.cao_hang()).floor() as usize, ((y1 / l.cao_hang()).ceil() as usize).min(l.so_hang(n)));
+            assert_eq!(l.o_trong(y0, y1, n), (hd * l.so_cot).min(n)..(hc * l.so_cot).min(n));
+        }
     }
 }

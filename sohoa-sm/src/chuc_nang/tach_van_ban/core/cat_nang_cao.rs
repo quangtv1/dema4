@@ -281,6 +281,11 @@ impl CatNangCao {
         lay
     }
 
+    /// Số trang chip lấy được của 1 văn bản `l` trang (không chip → `None`).
+    pub fn so_trang_lay(&self, l: usize) -> Option<usize> {
+        self.co_chip().then(|| self.chip_lay(l).iter().filter(|k| k.is_some()).count())
+    }
+
     /// Áp lên các văn bản của 1 hồ sơ. Không chip → trả nguyên; có chip mà chưa chip nào hợp lệ → không văn bản nào.
     pub fn ap(&self, dai: DaiVanBan) -> DaiVanBan {
         if !self.co_chip() {

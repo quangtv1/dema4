@@ -479,3 +479,197 @@ fn xoa_ghim_nap_khong_ghi_hoan_tac_khong_dat_chua_luu() {
     assert_eq!(b.xoa_ghim(1).len(), 1);
     b.nap_xoa_ghim(99, vec![lan_xoa(1)]); // hồ sơ không có → bỏ qua, không panic
 }
+
+// ---- Lát văn bản + Hiển thị ----
+
+/// Bảng 1 hồ sơ `nhan.len()` trang với nhãn tự động theo từng vị trí.
+fn bang_nhan_theo(nhan: &[Nhan]) -> BangTrang {
+    let trang = nhan.iter().enumerate().map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 100 + i as u32, rong: 595.0, cao: 842.0, tu_dong: td(n, false, None), sua: Sua::default() }).collect();
+    BangTrang::moi(vec!["a.pdf".into()], trang)
+}
+
+/// 10 trang: 1 Index · 2-4 nội dung · 5 Split · 6 nội dung · 7 Trắng · 8 nội dung · 9 Split · 10 nội dung
+/// → ngoài văn bản [1], VB1 [2-4], VB2 [5-8, trắng bị bỏ], VB3 [9-10].
+fn bang_lat() -> BangTrang {
+    use Nhan::*;
+    bang_nhan_theo(&[Index, NoiDung, NoiDung, NoiDung, Split, NoiDung, Trang, NoiDung, Split, NoiDung])
+}
+
+const KHONG_AN: HienThiTrang = HienThiTrang { an_trang: false, an_index: false, an_noi_dung: false };
+
+fn khoi_gon(kh: &[KhoiVanBan]) -> Vec<(Option<usize>, usize, usize)> {
+    kh.iter().map(|k| (k.so_vb, k.so_trang, k.so_o)).collect()
+}
+
+#[test]
+fn hien_thi_an_tung_loai_va_to_hop() {
+    let b = bang_lat();
+    let tt = |an| b.thu_tu_hien(Loc::TatCa, None, Sap::ThuTu, an).0;
+    assert_eq!(tt(KHONG_AN), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    assert_eq!(tt(HienThiTrang { an_trang: true, ..KHONG_AN }), [0, 1, 2, 3, 4, 5, 7, 8, 9], "ẩn trắng (trang 7)");
+    assert_eq!(tt(HienThiTrang { an_index: true, ..KHONG_AN }), [1, 2, 3, 4, 5, 6, 7, 8, 9], "ẩn index (trang 1)");
+    assert_eq!(tt(HienThiTrang { an_noi_dung: true, ..KHONG_AN }), [0, 6], "ẩn nội dung gồm cả Split: còn Index + Trắng");
+    assert_eq!(tt(HienThiTrang { an_trang: true, an_index: true, ..KHONG_AN }), [1, 2, 3, 4, 5, 7, 8, 9]);
+    assert_eq!(tt(HienThiTrang { an_index: true, an_noi_dung: true, ..KHONG_AN }), [6]);
+    assert_eq!(tt(HienThiTrang { an_trang: true, an_noi_dung: true, ..KHONG_AN }), [0]);
+    assert!(tt(HienThiTrang { an_trang: true, an_index: true, an_noi_dung: true }).is_empty(), "tick đủ 3 = ẩn hết");
+}
+
+#[test]
+fn hien_thi_trang_split_bi_an_cung_noi_dung() {
+    let h = HienThiTrang { an_noi_dung: true, ..KHONG_AN };
+    assert!(h.an(Nhan::Split) && h.an(Nhan::NoiDung) && !h.an(Nhan::Index) && !h.an(Nhan::Trang));
+    assert!(!KHONG_AN.co_an() && h.co_an());
+}
+
+#[test]
+fn hien_thi_ap_cho_moi_bo_loc_va_chi_ho_so_dang_xem() {
+    let b = bang();
+    let an = HienThiTrang { an_trang: true, ..KHONG_AN };
+    // Bộ lọc Trắng: toàn bộ trang Trắng bị ẩn → rỗng
+    assert!(b.thu_tu_hien(Loc::Trang, None, Sap::ThuTu, an).0.is_empty());
+    assert_eq!(b.thu_tu_hien(Loc::Trang, None, Sap::ThuTu, KHONG_AN).0, [3]);
+    // Chỉ hồ sơ 1 (b): không có trang Trắng nên không đổi
+    assert_eq!(b.thu_tu_hien(Loc::TatCa, Some(1), Sap::ThuTu, an).0, [6, 7, 8, 9]);
+    // Sắp theo dung lượng vẫn bỏ trang ẩn
+    assert!(!b.thu_tu_hien(Loc::TatCa, None, Sap::DungLuongTang, an).0.contains(&3));
+}
+
+#[test]
+fn hien_thi_dem_va_chu_dem() {
+    let b = bang_lat();
+    let tat_ca = HienThiTrang { an_trang: true, an_index: true, an_noi_dung: true };
+    let so = SoLoai::cua(b.tong);
+    assert_eq!(so, SoLoai { trang: 1, index: 1, noi_dung: 8 });
+    assert_eq!(tat_ca.dem(b.tong), so);
+    assert_eq!(tat_ca.chu_dem(b.tong), "Ẩn 1 trắng · 1 index · 8 nội dung");
+    assert_eq!(HienThiTrang { an_noi_dung: true, ..KHONG_AN }.chu_dem(b.tong), "Ẩn 8 nội dung");
+    assert_eq!(HienThiTrang { an_trang: true, an_index: true, ..KHONG_AN }.chu_dem(b.tong), "Ẩn 1 trắng · 1 index");
+    assert_eq!(KHONG_AN.chu_dem(b.tong), "");
+    // Số ẩn khớp số trang thực sự bị bỏ khỏi lưới
+    let con = b.thu_tu_hien(Loc::TatCa, None, Sap::ThuTu, tat_ca).0.len() as u32;
+    let a = tat_ca.dem(b.tong);
+    assert_eq!(con + a.noi_dung + a.index + a.trang, b.tong.hien);
+}
+
+#[test]
+fn hien_thi_trang_da_xoa_khong_tinh_vao_dem_an() {
+    let mut b = bang_lat();
+    b.sua(TC, "Xoá", &[2], &[], |t| Sua { co: t.sua.co | CO_DA_XOA, ..t.sua });
+    let an = HienThiTrang { an_noi_dung: true, ..KHONG_AN };
+    assert_eq!(an.dem(b.tong).noi_dung, 7, "trang đã xoá không nằm trong số đếm");
+    assert_eq!(an.chu_dem(b.tong), "Ẩn 7 nội dung");
+}
+
+#[test]
+fn lat_van_ban_chia_khoi_dung_va_nhan() {
+    let b = bang_lat();
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, KHONG_AN);
+    assert_eq!(ds, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], "Lát giữ thứ tự trang");
+    // (số VB, số trang văn bản, số ô): ngoài [Index] · VB1 · VB2 (trắng là ô nhưng không tính vào 3 trang giữ) · VB3
+    assert_eq!(khoi_gon(&khoi), [(None, 1, 1), (Some(1), 3, 3), (Some(2), 3, 4), (Some(3), 2, 2)]);
+    assert_eq!(khoi.iter().map(|k| k.so_o).sum::<usize>(), ds.len());
+    assert!(khoi.iter().all(|k| k.ho_so == 0));
+}
+
+#[test]
+fn lat_van_ban_chi_o_bo_loc_tat_ca() {
+    let b = bang_lat();
+    for l in [Loc::Index, Loc::Trang, Loc::DiemCat, Loc::NghiTrang, Loc::NghiXoay] {
+        let (ds, khoi) = b.thu_tu_hien(l, None, Sap::LatVanBan, KHONG_AN);
+        assert!(khoi.is_empty(), "{l:?}: không chia khối");
+        assert_eq!(ds, b.thu_tu(l, None, Sap::ThuTu));
+    }
+    assert!(b.thu_tu_hien(Loc::TatCa, None, Sap::ThuTu, KHONG_AN).1.is_empty());
+    assert!(b.thu_tu_hien(Loc::TatCa, None, Sap::DungLuongTang, KHONG_AN).1.is_empty());
+}
+
+#[test]
+fn lat_van_ban_voi_an_trang_bo_o_nhung_giu_so_trang_van_ban() {
+    let b = bang_lat();
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, HienThiTrang { an_trang: true, ..KHONG_AN });
+    assert_eq!(ds, [0, 1, 2, 3, 4, 5, 7, 8, 9]);
+    assert_eq!(khoi_gon(&khoi), [(None, 1, 1), (Some(1), 3, 3), (Some(2), 3, 3), (Some(3), 2, 2)]);
+    // Ẩn Index: khối "ngoài văn bản" không còn ô → bỏ khối
+    let (_, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, HienThiTrang { an_index: true, ..KHONG_AN });
+    assert_eq!(khoi_gon(&khoi), [(Some(1), 3, 3), (Some(2), 3, 4), (Some(3), 2, 2)]);
+    // Ẩn nội dung: còn Index (ngoài) và Trắng (trong VB2)
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, HienThiTrang { an_noi_dung: true, ..KHONG_AN });
+    assert_eq!(ds, [0, 6]);
+    assert_eq!(khoi_gon(&khoi), [(None, 1, 1), (Some(2), 3, 1)]);
+    // Ẩn hết: không ô, không khối
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, HienThiTrang { an_trang: true, an_index: true, an_noi_dung: true });
+    assert!(ds.is_empty() && khoi.is_empty());
+}
+
+#[test]
+fn lat_van_ban_nhieu_ho_so_khong_gop_khoi_qua_ho_so() {
+    let b = bang();
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, KHONG_AN);
+    assert_eq!(ds.len(), 10);
+    assert_eq!(khoi.iter().map(|k| k.so_o).sum::<usize>(), 10);
+    assert!(khoi.iter().any(|k| k.ho_so == 0) && khoi.iter().any(|k| k.ho_so == 1));
+    // Mỗi khối chỉ chứa trang cùng hồ sơ, liên tiếp theo thứ tự khối
+    let mut dau = 0;
+    for k in &khoi {
+        assert!(ds[dau..dau + k.so_o].iter().all(|&p| b.trang[p as usize].ho_so == k.ho_so));
+        dau += k.so_o;
+    }
+    // Chỉ hồ sơ 1
+    let (ds1, khoi1) = b.thu_tu_hien(Loc::TatCa, Some(1), Sap::LatVanBan, KHONG_AN);
+    assert_eq!(ds1, [6, 7, 8, 9]);
+    assert!(khoi1.iter().all(|k| k.ho_so == 1));
+}
+
+#[test]
+fn lat_van_ban_theo_vi_tri_sau_khi_doi_cho() {
+    let mut b = bang_lat();
+    // Đổi chỗ trang 3 (nội dung VB1) và trang 9 (Split đầu VB3): nhãn đi theo trang, văn bản tính lại theo vị trí
+    assert_eq!(b.doi_cho(TC, 2, 8, &[]), 2);
+    let (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, KHONG_AN);
+    assert_eq!(ds.len(), 10);
+    assert_eq!(khoi.iter().map(|k| k.so_o).sum::<usize>(), 10);
+    assert_eq!(ds, b.thu_tu(Loc::TatCa, None, Sap::ThuTu), "Lát vẫn là thứ tự vị trí hiện tại");
+    assert_eq!(khoi.len(), b.van_ban(0).van_ban.len() + 1, "mỗi văn bản một khối + khối Index đầu hồ sơ");
+}
+
+#[test]
+fn hien_thi_khong_doi_ket_qua_tach() {
+    let b = bang_lat();
+    let truoc = (b.van_ban(0), b.bang_nhan(), b.chu_ky_ho_so(false), b.tong, b.phien_ban);
+    for an in [HienThiTrang { an_trang: true, ..KHONG_AN }, HienThiTrang { an_noi_dung: true, ..KHONG_AN }, HienThiTrang { an_trang: true, an_index: true, an_noi_dung: true }] {
+        for sap in [Sap::ThuTu, Sap::LatVanBan, Sap::DungLuongGiam] {
+            let _ = b.thu_tu_hien(Loc::TatCa, None, sap, an);
+        }
+    }
+    assert_eq!(truoc, (b.van_ban(0), b.bang_nhan(), b.chu_ky_ho_so(false), b.tong, b.phien_ban), "ẩn trang chỉ đổi danh sách hiện, không đổi nhãn / văn bản / số đếm");
+    // Văn bản vẫn tính cả trang đang ẩn
+    assert_eq!(b.van_ban(0).van_ban.len(), 3);
+}
+
+#[test]
+fn lat_van_ban_1000_trang_tinh_bo_cuc_nhanh() {
+    use std::time::Instant;
+    // 1000 trang, cứ ~7 trang một Split, rải Index / Trắng
+    let nhan: Vec<Nhan> = (0..1000).map(|i| if i % 7 == 0 { Nhan::Split } else if i % 31 == 0 { Nhan::Index } else if i % 11 == 0 { Nhan::Trang } else { Nhan::NoiDung }).collect();
+    let b = bang_nhan_theo(&nhan);
+    let an = HienThiTrang { an_trang: true, an_index: true, ..KHONG_AN };
+    // Làm nóng một lần rồi lấy lần nhanh nhất của 20 lần
+    let _ = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, an);
+    let mut tot_nhat = std::time::Duration::MAX;
+    let (mut ds, mut khoi) = (Vec::new(), Vec::new());
+    let mut bc = crate::giao_dien::bo_chon::BoCucLuoi::deu(1200.0, 120.0, 200.0, 12.0, 12.0, 16.0);
+    for _ in 0..20 {
+        let t = Instant::now();
+        (ds, khoi) = b.thu_tu_hien(Loc::TatCa, None, Sap::LatVanBan, an);
+        let so_o: Vec<usize> = khoi.iter().map(|k| k.so_o).collect();
+        bc.dat_khoi(&so_o, 28.0);
+        tot_nhat = tot_nhat.min(t.elapsed());
+    }
+    println!("1000 trang Lát + ẩn: {} ô, {} khối, bố cục {:?}", ds.len(), khoi.len(), tot_nhat);
+    assert_eq!(khoi.iter().map(|k| k.so_o).sum::<usize>(), ds.len());
+    // Chỉ vẽ hàng đang thấy: 1 màn 800 px không chạm quá vài chục ô
+    let r = bc.o_trong(3000.0, 3800.0, ds.len());
+    assert!(!r.is_empty() && r.len() < 80, "vẽ {} ô", r.len());
+    assert!(tot_nhat.as_secs_f64() * 1e3 <= 5.0, "bố cục 1000 trang mất {tot_nhat:?} (> 5 ms)");
+}

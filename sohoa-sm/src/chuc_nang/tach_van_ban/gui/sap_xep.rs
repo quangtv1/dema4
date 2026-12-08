@@ -41,15 +41,7 @@ pub fn dich_tai(bc: &BoCucLuoi, x: f32, y: f32, thu_tu: &[u32], mot_trang: bool)
     if n == 0 {
         return None;
     }
-    let hang = ((y / bc.cao_hang()).floor().max(0.0) as usize).min(bc.so_hang(n) - 1);
-    let buoc = bc.rong_o + bc.khe_x;
-    let xx = x - bc.le_trai;
-    let cot = ((xx / buoc).floor().max(0.0) as usize).min(bc.so_cot - 1);
-    let mut ti_le = (xx - cot as f32 * buoc) / bc.rong_o;
-    let mut i = hang * bc.so_cot + cot;
-    if i >= n {
-        (i, ti_le) = (n - 1, 1.0);
-    }
+    let (i, ti_le) = bc.o_gan(x, y, n)?;
     let k = thu_tu[i];
     Some(if ti_le < GIUA_TU {
         Dich::Truoc(k)
@@ -149,7 +141,7 @@ mod tests {
 
     /// 3 cột, ô rộng 100 cao 150, khe ngang 20, khe dọc 30, lề trái 10: ô i ở x = 10 + 120·cột.
     fn bc() -> BoCucLuoi {
-        BoCucLuoi { so_cot: 3, rong_o: 100.0, cao_o: 150.0, khe_x: 20.0, khe_y: 30.0, le_trai: 10.0 }
+        BoCucLuoi { so_cot: 3, rong_o: 100.0, cao_o: 150.0, khe_x: 20.0, khe_y: 30.0, le_trai: 10.0, khoi: Vec::new() }
     }
     const DS: [u32; 7] = [10, 11, 12, 13, 14, 15, 16];
 
