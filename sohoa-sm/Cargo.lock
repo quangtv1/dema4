@@ -5189,6 +5189,7 @@ dependencies = [
  "base64 0.22.1",
  "base64ct",
  "calamine",
+ "cc",
  "chrono",
  "cms",
  "crc32fast",

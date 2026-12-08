@@ -95,6 +95,8 @@ cryptoki = "0.12"
 
 [build-dependencies]
 winresource = "0.1"
+# Biên dịch lớp C sửa hệ số JPEG (c_ngoai/libjpeg-jctrans)
+cc = "1"
 
 [profile.release]
 lto = true
