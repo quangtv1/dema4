@@ -301,6 +301,7 @@ impl ManTach {
         ui.horizontal(|ui| {
             let mut job = egui::text::LayoutJob::default();
             let rh = bang_kieu::bang(ui.ctx()).la_red_hat;
+            let chu_an = self.an.chu_dem(self.ho_so_loc.map_or(b.tong, |h| b.dem_ho_so(h)));
             let (n_luoi, n_xoa, n_chon) = (so_nguyen(self.thu_tu.len()), so_nguyen(b.tong.da_xoa as usize), so_nguyen(self.chon.so_luong()));
             if rh {
                 // Red Hat: chữ thường không đậm, chỉ số liệu đổi sang màu đậm
@@ -309,8 +310,11 @@ impl ManTach {
                     job.append(&format!("{}{ten}: ", if i == 0 { "" } else { " · " }), 0.0, dinh_dang(rh::CHU_PHU));
                     job.append(gia_tri, 0.0, dinh_dang(rh::CHU));
                 }
+                if !chu_an.is_empty() {
+                    job.append(&format!(" · {chu_an}"), 0.0, dinh_dang(rh::CHU_PHU));
+                }
             } else {
-                job.append(&format!("Trong lưới: {n_luoi} · Đã xoá: {n_xoa} · Đã chọn: {n_chon}"), 0.0, chu_dong(CHU_PHU, false));
+                job.append(&format!("Trong lưới: {n_luoi} · Đã xoá: {n_xoa} · Đã chọn: {n_chon}{}", if chu_an.is_empty() { String::new() } else { format!(" · {chu_an}") }), 0.0, chu_dong(CHU_PHU, false));
             }
             ui.label(job);
             self.bao_tam(ui);

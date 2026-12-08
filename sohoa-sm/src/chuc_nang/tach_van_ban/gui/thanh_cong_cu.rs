@@ -12,7 +12,7 @@ use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::{nut, nut_mau};
 
 use super::{phan_tram_nac, ten_loc, ManTach, NAC_ANH, Viec, XANH_NUT};
-use super::bang_trang::{BangTrang, Loc, Sap};
+use super::bang_trang::{BangTrang, HienThiTrang, Loc, Sap, SoLoai};
 
 impl ManTach {
     pub(super) fn thanh_cong_cu(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
@@ -97,6 +97,7 @@ impl ManTach {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let ten_sap = match self.sap {
                         Sap::ThuTu => "Sắp xếp",
+                        Sap::LatVanBan => "Lát văn bản",
                         Sap::DungLuongTang => "Nhỏ → lớn",
                         Sap::DungLuongGiam => "Lớn → nhỏ",
                     };
@@ -105,17 +106,14 @@ impl ManTach {
                         if bk.la_red_hat {
                             ui.spacing_mut().icon_spacing = 8.0;
                         }
-                        ui.add(nut_phang((atom(BieuTuong::SapXep, 15.0), ten_sap, atom(BieuTuong::ChevronXuong, 11.0)), false)).on_hover_text("Sắp xếp")
+                        ui.add(nut_phang((atom(BieuTuong::SapXep, 15.0), ten_sap, atom(BieuTuong::ChevronXuong, 11.0)), self.sap != Sap::ThuTu || self.an.co_an())).on_hover_text("Sắp xếp · Hiển thị")
                     })
                     .inner;
-                    egui::Popup::menu(&r).show(|ui| {
-                        for (s, icon, ten) in [(Sap::ThuTu, BieuTuong::DanhSachSo, "Thứ tự trang"), (Sap::DungLuongTang, BieuTuong::TangDan, "Dung lượng: nhỏ → lớn"), (Sap::DungLuongGiam, BieuTuong::GiamDan, "Dung lượng: lớn → nhỏ")] {
-                            if muc_menu_icon(ui, icon, ten, self.sap == s, 200.0).clicked() {
-                                viec.push(Viec::DatSap(s));
-                                ui.close();
-                            }
-                        }
-                    });
+                    egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| menu_sap_xep(ui, self.sap, self.an, dem, viec));
+                    let chu_an = self.an.chu_dem(dem);
+                    if !chu_an.is_empty() {
+                        ui.label(RichText::new(chu_an).size(chu_de::co(12.0)).color(CHU_PHU)).on_hover_text("Chỉ ẩn trên lưới, vẫn tính khi tách");
+                    }
                     ngan(ui);
                     nut_thu_phong(ui, phan_tram_nac(cfg.co_anh_hs), cfg.co_anh_hs > 0, (cfg.co_anh_hs as usize) < NAC_ANH.len() - 1, "ảnh", viec, Viec::CoAnh(-1), Viec::CoAnh(1));
                     ngan(ui);
@@ -309,4 +307,74 @@ pub(super) fn nut_xoay(ui: &mut egui::Ui, co_chon: bool, viec: &mut Vec<Viec>) {
 pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32) {
     let diem = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     painter.extend(egui::Shape::dashed_line(&diem, net, dai, dai * 0.75));
+}
+
+/// Rộng menu Sắp xếp và cao mỗi dòng (kiểu PatternFly).
+const RONG_MENU_SAP: f32 = 250.0;
+const CAO_DONG_AN: f32 = 32.0;
+/// Ô tick PatternFly: viền xám, bật = nền xanh #0066cc + ✓ trắng.
+const VIEN_O_AN: Color32 = Color32::from_rgb(0x8A, 0x8D, 0x90);
+const NEN_O_AN: Color32 = Color32::from_rgb(0x00, 0x66, 0xCC);
+
+/// Menu Sắp xếp: chọn cách sắp (chọn xong đóng menu), rồi 3 ô tick Hiển thị (đổi ngay, menu giữ mở).
+/// `dem` = số đếm phạm vi đang xem, cho số trang từng loại ở mép phải.
+fn menu_sap_xep(ui: &mut egui::Ui, sap: Sap, an: HienThiTrang, dem: super::bang_trang::Dem, viec: &mut Vec<Viec>) {
+    ui.set_min_width(RONG_MENU_SAP);
+    let muc = [(Sap::ThuTu, BieuTuong::DanhSachSo, "Thứ tự trang"), (Sap::LatVanBan, BieuTuong::Luoi, "Lát văn bản"), (Sap::DungLuongTang, BieuTuong::TangDan, "Dung lượng: nhỏ → lớn"), (Sap::DungLuongGiam, BieuTuong::GiamDan, "Dung lượng: lớn → nhỏ")];
+    for (i, (s, icon, ten)) in muc.into_iter().enumerate() {
+        if i == 2 {
+            ui.separator();
+        }
+        let r = muc_menu_icon(ui, icon, ten, sap == s, RONG_MENU_SAP);
+        let r = if s == Sap::LatVanBan { r.on_hover_text("Mỗi văn bản một khối có nhãn — chỉ ở bộ lọc Tất cả") } else { r };
+        if r.clicked() {
+            viec.push(Viec::DatSap(s));
+            ui.close();
+        }
+    }
+    ui.separator();
+    ui.add_space(2.0);
+    ui.horizontal(|ui| {
+        ui.add_space(12.0);
+        ui.label(RichText::new("Hiển thị").size(chu_de::co(12.0)).color(CHU_PHU));
+    });
+    let so = SoLoai::cua(dem);
+    let dong = [("Ẩn trang trắng", an.an_trang, so.trang, "Trang gán nhãn Trắng"), ("Ẩn trang index", an.an_index, so.index, "Trang gán nhãn Index"), ("Ẩn nội dung", an.an_noi_dung, so.noi_dung, "Trang nội dung, gồm cả trang Split")];
+    let mut moi = an;
+    for (i, (ten, bat, n, goi_y)) in dong.into_iter().enumerate() {
+        if dong_an(ui, ten, bat, n, goi_y).clicked() {
+            match i {
+                0 => moi.an_trang = !bat,
+                1 => moi.an_index = !bat,
+                _ => moi.an_noi_dung = !bat,
+            }
+        }
+    }
+    if moi != an {
+        viec.push(Viec::DatAn(moi));
+    }
+}
+
+/// Một dòng Hiển thị: ô tick 16 × 16 bo 3 · chữ · số trang ở mép phải. Chỉ có ô tick, chữ, số (không icon).
+fn dong_an(ui: &mut egui::Ui, ten: &str, bat: bool, so: u32, goi_y: &str) -> egui::Response {
+    let rong = ui.available_width().max(RONG_MENU_SAP);
+    let (o, r) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(CAO_DONG_AN)), Sense::click());
+    r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, bat, ten));
+    let p = ui.painter();
+    if r.hovered() {
+        p.rect_filled(o, ui.visuals().widgets.hovered.corner_radius, ui.visuals().widgets.hovered.weak_bg_fill);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    let tick = Rect::from_center_size(egui::pos2(o.left() + 12.0 + 8.0, o.center().y), egui::vec2(16.0, 16.0));
+    if bat {
+        p.rect_filled(tick, 3.0, NEN_O_AN);
+        let d = |x: f32, y: f32| tick.min + egui::vec2(x, y);
+        p.add(egui::Shape::line(vec![d(3.6, 8.4), d(6.6, 11.4), d(12.4, 4.8)], Stroke::new(2.0, Color32::WHITE)));
+    } else {
+        p.rect(tick, 3.0, Color32::WHITE, Stroke::new(1.0, VIEN_O_AN), StrokeKind::Inside);
+    }
+    let mau = ui.visuals().widgets.inactive.text_color();
+    p.text(egui::pos2(tick.right() + 10.0, o.center().y), egui::Align2::LEFT_CENTER, ten, egui::TextStyle::Button.resolve(ui.style()), mau);
+    p.text(egui::pos2(o.right() - 12.0, o.center().y), egui::Align2::RIGHT_CENTER, so_nguyen(so as usize), egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
+    r.on_hover_text(goi_y)
 }

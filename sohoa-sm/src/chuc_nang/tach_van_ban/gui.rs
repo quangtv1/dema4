@@ -20,6 +20,8 @@ mod ve;
 mod xu_ly_viec;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_hien_thi;
 
 
 use bang_ho_so::cot_trai_panel;
@@ -39,7 +41,7 @@ use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
-use bang_trang::{BangTrang, Loc, Sap};
+use bang_trang::{BangTrang, HienThiTrang, KhoiVanBan, Loc, Sap};
 // Tên `chon` giữ cho các file con chưa đổi đường dẫn (`du_lieu`, `ve`).
 use crate::giao_dien::bo_chon::{self as chon, BoChon};
 
@@ -113,6 +115,8 @@ enum Viec {
     BoChon,
     DatLoc(Loc),
     DatSap(Sap),
+    /// Đổi trạng thái Hiển thị (ẩn trang theo loại).
+    DatAn(HienThiTrang),
     CoAnh(i32),
     LuuNhan,
     /// Bấm nhãn góc "Trắng?" / góc đề xuất ngoài bộ lọc → mở bộ lọc, chọn sẵn trang.
@@ -145,8 +149,12 @@ pub struct ManTach {
     loc_menu: Loc,
     pub ho_so_loc: Option<u32>,
     pub sap: Sap,
+    /// Ẩn trang theo loại (Sắp xếp ▸ Hiển thị): một trạng thái dùng chung cho lưới và hộp Xem lớn.
+    pub an: HienThiTrang,
     thu_tu: Vec<u32>,
-    khoa_thu_tu: Option<(Loc, Option<u32>, Sap, u64)>,
+    /// Khối văn bản của lưới khi Sắp xếp = Lát văn bản (rỗng ở chế độ khác).
+    khoi_vb: Vec<KhoiVanBan>,
+    khoa_thu_tu: Option<(Loc, Option<u32>, Sap, HienThiTrang, u64)>,
     ten_hien: Vec<String>,
     /// Tên hồ sơ ở cột trái: `ten_hien` + đuôi gốc (`.pdf` / `.PDF`).
     ten_cot: Vec<String>,
@@ -277,6 +285,8 @@ impl Default for ManTach {
             loc_menu: Loc::TatCa,
             ho_so_loc: None,
             sap: Sap::ThuTu,
+            an: HienThiTrang::default(),
+            khoi_vb: Vec::new(),
             thu_tu: Vec::new(),
             khoa_thu_tu: None,
             ten_hien: Vec::new(),

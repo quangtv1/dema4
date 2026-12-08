@@ -12,6 +12,12 @@ use crate::chuc_nang::tach_van_ban::core::phan_tich::{gan_nhan, NhanTuDong};
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
 use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 
+mod hien_thi;
+mod lat;
+
+pub use hien_thi::{HienThiTrang, SoLoai};
+pub use lat::KhoiVanBan;
+
 /// Cờ của trang (3 bit đầu trùng `trang_thai` trong cache).
 pub const CO_GIU_NOI_DUNG: u8 = GIU_NOI_DUNG;
 pub const CO_DA_XOA: u8 = DA_XOA;
@@ -108,6 +114,15 @@ pub enum Sap {
     ThuTu,
     DungLuongTang,
     DungLuongGiam,
+    /// Chia lưới thành khối theo văn bản (chỉ có tác dụng ở bộ lọc Tất cả; còn lại giữ thứ tự trang).
+    LatVanBan,
+}
+
+impl Sap {
+    /// Vị trí trên lưới còn theo thứ tự trang (kéo thả đổi thứ tự có nghĩa).
+    pub fn theo_thu_tu(self) -> bool {
+        matches!(self, Sap::ThuTu | Sap::LatVanBan)
+    }
 }
 
 /// Số đếm (trang chưa xoá) theo nhãn / cờ.
@@ -572,19 +587,10 @@ impl BangTrang {
             }
     }
 
-    /// Thứ tự hiện của lưới (bỏ trang đã xoá): theo hồ sơ, trong hồ sơ theo thứ tự trang hiện tại.
+    /// Thứ tự hiện của lưới (bỏ trang đã xoá), không ẩn trang theo loại.
+    #[cfg(test)]
     pub fn thu_tu(&self, l: Loc, ho_so: Option<u32>, sap: Sap) -> Vec<u32> {
-        let ho_so_hien: Vec<usize> = match ho_so {
-            Some(h) => (h as usize..self.ho_so.len()).take(1).collect(),
-            None => (0..self.ho_so.len()).collect(),
-        };
-        let mut ds: Vec<u32> = ho_so_hien.into_iter().flat_map(|h| self.hoan_vi[h].iter().map(move |&so| self.dau[h] + so - 1)).filter(|&k| self.thuoc_loc(k, l)).collect();
-        match sap {
-            Sap::ThuTu => {}
-            Sap::DungLuongTang => ds.sort_by_key(|&k| self.trang[k as usize].dung_luong),
-            Sap::DungLuongGiam => ds.sort_by_key(|&k| std::cmp::Reverse(self.trang[k as usize].dung_luong)),
-        }
-        ds
+        self.thu_tu_hien(l, ho_so, sap, HienThiTrang::default()).0
     }
 
     /// Còn trang Nghi trắng / Nghi xoay (chưa xoá) → chưa cho Tách.

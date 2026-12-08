@@ -9,7 +9,7 @@ use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 
 use super::{bang_trang, phong_to, sap_xep, tab_van_ban, ten_loc, xem_trang, Chay, ManTach, Tab, Viec, NAC_ANH};
-use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom, Sap};
+use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom};
 use super::sap_xep::Dich;
 use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 
@@ -21,9 +21,9 @@ impl ManTach {
             self.thu_tu.clear();
             return;
         };
-        let khoa = (self.loc, self.ho_so_loc, self.sap, b.phien_ban);
+        let khoa = (self.loc, self.ho_so_loc, self.sap, self.an, b.phien_ban);
         if self.khoa_thu_tu != Some(khoa) {
-            self.thu_tu = b.thu_tu(self.loc, self.ho_so_loc, self.sap);
+            (self.thu_tu, self.khoi_vb) = b.thu_tu_hien(self.loc, self.ho_so_loc, self.sap, self.an);
             self.khoa_thu_tu = Some(khoa);
             self.chon.giu_trong(&self.thu_tu);
         }
@@ -94,8 +94,8 @@ impl ManTach {
             // Bỏ khỏi văn bản = gán Trắng (không có trong file tách; bỏ luôn cờ Nghi trắng)
             Viec::BoKhoiVb => doi = b.gan(nhom, &ds, &ds, Nhan::Trang),
             // Kéo thả: trong lưới (đổi chỗ / chèn) hoặc thả lên 1 văn bản khác ở cột trái (vào cuối văn bản đó).
-            // Tab Hồ sơ chỉ nhận ở bộ lọc Tất cả sắp theo thứ tự.
-            Viec::KeoTha(k, dich) if la_vb || (self.loc == Loc::TatCa && self.sap == Sap::ThuTu) => {
+            // Tab Hồ sơ chỉ nhận ở bộ lọc Tất cả sắp theo thứ tự (kể cả Lát văn bản).
+            Viec::KeoTha(k, dich) if la_vb || (self.loc == Loc::TatCa && self.sap.theo_thu_tu()) => {
                 let nhom_k = sap_xep::nhom_keo(b, &ds, k);
                 doi = match dich {
                     Dich::DoiCho(x) => b.doi_cho(nhom, k, x, &ds),
@@ -185,7 +185,7 @@ impl ManTach {
                     self.loc_menu = l;
                 }
                 self.chon.bo_het();
-                let thu_tu_moi = b.thu_tu(l, self.ho_so_loc, self.sap);
+                let thu_tu_moi = b.thu_tu_hien(l, self.ho_so_loc, self.sap, self.an).0;
                 match self.vi_tri_loc.get(&l).copied().filter(|k| thu_tu_moi.contains(k)) {
                     Some(k) => {
                         self.chon.chon_rieng(k);
@@ -203,6 +203,7 @@ impl ManTach {
                 self.cuon_toi = Some(k);
             }
             Viec::DatSap(s) => self.sap = s,
+            Viec::DatAn(an) => self.an = an,
             Viec::CoAnh(d) => {
                 let moi = (cfg.co_anh_hs as i32 + d).clamp(0, NAC_ANH.len() as i32 - 1) as u8;
                 if moi != cfg.co_anh_hs {
