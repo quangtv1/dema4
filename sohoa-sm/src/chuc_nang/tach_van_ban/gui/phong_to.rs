@@ -484,7 +484,9 @@ mod tests {
             let modifiers = egui::Modifiers { command, ..Default::default() };
             raw.events.push(egui::Event::ModifiersChanged(modifiers));
             raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
-            let _ = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            let mut ra = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            // Không có bộ vẽ nhận ảnh: bỏ lệnh nạp / giải phóng texture của khung hình, nếu không epaint báo "Dropped TexturesDelta"
+            ra.textures_delta.clear();
             man.cap_nhat_thu_tu();
         };
         // I chỉ chọn nhãn, chưa đổi gì; Enter mới áp Index và sang trang nghi kế
@@ -522,7 +524,9 @@ mod tests {
         let bam = |man: &mut ManTach, cfg: &mut CauHinh, key: egui::Key| {
             let mut raw = egui::RawInput::default();
             raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
-            let _ = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            let mut ra = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            // Không có bộ vẽ nhận ảnh: bỏ lệnh nạp / giải phóng texture của khung hình, nếu không epaint báo "Dropped TexturesDelta"
+            ra.textures_delta.clear();
             man.cap_nhat_thu_tu();
         };
         let dang = |man: &ManTach| man.phong_to.as_ref().and_then(|p| p.trang());
@@ -552,7 +556,9 @@ mod tests {
         let bam = |man: &mut ManTach, cfg: &mut CauHinh, key: egui::Key| {
             let mut raw = egui::RawInput::default();
             raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
-            let _ = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            let mut ra = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), cfg));
+            // Không có bộ vẽ nhận ảnh: bỏ lệnh nạp / giải phóng texture của khung hình, nếu không epaint báo "Dropped TexturesDelta"
+            ra.textures_delta.clear();
             man.cap_nhat_thu_tu();
         };
         let mut cfg = CauHinh::default();
@@ -600,7 +606,9 @@ mod tests {
             if let Some(key) = key {
                 raw.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() });
             }
-            let _ = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), &mut cfg));
+            let mut ra = ctx.run_ui(raw, |ui| man.hop_phong_to(&ui.ctx().clone(), &mut cfg));
+            // Không có bộ vẽ nhận ảnh: bỏ lệnh nạp / giải phóng texture của khung hình, nếu không epaint báo "Dropped TexturesDelta"
+            ra.textures_delta.clear();
             man.cap_nhat_thu_tu();
             let _ = cho;
         }
