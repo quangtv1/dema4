@@ -305,6 +305,8 @@ impl ManXoaGhim {
                 p.add(Shape::convex_polygon(q.to_vec(), tk::NHAN_DIEN_NEN, Stroke::new(1.0, tk::NHAN_DIEN_VIEN)));
             }
         }
+        // Nét bút lông xoá (dưới vùng)
+        self.ve_net_trang(ui, t, bh, dpi as f64, ty);
         // Vẽ vùng của công cụ Xóa ghim
         let chinh = self.bo.chinh();
         let mot = self.bo.chon.len() == 1;
@@ -312,7 +314,7 @@ impl ManXoaGhim {
         let mut o_chinh = None;
         // Vùng dưới con trỏ (nhãn tên hiện khi rê hoặc chọn)
         let re = match (self.ve, &self.keo, ui.ctx().pointer_hover_pos().filter(|q| o.contains(*q) && ui.clip_rect().contains(*q))) {
-            (None, None, Some(q)) => self.tim_hien(t, pos_anh(q), kich, dpi as f64),
+            (None, None, Some(q)) if !self.but.bat => self.tim_hien(t, pos_anh(q), kich, dpi as f64),
             _ => None,
         };
         // Nhãn tên nằm ngay trên vùng, ra ngoài trang thì bị cắt theo trang
@@ -360,6 +362,17 @@ impl ManXoaGhim {
                 }
             }
         }
+        // Tên nét bút ("Nét 1"…) như tên vùng: hiện khi nét đang chọn hoặc đang rê chuột lên (ngoài lúc tô)
+        let re_net = if self.but.bat || self.keo.is_some() || re.is_some() {
+            None
+        } else {
+            ui.ctx().pointer_hover_pos().filter(|q| o.contains(*q) && ui.clip_rect().contains(*q)).and_then(|q| self.tim_net(t, q, bh, dpi as f64, ty))
+        };
+        for (c, n) in self.bo.net_cua_trang(t) {
+            if self.bo.net_chon.contains(&c) || re_net == Some(c) {
+                nhan.push((self.ten_net(c), self.hop_net_man(n, bh, dpi as f64, ty), tk::VUNG_VE_VIEN));
+            }
+        }
         for (ten, hop, nen) in nhan {
             ve_nhan(&p_nhan, &ten, egui::pos2(hop.left(), hop.top() - 1.0 - tk::cc(CAO_NHAN)), nen);
         }
@@ -370,7 +383,7 @@ impl ManXoaGhim {
         // Gợi ý góc / dải cạnh sẽ tạo ở vị trí con trỏ (chuột phải để tạo); menu đang mở thì giữ gợi ý của menu
         let goi_y = if egui::Popup::context_menu(&ph).is_open() {
             self.menu_vi_tri.0
-        } else if self.ve.is_none() && self.keo.is_none() && re.is_none() && !ctx.input(|i| i.pointer.any_down()) {
+        } else if self.ve.is_none() && !self.but.bat && self.keo.is_none() && re.is_none() && !ctx.input(|i| i.pointer.any_down()) {
             ph.hover_pos().and_then(|q| bien_hinh::vi_tri_gan(bh.tu_man(q), GAN_MEP))
         } else {
             None
@@ -382,6 +395,12 @@ impl ManXoaGhim {
         }
         let shift = ctx.input(|i| i.modifiers.shift);
         let diem_dau = || ctx.input(|i| i.pointer.press_origin());
+        self.ve_tay_nam_net(ui, t, bh, (w, h), dpi as f64);
+        // ----- Bút lông -----
+        if self.but.bat {
+            self.lop_but(&ph, t, bh, ctx, (w, h), dpi as f64, ty);
+            return;
+        }
         // ----- Chế độ vẽ -----
         if let Some(loai) = self.ve {
             if ph.drag_started() {
@@ -441,7 +460,34 @@ impl ManXoaGhim {
         }
         if ph.drag_started() {
             if let Some(q) = diem_dau().or(ph.interact_pointer_pos()) {
-                self.bat_dau_keo(t, q, shift, &canh_tai);
+                // Nét bút là 1 vùng chọn: tay nắm → co giãn; thân nét → dời (kèm vùng đang chọn); thân vùng đang chọn khi
+                // cũng có nét đang chọn → dời cả lựa chọn; còn lại như vùng chữ nhật
+                let vung = self.tim_hien(t, pos_anh(q), kich, dpi as f64);
+                let than_vung_chon = vung.filter(|c| self.bo.dang_chon(*c)).and_then(|c| self.bo.lay(c)).and_then(|z| canh_tai(z, q)).is_some_and(|c| c.than());
+                if let Some(canh) = self.canh_net_tai(t, q, bh, (w, h), dpi as f64) {
+                    self.bat_dau_co_gian_net(t, canh, q, (w, h), dpi as f64);
+                } else if let (None, Some(c)) = (vung, self.tim_net(t, q, bh, dpi as f64, ty)) {
+                    self.bat_dau_keo_net(t, Some(c), q);
+                } else if than_vung_chon && !self.bo.net_chon.is_empty() {
+                    self.bat_dau_keo_net(t, None, q);
+                } else {
+                    self.bat_dau_keo(t, q, shift, &canh_tai);
+                }
+            }
+        }
+        if self.keo_net(&ph, t, bh, ctx, (w, h), dpi as f64) {
+            return;
+        }
+        // Rê trên tay nắm nét: con trỏ đổi cỡ; trên thân nét (không trên vùng): con trỏ dời
+        if let Some(q) = ph.hover_pos() {
+            if self.keo.is_none() {
+                if let Some(canh) = self.canh_net_tai(t, q, bh, (w, h), dpi as f64) {
+                    let hop = self.hop_net_chon(t, (w, h), dpi as f64).unwrap_or_default();
+                    let k = Hcn { x1: (hop[0] * w) as i64, y1: (hop[1] * h) as i64, x2: (hop[2] * w) as i64, y2: (hop[3] * h) as i64 };
+                    ctx.set_cursor_icon(con_tro_canh(bh, &k, canh, (w, h)));
+                } else if self.tim_hien(t, pos_anh(q), kich, dpi as f64).is_none() && self.tim_net(t, q, bh, dpi as f64, ty).is_some() {
+                    ctx.set_cursor_icon(egui::CursorIcon::Move);
+                }
             }
         }
         // Độ dời con trỏ so với `dau` tính theo điểm ảnh của trang gốc (đúng cả khi xoay / nghiêng)
@@ -501,6 +547,7 @@ impl ManXoaGhim {
                         if r.width().max(r.height()) < QUET_TOI_THIEU {
                             if !them {
                                 self.bo.chon.clear();
+                                self.bo.net_chon.clear();
                             }
                         } else {
                             // Khung quét trên màn → hộp bao trong toạ độ trang gốc
@@ -508,10 +555,18 @@ impl ManXoaGhim {
                             let hcn = Hcn { x1: g.iter().map(|x| x.0).min().unwrap_or(0), y1: g.iter().map(|x| x.1).min().unwrap_or(0), x2: g.iter().map(|x| x.0).max().unwrap_or(0), y2: g.iter().map(|x| x.1).max().unwrap_or(0) };
                             let mut ds = self.bo.quet(t, hcn, cat, kich, dpi as f64);
                             ds.retain(|c| self.bo.lay(*c).is_some_and(|z| hien_trong(cong_cu, z)));
+                            // Nét bút trong khung quét (chỉ ở Xóa ghim)
+                            let nets = if cong_cu == CongCu::XoaGhim { self.bo.quet_net(t, hcn, cat, kich, dpi as f64) } else { Vec::new() };
                             if them {
                                 self.bo.chon_them(ds);
+                                for c in nets {
+                                    if !self.bo.net_chon.contains(&c) {
+                                        self.bo.net_chon.push(c);
+                                    }
+                                }
                             } else {
                                 self.bo.chon = ds;
+                                self.bo.net_chon = nets;
                             }
                         }
                     }
@@ -521,9 +576,28 @@ impl ManXoaGhim {
         }
         if ph.clicked() {
             if let Some(q) = ph.interact_pointer_pos() {
-                match self.tim_hien(t, pos_anh(q), kich, dpi as f64) {
+                let net = self.tim_net(t, q, bh, dpi as f64, ty);
+                let vung = self.tim_hien(t, pos_anh(q), kich, dpi as f64);
+                if !shift && (vung.is_some() || net.is_none()) {
+                    self.bo.net_chon.clear();
+                }
+                match vung {
                     Some(c) if shift => self.bo.chon_dao(c),
                     Some(c) => self.bo.chon_mot(Some(c)),
+                    None if net.is_some() => {
+                        let c = net.unwrap();
+                        if shift {
+                            // Shift: thêm / bỏ nét khỏi lựa chọn (giữ vùng đang chọn)
+                            if let Some(i) = self.bo.net_chon.iter().position(|x| *x == c) {
+                                self.bo.net_chon.remove(i);
+                            } else {
+                                self.bo.net_chon.push(c);
+                            }
+                        } else {
+                            self.bo.chon.clear();
+                            self.bo.net_chon = vec![c];
+                        }
+                    }
                     None => {
                         // Chỗ trống trên trang Gốc: bỏ chọn vùng và chọn trang (Ctrl / Cmd thêm / bỏ, Shift dải)
                         let (ctrl, shift) = ctx.input(|i| (i.modifiers.command, i.modifiers.shift));
@@ -1381,7 +1455,8 @@ impl ManXoaGhim {
                 ui.close();
             }
             let ve = self.bo.moi_vung_ve_cua(self.cong_cu);
-            if dong(ui, None, "Xoá hết vùng vẽ…", "", !ve.is_empty()).clicked() {
+            let co_net = self.cong_cu == CongCu::XoaGhim && self.bo.so_net() > 0;
+            if dong(ui, None, "Xoá hết vùng vẽ…", "", !ve.is_empty() || co_net).clicked() {
                 self.xac_nhan_xoa = Some(ve);
                 ui.close();
             }

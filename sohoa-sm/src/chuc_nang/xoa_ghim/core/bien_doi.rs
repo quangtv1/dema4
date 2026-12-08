@@ -6,7 +6,8 @@
 
 use super::thao_tac::{BienDoiTrang, KhungCat};
 use super::vung::{Hcn, Vung};
-use super::xu_ly::{xoa_ghim_trang, TuyChon};
+use super::net_but::NetBut;
+use super::xu_ly::{xoa_ghim_trang_net, TuyChon};
 use crate::chung::pdf::anh::Anh;
 use rayon::prelude::*;
 
@@ -179,8 +180,14 @@ pub fn kho_ra(kho_goc: (f32, f32), bd: &BienDoiTrang) -> (f32, f32) {
 /// Dựng ảnh trang ra từ ảnh vẽ `anh` (RGB, vẽ ở `dpi`): xoá ghim theo `vung` (toạ độ gốc; vùng cắt / khung giữ bị
 /// bỏ qua) → xoay 90° → nghiêng quanh tâm → cắt. Phần hở do nghiêng tô màu nền viền của trang (trắng khi
 /// `tc.nen_trang`). Trang không có thao tác hình học → đúng ảnh `xoa_ghim_trang` cho ra.
-pub fn xu_ly_anh(mut anh: Anh, dpi: u16, vung: &[Vung], trang: u32, bd: &BienDoiTrang, tc: &TuyChon, ai: &[Hcn]) -> Anh {
-    xoa_ghim_trang(&mut anh, vung, trang, dpi as f64, tc, ai);
+#[allow(clippy::too_many_arguments)]
+pub fn xu_ly_anh(mut anh: Anh, dpi: u16, vung: &[Vung], net: &[NetBut], trang: u32, bd: &BienDoiTrang, tc: &TuyChon, ai: &[Hcn]) -> Anh {
+    xoa_ghim_trang_net(&mut anh, vung, net, trang, dpi as f64, tc, ai);
+    bien_hinh(anh, bd, tc)
+}
+
+/// Phần sau xoá của `xu_ly_anh`: xoay 90° → nghiêng quanh tâm → cắt.
+pub fn bien_hinh(anh: Anh, bd: &BienDoiTrang, tc: &TuyChon) -> Anh {
     let mut anh = xoay_90(anh, bd.xoay);
     if bd.nghieng != 0 {
         let nen = if tc.nen_trang { TRANG } else { mau_nen_vien(&anh) };
@@ -324,15 +331,15 @@ mod tests {
         let khung = KhungCat { x: 0.0, y: 0.0, rong: 0.5, cao: 0.5 };
         let bd = BienDoiTrang { xoay: 90, nghieng: 100, khung: Some(khung), khung_kep: false };
         // Xoay 90° → 160 × 240; nghiêng 10° giữ khổ; cắt nửa × nửa → 80 × 120 = khung × khổ đã xoay
-        let ra = xu_ly_anh(g.clone(), 100, &[], 0, &bd, &TuyChon::default(), &[]);
+        let ra = xu_ly_anh(g.clone(), 100, &[], &[], 0, &bd, &TuyChon::default(), &[]);
         assert_eq!((ra.rong, ra.cao), (80, 120));
         // Góc trên trái của trang bị hở do nghiêng: tô màu nền trung bình viền, không tối
         assert_eq!(diem(&ra, 0, 0), nen);
         // Nền trắng → hở tô trắng
-        let ra = xu_ly_anh(g.clone(), 100, &[], 0, &bd, &TuyChon { nen_trang: true, ..Default::default() }, &[]);
+        let ra = xu_ly_anh(g.clone(), 100, &[], &[], 0, &bd, &TuyChon { nen_trang: true, ..Default::default() }, &[]);
         assert_eq!(diem(&ra, 0, 0), [255; 3]);
         // Không thao tác hình học: đúng ảnh xoá ghim
-        let r = xu_ly_anh(g.clone(), 100, &[], 0, &BienDoiTrang::default(), &TuyChon::default(), &[]);
+        let r = xu_ly_anh(g.clone(), 100, &[], &[], 0, &BienDoiTrang::default(), &TuyChon::default(), &[]);
         assert_eq!(r.du_lieu, g.du_lieu);
     }
 }

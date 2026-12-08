@@ -1153,7 +1153,7 @@ fn mo_file_doi_vung_rieng_cu_sang_trang_chon() {
     let cu = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: ApTrang::TatCa, x: 0.1, y: 0.1, rong: 0.2, cao: 0.2, rong_px: 0, cao_px: 0, muc: 52 };
     {
         let mut k = crate::chuc_nang::xoa_ghim::core::kho::kho();
-        crate::chuc_nang::xoa_ghim::core::kho::ghi_vung_file(&mut k, id, &VungFile { luc: 1, vung: vec![cu], thao_tac: Vec::new() });
+        crate::chuc_nang::xoa_ghim::core::kho::ghi_vung_file(&mut k, id, &VungFile { luc: 1, vung: vec![cu], thao_tac: Vec::new(), net: Vec::new() });
         k.day().unwrap();
     }
     let mut man = ManXoaGhim::default();

@@ -16,6 +16,7 @@
 use super::bien_doi;
 use super::kho::{self as kho_xg, CauHinhGhi, CauHinhXuat, KieuGhi, NhatKy};
 use super::thao_tac::{giai_trang, giai_trang_kho, BienDoiTrang, ThaoTac};
+use super::net_but::NetBut;
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
 use crate::chung::pdf::anh::Anh;
@@ -192,6 +193,9 @@ pub struct VungChay<'a> {
     /// Góc nghiêng tự động đã đo (0,1°) theo chỉ số trang; ngắn hơn số trang / rỗng = trang không có góc đo (0).
     /// Chỉ dùng khi trang không có nghiêng chỉnh tay (tay thắng tự động).
     pub nghieng_tu: &'a [i16],
+    /// Nét bút lông xoá chung (Mọi / Lẻ / Chẵn) rồi riêng của file (Trang chọn).
+    pub net_chung: &'a [NetBut],
+    pub net_rieng: &'a [NetBut],
 }
 
 impl<'a> VungChay<'a> {
@@ -206,6 +210,11 @@ impl<'a> VungChay<'a> {
         self.chung.iter().chain(self.rieng).cloned().collect()
     }
 
+    /// Mọi nét bút: chung rồi riêng.
+    pub fn net(&self) -> Vec<NetBut> {
+        self.net_chung.iter().chain(self.net_rieng).cloned().collect()
+    }
+
     /// Mọi thao tác: chung rồi riêng.
     pub fn thao_tac(&self) -> Vec<ThaoTac> {
         self.tt_chung.iter().chain(self.tt_rieng).copied().collect()
@@ -215,7 +224,14 @@ impl<'a> VungChay<'a> {
     /// Không có trang bỏ thì đúng mã của `kho_xg::ma_cau_hinh` (kết quả cũ vẫn "đúng cấu hình"); có thì trộn thêm danh
     /// sách trang bỏ (không phụ thuộc thứ tự) nên gán / bỏ gán nhãn Trắng đổi mã.
     pub fn ma_cau_hinh(&self, tc: &TuyChon, xuat: &CauHinhXuat) -> u64 {
-        let ma = kho_xg::ma_cau_hinh(&self.tat_ca(), &self.thao_tac(), tc, xuat);
+        let mut ma = kho_xg::ma_cau_hinh(&self.tat_ca(), &self.thao_tac(), tc, xuat);
+        // Có nét bút thì trộn thêm (không nét → mã như cũ)
+        let net = self.net();
+        if !net.is_empty() {
+            let mut b = b"net-but".to_vec();
+            super::net_but::ma_hoa(&net, &mut b);
+            ma = b.iter().fold(ma, |h, &x| (h ^ x as u64).wrapping_mul(0x0100_0000_01b3));
+        }
         if self.trang_trang.is_empty() {
             return ma;
         }
@@ -249,8 +265,8 @@ pub fn co_lo(lo_10: bool, co_nghieng: bool) -> usize {
 }
 
 /// Vùng xoá / bảo vệ / vô đối áp dụng cho `so` (vùng cắt và khung giữ không buộc phải vẽ lại).
-fn co_vung_ve(vung: &[Vung], so: usize) -> bool {
-    vung.iter().any(|v| !v.loai.la_cat() && v.ap_trang.ap_dung(so as u32))
+fn co_vung_ve(vung: &[Vung], net: &[NetBut], so: usize) -> bool {
+    vung.iter().any(|v| !v.loai.la_cat() && v.ap_trang.ap_dung(so as u32)) || net.iter().any(|n| n.ap_trang.ap_dung(so as u32))
 }
 
 /// DPI vẽ trang `so`: `dpi_chon` (chặn 600), 0 = theo ảnh scan.
@@ -265,12 +281,12 @@ fn byte_trang_nghieng(doc: &PdfDocument, so: usize, dpi_chon: u16) -> u64 {
     super::gioi_han::byte_trang_nghieng(((khung.x1 - khung.x0) as f64 * he_so) as usize, ((khung.y1 - khung.y0) as f64 * he_so) as usize)
 }
 
-fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], bd: &BienDoiTrang, tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
+fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], net: &[NetBut], bd: &BienDoiTrang, tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
     // Trang nghiêng giữ nhiều ảnh cỡ trang cùng lúc: xin phần bộ nhớ trên cả pool (mọi file chạy song song) trước khi vẽ
     let _phan = (bd.nghieng != 0).then(|| super::gioi_han::toan_cuc().xin(byte_trang_nghieng(doc, so, xuat.dpi)));
     let (anh, dpi, kho_goc) = ve_trang(doc, so, xuat.dpi)?;
-    let ai = super::xu_ly::khung_ai(&anh, vung, so as u32, tc);
-    let anh = bien_doi::xu_ly_anh(anh, dpi, vung, so as u32, bd, tc, &ai);
+    let ai = super::xu_ly::khung_ai(&anh, vung, net, so as u32, tc);
+    let anh = bien_doi::xu_ly_anh(anh, dpi, vung, net, so as u32, bd, tc, &ai);
     Ok(TrangXong { anh: ma_hoa_anh(&anh, xuat)?, dpi, kho: bien_doi::kho_ra(kho_goc, bd) })
 }
 
@@ -293,6 +309,7 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
     let so_trang = src.page_count().map_err(loi)? as usize;
     crate::chung::pdf::kiem_tra::trang_hong(&src, so_trang)?;
     let vung = vc.tat_ca();
+    let net = vc.net();
     let mut dst = PdfDocument::new();
     let mut ghep = dst.new_graft_map().map_err(loi)?;
     let mut kq = KetQuaFile { so_trang: so_trang as u32, trang_xu_ly: Vec::new(), dpi: 0, so_trang_ra: 0, so_xoay: 0, so_nghieng: 0, so_cat: 0 };
@@ -308,7 +325,7 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
         Some((b.x1 - b.x0, b.y1 - b.y0))
     };
     let bds: Vec<BienDoiTrang> = (0..so_trang).map(|so| vc.bien_doi(so, kho_goc(so))).collect();
-    let ve: Vec<bool> = (0..so_trang).map(|so| co_vung_ve(&vung, so) || bds[so].nghieng != 0).collect();
+    let ve: Vec<bool> = (0..so_trang).map(|so| co_vung_ve(&vung, &net, so) || bds[so].nghieng != 0).collect();
     let co_nghieng = (0..so_trang).any(|so| !bo(so) && bds[so].nghieng != 0);
     let buoc = co_lo(chay.lo_10, co_nghieng);
     let mut thu_tu = 0usize;
@@ -327,13 +344,13 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
                             if dung.load(Ordering::Relaxed) {
                                 return Err(super::lo::DA_DUNG.to_string());
                             }
-                            xu_ly_trang(doc.as_ref().map_err(|e| e.clone())?, so, &vung, &bds[so], tc, xuat)
+                            xu_ly_trang(doc.as_ref().map_err(|e| e.clone())?, so, &vung, &net, &bds[so], tc, xuat)
                         },
                     )
                     .collect()
             })
         } else {
-            can.iter().map(|&so| xu_ly_trang(&src, so, &vung, &bds[so], tc, xuat)).collect()
+            can.iter().map(|&so| xu_ly_trang(&src, so, &vung, &net, &bds[so], tc, xuat)).collect()
         };
         let mut xong = xong.into_iter();
         for so in dau..cuoi {

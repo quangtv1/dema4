@@ -18,6 +18,7 @@ mod hop;
 mod hop_thuc_hien;
 /// Icon SVG dùng chung (bộ Lucide mảnh + icon vẽ sẵn), tô màu theo trạng thái.
 pub(crate) use crate::giao_dien::icon_svg;
+mod but_long;
 mod khung_trang;
 mod kieu_red_hat;
 mod scan_huong;
@@ -206,6 +207,8 @@ struct AnhTrang {
     ai: Vec<crate::chuc_nang::xoa_ghim::core::vung::Hcn>,
     /// Khung bao nội dung (tỉ lệ trang đã xoay 90°) cho Frame "Theo nội dung trang".
     noi_dung: Option<KhungCat>,
+    /// Màu giấy của trang (trắng khi Nền trắng) — tô tạm nét bút lên Đích trong lúc chờ ảnh mới.
+    nen: [u8; 3],
 }
 
 /// Tóm tắt "Chạy: x xoay · y nghiêng · z cắt" đã tính, kèm khoá dữ liệu lúc tính và thời gian tốn.
@@ -246,6 +249,8 @@ pub struct ManXoaGhim {
     bo: BoVung,
     /// Đang vẽ: `Some(Xoa)` = "−", `Some(BaoVe)` = "+", `Some(Giu)` = khung giữ (Crop); `None` = chọn / kéo vùng.
     ve: Option<LoaiVung>,
+    /// Bút lông xoá (bật / tắt, độ to, nét đang tô).
+    but: but_long::ButLong,
     /// Công cụ đang dùng (Tab đổi).
     cong_cu: CongCu,
     /// Phạm vi trang của công cụ đang dùng; `pham_vi_nho` giữ phạm vi riêng của từng công cụ (theo `CongCu::chi_so`).
@@ -385,9 +390,9 @@ impl Default for ManXoaGhim {
             bo: BoVung::moi(thu_muc_mac_dinh()),
             ve: None,
             cong_cu: CongCu::XoaGhim,
-            loc_trang: LocTrang::TatCa,
-            // Crop mặc định theo Trang chọn (cắt từng trang theo nhu cầu); Xóa ghim mặc định Mọi trang
-            pham_vi_nho: [LocTrang::TatCa, LocTrang::TrangChon],
+            // Mở Xóa ghim là bật sẵn bút lông (chổi lông dày) → phạm vi Trang chọn; Crop cũng theo Trang chọn
+            loc_trang: LocTrang::TrangChon,
+            pham_vi_nho: [LocTrang::TrangChon, LocTrang::TrangChon],
             chon_trang: chon_trang::ChonTrang::default(),
             nghieng_moi_keo: false,
             kho_cat: KhoCat::default(),
@@ -436,6 +441,7 @@ impl Default for ManXoaGhim {
             loc_nghi: luoi_trang::LocNghi::default(),
             loc_nhan: loc_trang::LocTrangXg::moi(0),
             phong_to: None,
+            but: Default::default(),
             so_da_xoa: None,
             mo_o_tach: None,
             ve_trang_chu: false,
@@ -793,8 +799,13 @@ impl ManXoaGhim {
 
     /// Cấu hình xoá hiện tại + mã của nó (đổi mã → ảnh Đích phải làm lại).
     fn cau_hinh_xem(&self) -> (CauHinhXem, u64) {
-        let ch = CauHinhXem { vung: self.bo.vung(), tc: self.bo.tm.tuy_chon, dpi_chon: self.bo.tm.xuat.dpi };
-        let ma = kho_xg::ma_cau_hinh(&ch.vung, &self.bo.thao_tac(), &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+        let ch = CauHinhXem { vung: self.bo.vung(), net: self.bo.net(), tc: self.bo.tm.tuy_chon, dpi_chon: self.bo.tm.xuat.dpi };
+        let mut ma = kho_xg::ma_cau_hinh(&ch.vung, &self.bo.thao_tac(), &ch.tc, &CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
+        if !ch.net.is_empty() {
+            let mut b = Vec::new();
+            crate::chuc_nang::xoa_ghim::core::net_but::ma_hoa(&ch.net, &mut b);
+            ma = b.iter().fold(ma, |h, &x| (h ^ x as u64).wrapping_mul(0x0100_0000_01b3));
+        }
         (ch, ma)
     }
 
@@ -819,10 +830,10 @@ impl ManXoaGhim {
                     self.cho_nho.remove(&trang);
                     self.anh_nho.insert(trang, ctx.load_texture(format!("xg_nho_{trang}"), anh, egui::TextureOptions::LINEAR));
                 }
-                KetQua::Trang { the_he, trang, ma, dpi, co_anh, goc, dich, ai, noi_dung } if the_he == self.the_he => {
+                KetQua::Trang { the_he, trang, ma, dpi, co_anh, goc, dich, ai, noi_dung, nen } if the_he == self.the_he => {
                     self.cho_anh.retain(|(t, _)| *t != trang);
                     let opt = egui::TextureOptions::LINEAR;
-                    self.anh.insert(trang, AnhTrang { goc: ctx.load_texture(format!("xg_goc_{trang}"), goc, opt), dich: ctx.load_texture(format!("xg_dich_{trang}"), dich, opt), ma, dpi, co_anh, ai, noi_dung });
+                    self.anh.insert(trang, AnhTrang { goc: ctx.load_texture(format!("xg_goc_{trang}"), goc, opt), dich: ctx.load_texture(format!("xg_dich_{trang}"), dich, opt), ma, dpi, co_anh, ai, noi_dung, nen });
                     if self.loi.as_deref().is_some_and(|l| l.starts_with("Không mở được PDF")) {
                         self.loi = None;
                     }
@@ -1028,6 +1039,7 @@ impl ManXoaGhim {
             return;
         }
         self.phim_nhan_tat_ca(ctx);
+        self.phim_but(ctx);
         use egui::Key;
         // Crop có vùng đang chọn: mũi tên dời khung (Alt + mũi tên: cạnh phải / dưới) thay vì đổi trang / file
         let dang_dich_khung = self.cong_cu == CongCu::Crop && !self.bo.chon.is_empty();
@@ -1117,7 +1129,14 @@ impl ManXoaGhim {
         if cuoi {
             self.sang_trang(u32::MAX);
         }
-        if xoa && !self.bo.chon.is_empty() {
+        if xoa && !self.bo.net_chon.is_empty() && self.bo.chon.is_empty() {
+            let n = self.bo.xoa_cac_net(&self.bo.net_chon.clone());
+            self.bao(format!("Đã xoá {n} nét bút · Ctrl+Z để hoàn tác"));
+        } else if xoa && !self.bo.chon.is_empty() {
+            // Xoá vùng chọn kèm nét bút đang chọn (cùng 1 lượt hoàn tác như nhau: mỗi bên 1 bước)
+            if !self.bo.net_chon.is_empty() {
+                self.bo.xoa_cac_net(&self.bo.net_chon.clone());
+            }
             let ve = self.bo.chi_vung_ve_cua(&self.bo.chon.clone(), self.cong_cu);
             if ve.is_empty() {
                 self.bao("Vùng cạnh / góc: bỏ bằng cách bấm lại trên biểu tượng");
@@ -1134,6 +1153,10 @@ impl ManXoaGhim {
                 // Đang kéo vùng / khung: trả về như trước lúc kéo
             } else if self.ve.is_some() {
                 self.ve = None;
+            } else if self.but.bat {
+                self.bat_but();
+            } else if !self.bo.net_chon.is_empty() {
+                self.bo.net_chon.clear();
             } else if !self.bo.chon.is_empty() {
                 self.bo.chon.clear();
             } else if self.chon_trang.nhieu() {
@@ -1156,6 +1179,9 @@ impl ManXoaGhim {
             } else {
                 let cc = self.cong_cu;
                 self.bo.chon = self.bo.tat_ca().into_iter().filter(|c| self.bo.lay(*c).is_some_and(|z| sua_vung::hien_trong(cc, z))).collect();
+                if cc == CongCu::XoaGhim {
+                    self.bo.net_chon = self.bo.moi_net();
+                }
             }
         }
         if f1 {

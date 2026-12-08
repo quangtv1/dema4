@@ -10,6 +10,7 @@ mod hinh_thai;
 pub mod kho;
 pub mod lo;
 pub mod mo_hinh;
+pub mod net_but;
 pub mod nghieng;
 pub mod quet;
 pub mod thao_tac;

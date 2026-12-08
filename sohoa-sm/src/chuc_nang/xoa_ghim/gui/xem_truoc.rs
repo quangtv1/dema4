@@ -16,11 +16,11 @@ use eframe::egui;
 
 use crate::chung::pdf::anh::Anh;
 use super::bien_hinh::xoay_khung;
-use crate::chuc_nang::xoa_ghim::core::bien_doi::{mau_nen_vien, xu_ly_anh};
+use crate::chuc_nang::xoa_ghim::core::bien_doi::{bien_hinh, mau_nen_vien};
 use crate::chuc_nang::xoa_ghim::core::{kho as kho_xg, nghieng};
 use crate::chuc_nang::xoa_ghim::core::thao_tac::{BienDoiTrang, KhungCat, KHUNG_TOI_THIEU};
 use crate::chuc_nang::xoa_ghim::core::vung::{Hcn, LoaiVung, Vung};
-use crate::chuc_nang::xoa_ghim::core::xu_ly::{khung_ai_anh, TuyChon};
+use crate::chuc_nang::xoa_ghim::core::xu_ly::{khung_ai_anh, xoa_net_trang, xoa_vung_trang, TuyChon};
 
 /// Cạnh dài tối đa của ảnh trang hiển thị (texture); ảnh lớn hơn thu nhỏ **sau** khi xoá ghim.
 const CANH_HIEN_TOI_DA: usize = 1800;
@@ -28,11 +28,25 @@ const CANH_HIEN_TOI_DA: usize = 1800;
 pub const RONG_ANH_NHO: usize = 120;
 /// Số ảnh gốc trang (độ phân giải xuất) giữ trong bộ nhớ.
 const NHO_TRANG: usize = 6;
+/// Số ảnh đã xoá vùng giữ trong bộ nhớ (thêm nét ở các trang đang thấy chỉ chạy lại phần nét).
+const NHO_XOA: usize = 4;
+
+/// Ảnh gốc 1 trang đã vẽ + phần chỉ phụ thuộc ảnh gốc (ảnh hiện, khung nội dung, màu giấy).
+struct GocNho {
+    khoa: (u32, u16),
+    anh: Anh,
+    dpi: u16,
+    hien: egui::ColorImage,
+    noi_dung: Option<KhungCat>,
+    nen: [u8; 3],
+}
 
 /// Cấu hình xoá của 1 lần xem — đổi cái này thì ảnh Đích phải làm lại.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CauHinhXem {
     pub vung: Vec<Vung>,
+    /// Nét bút lông xoá (chung rồi riêng).
+    pub net: Vec<crate::chuc_nang::xoa_ghim::core::net_but::NetBut>,
     pub tc: TuyChon,
     /// 0 = theo ảnh scan.
     pub dpi_chon: u16,
@@ -54,7 +68,7 @@ pub enum KetQua {
     AnhNho { the_he: u64, trang: u32, anh: egui::ColorImage },
     /// `ai`: khung bảo vệ nhận diện layout (điểm ảnh của ảnh `co_anh`), trống khi tắt nhận diện.
     /// `noi_dung`: khung bao nội dung (tỉ lệ trang đã xoay 90°) cho Frame "Theo nội dung trang"; `None` = trang trắng.
-    Trang { the_he: u64, trang: u32, ma: u64, dpi: u16, co_anh: (usize, usize), goc: egui::ColorImage, dich: egui::ColorImage, ai: Vec<Hcn>, noi_dung: Option<KhungCat> },
+    Trang { the_he: u64, trang: u32, ma: u64, dpi: u16, co_anh: (usize, usize), goc: egui::ColorImage, dich: egui::ColorImage, ai: Vec<Hcn>, noi_dung: Option<KhungCat>, nen: [u8; 3] },
     /// Góc nghiêng tự động đo được (0,1°, 0 = thẳng / không đo được).
     Nghieng { the_he: u64, trang: u32, xoay: u16, goc: i16 },
     Loi { the_he: u64, loi: String },
@@ -125,7 +139,9 @@ pub fn khung_noi_dung(a: &Anh) -> Option<KhungCat> {
 fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
     let mut doc: Option<(u64, mupdf::pdf::PdfDocument)> = None;
     // (trang, DPI chọn) → (ảnh gốc, DPI đã vẽ); mới dùng ở cuối
-    let mut nho: VecDeque<((u32, u16), Anh, u16)> = VecDeque::new();
+    let mut nho: VecDeque<GocNho> = VecDeque::new();
+    // Ảnh đã xoá vùng (chưa nét bút, chưa xoay / cắt) theo (trang, dpi) + mã phần vùng: thêm / sửa nét chỉ chạy lại nét
+    let mut nho_xoa: VecDeque<((u32, u16), u64, Anh)> = VecDeque::new();
     // Khung AI theo (trang, DPI chọn) — nhận diện ~0,25 s/trang nên chỉ chạy 1 lần mỗi ảnh gốc
     let mut nho_ai: Vec<((u32, u16), Vec<Hcn>)> = Vec::new();
     let mut cho: Vec<YeuCau> = Vec::new();
@@ -151,6 +167,7 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
         match yc {
             YeuCau::Mo { the_he, pdf, bo_nho } => {
                 nho.clear();
+                nho_xoa.clear();
                 nho_ai.clear();
                 doc = None;
                 let mo = if bo_nho {
@@ -197,29 +214,33 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                     continue;
                 }
                 let khoa = (trang, ch.dpi_chon);
-                let goc = match nho.iter().position(|(k, _, _)| *k == khoa) {
+                let goc = match nho.iter().position(|g| g.khoa == khoa) {
                     Some(i) => {
                         let x = nho.remove(i).unwrap();
                         nho.push_back(x);
-                        let (_, a, dpi) = nho.back().unwrap();
-                        Ok((a.clone(), *dpi))
+                        Ok(())
                     }
                     None => crate::chuc_nang::xoa_ghim::core::xuat::ve_trang(d, trang as usize, ch.dpi_chon).map(|(a, dpi, _)| {
-                        nho.push_back((khoa, a.clone(), dpi));
+                        // Phần chỉ phụ thuộc ảnh gốc: tính 1 lần
+                        let hien = anh_hien(&a, CANH_HIEN_TOI_DA);
+                        let noi_dung = khung_noi_dung(&a);
+                        let nen = crate::chuc_nang::xoa_ghim::core::xu_ly::mau_nen(&a);
+                        nho.push_back(GocNho { khoa, anh: a, dpi, hien, noi_dung, nen });
                         if nho.len() > NHO_TRANG {
                             nho.pop_front();
                         }
-                        (a, dpi)
                     }),
                 };
                 match goc {
-                    Ok((goc, dpi)) => {
+                    Ok(()) => {
+                        let g = nho.back().unwrap();
+                        let (goc, dpi) = (&g.anh, g.dpi);
                         let ai = if ch.tc.nhan_dien {
                             match nho_ai.iter().find(|(k, _)| *k == khoa) {
                                 Some((_, h)) => h.clone(),
                                 None => {
                                     // Mọi trang (không chỉ trang có vùng xoá) để hiện khung trên Gốc
-                                    let h = khung_ai_anh(&goc);
+                                    let h = khung_ai_anh(goc);
                                     nho_ai.push((khoa, h.clone()));
                                     if nho_ai.len() > 4 * NHO_TRANG {
                                         nho_ai.remove(0);
@@ -230,14 +251,32 @@ fn luong(nhan: Receiver<YeuCau>, gui: Sender<KetQua>) {
                         } else {
                             Vec::new()
                         };
-                        let co_xoa = ch.vung.iter().any(|v| v.loai == LoaiVung::Xoa && v.ap_trang.ap_dung(trang));
-                        let noi_dung = khung_noi_dung(&goc).map(|k| {
+                        let co_xoa = ch.vung.iter().any(|v| v.loai == LoaiVung::Xoa && v.ap_trang.ap_dung(trang)) || ch.net.iter().any(|n| n.ap_trang.ap_dung(trang));
+                        let ai_dung: &[Hcn] = if co_xoa { &ai } else { &[] };
+                        let noi_dung = g.noi_dung.map(|k| {
                             let (x, y, rong, cao) = xoay_khung((k.x, k.y, k.rong, k.cao), bd.xoay);
                             KhungCat { x, y, rong, cao }
                         });
-                        let hien_goc = anh_hien(&goc, CANH_HIEN_TOI_DA);
-                        let dich = xu_ly_anh(goc.clone(), dpi, &ch.vung, trang, &bd, &ch.tc, if co_xoa { &ai } else { &[] });
-                        let _ = gui.send(KetQua::Trang { the_he, trang, ma, dpi, co_anh: (goc.rong, goc.cao), goc: hien_goc, dich: anh_hien(&dich, CANH_HIEN_TOI_DA), ai, noi_dung });
+                        // Mã phần vùng: vùng áp trang + tuỳ chọn + có dùng khung AI
+                        let vung_t: Vec<Vung> = ch.vung.iter().filter(|v| v.ap_trang.ap_dung(trang)).cloned().collect();
+                        let ma_vung = kho_xg::ma_cau_hinh(&vung_t, &[], &ch.tc, &kho_xg::CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() }) ^ co_xoa as u64;
+                        let mut anh = match nho_xoa.iter().find(|(k, m, _)| *k == khoa && *m == ma_vung) {
+                            Some((_, _, a)) => a.clone(),
+                            None => {
+                                let mut a = goc.clone();
+                                xoa_vung_trang(&mut a, &ch.vung, trang, dpi as f64, &ch.tc, ai_dung);
+                                nho_xoa.retain(|(k, _, _)| *k != khoa);
+                                nho_xoa.push_back((khoa, ma_vung, a.clone()));
+                                if nho_xoa.len() > NHO_XOA {
+                                    nho_xoa.pop_front();
+                                }
+                                a
+                            }
+                        };
+                        xoa_net_trang(&mut anh, &ch.vung, &ch.net, trang, dpi as f64, &ch.tc, ai_dung);
+                        let dich = bien_hinh(anh, &bd, &ch.tc);
+                        let nen = if ch.tc.nen_trang { [255; 3] } else { g.nen };
+                        let _ = gui.send(KetQua::Trang { the_he, trang, ma, dpi, co_anh: (goc.rong, goc.cao), goc: g.hien.clone(), dich: anh_hien(&dich, CANH_HIEN_TOI_DA), ai, noi_dung, nen });
                     }
                     Err(e) => {
                         let _ = gui.send(KetQua::Loi { the_he, loi: e });

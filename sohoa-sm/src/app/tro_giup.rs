@@ -473,6 +473,7 @@ const HD_XOA_GHIM: &[Khoi] = &[
         "*Chọn thư mục* (hoặc kéo thả thư mục / PDF vào cửa sổ) chứa PDF scan; thư mục kết quả `*_xoaghim` bên trong bị bỏ qua.",
         "*Có sẵn*: bật góc / cạnh có vết ghim, kẹp, bóng mép. Bấm vào khung vùng trên ảnh *Gốc* để chọn rồi chỉnh kích thước, *ngưỡng* (nhỏ = xoá nhiều hơn); kéo cạnh phía trong để đổi cỡ.",
         "*Vẽ vùng* (phím [V]): kéo trên ảnh Gốc. Loại: *Xoá*; *Bảo vệ* (không xoá gì trong vùng — chữ, dấu sát ghim); *Xoá vô đối* (xoá cả trong vùng bảo vệ). Phạm vi: *Chung thư mục*, *Riêng file*, *Riêng trang*; áp mọi trang / lẻ / chẵn. Kéo thân / cạnh vùng vẽ để di chuyển / đổi cỡ.",
+        "*Bút lông* (phím [P], nút ngay sau *+*): tô tự do trên ảnh Gốc; mặc định phủ đặc màu giấy (trắng khi bật *Nền trắng*), mức xoá chỉnh được như vùng *Xoá* (tránh vùng Bảo vệ, khối AI, nét đen). Cạnh nút: thanh độ to (hoặc [[] []]) — kéo thì hiện đầu bút đúng cỡ — và loại đầu bút *Tròn* (nét đều) hoặc *Chổi lông dày* (bản to, mép tua sợi). Mở Xóa ghim là bút bật sẵn (phạm vi *Trang chọn*). Mỗi nét là 1 vùng (*Nét 1*, *Nét 2*…): [Esc] thôi tô rồi thao tác như vùng vẽ — bấm / quét / [Ctrl+A] để chọn, kéo thân để dời, kéo tay nắm để co giãn, [Delete] xoá; *Xoá vẽ* bỏ cả nét.",
         "*Chọn* (phím [C]) · [Delete] xoá vùng chọn · [Ctrl+Z] hoàn tác · [[] []] đổi file · [PageUp] [PageDown] đổi trang · [Ctrl] + cuộn chuột hoặc [+] [-] [=] phóng.",
         "Ảnh *Kết quả* là đúng ảnh sẽ ghi vào file (cùng độ phân giải, cùng cách xoá) — chỉ khác ở bước nén JPEG.",
     ]),

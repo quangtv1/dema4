@@ -100,6 +100,9 @@ fn o_muc(ui: &mut egui::Ui, w: f32) -> Rect {
 
 /// Nút biểu tượng `.ib` cao `k.cao` canh giữa hàng.
 #[allow(clippy::too_many_arguments)]
+/// Gợi ý nút Bút lông (thanh đầy đủ và mini).
+pub(super) const TIP_BUT: &str = "Bút lông xoá — tô trên trang Gốc, chỗ tô được xoá như vùng xoá · P bật / tắt · [ ] đổi độ to · bấm lên nét để sửa / xoá · Esc để thôi";
+
 fn ib(ui: &mut egui::Ui, che: Che, icon: &str, nhan: &str, bat: Option<MauBat>, duoc: bool, ten: &str, tip: &str) -> egui::Response {
     let k = che.nut();
     let nhan = che.co_nhan().then_some(nhan);
@@ -370,6 +373,10 @@ impl ManXoaGhim {
             if ib(ui, che, "cong", "Bảo vệ", dang_ve(LoaiVung::BaoVe), true, "Vẽ vùng bảo vệ", "Vẽ vùng bảo vệ — không xoá vào; kéo trên trang Gốc · Esc để thôi").clicked() {
                 self.bat_ve(LoaiVung::BaoVe);
             }
+            if ib(ui, che, "but_long", "Bút lông", self.but.bat.then_some(MauBat::Xanh), true, "Bút lông xoá", TIP_BUT).clicked() {
+                self.bat_but();
+            }
+            self.o_be_day_but(ui);
         }
         vach(ui);
         let huy_hieu = self.radio_pham_vi(ui, che);
@@ -407,8 +414,8 @@ impl ManXoaGhim {
         self.nhom_nghieng(ui, che, giam_thanh);
         vach(ui);
         // Xoá vẽ
-        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty();
-        let tip = if cat { "Xóa hết Crop — bỏ mọi khung giữ và dải mép cắt, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác)" } else { "Xóa hết Xóa ghim — bỏ mọi vùng vẽ, cạnh và góc, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác). Xoá riêng vùng đang chọn: phím Delete" };
+        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty() || (!cat && self.bo.so_net() > 0);
+        let tip = if cat { "Xóa hết Crop — bỏ mọi khung giữ và dải mép cắt, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác)" } else { "Xóa hết Xóa ghim — bỏ mọi vùng vẽ, cạnh, góc và nét bút lông, như chưa vẽ gì (có hỏi lại, Ctrl+Z hoàn tác). Xoá riêng vùng đang chọn: phím Delete" };
         if ib(ui, che, "xoa_ve", "Xoá vẽ", None, co_ve, "Xóa vùng vẽ", tip).clicked() {
             self.xac_nhan_xoa = Some(self.bo.moi_vung_cua(self.cong_cu));
         }
@@ -620,6 +627,10 @@ impl ManXoaGhim {
         }
         self.ve = Some(loai);
         self.bo.chon.clear();
+        self.bo.net_chon.clear();
+        if self.but.bat {
+            self.bat_but();
+        }
     }
 
     /// Lựa chọn đang hiện ở nhóm phạm vi trang: đang vẽ → phạm vi sắp vẽ; chọn đúng 1 vùng → phạm vi vùng đó.

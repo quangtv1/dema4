@@ -540,9 +540,12 @@ impl ManXoaGhim {
                     self.ve_trang_goc(ui, t, &bh);
                 } else {
                     self.ve_trang_dich(ui, t, &bh, &bd, ma_t);
+                    if bd.khung.is_none() {
+                        self.ve_net_cho_dich(ui, t, &bh, ma_t);
+                    }
                 }
                 ui.painter().text(egui::pos2(o_trang.center().x, o_trang.bottom() + 10.0), egui::Align2::CENTER_CENTER, format!("{}", t + 1), font(tk::CHU_NHO), tk::CHU_PHU);
-                if la_goc && self.ve.is_none() {
+                if la_goc && self.ve.is_none() && !self.but.bat {
                     // Bấm đúp trang Gốc (không đang vẽ vùng, không trên 1 vùng đã có): xem lớn
                     if ctx.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(o_trang.intersect(nhin)) && !self.con_tro_tren_vung(&ctx, t, &bh) && self.loc_nghi.bam_dup.bam(&ctx, MucBam::Goc(khoa(self.chon, t))) {
                         mo_to = Some(t);
@@ -929,6 +932,10 @@ pub(super) fn ma_trang(ch: &super::xem_truoc::CauHinhXem, t: u32, bd: &BienDoiTr
     let vung: Vec<Vung> = ch.vung.iter().filter(|v| v.ap_trang.ap_dung(t)).cloned().collect();
     let ma = crate::chuc_nang::xoa_ghim::core::kho::ma_cau_hinh(&vung, &[], &ch.tc, &crate::chuc_nang::xoa_ghim::core::kho::CauHinhXuat { dpi: ch.dpi_chon, ..Default::default() });
     let khung = bd.khung.map_or([0.0; 4], |k| [k.x, k.y, k.rong, k.cao]);
+    let net: Vec<_> = ch.net.iter().filter(|n| n.ap_trang.ap_dung(t)).cloned().collect();
+    let mut b = Vec::new();
+    crate::chuc_nang::xoa_ghim::core::net_but::ma_hoa(&net, &mut b);
+    let ma = if net.is_empty() { ma } else { b.iter().fold(ma, |h, &x| (h ^ x as u64).wrapping_mul(0x0100_0000_01b3)) };
     let them = [bd.xoay as u64, bd.nghieng as u16 as u64, bd.khung.is_some() as u64].into_iter().chain(khung.iter().map(|v| v.to_bits()));
     them.fold(ma, |h, b| (h ^ b).wrapping_mul(0x0100_0000_01b3))
 }

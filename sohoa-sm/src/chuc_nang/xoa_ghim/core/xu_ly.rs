@@ -5,7 +5,8 @@
 //! vùng (cộng dải giữa trang để lấy màu nền). Đổi màu → xám / HSV giống hệt OpenCV 4.12 mà XoaGhim dùng.
 
 use super::hinh_thai::{bo_manh_nho, co_nhan, dong_roi_gian, nhan_elip};
-use super::vung::{Hcn, LoaiVung, Vung};
+use super::net_but::NetBut;
+use super::vung::{Hcn, LoaiVung, ViTri, Vung};
 use crate::chung::pdf::anh::Anh;
 
 /// Lề an toàn quanh vùng bảo vệ (điểm ảnh).
@@ -62,7 +63,7 @@ fn la_do_xanh(r: u8, g: u8, b: u8) -> bool {
 
 /// Màu nền [R, G, B]: trung vị từng kênh của dải giữa-phải trang (dòng 1/3–2/3, cột 1/2–3/4),
 /// trung vị chẵn lấy trung bình 2 giữa rồi cắt nguyên như `int(np.median(...))`.
-fn mau_nen(anh: &Anh) -> [u8; 3] {
+pub fn mau_nen(anh: &Anh) -> [u8; 3] {
     let (w, h) = (anh.rong, anh.cao);
     let (y1, y2, x1, x2) = (h / 3, 2 * h / 3, w / 2, 3 * w / 4);
     let n = (y2 - y1) * (x2 - x1);
@@ -163,6 +164,29 @@ fn xoa_trong_khung(anh: &mut Anh, v: &Vung, k: Hcn, dpi: f64, tc: &TuyChon, duoc
     to_mat_na(anh, k, &vet, Some((&mem, &phu_mat)), phu, mau_to)
 }
 
+/// Tô đặc `mau` các điểm `m` (cùng cỡ khung `k`) trừ điểm được giữ theo tuỳ chọn (nét đen / đỏ xanh — Nền trắng thì
+/// không giữ theo màu, như `xoa_trong_khung`). Trả `true` khi có điểm đổi.
+fn to_dac(anh: &mut Anh, k: Hcn, m: &[u8], tc: &TuyChon, mau: [u8; 3]) -> bool {
+    let w = k.rong() as usize;
+    let mut doi = false;
+    for (y, hang) in m.chunks_exact(w).enumerate() {
+        let dau = ((k.y1 as usize + y) * anh.rong + k.x1 as usize) * 3;
+        for (p, &co) in anh.du_lieu[dau..dau + w * 3].as_chunks_mut::<3>().0.iter_mut().zip(hang) {
+            if co == 0 || *p == mau {
+                continue;
+            }
+            let giu = !tc.nen_trang && ((tc.bao_ve_net_den && xam(p[0], p[1], p[2]) < 80) || (tc.bao_ve_do_xanh && la_do_xanh(p[0], p[1], p[2])));
+            if !giu {
+                // Độ phủ < 255 (mép brush mềm): trộn về màu tô theo độ phủ
+                let a = co as u32;
+                *p = std::array::from_fn(|c| ((p[c] as u32 * (255 - a) + mau[c] as u32 * a + 127) / 255) as u8);
+                doi = true;
+            }
+        }
+    }
+    doi
+}
+
 /// Tô trong khung `k`: điểm `vet` = màu tô đặc; còn lại (khi có `mem`) trộn về màu tô theo max(độ mềm mép, `phu`)
 /// — chỉ ở điểm `phu_mat` (không bảo vệ). Trả `true` khi có điểm đổi.
 fn to_mat_na(anh: &mut Anh, k: Hcn, vet: &[u8], mem: Option<(&[f32], &[u8])>, phu: f32, mau_to: [u8; 3]) -> bool {
@@ -235,8 +259,8 @@ fn lam_mem(vet: &[u8], w: usize, h: usize, r: usize) -> Vec<f32> {
 /// Xoá ghim trên ảnh trang RGB (`trang` đếm từ 0, ảnh vẽ ở `dpi`) theo các vùng áp dụng cho trang đó.
 /// Khung bảo vệ từ nhận diện layout (khối chữ, bảng…) cho trang `trang`: chỉ khi bật `nhan_dien`, có mô hình và trang có
 /// vùng xoá áp dụng. Mô hình lỗi → không khung nào (xoá như khi tắt nhận diện).
-pub fn khung_ai(anh: &Anh, vung: &[Vung], trang: u32, tc: &TuyChon) -> Vec<Hcn> {
-    if !tc.nhan_dien || !vung.iter().any(|v| v.loai == LoaiVung::Xoa && v.ap_trang.ap_dung(trang)) {
+pub fn khung_ai(anh: &Anh, vung: &[Vung], net: &[NetBut], trang: u32, tc: &TuyChon) -> Vec<Hcn> {
+    if !tc.nhan_dien || !(vung.iter().any(|v| v.loai == LoaiVung::Xoa && v.ap_trang.ap_dung(trang)) || net.iter().any(|n| n.ap_trang.ap_dung(trang))) {
         return Vec::new();
     }
     khung_ai_anh(anh)
@@ -253,7 +277,28 @@ pub fn khung_ai_anh(anh: &Anh) -> Vec<Hcn> {
 /// `bao_ve_them`: khung cần giữ ngoài vùng bảo vệ vẽ tay (vd vùng chữ AI), toạ độ điểm ảnh.
 /// Thứ tự như XoaGhim: vô đối trước (không xét vùng bảo vệ), rồi từng vùng xoá theo thứ tự danh sách,
 /// mỗi vùng thấy kết quả của vùng trước. Trả về `true` nếu có điểm bị đổi.
+#[cfg(test)]
 pub fn xoa_ghim_trang(anh: &mut Anh, vung: &[Vung], trang: u32, dpi: f64, tc: &TuyChon, bao_ve_them: &[Hcn]) -> bool {
+    xoa_ghim_trang_net(anh, vung, &[], trang, dpi, tc, bao_ve_them)
+}
+
+/// Như `xoa_ghim_trang`, thêm các nét bút lông xoá `net`: chạy sau mọi vùng xoá, mỗi nét xoá như 1 vùng vẽ tay (mức xoá
+/// của nét) nhưng chỉ trong hình nét, vẫn tránh vùng bảo vệ / khối AI.
+pub fn xoa_ghim_trang_net(anh: &mut Anh, vung: &[Vung], net: &[NetBut], trang: u32, dpi: f64, tc: &TuyChon, bao_ve_them: &[Hcn]) -> bool {
+    let doi = xoa_vung_trang(anh, vung, trang, dpi, tc, bao_ve_them);
+    xoa_net_trang(anh, vung, net, trang, dpi, tc, bao_ve_them) || doi
+}
+
+/// Khung bảo vệ của trang: khung thêm (AI) + vùng Bảo vệ áp trang.
+fn khung_bao_ve(vung: &[Vung], trang: u32, (w, h): (i64, i64), dpi: f64, bao_ve_them: &[Hcn]) -> Vec<Hcn> {
+    let mut bao_ve: Vec<Hcn> = bao_ve_them.to_vec();
+    bao_ve.extend(vung.iter().filter(|v| v.loai == LoaiVung::BaoVe && v.ap_trang.ap_dung(trang)).map(|v| v.khung(w, h, dpi)));
+    bao_ve
+}
+
+/// Phần vùng của `xoa_ghim_trang_net` (vô đối rồi vùng xoá) — xem trước lưu đệm ảnh sau bước này để thêm / sửa nét bút
+/// chỉ phải chạy `xoa_net_trang`.
+pub fn xoa_vung_trang(anh: &mut Anh, vung: &[Vung], trang: u32, dpi: f64, tc: &TuyChon, bao_ve_them: &[Hcn]) -> bool {
     assert_eq!(anh.kenh, 3, "ảnh trang phải là RGB");
     let (w, h) = (anh.rong as i64, anh.cao as i64);
     let ap: Vec<&Vung> = vung.iter().filter(|v| v.ap_trang.ap_dung(trang)).collect();
@@ -263,13 +308,36 @@ pub fn xoa_ghim_trang(anh: &mut Anh, vung: &[Vung], trang: u32, dpi: f64, tc: &T
             doi |= xoa_trong_khung(anh, v, k, dpi, tc, None);
         }
     }
-    let mut bao_ve: Vec<Hcn> = bao_ve_them.to_vec();
-    bao_ve.extend(ap.iter().filter(|v| v.loai == LoaiVung::BaoVe).map(|v| v.khung(w, h, dpi)));
+    let bao_ve = khung_bao_ve(vung, trang, (w, h), dpi, bao_ve_them);
     for v in ap.iter().filter(|v| v.loai == LoaiVung::Xoa) {
         if let Some(k) = v.khung_xoa(w, h, dpi) {
             let duoc_xoa = phan_duoc_xoa(k, &bao_ve);
             doi |= xoa_trong_khung(anh, v, k, dpi, tc, duoc_xoa.as_deref());
         }
+    }
+    doi
+}
+
+/// Phần nét bút của `xoa_ghim_trang_net` (chạy sau vùng; tránh vùng Bảo vệ của `vung` + `bao_ve_them`).
+pub fn xoa_net_trang(anh: &mut Anh, vung: &[Vung], net: &[NetBut], trang: u32, dpi: f64, tc: &TuyChon, bao_ve_them: &[Hcn]) -> bool {
+    let (w, h) = (anh.rong as i64, anh.cao as i64);
+    let bao_ve = khung_bao_ve(vung, trang, (w, h), dpi, bao_ve_them);
+    let mut doi = false;
+    for n in net.iter().filter(|n| n.ap_trang.ap_dung(trang)) {
+        let Some((k, mut m)) = n.mat_na(w, h, dpi) else { continue };
+        if let Some(bv) = phan_duoc_xoa(k, &bao_ve) {
+            m.iter_mut().zip(bv).for_each(|(a, b)| if b == 0 { *a = 0 });
+        }
+        if tc.nen_trang {
+            // Nền trắng: tô trắng mọi điểm trong nét trừ vùng bảo vệ — đúng kết quả `xoa_trong_khung`, bỏ bước thừa.
+            // Không bật: đi đúng thuật toán vùng xoá (màu giấy trung vị, giãn vết phủ cả lõi tối sát vết, mép mềm) để
+            // không sót vệt mờ
+            let mau = [255; 3];
+            doi |= to_dac(anh, k, &m, tc, mau);
+            continue;
+        }
+        let v = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::Xoa, ap_trang: n.ap_trang, x: 0.0, y: 0.0, rong: 0.0, cao: 0.0, rong_px: 0, cao_px: 0, muc: n.muc };
+        doi |= xoa_trong_khung(anh, &v, k, dpi, tc, Some(&m));
     }
     doi
 }
@@ -496,5 +564,61 @@ mod tests_muc_xoa {
             truoc = c;
         }
         assert!(buoc_lon < (GIAY[0] as i32 - nhat[0] as i32), "có chuyển dần ở mép (bước lớn nhất {buoc_lon})");
+    }
+}
+
+#[cfg(test)]
+mod tests_net_but {
+    use super::super::net_but::{NetBut, MUC_MAC_DINH};
+    use super::super::vung::{ApTrang, ViTri};
+    use super::*;
+
+    const NEN: [u8; 3] = [240, 238, 230];
+    const VET: [u8; 3] = [150, 150, 150];
+
+    fn giay(w: usize, h: usize) -> Anh {
+        Anh { rong: w, cao: h, kenh: 3, du_lieu: NEN.repeat(w * h) }
+    }
+    fn to(a: &mut Anh, x1: usize, y1: usize, x2: usize, y2: usize) {
+        for y in y1..y2 {
+            for x in x1..x2 {
+                let i = (y * a.rong + x) * 3;
+                a.du_lieu[i..i + 3].copy_from_slice(&VET);
+            }
+        }
+    }
+    fn diem(a: &Anh, x: usize, y: usize) -> [u8; 3] {
+        let i = (y * a.rong + x) * 3;
+        [a.du_lieu[i], a.du_lieu[i + 1], a.du_lieu[i + 2]]
+    }
+    /// Nét ngang qua giữa ảnh 200 × 200, bề dày 40 (bán kính 20 ở 120 dpi): phủ y 80..120, x 40..160.
+    fn net_ngang(ap_trang: ApTrang) -> NetBut {
+        NetBut { ap_trang, muc: MUC_MAC_DINH, be_day_px: 40, dau: Default::default(), diem: vec![(0.3, 0.5), (0.7, 0.5)] }
+    }
+
+    #[test]
+    fn xoa_vet_duoi_net_giu_vet_ngoai_net() {
+        let mut a = giay(200, 200);
+        to(&mut a, 95, 95, 105, 105); // dưới nét
+        to(&mut a, 95, 20, 105, 30); // xa nét
+        assert!(xoa_ghim_trang_net(&mut a, &[], &[net_ngang(ApTrang::TatCa)], 0, 120.0, &TuyChon::default(), &[]));
+        assert_ne!(diem(&a, 100, 100), VET, "vết dưới nét bị xoá");
+        assert_eq!(diem(&a, 100, 25), VET, "vết ngoài nét giữ nguyên");
+    }
+
+    #[test]
+    fn net_tranh_vung_bao_ve_va_theo_pham_vi_trang() {
+        let mut a = giay(200, 200);
+        to(&mut a, 60, 95, 70, 105);
+        to(&mut a, 130, 95, 140, 105);
+        let bao_ve = Vung { vi_tri: ViTri::Tay, loai: LoaiVung::BaoVe, ap_trang: ApTrang::TatCa, x: 0.6, y: 0.4, rong: 0.15, cao: 0.2, rong_px: 0, cao_px: 0, muc: 0 };
+        xoa_ghim_trang_net(&mut a, &[bao_ve], &[net_ngang(ApTrang::TatCa)], 0, 120.0, &TuyChon::default(), &[]);
+        assert_ne!(diem(&a, 65, 100), VET, "ngoài vùng bảo vệ: xoá");
+        assert_eq!(diem(&a, 135, 100), VET, "trong vùng bảo vệ: giữ");
+
+        let mut b = giay(200, 200);
+        to(&mut b, 95, 95, 105, 105);
+        assert!(!xoa_ghim_trang_net(&mut b, &[], &[net_ngang(ApTrang::Le)], 1, 120.0, &TuyChon::default(), &[]), "nét trang lẻ không áp trang chẵn (chỉ số 1)");
+        assert_eq!(diem(&b, 100, 100), VET);
     }
 }

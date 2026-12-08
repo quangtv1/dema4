@@ -13,6 +13,7 @@ use std::sync::Mutex;
 use rayon::prelude::*;
 
 use super::kho::{self as kho_xg, CauHinhXuat, NhatKy};
+use super::net_but::NetBut;
 use super::thao_tac::ThaoTac;
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
@@ -42,7 +43,7 @@ pub fn chay(
     dung: &AtomicBool,
     bao: impl Fn(usize, Result<KetQuaFile, String>) + Sync,
 ) {
-    chay_thao_tac(kho_tach, kho, viec, chung, &[], tc, xuat_ch, TuyChonChay::default(), dung, bao)
+    chay_thao_tac(kho_tach, kho, viec, chung, &[], &[], tc, xuat_ch, TuyChonChay::default(), dung, bao)
 }
 
 /// Xoá ghim + xoay / nghiêng / cắt / bỏ trang: vùng chung `chung` và thao tác hình học chung `tt_chung` (Mọi / Lẻ / Chẵn
@@ -55,6 +56,7 @@ pub fn chay_thao_tac(
     viec: &[(PathBuf, PathBuf)],
     chung: &[Vung],
     tt_chung: &[ThaoTac],
+    net_chung: &[NetBut],
     tc: &TuyChon,
     xuat_ch: &CauHinhXuat,
     chay_ch: TuyChonChay,
@@ -79,7 +81,7 @@ pub fn chay_thao_tac(
                 let mut k = kho.lock().unwrap_or_else(|e| e.into_inner());
                 (kho_xg::doc_vung_file(&mut k, id).unwrap_or_default(), trang_bo(&mut k, id))
             };
-            let vc = VungChay { chung, rieng: &rieng.vung, tt_chung, tt_rieng: &rieng.thao_tac, trang_trang: &trang_trang, ..Default::default() };
+            let vc = VungChay { chung, rieng: &rieng.vung, tt_chung, tt_rieng: &rieng.thao_tac, trang_trang: &trang_trang, net_chung, net_rieng: &rieng.net, ..Default::default() };
             if nguon == dich && bang.contains_key(&id) && !chay_lai_duoc(&vc, tc) {
                 bao(i, Err(DA_GHI_DE_TRUOC.into()));
                 return;
@@ -111,6 +113,8 @@ pub struct TinhTrangFile {
     pub vung_rieng: Vec<Vung>,
     /// Thao tác hình học riêng của file (Trang chọn).
     pub thao_tac: Vec<ThaoTac>,
+    /// Nét bút lông xoá riêng của file (Trang chọn).
+    pub net_rieng: Vec<NetBut>,
     /// Trang gán Trắng đã duyệt (từ 0, tăng dần) — vào mã cấu hình như lúc chạy.
     pub trang_trang: Vec<u32>,
 }
@@ -135,6 +139,7 @@ pub fn doc_tinh_trang(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf,
                     da_ghi_de: n == d && bang.contains_key(id),
                     vung_rieng: vf.vung,
                     thao_tac: vf.thao_tac,
+                    net_rieng: vf.net,
                     trang_trang: trang_bo(&mut k, *id),
                 }
             }
@@ -146,8 +151,8 @@ pub fn doc_tinh_trang(kho_tach: &Mutex<Kho>, kho: &Mutex<Kho>, viec: &[(PathBuf,
 /// Trạng thái 1 file: mã cấu hình tính đúng như lúc chạy (`VungChay`) — vùng + thao tác chung và riêng, trang bỏ, tuỳ
 /// chọn — rồi so với nhật ký. File ghi đè đã là kết quả mà cấu hình hiện tại không chạy lại được (xoay / cắt / bỏ trang
 /// sẽ áp lần nữa) coi là xong: lượt chạy sẽ bỏ qua nó nên không đếm là cần chạy.
-pub fn trang_thai_thao_tac(tt: &TinhTrangFile, chung: &[Vung], tt_chung: &[ThaoTac], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> xuat::TrangThai {
-    let vc = VungChay { chung, rieng: &tt.vung_rieng, tt_chung, tt_rieng: &tt.thao_tac, trang_trang: &tt.trang_trang, ..Default::default() };
+pub fn trang_thai_thao_tac(tt: &TinhTrangFile, chung: &[Vung], tt_chung: &[ThaoTac], net_chung: &[NetBut], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> xuat::TrangThai {
+    let vc = VungChay { chung, rieng: &tt.vung_rieng, tt_chung, tt_rieng: &tt.thao_tac, trang_trang: &tt.trang_trang, net_chung, net_rieng: &tt.net_rieng, ..Default::default() };
     match xuat::trang_thai(tt.nhat_ky.as_ref(), tt.id_dich, vc.ma_cau_hinh(tc, xuat_ch)) {
         xuat::TrangThai::DaXoa { dung_cau_hinh: false } if tt.da_ghi_de && !chay_lai_duoc(&vc, tc) => xuat::TrangThai::DaXoa { dung_cau_hinh: true },
         khac => khac,
@@ -206,7 +211,7 @@ mod tests {
 
     /// Trạng thái theo vùng chung, không thao tác hình học chung.
     fn trang_thai(tt: &TinhTrangFile, chung: &[Vung], tc: &TuyChon, xuat_ch: &CauHinhXuat) -> TrangThai {
-        trang_thai_thao_tac(tt, chung, &[], tc, xuat_ch)
+        trang_thai_thao_tac(tt, chung, &[], &[], tc, xuat_ch)
     }
 
     #[test]
@@ -269,7 +274,7 @@ mod tests {
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert!(tt.iter().all(|t| trang_thai(t, &chung, &tc, &xc) == TrangThai::ChuaXoa));
         let kq = Mutex::new(Vec::new());
-        chay_thao_tac(&kt, &kx, &viec[..1], &chung, &[], &tc, &xc, TuyChonChay { lo_10: true }, &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.trang_xu_ly)));
+        chay_thao_tac(&kt, &kx, &viec[..1], &chung, &[], &[], &tc, &xc, TuyChonChay { lo_10: true }, &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.trang_xu_ly)));
         assert_eq!(kq.into_inner().unwrap(), vec![Ok(vec![0, 1])], "vùng riêng góc dưới phải áp mọi trang");
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert!(tt[0].da_ghi_de && tt[0].vung_rieng.is_empty(), "file đã ghi đè là nội dung mới: vùng riêng của nguồn gốc không áp lại");
@@ -306,9 +311,9 @@ mod tests {
         kho_xg::ghi_vung_file(&mut kx.lock().unwrap(), id_a, &kho_xg::VungFile { luc: 1, thao_tac: rieng.to_vec(), ..Default::default() });
         let truoc = doc_tinh_trang(&kt, &kx, &viec);
         assert_eq!(truoc[0].thao_tac, rieng, "doc_tinh_trang nạp thao tác riêng");
-        assert!(truoc.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &tc, &xc) == TrangThai::ChuaXoa));
+        assert!(truoc.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &[], &tc, &xc) == TrangThai::ChuaXoa));
         let kq = Mutex::new(Vec::new());
-        chay_thao_tac(&kt, &kx, &viec, &[], &tt_chung, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |i, r| kq.lock().unwrap().push((i, r.map(|k| (k.so_trang_ra, k.so_xoay)))));
+        chay_thao_tac(&kt, &kx, &viec, &[], &tt_chung, &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |i, r| kq.lock().unwrap().push((i, r.map(|k| (k.so_trang_ra, k.so_xoay)))));
         let mut kq = kq.into_inner().unwrap();
         kq.sort_by_key(|x| x.0);
         assert_eq!(kq, vec![(0, Ok((3, 3))), (1, Ok((3, 3)))]);
@@ -320,10 +325,10 @@ mod tests {
         assert_eq!([goc("b.pdf", 0), goc("b.pdf", 1), goc("b.pdf", 2)], [90, 270, 90], "b: không có phần riêng");
         // Nhật ký theo mã gồm thao tác: đúng cấu hình; thiếu thao tác chung (hoặc đổi) → cấu hình đã đổi
         let sau = doc_tinh_trang(&kt, &kx, &viec);
-        assert!(sau.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: true }));
+        assert!(sau.iter().all(|t| trang_thai_thao_tac(t, &[], &tt_chung, &[], &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: true }));
         assert!(sau.iter().all(|t| trang_thai(t, &[], &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: false }), "bỏ thao tác chung → không còn đúng cấu hình");
         let tt_doi = [tt(ApTrang::TatCa, LoaiThaoTac::Xoay, 180)];
-        assert_eq!(trang_thai_thao_tac(&sau[1], &[], &tt_doi, &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
+        assert_eq!(trang_thai_thao_tac(&sau[1], &[], &tt_doi, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
         let _ = std::fs::remove_dir_all(&d);
     }
     #[test]
@@ -347,22 +352,22 @@ mod tests {
         assert_eq!(truoc[0].trang_trang, vec![1], "chỉ nhãn Trắng vào danh sách bỏ");
         assert!(truoc[1].trang_trang.is_empty());
         let kq = Mutex::new(Vec::new());
-        chay_thao_tac(&kt, &kx, &viec, &[], &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |i, r| kq.lock().unwrap().push((i, r.map(|k| (k.so_trang, k.so_trang_ra)))));
+        chay_thao_tac(&kt, &kx, &viec, &[], &[], &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |i, r| kq.lock().unwrap().push((i, r.map(|k| (k.so_trang, k.so_trang_ra)))));
         let mut kq = kq.into_inner().unwrap();
         kq.sort_by_key(|x| x.0);
         assert_eq!(kq, vec![(0, Ok((3, 2))), (1, Ok((3, 3)))]);
         let so_trang = |ten: &str| mupdf::pdf::PdfDocument::open(ra.join(ten).to_str().unwrap()).unwrap().page_count().unwrap();
         assert_eq!((so_trang("a.pdf"), so_trang("b.pdf")), (2, 3), "trang gán Trắng không có trong file ra");
         let sau = doc_tinh_trang(&kt, &kx, &viec);
-        assert!(sau.iter().all(|t| trang_thai_thao_tac(t, &[], &[], &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: true }));
+        assert!(sau.iter().all(|t| trang_thai_thao_tac(t, &[], &[], &[], &tc, &xc) == TrangThai::DaXoa { dung_cau_hinh: true }));
         // Gán thêm / bỏ nhãn Trắng đổi mã cấu hình của đúng file đó
         kho_xg::ghi_duyet(&mut kx.lock().unwrap(), id_a, &duyet(&[(0, Some(NhanDuyet::Trang)), (1, Some(NhanDuyet::Trang))]));
         let doi = doc_tinh_trang(&kt, &kx, &viec);
-        assert_eq!(trang_thai_thao_tac(&doi[0], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
-        assert_eq!(trang_thai_thao_tac(&doi[1], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
+        assert_eq!(trang_thai_thao_tac(&doi[0], &[], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
+        assert_eq!(trang_thai_thao_tac(&doi[1], &[], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
         kho_xg::ghi_duyet(&mut kx.lock().unwrap(), id_a, &DuyetFile::default());
         let bo = doc_tinh_trang(&kt, &kx, &viec);
-        assert_eq!(trang_thai_thao_tac(&bo[0], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false }, "bỏ nhãn Trắng cũng đổi mã");
+        assert_eq!(trang_thai_thao_tac(&bo[0], &[], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false }, "bỏ nhãn Trắng cũng đổi mã");
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -443,7 +448,7 @@ mod tests {
         let (tc, xc) = (TuyChon::default(), CauHinhXuat::default());
         let chay_lai = || {
             let kq = Mutex::new(Vec::new());
-            chay_thao_tac(&kt, &kx, &viec, &[], &xoay, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.so_xoay)));
+            chay_thao_tac(&kt, &kx, &viec, &[], &xoay, &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.so_xoay)));
             kq.into_inner().unwrap()
         };
         let goc_trang = |p: &PathBuf| {
@@ -465,7 +470,7 @@ mod tests {
         let viec_ra = xuat::ds_viec(&nguon, &ra, &AtomicBool::new(false));
         for _ in 0..2 {
             let kq = Mutex::new(Vec::new());
-            chay_thao_tac(&kt, &kx, &viec_ra, &[], &xoay, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.is_ok()));
+            chay_thao_tac(&kt, &kx, &viec_ra, &[], &xoay, &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.is_ok()));
             assert_eq!(kq.into_inner().unwrap(), vec![true]);
         }
         let _ = std::fs::remove_dir_all(&d);
@@ -486,7 +491,7 @@ mod tests {
         let vung_trang = |ap_trang| Vung { ap_trang, ..co_san(ViTri::GocTrenTrai) };
         let chay = |chung: &[Vung], tt_chung: &[ThaoTac]| {
             let kq = Mutex::new(Vec::new());
-            chay_thao_tac(&kt, &kx, &viec, chung, tt_chung, &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.trang_xu_ly)));
+            chay_thao_tac(&kt, &kx, &viec, chung, tt_chung, &[], &tc, &xc, TuyChonChay::default(), &AtomicBool::new(false), |_, r| kq.lock().unwrap().push(r.map(|k| k.trang_xu_ly)));
             kq.into_inner().unwrap()
         };
         // Vùng riêng của nguồn gốc (trang 1) áp ở lần đầu
@@ -496,31 +501,31 @@ mod tests {
         assert_eq!(chay(&[], &[]), vec![Ok(vec![1])]);
         let tt = doc_tinh_trang(&kt, &kx, &viec);
         assert!(tt[0].da_ghi_de);
-        assert_eq!(trang_thai_thao_tac(&tt[0], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true }, "vừa ghi đè xong: đúng cấu hình, không đếm là cần chạy");
+        assert_eq!(trang_thai_thao_tac(&tt[0], &[], &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true }, "vừa ghi đè xong: đúng cấu hình, không đếm là cần chạy");
         // Chạy lại sau khi đổi vùng chung (chỉ vùng xoá): cho phép; vùng riêng cũ của nguồn gốc không áp lại (trang 1)
         let chung = [vung_trang(ApTrang::Le)];
-        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
+        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
         assert_eq!(chay(&chung, &[]), vec![Ok(vec![0])], "chỉ vùng chung trang lẻ; vùng riêng cũ (trang 2) đã áp vào file");
         assert_eq!(kho_xg::doc_vung_file(&mut kx.lock().unwrap(), id_goc).unwrap().vung, rieng_goc, "không ghi gì vào bản của nguồn gốc");
         let tt = doc_tinh_trang(&kt, &kx, &viec);
-        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
+        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
         // Vùng riêng mới vẽ trên nội dung hiện tại khoá theo id hiện tại và được dùng khi chạy lại
         let id_hien = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
         assert_ne!(id_hien, id_goc);
         kho_xg::ghi_vung_file(&mut kx.lock().unwrap(), id_hien, &kho_xg::VungFile { luc: 2, vung: vec![vung_trang(ApTrang::MotTrang(1))], ..Default::default() });
         let tt = doc_tinh_trang(&kt, &kx, &viec);
-        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
+        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: false });
         assert_eq!(chay(&chung, &[]), vec![Ok(vec![0, 1])]);
         // Cấu hình có xoay: chạy sẽ cộng dồn → bỏ qua, và không đếm là cần chạy dù mã cấu hình đã đổi
         let sau = std::fs::read(&viec[0].0).unwrap();
         let xoay = [ThaoTac { loai: LoaiThaoTac::Xoay, ap_trang: ApTrang::TatCa, gia_tri: 90 }];
         let tt = doc_tinh_trang(&kt, &kx, &viec);
-        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &xoay, &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
+        assert_eq!(trang_thai_thao_tac(&tt[0], &chung, &xoay, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
         assert_eq!(chay(&chung, &xoay), vec![Err(DA_GHI_DE_TRUOC.to_string())]);
         assert_eq!(std::fs::read(&viec[0].0).unwrap(), sau);
         // Vùng cắt chung cũng không lặp lại được
         let cat = [co_san_cat(ViTri::CanhTrai)];
-        assert_eq!(trang_thai_thao_tac(&tt[0], &cat, &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
+        assert_eq!(trang_thai_thao_tac(&tt[0], &cat, &[], &[], &tc, &xc), TrangThai::DaXoa { dung_cau_hinh: true });
         assert_eq!(chay(&cat, &[]), vec![Err(DA_GHI_DE_TRUOC.to_string())]);
         let _ = std::fs::remove_dir_all(&d);
     }

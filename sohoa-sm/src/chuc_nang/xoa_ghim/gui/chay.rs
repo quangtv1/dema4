@@ -139,7 +139,7 @@ impl ManXoaGhim {
         } else {
             tt
         };
-        Some(lo::trang_thai_thao_tac(tt, &self.bo.tm.vung, &self.bo.tm.thao_tac, &self.bo.tm.tuy_chon, &self.bo.tm.xuat))
+        Some(lo::trang_thai_thao_tac(tt, &self.bo.tm.vung, &self.bo.tm.thao_tac, &self.bo.tm.net, &self.bo.tm.tuy_chon, &self.bo.tm.xuat))
     }
 
     /// Giữ phần riêng của file đang xem trong `tinh_trang` khớp bản đang sửa — đổi sang file khác thì file vừa rời đã có
@@ -253,7 +253,7 @@ impl ManXoaGhim {
     fn bat_dau(&mut self, lan: LanChay, viec: Vec<usize>, ra: PathBuf) {
         self.ghi_ngay();
         let cap: Vec<(PathBuf, PathBuf)> = viec.iter().map(|&i| self.ds[i].clone()).collect();
-        let (chung, tt_chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.thao_tac.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
+        let (chung, tt_chung, net_chung, tc, xuat) = (self.bo.tm.vung.clone(), self.bo.tm.thao_tac.clone(), self.bo.tm.net.clone(), self.bo.tm.tuy_chon, self.bo.tm.xuat);
         let luu = CheDoLuu::tu(self.bo.tm.ghi.kieu, self.bo.tm.ghi.ghi_de);
         let chay_ch = crate::chuc_nang::xoa_ghim::core::xuat::TuyChonChay { lo_10: self.cfg.lo_10 };
         let (gui, nhan) = mpsc::channel();
@@ -261,7 +261,7 @@ impl ManXoaGhim {
         let dung_nen = dung.clone();
         std::thread::spawn(move || {
             let gui = std::sync::Mutex::new(gui);
-            lo::chay_thao_tac(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung(), &cap, &chung, &tt_chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
+            lo::chay_thao_tac(crate::chung::kho::chung(), crate::chuc_nang::xoa_ghim::core::kho::chung(), &cap, &chung, &tt_chung, &net_chung, &tc, &xuat, chay_ch, &dung_nen, |i, kq| {
                 let _ = gui.lock().unwrap().send((i, kq));
             });
         });

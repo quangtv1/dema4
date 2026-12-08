@@ -176,6 +176,10 @@ impl ManXoaGhim {
             if nut(ui, "cong", self.ve == Some(LoaiVung::BaoVe), true, "Vẽ vùng bảo vệ", "Vẽ vùng bảo vệ — kéo trên trang Gốc · Esc để thôi").clicked() {
                 self.bat_ve(LoaiVung::BaoVe);
             }
+            if nut(ui, "but_long", self.but.bat, true, "Bút lông xoá", super::thanh_tren::TIP_BUT).clicked() {
+                self.bat_but();
+            }
+            self.o_be_day_but(ui);
         }
         vach(ui);
         // Phạm vi trang
@@ -199,8 +203,8 @@ impl ManXoaGhim {
             self.xoay_chon(90);
         }
         vach(ui);
-        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty();
-        if nut(ui, "xoa_ve", false, co_ve, "Xóa vùng vẽ", "Xoá hết mọi vùng của công cụ đang dùng (vẽ tay, cạnh, góc), như chưa vẽ gì (có hỏi lại).").clicked() {
+        let co_ve = !self.bo.moi_vung_cua(self.cong_cu).is_empty() || (self.cong_cu == super::sua_vung::CongCu::XoaGhim && self.bo.so_net() > 0);
+        if nut(ui, "xoa_ve", false, co_ve, "Xóa vùng vẽ", "Xoá hết mọi vùng của công cụ đang dùng (vẽ tay, cạnh, góc; Xóa ghim gồm cả nét bút lông), như chưa vẽ gì (có hỏi lại).").clicked() {
             self.xac_nhan_xoa = Some(self.bo.moi_vung_cua(self.cong_cu));
         }
         if nut(ui, "scan_huong", self.loc_nghi.dang_quet(), !self.loc_nghi.dang_quet(), "Scan hướng", "Scan hướng — phân tích lại từ đầu hướng trang và trang trắng của các file đã tick (có hỏi nếu sẽ bỏ nhãn đã gán), rồi duyệt ở bộ lọc Nghi trắng / Nghi xoay").clicked() {

@@ -468,7 +468,7 @@ fn xoa_ghim_goi_phien_mang_vung_cat_va_thao_tac_chung_rieng() {
     let ia = id(&ka, &a.join("a.pdf"));
     let tt = |loai, ap_trang, gia_tri| ThaoTac { loai, ap_trang, gia_tri };
     let chung = ThuMuc { luc: 50, vung: vec![co_san_cat(ViTri::CanhTrai)], thao_tac: vec![tt(LoaiThaoTac::Xoay, ApTrang::Le, 90)], ..Default::default() };
-    let rieng = VungFile { luc: 100, vung: vec![Vung { ap_trang: ApTrang::MotTrang(2), ..co_san_cat(ViTri::CanhTren) }], thao_tac: vec![tt(LoaiThaoTac::Nghieng, ApTrang::MotTrang(2), -35)] };
+    let rieng = VungFile { luc: 100, vung: vec![Vung { ap_trang: ApTrang::MotTrang(2), ..co_san_cat(ViTri::CanhTren) }], thao_tac: vec![tt(LoaiThaoTac::Nghieng, ApTrang::MotTrang(2), -35)], net: vec![] };
     {
         let mut k = xa.lock().unwrap();
         xg::ghi_thu_muc(&mut k, &a, &chung);

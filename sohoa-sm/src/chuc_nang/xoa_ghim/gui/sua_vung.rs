@@ -6,6 +6,7 @@
 //! Trang chọn là mức riêng (mỗi trang chọn một mục `MotTrang`, lưu theo nội dung file).
 
 use crate::chung::kho::Id;
+use crate::chuc_nang::xoa_ghim::core::net_but::NetBut;
 use crate::chuc_nang::xoa_ghim::core::kho::{DuyetTrang, ThuMuc, VungFile};
 use crate::chuc_nang::xoa_ghim::core::khung_giu::{kho_mm, KhoMm, KhungGiu};
 use crate::chuc_nang::xoa_ghim::core::thao_tac::{canh_goc, gia_tri_ke_thua, gia_tri_muc, giai_trang_kho, BienDoiTrang, LoaiThaoTac, ThaoTac, KHUNG_TOI_THIEU};
@@ -67,6 +68,8 @@ struct Buoc {
     rieng: Vec<Vung>,
     tt_chung: Vec<ThaoTac>,
     tt_rieng: Vec<ThaoTac>,
+    net_chung: Vec<NetBut>,
+    net_rieng: Vec<NetBut>,
     id_file: Option<Id>,
     /// Trang đổi duyệt ở quyết định (bước do duyệt tạo): hoàn tác trả thao tác riêng, màn trả duyệt đúng các trang này.
     duyet: Option<DuyetCuaBuoc>,
@@ -89,6 +92,8 @@ pub struct BoVung {
     /// Phần chung / riêng đã đổi, chưa ghi kho.
     pub doi_chung: bool,
     pub doi_rieng: bool,
+    /// Nét bút đang chọn: (`true` = riêng của file, chỉ số).
+    pub net_chon: Vec<ChonVung>,
     /// Khổ từng trang gốc (điểm PDF, chưa xoay) của PDF đang xem — để đổi khung giữ theo mm ra tỉ lệ từng trang.
     kho_trang_pt: Vec<(f32, f32)>,
 }
@@ -116,12 +121,18 @@ impl BoVung {
         self.id_file = id;
         self.vf = vf;
         self.chon.clear();
+        self.net_chon.clear();
         self.doi_rieng = false;
     }
 
     /// Vùng áp cho PDF đang xem, đúng thứ tự xuất: chung rồi riêng.
     pub fn vung(&self) -> Vec<Vung> {
         self.tm.vung.iter().chain(&self.vf.vung).cloned().collect()
+    }
+
+    /// Nét bút lông xoá áp cho PDF đang xem: chung rồi riêng.
+    pub fn net(&self) -> Vec<crate::chuc_nang::xoa_ghim::core::net_but::NetBut> {
+        self.tm.net.iter().chain(&self.vf.net).cloned().collect()
     }
 
     /// Xoay / nghiêng áp cho PDF đang xem: chung rồi riêng.
@@ -262,7 +273,7 @@ impl BoVung {
     }
 
     fn ghi_buoc_kem(&mut self, duyet: Option<DuyetCuaBuoc>) {
-        let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), id_file: self.id_file, duyet };
+        let b = Buoc { chung: self.tm.vung.clone(), rieng: self.vf.vung.clone(), tt_chung: self.tm.thao_tac.clone(), tt_rieng: self.vf.thao_tac.clone(), net_chung: self.tm.net.clone(), net_rieng: self.vf.net.clone(), id_file: self.id_file, duyet };
         if self.lich_su.last() != Some(&b) {
             self.lich_su.push(b);
             if self.lich_su.len() > BUOC_HOAN_TAC {
@@ -321,21 +332,24 @@ impl BoVung {
     /// Hoàn tác 1 bước. Bước ghi ở PDF khác: chỉ lấy lại phần chung.
     pub fn hoan_tac(&mut self) -> bool {
         let Some(b) = self.lich_su.pop() else { return false };
-        if self.tm.vung != b.chung || self.tm.thao_tac != b.tt_chung {
+        if self.tm.vung != b.chung || self.tm.thao_tac != b.tt_chung || self.tm.net != b.net_chung {
             self.tm.vung = b.chung;
             self.tm.thao_tac = b.tt_chung;
+            self.tm.net = b.net_chung;
             self.da_doi(false);
         }
         // Phần riêng chỉ trả lại khi bước ghi đúng ở file đang xem (và đọc được id nội dung)
         if b.id_file.is_some() && b.id_file == self.id_file {
-            if self.vf.vung != b.rieng || self.vf.thao_tac != b.tt_rieng {
+            if self.vf.vung != b.rieng || self.vf.thao_tac != b.tt_rieng || self.vf.net != b.net_rieng {
                 self.vf.vung = b.rieng;
                 self.vf.thao_tac = b.tt_rieng;
+                self.vf.net = b.net_rieng;
                 self.da_doi(true);
             }
             self.duyet_khoi_phuc = b.duyet;
         }
         self.chon.clear();
+        self.net_chon.clear();
         true
     }
 
@@ -441,6 +455,140 @@ impl BoVung {
         let mau = Vung { vi_tri: ViTri::Tay, loai, ap_trang: ApTrang::TatCa, x, y, rong, cao, rong_px: 0, cao_px: 0, muc: if loai.la_cat() { 0 } else { MUC_VE } };
         self.them_mau(mau, muc);
         true
+    }
+
+    /// Thêm nét bút `mau` theo mức `muc`: chung → 1 nét; riêng → mỗi trang chọn 1 nét `MotTrang`. Nét không hợp lệ /
+    /// riêng mà chưa đọc được id file → `false`.
+    pub fn them_net(&mut self, mau: NetBut, muc: &Muc) -> bool {
+        if !mau.hop_le() {
+            return false;
+        }
+        if let Muc::Rieng(ds) = muc {
+            if ds.is_empty() || self.id_file.is_none() {
+                return false;
+            }
+        }
+        self.ghi_buoc();
+        match muc {
+            Muc::Chung(ap) => {
+                self.tm.net.push(NetBut { ap_trang: *ap, ..mau });
+                self.net_chon = vec![(false, self.tm.net.len() - 1)];
+                self.da_doi(false);
+            }
+            Muc::Rieng(ds) => {
+                self.vf.net.extend(ds.iter().map(|&t| NetBut { ap_trang: ApTrang::MotTrang(t), ..mau.clone() }));
+                self.net_chon = vec![(true, self.vf.net.len() - 1)];
+                self.da_doi(true);
+            }
+        }
+        true
+    }
+
+    pub fn lay_net(&self, (rieng, i): ChonVung) -> Option<&NetBut> {
+        if rieng { self.vf.net.get(i) } else { self.tm.net.get(i) }
+    }
+
+    /// Mọi nét áp cho trang `t`: (vị trí, nét), chung trước riêng sau.
+    pub fn net_cua_trang(&self, t: u32) -> Vec<(ChonVung, &NetBut)> {
+        let chung = self.tm.net.iter().enumerate().map(|(i, n)| ((false, i), n));
+        let rieng = self.vf.net.iter().enumerate().map(|(i, n)| ((true, i), n));
+        chung.chain(rieng).filter(|(_, n)| n.ap_trang.ap_dung(t)).collect()
+    }
+
+    /// Số nét bút (chung + riêng của file đang xem).
+    pub fn so_net(&self) -> usize {
+        self.tm.net.len() + self.vf.net.len()
+    }
+
+    /// Bỏ mọi nét bút (chung + riêng). `ghi_buoc`: ghi bước hoàn tác trước (false khi bước vừa ghi cùng lượt xoá).
+    pub fn xoa_moi_net(&mut self, ghi_buoc: bool) -> usize {
+        let n = self.so_net();
+        if n == 0 {
+            return 0;
+        }
+        if ghi_buoc {
+            self.ghi_buoc();
+        }
+        for rieng in [false, true] {
+            let ds = if rieng { &mut self.vf.net } else { &mut self.tm.net };
+            if !ds.is_empty() {
+                ds.clear();
+                self.da_doi(rieng);
+            }
+        }
+        self.net_chon.clear();
+        n
+    }
+
+    /// Dời nét `c` về vị trí `goc` + (`dx`, `dy`) (tỉ lệ trang), giữ cả nét trong trang. Không ghi bước hoàn tác (lượt
+    /// kéo ghi 1 lần lúc bắt đầu).
+    pub fn dich_net(&mut self, c: ChonVung, goc: &[(f32, f32)], (dx, dy): (f32, f32)) {
+        let (mut x0, mut y0, mut x1, mut y1) = (1.0f32, 1.0f32, 0.0f32, 0.0f32);
+        for &(x, y) in goc {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        let (dx, dy) = (dx.clamp(-x0, 1.0 - x1), dy.clamp(-y0, 1.0 - y1));
+        let ds = if c.0 { &mut self.vf.net } else { &mut self.tm.net };
+        let Some(n) = ds.get_mut(c.1) else { return };
+        let moi: Vec<(f32, f32)> = goc.iter().map(|&(x, y)| ((x + dx).clamp(0.0, 1.0), (y + dy).clamp(0.0, 1.0))).collect();
+        if n.diem != moi {
+            n.diem = moi;
+            self.da_doi(c.0);
+        }
+    }
+
+    /// Thay nét `c` bằng `moi` (không ghi bước hoàn tác — lượt kéo ghi 1 lần lúc bắt đầu).
+    pub fn thay_net(&mut self, c: ChonVung, moi: NetBut) {
+        let ds = if c.0 { &mut self.vf.net } else { &mut self.tm.net };
+        if let Some(n) = ds.get_mut(c.1) {
+            if *n != moi && moi.hop_le() {
+                *n = moi;
+                self.da_doi(c.0);
+            }
+        }
+    }
+
+    /// Xoá các nét `ds`; trả số nét đã xoá.
+    pub fn xoa_cac_net(&mut self, ds: &[ChonVung]) -> usize {
+        let mut cs: Vec<ChonVung> = ds.iter().copied().filter(|c| self.lay_net(*c).is_some()).collect();
+        if cs.is_empty() {
+            return 0;
+        }
+        self.ghi_buoc();
+        // Xoá chỉ số lớn trước để chỉ số còn lại không lệch
+        cs.sort_unstable_by(|a, b| b.cmp(a));
+        cs.dedup();
+        for &(rieng, i) in &cs {
+            let ds = if rieng { &mut self.vf.net } else { &mut self.tm.net };
+            ds.remove(i);
+            self.da_doi(rieng);
+        }
+        self.net_chon.clear();
+        cs.len()
+    }
+
+    /// Mọi nét áp trang `t` có hộp bao (nới nửa bề rộng, điểm ảnh ảnh `w` × `h` vẽ ở `dpi`) giao `hcn` (`cat` = quét
+    /// cắt ngang) hoặc nằm trọn trong `hcn` — như quét vùng.
+    pub fn quet_net(&self, t: u32, hcn: Hcn, cat: bool, (w, h): (i64, i64), dpi: f64) -> Vec<ChonVung> {
+        self.net_cua_trang(t)
+            .into_iter()
+            .filter(|(_, n)| {
+                let r = n.ban_kinh(dpi);
+                let (mut x1, mut y1, mut x2, mut y2) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for &(x, y) in &n.diem {
+                    let (px, py) = (x as f64 * w as f64, y as f64 * h as f64);
+                    (x1, y1, x2, y2) = (x1.min(px - r), y1.min(py - r), x2.max(px + r), y2.max(py + r));
+                }
+                let (a1, b1, a2, b2) = (hcn.x1 as f64, hcn.y1 as f64, hcn.x2 as f64, hcn.y2 as f64);
+                if cat { x1 <= a2 && x2 >= a1 && y1 <= b2 && y2 >= b1 } else { x1 >= a1 && x2 <= a2 && y1 >= b1 && y2 <= b2 }
+            })
+            .map(|(c, _)| c)
+            .collect()
+    }
+
+    /// Mọi nét (chung + riêng).
+    pub fn moi_net(&self) -> Vec<ChonVung> {
+        (0..self.tm.net.len()).map(|i| (false, i)).chain((0..self.vf.net.len()).map(|i| (true, i))).collect()
     }
 
     /// Thêm khung giữ `khung` (tỉ lệ trang gốc / khổ giấy mm / lề mm) theo mức `muc`; cùng quy tắc với `them_ve`.
