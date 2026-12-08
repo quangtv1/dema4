@@ -298,8 +298,9 @@ fn mien_mau(cs: &PdfObject) -> Result<Option<Mien>, String> {
     Ok(None)
 }
 
-/// Ảnh Indexed: (miền màu nền, chỉ số bảng màu gần trắng nhất). `None` = không phải Indexed / bảng lạ.
-fn doc_indexed(cs: &PdfObject) -> Result<Option<(Mien, u8)>, String> {
+/// Ảnh Indexed: (miền màu nền, chỉ số bảng màu gần trắng nhất). `None` = không phải Indexed / bảng lạ. Chỉ xét chỉ số
+/// pixel có thể đạt tới (`2^bpc - 1`): mục bảng màu ngoài dải đó không bao giờ xuất hiện trong ảnh.
+fn doc_indexed(cs: &PdfObject, bpc: i32) -> Result<Option<(Mien, u8)>, String> {
     if !cs.is_array().map_err(loi)? || cs.len().map_err(loi)? < 4 {
         return Ok(None);
     }
@@ -318,7 +319,8 @@ fn doc_indexed(cs: &PdfObject) -> Result<Option<(Mien, u8)>, String> {
     }
     // Khoảng cách tới trắng: xám / RGB = 255 - thành phần; CMYK = lượng mực
     let xa = |m: &[u8]| -> u32 { m.iter().map(|&c| { let d = if mien == Mien::Cmyk { u32::from(c) } else { 255 - u32::from(c) }; d * d }).sum() };
-    let tot = (0..=hival as usize).min_by_key(|&i| (xa(&bang[i * k..(i + 1) * k]), i)).unwrap_or(0);
+    let tran = if (1..8).contains(&bpc) { (1usize << bpc) - 1 } else { 255 };
+    let tot = (0..=(hival as usize).min(tran)).min_by_key(|&i| (xa(&bang[i * k..(i + 1) * k]), i)).unwrap_or(0);
     Ok(Some((mien, tot as u8)))
 }
 
@@ -339,7 +341,7 @@ fn doc_anh(o: &PdfObject) -> Result<DacTa, LyDoKhong> {
     };
     let (mut mien, mut chi_so_trang) = (None, None);
     if let Some(cs) = o.get_dict("ColorSpace").map_err(e)? {
-        match doc_indexed(&cs).map_err(LyDoKhong::Loi)? {
+        match doc_indexed(&cs, bpc).map_err(LyDoKhong::Loi)? {
             Some((_, i)) => (mien, chi_so_trang) = (Some(Mien::Xam), Some(i)),
             None => mien = mien_mau(&cs).map_err(LyDoKhong::Loi)?,
         }
@@ -842,6 +844,35 @@ mod tests_pdf {
         assert_eq!(so_diem_khac_ngoai(&truoc, &ve_trang(&pdf, 1, 72.0), (0, 0, 0, 0), 0), 0);
     }
 
+    /// Nguồn Flate có PNG predictor (dạng PDF scan hay gặp): giải nén đúng rồi xoá, vùng ngoài không đổi điểm nào.
+    #[test]
+    fn flate_nguon_co_png_predictor_xoa_dung() {
+        let mau: Vec<u8> = (0..H).flat_map(|y| (0..W).map(move |x| if (20..50).contains(&x) && (30..60).contains(&y) { 40u8 } else { 200 + (x / 8) as u8 })).collect();
+        // Bộ lọc PNG Up (loại 2) từng dòng, rồi nén zlib: đúng dạng `/Predictor 15`
+        let mut loc = Vec::with_capacity(mau.len() + H as usize);
+        let mut dong_truoc = vec![0u8; W as usize];
+        for dong in mau.chunks(W as usize) {
+            loc.push(2u8);
+            loc.extend(dong.iter().zip(&dong_truoc).map(|(a, b)| a.wrapping_sub(*b)));
+            dong_truoc = dong.to_vec();
+        }
+        let du_lieu = miniz_oxide::deflate::compress_to_vec_zlib(&loc, 6);
+        let khoa = format!("/Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns {W} >>");
+        let pdf = pdf_trang_day(&khoa, &du_lieu);
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert!(diem(&truoc, 30, 40)[0] < 100, "vết ghim phải có sẵn");
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        assert_eq!(kq.luong.len(), 1);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        for y in HOP_VET.1 + 1..HOP_VET.3 - 1 {
+            for x in HOP_VET.0 + 1..HOP_VET.2 - 1 {
+                assert!(diem(&sau, x, y)[0] > 150, "vết còn tại ({x},{y})");
+            }
+        }
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (HOP_VET.0, HOP_VET.1, HOP_VET.2 + 1, HOP_VET.3 + 1), 0), 0);
+    }
+
     #[test]
     fn flate_rgb_phu_mau_giay_dung_tung_kenh() {
         let pdf = pdf_trang_day(&format!("/Width {W} /Height {H} /ColorSpace /DeviceRGB /BitsPerComponent 8"), &anh_rgb(W, H, &VET));
@@ -1250,6 +1281,21 @@ mod tests_pdf {
         let sau = ve_trang_doc(&dst, 1, 72.0);
         kiem_vung_phang(&sau, HOP_VET, |p| p == [255, 255, 255], "indexed 1 bit");
         assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (HOP_VET.0, HOP_VET.1, HOP_VET.2 + 1, HOP_VET.3 + 1), 0), 0);
+    }
+
+    /// 1 bit Indexed với bảng 3 màu (đen, xám 0x80, trắng): pixel chỉ mang chỉ số 0/1 nên màu sáng nhất đạt được là xám.
+    /// Vùng xoá phải ra màu đó (không được ra đen do chọn nhầm mục bảng 2 không dùng tới).
+    #[test]
+    fn indexed_1_bit_bang_nhieu_mau_van_phu_trang() {
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let anh = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /BitsPerComponent 1 /ColorSpace [/Indexed /DeviceGray 2 <0080FF>]"), &vec![0xFFu8; (W as usize).div_ceil(8) * H as usize]);
+        let nd = p.luong("", format!("q {W} 0 0 {H} 0 0 cm /Im0 Do Q").as_bytes());
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
+        let pdf = p.ket_thuc(cha, &[t], "");
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        kiem_vung_phang(&ve_trang_doc(&dst, 1, 72.0), HOP_VET, |p| p == [128, 128, 128], "indexed 1 bit 3 màu");
     }
 
     #[test]
