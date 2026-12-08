@@ -306,6 +306,76 @@ fn sua_thanh_phan(
     Ok(())
 }
 
+/// Không gian màu libjpeg nhận ra từ luồng (miền của các thành phần lưu trong luồng).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KhongGianJpeg {
+    Xam,
+    Rgb,
+    YCbCr,
+    Cmyk,
+    Ycck,
+    Khac,
+}
+
+/// Kích thước + thành phần của luồng JPEG.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ThongTinJpeg {
+    pub rong: u32,
+    pub cao: u32,
+    pub so_tp: usize,
+    pub khong_gian: KhongGianJpeg,
+}
+
+fn khong_gian_tu_ma(m: i32) -> KhongGianJpeg {
+    match m {
+        1 => KhongGianJpeg::Xam,
+        2 => KhongGianJpeg::Rgb,
+        3 => KhongGianJpeg::YCbCr,
+        4 => KhongGianJpeg::Cmyk,
+        5 => KhongGianJpeg::Ycck,
+        _ => KhongGianJpeg::Khac,
+    }
+}
+
+/// Thông tin luồng + **màu giấy** theo miền thành phần gốc: trung vị (theo thành phần) của giá trị trung bình khối
+/// (DC) trong dải giữa-phải của ảnh (dòng 1/3–2/3, cột 1/2–3/4 — cùng dải với `mau_nen` của Xóa ghim). Không giải mã
+/// điểm ảnh; dải rỗng (ảnh quá nhỏ) → `mac_dinh`.
+pub fn phan_tich_jpeg(dct: &[u8], mac_dinh: &[u8]) -> Result<(ThongTinJpeg, Vec<u8>), String> {
+    let mut hs = HeSo::mo(dct)?;
+    let tt = ThongTinJpeg { rong: hs.info.rong, cao: hs.info.cao, so_tp: hs.so_tp(), khong_gian: khong_gian_tu_ma(hs.info.khong_gian) };
+    if mac_dinh.len() != tt.so_tp {
+        return Err(format!("màu mặc định có {} thành phần, JPEG có {}", mac_dinh.len(), tt.so_tp));
+    }
+    let (x0, x1, y0, y1) = (tt.rong / 2, 3 * tt.rong / 4, tt.cao / 3, 2 * tt.cao / 3);
+    let mut mau = mac_dinh.to_vec();
+    if x0 >= x1 || y0 >= y1 {
+        return Ok((tt, mau));
+    }
+    for (tp, m) in mau.iter_mut().enumerate() {
+        let t = &hs.info.tp[tp];
+        if t.dct_h != 8 || t.dct_v != 8 || t.h <= 0 || t.v <= 0 || hs.info.h_max % t.h != 0 || hs.info.v_max % t.v != 0 {
+            continue;
+        }
+        let (sx, sy) = ((hs.info.h_max / t.h) as u32, (hs.info.v_max / t.v) as u32);
+        let (rong_khoi, cao_khoi, q0) = (t.rong_khoi, t.cao_khoi, i32::from(t.luong_tu[0]));
+        let (bx0, bx1) = ((x0 / sx) / 8, ((x1.div_ceil(sx)).div_ceil(8)).min(rong_khoi));
+        let (by0, by1) = ((y0 / sy) / 8, ((y1.div_ceil(sy)).div_ceil(8)).min(cao_khoi));
+        let mut tb: Vec<i32> = Vec::new();
+        for by in by0..by1 {
+            let hang = hs.hang(tp, by)?;
+            for bx in bx0..bx1 {
+                let dc = i32::from(hang[bx as usize * 64]) * q0;
+                tb.push((dc as f32 / 8.0 + 128.0).round().clamp(0.0, 255.0) as i32);
+            }
+        }
+        if !tb.is_empty() {
+            tb.sort_unstable();
+            *m = tb[tb.len() / 2] as u8;
+        }
+    }
+    Ok((tt, mau))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

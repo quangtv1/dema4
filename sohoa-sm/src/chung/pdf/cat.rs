@@ -31,6 +31,60 @@ pub fn cat_bang_ghep(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Resul
     dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, PdfWriteOptions::default()).map_err(loi)
 }
 
+/// Cách sửa ảnh trang khi cắt: `can_sua(so)` cho biết trang gốc `so` (1-based) có cần sửa không; `sua` tính luồng ảnh mới
+/// (chạy song song trên `pool`, mỗi luồng mở PDF nguồn riêng).
+pub struct BoSuaTrang<'a> {
+    pub pool: &'a rayon::ThreadPool,
+    pub can_sua: &'a (dyn Fn(usize) -> bool + Sync),
+    pub sua: &'a (dyn Fn(&PdfDocument, usize) -> Result<super::sua_anh::KetQuaTrang, String> + Sync),
+}
+
+/// Số trang cần sửa tính song song mỗi lô (mỗi trang giữ luồng ảnh đã sửa trong bộ nhớ tới khi ghép).
+const LO_TRANG_SUA: usize = 10;
+
+/// Như `cat_bang_ghep`; trang `can_sua` được thay luồng ảnh theo `bo.sua` (chép-khi-sửa, không đụng trang khác).
+/// Trả cảnh báo `(trang gốc, nội dung)` cho trang không sửa được (hoặc chỉ sửa một phần); trang đó vẫn được ghép nguyên.
+pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: &BoSuaTrang) -> Result<Vec<(usize, String)>, String> {
+    use rayon::prelude::*;
+    let duong = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
+    let src = PdfDocument::open(duong).map_err(loi)?;
+    let mut dst = PdfDocument::new();
+    let mut ghep = dst.new_graft_map().map_err(loi)?;
+    let mut canh_bao = Vec::new();
+    let mut thu_tu = 0usize;
+    for lo in trang.chunks(LO_TRANG_SUA) {
+        let can: Vec<usize> = lo.iter().map(|&(so, _)| so).filter(|&so| (bo.can_sua)(so)).collect();
+        let mut kq: std::collections::HashMap<usize, Result<super::sua_anh::KetQuaTrang, String>> = if can.is_empty() {
+            Default::default()
+        } else {
+            bo.pool.install(|| {
+                can.par_iter()
+                    .map_init(
+                        || PdfDocument::open(duong).map_err(loi),
+                        |doc, &so| (so, doc.as_ref().map_err(Clone::clone).and_then(|d| (bo.sua)(d, so))),
+                    )
+                    .collect()
+            })
+        };
+        for &(so, goc) in lo {
+            ghep_trang(&src, so - 1, &mut dst, &mut ghep, thu_tu, goc)?;
+            match kq.remove(&so) {
+                Some(Ok(k)) => {
+                    canh_bao.extend(k.khong_sua.iter().map(|l| (so, l.to_string())));
+                    if let Err(e) = super::sua_anh::ap_vao_trang(&mut dst, thu_tu, &k.luong) {
+                        canh_bao.push((so, format!("không thay được luồng ảnh: {e}")));
+                    }
+                }
+                Some(Err(e)) => canh_bao.push((so, format!("không xoá được: {e}"))),
+                None => {}
+            }
+            thu_tu += 1;
+        }
+    }
+    dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, PdfWriteOptions::default()).map_err(loi)?;
+    Ok(canh_bao)
+}
+
 /// Chép nguyên trang `so` (từ 0) của `src` vào vị trí `thu_tu` của `dst` qua bảng ghép `ghep` (tài nguyên dùng chung
 /// giữa các trang chỉ chép 1 lần), xoay thêm `goc`. Thuộc tính kế thừa từ cây trang được đặt thẳng vào trang mới.
 pub(crate) fn ghep_trang(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &mut mupdf::pdf::PdfGraftMap, thu_tu: usize, goc: u16) -> Result<(), String> {
@@ -92,14 +146,14 @@ fn giao_hop(a: Hop, b: Hop) -> Option<Hop> {
 
 /// Khung hiển thị gốc của trang (như MuPDF): `CropBox` ∩ `MediaBox` (thiếu `CropBox` → `MediaBox`; thiếu hoặc sai
 /// `MediaBox` → Letter 612 × 792); giao rỗng → `MediaBox`.
-fn hop_hien_thi(trang: &PdfObject) -> Result<Hop, String> {
+pub(crate) fn hop_hien_thi(trang: &PdfObject) -> Result<Hop, String> {
     let media = doc_hop(trang.get_dict_inheritable("MediaBox").map_err(loi)?).unwrap_or([0.0, 0.0, 612.0, 792.0]);
     let cat = doc_hop(trang.get_dict_inheritable("CropBox").map_err(loi)?);
     Ok(cat.and_then(|c| giao_hop(c, media)).unwrap_or(media))
 }
 
 /// Góc `/Rotate` hiệu lực của trang nguồn (kế thừa), làm tròn về bội 90 như MuPDF.
-fn goc_nguon(trang: &PdfObject) -> Result<i32, String> {
+pub(crate) fn goc_nguon(trang: &PdfObject) -> Result<i32, String> {
     let r = trang.get_dict_inheritable("Rotate").map_err(loi)?.and_then(|v| v.as_int().ok()).unwrap_or(0);
     Ok(((r + 45).div_euclid(90) * 90).rem_euclid(360))
 }

@@ -677,6 +677,9 @@ impl Kho {
             if self.boc.remove(&id).is_some() {
                 self.them(BOC, id, &[]);
             }
+            if self.khac.contains_key(&(crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::XOA_GHIM_TACH, id)) {
+                self.them(crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::XOA_GHIM_TACH, id, &[]);
+            }
         }
         self.nen()?;
         Ok(bo.len())

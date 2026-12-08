@@ -3,7 +3,8 @@
 //! Thư mục ra `<cha>/<tên nguồn>_vanban` giữ nguyên cấu trúc thư mục nguồn và thêm 1 tầng thư mục hồ sơ:
 //! `mau2/HOP 462/4766/4766.pdf` → `mau2_vanban/HOP 462/4766/4766/4766.1.pdf`.
 
-use crate::chung::pdf::cat::cat_bang_ghep;
+use crate::chung::pdf::cat::{cat_bang_ghep, cat_bang_ghep_sua, BoSuaTrang};
+use super::xoa_ghim_trang::{self, LanXoa};
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
 use super::nhan::{tinh_dai_theo_thu_tu, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
@@ -63,6 +64,20 @@ pub struct HoSoTach {
     pub thu_tu: Vec<usize>,
     /// Id nội dung lúc lấy nhãn (`None` = không kiểm): file đã bị thay bản khác → không tách theo nhãn cũ.
     pub id: Option<(u64, u64)>,
+}
+
+/// Tuỳ chọn thêm cho 1 lần tách (mặc định = không có gì thêm → như `tach_thu_muc`).
+#[derive(Debug, Clone, Default)]
+pub struct TuyChonTach {
+    /// Lần xoá ghim theo từng hồ sơ (cùng chỉ số với `ho_so`; thiếu → hồ sơ không có lần xoá). Trang có lần xoá được sửa
+    /// thẳng luồng ảnh; văn bản không trang nào bị xoá giữ nguyên đường chép cũ.
+    pub xoa_ghim: Vec<Vec<LanXoa>>,
+}
+
+impl TuyChonTach {
+    fn xoa_ghim_cua(&self, i: usize) -> &[LanXoa] {
+        self.xoa_ghim.get(i).map_or(&[], |v| v.as_slice())
+    }
 }
 
 /// 1 dòng log (chưa có STT): văn bản đã ghi.
@@ -145,7 +160,7 @@ pub fn chu_panic(p: &(dyn std::any::Any + Send)) -> String {
 const DUOI_TAM: &str = ".tmp";
 
 /// Tách 1 hồ sơ vào `thu_muc_ho_so` (= `<ra>/<thư mục con>/<hồ sơ>/`). Trả các dòng log + có chép nguyên không.
-fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
+fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: &str, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
     let ten_ho_so = ho_so.pdf.file_stem().ok_or("tên file không hợp lệ")?.to_string_lossy().into_owned();
     let so_trang = so_trang_pdf(&ho_so.pdf)?;
     if so_trang == 0 {
@@ -164,6 +179,21 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
         (1..=so_trang).collect()
     };
     let dai = tinh_dai_theo_thu_tu(&thu_tu, &ho_so.nhan, &ho_so.xoay);
+    // Lần xoá áp vào trang vượt số trang file (dữ liệu của bản file khác) → bỏ cả lần xoá đó, báo
+    let mut canh_bao_xoa = Vec::new();
+    let xoa: Vec<LanXoa> = xoa_ghim
+        .iter()
+        .filter(|l| match l.trang.tap().last() {
+            Some(&t) if t as usize > so_trang => {
+                canh_bao_xoa.push(format!("{}: lần xoá ghim áp trang {t} nhưng hồ sơ chỉ có {so_trang} trang — bỏ qua lần xoá đó", ho_so.pdf.display()));
+                false
+            }
+            _ => true,
+        })
+        .cloned()
+        .collect();
+    let co_xoa = |so: usize| xoa_ghim_trang::co_xoa_trang(&xoa, so as u32);
+    let mut co_van_ban_xoa = false;
     std::fs::create_dir_all(thu_muc_ho_so).map_err(|e| format!("không tạo được thư mục {}: {e}", thu_muc_ho_so.display()))?;
     let mut dong = Vec::new();
     let mut da_ghi = std::collections::HashSet::new();
@@ -172,7 +202,14 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
         let ra = thu_muc_ho_so.join(&ten);
         let tam = thu_muc_ho_so.join(format!("{ten}{DUOI_TAM}"));
         bao(SuKienTach::BatDauVanBan { ho_so: chi_so, ten: ten.clone() });
-        let ghi = if dai.nguyen_ven {
+        let ghi = if vb.trang_giu.iter().any(|&(so, _)| co_xoa(so)) {
+            co_van_ban_xoa = true;
+            let sua = |doc: &mupdf::pdf::PdfDocument, so: usize| xoa_ghim_trang::sua_trang(doc, so, &xoa);
+            let bo = BoSuaTrang { pool: crate::chuc_nang::xoa_ghim::core::xuat::pool(), can_sua: &co_xoa, sua: &sua };
+            cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo)
+                .map(|cb| canh_bao_xoa.extend(cb.into_iter().map(|(so, nd)| format!("{}: trang {so}: {nd}", ho_so.pdf.display()))))
+                .map_err(|e| format!("không ghi được {}: {e}", ra.display()))
+        } else if dai.nguyen_ven {
             // Không nhãn, không xoay: chép từng byte (giữ cả chữ ký số), không ghi lại bằng MuPDF
             std::fs::copy(&ho_so.pdf, &tam).map(|_| ()).map_err(|e| format!("không chép được {}: {e}", ra.display()))
         } else {
@@ -202,12 +239,18 @@ fn tach_ho_so(ho_so: &HoSoTach, thu_muc_ho_so: &Path, mau: &str, chi_so: usize, 
     khong_xoa.sort();
     let mut canh_bao = canh_bao_thu_tu;
     canh_bao.extend(dai.canh_bao.iter().map(|c| format!("{}: {c}", ho_so.pdf.display())));
-    Ok((dong, dai.nguyen_ven, canh_bao, khong_xoa))
+    canh_bao.extend(canh_bao_xoa);
+    Ok((dong, dai.nguyen_ven && !co_van_ban_xoa, canh_bao, khong_xoa))
 }
 
 /// Tách mọi hồ sơ (song song theo hồ sơ). `nguon` = thư mục đầu vào (để giữ cấu trúc thư mục con), `ra` = thư mục ra.
 /// `bao` nhận tiến độ từng văn bản / hồ sơ; `dung` bật → bỏ các hồ sơ chưa bắt đầu.
 pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo) -> Result<KetQuaTach, String> {
+    tach_thu_muc_voi(nguon, ra, ho_so, mau, dung, bao, &TuyChonTach::default())
+}
+
+/// Như `tach_thu_muc`, thêm `tuy_chon` (lần xoá ghim theo hồ sơ…).
+pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo, tuy_chon: &TuyChonTach) -> Result<KetQuaTach, String> {
     kiem_mau_ten(mau)?;
     let tung: Vec<(usize, Result<KetQuaHoSo, String>)> = ho_so
         .par_iter()
@@ -226,7 +269,7 @@ pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung
                     return (i, Err("file đã thay đổi so với lúc phân tích — mở lại thư mục / Phân tích lại rồi tách".to_string()));
                 }
             }
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, &thu_muc_hs, mau, i, bao)))
+            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, tuy_chon.xoa_ghim_cua(i), &thu_muc_hs, mau, i, bao)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ khi tách: {}", chu_panic(&*p))))
                 .map_err(ro_loi);
             let (so_trang, dung_luong) = kq.as_ref().map_or((0, 0), |k| k.0.iter().fold((0, 0), |(t, d), x| (t + x.so_trang, d + x.dung_luong)));
