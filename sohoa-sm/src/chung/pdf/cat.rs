@@ -81,7 +81,10 @@ pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: 
             thu_tu += 1;
         }
     }
-    dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, PdfWriteOptions::default()).map_err(loi)?;
+    // Dọn đối tượng không còn ai trỏ tới: ảnh gốc (có vết ghim) đã ghép vào trước khi thay không được ở lại trong file
+    let mut tuy_chon = PdfWriteOptions::default();
+    tuy_chon.set_garbage_level(1);
+    dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, tuy_chon).map_err(loi)?;
     Ok(canh_bao)
 }
 

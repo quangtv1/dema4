@@ -10,7 +10,7 @@
 
 use crate::chung::kho::{Id, KHAC_TU};
 use crate::chung::pdf::sua_anh::{kich_thuoc_hien_thi, sua_trang_vung, HinhVung, KetQuaTrang, MatNaTiLe, VungTrang};
-use crate::chuc_nang::xoa_ghim::core::net_but::{self, NetBut, TOI_DA_DIEM};
+use crate::chuc_nang::xoa_ghim::core::net_but::{self, NetBut};
 use crate::chuc_nang::xoa_ghim::core::vung::{ApTrang, Hcn, LoaiVung, ViTri, Vung, DPI_GOC};
 use crate::chuc_nang::xoa_ghim::core::xu_ly::LE_BAO_VE;
 use mupdf::pdf::PdfDocument;
@@ -45,7 +45,7 @@ impl LocTrang {
         match self {
             LocTrang::Moi => true,
             LocTrang::Le => so % 2 == 1,
-            LocTrang::Chan => so % 2 == 0,
+            LocTrang::Chan => so.is_multiple_of(2),
         }
     }
 
@@ -72,6 +72,7 @@ pub struct TapTrang {
 }
 
 impl TapTrang {
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn moi(tap: impl IntoIterator<Item = u32>, loc: LocTrang) -> Self {
         let mut tap: Vec<u32> = tap.into_iter().filter(|&t| t >= 1).collect();
         tap.sort_unstable();
@@ -79,6 +80,7 @@ impl TapTrang {
         TapTrang { tap, loc }
     }
 
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn mot(so: u32) -> Self {
         Self::moi([so], LocTrang::Moi)
     }
@@ -133,6 +135,7 @@ impl HinhXoa {
     }
 
     /// Nét bút (đưa về `ApTrang::TatCa` — phạm vi trang nằm ở `LanXoa::trang`).
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn net(mut n: NetBut) -> Self {
         n.ap_trang = ApTrang::TatCa;
         HinhXoa::Net(n)
@@ -169,6 +172,7 @@ pub fn ap_trang(l: &LanXoa, so: u32) -> bool {
 
 /// Mã băm tất định của các lần xoá áp cho trang `so` (0 = không có lần nào): khoá đệm ảnh nhỏ / luồng đã sửa. Đổi hình,
 /// bảo vệ, màu phủ hoặc thứ tự → đổi mã; đổi phạm vi trang của lần xoá không áp vào `so` → không đổi.
+#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
 pub fn ma_xoa_trang(ds: &[LanXoa], so: u32) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     let mut co = false;
@@ -208,6 +212,7 @@ pub fn co_xoa_trang(ds: &[LanXoa], so: u32) -> bool {
 
 /// Đổi khung điểm ảnh (của ảnh `rong × cao` chiếm cả trang hiển thị) sang vùng bảo vệ tỉ lệ trang — để nơi tạo lần xoá
 /// chụp khối AI (`xu_ly::khung_ai`) vào `chan`.
+#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
 pub fn chan_tu_khung_diem(khung: &[Hcn], rong: i64, cao: i64) -> Vec<VungBaoVe> {
     if rong <= 0 || cao <= 0 {
         return Vec::new();
@@ -267,6 +272,7 @@ pub fn sua_trang(doc: &PdfDocument, so: usize, ds: &[LanXoa]) -> Result<KetQuaTr
 
 /// PDF tạm 1 trang gồm trang `so` của `src` (xoay thêm `goc`) đã thay luồng ảnh — render bằng đúng hàm render hiện có cho
 /// xem trước; trùng từng byte với trang tương ứng trong file xuất.
+#[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
 pub fn tao_trang_xem_truoc(src: &PdfDocument, so: usize, goc: u16, ds: &[LanXoa]) -> Result<(PdfDocument, KetQuaTrang), String> {
     let kq = sua_trang(src, so, ds)?;
     let mut dst = PdfDocument::new();
@@ -289,7 +295,7 @@ fn ma_hoa_noi_dung(l: &LanXoa, ra: &mut Vec<u8>) {
         HinhXoa::Vung(_) => 0,
         HinhXoa::Net(_) => CO_NET,
     };
-    ra.push(u8::from(l.ai) * CO_AI | u8::from(l.nen_trang) * CO_NEN_TRANG | loai);
+    ra.push((u8::from(l.ai) * CO_AI) | (u8::from(l.nen_trang) * CO_NEN_TRANG) | loai);
     ra.extend((l.chan.len() as u16).to_le_bytes());
     for c in &l.chan {
         for v in [c.x, c.y, c.rong, c.cao] {
@@ -342,7 +348,7 @@ impl DuLieuXoaGhim {
             let loc = LocTrang::tu_ma(d.lay(1)?[0])?;
             let so_tap = u32::from_le_bytes(d.lay(4)?.try_into().ok()?) as usize;
             (so_tap <= TOI_DA_TRANG && so_tap.checked_mul(4)? <= b.len()).then_some(())?;
-            let tap: Vec<u32> = d.lay(so_tap * 4)?.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            let tap: Vec<u32> = d.lay(so_tap * 4)?.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
             // tăng dần, không trùng, từ trang 1 — đúng dạng `TapTrang::moi` tạo ra
             (tap.windows(2).all(|w| w[0] < w[1]) && tap.first().is_none_or(|&t| t >= 1)).then_some(())?;
             let co = d.lay(1)?[0];
@@ -470,7 +476,6 @@ mod tests {
         let mut tap = DuLieuXoaGhim { luc: 1, lan: vec![mau().remove(0)] }.ma_hoa();
         tap[14..18].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(DuLieuXoaGhim::giai_ma(&tap).is_none(), "tập trang khống");
-        let _ = TOI_DA_DIEM;
     }
 
     #[test]
@@ -663,6 +668,26 @@ mod tests_tach {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Xoá thật: file xuất không còn luồng ảnh gốc (chứa vết ghim) của trang đã xoá, dù ảnh gốc từng được ghép vào.
+    #[test]
+    fn file_xuat_khong_con_luong_anh_goc_cua_trang_da_xoa() {
+        let d = thu_muc_tam("xoa_that");
+        let nguon = d.join("nguon");
+        std::fs::create_dir_all(&nguon).unwrap();
+        let pdf = nguon.join("hs.pdf");
+        std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
+        let goc_p1 = anh_xam(W, H, 235, &VET); // ảnh trang 1, lưu thô không nén trong PDF nguồn
+        let ra = d.join("ra");
+        let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::mot(1))]] };
+        let kq = tach_thu_muc_voi(&nguon, &ra, &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+        let bytes = std::fs::read(&kq.dong[0].file_ra).unwrap();
+        let tim = |kim: &[u8]| bytes.windows(kim.len()).any(|w| w == kim);
+        assert!(!tim(&goc_p1[1000..1200]), "luồng ảnh gốc trang 1 còn trong file xuất");
+        // Trang không xoá vẫn nguyên (kiểm cách tìm đúng)
+        assert!(tim(&anh_rgb(W, H, &VET)[1000..1200]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn lan_xoa_vuot_so_trang_bi_bo_va_bao_khong_loi() {
         let d = thu_muc_tam("vuot");
@@ -734,6 +759,48 @@ mod tests_tach {
         let bia = doc_kho(&mut k, id);
         assert!(bia.lan.is_empty() && bia.luc == 900);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Đo xuất 40 trang A4 300 dpi (JPEG màu 4:2:0 và 1 bit G4): `cargo test --release do_hieu_nang_xuat -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "đo hiệu năng, chạy tay ở bản release"]
+    fn do_hieu_nang_xuat_xoa_ghim() {
+        use jpeg_encoder::SamplingFactor;
+        let (rong, cao, so_trang) = (2480u32, 3508u32, 40usize);
+        let vet = [(200, 300, 554, 654)];
+        let jpeg = jpeg_rgb(rong, cao, &vet, 75, SamplingFactor::F_2_2);
+        let bit = crate::chung::pdf::ma_anh::ma_g4(&anh_1_bit(rong, cao, &vet), rong, cao).unwrap();
+        for (ten, khoa, du_lieu) in [
+            ("JPEG 4:2:0", format!("/Width {rong} /Height {cao} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode"), jpeg),
+            ("1 bit G4", format!("/Width {rong} /Height {cao} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns {rong} /Rows {cao} >>"), bit),
+        ] {
+            let d = thu_muc_tam("hieu_nang");
+            let nguon = d.join("nguon");
+            std::fs::create_dir_all(&nguon).unwrap();
+            let mut p = TaoPdf::moi();
+            let cha = p.cap();
+            let mut trang = Vec::new();
+            for _ in 0..so_trang {
+                let anh = p.luong(&format!("/Type /XObject /Subtype /Image {khoa}"), &du_lieu);
+                let nd = p.luong("", b"q 595 0 0 842 0 0 cm /Im0 Do Q");
+                trang.push(p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>")));
+            }
+            let pdf = nguon.join("hs.pdf");
+            std::fs::write(&pdf, p.ket_thuc(cha, &trang, "")).unwrap();
+            let goc_kb = std::fs::metadata(&pdf).unwrap().len() / 1024;
+            let tc = TuyChonTach { xoa_ghim: vec![vec![vung_vet(TapTrang::moi(1..=so_trang as u32, LocTrang::Moi))]] };
+            let t0 = std::time::Instant::now();
+            let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
+            let giay = t0.elapsed().as_secs_f64();
+            assert!(kq.loi.is_empty() && kq.canh_bao.is_empty(), "{:?} {:?}", kq.loi, kq.canh_bao);
+            let ra_kb = std::fs::metadata(&kq.dong[0].file_ra).unwrap().len() / 1024;
+            // Một trang: thời gian sua_trang riêng
+            let src = PdfDocument::open(pdf.to_str().unwrap()).unwrap();
+            let t1 = std::time::Instant::now();
+            let _ = sua_trang(&src, 1, &tc.xoa_ghim[0]).unwrap();
+            println!("{ten}: {so_trang} trang xuất {giay:.2} s = {:.1} trang/s ({goc_kb} KB → {ra_kb} KB); 1 trang sua_trang {:.0} ms", so_trang as f64 / giay, t1.elapsed().as_secs_f64() * 1000.0);
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     fn mau_lan() -> Vec<LanXoa> {

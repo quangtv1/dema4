@@ -221,11 +221,16 @@ struct DacTa {
     kieu: KieuAnh,
     mien: Option<Mien>,
     decode: Vec<f32>,
+    /// Ảnh Indexed: chỉ số bảng màu của màu gần trắng nhất (ảnh coi như 1 thành phần = chỉ số).
+    chi_so_trang: Option<u8>,
 }
 
 impl DacTa {
     /// Mẫu "trắng" theo từng thành phần (8 bit); thành phần đảo theo `/Decode`.
     fn trang_8_bit(&self, mien: Mien) -> Vec<u8> {
+        if let Some(i) = self.chi_so_trang {
+            return vec![i];
+        }
         (0..mien.kenh())
             .map(|i| {
                 let dao = self.decode.len() == 2 * mien.kenh() && self.decode[2 * i] > self.decode[2 * i + 1];
@@ -240,7 +245,10 @@ impl DacTa {
     /// Bit mẫu của "trắng" / "không vẽ" ở ảnh 1 bit.
     fn bit_trang(&self) -> u8 {
         let dao = self.decode.len() == 2 && self.decode[0] > self.decode[1];
-        u8::from(!dao)
+        match self.chi_so_trang {
+            Some(i) => i & 1 ^ u8::from(dao),
+            None => u8::from(!dao),
+        }
     }
 }
 
@@ -290,6 +298,30 @@ fn mien_mau(cs: &PdfObject) -> Result<Option<Mien>, String> {
     Ok(None)
 }
 
+/// Ảnh Indexed: (miền màu nền, chỉ số bảng màu gần trắng nhất). `None` = không phải Indexed / bảng lạ.
+fn doc_indexed(cs: &PdfObject) -> Result<Option<(Mien, u8)>, String> {
+    if !cs.is_array().map_err(loi)? || cs.len().map_err(loi)? < 4 {
+        return Ok(None);
+    }
+    let Some(dau) = cs.get_array(0).map_err(loi)? else { return Ok(None) };
+    if !matches!(dau.as_name().map_err(loi)?.as_slice(), b"Indexed" | b"I") {
+        return Ok(None);
+    }
+    let Some(nen) = cs.get_array(1).map_err(loi)? else { return Ok(None) };
+    let Some(mien) = mien_mau(&nen)? else { return Ok(None) };
+    let hival = cs.get_array(2).map_err(loi)?.and_then(|h| h.as_int().ok()).unwrap_or(-1);
+    let Some(bang) = cs.get_array(3).map_err(loi)? else { return Ok(None) };
+    let bang = if bang.is_stream().map_err(loi)? { bang.read_stream().map_err(loi)? } else { bang.as_bytes().map_err(loi)? };
+    let k = mien.kenh();
+    if !(0..=255).contains(&hival) || bang.len() < (hival as usize + 1) * k {
+        return Ok(None);
+    }
+    // Khoảng cách tới trắng: xám / RGB = 255 - thành phần; CMYK = lượng mực
+    let xa = |m: &[u8]| -> u32 { m.iter().map(|&c| { let d = if mien == Mien::Cmyk { u32::from(c) } else { 255 - u32::from(c) }; d * d }).sum() };
+    let tot = (0..=hival as usize).min_by_key(|&i| (xa(&bang[i * k..(i + 1) * k]), i)).unwrap_or(0);
+    Ok(Some((mien, tot as u8)))
+}
+
 fn doc_anh(o: &PdfObject) -> Result<DacTa, LyDoKhong> {
     let e = |e: mupdf::Error| LyDoKhong::Loi(e.to_string());
     let so = |k: &str| -> Result<Option<i32>, LyDoKhong> { Ok(o.get_dict(k).map_err(e)?.and_then(|v| v.as_int().ok())) };
@@ -305,20 +337,23 @@ fn doc_anh(o: &PdfObject) -> Result<DacTa, LyDoKhong> {
         Some(d) if d.is_array().map_err(e)? => (0..d.len().map_err(e)?).filter_map(|i| d.get_array(i as i32).ok().flatten().and_then(|x| x.as_float().ok())).collect(),
         _ => Vec::new(),
     };
-    let mien = match o.get_dict("ColorSpace").map_err(e)? {
-        Some(cs) => mien_mau(&cs).map_err(LyDoKhong::Loi)?,
-        None => None,
-    };
+    let (mut mien, mut chi_so_trang) = (None, None);
+    if let Some(cs) = o.get_dict("ColorSpace").map_err(e)? {
+        match doc_indexed(&cs).map_err(LyDoKhong::Loi)? {
+            Some((_, i)) => (mien, chi_so_trang) = (Some(Mien::Xam), Some(i)),
+            None => mien = mien_mau(&cs).map_err(LyDoKhong::Loi)?,
+        }
+    }
     if loc.iter().any(|l| l == b"JPXDecode") {
         return Err(LyDoKhong::Jpx);
     }
-    let moi = |kieu| Ok(DacTa { rong, cao, kieu, mien, decode: decode.clone() });
+    let moi = |kieu| Ok(DacTa { rong, cao, kieu, mien, decode: decode.clone(), chi_so_trang });
     let dct = |l: &[u8]| l == b"DCTDecode" || l == b"DCT";
     if loc.iter().any(|l| dct(l)) {
         if loc.len() != 1 {
             return Err(LyDoKhong::KhongHoTro("DCT trong chuỗi bộ lọc".into()));
         }
-        if la_mask || mien.is_none() {
+        if la_mask || mien.is_none() || chi_so_trang.is_some() {
             return Err(LyDoKhong::KhongHoTro("JPEG không phải xám / RGB / CMYK".into()));
         }
         return moi(KieuAnh::Dct);
@@ -330,6 +365,9 @@ fn doc_anh(o: &PdfObject) -> Result<DacTa, LyDoKhong> {
         return moi(KieuAnh::MotBit);
     }
     if bpc == 8 && mien.is_some() {
+        if chi_so_trang.is_some() && !decode.is_empty() {
+            return Err(LyDoKhong::KhongHoTro("ảnh Indexed có /Decode".into()));
+        }
         return moi(KieuAnh::Mau8);
     }
     Err(LyDoKhong::KhongHoTro(format!("{bpc} bit / thành phần, không gian màu lạ")))
@@ -1068,6 +1106,224 @@ mod tests_pdf {
         let pdf = pdf_mot_anh("/Width 10 /Height 10 /ColorSpace /DeviceGray /BitsPerComponent 8", &[200; 100], "q 10 0 0 10 150 250 cm /Im0 Do Q", (W, H), 0);
         let src = PdfDocument::from_bytes(&pdf).unwrap();
         assert_eq!(sua_trang_vung(&src, 1, &[vung_vet()]).unwrap().khong_sua, vec![LyDoKhong::KhongCoAnh]);
+    }
+
+    /// JBIG2 nhúng: trang + vùng generic MMR (dữ liệu G4) + hết trang.
+    fn jbig2_mmr(mau: &[u8], rong: u32, cao: u32) -> Vec<u8> {
+        let g4 = super::super::ma_anh::ma_g4(mau, rong, cao).unwrap();
+        let doan = |so: u32, loai: u8, du_lieu: &[u8]| {
+            let mut b = so.to_be_bytes().to_vec();
+            b.extend([loai, 0, 1]);
+            b.extend((du_lieu.len() as u32).to_be_bytes());
+            b.extend(du_lieu);
+            b
+        };
+        let mut trang = Vec::new();
+        for v in [rong, cao, 0, 0] {
+            trang.extend(v.to_be_bytes());
+        }
+        trang.extend([0, 0, 0]);
+        let mut vung = Vec::new();
+        for v in [rong, cao, 0, 0] {
+            vung.extend(v.to_be_bytes());
+        }
+        vung.extend([0, 1]); // kiểu ghép OR; cờ generic: MMR
+        vung.extend(&g4);
+        let mut ra = doan(0, 48, &trang);
+        ra.extend(doan(1, 38, &vung));
+        ra.extend(doan(2, 49, &[]));
+        ra
+    }
+
+    #[test]
+    fn jbig2_chuyen_g4_va_ngoai_vung_giu_nguyen() {
+        let pdf = pdf_trang_day(&format!("/Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /JBIG2Decode"), &jbig2_mmr(&anh_1_bit(W, H, &VET), W, H));
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert_eq!(diem(&truoc, 30, 40), [0, 0, 0], "MuPDF giải JBIG2 mẫu: vết đen có sẵn");
+        assert_eq!(diem(&truoc, 100, 200), [255, 255, 255]);
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        assert!(matches!(kq.luong[0].bo_loc, BoLoc::G4 { .. }), "JBIG2 mã lại G4");
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        kiem_vung_phang(&sau, HOP_VET, |p| p == [255, 255, 255], "jbig2");
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (HOP_VET.0, HOP_VET.1, HOP_VET.2 + 1, HOP_VET.3 + 1), 0), 0);
+    }
+
+    #[test]
+    fn mrc_nen_jpeg_cong_lop_chu_1_bit_deu_duoc_xoa() {
+        // Nền JPEG 100 × 140 phóng 2×; lớp chữ ImageMask 200 × 280 phủ lên (vết cũng nằm ở lớp chữ)
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let nen = p.luong("/Type /XObject /Subtype /Image /Width 100 /Height 140 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode", &jpeg_xam(100, 140, 235, &[(10, 15, 25, 30)], 85));
+        let chu = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /ImageMask true /BitsPerComponent 1"), &anh_1_bit(W, H, &[(20, 30, 50, 60), (120, 150, 180, 162)]));
+        let nd = p.luong("", format!("q {W} 0 0 {H} 0 0 cm /Nen Do Q 0 g q {W} 0 0 {H} 0 0 cm /Chu Do Q").as_bytes());
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Nen {nen} 0 R /Chu {chu} 0 R >> >> /Contents {nd} 0 R >>"));
+        let pdf = p.ket_thuc(cha, &[t], "");
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert!(diem(&truoc, 30, 40)[0] < 100);
+        assert!(diem(&truoc, 150, 156)[0] < 100, "chữ còn ở ngoài vùng xoá");
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        assert_eq!(kq.luong.len(), 2, "cả lớp nền lẫn lớp chữ");
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        kiem_vung_phang(&sau, (HOP_VET.0 + 6, HOP_VET.1 + 6, HOP_VET.2 - 6, HOP_VET.3 - 6), |p| (226..=244).contains(&p[0]), "mrc");
+        // Lớp chữ ngoài vùng xoá còn nguyên (đen)
+        assert!(diem(&sau, 150, 156)[0] < 100);
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (HOP_VET.0.saturating_sub(18), HOP_VET.1.saturating_sub(18), HOP_VET.2 + 18, HOP_VET.3 + 18), 0), 0);
+    }
+
+    #[test]
+    fn cmyk_flate_va_jpeg_dao_decode_phu_dung_mau_giay_va_trang() {
+        // CMYK 8 bit: giấy mực nhẹ (5, 10, 25, 0), vết mực đặc; trắng = không mực
+        let cmyk = |x: u32, y: u32| -> [u8; 4] { if (20..50).contains(&x) && (30..60).contains(&y) { [0, 0, 0, 255] } else { [5 + (x % 3) as u8, 10, 25, 0] } };
+        let thô: Vec<u8> = (0..H).flat_map(|y| (0..W).flat_map(move |x| cmyk(x, y))).collect();
+        let pdf = pdf_trang_day(&format!("/Width {W} /Height {H} /ColorSpace /DeviceCMYK /BitsPerComponent 8"), &thô);
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert!(diem(&truoc, 30, 40)[0] < 60, "vết CMYK đen có sẵn");
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        let giay = diem(&truoc, 150, 200);
+        kiem_vung_phang(&sau, HOP_VET, |p| (0..3).all(|c| (i32::from(p[c]) - i32::from(giay[c])).abs() <= 3), "cmyk flate giấy");
+        let mut v = vung_vet();
+        v.nen_trang = true;
+        let (dst, _) = sua_va_ghep(&pdf, 1, &[v]);
+        kiem_vung_phang(&ve_trang_doc(&dst, 1, 72.0), HOP_VET, |p| p == [255, 255, 255], "cmyk flate trắng");
+
+        // JPEG CMYK: jpeg-encoder lưu đảo (kiểu Adobe) → PDF cần /Decode đảo; trắng = mẫu 255
+        let mut du_lieu = Vec::new();
+        for y in 0..H {
+            for x in 0..W {
+                du_lieu.extend(cmyk(x, y));
+            }
+        }
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 85).encode(&du_lieu, W as u16, H as u16, jpeg_encoder::ColorType::Cmyk).unwrap();
+        let pdf = pdf_trang_day(&format!("/Width {W} /Height {H} /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Decode [1 0 1 0 1 0 1 0] /Filter /DCTDecode"), &jpeg);
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert!(diem(&truoc, 30, 40)[0] < 80, "vết CMYK JPEG đen có sẵn: {:?}", diem(&truoc, 30, 40));
+        let giay = diem(&truoc, 150, 200);
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        kiem_vung_phang(&sau, (HOP_VET.0 + 6, HOP_VET.1 + 6, HOP_VET.2 - 6, HOP_VET.3 - 6), |p| (0..3).all(|c| (i32::from(p[c]) - i32::from(giay[c])).abs() <= 8), "cmyk jpeg giấy");
+        let mut v = vung_vet();
+        v.nen_trang = true;
+        let (dst, _) = sua_va_ghep(&pdf, 1, &[v]);
+        kiem_vung_phang(&ve_trang_doc(&dst, 1, 72.0), (HOP_VET.0 + 6, HOP_VET.1 + 6, HOP_VET.2 - 6, HOP_VET.3 - 6), |p| p.iter().all(|&c| c >= 244), "cmyk jpeg trắng");
+    }
+
+    #[test]
+    fn anh_indexed_8_bit_va_1_bit_phu_mau_trang_trong_bang_mau() {
+        // Bảng 3 màu RGB: 0 = đen, 1 = giấy ngả vàng, 2 = trắng tinh → "trắng" = chỉ số 2, giấy trung vị = chỉ số 1
+        let bang = "<FF00FF000000> ";
+        let _ = bang;
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let bang_mau = p.luong("", &[0, 0, 0, 238, 232, 220, 255, 255, 255]);
+        let chi_so: Vec<u8> = (0..H).flat_map(|y| (0..W).map(move |x| if (20..50).contains(&x) && (30..60).contains(&y) { 0u8 } else { 1u8 })).collect();
+        let anh = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /BitsPerComponent 8 /ColorSpace [/Indexed /DeviceRGB 2 {bang_mau} 0 R]"), &chi_so);
+        let nd = p.luong("", format!("q {W} 0 0 {H} 0 0 cm /Im0 Do Q").as_bytes());
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
+        let pdf = p.ket_thuc(cha, &[t], "");
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert_eq!(diem(&truoc, 30, 40), [0, 0, 0]);
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        kiem_vung_phang(&ve_trang_doc(&dst, 1, 72.0), HOP_VET, |p| p == [238, 232, 220], "indexed giấy");
+        let mut v = vung_vet();
+        v.nen_trang = true;
+        let (dst, _) = sua_va_ghep(&pdf, 1, &[v]);
+        kiem_vung_phang(&ve_trang_doc(&dst, 1, 72.0), HOP_VET, |p| p == [255, 255, 255], "indexed trắng");
+
+        // 1 bit Indexed: bảng [trắng, đen] (chỉ số 0 = trắng) → "trắng" = bit 0
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let anh = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /BitsPerComponent 1 /ColorSpace [/Indexed /DeviceGray 1 <FF00>]"), &anh_1_bit(W, H, &VET).iter().map(|b| !b).collect::<Vec<u8>>());
+        let nd = p.luong("", format!("q {W} 0 0 {H} 0 0 cm /Im0 Do Q").as_bytes());
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 {W} {H}] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
+        let pdf = p.ket_thuc(cha, &[t], "");
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert_eq!(diem(&truoc, 30, 40), [0, 0, 0], "bit 1 = chỉ số 1 = đen");
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[vung_vet()]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        kiem_vung_phang(&sau, HOP_VET, |p| p == [255, 255, 255], "indexed 1 bit");
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (HOP_VET.0, HOP_VET.1, HOP_VET.2 + 1, HOP_VET.3 + 1), 0), 0);
+    }
+
+    #[test]
+    fn ctm_nghieng_bat_ky_va_mediabox_lech_goc_cropbox() {
+        // Ma trận nghiêng + xoay ~27°, ảnh 100 × 100 thu 0,89
+        let vet = [(30, 30, 50, 50)];
+        let pdf = pdf_mot_anh("/Width 100 /Height 100 /ColorSpace /DeviceGray /BitsPerComponent 8", &anh_xam(100, 100, 235, &vet), "q 80 40 -40 80 60 100 cm /Im0 Do Q", (W, H), 0);
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        // tâm vết trong trang: ảnh (40, 40) → đơn vị (0,4; 0,6) → (80*0,4 - 40*0,6 + 60, 40*0,4 + 80*0,6 + 100) = (68, 164) → y hiển thị = 280 - 164
+        let (cx, cy) = (68.0f64, 280.0 - 164.0);
+        assert!(diem(&truoc, cx as usize, cy as usize)[0] < 100, "vết ở tâm dự kiến");
+        let v = chu_nhat((cx - 14.0) / 200.0, (cy - 14.0) / 280.0, (cx + 14.0) / 200.0, (cy + 14.0) / 280.0);
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[v]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        for (dx, dy) in [(0, 0), (-5, 3), (6, -6), (4, 7)] {
+            assert!(giay(diem(&sau, (cx as i32 + dx) as usize, (cy as i32 + dy) as usize)), "({dx},{dy}) còn vết");
+        }
+        let hop = ((cx - 24.0) as usize, (cy - 24.0) as usize, (cx + 24.0) as usize, (cy + 24.0) as usize);
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, hop, 0), 0, "ngoài vùng giữ nguyên");
+
+        // MediaBox lệch gốc + CropBox nhỏ hơn: hộp hiển thị = CropBox (160 × 240)
+        let mut p = TaoPdf::moi();
+        let cha = p.cap();
+        let anh = p.luong(&format!("/Type /XObject /Subtype /Image /Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8"), &anh_xam(W, H, 235, &VET));
+        let nd = p.luong("", format!("q {W} 0 0 {H} 100 50 cm /Im0 Do Q").as_bytes());
+        let t = p.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [100 50 300 330] /CropBox [120 70 280 310] /Resources << /XObject << /Im0 {anh} 0 R >> >> /Contents {nd} 0 R >>"));
+        let pdf = p.ket_thuc(cha, &[t], "");
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        assert_eq!((truoc.rong, truoc.cao), (160, 240));
+        assert!(diem(&truoc, 10, 20)[0] < 100, "vết ở (0..30, 10..40) hiển thị");
+        let v = chu_nhat(0.0, 5.0 / 240.0, 40.0 / 160.0, 50.0 / 240.0);
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &[v]);
+        assert!(kq.khong_sua.is_empty(), "{:?}", kq.khong_sua);
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        kiem_vung_phang(&sau, (0, 5, 40, 50), giay, "cropbox");
+        assert_eq!(so_diem_khac_ngoai(&truoc, &sau, (0, 5, 41, 50), 0), 0);
+    }
+
+    #[test]
+    fn hai_muoi_vung_ngau_nhien_bang_ap_truc_tiep_len_diem_anh() {
+        let du_lieu = anh_xam(W, H, 235, &VET);
+        let pdf = pdf_trang_day(&format!("/Width {W} /Height {H} /ColorSpace /DeviceGray /BitsPerComponent 8"), &du_lieu);
+        let truoc = ve_trang(&pdf, 1, 72.0);
+        let mut x = 12345u64;
+        let mut ngau = |n: u32| {
+            x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            ((x >> 33) % u64::from(n)) as f64 / f64::from(n)
+        };
+        let vung: Vec<VungTrang> = (0..20)
+            .map(|_| {
+                // mẫu số lớn → biên vùng không trùng đúng tâm điểm ảnh (tránh phụ thuộc làm tròn dấu phẩy động)
+                let (a, b, r, c) = (ngau(999_983) * 0.9, ngau(999_983) * 0.9, 0.02 + ngau(999_979) * 0.15, 0.02 + ngau(999_979) * 0.15);
+                chu_nhat(a, b, (a + r).min(1.0), (b + c).min(1.0))
+            })
+            .collect();
+        let (dst, kq) = sua_va_ghep(&pdf, 1, &vung);
+        assert!(kq.khong_sua.is_empty());
+        let sau = ve_trang_doc(&dst, 1, 72.0);
+        let giay = super::trung_vi_dai(&du_lieu, W, H, 1, &[255])[0];
+        for y in 0..H as usize {
+            for xx in 0..W as usize {
+                let (rx, ry) = ((xx as f64 + 0.5) / f64::from(W), (y as f64 + 0.5) / f64::from(H));
+                let trong = vung.iter().any(|v| rx >= v.khung[0] && rx < v.khung[2] && ry >= v.khung[1] && ry < v.khung[3]);
+                let mong_doi = if trong { giay } else { diem(&truoc, xx, y)[0] };
+                assert_eq!(diem(&sau, xx, y)[0], mong_doi, "({xx},{y}) trong={trong}");
+            }
+        }
+        // Thêm 1 lần xoá = tính lại từ đầu (hàm thuần theo danh sách)
+        let mut them = vung.clone();
+        them.push(chu_nhat(0.5, 0.5, 0.6, 0.6));
+        let src = PdfDocument::from_bytes(&pdf).unwrap();
+        assert_eq!(sua_trang_vung(&src, 1, &them).unwrap(), sua_trang_vung(&PdfDocument::from_bytes(&pdf).unwrap(), 1, &them).unwrap());
+        assert_ne!(sua_trang_vung(&src, 1, &them).unwrap(), sua_trang_vung(&src, 1, &vung).unwrap());
     }
 
     #[test]

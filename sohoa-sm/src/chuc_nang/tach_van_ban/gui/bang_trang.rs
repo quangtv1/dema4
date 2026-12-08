@@ -580,6 +580,7 @@ impl BangTrang {
     }
 
     /// Có hồ sơ nào đang có lần xoá ghim không.
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn co_xoa_ghim(&self) -> bool {
         self.xoa_ghim.iter().any(|d| !d.is_empty())
     }
@@ -594,6 +595,7 @@ impl BangTrang {
 
     /// Sửa danh sách lần xoá của các hồ sơ `ho_so` bằng `f` (thêm / bỏ / đổi), thành **1 bước** hoàn tác của nhóm `nhom`
     /// (ảnh chụp danh sách trước / sau). Trả số hồ sơ thật sự đổi (0 → không ghi bước).
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn sua_xoa_ghim(&mut self, nhom: Nhom, mo_ta: &str, ho_so: &[usize], chon: &[u32], f: impl Fn(&mut Vec<LanXoa>)) -> usize {
         let mut xg = Vec::new();
         for &h in ho_so {
@@ -614,11 +616,13 @@ impl BangTrang {
     }
 
     /// Thêm 1 lần xoá vào cuối danh sách của hồ sơ `h` (1 bước hoàn tác).
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn them_xoa_ghim(&mut self, nhom: Nhom, h: usize, lan: LanXoa, chon: &[u32]) -> usize {
         self.sua_xoa_ghim(nhom, "xoá ghim", &[h], chon, |d| d.push(lan.clone()))
     }
 
     /// Bỏ lần xoá thứ `i` (từ 0) của hồ sơ `h` (1 bước hoàn tác); `i` ngoài danh sách → không làm gì.
+    #[allow(dead_code)] // API cho giao diện vẽ xoá ghim ở hộp Xem lớn
     pub fn bo_xoa_ghim(&mut self, nhom: Nhom, h: usize, i: usize, chon: &[u32]) -> usize {
         self.sua_xoa_ghim(nhom, "bỏ xoá ghim", &[h], chon, |d| {
             if i < d.len() {
