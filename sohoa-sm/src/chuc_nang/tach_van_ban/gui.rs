@@ -12,6 +12,7 @@ pub mod xem_trang;
 
 mod bang_ho_so;
 mod du_lieu;
+pub mod hien_thi;
 mod kieu_red_hat;
 mod luoi;
 pub mod sap_xep;
@@ -247,6 +248,8 @@ pub struct ManTach {
     da_tach: Option<(usize, usize)>,
     /// Hộp Xuất / Nhập phiên đang mở: tắt phím tắt (modal chỉ chặn chuột).
     pub khoa_phim: bool,
+    /// Hộp Xem lớn: loại trang đang ẩn (Hiển thị ▾).
+    pub(crate) hien_thi: hien_thi::HienThiTrang,
 }
 
 /// Danh sách hồ sơ xem trước: thư mục đã quét, kết quả đang chờ, tên hiển thị + số trang (nếu có cache).
@@ -343,6 +346,7 @@ impl Default for ManTach {
             cho_luu_kho: false,
             da_tach: None,
             khoa_phim: false,
+            hien_thi: hien_thi::HienThiTrang::default(),
         }
     }
 }

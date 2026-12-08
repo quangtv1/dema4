@@ -390,6 +390,13 @@ impl BangTrang {
         self.sua(nhom, &mo_ta, &ap, chon, |t| if t.nhan() == dich && !t.nghi_trang() { t.sua } else { Sua { tay: Some(dich), ..t.sua } })
     }
 
+    /// Đặt thẳng nhãn `nhan` cho các trang `ds` (không bật/tắt, không lọc theo nhãn cũ): hộp Xem lớn đổi được
+    /// Index → Split trong 1 bước hoàn tác. Trang đã mang đúng nhãn đó giữ nguyên.
+    pub fn dat_nhan(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32], nhan: Nhan) -> usize {
+        let mo_ta = if nhan == Nhan::NoiDung { "bỏ nhãn".to_string() } else { format!("gán {}", ten_nhan(nhan)) };
+        self.sua(nhom, &mo_ta, ds, chon, |t| if t.nhan() == nhan && !t.nghi_trang() { t.sua } else { Sua { tay: Some(nhan), ..t.sua } })
+    }
+
     /// Xoá khỏi lưới: trang thành nội dung (bỏ nhãn, bỏ cờ Nghi trắng) + ẩn; vẫn có trong file tách.
     pub fn xoa(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32]) -> usize {
         self.sua(nhom, "xoá", ds, chon, |t| Sua { tay: Some(Nhan::NoiDung), co: t.sua.co | CO_DA_XOA, ..t.sua })
