@@ -102,14 +102,22 @@ pub fn vua_cham(ui: &egui::Ui, r: Rect) -> bool {
     ui.rect_contains_pointer(r) && ui.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO || i.pointer.any_pressed())
 }
 
-/// Tên khớp chuỗi tìm (không phân biệt hoa thường); chuỗi trống = khớp hết.
+/// Tên khớp chuỗi tìm (không dấu, không phân biệt hoa thường); chuỗi trống = khớp hết.
 pub fn khop_tim(ten: &str, tim: &str) -> bool {
-    let q = tim.trim().to_lowercase();
-    q.is_empty() || ten.to_lowercase().contains(&q)
+    crate::giao_dien::loc_nang_cao::khop_ten(ten, tim)
 }
 
 /// Dải đáy cột trái: ô tìm (chìm khi không dùng, nổi khi bấm vào / đang có chữ) + nút thu gọn / mở rộng.
 pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut bool) {
+    day_tuy_chon(ui, id, Some((tim, goi_y)), gon);
+}
+
+/// Dải đáy chỉ có nút thu gọn / mở rộng (ô tìm đã nằm ở nơi khác, vd. đầu khối Lọc nâng cao).
+pub fn day_nut(ui: &mut egui::Ui, id: &str, gon: &mut bool) {
+    day_tuy_chon(ui, id, None, gon);
+}
+
+fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)>, gon: &mut bool) {
     let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
     // Red Hat: nền trắng như khối chứa nó (không lộ góc dưới bo tròn), đường kẻ nhạt, nút thu gọn tròn
     let (nen, vien, le) = if bk.la_red_hat { (bk.tam, bk.vien_nhat, egui::Margin { left: 12, right: 8, top: 0, bottom: 0 }) } else { (NEN_DAY, VIEN_NHAT, egui::Margin::symmetric(6, 0)) };
@@ -119,7 +127,7 @@ pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut
         ui.painter().hline(vung.expand2(egui::vec2(le.left as f32, 0.0)).x_range(), vung.top() + 0.5, Stroke::new(1.0, vien));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if !*gon {
+            if let (false, Some((tim, goi_y))) = (*gon, tim.as_mut()) {
                 o_tim(ui, id, tim, goi_y, ui.available_width() - 30.0);
             }
             let (bt, chu) = if *gon { (BieuTuong::MoRong, "Mở rộng cột trái") } else { (BieuTuong::ThuGon, "Thu gọn cột trái — mở rộng vùng xem") };
@@ -251,5 +259,6 @@ mod tests {
         assert!(khop_tim("L3_10_18", " l3_1 "));
         assert!(!khop_tim("L2_10_18", "L3_1"));
         assert!(khop_tim("Hồ Sơ Đất", "sơ đ"));
+        assert!(khop_tim("Hồ Sơ Đất", "ho so dat"), "không dấu");
     }
 }
