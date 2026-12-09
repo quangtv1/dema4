@@ -77,7 +77,7 @@ impl HopCauHinh {
                     let mut b = quet_ma.get();
                     kh::o_tick(ui, &mut b, "Mã index");
                     quet_ma.set(b);
-                    thong_tin(ui, "Trang có mã này là tờ index (điểm cắt, bỏ khi tách). Code 128: chấp nhận đọc lệch ≤ 3 ký tự, để trống = mọi mã Code 128 là index. Đổi giá trị → index gán lại ngay, không phân tích lại. QR code, Cụm ký tự: chưa hỗ trợ.");
+                    thong_tin(ui, "Trang có mã này là tờ index (điểm cắt, bỏ khi tách). Code 128: chấp nhận đọc lệch ≤ 3 ký tự, để trống = mọi mã Code 128 là index. Đổi giá trị → index gán lại ngay, không phân tích lại. QR: khớp nội dung như Code 128. Cụm ký tự: chưa hỗ trợ.");
                 },
                 |ui| {
                     ui.add_enabled_ui(quet_ma.get(), |ui| {
@@ -94,7 +94,7 @@ impl HopCauHinh {
                 },
             );
             self.nhap.quet_ma = quet_ma.get();
-            if self.nhap.quet_ma && self.nhap.loai_ma != LoaiMa::Code128 {
+            if self.nhap.quet_ma && self.nhap.loai_ma == LoaiMa::Chu {
                 goi_y(ui, "Chưa hỗ trợ — Phân tích sẽ không tự tìm trang index (vẫn gán tay được)", Some(VANG_CHU));
             } else if focus_ma {
                 goi_y(ui, "Lệch ≤ 3 ký tự vẫn nhận · trống = mọi mã", None);

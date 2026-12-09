@@ -36,7 +36,7 @@ pub enum A0Lon {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LoaiMa {
     Code128,
-    /// Giữ chỗ: chưa hỗ trợ đọc.
+    /// Mã QR: nội dung khớp mã index như Code 128.
     Qr,
     /// Giữ chỗ: chưa hỗ trợ đọc.
     Chu,
@@ -923,11 +923,12 @@ impl CauHinh {
         }
     }
 
-    /// Cấu hình phân tích trang (ngưỡng % → tỷ lệ). Loại mã chưa hỗ trợ → không đọc mã.
+    /// Cấu hình phân tích trang (ngưỡng % → tỷ lệ). Cụm ký tự (chưa hỗ trợ) → không đọc mã.
     pub fn cau_hinh_phan_tich(&self) -> crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
         crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich {
             quet_trang: self.quet_trang,
-            quet_ma: self.quet_ma && self.loai_ma == LoaiMa::Code128,
+            quet_ma: self.quet_ma && self.loai_ma != LoaiMa::Chu,
+            loai_ma: self.loai_ma,
             quet_xoay: self.quet_xoay,
             ma_index: self.ma_index.clone(),
             nguong_trang: self.nguong_trang / 100.0,
@@ -1455,10 +1456,11 @@ mod tests {
     }
 
     #[test]
-    fn loai_ma_chua_ho_tro_thi_khong_doc_ma() {
+    fn qr_va_code128_deu_doc_ma_cum_ky_tu_khong() {
         let c = CauHinh { loai_ma: LoaiMa::Qr, nguong_trang: 0.5, ..Default::default() };
         let ch = c.cau_hinh_phan_tich();
-        assert!(!ch.quet_ma && ch.quet_trang);
+        assert!(ch.quet_ma && ch.quet_trang && ch.loai_ma == LoaiMa::Qr);
         assert!((ch.nguong_trang - 0.005).abs() < 1e-7 && (ch.nguong_nghi - 0.032).abs() < 1e-7);
+        assert!(!CauHinh { loai_ma: LoaiMa::Chu, ..Default::default() }.cau_hinh_phan_tich().quet_ma, "cụm ký tự chưa đọc mã");
     }
 }

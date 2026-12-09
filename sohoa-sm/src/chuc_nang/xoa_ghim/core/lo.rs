@@ -387,7 +387,7 @@ mod tests {
         let viec = vec![(d.join("a.pdf"), d.join("a.pdf")), (d.join("b.pdf"), d.join("b.pdf"))];
         let ch = CauHinhPhanTich { quet_ma: false, ..Default::default() };
         let id_a = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
-        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
+        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
         // Chưa quét gì → không chặn
         assert_eq!(super::super::quet::con_lai_tat_ca(&doc_nghi(&kt, &kx, &viec, &ch)), 0);
         // Kết quả có sẵn ở Tách nhưng chưa Scan hướng ở Xóa ghim (không có bản ghi QUET) → không chặn
@@ -422,7 +422,7 @@ mod tests {
         let viec = vec![(d.join("a.pdf"), d.join("a.pdf"))];
         let ch = CauHinhPhanTich { quet_ma: false, ..Default::default() };
         let id_a = ids_cua_trong(&kt, &[viec[0].0.clone()])[0].unwrap();
-        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
+        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
         // Tách: cả 3 trang là nội dung; Xóa ghim: trang 0 trắng → chỉ QUET quyết định Nghi
         kt.lock().unwrap().ghi_phan_tich(id_a, &[trang(0.3), trang(0.3), trang(0.3)]);
         kho_xg::ghi_quet(&mut kx.lock().unwrap(), id_a, &[trang(0.005), trang(0.3), trang(0.3)]);

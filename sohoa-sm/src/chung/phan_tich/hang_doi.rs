@@ -248,7 +248,7 @@ mod tests {
         // Trang chỉ có 1 dòng chữ nhỏ "Trang n": đủ trắng → loại Trắng, đã quét mã, có chỉ số, không chạy mô hình hướng
         let ch = CauHinhPhanTich::default();
         assert!(
-            ds.iter().all(|x| x.1.da_quet_ma && x.1.huong.is_none() && x.1.chi_so.is_some_and(|cs| phan_loai(cs, ch.nguong_trang, ch.nguong_nghi) == LoaiTrang::Trang)),
+            ds.iter().all(|x| x.1.loai_quet.is_some() && x.1.huong.is_none() && x.1.chi_so.is_some_and(|cs| phan_loai(cs, ch.nguong_trang, ch.nguong_nghi) == LoaiTrang::Trang)),
             "{:?}",
             ds.iter().map(|x| x.1.chi_so).collect::<Vec<_>>()
         );

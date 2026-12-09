@@ -170,9 +170,9 @@ pub fn mac_dinh_dem(c: &CauHinh) -> CauHinh {
     CauHinh { he_so: md.he_so, ranh_gioi: md.ranh_gioi, a0_lon: md.a0_lon, a0_lon_he_so: md.a0_lon_he_so, a0_nguong_mm: md.a0_nguong_mm, ..c.clone() }
 }
 
-/// Dòng ước tốc độ theo tổ hợp loại quét đang bật (QR / cụm ký tự chưa hỗ trợ = như tắt mã).
+/// Dòng ước tốc độ theo tổ hợp loại quét đang bật (cụm ký tự chưa hỗ trợ = như tắt mã). Bool: còn loại trang phải gán tay.
 pub fn uoc_toc_do(c: &CauHinh) -> (String, bool) {
-    let ma = c.quet_ma && c.loai_ma == LoaiMa::Code128;
+    let ma = c.quet_ma && c.loai_ma != LoaiMa::Chu;
     let mut s = match (c.quet_trang, ma) {
         (true, true) => "Quét cả hai: ~120 ms/trang/lõi (100.000 trang ≈ 25 phút trên 8 lõi)",
         (true, false) => "Chỉ trang trắng: nhanh hơn ~3 lần (100.000 trang ≈ 8 phút) · trang index gán tay (I)",
@@ -435,7 +435,8 @@ mod tests {
         assert_eq!(uoc_toc_do(&CauHinh::default()), ("Quét cả hai: ~120 ms/trang/lõi (100.000 trang ≈ 25 phút trên 8 lõi) · chiều trang +~15 ms/trang".to_string(), false));
         let (s, thieu) = uoc_toc_do(&CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() });
         assert!(s.starts_with("Chỉ trang trắng") && thieu);
-        assert!(uoc_toc_do(&CauHinh { loai_ma: LoaiMa::Qr, ..Default::default() }).1, "QR chưa hỗ trợ = như tắt mã");
+        assert!(!uoc_toc_do(&CauHinh { loai_ma: LoaiMa::Qr, ..Default::default() }).1, "QR đọc được như Code 128");
+        assert!(uoc_toc_do(&CauHinh { loai_ma: LoaiMa::Chu, ..Default::default() }).1, "cụm ký tự chưa hỗ trợ");
     }
 
     /// Dựng thân một tab trong cột 880 px nền xám như trang Cấu hình.

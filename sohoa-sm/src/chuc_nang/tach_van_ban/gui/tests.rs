@@ -665,7 +665,7 @@ fn phan_tich_gan_nhan_va_tu_luu() {
         std::thread::sleep(Duration::from_millis(20));
         man2.nhan_su_kien(&ch_moi, None);
     }
-    assert!(man2.phien.as_ref().unwrap().ho_so[0].trang.iter().all(|t| t.ket_qua.as_ref().is_some_and(|k| k.da_quet_ma)));
+    assert!(man2.phien.as_ref().unwrap().ho_so[0].trang.iter().all(|t| t.ket_qua.as_ref().is_some_and(|k| k.loai_quet.is_some())));
     assert_eq!(man2.bang.as_ref().unwrap().trang[1].nhan(), Nhan::Index);
     man2.ap_cau_hinh(&cfg_moi, &cfg_moi);
     assert!(!man2.dang_chay(), "không đổi gì thì không chạy");

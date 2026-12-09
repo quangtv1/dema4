@@ -212,7 +212,7 @@ mod tests {
         let chi_trang = CauHinhPhanTich { quet_ma: false, quet_xoay: false, ..Default::default() };
         let p1 = phan_tich_thu_muc(&goc, &chi_trang, &|_, _| {});
         assert_eq!(p1.ho_so[0].tuong_doi, "con/a.pdf");
-        assert!(p1.ho_so[0].trang.iter().all(|t| t.ket_qua.as_ref().is_some_and(|k| k.chi_so.is_some() && !k.da_quet_ma)));
+        assert!(p1.ho_so[0].trang.iter().all(|t| t.ket_qua.as_ref().is_some_and(|k| k.chi_so.is_some() && k.loai_quet.is_none())));
         // Mở lại: đủ kết quả từ cache, không còn việc
         let p2 = PhienPhanTich::mo(&goc, &AtomicBool::new(false));
         assert!(p2.viec_con_thieu(&chi_trang).is_empty());

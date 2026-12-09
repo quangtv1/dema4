@@ -2,11 +2,12 @@
 //! cùng các hàm thuần suy ra từ kết quả thô + Cấu hình (đổi ngưỡng / mã index / độ tin cậy không render lại).
 
 use super::chi_so_trang::{phan_loai, tinh_chi_so, ChiSoTrang, LoaiTrang};
-use super::doc_ma::{doc_ma_code128, MaDoc};
+use super::doc_ma::{doc_ma, MaDoc};
 use super::hang_doi::ViecTrang;
 use super::huong_trang::{can_tang_2, MoHinhHuong, PhanBoHuong};
 use crate::chung::pdf::anh::Anh;
 use crate::chung::pdf::cache_trang::{self, TrangCache};
+use crate::chung::cau_hinh::LoaiMa;
 use crate::chung::pdf::render::render_rgb;
 
 /// Phần Cấu hình ảnh hưởng tới phân tích tự động.
@@ -15,17 +16,19 @@ pub struct CauHinhPhanTich {
     pub quet_trang: bool,
     pub quet_ma: bool,
     pub quet_xoay: bool,
-    /// Mã index (Code 128); trống = mọi mã Code 128 hợp lệ là index.
+    /// Mã index; trống = mọi mã hợp lệ của loại đã chọn là index.
     pub ma_index: String,
     /// Ngưỡng Trắng / Nghi trắng (tỷ lệ, 0.01 = 1 %).
     pub nguong_trang: f32,
     pub nguong_nghi: f32,
     pub tin_cay_xoay: f32,
+    /// Loại mã index đọc khi `quet_ma` bật (Code 128 hoặc QR).
+    pub loai_ma: LoaiMa,
 }
 
 impl Default for CauHinhPhanTich {
     fn default() -> Self {
-        Self { quet_trang: true, quet_ma: true, quet_xoay: true, ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8 }
+        Self { quet_trang: true, quet_ma: true, quet_xoay: true, ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8, loai_ma: LoaiMa::Code128 }
     }
 }
 
@@ -37,8 +40,8 @@ pub const CANH_ANH_NHO: usize = 165;
 /// Kết quả thô của 1 trang (lưu cache; nhãn tự động tính lại từ đây).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct KetQuaTrang {
-    /// Đã quét mã (để biết khi bật thêm loại quét thì chỉ chạy phần còn thiếu).
-    pub da_quet_ma: bool,
+    /// Loại mã đã dùng để quét (`None` = chưa quét mã). Đổi loại mã trong Cấu hình → trang được quét lại.
+    pub loai_quet: Option<LoaiMa>,
     pub ma: Vec<MaDoc>,
     pub chi_so: Option<ChiSoTrang>,
     pub huong: Option<PhanBoHuong>,
@@ -98,8 +101,8 @@ pub fn phan_tich_trang(trang: &mupdf::Page, ch: &CauHinhPhanTich, mo_hinh: Optio
     let rgb = render_rgb(trang, dpi)?;
     if ch.quet_ma {
         let xam = rgb.sang_xam();
-        kq.ma = doc_ma_code128(&xam.du_lieu, xam.rong as u32, xam.cao as u32);
-        kq.da_quet_ma = true;
+        kq.ma = doc_ma(&xam.du_lieu, xam.rong as u32, xam.cao as u32, ch.loai_ma);
+        kq.loai_quet = Some(ch.loai_ma);
     }
     if ch.quet_trang {
         let r100 = if dpi > 100.0 { rgb.thu_nho(100.0 / dpi) } else { rgb.clone() };
@@ -126,7 +129,7 @@ pub fn viec_con_thieu<'a>(trang: impl IntoIterator<Item = &'a [TrangCache]>, ch:
             let thieu = match &t.ket_qua {
                 None => ch.quet_trang || ch.quet_ma || ch.quet_xoay,
                 Some(kq) => {
-                    (ch.quet_ma && !kq.da_quet_ma)
+                    (ch.quet_ma && kq.loai_quet != Some(ch.loai_ma))
                         || (ch.quet_trang && kq.chi_so.is_none())
                         || (ch.quet_xoay && la_noi_dung(kq, ch) && kq.huong.is_none_or(|h| can_tang_2(&h, ch.tin_cay_xoay)))
                 }
@@ -169,7 +172,7 @@ mod tests {
 
     fn ket_qua(dam: f32, ma_index: bool) -> KetQuaTrang {
         KetQuaTrang {
-            da_quet_ma: true,
+            loai_quet: Some(LoaiMa::Code128),
             ma: if ma_index { vec![ma("NAMSAO-TACH", false)] } else { vec![] },
             chi_so: Some(ChiSoTrang { dam, mau: 0.0 }),
             huong: None,
@@ -187,13 +190,26 @@ mod tests {
         assert!(la_noi_dung(&ket_qua(0.002, false), &CauHinhPhanTich { quet_trang: false, ..ch }), "tắt quét trắng: mọi trang là nội dung");
     }
 
+    /// Đổi loại mã trong Cấu hình: trang đã quét bằng loại khác thì còn thiếu (quét lại), trang đã đúng loại thì đủ.
+    #[test]
+    fn doi_loai_ma_thi_quet_lai_trang_da_quet_loai_cu() {
+        let trang = |loai| TrangCache { ket_qua: Some(KetQuaTrang { loai_quet: loai, ..ket_qua(0.2, false) }), ..Default::default() };
+        let ds = [vec![trang(Some(LoaiMa::Code128)), trang(Some(LoaiMa::Qr)), TrangCache::default()]];
+        let moi = |ch: &CauHinhPhanTich| viec_con_thieu(ds.iter().map(Vec::as_slice), ch);
+        let viec = |trang| ViecTrang { file: 0, trang };
+        let code128 = CauHinhPhanTich { quet_xoay: false, ..Default::default() };
+        let qr = CauHinhPhanTich { loai_ma: LoaiMa::Qr, quet_xoay: false, ..Default::default() };
+        assert_eq!(moi(&code128), vec![viec(2), viec(3)], "Code 128: trang 2 là QR cũ → quét lại");
+        assert_eq!(moi(&qr), vec![viec(1), viec(3)], "QR: trang 1 là Code 128 cũ → quét lại; trang 2 đã đúng loại");
+    }
+
     #[test]
     fn viec_con_thieu_theo_loai_quet_da_co_va_trang_da_xoa() {
         let trang = |kq: Option<KetQuaTrang>, trang_thai: u8| TrangCache { ket_qua: kq, trang_thai, ..Default::default() };
         let tat_ca = CauHinhPhanTich::default();
         let ds = vec![
             vec![trang(None, 0), trang(Some(ket_qua(0.2, false)), 0), trang(None, cache_trang::DA_XOA)],
-            vec![trang(Some(KetQuaTrang { da_quet_ma: false, ..ket_qua(0.002, false) }), 0)],
+            vec![trang(Some(KetQuaTrang { loai_quet: None, ..ket_qua(0.002, false) }), 0)],
         ];
         let moi = |v: &[Vec<TrangCache>], ch: &CauHinhPhanTich| viec_con_thieu(v.iter().map(Vec::as_slice), ch);
         let viec = |file, trang| ViecTrang { file, trang };
@@ -228,7 +244,7 @@ mod do_thoi_gian {
             let mut bam = |k: usize, moc: &mut Instant| { t[k] += moc.elapsed().as_secs_f64(); *moc = Instant::now(); };
             let rgb = render_rgb(&trang, 150.0).unwrap(); bam(0, &mut moc);
             let xam = rgb.sang_xam(); bam(1, &mut moc);
-            let _ = doc_ma_code128(&xam.du_lieu, xam.rong as u32, xam.cao as u32); bam(2, &mut moc);
+            let _ = doc_ma(&xam.du_lieu, xam.rong as u32, xam.cao as u32, LoaiMa::Code128); bam(2, &mut moc);
             let r100 = rgb.thu_nho(100.0 / 150.0); bam(3, &mut moc);
             let _ = tinh_chi_so(&r100); bam(4, &mut moc);
             let _ = crate::chung::phan_tich::huong_trang::chuan_bi_dau_vao(&rgb.du_lieu, rgb.rong, rgb.cao); bam(5, &mut moc);

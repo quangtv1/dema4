@@ -1281,7 +1281,7 @@ mod tests {
             TrangCache { thong_tin: ThongTinTrang { dung_luong: 9, rong: 595.0, cao: 842.0 }, ket_qua: None, trang_thai: 0 },
             TrangCache {
                 thong_tin: ThongTinTrang { dung_luong: 5, rong: 842.0, cao: 595.0 },
-                ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam: 0.125, mau: 0.0 }), huong: Some(PhanBoHuong { tang_1: [0.0, 0.0, 0.0, 1.0], tang_2: None }) }),
+                ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam: 0.125, mau: 0.0 }), huong: Some(PhanBoHuong { tang_1: [0.0, 0.0, 0.0, 1.0], tang_2: None }) }),
                 trang_thai: 0,
             },
         ];

@@ -1480,7 +1480,7 @@ mod thuc_hien {
         use egui_kittest::kittest::Queryable;
         let d = thu_muc_mau("chan_nghi", &[("a.pdf", 3)]);
         let id = id_cua(&d.join("a.pdf"));
-        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
+        let trang = |dam: f32| TrangCache { thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 }, ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
         // Trang 0 dưới ngưỡng Trắng (chưa duyệt), 2 trang nội dung
         kho_xg::ghi_quet(&mut kho_xg::kho(), id, &[trang(0.004), trang(0.3), trang(0.3)]);
         let man = man_chay_duoc(&d);
@@ -1546,7 +1546,7 @@ mod thuc_hien {
         let d = thu_muc_mau("chan_chi_khi_quet", &[("a.pdf", 3)]);
         let id = id_cua(&d.join("a.pdf"));
         let thong_tin = ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 };
-        let trang = |dam: f32| TrangCache { thong_tin, ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
+        let trang = |dam: f32| TrangCache { thong_tin, ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None }), trang_thai: 0 };
         // Tách đã Phân tích: trang 0 dưới ngưỡng Trắng, chưa Scan hướng ở Xóa ghim → không chặn
         crate::chung::kho::chung().lock().unwrap().ghi_phan_tich(id, &[trang(0.004), trang(0.3), trang(0.3)]);
         let mut man = man_chay_duoc(&d);
@@ -2501,7 +2501,7 @@ mod nghi {
     fn trang(dam: f32, huong: Option<[f32; 4]>) -> TrangCache {
         TrangCache {
             thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 },
-            ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
+            ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
             trang_thai: 0,
         }
     }

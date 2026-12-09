@@ -418,7 +418,7 @@ mod tests {
     fn trang(dam: f32, huong: Option<[f32; 4]>) -> TrangCache {
         TrangCache {
             thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 },
-            ket_qua: Some(KetQuaTrang { da_quet_ma: false, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
+            ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
             trang_thai: 0,
         }
     }

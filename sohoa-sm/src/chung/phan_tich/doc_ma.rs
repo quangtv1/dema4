@@ -1,6 +1,7 @@
-//! Đọc mã Code 128 trên ảnh xám của trang (tờ index phân cách văn bản).
+//! Đọc mã index (Code 128 hoặc QR) trên ảnh xám của trang (tờ index phân cách văn bản).
 //!
-//! Đọc nhiều lượt trên cùng một ảnh 150 dpi (không render lại), dừng ở lượt đầu tiên ra mã hợp lệ:
+//! Đọc nhiều lượt trên cùng một ảnh 150 dpi (không render lại), dừng ở lượt đầu tiên ra mã hợp lệ. Các lượt dưới
+//! đây là của Code 128; QR dùng cùng dãy lượt (nhị phân hoá + thu nhỏ) vì QR chỉ cần đọc đúng nội dung:
 //! 1. nhị phân hoá LocalAverage, giữ cả mã đọc ra nhưng sai checksum;
 //! 2. nhị phân hoá GlobalHistogram;
 //! 3. ảnh thu 0,5 — tờ index scan ảnh rất nhỏ (mẫu 1: ~27 dpi) bị nhoè khi phóng lên 150 dpi;
@@ -11,6 +12,8 @@
 
 use zxingcpp::{BarcodeError, BarcodeFormat, Binarizer, ImageFormat, ImageView};
 
+use crate::chung::cau_hinh::LoaiMa;
+
 /// Một mã đọc được trên trang.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaDoc {
@@ -19,19 +22,22 @@ pub struct MaDoc {
     pub loi_checksum: bool,
 }
 
-/// Đọc mọi mã Code 128 trên ảnh xám 8 bit (`rong` × `cao`, mỗi điểm 1 byte).
-pub fn doc_ma_code128(xam: &[u8], rong: u32, cao: u32) -> Vec<MaDoc> {
-    let mut loi = doc_mot_luot(xam, rong, cao, Binarizer::LocalAverage, true);
+/// Đọc mọi mã index theo `loai` (Code 128 hoặc QR) trên ảnh xám 8 bit. Loại không đọc được (cụm ký tự) → rỗng.
+pub fn doc_ma(xam: &[u8], rong: u32, cao: u32, loai: LoaiMa) -> Vec<MaDoc> {
+    let Some(dinh_dang) = dinh_dang(loai) else {
+        return Vec::new();
+    };
+    let mut loi = doc_mot_luot(xam, rong, cao, dinh_dang, Binarizer::LocalAverage, true);
     if loi.iter().any(|m| !m.loi_checksum) {
         return loi;
     }
-    let luot_2 = doc_mot_luot(xam, rong, cao, Binarizer::GlobalHistogram, false);
+    let luot_2 = doc_mot_luot(xam, rong, cao, dinh_dang, Binarizer::GlobalHistogram, false);
     if !luot_2.is_empty() {
         return luot_2;
     }
     for ty_le in [0.5, 0.8, 0.9] {
         let (nho, rong_nho, cao_nho) = thu_nho(xam, rong, cao, ty_le);
-        let luot = doc_mot_luot(&nho, rong_nho, cao_nho, Binarizer::LocalAverage, true);
+        let luot = doc_mot_luot(&nho, rong_nho, cao_nho, dinh_dang, Binarizer::LocalAverage, true);
         if luot.iter().any(|m| !m.loi_checksum) {
             return luot;
         }
@@ -40,11 +46,20 @@ pub fn doc_ma_code128(xam: &[u8], rong: u32, cao: u32) -> Vec<MaDoc> {
     loi
 }
 
-fn doc_mot_luot(xam: &[u8], rong: u32, cao: u32, nhi_phan: Binarizer, giu_loi: bool) -> Vec<MaDoc> {
+/// Định dạng zxing đọc cho từng loại mã; `None` = không quét được.
+fn dinh_dang(loai: LoaiMa) -> Option<BarcodeFormat> {
+    match loai {
+        LoaiMa::Code128 => Some(BarcodeFormat::Code128),
+        LoaiMa::Qr => Some(BarcodeFormat::QRCode),
+        LoaiMa::Chu => None,
+    }
+}
+
+fn doc_mot_luot(xam: &[u8], rong: u32, cao: u32, dinh_dang: BarcodeFormat, nhi_phan: Binarizer, giu_loi: bool) -> Vec<MaDoc> {
     let Ok(anh) = ImageView::from_slice(xam, rong, cao, ImageFormat::Lum) else {
         return Vec::new();
     };
-    let doc = zxingcpp::read().formats([BarcodeFormat::Code128]).binarizer(nhi_phan).return_errors(giu_loi);
+    let doc = zxingcpp::read().formats([dinh_dang]).binarizer(nhi_phan).return_errors(giu_loi);
     let Ok(ds) = doc.from(anh) else {
         return Vec::new();
     };
@@ -89,7 +104,24 @@ mod tests {
     #[test]
     fn anh_trang_khong_co_ma() {
         let anh = vec![255u8; 600 * 800];
-        assert!(doc_ma_code128(&anh, 600, 800).is_empty());
+        assert!(doc_ma(&anh, 600, 800, LoaiMa::Code128).is_empty());
+    }
+
+    /// Ảnh mã do zxing ghi ra (có vùng trắng): QR đọc đúng nội dung; Code 128 và QR không đọc nhầm nhau.
+    #[test]
+    fn doc_qr_va_khong_nham_voi_code128() {
+        let ghi = |dinh: BarcodeFormat, chu: &str| {
+            let anh = zxingcpp::create(dinh).from_str(chu).unwrap().to_image_with(&zxingcpp::write().scale(4).add_quiet_zones(true)).unwrap();
+            (anh.data(), anh.width() as u32, anh.height() as u32)
+        };
+        let (qr, w, h) = ghi(BarcodeFormat::QRCode, "NAMSAO-TACH");
+        let doc: Vec<String> = doc_ma(&qr, w, h, LoaiMa::Qr).into_iter().filter(|m| !m.loi_checksum).map(|m| m.gia_tri).collect();
+        assert_eq!(doc, vec!["NAMSAO-TACH".to_string()]);
+        assert!(doc_ma(&qr, w, h, LoaiMa::Code128).is_empty(), "ảnh QR không được nhận là Code 128");
+        assert!(doc_ma(&qr, w, h, LoaiMa::Chu).is_empty(), "cụm ký tự chưa đọc mã");
+        let (c128, w, h) = ghi(BarcodeFormat::Code128, "NAMSAO-TACH");
+        assert!(doc_ma(&c128, w, h, LoaiMa::Qr).is_empty(), "Code 128 không được nhận là QR");
+        assert_eq!(doc_ma(&c128, w, h, LoaiMa::Code128).iter().filter(|m| !m.loi_checksum).count(), 1);
     }
 
     /// Mẫu 1: 896 trang, 209 tờ index theo `index_and_blank.txt` (chuẩn của b3).
@@ -113,7 +145,7 @@ mod tests {
                 let t0 = Instant::now();
                 let (xam, w, h) = render_xam(&doc, trang, 150.0);
                 let t1 = Instant::now();
-                let ma = doc_ma_code128(&xam, w, h);
+                let ma = doc_ma(&xam, w, h, LoaiMa::Code128);
                 t_render += (t1 - t0).as_secs_f64();
                 t_doc += t1.elapsed().as_secs_f64();
                 so_trang += 1;
@@ -163,7 +195,7 @@ mod chan_doan {
                 let mut co = false; let mut hang = vec![false; ty_le.len()];
                 for (i, &k) in ty_le.iter().enumerate() {
                     let (a, w2, h2) = if k < 1.0 { thu_nho(&xam, w, h, k) } else { (xam.clone(), w, h) };
-                    let ok = doc_mot_luot(&a, w2, h2, Binarizer::LocalAverage, false).iter().any(|m| m.gia_tri == "NAMSAO-TACH");
+                    let ok = doc_mot_luot(&a, w2, h2, BarcodeFormat::Code128, Binarizer::LocalAverage, false).iter().any(|m| m.gia_tri == "NAMSAO-TACH");
                     if ok { if la_index { dung[i] += 1; co = true; hang[i] = true; } else { thua[i] += 1; } }
                 }
                 if la_index && !co { chua_doc.push((ten.to_string(), t)); }
@@ -200,7 +232,7 @@ mod mau_2 {
             let s = 150.0 / 72.0;
             (1..=doc.page_count().unwrap()).filter_map(|t| {
                 let pix = doc.load_page(t - 1).unwrap().to_pixmap(&mupdf::Matrix::new_scale(s, s), &mupdf::Colorspace::device_gray(), false, false).unwrap();
-                doc_ma_code128(pix.samples(), pix.width(), pix.height()).iter().any(|m| crate::chung::phan_tich::phan_tich_trang::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
+                doc_ma(pix.samples(), pix.width(), pix.height(), LoaiMa::Code128).iter().any(|m| crate::chung::phan_tich::phan_tich_trang::lech_ky_tu(&m.gia_tri, "NAMSAO-TACH") <= 3).then(|| (ten(p.to_str().unwrap()), t))
             }).collect::<Vec<_>>().into_iter()
         }).collect();
         let tim: std::collections::HashSet<_> = tim.into_iter().collect();
@@ -228,7 +260,7 @@ mod chan_doan_trang_kho {
         let (w, h, xam) = (pix.width(), pix.height(), pix.samples().to_vec());
         for k in [1.0f32, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.67, 0.6, 0.5] {
             let (a, w2, h2) = if k < 1.0 { thu_nho(&xam, w, h, k) } else { (xam.clone(), w, h) };
-            println!("{k}: {:?}", doc_mot_luot(&a, w2, h2, Binarizer::LocalAverage, true));
+            println!("{k}: {:?}", doc_mot_luot(&a, w2, h2, BarcodeFormat::Code128, Binarizer::LocalAverage, true));
         }
     }
 }

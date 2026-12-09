@@ -49,7 +49,7 @@ mod tests {
     #[test]
     fn gan_nhan_theo_thu_tu_uu_tien() {
         let ch = CauHinhPhanTich::default();
-        let trang_co_ma = KetQuaTrang { da_quet_ma: true, ma: vec![ma("NAMSAO-TACH", false)], chi_so: Some(ChiSoTrang { dam: 0.0, mau: 0.0 }), huong: None };
+        let trang_co_ma = KetQuaTrang { loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: vec![ma("NAMSAO-TACH", false)], chi_so: Some(ChiSoTrang { dam: 0.0, mau: 0.0 }), huong: None };
         assert_eq!(gan_nhan(&trang_co_ma, &ch).nhan, Nhan::Index, "trang vừa có mã vừa trắng → index");
         let trang = KetQuaTrang { chi_so: Some(ChiSoTrang { dam: 0.002, mau: 0.0 }), ..Default::default() };
         assert_eq!(gan_nhan(&trang, &ch).nhan, Nhan::Trang);
@@ -74,7 +74,7 @@ mod tests {
             for dam in [0.0, 0.002, 0.01, 0.02, 0.032, 0.2] {
                 for (nguong_trang, nguong_nghi) in [(0.01, 0.032), (0.03, 0.05), (0.0, 0.0)] {
                     for (quet_trang, quet_ma) in [(true, true), (true, false), (false, true), (false, false)] {
-                        let kq = KetQuaTrang { da_quet_ma: true, ma: if co_ma { vec![ma("NAMSAO-TACH", false)] } else { vec![] }, chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None };
+                        let kq = KetQuaTrang { loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: if co_ma { vec![ma("NAMSAO-TACH", false)] } else { vec![] }, chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None };
                         let ch = CauHinhPhanTich { quet_trang, quet_ma, nguong_trang, nguong_nghi, ..Default::default() };
                         let nhan = gan_nhan(&kq, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() });
                         let mong_doi = nhan.nhan == Nhan::NoiDung && !nhan.nghi_trang;
