@@ -129,7 +129,7 @@ pub fn nut_thu_gon(ui: &mut egui::Ui, o: Rect, gon: &mut bool) -> bool {
     bam
 }
 
-fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)>, mut gon: Option<&mut bool>) {
+fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)>, gon: Option<&mut bool>) {
     let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
     // Red Hat: nền trắng như khối chứa nó (không lộ góc dưới bo tròn), đường kẻ nhạt, nút thu gọn tròn
     let (nen, vien, le) = if bk.la_red_hat { (bk.tam, bk.vien_nhat, egui::Margin { left: 12, right: 8, top: 0, bottom: 0 }) } else { (NEN_DAY, VIEN_NHAT, egui::Margin::symmetric(6, 0)) };
