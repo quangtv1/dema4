@@ -28,13 +28,14 @@ impl ManTach {
     // ---- Thứ tự hiện ----
 
     pub(super) fn cap_nhat_thu_tu(&mut self) {
+        self.cap_nhat_loc_hs();
         let Some(b) = &self.bang else {
             self.thu_tu.clear();
             return;
         };
-        let khoa = (self.loc, self.ho_so_loc, self.sap, self.an, b.phien_ban);
+        let khoa = (self.loc, self.ho_so_loc, self.sap, self.an, b.phien_ban, self.bo_loc_hs.phien);
         if self.khoa_thu_tu != Some(khoa) {
-            (self.thu_tu, self.khoi_vb) = b.thu_tu_hien(self.loc, self.ho_so_loc, self.sap, self.an);
+            (self.thu_tu, self.khoi_vb) = super::loc_ho_so::thu_tu_hien_da_loc(b, &self.bo_loc_hs, self.ho_so_loc, self.loc, self.sap, self.an);
             self.khoa_thu_tu = Some(khoa);
             self.chon.giu_trong(&self.thu_tu);
         }
@@ -44,7 +45,11 @@ impl ManTach {
     /// bỏ qua trang ẩn (đọc cùng `an` với lưới), nên bỏ tick ngay trong hộp là hiện lại trang được.
     pub(super) fn ds_cho_hop(&self) -> Vec<u32> {
         match (&self.bang, self.tab) {
-            (Some(b), Tab::HoSo) => b.thu_tu(self.loc, self.ho_so_loc, self.sap),
+            (Some(b), Tab::HoSo) => {
+                let mut ds = b.thu_tu(self.loc, self.ho_so_loc, self.sap);
+                self.loc_trang_theo_ho_so(b, &mut ds);
+                ds
+            }
             _ => self.trang_vb_hien(),
         }
     }
@@ -256,7 +261,7 @@ impl ManTach {
                     self.loc_menu = l;
                 }
                 self.chon.bo_het();
-                let thu_tu_moi = b.thu_tu_hien(l, self.ho_so_loc, self.sap, self.an).0;
+                let thu_tu_moi = super::loc_ho_so::thu_tu_hien_da_loc(b, &self.bo_loc_hs, self.ho_so_loc, l, self.sap, self.an).0;
                 match self.vi_tri_loc.get(&l).copied().filter(|k| thu_tu_moi.contains(k)) {
                     Some(k) => {
                         self.chon.chon_rieng(k);

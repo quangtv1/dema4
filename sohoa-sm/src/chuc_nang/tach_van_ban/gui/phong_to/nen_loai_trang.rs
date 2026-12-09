@@ -71,18 +71,6 @@ impl LoaiNen {
             n => Self::tu_nhan(n),
         }
     }
-
-    /// Tên trong dải đáy "(gán …)".
-    pub fn ten(self) -> &'static str {
-        match self {
-            LoaiNen::NoiDung => "Nội dung",
-            LoaiNen::Index => "Index",
-            LoaiNen::Trang => "Trắng",
-            LoaiNen::Split => "Split",
-            LoaiNen::NghiTrang => "Nghi trắng",
-            LoaiNen::NghiXoay => "Nghi xoay",
-        }
-    }
 }
 
 pub fn kieu(l: LoaiNen) -> KieuNen {

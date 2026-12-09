@@ -616,7 +616,7 @@ impl ManTach {
                 if thuong {
                     // "Gán nhãn: …" căn giữa dải đáy; thứ tự nút trùng vòng Tab (Nội dung → Trắng → Index → Split), rồi Xong.
                     // Bề rộng cụm lấy từ khung trước để đặt giữa (khung đầu lệch nhẹ, khung sau đúng).
-                    let id_rong = egui::Id::new("phong_to_hang_gan_nhan_rong");
+                    let id_rong = egui::Id::unique("phong_to_hang_gan_nhan_rong");
                     let rong = ctx.data(|d| d.get_temp::<f32>(id_rong)).unwrap_or(420.0);
                     let hang = ui.max_rect();
                     let x0 = (hang.center().x - rong / 2.0).max(ui.cursor().left() + 12.0);

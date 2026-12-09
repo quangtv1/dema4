@@ -17,7 +17,10 @@ use super::{Chay, ManTach, CAM};
 impl ManTach {
     pub(super) fn bang_ho_so(&mut self, ui: &mut egui::Ui) {
         let gon_truoc = self.trai_gon;
-        cot_trai::day(ui, "day_trai_hs", &mut self.tim_hs, "Tìm hồ sơ", &mut self.trai_gon);
+        cot_trai::day_nut(ui, "day_trai_hs", &mut self.trai_gon);
+        if !self.trai_gon {
+            self.khoi_loc_ho_so(ui);
+        }
         if self.trai_gon != gon_truoc {
             self.hs_dang_cuon = None;
         }
@@ -34,8 +37,8 @@ impl ManTach {
         let tong_vb = self.ds_vb.len();
         let ho_so_loc = self.ho_so_loc;
         // Hồ sơ hiện trong cột: khớp ô tìm (dòng "Tất cả" luôn ở đầu)
-        let hien: Vec<u32> = (0..b.ho_so.len() as u32).filter(|&h| cot_trai::khop_tim(&self.ten_cot[h as usize], &self.tim_hs)).collect();
-        let khong_thay = hien.is_empty() && !self.tim_hs.trim().is_empty();
+        let hien: Vec<u32> = (0..b.ho_so.len() as u32).filter(|&h| self.ho_so_hien(h)).collect();
+        let khong_thay = hien.is_empty() && self.dang_loc_ho_so();
         // Hồ sơ chứa trang đang xem (khi xem Tất cả): tự cuộn tới 1 lần mỗi khi đổi hồ sơ, tô nền xanh nhạt để biết trang
         // đang chọn ở file nào (ở mọi nhóm lọc: Trắng, Index, Nghi trắng, Nghi xoay, Điểm cắt…)
         let dang = if ho_so_loc.is_none() && self.chon.so_luong() > 0 { self.chon.tieu_diem.map(|k| b.trang[k as usize].ho_so) } else { None };
@@ -96,7 +99,10 @@ impl ManTach {
                 body.rows(cao_dong_bang(), 1 + hien.len().max(khong_thay as usize), |mut row| {
                     let i = row.index();
                     if khong_thay && i == 1 {
-                        row.col(|ui| cot_trai::bao_khong_thay(ui, &format!("Không có hồ sơ nào chứa “{}”", self.tim_hs.trim())));
+                        row.col(|ui| {
+                            let chu = if self.tim_hs.trim().is_empty() { "Không có hồ sơ nào khớp bộ lọc".to_string() } else { format!("Không có hồ sơ nào khớp “{}”", self.tim_hs.trim()) };
+                            cot_trai::bao_khong_thay(ui, &chu)
+                        });
                         return;
                     }
                     let h = i.checked_sub(1).map(|i| hien[i]);

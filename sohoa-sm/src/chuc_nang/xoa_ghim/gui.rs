@@ -138,7 +138,9 @@ impl LocTrangThai {
     }
 }
 
-pub use crate::giao_dien::loc_nang_cao::{co_mat, dem_file, khop_nang_cao, khop_so, LocNangCao, ThongTinFile, TrangThaiLoc};
+pub use crate::giao_dien::loc_nang_cao::{khop_nang_cao, khop_so, ThongTinFile, TrangThaiLoc};
+#[cfg(test)]
+use crate::giao_dien::loc_nang_cao::{co_mat, LocNangCao};
 
 /// Tỉ lệ hiển thị: vừa bề ngang / vừa chiều cao khung (tính lại theo khung) hoặc cố định (điểm màn / 1 điểm PDF).
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -141,6 +141,8 @@ pub struct XoaGhimHop {
     pub ai: bool,
     pub nen_trang: bool,
     pub keo: Option<Keo>,
+    /// Đang kéo bắt đầu ngoài trang: vị trí màn hình gần nhất của con trỏ (chưa vào trang thì chưa có nét).
+    pub cho_vao: Option<eframe::egui::Pos2>,
     pub bao_ve: Vec<VungBv>,
     pub chon_bv: Vec<u32>,
     pub hoi_xoa_ve: bool,
@@ -193,6 +195,7 @@ impl Default for XoaGhimHop {
             ai: false,
             nen_trang: false,
             keo: None,
+            cho_vao: None,
             bao_ve: Vec::new(),
             chon_bv: Vec::new(),
             hoi_xoa_ve: false,

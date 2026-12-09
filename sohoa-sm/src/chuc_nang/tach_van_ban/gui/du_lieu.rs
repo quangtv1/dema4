@@ -112,6 +112,7 @@ impl ManTach {
         self.loc_menu = Loc::TatCa;
         self.ho_so_loc = None;
         self.khoa_thu_tu = None;
+        self.loc_hs.dat_lai();
         self.tab = Tab::HoSo;
         self.nhay_het = false;
         self.trang_thai = "Đang đọc thư mục…".into();

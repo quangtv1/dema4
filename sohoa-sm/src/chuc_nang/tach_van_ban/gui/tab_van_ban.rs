@@ -229,7 +229,7 @@ impl ManTach {
         // Cột trái: tên file văn bản sẽ ghi ra (luôn đuôi `.pdf` thường)
         let ten_vb = |m: &MucVanBan| van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so) + ".pdf";
         // Văn bản hiện trong cột: khớp ô tìm theo tên
-        let hien: Vec<usize> = (0..self.ds_vb.len()).filter(|&i| super::cot_trai::khop_tim(&ten_vb(&self.ds_vb[i]), &self.tim_vb)).collect();
+        let hien: Vec<usize> = (0..self.ds_vb.len()).filter(|&i| self.ho_so_hien(self.ds_vb[i].ho_so) && super::cot_trai::khop_tim(&ten_vb(&self.ds_vb[i]), &self.tim_vb)).collect();
         let khong_thay = hien.is_empty() && !self.tim_vb.trim().is_empty();
         let vi_tri = if cuon { hien.iter().position(|&i| i == vb) } else { None };
         if self.trai_gon {

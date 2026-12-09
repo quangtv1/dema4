@@ -17,6 +17,7 @@ mod bang_ho_so;
 mod do_nhip;
 mod du_lieu;
 mod kieu_red_hat;
+mod loc_ho_so;
 mod luoi;
 pub mod sap_xep;
 mod thanh_cong_cu;
@@ -26,6 +27,8 @@ mod xu_ly_viec;
 mod tests;
 #[cfg(test)]
 mod tests_hien_thi;
+#[cfg(test)]
+mod tests_loc_ho_so;
 #[cfg(test)]
 mod tests_dem_thao_tac;
 #[cfg(test)]
@@ -178,7 +181,7 @@ pub struct ManTach {
     thu_tu: Vec<u32>,
     /// Khối văn bản của lưới khi Sắp xếp = Lát văn bản (rỗng ở chế độ khác).
     khoi_vb: Vec<KhoiVanBan>,
-    khoa_thu_tu: Option<(Loc, Option<u32>, Sap, HienThiTrang, u64)>,
+    khoa_thu_tu: Option<(Loc, Option<u32>, Sap, HienThiTrang, u64, u64)>,
     ten_hien: Vec<String>,
     /// Tên hồ sơ ở cột trái: `ten_hien` + đuôi gốc (`.pdf` / `.PDF`).
     ten_cot: Vec<String>,
@@ -265,6 +268,11 @@ pub struct ManTach {
     khong_ghi_cache: bool,
     /// Cột trái: chuỗi tìm của từng tab, thu gọn (không lưu cfg: mở app luôn mở rộng), hồ sơ đã tự cuộn tới.
     pub(crate) tim_hs: String,
+    /// Lọc nâng cao của cột hồ sơ (khổ / chiều / dải trang; khối dùng chung với Xóa ghim), kết quả lọc hồ sơ đã tính,
+    /// và quy tắc xếp khổ của Cấu hình › Đếm trang A4 (cập nhật mỗi khung từ cấu hình).
+    pub(crate) loc_hs: crate::giao_dien::loc_nang_cao::TrangThaiLoc,
+    bo_loc_hs: loc_ho_so::BoLocHoSo,
+    quy_tac: crate::chung::pdf::dem::QuyTac,
     tim_vb: String,
     pub trai_gon: bool,
     /// Đủ đầu vào (có thư mục) ở khung trước: cột trái co lại khi chưa đủ, tự mở khi đủ — chỉ đổi lúc trạng thái này đổi
@@ -398,6 +406,9 @@ impl Default for ManTach {
             bat_dau_pt: None,
             khong_ghi_cache: false,
             tim_hs: String::new(),
+            loc_hs: Default::default(),
+            bo_loc_hs: Default::default(),
+            quy_tac: Default::default(),
             tim_vb: String::new(),
             trai_gon: false,
             du_truoc: None,

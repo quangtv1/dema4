@@ -27,6 +27,7 @@ impl ManTach {
 
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
         let t0 = Instant::now();
+        self.quy_tac = cfg.quy_tac();
         self.ve_noi_dung(ui, cfg);
         if self.do_nhip.bat() {
             self.do_nhip.ghi(t0.elapsed());
