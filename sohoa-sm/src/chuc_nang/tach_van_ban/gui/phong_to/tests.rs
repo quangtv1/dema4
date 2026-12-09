@@ -269,9 +269,9 @@ fn enter_gan_co_toast_chi_khi_nhan_doi() {
     assert!(man.bao_noi.is_none());
 }
 
-/// Xem trước: chọn nhãn chưa Enter thì nhãn thật chưa đổi, Esc bỏ xem trước trước khi đóng hộp.
+/// Xem trước: chọn nhãn chưa Enter thì nhãn thật chưa đổi, Esc đóng hộp ngay (bỏ luôn nhãn xem trước); menu Hiển thị mở thì Esc chỉ đóng menu.
 #[test]
-fn esc_theo_tang_xem_truoc_roi_dong() {
+fn esc_dong_hop_ngay_tru_khi_menu_hien_thi_dang_mo() {
     let b = bang(&[(0, Nhan::NoiDung, false), (0, Nhan::NoiDung, false)], &["a"]);
     let mut man = man_moi(b, &["a"], Tab::HoSo, Loc::TatCa);
     mo_hop(&mut man, 0);
@@ -279,19 +279,15 @@ fn esc_theo_tang_xem_truoc_roi_dong() {
     kh.bam(&mut man, egui::Key::I);
     assert_eq!(man.chon_nghi, Some((0, Nhan::Index)));
     assert_eq!(nhan_cua(&man, 0), Nhan::NoiDung, "chưa áp");
-    kh.bam(&mut man, egui::Key::Escape);
-    assert!(man.chon_nghi.is_none() && man.phong_to.is_some(), "Esc đầu: bỏ nhãn đang chọn");
-    // Menu Hiển thị mở: Esc đóng menu trước
+    // Menu Hiển thị mở: Esc chỉ đóng menu
     man.hien_thi_mo = true;
     kh.bam(&mut man, egui::Key::Escape);
     assert!(!man.hien_thi_mo && man.phong_to.is_some());
-    // Bút Xóa ghim bật sẵn khi mở hộp: Esc thôi vẽ, rồi mới đóng
+    // Còn nhãn xem trước và bút bật sẵn: Esc đóng hộp luôn, nhãn xem trước bỏ
     assert_eq!(man.xg.cong_cu, xoa_ghim::CongCu::But);
     kh.bam(&mut man, egui::Key::Escape);
-    assert_eq!(man.xg.cong_cu, xoa_ghim::CongCu::Tat);
-    assert!(man.phong_to.is_some(), "Esc thôi vẽ chưa đóng hộp");
-    kh.bam(&mut man, egui::Key::Escape);
-    assert!(man.phong_to.is_none(), "Esc cuối: đóng hộp");
+    assert!(man.phong_to.is_none() && man.chon_nghi.is_none(), "Esc đóng hộp ngay");
+    assert_eq!(nhan_cua(&man, 0), Nhan::NoiDung, "nhãn xem trước không áp");
 }
 
 /// ← → bỏ qua trang đang ẩn theo Hiển thị; mở hộp ở trang ẩn thì tự sang trang hiện kế.
@@ -477,10 +473,7 @@ fn ve_hop_ca_hai_tab_va_menu_hien_thi() {
         man.borrow_mut().hien_thi_mo = false;
         h.run_steps(3);
         assert!(man.borrow().phong_to.is_some());
-        // Esc đầu thôi vẽ (bút bật sẵn), Esc sau đóng hộp
-        h.key_press(egui::Key::Escape);
-        h.run_steps(2);
-        assert!(man.borrow().phong_to.is_some());
+        // Esc đóng hộp ngay (bút bật sẵn không chặn)
         h.key_press(egui::Key::Escape);
         h.run_steps(2);
         assert!(man.borrow().phong_to.is_none());

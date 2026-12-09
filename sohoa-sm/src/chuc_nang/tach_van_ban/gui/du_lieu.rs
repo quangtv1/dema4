@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 
 use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich, ViecTrang};
+use crate::chuc_nang::tach_van_ban::core::dem_thao_tac::{self, DemThaoTac};
 use crate::chuc_nang::tach_van_ban::core::nhan;
 use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{self, LanXoa};
 use crate::chuc_nang::tach_van_ban::core::phan_tich::gan_nhan;
@@ -58,6 +59,23 @@ impl ManTach {
         self.bang.as_ref().is_some_and(|b| b.trang.iter().any(|t| t.sua != Default::default()) || b.co_doi_thu_tu())
     }
 
+    /// Có lần xoá ghim (vùng xoá / nét bút) ở bất kỳ hồ sơ nào.
+    pub(super) fn co_xoa_ghim(&self) -> bool {
+        self.bang.as_ref().is_some_and(|b| (0..b.ho_so.len()).any(|h| !b.xoa_ghim(h).is_empty()))
+    }
+
+    /// Phân tích lại phải hỏi: đã có thao tác đếm, sửa tay hoặc lần xoá ghim.
+    pub(super) fn can_hoi_phan_tich_lai(&self) -> bool {
+        self.dem.tong > 0 || self.co_sua_tay() || self.co_xoa_ghim()
+    }
+
+    /// Một thao tác sửa của người dùng (không tính hoàn tác / làm lại, không tính thao tác chỉ xem): +1, ghi kho ở
+    /// lần lưu kế (cùng nhịp lưu nhãn).
+    pub(super) fn dem_them(&mut self) {
+        self.dem.them(dem_thao_tac::bay_gio_giay());
+        self.dem_doi = true;
+    }
+
     // ---- Phân tích ----
 
     pub(crate) fn bam_phan_tich(&mut self, ch: &CauHinhPhanTich) {
@@ -68,7 +86,7 @@ impl ManTach {
             }
             return;
         }
-        if self.da_phan_tich() && self.co_sua_tay() {
+        if self.da_phan_tich() && self.can_hoi_phan_tich_lai() {
             self.hoi_phan_tich_lai = true;
             return;
         }
@@ -100,6 +118,12 @@ impl ManTach {
         self.bat_dau_pt = Some(Instant::now());
         self.khong_ghi_cache = false;
         self.da_tach = None;
+        self.hoi_phien_dang_do = None;
+        if lam_lai {
+            // Luồng nền xoá lần xoá ghim + đặt bộ đếm trong kho; bộ nhớ đặt lại ngay
+            self.dem = DemThaoTac { tong: 0, luc_cuoi: dem_thao_tac::bay_gio_giay() };
+            self.dem_doi = false;
+        }
         let (gui, nhan) = mpsc::channel();
         let dung = Arc::new(AtomicBool::new(false));
         let dung2 = dung.clone();
@@ -121,11 +145,13 @@ impl ManTach {
         // (không gắn nhãn của file khác).
         let (mut nf, mut xf) = (nhan::BangNhan::new(), nhan::BangXoay::new());
         let mut thu_tu_luu: Vec<(usize, Vec<u32>)> = Vec::new();
+        let dem_kho: DemThaoTac;
         let mut xoa_ghim_luu: Vec<(usize, Vec<LanXoa>)> = Vec::new();
         self.moc_kho.clear();
         self.id_bo_qua.clear();
         {
             let mut k = crate::chung::kho::kho();
+            dem_kho = dem_thao_tac::doc(&mut k, &phien.goc);
             for (i, h) in phien.ho_so.iter_mut().enumerate() {
                 h.trang.iter_mut().for_each(|t| t.trang_thai = 0);
                 let Some(id) = h.id else { continue };
@@ -177,6 +203,10 @@ impl ManTach {
         self.dat_lai_cat();
         self.phien = Some(phien);
         self.chay = None;
+        // Thư mục làm dở: bộ đếm đã lưu > 0 → hỏi làm tiếp hay làm lại (sau Phân tích lại bộ đếm là 0 nên không hỏi)
+        self.dem = dem_kho;
+        self.dem_doi = false;
+        self.hoi_phien_dang_do = (dem_kho.tong > 0).then_some(dem_kho);
         self.chay_phan_con_thieu(ch);
     }
 
@@ -522,7 +552,15 @@ impl ManTach {
             xoa_ghim_trang::ghi_kho(&mut k, id, &d);
             self.ck_xoa_da_ghi.insert(h.tuong_doi.clone(), ck);
         }
-        k.day()
+        if self.dem_doi {
+            dem_thao_tac::ghi(&mut k, &p.goc, &self.dem);
+        }
+        let kq = k.day();
+        // Ghi lỗi: kho giữ bản gom, lần lưu sau thử lại — để cờ đổi cho lần sau ghi lại bộ đếm
+        if kq.is_ok() {
+            self.dem_doi = false;
+        }
+        kq
     }
 
     /// Trước Xuất / Nhập phiên: ghi nhãn chưa lưu, cờ duyệt (cache) và mốc sửa xuống đĩa.

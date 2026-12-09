@@ -242,18 +242,12 @@ impl XoaGhimHop {
         self.be_day = c.clamp(i64::from(BE_DAY_MIN), i64::from(BE_DAY_MAX)) as u32;
     }
 
-    /// Esc theo tầng của nhóm: hỏi xoá vẽ → menu nổi → thôi vẽ → bỏ chọn vùng bảo vệ. `true` nếu đã bắt Esc.
-    pub fn esc(&mut self) -> bool {
+    /// Esc khi đang mở hộp hỏi Xoá vẽ / menu nổi (độ to bút, phạm vi, thêm): đóng đúng cái đó. `true` nếu đã bắt Esc.
+    pub fn dong_menu(&mut self) -> bool {
         if self.hoi_xoa_ve {
             self.hoi_xoa_ve = false;
         } else if self.pop.is_some() {
             self.pop = None;
-        } else if self.keo.is_some() {
-            self.keo = None;
-        } else if self.cong_cu != CongCu::Tat {
-            self.cong_cu = CongCu::Tat;
-        } else if !self.chon_bv.is_empty() {
-            self.chon_bv.clear();
         } else {
             return false;
         }
@@ -567,22 +561,14 @@ mod tests {
     }
 
     #[test]
-    fn esc_theo_tang_hoi_menu_keo_cong_cu_chon_roi_het() {
+    fn esc_chi_dong_hoi_va_menu_noi() {
         let mut x = XoaGhimHop { hoi_xoa_ve: true, pop: Some(Pop::But), keo: Some(Keo { cong_cu: CongCu::But, diem: vec![(0.1, 0.1)] }), chon_bv: vec![3], ..Default::default() };
-        let mut thu = Vec::new();
-        while x.esc() {
-            thu.push((x.hoi_xoa_ve, x.pop.is_some(), x.keo.is_some(), x.cong_cu, x.chon_bv.len()));
-        }
-        assert_eq!(
-            thu,
-            vec![
-                (false, true, true, CongCu::But, 1),
-                (false, false, true, CongCu::But, 1),
-                (false, false, false, CongCu::But, 1),
-                (false, false, false, CongCu::Tat, 1),
-                (false, false, false, CongCu::Tat, 0),
-            ]
-        );
+        assert!(x.dong_menu() && !x.hoi_xoa_ve && x.pop.is_some());
+        assert!(x.dong_menu() && x.pop.is_none());
+        assert!(!x.dong_menu(), "hết menu: Esc đóng hộp, không đụng bút / nét / vùng chọn");
+        let cong_cu = x.cong_cu;
+        assert!(x.keo.is_some() && x.chon_bv.len() == 1 && x.cong_cu == cong_cu);
+        assert_ne!(cong_cu, CongCu::Tat, "bút không bị Esc tắt");
     }
 
     #[test]

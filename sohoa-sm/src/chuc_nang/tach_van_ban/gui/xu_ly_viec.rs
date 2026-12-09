@@ -238,6 +238,10 @@ impl ManTach {
                 return;
             }
         }
+        // Mỗi lần sửa thật (gán nhiều trang một lúc = 1 lần); hoàn tác / làm lại và việc chỉ xem không đếm
+        if doi > 0 && viec.la_sua() {
+            self.dem_them();
+        }
         if let (Some((l, cuoi)), Some(b)) = (sang_ke, self.bang.as_ref()) {
             let con = |k: u32| if l == Loc::NghiTrang { b.trang[k as usize].nghi_trang() } else { b.trang[k as usize].nghi_xoay().is_some() };
             match ke_tiep(&thu_tu, cuoi, con) {

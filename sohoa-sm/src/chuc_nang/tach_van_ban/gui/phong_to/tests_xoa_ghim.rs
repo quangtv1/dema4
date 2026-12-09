@@ -290,10 +290,7 @@ fn phim_p_bat_tat_but_ngoac_vuong_do_to_va_esc_thoi_ve() {
     assert_eq!(t.man.xg.be_day, 74, "Shift: bước lớn");
     t.phim(egui::Key::OpenBracket, KHONG);
     assert_eq!(t.man.xg.be_day, 64);
-    // Esc theo tầng: thôi vẽ → (không có vùng chọn) → đóng
-    t.phim(egui::Key::Escape, KHONG);
-    assert_eq!(t.man.xg.cong_cu, CongCu::Tat);
-    assert!(t.man.phong_to.is_some());
+    // Esc đóng hộp ngay (bút đang bật không cần Esc thêm lần nữa)
     t.phim(egui::Key::Escape, KHONG);
     assert!(t.man.phong_to.is_none());
     t.chay(Vec::new());
@@ -301,18 +298,20 @@ fn phim_p_bat_tat_but_ngoac_vuong_do_to_va_esc_thoi_ve() {
 }
 
 #[test]
-fn thanh_nho_va_esc_bo_chon_vung_bao_ve_truoc_khi_dong() {
+fn esc_dong_hop_ngay_du_dang_chon_vung_bao_ve_hay_ve_do() {
     let mut t = Th::moi(&[2], 0);
     t.man.xg.cong_cu = CongCu::BaoVe;
     t.keo((0.2, 0.2), (0.5, 0.5));
     assert_eq!(t.man.xg.chon_bv.len(), 1);
     t.phim(egui::Key::Escape, KHONG);
-    assert_eq!(t.man.xg.cong_cu, CongCu::Tat, "Esc 1: thôi vẽ");
-    assert_eq!(t.man.xg.chon_bv.len(), 1);
+    assert!(t.man.phong_to.is_none(), "Esc 1 lần là đóng");
+    // Menu nổi đang mở: Esc chỉ đóng menu, lần sau đóng hộp
+    let mut t = Th::moi(&[2], 0);
+    t.man.xg.pop = Some(super::xoa_ghim::Pop::But);
     t.phim(egui::Key::Escape, KHONG);
-    assert!(t.man.xg.chon_bv.is_empty() && t.man.phong_to.is_some(), "Esc 2: bỏ chọn");
+    assert!(t.man.xg.pop.is_none() && t.man.phong_to.is_some());
     t.phim(egui::Key::Escape, KHONG);
-    assert!(t.man.phong_to.is_none(), "Esc 3: đóng");
+    assert!(t.man.phong_to.is_none());
 }
 
 /// Thả trên trang xoay 90 / 180 / 270: lần xoá lưu theo toạ độ trang gốc (chưa xoay), khớp chỗ người dùng kéo.
@@ -424,7 +423,6 @@ fn luu_tu_dong_gom_nhieu_net_va_ghi_ngay_khi_dong_hop() {
     t.keo((0.1, 0.6), (0.4, 0.9));
     assert!(t.man.luu_cho.is_some());
     t.phim(egui::Key::Escape, KHONG);
-    t.phim(egui::Key::Escape, KHONG);
     assert!(t.man.phong_to.is_none() && t.man.luu_cho.is_none() && !t.bang().chua_luu);
 }
 
@@ -455,4 +453,17 @@ fn man_hep_gom_ai_nen_trang_xoa_ve_vao_menu_them() {
             assert!(man.borrow().xg.nen_trang);
         }
     }
+}
+
+/// Bộ đếm thao tác: thêm lần xoá và "Xoá vẽ" của trang +1; không có gì để bỏ thì không đếm.
+#[test]
+fn dem_thao_tac_them_va_bo_lan_xoa_trong_hop() {
+    let mut t = Th::moi(&[3], 0);
+    let cfg = CauHinh::default();
+    t.man.ap_lenh_xg(LenhXg::Xoa(HinhXoa::chu_nhat(0.1, 0.1, 0.2, 0.2)), 0, &cfg);
+    assert_eq!(t.man.dem.tong, 1);
+    t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
+    assert_eq!(t.man.dem.tong, 2);
+    t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
+    assert_eq!(t.man.dem.tong, 2);
 }

@@ -2,6 +2,7 @@
 
 pub mod cat_nang_cao;
 pub mod chuyen_kho;
+pub mod dem_thao_tac;
 pub mod nhan;
 pub mod phan_tich;
 pub mod phien;

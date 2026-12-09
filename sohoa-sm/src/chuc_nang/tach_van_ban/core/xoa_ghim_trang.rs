@@ -443,6 +443,16 @@ pub fn ghi_kho(k: &mut crate::chung::kho::Kho, id: Id, d: &DuLieuXoaGhim) {
     k.ghi_khac(XOA_GHIM_TACH, id, &d.ma_hoa());
 }
 
+/// Phân tích lại: bỏ mọi lần xoá của các PDF `ids` khỏi kho — PDF đã có bản ghi thì ghi bia mộ rỗng mang mốc mới
+/// (lần xoá cũ không "sống lại" khi gộp giữa máy); chưa có thì không ghi gì.
+pub fn xoa_het_kho(k: &mut crate::chung::kho::Kho, ids: &[Id], luc: u64) {
+    for &id in ids {
+        let Some(cu) = k.khac(XOA_GHIM_TACH, id) else { continue };
+        let luc_cu = luc_cua(&cu).unwrap_or(0);
+        ghi_kho(k, id, &DuLieuXoaGhim { luc: luc.max(luc_cu + 1), lan: Vec::new() });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

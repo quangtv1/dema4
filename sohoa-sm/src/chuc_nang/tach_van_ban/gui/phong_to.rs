@@ -4,6 +4,9 @@
 //! Hiển thị ▾ · ✕) · cột ảnh nhỏ bên trái (mọi trang đang hiện của danh sách đang xem) · vùng ảnh lớn có nền hoạ tiết
 //! theo loại trang · dải đáy 1 dòng ("Đang xem: x/y" + "Gán nhãn: …" căn giữa).
 //!
+//! [Esc]: đang mở menu nổi / hộp hỏi Xoá vẽ / menu Hiển thị / popover độ to bút thì chỉ đóng cái đó; ngoài ra đóng cả hộp
+//! (nhãn xem trước, bút, nét dở, vùng bảo vệ đang chọn tự huỷ theo).
+//!
 //! Gán nhãn: S / I / B / C hoặc Tab / Shift+Tab chỉ *chọn* nhãn (nền xem trước đổi ngay), Enter áp rồi sang trang kế
 //! (toast chỉ khi nhãn đổi). Tab Văn bản cũng gán được: Split giữa văn bản → tách đôi, Trắng / Index → bỏ trang khỏi
 //! văn bản, hộp bám theo văn bản chứa trang đang xem. Bộ lọc Nghi trắng / Nghi xoay giữ thanh hỏi duyệt riêng.
@@ -217,6 +220,7 @@ impl ManTach {
         if doi > 0 {
             let ten = format!("{}.{}", self.ten_hien[b.trang[k as usize].ho_so as usize], b.vi_tri_trang(k));
             self.bao_noi = Some((chu_bao_gan(&ten, n), Instant::now()));
+            self.dem_them();
             if cfg.luu_nhan == LuuNhan::TuDong {
                 self.luu_nhan();
             }
@@ -272,7 +276,7 @@ impl ManTach {
         let nhom = self.nhom();
         let xoa_bs = self.backspace_xoa(ctx);
         self.chinh_trang_hien();
-        // Esc theo tầng: menu Hiển thị → nhãn đang chọn chưa áp → đóng hộp
+        // Esc: menu / hộp hỏi đang mở thì chỉ đóng nó, không thì đóng hộp
         let esc = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         let phim = ctx.input(phim::doc);
         let Some(pt) = &mut self.phong_to else { return };
@@ -291,19 +295,17 @@ impl ManTach {
             Some((kc, n)) if kc == k && n != t.nhan() => Some(n),
             _ => None,
         };
-        let co_chon_nghi = self.chon_nghi.is_some_and(|(kc, _)| kc == k);
         let loai = xem_truoc.map_or_else(|| LoaiNen::tu_trang(&t), LoaiNen::tu_nhan);
         let hien = self.an.chi_so_hien(b, &pt.ds);
         let mut dong = false;
         if esc {
-            // Hỏi xoá vẽ / menu nổi Xóa ghim → menu Hiển thị → nhãn đang chọn → thôi vẽ → bỏ chọn vùng bảo vệ → đóng
-            if self.xg.hoi_xoa_ve || self.xg.pop.is_some() {
-                self.xg.esc();
+            if self.xg.dong_menu() {
             } else if self.hien_thi_mo {
                 self.hien_thi_mo = false;
-            } else if co_chon_nghi {
+            } else {
+                // Nét đang kéo dở, nhãn xem trước, bút, vùng bảo vệ đang chọn: huỷ theo khi đóng hộp
                 self.chon_nghi = None;
-            } else if !self.xg.esc() {
+                self.xg.keo = None;
                 dong = true;
             }
         }
@@ -775,6 +777,7 @@ impl ManTach {
                 if b.them_xoa_ghim_nhieu(nhom, &lan, &[k]) == 0 {
                     return;
                 }
+                self.dem_them();
                 if let (true, Some(hinh)) = (ap_vao_k, phu) {
                     self.xg.phu_tam.entry(k).or_default().push(xoa_ghim::PhuTam { hinh, nen_trang });
                     self.xg.tha_luc = Some((k, Instant::now()));
@@ -798,6 +801,7 @@ impl ManTach {
             LenhXg::XoaVeTrang => {
                 let Some(b) = self.bang.as_mut() else { return };
                 if b.bo_xoa_ghim_trang(nhom, h, so, &[k]) > 0 {
+                    self.dem_them();
                     self.xg.phu_tam.remove(&k);
                     if cfg.luu_nhan == LuuNhan::TuDong {
                         self.luu_cho = Some(Instant::now());

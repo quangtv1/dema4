@@ -27,6 +27,8 @@ mod tests;
 #[cfg(test)]
 mod tests_hien_thi;
 #[cfg(test)]
+mod tests_dem_thao_tac;
+#[cfg(test)]
 mod tests_hieu_nang;
 
 
@@ -44,6 +46,7 @@ use std::time::Instant;
 use eframe::egui::{Color32, Pos2, Rect};
 
 use crate::chung::phan_tich::hang_doi::{self, HangDoi, SuKienPhanTich};
+use crate::chuc_nang::tach_van_ban::core::dem_thao_tac;
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chuc_nang::tach_van_ban::core::phien::PhienPhanTich;
 use crate::giao_dien::anh_nho::{self, AnhNho, YeuCau};
@@ -147,6 +150,17 @@ enum Viec {
     XemFileCat,
 }
 
+impl Viec {
+    /// Việc sửa dữ liệu làm việc (tính vào bộ đếm thao tác khi thật sự đổi gì): không gồm hoàn tác / làm lại và các
+    /// việc chỉ chọn, lọc, sắp xếp, hiển thị, zoom.
+    fn la_sua(self) -> bool {
+        matches!(
+            self,
+            Viec::Gan(_) | Viec::Xoa | Viec::KhoiPhuc | Viec::Xoay(_) | Viec::XoayDeXuat | Viec::VeGoc | Viec::XacNhanXoay | Viec::DuyetNghiTrang(_) | Viec::BoKhoiVb | Viec::KeoTha(..) | Viec::KeoVaoVb(..) | Viec::DaoNguoc
+        )
+    }
+}
+
 pub struct ManTach {
     pub thu_muc: String,
     phien: Option<PhienPhanTich>,
@@ -195,6 +209,12 @@ pub struct ManTach {
     cuon_toi: Option<u32>,
     dang_xem: Vec<u32>,
     hoi_phan_tich_lai: bool,
+    /// Bộ đếm thao tác của thư mục đang mở (nạp từ kho lúc mở; +1 mỗi lần sửa, xem `dem_them`).
+    dem: dem_thao_tac::DemThaoTac,
+    /// Bộ đếm có thay đổi chưa ghi kho (ghi cùng nhịp lưu nhãn trong `luu_vao_kho`).
+    dem_doi: bool,
+    /// Popup mở lại thư mục làm dở: bộ đếm đã lưu (tổng, lúc cuối) khi > 0; chờ người dùng chọn.
+    hoi_phien_dang_do: Option<dem_thao_tac::DemThaoTac>,
     anh: Option<AnhNho>,
     /// Ảnh trang đã xoá ghim (dựng ở luồng nền từ lần xoá) — thay `anh` cho trang có lần xoá.
     anh_sua: Option<anh_da_sua::AnhSua>,
@@ -337,6 +357,9 @@ impl Default for ManTach {
             cuon_toi: None,
             dang_xem: Vec::new(),
             hoi_phan_tich_lai: false,
+            dem: Default::default(),
+            dem_doi: false,
+            hoi_phien_dang_do: None,
             anh: None,
             anh_sua: None,
             ai_trang: None,

@@ -72,6 +72,11 @@ impl PhienPhanTich {
         if lam_lai {
             let ds: Vec<Id> = ids.iter().flatten().copied().collect();
             let _ = kho::lam_lai(&ds, crate::chung::moc_sua::bay_gio_ms());
+            // Làm lại từ đầu thật sự: bỏ cả lần xoá ghim của các PDF và đặt bộ đếm thao tác của thư mục về 0
+            let mut k = kho::kho();
+            super::xoa_ghim_trang::xoa_het_kho(&mut k, &ds, crate::chung::moc_sua::bay_gio_ms());
+            super::dem_thao_tac::ghi(&mut k, goc, &super::dem_thao_tac::DemThaoTac { tong: 0, luc_cuoi: super::dem_thao_tac::bay_gio_giay() });
+            let _ = k.day();
         }
         // Kết quả phân tích đã có: đọc từ kho 1 lượt (giữ khoá ngắn); còn lại đọc dung lượng song song
         let co_san: Vec<Option<Vec<TrangCache>>> = {

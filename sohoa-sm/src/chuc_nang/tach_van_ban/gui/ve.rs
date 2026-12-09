@@ -15,6 +15,8 @@ use crate::giao_dien::khung_hop;
 use crate::giao_dien::rh;
 use crate::giao_dien::widget::{chu_dong, nut, nut_mau};
 
+use crate::chuc_nang::tach_van_ban::core::dem_thao_tac;
+
 use super::{Chay, ManTach, Tab, Viec, XANH_NUT};
 use super::anh_nho::AnhNho;
 use super::bang_ho_so::cot_trai_panel;
@@ -90,6 +92,7 @@ impl ManTach {
         for v in viec {
             self.lam(v, cfg);
         }
+        self.hop_phien_dang_do(&ctx);
         self.hop_phan_tich_lai(&ctx, &ch);
         self.hop_phong_to(&ctx, cfg);
         // Gửi yêu cầu ảnh sau khi hộp đã xếp phần của nó (cùng khung, không trễ 1 khung)
@@ -371,22 +374,31 @@ impl ManTach {
         }
     }
 
+    /// Nội dung hộp hỏi Phân tích lại (`*…*` = đậm): có bộ đếm thì nêu số thao tác sẽ mất.
+    pub(super) fn chu_hoi_phan_tich_lai(&self) -> String {
+        match self.dem.tong {
+            0 => "Nhãn sửa tay, Split, góc xoay, trang đã duyệt, trang đã xoá và các lần xoá ghim sẽ mất; phân tích và nạp lại từ đầu, nhãn tính lại theo Cấu hình.".to_string(),
+            n => format!("*{} thao tác* (xoay, xác nhận, xoá trang, gán nhãn, nét bút, vùng xoá…) sẽ bị xoá sạch, phân tích và nạp lại từ đầu.", so_nguyen(n as usize)),
+        }
+    }
+
     pub(super) fn hop_phan_tich_lai(&mut self, ctx: &egui::Context, ch: &CauHinhPhanTich) {
         if !self.hoi_phan_tich_lai {
             return;
         }
+        let chu = self.chu_hoi_phan_tich_lai();
         let mut chon = None;
         if bang_kieu::bang(ctx).la_red_hat {
             use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuNutHop, NutHop};
             let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Phân tích lại", KieuNutHop::Chinh).icon("lam_moi")];
-            match ht::hop(ctx, "hoi_phan_tich_lai_rh", "Phân tích lại từ đầu?", |ui| ht::bao(ui, ht::KieuBao::Vang, "Nhãn sửa tay, Split, góc xoay, trang đã duyệt và trang đã xoá sẽ mất; nhãn tính lại theo Cấu hình."), "", &nut) {
+            match ht::hop(ctx, "hoi_phan_tich_lai_rh", "Phân tích lại từ đầu?", |ui| ht::bao(ui, ht::KieuBao::Vang, &chu), "", &nut) {
                 Some(KetQuaHop::Nut(1)) => chon = Some(true),
                 Some(_) => chon = Some(false),
                 None => {}
             }
         } else {
         khung_hop::hop(ctx, "hoi_phan_tich_lai", 340.0, "Phân tích lại từ đầu?", |ui| {
-            khung_hop::than_chu(ui, "Nhãn sửa tay, Split, góc xoay, trang đã duyệt và trang đã xoá sẽ mất; nhãn tính lại theo Cấu hình.");
+            khung_hop::than_chu(ui, &chu);
             khung_hop::chan(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(khung_hop::nut_chan_mau("Phân tích lại", XANH_LA)).clicked() {
@@ -402,8 +414,63 @@ impl ManTach {
         if let Some(c) = chon {
             self.hoi_phan_tich_lai = false;
             if c {
+                // Đang phân tích nền các trang còn thiếu (sau khi mở thư mục): dừng trước khi làm lại
+                if let Some(Chay::PhanTich { hang, .. }) = &self.chay {
+                    hang.dung();
+                }
                 self.bat_dau(ch, true);
             }
+        }
+    }
+
+    /// Popup mở lại thư mục làm dở (bộ đếm đã lưu > 0): "Tiếp tục" (hoặc Esc) đóng; "Phân tích lại từ đầu" đi qua hộp
+    /// hỏi Phân tích lại.
+    pub(super) fn hop_phien_dang_do(&mut self, ctx: &egui::Context) {
+        let Some(d) = self.hoi_phien_dang_do else { return };
+        if self.hoi_phan_tich_lai {
+            return;
+        }
+        let (gio, tong) = (dem_thao_tac::chu_gio(d.luc_cuoi), so_nguyen(d.tong as usize));
+        let mut chon = None;
+        if bang_kieu::bang(ctx).la_red_hat {
+            use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuNutHop, NutHop};
+            let nut = [NutHop::moi("Phân tích lại từ đầu", KieuNutHop::Vien), NutHop::moi("Tiếp tục", KieuNutHop::Chinh)];
+            let than = |ui: &mut egui::Ui| {
+                ui.label(format!("Phiên làm cuối được load: {gio}"));
+                ui.label(format!("Tổng số thao tác: {tong}"));
+            };
+            match ht::hop(ctx, "hoi_phien_dang_do_rh", "Thư mục đang làm dở", than, "", &nut) {
+                Some(KetQuaHop::Nut(0)) => chon = Some(true),
+                Some(_) => chon = Some(false),
+                None => {}
+            }
+        } else {
+            let kq = khung_hop::hop(ctx, "hoi_phien_dang_do", 340.0, "Thư mục đang làm dở", |ui| {
+                egui::Frame::new().inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.label(format!("Phiên làm cuối được load: {gio}"));
+                    ui.label(format!("Tổng số thao tác: {tong}"));
+                });
+                khung_hop::chan(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(khung_hop::nut_chan_mau("Tiếp tục", XANH_LA)).clicked() {
+                            chon = Some(false);
+                        }
+                        if ui.add(khung_hop::nut_chan("Phân tích lại từ đầu")).clicked() {
+                            chon = Some(true);
+                        }
+                    });
+                });
+            });
+            if kq.should_close() {
+                chon = Some(false);
+            }
+        }
+        if let Some(lam_lai) = chon {
+            self.hoi_phien_dang_do = None;
+            // Bộ đếm > 0 nên hộp hỏi lại luôn hiện với số thao tác
+            self.hoi_phan_tich_lai = lam_lai;
         }
     }
 }

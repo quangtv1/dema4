@@ -792,7 +792,7 @@ fn keo_tha_luu_thu_tu_mo_lai_giu_va_thu_tu_sai_bi_bo() {
     let _ = std::fs::remove_dir_all(&goc);
 }
 
-/// Lần xoá ghim theo id nội dung PDF: lưu khi sửa, mở lại thư mục (kể cả đổi tên) vẫn còn; Phân tích lại không làm mất;
+/// Lần xoá ghim theo id nội dung PDF: lưu khi sửa, mở lại thư mục (kể cả đổi tên) vẫn còn; Phân tích lại xoá sạch;
 /// hoàn tác về rỗng ghi bia mộ nên mở lại không còn.
 #[test]
 fn lan_xoa_ghim_luu_kho_mo_lai_van_con() {
@@ -826,10 +826,16 @@ fn lan_xoa_ghim_luu_kho_mo_lai_van_con() {
         assert_eq!(b.xoa_ghim(h), std::slice::from_ref(&lan), "{}", tm.display());
         assert!(!m.chua_luu(), "nạp lúc mở không đặt cờ chưa lưu");
     }
-    // Phân tích lại: nhãn về tự động nhưng lần xoá còn
+    // Phân tích lại: làm lại từ đầu, lần xoá mất cả trong bộ nhớ lẫn kho
     let mut m = mo(&moi);
     m.bat_dau(&ch, true);
     cho_xong(&mut m, &ch);
+    assert!(m.bang.as_ref().unwrap().xoa_ghim(0).is_empty());
+    drop(m);
+    assert!(mo(&moi).bang.as_ref().unwrap().xoa_ghim(0).is_empty(), "không còn trong kho");
+    let mut m = mo(&moi);
+    m.bang.as_mut().unwrap().them_xoa_ghim(super::bang_trang::Nhom::VanBan, 0, lan.clone(), &[]);
+    m.ghi_het_xuong_dia();
     assert_eq!(m.bang.as_ref().unwrap().xoa_ghim(0), std::slice::from_ref(&lan));
     // Bỏ hết lần xoá → mở lại không còn (bia mộ mang mốc mới)
     m.bang.as_mut().unwrap().bo_xoa_ghim(super::bang_trang::Nhom::VanBan, 0, 0, &[]);

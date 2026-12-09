@@ -18,9 +18,14 @@ pub fn thu_muc_an(goc: &Path) -> PathBuf {
         .file_name()
         .map(|t| t.to_string_lossy().chars().map(|c| if c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.') { c } else { '_' }).take(40).collect())
         .unwrap_or_default();
-    // Windows không phân biệt hoa thường trong đường dẫn: băm theo chữ thường, tên hiển thị giữ nguyên
-    let khoa = if cfg!(windows) { duong_dan.to_lowercase() } else { duong_dan };
-    goc_du_lieu().join("viec").join(format!("{}-{:016x}", ten.trim(), bam(&khoa)))
+    goc_du_lieu().join("viec").join(format!("{}-{:016x}", ten.trim(), khoa_thu_muc(goc)))
+}
+
+/// Khoá 64 bit của thư mục (đường dẫn chuẩn hoá; Windows không phân biệt hoa thường nên băm theo chữ thường) —
+/// cùng khoá với tên thư mục dữ liệu ẩn, dùng cho bản ghi theo thư mục trong kho.
+pub(crate) fn khoa_thu_muc(goc: &Path) -> u64 {
+    let duong_dan = chuan_hoa(goc);
+    bam(&if cfg!(windows) { duong_dan.to_lowercase() } else { duong_dan })
 }
 
 /// Chuyển dữ liệu cũ trong `<goc>/.sm-dema4/` sang chỗ mới (1 lần) rồi xoá bản cũ; ghi `thu_muc_goc.txt`.
