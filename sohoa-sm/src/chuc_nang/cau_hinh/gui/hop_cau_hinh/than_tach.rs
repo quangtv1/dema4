@@ -77,14 +77,14 @@ impl HopCauHinh {
                     let mut b = quet_ma.get();
                     kh::o_tick(ui, &mut b, "Mã index");
                     quet_ma.set(b);
-                    thong_tin(ui, "Trang có mã này là tờ index (điểm cắt, bỏ khi tách). Code 128: chấp nhận đọc lệch ≤ 3 ký tự, để trống = mọi mã Code 128 là index. Đổi giá trị → index gán lại ngay, không phân tích lại. QR: khớp nội dung như Code 128. Cụm ký tự: chưa hỗ trợ.");
+                    thong_tin(ui, "Trang có mã này là tờ index (điểm cắt, bỏ khi tách). Code 128 và QR: chấp nhận đọc lệch ≤ 3 ký tự; để trống = mọi mã đọc được (mọi Code 128 / mọi QR) đều là index. Đổi giá trị → index gán lại ngay, không phân tích lại. Cụm ký tự: chưa hỗ trợ.");
                 },
                 |ui| {
                     ui.add_enabled_ui(quet_ma.get(), |ui| {
                         o_chon_loai_ma(ui, &mut self.nhap.loai_ma);
                         let hint = match self.nhap.loai_ma {
                             LoaiMa::Code128 => "mọi mã Code 128",
-                            LoaiMa::Qr => "nội dung QR",
+                            LoaiMa::Qr => "mọi mã QR",
                             LoaiMa::Chu => "cụm ký tự trên trang index",
                         };
                         let rong = ui.available_width().min(RONG_O_MA);
@@ -96,6 +96,10 @@ impl HopCauHinh {
             self.nhap.quet_ma = quet_ma.get();
             if self.nhap.quet_ma && self.nhap.loai_ma == LoaiMa::Chu {
                 goi_y(ui, "Chưa hỗ trợ — Phân tích sẽ không tự tìm trang index (vẫn gán tay được)", Some(VANG_CHU));
+            } else if self.nhap.quet_ma && self.nhap.ma_index.trim().is_empty() {
+                // Trống: mọi mã đọc được đều là index — nhắc rõ vì trang nội dung có in sẵn mã cũng bị cắt
+                let loai = if self.nhap.loai_ma == LoaiMa::Qr { "QR" } else { "Code 128" };
+                goi_y(ui, &format!("Để trống: mọi mã {loai} trên trang đều tính là index — trang nội dung có in sẵn mã {loai} cũng sẽ bị cắt"), Some(VANG_CHU));
             } else if focus_ma {
                 goi_y(ui, "Lệch ≤ 3 ký tự vẫn nhận · trống = mọi mã", None);
             }
