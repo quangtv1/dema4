@@ -704,17 +704,17 @@ fn loc_nang_cao_mo_thu_o_day_cot() {
         }
         m2.borrow_mut().ve(ui, &mut CauHinhXoaGhim::default());
     });
-    man.borrow_mut().loc_nc_mo = false;
+    man.borrow_mut().loc_nc.mo = false;
     h.run_steps(4);
-    let thu = man.borrow().cao_nc;
+    let thu = man.borrow().loc_nc.cao;
     assert!(thu < 40.0, "thu gọn: 1 hàng ({thu})");
-    man.borrow_mut().loc_nc_mo = true;
+    man.borrow_mut().loc_nc.mo = true;
     h.run_steps(4);
-    let mo = man.borrow().cao_nc;
+    let mo = man.borrow().loc_nc.cao;
     assert!(mo > 120.0, "mở: đủ cao chứa các hàng lọc ({mo})");
-    man.borrow_mut().loc_nc_mo = false;
+    man.borrow_mut().loc_nc.mo = false;
     h.run_steps(4);
-    assert_eq!(man.borrow().cao_nc, thu, "thu lại: về đúng 1 hàng ở đáy");
+    assert_eq!(man.borrow().loc_nc.cao, thu, "thu lại: về đúng 1 hàng ở đáy");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -726,8 +726,8 @@ fn loc_nang_cao_ap_dung_bat_tat_va_bo_loc() {
     let d = thu_muc_mau("apdung", &[("a.pdf", 1), ("b.pdf", 3)]);
     let mut man = ManXoaGhim::default();
     man.mo_thu_muc(d.clone());
-    assert!(!man.loc_nc_mo, "mặc định thu gọn");
-    man.loc_nc_mo = true;
+    assert!(!man.loc_nc.mo, "mặc định thu gọn");
+    man.loc_nc.mo = true;
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
     let mut da_cai = false;
@@ -746,29 +746,29 @@ fn loc_nang_cao_ap_dung_bat_tat_va_bo_loc() {
     }
     h.run_steps(2);
     let hien = |m: &ManXoaGhim| m.thu_tu_hien().len();
-    assert!(man.borrow().loc_nc_ap.is_none(), "mặc định chọn hết = không lọc");
+    assert!(man.borrow().loc_nc.ap.is_none(), "mặc định chọn hết = không lọc");
     assert!(h.query_by_label("Bỏ lọc").is_none(), "chưa áp: không có Bỏ lọc");
     // Gõ dải trang: chưa lọc tới khi bấm Áp dụng
     h.get_by_label("Trong dải trang").click();
     h.run_steps(1);
     h.get_by_label("Trong dải trang").type_text("2-3");
     h.run_steps(2);
-    assert!(man.borrow().loc_nc_ap.is_none(), "đang gõ: chưa áp");
+    assert!(man.borrow().loc_nc.ap.is_none(), "đang gõ: chưa áp");
     h.get_by_label("Áp dụng").click();
     h.run_steps(2);
-    assert_eq!(man.borrow().loc_nc_ap.as_ref().map(|l| l.dai.as_str()), Some("2-3"), "Áp dụng: áp dải trang");
+    assert_eq!(man.borrow().loc_nc.ap.as_ref().map(|l| l.dai.as_str()), Some("2-3"), "Áp dụng: áp dải trang");
     assert_eq!(hien(&man.borrow()), 1, "chỉ còn file có trang 2-3");
     // Tắt ô bật / tắt: hiện lại mọi file, điều kiện vẫn giữ
     h.get_by_label("Bật / tắt lọc nâng cao").click();
     h.run_steps(2);
     assert_eq!(hien(&man.borrow()), 2, "tắt lọc nâng cao: hiện mọi file");
-    assert!(man.borrow().loc_nc_ap.is_some(), "tắt: giữ điều kiện đã áp");
+    assert!(man.borrow().loc_nc.ap.is_some(), "tắt: giữ điều kiện đã áp");
     h.get_by_label("Bật / tắt lọc nâng cao").click();
     h.run_steps(2);
     assert_eq!(hien(&man.borrow()), 1, "bật lại: lọc tiếp");
     h.get_by_label("Bỏ lọc").click();
     h.run_steps(2);
-    assert!(man.borrow().loc_nc_ap.is_none(), "Bỏ lọc: thôi áp");
+    assert!(man.borrow().loc_nc.ap.is_none(), "Bỏ lọc: thôi áp");
     assert_eq!(hien(&man.borrow()), 2);
     let _ = std::fs::remove_dir_all(&d);
 }

@@ -121,6 +121,7 @@ impl ManTach {
         egui::Panel::bottom("tach_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_thong_tin_tach(ui, cfg));
         // Khung trắng viền xám: hàng tab | cột trái + vùng duyệt (thanh công cụ, lưới, dòng trạng thái)
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
+            self.khung_view = Some(ui.max_rect());
             self.hang_tab(ui, cfg);
             ui.add_space(-ui.spacing().item_spacing.y);
             if self.tab == Tab::VanBan {

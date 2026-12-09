@@ -31,10 +31,10 @@ mod sua_vung;
 mod thanh_mini;
 mod thanh_tren;
 mod the_cau_hinh;
-mod thiet_ke;
+pub(crate) mod thiet_ke;
 mod viec_luoi;
 mod ve_vung;
-mod widget;
+pub(crate) mod widget;
 mod xem_truoc;
 
 use std::collections::{HashMap, HashSet};
@@ -138,36 +138,7 @@ impl LocTrangThai {
     }
 }
 
-/// Điều kiện Lọc nâng cao: có trang khổ A0–A7 (đúng chiều) trong dải trang.
-#[derive(Clone, Debug, PartialEq)]
-pub struct LocNangCao {
-    pub kho: [bool; 8],
-    pub ngang: bool,
-    pub doc: bool,
-    pub dai: String,
-}
-
-impl Default for LocNangCao {
-    fn default() -> Self {
-        // Chọn hết: ô nào có trang trong các file đang mở thì đều được tick (ô không có trang hiện mờ, bỏ tick)
-        LocNangCao { kho: [true; 8], ngang: true, doc: true, dai: String::new() }
-    }
-}
-
-/// Số trang + cỡ (rộng, cao — điểm PDF, như màn Đếm) từng trang — đọc ở luồng nền. Khổ tính lúc lọc theo quy tắc
-/// Cấu hình › Đếm trang A4 đang dùng (đổi ranh giới không phải đọc lại file).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ThongTinFile {
-    pub so_trang: u32,
-    pub trang: Vec<(f64, f64)>,
-}
-
-impl ThongTinFile {
-    /// (khổ A0..A7, ngang?) từng trang theo quy tắc `qt` — như màn Đếm: khổ theo cạnh dài, ngang khi rộng > cao.
-    pub fn kho_chieu<'a>(&'a self, qt: &'a crate::chung::pdf::dem::QuyTac) -> impl Iterator<Item = (usize, bool)> + 'a {
-        self.trang.iter().map(move |&(w, h)| (qt.kho(w, h), w > h))
-    }
-}
+pub use crate::giao_dien::loc_nang_cao::{co_mat, dem_file, khop_nang_cao, khop_so, LocNangCao, ThongTinFile, TrangThaiLoc};
 
 /// Tỉ lệ hiển thị: vừa bề ngang / vừa chiều cao khung (tính lại theo khung) hoặc cố định (điểm màn / 1 điểm PDF).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -237,12 +208,8 @@ pub struct ManXoaGhim {
     loc_tt: LocTrangThai,
     /// Chữ gõ vào ô lọc gộp (lọc theo số trang); trống = lọc theo `loc_tt`.
     loc_so: String,
-    loc_nc: LocNangCao,
-    loc_nc_ap: Option<LocNangCao>,
-    /// Ô bật / tắt Lọc nâng cao: tắt thì giữ điều kiện đã áp nhưng không lọc.
-    loc_nc_bat: bool,
-    /// Khối Lọc nâng cao đang mở rộng (mặc định thu gọn).
-    loc_nc_mo: bool,
+    /// Khối Lọc nâng cao (dùng chung với Tách văn bản): điều kiện, ô bật / tắt, thu / mở, cao đo ở khung trước.
+    loc_nc: TrangThaiLoc,
     /// `None` = mặc định (mở rộng); `Some(false)` = người dùng đã thu nhỏ.
     ds_mo: Option<bool>,
     chon: usize,
@@ -358,8 +325,6 @@ pub struct ManXoaGhim {
     neo_doc: Option<(u32, f32, u8)>,
     /// Bố cục trang khung hình trước (đo điểm neo dọc khi đổi tỉ lệ).
     bo_cuc_cu: Vec<(u32, f32, egui::Vec2)>,
-    /// Cao khối Lọc nâng cao đo ở khung trước (danh sách file chừa chỗ đúng bằng nó).
-    cao_nc: f32,
     cfg_doi: bool,
     /// Việc tải / nhập mô hình AI đang chạy (nhận diện layout); `None` = không có việc.
     pub mo_hinh: Option<crate::chuc_nang::xoa_ghim::core::mo_hinh::TaiMoHinh>,
@@ -381,10 +346,7 @@ impl Default for ManXoaGhim {
             loc_ten: String::new(),
             loc_tt: LocTrangThai::TatCa,
             loc_so: String::new(),
-            loc_nc: LocNangCao::default(),
-            loc_nc_ap: None,
-            loc_nc_bat: true,
-            loc_nc_mo: false,
+            loc_nc: TrangThaiLoc::default(),
             ds_mo: None,
             chon: 0,
             bo: BoVung::moi(thu_muc_mac_dinh()),
@@ -451,7 +413,6 @@ impl Default for ManXoaGhim {
             cfg: CauHinhXoaGhim::default(),
             quy_tac: crate::chung::pdf::dem::QuyTac::default(),
             rong_keo: None,
-            cao_nc: 31.0,
             neo_ngang: true,
             rong_xem_cu: 0.0,
             neo_doc: None,
@@ -504,8 +465,7 @@ impl ManXoaGhim {
         self.loc_ten.clear();
         self.loc_so.clear();
         self.loc_tt = LocTrangThai::TatCa;
-        self.loc_nc = LocNangCao::default();
-        self.loc_nc_ap = None;
+        self.loc_nc.dat_lai();
         self.ty_le = TyLe::VuaNgang;
     }
 
@@ -1340,76 +1300,6 @@ fn doc_thong_tin_file(p: &Path) -> ThongTinFile {
         })
         .collect();
     ThongTinFile { so_trang: n as u32, trang }
-}
-
-/// "1-3, 7, >10, <=5" → bộ kiểm số (`None` = chuỗi trống / không hiểu).
-pub fn khop_so(txt: &str) -> Option<Box<dyn Fn(u32) -> bool>> {
-    let mut ds: Vec<Box<dyn Fn(u32) -> bool>> = Vec::new();
-    for p in txt.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-        let so = |s: &str| s.trim().parse::<u32>().ok();
-        if let Some((a, b)) = p.split_once('-') {
-            if let (Some(a), Some(b)) = (so(a), so(b)) {
-                ds.push(Box::new(move |n| n >= a && n <= b));
-            }
-        } else if let Some(r) = p.strip_prefix(">=") {
-            if let Some(a) = so(r) {
-                ds.push(Box::new(move |n| n >= a));
-            }
-        } else if let Some(r) = p.strip_prefix("<=") {
-            if let Some(a) = so(r) {
-                ds.push(Box::new(move |n| n <= a));
-            }
-        } else if let Some(r) = p.strip_prefix('>') {
-            if let Some(a) = so(r) {
-                ds.push(Box::new(move |n| n > a));
-            }
-        } else if let Some(r) = p.strip_prefix('<') {
-            if let Some(a) = so(r) {
-                ds.push(Box::new(move |n| n < a));
-            }
-        } else if let Some(a) = so(p) {
-            ds.push(Box::new(move |n| n == a));
-        }
-    }
-    if ds.is_empty() {
-        None
-    } else {
-        Some(Box::new(move |n| ds.iter().any(|f| f(n))))
-    }
-}
-
-/// File có ≥ 1 trang (trong dải) khớp khổ + chiều đã chọn; khổ theo quy tắc Đếm trang A4 `qt`.
-pub fn khop_nang_cao(tt: &ThongTinFile, l: &LocNangCao, qt: &crate::chung::pdf::dem::QuyTac) -> bool {
-    let trong = khop_so(&l.dai);
-    tt.kho_chieu(qt).enumerate().any(|(i, (kho, ngang))| trong.as_ref().is_none_or(|f| f(i as u32 + 1)) && l.kho.get(kho).copied().unwrap_or(false) && if ngang { l.ngang } else { l.doc })
-}
-
-/// Khổ (A0..A7) và chiều (ngang, dọc) **có mặt** trong các file đã đọc — ô lọc không có trang nào thì mờ.
-pub fn co_mat(ds: &[Option<ThongTinFile>], qt: &crate::chung::pdf::dem::QuyTac) -> ([bool; 8], bool, bool) {
-    let (kho, ngang, doc) = dem_file(ds, qt);
-    (kho.map(|n| n > 0), ngang > 0, doc > 0)
-}
-
-/// Số file có ít nhất 1 trang mỗi khổ (A0..A7), có trang ngang, có trang dọc — hiện cạnh từng ô lọc.
-pub fn dem_file(ds: &[Option<ThongTinFile>], qt: &crate::chung::pdf::dem::QuyTac) -> ([usize; 8], usize, usize) {
-    let (mut kho, mut ngang, mut doc) = ([0usize; 8], 0, 0);
-    for t in ds.iter().flatten() {
-        let (mut k1, mut n1, mut d1) = ([false; 8], false, false);
-        for (k, n) in t.kho_chieu(qt) {
-            k1[k] = true;
-            if n {
-                n1 = true;
-            } else {
-                d1 = true;
-            }
-        }
-        for (a, b) in kho.iter_mut().zip(k1) {
-            *a += b as usize;
-        }
-        ngang += n1 as usize;
-        doc += d1 as usize;
-    }
-    (kho, ngang, doc)
 }
 
 #[cfg(test)]

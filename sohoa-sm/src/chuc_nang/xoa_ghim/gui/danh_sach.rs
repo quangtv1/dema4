@@ -7,13 +7,11 @@
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use super::thiet_ke as tk;
-use super::widget::{self, font, font_dam};
-use super::{icon_svg, khop_nang_cao, khop_so, LocNangCao, LocTrangThai, ManXoaGhim, SapTheo};
+use super::widget::{self, font};
+use super::{icon_svg, khop_nang_cao, khop_so, LocTrangThai, ManXoaGhim, SapTheo};
+use crate::giao_dien::loc_nang_cao::{self, ThongSoKhoi};
 use crate::chuc_nang::xoa_ghim::core::xuat::TrangThai;
 
-const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
-/// Hàng ô tick trong Lọc nâng cao (hộp 13–14 px + chữ 12,5).
-const CAO_O_TICK: f32 = 18.0; // viết theo cỡ Vừa, dùng qua `tk::kh`
 
 impl ManXoaGhim {
     /// Mặc định mở rộng (cả màn trống); người dùng bấm thu / mở thì giữ tới khi mở file / thư mục khác hoặc đóng.
@@ -27,7 +25,7 @@ impl ManXoaGhim {
         let ten = |i: usize| self.ds[i].0.strip_prefix(&goc).unwrap_or(&self.ds[i].0).to_string_lossy().into_owned();
         let loc = crate::chung::duong_dan::nfc(&self.loc_ten.trim().to_lowercase());
         let so = khop_so(&self.loc_so);
-        let nc = self.loc_nc_ap.as_ref().filter(|_| self.loc_nc_bat);
+        let nc = self.loc_nc.dang_loc();
         let mut ds: Vec<usize> = (0..self.ds.len())
             .filter(|&i| loc.is_empty() || crate::chung::duong_dan::nfc(&ten(i).to_lowercase()).contains(&loc))
             .filter(|&i| match &so {
@@ -92,14 +90,11 @@ impl ManXoaGhim {
             self.hang_sap_xep(ui);
             self.hang_loc(ui);
             // Khối Lọc nâng cao đo ở khung trước → danh sách chừa đúng chỗ, nút Áp dụng không bị cắt
-            let cao_ds = (ui.available_height() - self.cao_nc).max(40.0);
+            let cao_ds = (ui.available_height() - self.loc_nc.cao).max(40.0);
             ui.allocate_ui(egui::vec2(ui.available_width(), cao_ds), |ui| self.cac_dong(ui));
-            // Đo đúng phần khối chiếm (scope riêng) — min_rect của cả cột luôn chạm đáy nên không co lại được
-            let cao = ui.scope(|ui| self.loc_nang_cao(ui)).response.rect.height();
-            if (cao - self.cao_nc).abs() > 0.5 {
-                self.cao_nc = cao;
-                ui.ctx().request_repaint();
-            }
+            // Khối dùng chung đo cao của chính nó vào `loc_nc.cao` (scope riêng — min_rect của cả cột luôn chạm đáy)
+            let co_mat = loc_nang_cao::co_mat(&self.thong_tin, &self.quy_tac);
+            loc_nang_cao::ve(ui, &mut self.loc_nc, ThongSoKhoi { don_vi: "file", co_mat: Some(co_mat), tim: None, dem: None });
         }
     }
 
@@ -373,143 +368,4 @@ impl ManXoaGhim {
             self.chon_file(i);
         }
     }
-
-    /// Khối Lọc nâng cao ở đáy cột (như prototype): hàng 30 px gồm ô bật / tắt · "Lọc nâng cao" đậm (+ "· đang lọc")
-    /// · mũi thu / mở; mở ra: khổ (lưới 4 cột), chiều, dải trang, ghi chú, nút Bỏ lọc / Áp dụng. Chỉ áp khi bấm Áp dụng;
-    /// tắt ô thì giữ điều kiện đã áp nhưng không lọc.
-    fn loc_nang_cao(&mut self, ui: &mut egui::Ui) {
-        let o = ui.available_rect_before_wrap();
-        if !widget::la_red_hat() {
-            ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
-        }
-        ui.painter().hline(o.x_range(), o.top() + 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
-        let (o_hang, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(30.0)), Sense::hover());
-        let mut hang = ui.new_child(egui::UiBuilder::new().max_rect(o_hang.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
-        hang.spacing_mut().item_spacing.x = 0.0;
-        let mut bat = self.loc_nc_bat;
-        let r = widget::tick(&mut hang, &mut bat, "");
-        r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, bat, "Bật / tắt lọc nâng cao"));
-        if r.on_hover_text("Bật / tắt lọc nâng cao").changed() {
-            self.loc_nc_bat = bat;
-        }
-        hang.add_space(8.0);
-        let mut job = egui::text::LayoutJob::default();
-        job.append("Lọc nâng cao", 0.0, egui::TextFormat::simple(font_dam(tk::CHU_CO), tk::CHU));
-        if self.loc_nc_bat && self.loc_nc_ap.is_some() {
-            job.append(" · đang lọc", 0.0, egui::TextFormat::simple(font(tk::CHU_CO), tk::XANH_DAM_CHU));
-        }
-        let o_mui = Rect::from_center_size(egui::pos2(o_hang.right() - 6.0 - 11.0, o_hang.center().y), egui::vec2(22.0, 22.0));
-        let o_chu = Rect::from_min_max(egui::pos2(hang.cursor().min.x, o_hang.top()), egui::pos2(o_mui.left(), o_hang.bottom()));
-        let ph_chu = hang.interact(o_chu, hang.scope_id().with("xg_nc_chu"), Sense::click());
-        let g = hang.painter().layout_job(job);
-        hang.painter().galley(egui::pos2(o_chu.left(), o_hang.center().y - g.size().y / 2.0), g, tk::CHU);
-        let ph_mui = hang.interact(o_mui, hang.scope_id().with("xg_nc_mui"), Sense::click());
-        // Mũi ⌄ 12 px #444; thu gọn: xoay 180°
-        let anh = icon_svg::anh(hang.ctx(), "chev_xuong", None, egui::vec2(12.0, 12.0));
-        let anh = if self.loc_nc_mo { anh } else { anh.rotate(std::f32::consts::PI, egui::vec2(0.5, 0.5)) };
-        anh.paint_at(&hang, Rect::from_center_size(o_mui.center(), egui::vec2(12.0, 12.0)));
-        ph_mui.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if self.loc_nc_mo { "Thu gọn lọc nâng cao" } else { "Mở lọc nâng cao" }));
-        if ph_mui.on_hover_text(if self.loc_nc_mo { "Thu gọn" } else { "Mở rộng" }).clicked() || ph_chu.clicked() {
-            self.loc_nc_mo = !self.loc_nc_mo;
-        }
-        if !self.loc_nc_mo {
-            return;
-        }
-        // Khổ / chiều không có trang nào trong các file đang mở → ô mờ, không bấm được (khổ xếp theo quy tắc Đếm trang A4)
-        let (co_kho, co_ngang, co_doc) = super::co_mat(&self.thong_tin, &self.quy_tac);
-        let mut ap = false;
-        let mut bo = false;
-        egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 2, bottom: 10 }).show(ui, |ui| {
-            if !self.loc_nc_bat {
-                ui.disable();
-                ui.multiply_opacity(0.5);
-            }
-            ui.spacing_mut().item_spacing.y = 6.0;
-            let phu = |ui: &mut egui::Ui, t: &str, co: f32| ui.label(egui::RichText::new(t).font(font(co)).color(tk::CHU_PHU));
-            phu(ui, "Có trang khổ:", tk::CHU_CO);
-            // Lưới 4 cột, khe 4 × 8
-            let rong_cot = ((ui.available_width() - 3.0 * 8.0) / 4.0).floor();
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing.y = 4.0;
-                ui.spacing_mut().interact_size.y = tk::kh(CAO_O_TICK);
-                for dong in KHO.chunks(4).enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.spacing_mut().item_spacing.x = 8.0;
-                        for (j, k) in dong.1.iter().enumerate() {
-                            let i = dong.0 * 4 + j;
-                            let mut b = self.loc_nc.kho[i] && co_kho[i];
-                            let mau = if b { tk::CHU } else { tk::CHU_MO };
-                            let (o, _) = ui.allocate_exact_size(egui::vec2(rong_cot, tk::kh(CAO_O_TICK)), Sense::hover());
-                            let mut o_ui = ui.new_child(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::left_to_right(egui::Align::Center)));
-                            if !co_kho[i] {
-                                o_ui.disable();
-                            }
-                            let r = widget::tick(&mut o_ui, &mut b, egui::RichText::new(*k).font(font(tk::CHU_CO)).color(mau));
-                            if !co_kho[i] {
-                                r.on_disabled_hover_text(format!("Không có trang {k} trong các file đang mở"));
-                            } else if r.changed() {
-                                self.loc_nc.kho[i] = b;
-                            }
-                        }
-                    });
-                }
-            });
-            phu(ui, "Chiều trang:", tk::CHU_CO);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().interact_size.y = tk::kh(CAO_O_TICK);
-                ui.spacing_mut().item_spacing.x = 16.0;
-                for (co, gt, ten) in [(co_ngang, &mut self.loc_nc.ngang, "Ngang"), (co_doc, &mut self.loc_nc.doc, "Dọc")] {
-                    let mut b = *gt && co;
-                    let r = o_tick(ui, co, ten, |ui| widget::tick(ui, &mut b, egui::RichText::new(ten).font(font(tk::CHU_CO))));
-                    if !co {
-                        r.on_disabled_hover_text(format!("Không có trang {} trong các file đang mở", ten.to_lowercase()));
-                    } else if r.changed() {
-                        *gt = b;
-                    }
-                }
-            });
-            phu(ui, "Trong dải trang:", tk::CHU_CO);
-            let o = ui.add(egui::TextEdit::singleline(&mut self.loc_nc.dai).hint_text("tất cả (vd: 1-5, 7, 10-15)").desired_width(f32::INFINITY).min_size(egui::vec2(0.0, tk::kh(tk::CAO_NUT))).margin(egui::Margin::symmetric(8, 0)).align(egui::Align2::LEFT_CENTER));
-            o.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Trong dải trang"));
-            // Enter trong ô dải trang = Áp dụng
-            if o.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                ap = true;
-            }
-            phu(ui, "Giữ file có ít nhất 1 trang khớp các điều kiện trên.", tk::CHU_NHO);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let r = ui.add(egui::Button::new(egui::RichText::new("Áp dụng").font(font(tk::CHU_CO)).color(Color32::WHITE)).fill(widget::xanh()).stroke(Stroke::new(1.0, widget::xanh())).corner_radius(widget::bo_nut(tk::kh(24.0))).min_size(egui::vec2(0.0, tk::kh(24.0))));
-                if r.clicked() {
-                    ap = true;
-                }
-                if self.loc_nc_ap.is_some() && ui.add(egui::Button::new(egui::RichText::new("Bỏ lọc").font(font(tk::CHU_CO))).corner_radius(widget::bo_nut(tk::kh(24.0))).min_size(egui::vec2(0.0, tk::kh(24.0)))).clicked() {
-                    bo = true;
-                }
-            });
-        });
-        if ap {
-            self.ap_loc_nc();
-        } else if bo {
-            self.loc_nc_ap = None;
-        }
-    }
-
-    /// Áp điều kiện đang nhập và bật lọc; trùng mặc định (chọn hết, không dải trang) = không lọc.
-    fn ap_loc_nc(&mut self) {
-        self.loc_nc_bat = true;
-        self.loc_nc_ap = (self.loc_nc != LocNangCao::default()).then(|| self.loc_nc.clone());
-    }
-}
-
-/// 1 ô tick trong hàng tự xuống dòng: xin trước đúng bề rộng ô (hộp 14 + 6 + chữ) để hết chỗ thì xuống dòng
-/// (ô con không biết cỡ trước thì `horizontal_wrapped` không xuống dòng được); `duoc` = false → mờ.
-fn o_tick(ui: &mut egui::Ui, duoc: bool, chu: &str, ve: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
-    let rong = 20.0 + ui.painter().layout_no_wrap(chu.to_owned(), font(tk::CHU_CO), Color32::BLACK).size().x;
-    ui.allocate_ui(egui::vec2(rong, tk::kh(20.0)), |ui| {
-        if !duoc {
-            ui.disable();
-        }
-        ve(ui)
-    })
-    .inner
 }

@@ -191,6 +191,8 @@ pub struct ManTach {
     o_luu_nhan: Option<Rect>,
     /// Khung hộp Xem lớn (khung trước): thông báo gán nhãn hiện trong hộp, căn phải theo mép hộp.
     khung_phong_to: Option<Rect>,
+    /// Khung trắng vùng làm việc (hàng tab + danh sách + lưới), khung trước: thông báo nổi nằm trong khung này.
+    khung_view: Option<Rect>,
     /// Trang đang chọn cuối cùng của từng bộ lọc (Tất cả, Index, Nghi trắng…): quay lại bộ lọc thì chọn lại trang đó;
     /// lần đầu vào bộ lọc (sau Phân tích) thì cuộn về đầu danh sách. Xoá khi đổi thư mục / phân tích lại.
     vi_tri_loc: std::collections::HashMap<Loc, u32>,
@@ -348,6 +350,7 @@ impl Default for ManTach {
             cho_backspace: None,
             o_luu_nhan: None,
             khung_phong_to: None,
+            khung_view: None,
             vi_tri_loc: Default::default(),
             chon_nghi: None,
             trang_thai: String::new(),
