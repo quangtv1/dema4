@@ -79,14 +79,15 @@ impl ManTach {
         let ra = ((da - BAO_NOI_GIU).max(0.0) / BAO_NOI_MO).min(1.0);
         let do_ro = (1.0 - (1.0 - vao).powi(2)) * (1.0 - ra * ra * (3.0 - 2.0 * ra));
         let man = ctx.content_rect();
-        // Hộp Xem lớn đang mở: thông báo nền xanh nằm trong hộp, ngay trên dải đáy, mép phải thẳng mép phải nội dung hộp
+        // Hộp Xem lớn đang mở: thông báo nền xanh lá nằm trong hộp, ngay trên dải đáy, mép phải thẳng mép phải nội dung hộp
         let trong_hop = self.phong_to.is_some().then_some(self.khung_phong_to).flatten().filter(|r| r.is_positive());
         let goc = match trong_hop {
             Some(r) => egui::pos2(r.right(), r.bottom() - chu_de::khung(CAO_DAY) - 8.0),
             None => self.o_luu_nhan.map_or(man.right_bottom() - egui::vec2(16.0, 16.0), |r| egui::pos2(r.right(), r.top() - 6.0)),
         };
         let (nen, vien, mau_chu) = if trong_hop.is_some() {
-            (chu_de::XANH_COBALT, chu_de::XANH_COBALT, Color32::WHITE)
+            // Trong hộp: nền xanh lá trong suốt vừa, chữ xanh lá đậm
+            (Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 56), Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 120), Color32::from_rgb(0x1E, 0x5E, 0x30))
         } else {
             (Color32::from_rgb(0xFF, 0xF4, 0xCC), Color32::from_rgb(0xE6, 0xC8, 0x5C), Color32::from_rgb(0x5A, 0x46, 0x00))
         };
@@ -584,10 +585,7 @@ impl ManTach {
             ui.horizontal(|ui| {
                 ui.set_min_height(chu_de::khung(CAO_DAY - 8.0));
                 let vi_tri = hien.iter().position(|&j| j == pt.i).map_or(0, |p| p + 1);
-                // Trạng thái góc dưới trái: nhãn nền xanh lá trong suốt vừa
-                egui::Frame::new().fill(Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 46)).corner_radius(3.0).inner_margin(Margin::symmetric(8, 3)).show(ui, |ui| {
-                    ui.label(RichText::new(chu_dang_xem(vi_tri, hien.len())).size(chu_de::co(12.5)).color(Color32::from_rgb(0x1E, 0x5E, 0x30)));
-                });
+                ui.label(RichText::new(chu_dang_xem(vi_tri, hien.len())).size(chu_de::co(12.5)));
                 if thuong {
                     // "Gán nhãn: …" căn giữa dải đáy; thứ tự nút trùng vòng Tab (Nội dung → Trắng → Index → Split), rồi Xong.
                     // Bề rộng cụm lấy từ khung trước để đặt giữa (khung đầu lệch nhẹ, khung sau đúng).
