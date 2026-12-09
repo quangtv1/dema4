@@ -4,8 +4,10 @@
 use eframe::egui::{self, Align2, Color32, CursorIcon, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind};
 
 use super::xoa_ghim::{
-    ban_kinh_man, chu_nhat_tu_diem, hinh_tu_keo, man_sang_trang, trang_sang_man, CongCu, HinhPhu, Keo, PhamVi, Pop, XoaGhimHop, VUNG_TOI_THIEU,
+    ban_kinh_man, cat_net_trong_trang, chu_nhat_tu_diem, hinh_tu_keo, man_sang_trang, man_sang_trang_tu_do, trang_sang_man, CongCu, HinhPhu, Keo, PhamVi, Pop, XoaGhimHop,
+    VUNG_TOI_THIEU,
 };
+use crate::chuc_nang::xoa_ghim::gui::thiet_ke::{VUNG_BAO_VE_NEN, VUNG_BAO_VE_VIEN};
 use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::{HinhXoa, VungBaoVe};
 use crate::chuc_nang::tach_van_ban::gui::bang_trang::BangTrang;
 use crate::chuc_nang::xoa_ghim::core::net_but::{DauBut, BE_DAY_MAX, BE_DAY_MIN, TOI_DA_DIEM};
@@ -23,7 +25,8 @@ pub enum LenhXg {
     /// Xoá các vùng bảo vệ đang chọn.
     XoaBaoVeChon,
     /// Xác nhận "Bỏ mọi lần xoá ghim của trang này".
-    XoaVeTrang,
+    /// Xoá hết vùng vẽ (lần xoá ghim + vùng bảo vệ) của hồ sơ đang xem.
+    XoaVeHoSo,
 }
 
 /// Màu giấy tạm phủ lên chỗ vừa xoá (chỉ là lớp UI đến khi ảnh thật về).
@@ -36,7 +39,8 @@ pub const MAN_HEP: f32 = 1200.0;
 
 pub struct DauVaoNhom {
     pub so_chon: usize,
-    pub co_xoa_trang: bool,
+    /// Hồ sơ đang xem có lần xoá ghim hoặc vùng bảo vệ (nút cục tẩy bật).
+    pub co_ve_ho_so: bool,
     pub hep: bool,
     pub co_mo_hinh: bool,
 }
@@ -228,11 +232,12 @@ pub fn ve_nhom(ui: &mut egui::Ui, ctx: &egui::Context, xg: &mut XoaGhimHop, dv: 
         let ne = if neo_xoa_ve.is_positive() { neo_xoa_ve } else { neo_them };
         egui::Area::new(egui::Id::unique("xg_hoi_xoa_ve")).order(egui::Order::Tooltip).pivot(Align2::LEFT_TOP).fixed_pos(ne.left_bottom() + egui::vec2(0.0, 4.0)).show(ctx, |ui| {
             egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.label("Bỏ mọi lần xoá ghim của trang này?");
+                ui.label("Xoá hết vùng vẽ của hồ sơ đang mở?");
+                ui.label(RichText::new("Mọi vùng xoá, nét bút và vùng bảo vệ của hồ sơ này.").color(CHU_PHU).size(chu_de::co(11.5)));
                 ui.label(RichText::new("Ctrl+Z hoàn tác được.").color(CHU_PHU).size(chu_de::co(11.5)));
                 ui.horizontal(|ui| {
                     if ui.button("Bỏ").clicked() {
-                        lenh.push(LenhXg::XoaVeTrang);
+                        lenh.push(LenhXg::XoaVeHoSo);
                         xg.hoi_xoa_ve = false;
                     }
                     if ui.button("Huỷ").clicked() {
@@ -255,9 +260,9 @@ fn ve_ai_nen_xoa(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: &DauVaoNhom, _lenh:
         xg.nen_trang = !xg.nen_trang;
     }
     super::super::ngan_nho(ui);
-    let r = nut_icon(ui, "tay_xoa", "Xoá vẽ", false, dv.co_xoa_trang, "Bỏ mọi lần xoá ghim của trang này (có hỏi lại, Ctrl+Z hoàn tác). Xoá vùng bảo vệ đang chọn: phím Delete");
+    let r = nut_icon(ui, "tay_xoa", "Xoá vẽ", false, dv.co_ve_ho_so, "Xoá hết vùng vẽ của hồ sơ đang mở: vùng xoá, nét bút, vùng bảo vệ (có hỏi lại, Ctrl+Z hoàn tác). Xoá vùng bảo vệ đang chọn: phím Delete");
     *neo_xoa_ve = r.rect;
-    if r.clicked() && dv.co_xoa_trang {
+    if r.clicked() && dv.co_ve_ho_so {
         xg.hoi_xoa_ve = true;
         xg.pop = None;
     }
@@ -308,23 +313,24 @@ pub fn ve_lop(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: DauVaoLop, lenh: &mut 
             painter.text(r.left_top() + egui::vec2(3.0, 2.0), Align2::LEFT_TOP, "AI · khối chữ", FontId::proportional(chu_de::co(10.5)), XANH_KEO);
         }
     }
-    // Vùng bảo vệ áp cho trang này
+    // Vùng bảo vệ áp cho trang này (màu tím trong suốt như vùng bảo vệ của Xóa ghim)
     let bv: Vec<(u32, Rect)> = xg.bao_ve_trang(h, so).map(|v| (v.id, Rect::from_two_pos(trang_sang_man((v.x, v.y), anh, goc), trang_sang_man((v.x + v.rong, v.y + v.cao), anh, goc)))).collect();
     for (id, r) in &bv {
         let chon = xg.chon_bv.contains(id);
-        painter.rect(*r, 0.0, XANH_LA.gamma_multiply(if chon { 0.18 } else { 0.07 }), Stroke::new(if chon { 2.0 } else { 1.2 }, XANH_LA.gamma_multiply(if chon { 1.0 } else { 0.7 })), StrokeKind::Inside);
+        let nen = if chon { VUNG_BAO_VE_NEN.gamma_multiply(1.6) } else { VUNG_BAO_VE_NEN };
+        painter.rect(*r, 0.0, nen, Stroke::new(if chon { 2.0 } else { 1.2 }, VUNG_BAO_VE_VIEN), StrokeKind::Inside);
     }
-    // Tương tác: nhận kéo trên cả vùng hiện ảnh (không chỉ trang) để có thể nhấn chuột bắt đầu ngoài trang;
-    // nét / vùng chỉ bắt đầu ở điểm đường đi của con trỏ cắt mép trang
+    // Tương tác trên cả vùng hiện ảnh (không chỉ trang): nhấn, kéo, con trỏ đều được ở ngoài trang; nét / vùng
+    // chỉ hiện và chỉ áp phần nằm trong trang (vùng = giao hình chữ nhật với trang; nét = các đoạn cắt theo mép trang)
     let vung = ui.max_rect().intersect(ui.clip_rect()).union(anh);
     let ph = ui.interact(vung, ui.scope_id().with("xg_lop_anh"), Sense::click_and_drag());
     let ve = matches!(xg.cong_cu, CongCu::Xoa | CongCu::BaoVe | CongCu::But);
     let vi_tri = ph.interact_pointer_pos().or_else(|| ph.hover_pos());
-    let trong_trang = vi_tri.is_some_and(|p| anh.contains(p));
-    if ve && ((ph.hovered() && trong_trang) || xg.keo.is_some()) {
+    if ve && (ph.hovered() || xg.keo.is_some()) {
         ui.ctx().set_cursor_icon(if xg.cong_cu == CongCu::But { CursorIcon::None } else { CursorIcon::Crosshair });
     }
-    let ra_trang = |p: Pos2| man_sang_trang(p, anh, goc);
+    // Vùng chữ nhật: góc bám trong trang (giao với trang); bút: toạ độ tự do, cắt theo mép khi thả
+    let diem_keo = |cc: CongCu, p: Pos2| if cc == CongCu::But { man_sang_trang_tu_do(p, anh, goc) } else { man_sang_trang(p, anh, goc) };
     let r_man = ban_kinh_man(xg.be_day, rong_pt, anh, goc);
     let cach_toi_thieu = (r_man * 0.12).max(1.5);
     match xg.cong_cu {
@@ -347,55 +353,33 @@ pub fn ve_lop(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: DauVaoLop, lenh: &mut 
             }
         }
         cc => {
-            let bat_dau = |xg: &mut XoaGhimHop, q: (f32, f32)| {
-                xg.keo = Some(Keo { cong_cu: cc, diem: if cc == CongCu::But { vec![q] } else { vec![q, q] } });
-                xg.cho_vao = None;
-            };
             if ph.drag_started_by(egui::PointerButton::Primary) {
-                // Điểm đầu là chỗ nhấn chuột (egui chỉ báo bắt đầu kéo sau khi chuột đã đi một đoạn)
-                xg.keo = None;
-                xg.cho_vao = None;
+                // Điểm đầu là đúng chỗ nhấn chuột, kể cả ngoài trang (egui chỉ báo bắt đầu kéo sau khi chuột đi một đoạn)
                 if let Some(p0) = ui.input(|i| i.pointer.press_origin()).or(vi_tri) {
-                    if anh.contains(p0) {
-                        bat_dau(xg, ra_trang(p0));
-                    } else {
-                        // Nhấn ngoài trang: chờ con trỏ đi vào; nếu khung này đã vào thì bắt đầu ở giao điểm mép trang
-                        xg.cho_vao = Some(p0);
-                        if let Some(p) = vi_tri.filter(|p| anh.contains(*p)) {
-                            bat_dau(xg, ra_trang(giao_mep(p0, p, anh)));
-                        }
-                    }
+                    let q = diem_keo(cc, p0);
+                    xg.keo = Some(Keo { cong_cu: cc, diem: if cc == CongCu::But { vec![q] } else { vec![q, q] } });
                 }
             }
             if ph.dragged() {
-                if let (Some(p), Some(truoc)) = (vi_tri, xg.cho_vao) {
-                    if anh.contains(p) {
-                        bat_dau(xg, ra_trang(giao_mep(truoc, p, anh)));
-                    } else {
-                        xg.cho_vao = Some(p);
-                    }
-                }
                 if let (Some(p), Some(keo)) = (vi_tri, &mut xg.keo) {
+                    let q = diem_keo(cc, p);
                     if cc == CongCu::But {
-                        let q = man_sang_trang(p, anh, goc);
                         let cuoi = trang_sang_man(*keo.diem.last().unwrap_or(&q), anh, goc);
                         if cuoi.distance(p) >= cach_toi_thieu && keo.diem.len() < TOI_DA_DIEM {
                             keo.diem.push(q);
                         }
                     } else if let Some(l) = keo.diem.last_mut() {
-                        // Vùng chữ nhật: góc kéo bám trong trang
-                        *l = man_sang_trang(anh.clamp(p), anh, goc);
+                        *l = q;
                     }
                 }
             }
-            // Bấm không kéo: bút chấm 1 dấu đầu bút
+            // Bấm không kéo: bút chấm 1 dấu đầu bút (chỉ khi bấm trong trang)
             if ph.clicked() && cc == CongCu::But {
                 if let Some(p) = vi_tri.filter(|p| anh.contains(*p)) {
-                    xg.keo = Some(Keo { cong_cu: cc, diem: vec![ra_trang(p)] });
+                    xg.keo = Some(Keo { cong_cu: cc, diem: vec![man_sang_trang(p, anh, goc)] });
                 }
             }
             if ph.drag_stopped() || (ph.clicked() && cc == CongCu::But) {
-                xg.cho_vao = None;
                 if let Some(keo) = xg.keo.take() {
                     match cc {
                         CongCu::BaoVe => {
@@ -403,6 +387,14 @@ pub fn ve_lop(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: DauVaoLop, lenh: &mut 
                                 let (x, y, w, hh) = chu_nhat_tu_diem(a, c);
                                 if w >= VUNG_TOI_THIEU && hh >= VUNG_TOI_THIEU {
                                     lenh.push(LenhXg::BaoVe(x, y, w, hh));
+                                }
+                            }
+                        }
+                        CongCu::But => {
+                            // Mỗi đoạn nét nằm trong trang là 1 nét (đi ra rồi vào lại → nhiều nét, không nối qua mép)
+                            for doan in cat_net_trong_trang(&keo.diem) {
+                                if let Some(hinh) = hinh_tu_keo(&Keo { cong_cu: cc, diem: doan }, xg.be_day, xg.dau) {
+                                    lenh.push(LenhXg::Xoa(hinh));
                                 }
                             }
                         }
@@ -416,23 +408,23 @@ pub fn ve_lop(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: DauVaoLop, lenh: &mut 
             }
         }
     }
-    // Hình xanh trong suốt lúc đang kéo (vector)
+    // Hình trong suốt lúc đang kéo, chỉ hiện phần trong trang (painter cắt theo khung trang)
     if let Some(keo) = &xg.keo {
-        let (nen, vien) = if keo.cong_cu == CongCu::BaoVe { (XANH_LA.gamma_multiply(0.15), XANH_LA) } else { (XANH_KEO.gamma_multiply(0.22), XANH_KEO) };
         match keo.cong_cu {
             CongCu::But => ve_net_phu(&painter, &keo.diem, r_man, anh, goc, XANH_KEO.gamma_multiply(0.28)),
-            _ => {
+            cc => {
                 if let (Some(&a), Some(&c)) = (keo.diem.first(), keo.diem.last()) {
+                    let (nen, vien) = if cc == CongCu::BaoVe { (VUNG_BAO_VE_NEN, VUNG_BAO_VE_VIEN) } else { (XANH_KEO.gamma_multiply(0.22), XANH_KEO) };
                     let r = Rect::from_two_pos(trang_sang_man(a, anh, goc), trang_sang_man(c, anh, goc));
                     painter.rect(r, 0.0, nen, Stroke::new(1.2, vien), StrokeKind::Inside);
                 }
             }
         }
     }
-    // Con trỏ bút: hình đầu bút (tròn = đĩa trong suốt; chổi = chấm các sợi lông, không viền tròn)
+    // Con trỏ bút: hình đầu bút, hiện cả ngoài trang (trong vùng xem)
     if xg.cong_cu == CongCu::But {
         if let Some(p) = ph.hover_pos().or(ph.interact_pointer_pos()) {
-            ve_con_tro(&painter, p, r_man, xg.dau);
+            ve_con_tro(&ui.painter_at(vung), p, r_man, xg.dau);
         }
     }
     // Xem trước cỡ bút giữa trang sau khi đổi độ to / đầu bút
@@ -486,18 +478,4 @@ fn ve_con_tro_mau(p: &egui::Painter, q: Pos2, r: f32, dau: DauBut, mo: f32) {
     for s in &soi {
         p.circle_filled(q + egui::vec2(s.ox * r, s.oy * r), (s.r * r).max(0.7), XANH_KEO.gamma_multiply(0.6 * mo));
     }
-}
-
-/// Điểm đường đi `ngoai` → `trong` cắt mép `khung` (`ngoai` ngoài khung, `trong` trong khung), tìm chia đôi.
-fn giao_mep(ngoai: Pos2, trong: Pos2, khung: Rect) -> Pos2 {
-    let (mut a, mut b) = (0.0_f32, 1.0_f32);
-    for _ in 0..24 {
-        let m = (a + b) / 2.0;
-        if khung.contains(ngoai.lerp(trong, m)) {
-            b = m;
-        } else {
-            a = m;
-        }
-    }
-    khung.clamp(ngoai.lerp(trong, b))
 }

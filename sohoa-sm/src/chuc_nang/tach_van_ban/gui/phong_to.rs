@@ -297,6 +297,8 @@ impl ManTach {
             return;
         };
         let t = b.trang[k as usize];
+        // Hồ sơ đang xem có vùng vẽ (lần xoá ghim hoặc vùng bảo vệ) → nút cục tẩy bật
+        let co_ve_hs = !b.xoa_ghim(t.ho_so as usize).is_empty() || self.xg.bao_ve.iter().any(|v| v.ho_so == t.ho_so as usize);
         let enter_xoay = b.viec_enter_xoay(&[k]);
         let nhan_duyet = match self.chon_nghi {
             Some((kc, n)) if kc == k => n,
@@ -471,7 +473,7 @@ impl ManTach {
                         viec.push(if la_vb { Viec::BoKhoiVb } else { Viec::Xoa });
                     }
                 });
-                ve_xoa_ghim::ve_nhom(ui, ctx, &mut self.xg, &DauVaoNhom { so_chon, co_xoa_trang: ma_k != 0, hep, co_mo_hinh }, &mut lenh_xg);
+                ve_xoa_ghim::ve_nhom(ui, ctx, &mut self.xg, &DauVaoNhom { so_chon, co_ve_ho_so: co_ve_hs, hep, co_mo_hinh }, &mut lenh_xg);
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     if nut_icon_hop(ui, red_hat, BieuTuong::Dong, "Đóng (Esc)", true).clicked() {
                         dong = true;
@@ -836,12 +838,17 @@ impl ManTach {
             LenhXg::XoaBaoVeChon => {
                 self.xg.xoa_bao_ve_chon();
             }
-            LenhXg::XoaVeTrang => {
+            LenhXg::XoaVeHoSo => {
+                // Xoá hết vùng vẽ của hồ sơ đang mở: mọi lần xoá ghim (vùng xoá, nét bút) + vùng bảo vệ — 1 bước hoàn tác
                 let Some(b) = self.bang.as_mut() else { return };
-                if b.bo_xoa_ghim_trang(nhom, h, so, &[k]) > 0 {
+                let co_bv = self.xg.bao_ve.iter().any(|v| v.ho_so == h);
+                let bo_lan = b.sua_xoa_ghim_h(nhom, "xoá hết vùng vẽ của hồ sơ", &[h], &[k], |_, d| d.clear()) > 0;
+                if bo_lan || co_bv {
+                    self.xg.bao_ve.retain(|v| v.ho_so != h);
+                    self.xg.chon_bv.clear();
+                    self.xg.phu_tam.clear();
                     self.dem_them();
-                    self.bao_thay_doi(format!("Đã bỏ lần xoá ghim của {ten_k}"));
-                    self.xg.phu_tam.remove(&k);
+                    self.bao_thay_doi(format!("Đã xoá hết vùng vẽ của hồ sơ {}", self.ten_hien[h]));
                     if cfg.luu_nhan == LuuNhan::TuDong {
                         self.luu_cho = Some(Instant::now());
                     }

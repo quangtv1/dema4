@@ -241,10 +241,10 @@ fn xoa_ve_hoi_lai_roi_bo_lan_xoa_cua_trang_dang_xem_dung_thoi_tu_khac() {
     t.phim(egui::Key::Escape, KHONG);
     assert!(!t.man.xg.hoi_xoa_ve);
     assert_eq!(t.lan(0)[0].trang.tap(), [1, 2, 3]);
-    // Xác nhận: bỏ trang đang xem khỏi lần xoá, trang khác vẫn giữ
-    t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &t.cfg);
-    assert_eq!(t.lan(0)[0].trang.tap(), [2, 3]);
-    assert_eq!((t.bang().ma_xoa(0), t.bang().ma_xoa(1) != 0), (0, true));
+    // Xác nhận: xoá hết vùng vẽ của cả hồ sơ (mọi trang)
+    t.man.ap_lenh_xg(LenhXg::XoaVeHoSo, 0, &t.cfg);
+    assert!(t.lan(0).is_empty());
+    assert_eq!((t.bang().ma_xoa(0), t.bang().ma_xoa(1)), (0, 0));
     // Hoàn tác trả lại
     t.phim(egui::Key::Z, CMD);
     assert_eq!(t.lan(0)[0].trang.tap(), [1, 2, 3]);
@@ -463,10 +463,10 @@ fn dem_thao_tac_them_va_bo_lan_xoa_trong_hop() {
     t.man.ap_lenh_xg(LenhXg::Xoa(HinhXoa::chu_nhat(0.1, 0.1, 0.2, 0.2)), 0, &cfg);
     assert_eq!(t.man.dem.tong, 1);
     assert_eq!(t.man.bao_noi.as_ref().map(|(c, _)| c.as_str()), Some("Đã xoá ghim h0.1"));
-    t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
+    t.man.ap_lenh_xg(LenhXg::XoaVeHoSo, 0, &cfg);
     assert_eq!(t.man.dem.tong, 2);
-    assert_eq!(t.man.bao_noi.as_ref().map(|(c, _)| c.as_str()), Some("Đã bỏ lần xoá ghim của h0.1"));
-    t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
+    assert_eq!(t.man.bao_noi.as_ref().map(|(c, _)| c.as_str()), Some("Đã xoá hết vùng vẽ của hồ sơ h0"));
+    t.man.ap_lenh_xg(LenhXg::XoaVeHoSo, 0, &cfg);
     assert_eq!(t.man.dem.tong, 2);
 }
 

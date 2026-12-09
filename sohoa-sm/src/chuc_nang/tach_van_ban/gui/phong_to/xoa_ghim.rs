@@ -141,8 +141,6 @@ pub struct XoaGhimHop {
     pub ai: bool,
     pub nen_trang: bool,
     pub keo: Option<Keo>,
-    /// Đang kéo bắt đầu ngoài trang: vị trí màn hình gần nhất của con trỏ (chưa vào trang thì chưa có nét).
-    pub cho_vao: Option<eframe::egui::Pos2>,
     pub bao_ve: Vec<VungBv>,
     pub chon_bv: Vec<u32>,
     pub hoi_xoa_ve: bool,
@@ -195,7 +193,6 @@ impl Default for XoaGhimHop {
             ai: false,
             nen_trang: false,
             keo: None,
-            cho_vao: None,
             bao_ve: Vec::new(),
             chon_bv: Vec::new(),
             hoi_xoa_ve: false,
@@ -303,8 +300,14 @@ impl XoaGhimHop {
 
 /// Điểm màn trong khung ảnh đã xoay `goc` (theo kim) → toạ độ tỉ lệ trang chưa xoay, kẹp trong [0, 1].
 pub fn man_sang_trang(p: Pos2, hop: Rect, goc: u16) -> (f32, f32) {
-    let x = ((p.x - hop.left()) / hop.width().max(1e-3)).clamp(0.0, 1.0);
-    let y = ((p.y - hop.top()) / hop.height().max(1e-3)).clamp(0.0, 1.0);
+    let (x, y) = man_sang_trang_tu_do(p, hop, goc);
+    (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0))
+}
+
+/// Như `man_sang_trang` nhưng không bám vào trang: điểm ngoài trang cho toạ độ < 0 hoặc > 1 (nét bút kéo ra ngoài).
+pub fn man_sang_trang_tu_do(p: Pos2, hop: Rect, goc: u16) -> (f32, f32) {
+    let x = (p.x - hop.left()) / hop.width().max(1e-3);
+    let y = (p.y - hop.top()) / hop.height().max(1e-3);
     match goc % 360 {
         90 => (y, 1.0 - x),
         180 => (1.0 - x, 1.0 - y),
@@ -547,6 +550,26 @@ mod tests {
     }
 
     #[test]
+    fn cat_net_theo_mep_trang_lay_dung_giao_diem() {
+        // Đi từ ngoài trái vào giữa: đoạn bắt đầu đúng ở mép x = 0
+        let d = cat_net_trong_trang(&[(-0.5, 0.5), (0.5, 0.5)]);
+        assert_eq!(d.len(), 1);
+        assert!((d[0][0].0 - 0.0).abs() < 1e-6 && (d[0][0].1 - 0.5).abs() < 1e-6 && (d[0][1].0 - 0.5).abs() < 1e-6, "{d:?}");
+        // Chéo từ góc ngoài: giao điểm đúng trên mép trên
+        let d = cat_net_trong_trang(&[(0.0, -0.2), (0.4, 0.2)]);
+        assert!((d[0][0].0 - 0.2).abs() < 1e-5 && d[0][0].1.abs() < 1e-6, "{d:?}");
+        // Ra rồi vào lại: 2 đoạn, không nối qua mép
+        let d = cat_net_trong_trang(&[(0.5, 0.5), (1.5, 0.5), (1.5, 0.8), (0.5, 0.8)]);
+        assert_eq!(d.len(), 2, "{d:?}");
+        assert!((d[0][1].0 - 1.0).abs() < 1e-6 && (d[1][0].0 - 1.0).abs() < 1e-6);
+        // Hoàn toàn ngoài trang: không có nét; chấm 1 điểm ngoài: bỏ
+        assert!(cat_net_trong_trang(&[(-0.5, -0.5), (-0.2, -0.1)]).is_empty());
+        assert!(cat_net_trong_trang(&[(1.2, 0.5)]).is_empty());
+        // Hoàn toàn trong trang: giữ nguyên
+        assert_eq!(cat_net_trong_trang(&[(0.1, 0.1), (0.2, 0.3), (0.4, 0.4)]), vec![vec![(0.1, 0.1), (0.2, 0.3), (0.4, 0.4)]]);
+    }
+
+    #[test]
     fn hinh_tu_keo_bo_vung_be_va_gioi_han_diem() {
         let be = Keo { cong_cu: CongCu::Xoa, diem: vec![(0.1, 0.1), (0.105, 0.5)] };
         assert!(hinh_tu_keo(&be, 40, DauBut::Tron).is_none());
@@ -610,4 +633,59 @@ mod tests {
         x.chon_cong_cu(CongCu::BaoVe);
         assert_eq!(x.cong_cu, CongCu::Tat, "bấm lại cùng nút thì tắt");
     }
+}
+
+/// Cắt đường nét (toạ độ tỉ lệ trang, có thể ra ngoài [0, 1]) theo mép trang: trả các đoạn nằm trong trang, điểm
+/// đầu / cuối mỗi đoạn là đúng giao điểm với mép (Liang–Barsky từng đoạn thẳng). Nét đi ra rồi vào lại → nhiều đoạn.
+pub fn cat_net_trong_trang(diem: &[(f32, f32)]) -> Vec<Vec<(f32, f32)>> {
+    let trong = |p: (f32, f32)| (0.0..=1.0).contains(&p.0) && (0.0..=1.0).contains(&p.1);
+    let mut kq: Vec<Vec<(f32, f32)>> = Vec::new();
+    let mut dang: Vec<(f32, f32)> = Vec::new();
+    if let [p] = diem {
+        if trong(*p) {
+            kq.push(vec![*p]);
+        }
+        return kq;
+    }
+    for w in diem.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let (mut t0, mut t1) = (0.0_f32, 1.0_f32);
+        let mut ok = true;
+        for (p, q) in [(-dx, a.0), (dx, 1.0 - a.0), (-dy, a.1), (dy, 1.0 - a.1)] {
+            if p == 0.0 {
+                if q < 0.0 {
+                    ok = false;
+                    break;
+                }
+            } else {
+                let r = q / p;
+                if p < 0.0 {
+                    t0 = t0.max(r);
+                } else {
+                    t1 = t1.min(r);
+                }
+            }
+        }
+        if !ok || t0 > t1 {
+            if !dang.is_empty() {
+                kq.push(std::mem::take(&mut dang));
+            }
+            continue;
+        }
+        let c = |t: f32| ((a.0 + t * dx).clamp(0.0, 1.0), (a.1 + t * dy).clamp(0.0, 1.0));
+        let (p0, p1) = (c(t0), c(t1));
+        if dang.is_empty() {
+            dang.push(p0);
+        }
+        dang.push(p1);
+        // Đoạn đi ra khỏi trang: kết thúc phần trong trang hiện tại
+        if t1 < 1.0 {
+            kq.push(std::mem::take(&mut dang));
+        }
+    }
+    if !dang.is_empty() {
+        kq.push(dang);
+    }
+    kq
 }

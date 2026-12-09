@@ -698,16 +698,6 @@ impl BangTrang {
         self.them_xoa_ghim_nhieu(nhom, &[(h, lan)], chon)
     }
 
-    /// Bỏ trang gốc `so` khỏi mọi lần xoá của hồ sơ `h` (lần xoá hết trang thì bỏ luôn) — 1 bước hoàn tác.
-    pub fn bo_xoa_ghim_trang(&mut self, nhom: Nhom, h: usize, so: u32, chon: &[u32]) -> usize {
-        self.sua_xoa_ghim_h(nhom, "bỏ xoá ghim của trang", &[h], chon, |_, d| {
-            for l in d.iter_mut() {
-                l.trang.bo(so);
-            }
-            d.retain(|l| !l.trang.tap().is_empty());
-        })
-    }
-
     /// Bỏ lần xoá thứ `i` (từ 0) của hồ sơ `h` (1 bước hoàn tác); `i` ngoài danh sách → không làm gì.
     #[cfg(test)]
     pub fn bo_xoa_ghim(&mut self, nhom: Nhom, h: usize, i: usize, chon: &[u32]) -> usize {

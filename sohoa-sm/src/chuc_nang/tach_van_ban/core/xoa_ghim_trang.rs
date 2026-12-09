@@ -89,17 +89,6 @@ impl TapTrang {
         &self.tap
     }
 
-    /// Bỏ trang `so` khỏi tập; trả `true` nếu có bỏ.
-    pub fn bo(&mut self, so: u32) -> bool {
-        match self.tap.binary_search(&so) {
-            Ok(i) => {
-                self.tap.remove(i);
-                true
-            }
-            Err(_) => false,
-        }
-    }
-
     pub fn ap_dung(&self, so: u32) -> bool {
         self.tap.binary_search(&so).is_ok() && self.loc.khop(so)
     }
