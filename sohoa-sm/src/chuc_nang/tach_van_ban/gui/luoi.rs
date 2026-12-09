@@ -21,6 +21,8 @@ use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
 use super::thanh_cong_cu::ve_net_dut;
 
 /// Chiều cao hàng tiêu đề khối văn bản (Lát văn bản).
+/// Thời gian nháy ô vừa chèn / di chuyển.
+const NHAY_O: std::time::Duration = std::time::Duration::from_millis(600);
 const CAO_TIEU_DE_KHOI: f32 = 28.0;
 /// Chữ tím của tiêu đề khối và vạch nét đứt phía trên (như prototype).
 const TIM_KHOI: Color32 = Color32::from_rgb(0x3D, 0x27, 0x85);
@@ -103,6 +105,14 @@ impl ManTach {
         let mut giu = self.giu_trang.filter(|_| cho_keo_trang);
         let mut cuon_toi = self.cuon_toi.take();
         let mut dang_xem = Vec::new();
+        // Nháy ô vừa di chuyển: (danh sách, tiến độ 0..1 trong 600 ms)
+        if self.nhay_o.as_ref().is_some_and(|(_, t)| t.elapsed() >= NHAY_O) {
+            self.nhay_o = None;
+        }
+        let nhay_o: Option<(&[u32], f32)> = self.nhay_o.as_ref().map(|(ds, t)| (ds.as_slice(), t.elapsed().as_secs_f32() / NHAY_O.as_secs_f32()));
+        if nhay_o.is_some() {
+            ui.ctx().request_repaint();
+        }
         let huy_hieu = self.huy_hieu.as_ref().map(|h| &h.trang);
         let mut so_cot = 1;
         let mut so_hang_nhin = 1;
@@ -161,6 +171,11 @@ impl ManTach {
                 }
                 if chon.tieu_diem == Some(k) {
                     ve_net_dut(&painter, nen_o.shrink(1.0), Stroke::new(1.0, CHU_PHU), 2.0);
+                }
+                if let Some((_, p)) = nhay_o.filter(|(ds, _)| ds.contains(&k)) {
+                    // 2 nhịp sáng tắt dần
+                    let mo = (1.0 - p) * (0.5 + 0.5 * (p * std::f32::consts::TAU * 2.0).cos());
+                    painter.rect(nen_o, 2.0, Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, (70.0 * mo) as u8), Stroke::new(2.0, Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, (200.0 * mo) as u8)), StrokeKind::Inside);
                 }
                 let dang_bi_keo = dang_keo.contains(&k);
                 // Ảnh (chờ texture: khung xám); xoay 90/270 thì đổi chiều cho vừa ô

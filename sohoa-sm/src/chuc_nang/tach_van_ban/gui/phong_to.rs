@@ -45,6 +45,9 @@ pub const TY_LE: [u16; 9] = [50, 75, 100, 125, 150, 175, 200, 225, 250];
 const BAO_NOI_VAO: f32 = 0.2;
 const BAO_NOI_GIU: f32 = 2.0;
 const BAO_NOI_MO: f32 = 1.4;
+/// Chuyển trang trong hộp: thời gian trượt + mờ (giây) và độ lệch ngang tối đa của ảnh (px).
+const TG_CHUYEN: f32 = 0.3;
+const LECH_CHUYEN: f32 = 24.0;
 /// Chỗ giữ cho dải đáy (1 dòng) trong chiều cao hộp.
 const CAO_DAY: f32 = 34.0;
 
@@ -68,8 +71,14 @@ fn di_hien(pt: &mut PhongTo, hien: &[usize], toi: bool) {
 }
 
 impl ManTach {
-    /// Thông báo nổi: 1 dòng nền vàng nhạt "Trang L1_05_13.2 vừa được gán Trắng" góc dưới phải (ngay phía trên dòng
-    /// "Tự động lưu index_and_blank.txt", căn phải theo dòng đó), nổi trên cả hộp; hiện nhanh, giữ ~2 s rồi mờ chậm.
+    /// Thông báo nổi cho 1 thay đổi vừa làm (gán nhãn, xoay, xoá trang, đổi thứ tự, xoá ghim…).
+    pub(super) fn bao_thay_doi(&mut self, chu: String) {
+        self.bao_noi = Some((chu, Instant::now()));
+    }
+
+    /// Thông báo nổi: 1 dòng nền xanh lá trong suốt vừa, ví dụ "Trang L1_05_13.2 vừa được gán Trắng", góc dưới phải
+    /// (ngoài hộp: ngay phía trên dòng "Tự động lưu index_and_blank.txt", căn phải theo dòng đó; trong hộp Xem lớn: trên
+    /// dải đáy), nổi trên cả hộp; hiện nhanh, giữ ~2 s rồi mờ chậm.
     pub(super) fn ve_bao_noi(&mut self, ctx: &egui::Context) {
         let Some((chu, luc)) = &self.bao_noi else { return };
         let da = luc.elapsed().as_secs_f32();
@@ -88,12 +97,8 @@ impl ManTach {
             Some(r) => egui::pos2(r.right(), r.bottom() - chu_de::khung(CAO_DAY) - 8.0),
             None => self.o_luu_nhan.map_or(man.right_bottom() - egui::vec2(16.0, 16.0), |r| egui::pos2(r.right(), r.top() - 6.0)),
         };
-        let (nen, vien, mau_chu) = if trong_hop.is_some() {
-            // Trong hộp: nền xanh lá trong suốt vừa, chữ xanh lá đậm
-            (Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 56), Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 120), Color32::from_rgb(0x1E, 0x5E, 0x30))
-        } else {
-            (Color32::from_rgb(0xFF, 0xF4, 0xCC), Color32::from_rgb(0xE6, 0xC8, 0x5C), Color32::from_rgb(0x5A, 0x46, 0x00))
-        };
+        // Nền xanh lá trong suốt vừa, chữ xanh lá đậm (cả trong và ngoài hộp)
+        let (nen, vien, mau_chu) = (Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 56), Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 120), Color32::from_rgb(0x1E, 0x5E, 0x30));
         egui::Area::new(egui::Id::unique("bao_noi_phong_to")).order(egui::Order::Tooltip).interactable(false).pivot(Align2::RIGHT_BOTTOM).fixed_pos(goc).show(ctx, |ui| {
             egui::Frame::new()
                 .fill(nen.gamma_multiply(do_ro))
@@ -545,11 +550,28 @@ impl ManTach {
                         }
                     }
                     let tex = at.tex.clone();
+                    // Chuyển trang: ảnh mới trượt nhẹ + mờ vào theo hướng đi, ảnh cũ mờ ra (không chặn thao tác)
+                    let p_chuyen = ctx.animate_value_with_time(egui::Id::NULL.with(("phong_to_chuyen", self.xg.so_chuyen)), 1.0, TG_CHUYEN);
+                    let dang_chuyen = p_chuyen < 0.999;
+                    let e_chuyen = 1.0 - (1.0 - p_chuyen).powi(2);
+                    let anh_cu = if dang_chuyen { self.xg.anh_cu.clone() } else { None };
+                    if dang_chuyen {
+                        ctx.request_repaint();
+                    } else {
+                        self.xg.anh_cu = None;
+                    }
+                    let lech = if self.xg.huong < 0 { -LECH_CHUYEN } else { LECH_CHUYEN };
+                    let (lech_moi, lech_cu) = if dang_chuyen { (lech * (1.0 - e_chuyen), -lech * e_chuyen) } else { (0.0, 0.0) };
                     egui::ScrollArea::both().id_salt("phong_to_cuon").max_height(cao_100).min_scrolled_height(cao_100).auto_shrink([false, false]).show(ui, |ui| {
                         let rong_vung = ui.available_width().max(kich.x);
                         let (vung, _) = ui.allocate_exact_size(egui::vec2(rong_vung, kich.y.max(cao_100)), egui::Sense::hover());
-                        let hop = Rect::from_center_size(vung.center(), kich);
+                        let hop = Rect::from_center_size(vung.center(), kich).translate(egui::vec2(lech_moi, 0.0));
+                        if let Some(cu) = &anh_cu {
+                            let hop_cu = Rect::from_center_size(vung.center(), cu.kich).translate(egui::vec2(lech_cu, 0.0));
+                            anh_nho::ve_xoay_mau(ui.painter(), hop_cu, &cu.tex, cu.goc, Color32::from_white_alpha((255.0 * (1.0 - e_chuyen)) as u8));
+                        }
                         let anh = match &tex {
+                            Some(tex) if dang_chuyen => anh_nho::ve_xoay_mau(ui.painter(), hop, tex, t.sua.goc, Color32::from_white_alpha((255.0 * e_chuyen) as u8)),
                             Some(tex) => anh_nho::ve_xoay(ui.painter(), hop, tex, t.sua.goc),
                             None => {
                                 ui.painter().rect_filled(hop, 0.0, Color32::from_gray(225));
@@ -580,6 +602,7 @@ impl ManTach {
                         ve_dau_xoa(p, anh, &at);
                         ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
                     });
+                    self.xg.anh_hien = tex.map(|tex| xoa_ghim::AnhChuyen { tex, goc: t.sua.goc, kich });
                 });
             });
             // Dải đáy 1 dòng, chữ thường, căn giữa dọc
@@ -741,6 +764,11 @@ impl ManTach {
             if pt.i != self.xg.i_truoc {
                 self.xg.huong = if pt.i > self.xg.i_truoc { 1 } else { -1 };
                 self.xg.i_truoc = pt.i;
+                // Bắt đầu hiệu ứng chuyển trang: giá trị chuyển động của lượt mới khởi từ 0, khung sau chạy tới 1
+                self.xg.so_chuyen = self.xg.so_chuyen.wrapping_add(1);
+                ctx.animate_value_with_time(egui::Id::NULL.with(("phong_to_chuyen", self.xg.so_chuyen)), 0.0, TG_CHUYEN);
+                self.xg.anh_cu = self.xg.anh_hien.take();
+                ctx.request_repaint();
             }
         }
         if self.phong_to.is_none() {
@@ -755,6 +783,7 @@ impl ManTach {
         let la_vb = self.tab == Tab::VanBan;
         let (Some(pt), Some(b)) = (&self.phong_to, &self.bang) else { return };
         let (h, so) = (b.trang[k as usize].ho_so as usize, b.trang[k as usize].so);
+        let ten_k = format!("{}.{}", self.ten_hien[h], b.vi_tri_trang(k));
         // Trang đang hiện (đã bỏ trang ẩn theo Hiển thị) và trang đang chọn
         let hien: Vec<u32> = self.an.chi_so_hien(b, &pt.ds).iter().map(|&j| pt.ds[j]).collect();
         let chon: Vec<u32> = if la_vb { self.chon_vb.theo_thu_tu(&pt.ds) } else { self.chon.theo_thu_tu(&pt.ds) };
@@ -778,6 +807,8 @@ impl ManTach {
                     return;
                 }
                 self.dem_them();
+                let so_trang = tap.len();
+                self.bao_thay_doi(if so_trang > 1 { format!("Đã xoá ghim {so_trang} trang (đang xem {ten_k})") } else { format!("Đã xoá ghim {ten_k}") });
                 if let (true, Some(hinh)) = (ap_vao_k, phu) {
                     self.xg.phu_tam.entry(k).or_default().push(xoa_ghim::PhuTam { hinh, nen_trang });
                     self.xg.tha_luc = Some((k, Instant::now()));
@@ -802,6 +833,7 @@ impl ManTach {
                 let Some(b) = self.bang.as_mut() else { return };
                 if b.bo_xoa_ghim_trang(nhom, h, so, &[k]) > 0 {
                     self.dem_them();
+                    self.bao_thay_doi(format!("Đã bỏ lần xoá ghim của {ten_k}"));
                     self.xg.phu_tam.remove(&k);
                     if cfg.luu_nhan == LuuNhan::TuDong {
                         self.luu_cho = Some(Instant::now());

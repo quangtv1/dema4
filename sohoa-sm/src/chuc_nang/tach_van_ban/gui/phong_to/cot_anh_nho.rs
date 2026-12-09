@@ -50,11 +50,22 @@ pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut
         let cao_o = o_w * 1.414 + chu_de::khung(24.0);
         let ppp = ctx.pixels_per_point();
         let mut vung = egui::ScrollArea::vertical().id_salt("phong_to_cot_anh").max_height(cao).auto_shrink([false, false]);
+        // Cuộn tới trang đang xem (tính thẳng vị trí: show_rows chỉ dựng các ô đang hiện), trượt mượt ~250 ms; bấm liên
+        // tiếp thì đích mới thay đích cũ ngay. Hết hiệu ứng thì trả cuộn cho người dùng.
+        let id_dich = egui::Id::NULL.with("phong_to_cot_dich");
         if cuon {
-            // Cuộn tới trang đang xem (tính thẳng vị trí: show_rows chỉ dựng các ô đang hiện)
             let vt = hien.iter().position(|&j| j == i_dang).unwrap_or(0);
             let buoc = cao_o + ui.spacing().item_spacing.y;
-            vung = vung.vertical_scroll_offset(((vt as f32 + 0.5) * buoc - cao / 2.0).max(0.0));
+            ctx.data_mut(|d| d.insert_temp(id_dich, ((vt as f32 + 0.5) * buoc - cao / 2.0).max(0.0)));
+        }
+        if let Some(dich) = ctx.data(|d| d.get_temp::<f32>(id_dich)) {
+            let nay = ctx.animate_value_with_time(egui::Id::NULL.with("phong_to_cot_cuon"), dich, 0.25);
+            vung = vung.vertical_scroll_offset(nay);
+            if (nay - dich).abs() <= 0.5 {
+                ctx.data_mut(|d| d.remove_temp::<f32>(id_dich));
+            } else {
+                ctx.request_repaint();
+            }
         }
         vung.show_rows(ui, cao_o, hien.len(), |ui, hang| {
             for h in hang {

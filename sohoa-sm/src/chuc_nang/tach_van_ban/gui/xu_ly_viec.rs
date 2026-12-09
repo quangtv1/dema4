@@ -13,6 +13,17 @@ use super::bang_trang::{ke_tiep, ten_nhan, EnterXoay, Loc, Nhom};
 use super::sap_xep::Dich;
 use crate::giao_dien::bo_chon::{PhimDiChuyen, PhimPhu};
 
+/// "a.5" cho 1 trang, "N trang" cho nhiều trang — dùng trong thông báo nổi.
+fn tom_tat_trang(ten_hien: &[String], b: &bang_trang::BangTrang, ds: &[u32]) -> String {
+    match ds {
+        [k] => {
+            let h = b.trang[*k as usize].ho_so as usize;
+            format!("{}.{}", ten_hien.get(h).or_else(|| b.ho_so.get(h)).map_or("?", String::as_str), b.vi_tri_trang(*k))
+        }
+        ds => format!("{} trang", ds.len()),
+    }
+}
+
 impl ManTach {
     // ---- Thứ tự hiện ----
 
@@ -101,6 +112,9 @@ impl ManTach {
         let mut doi = 0;
         // Nghi trắng / Nghi xoay: sau khi duyệt tự chọn trang còn cờ kế tiếp theo thứ tự đang hiện
         let mut sang_ke: Option<(Loc, u32)> = None;
+        // Thông báo nổi của thay đổi vừa làm + trang vừa chèn / di chuyển (nháy ô trên lưới)
+        let mut thong_bao: Option<String> = None;
+        let mut nhay: Vec<u32> = Vec::new();
         match viec {
             Viec::Gan(n) => {
                 doi = b.gan(nhom, &ds, &ds, n);
@@ -114,28 +128,51 @@ impl ManTach {
                 }
             }
             // Bỏ khỏi văn bản = gán Trắng (không có trong file tách; bỏ luôn cờ Nghi trắng)
-            Viec::BoKhoiVb => doi = b.gan(nhom, &ds, &ds, Nhan::Trang),
+            Viec::BoKhoiVb => {
+                doi = b.gan(nhom, &ds, &ds, Nhan::Trang);
+                thong_bao = Some(format!("Đã bỏ {} khỏi văn bản", tom_tat_trang(&self.ten_hien, b, &ds)));
+            }
             // Kéo thả: trong lưới (đổi chỗ / chèn) hoặc thả lên 1 văn bản khác ở cột trái (vào cuối văn bản đó).
             // Tab Hồ sơ chỉ nhận ở bộ lọc Tất cả sắp theo thứ tự (kể cả Lát văn bản).
             Viec::KeoTha(k, dich) if la_vb || (self.loc == Loc::TatCa && self.sap.theo_thu_tu()) => {
                 let nhom_k = sap_xep::nhom_keo(b, &ds, k);
+                // Tên theo vị trí trước khi đổi
+                let (di, den) = (tom_tat_trang(&self.ten_hien, b, &nhom_k), tom_tat_trang(&self.ten_hien, b, &[match dich { Dich::DoiCho(x) | Dich::Truoc(x) | Dich::Sau(x) => x }]));
                 doi = match dich {
                     Dich::DoiCho(x) => b.doi_cho(nhom, k, x, &ds),
                     Dich::Truoc(x) => b.chen(nhom, &nhom_k, x, false, &ds),
                     Dich::Sau(x) => b.chen(nhom, &nhom_k, x, true, &ds),
                 };
+                let cho = match dich {
+                    Dich::DoiCho(_) => "tới vị trí của",
+                    Dich::Truoc(_) => "tới trước",
+                    Dich::Sau(_) => "tới sau",
+                };
+                thong_bao = Some(format!("Đã chuyển {} {cho} {den}", if nhom_k.len() > 1 { di } else { format!("trang {di}") }));
+                nhay = nhom_k;
             }
             Viec::KeoVaoVb(k, i) => {
                 // Cuối văn bản đích = ngay sau trang giữ cuối của nó (trước tờ Index ngăn cách)
                 if let Some(cuoi) = self.ds_vb.get(i).filter(|m| i != self.vb && m.ho_so == b.trang[k as usize].ho_so).and_then(|m| m.trang.last().copied()) {
                     let nhom_k = sap_xep::nhom_keo(b, &ds, k);
+                    let di = tom_tat_trang(&self.ten_hien, b, &nhom_k);
                     doi = b.chen(nhom, &nhom_k, cuoi, true, &ds);
+                    thong_bao = Some(format!("Đã chuyển {} vào cuối văn bản {}", if nhom_k.len() > 1 { di } else { format!("trang {di}") }, i + 1));
+                    nhay = nhom_k;
                 }
             }
             Viec::KeoTha(..) => {}
-            Viec::DaoNguoc => doi = b.dao_nguoc(nhom, &ds, &ds),
+            Viec::DaoNguoc => {
+                doi = b.dao_nguoc(nhom, &ds, &ds);
+                thong_bao = Some(format!("Đã đảo ngược thứ tự {}", tom_tat_trang(&self.ten_hien, b, &ds)));
+                nhay = ds.clone();
+            }
             Viec::Xoa => {
                 doi = b.xoa(nhom, &ds, &ds);
+                thong_bao = Some(match ds.as_slice() {
+                    [_] => format!("Đã xoá trang {}", tom_tat_trang(&self.ten_hien, b, &ds)),
+                    ds => format!("Đã xoá {} trang", ds.len()),
+                });
                 if let Some(Chay::PhanTich { hang, xep, .. }) = &mut self.chay {
                     for &k in &ds {
                         let t = &b.trang[k as usize];
@@ -148,10 +185,22 @@ impl ManTach {
                     self.bao = Some((format!("Đã bỏ nhãn {doi} trang (thành nội dung) · Ctrl+Z để hoàn tác"), Instant::now()));
                 }
             }
-            Viec::KhoiPhuc => doi = b.khoi_phuc(nhom, self.ho_so_loc, &ds),
-            Viec::Xoay(g) => doi = b.xoay(nhom, &ds, &ds, g, nhom == Nhom::VanBan),
-            Viec::XoayDeXuat => doi = b.xoay_de_xuat(nhom, &ds, &ds),
-            Viec::VeGoc => doi = b.ve_chieu_goc(nhom, &ds, &ds),
+            Viec::KhoiPhuc => {
+                doi = b.khoi_phuc(nhom, self.ho_so_loc, &ds);
+                thong_bao = Some(format!("Đã khôi phục {}", tom_tat_trang(&self.ten_hien, b, &ds)));
+            }
+            Viec::Xoay(g) => {
+                doi = b.xoay(nhom, &ds, &ds, g, nhom == Nhom::VanBan);
+                thong_bao = Some(format!("Đã xoay {} {g}°", tom_tat_trang(&self.ten_hien, b, &ds)));
+            }
+            Viec::XoayDeXuat => {
+                doi = b.xoay_de_xuat(nhom, &ds, &ds);
+                thong_bao = Some(format!("Đã xoay {} theo góc đề xuất", tom_tat_trang(&self.ten_hien, b, &ds)));
+            }
+            Viec::VeGoc => {
+                doi = b.ve_chieu_goc(nhom, &ds, &ds);
+                thong_bao = Some(format!("Đã đưa {} về chiều gốc", tom_tat_trang(&self.ten_hien, b, &ds)));
+            }
             Viec::XacNhanXoay => {
                 doi = b.xac_nhan_xoay(nhom, &ds, &ds);
                 if doi > 0 {
@@ -241,6 +290,15 @@ impl ManTach {
         // Mỗi lần sửa thật (gán nhiều trang một lúc = 1 lần); hoàn tác / làm lại và việc chỉ xem không đếm
         if doi > 0 && viec.la_sua() {
             self.dem_them();
+            if let Some(chu) = thong_bao {
+                self.bao_thay_doi(chu);
+            }
+            if let Some(&dau) = nhay.first() {
+                if !la_vb {
+                    self.cuon_toi = Some(dau);
+                }
+                self.nhay_o = Some((nhay, Instant::now()));
+            }
         }
         if let (Some((l, cuoi)), Some(b)) = (sang_ke, self.bang.as_ref()) {
             let con = |k: u32| if l == Loc::NghiTrang { b.trang[k as usize].nghi_trang() } else { b.trang[k as usize].nghi_xoay().is_some() };

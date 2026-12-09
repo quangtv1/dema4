@@ -213,6 +213,8 @@ pub struct ManTach {
     dem: dem_thao_tac::DemThaoTac,
     /// Bộ đếm có thay đổi chưa ghi kho (ghi cùng nhịp lưu nhãn trong `luu_vao_kho`).
     dem_doi: bool,
+    /// Ô trang vừa chèn / đổi chỗ / đảo thứ tự: nháy viền + nền xanh nhạt ngắn trên lưới.
+    nhay_o: Option<(Vec<u32>, Instant)>,
     /// Popup mở lại thư mục làm dở: bộ đếm đã lưu (tổng, lúc cuối) khi > 0; chờ người dùng chọn.
     hoi_phien_dang_do: Option<dem_thao_tac::DemThaoTac>,
     anh: Option<AnhNho>,
@@ -359,6 +361,7 @@ impl Default for ManTach {
             hoi_phan_tich_lai: false,
             dem: Default::default(),
             dem_doi: false,
+            nhay_o: None,
             hoi_phien_dang_do: None,
             anh: None,
             anh_sua: None,

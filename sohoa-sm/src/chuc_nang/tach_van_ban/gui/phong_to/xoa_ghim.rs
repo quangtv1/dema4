@@ -161,6 +161,25 @@ pub struct XoaGhimHop {
     pub do_tha_in_ms: Option<f32>,
     pub do_mo_ms: Option<f32>,
     id_ke: u32,
+    /// Hiệu ứng chuyển trang: số lần đổi trang (khoá của giá trị chuyển động), ảnh đang hiện và ảnh trang trước
+    /// (mờ ra trong lúc ảnh mới trượt + mờ vào). Chỉ để vẽ, không ảnh hưởng dữ liệu.
+    pub so_chuyen: u32,
+    pub anh_hien: Option<AnhChuyen>,
+    pub anh_cu: Option<AnhChuyen>,
+}
+
+/// Ảnh 1 trang đã vẽ ở hộp: texture, góc xoay, kích thước vẽ (px màn).
+#[derive(Clone)]
+pub struct AnhChuyen {
+    pub tex: eframe::egui::TextureHandle,
+    pub goc: u16,
+    pub kich: eframe::egui::Vec2,
+}
+
+impl std::fmt::Debug for AnhChuyen {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AnhChuyen").field("goc", &self.goc).field("kich", &self.kich).finish_non_exhaustive()
+    }
 }
 
 impl Default for XoaGhimHop {
@@ -188,6 +207,9 @@ impl Default for XoaGhimHop {
             do_tha_in_ms: None,
             do_mo_ms: None,
             id_ke: 1,
+            so_chuyen: 0,
+            anh_hien: None,
+            anh_cu: None,
         }
     }
 }

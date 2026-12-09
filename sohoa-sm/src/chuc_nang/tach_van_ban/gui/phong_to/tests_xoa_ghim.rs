@@ -462,8 +462,26 @@ fn dem_thao_tac_them_va_bo_lan_xoa_trong_hop() {
     let cfg = CauHinh::default();
     t.man.ap_lenh_xg(LenhXg::Xoa(HinhXoa::chu_nhat(0.1, 0.1, 0.2, 0.2)), 0, &cfg);
     assert_eq!(t.man.dem.tong, 1);
+    assert_eq!(t.man.bao_noi.as_ref().map(|(c, _)| c.as_str()), Some("Đã xoá ghim h0.1"));
     t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
     assert_eq!(t.man.dem.tong, 2);
+    assert_eq!(t.man.bao_noi.as_ref().map(|(c, _)| c.as_str()), Some("Đã bỏ lần xoá ghim của h0.1"));
     t.man.ap_lenh_xg(LenhXg::XoaVeTrang, 0, &cfg);
     assert_eq!(t.man.dem.tong, 2);
+}
+
+/// Đổi trang trong hộp bằng phím mở 1 lượt hiệu ứng chuyển; bấm liên tiếp vẫn sang đúng trang ngay (hiệu ứng chỉ để vẽ).
+#[test]
+fn doi_trang_bang_phim_mo_hieu_ung_nhung_van_sang_dung_trang() {
+    let mut t = Th::moi(&[5], 0);
+    let so0 = t.man.xg.so_chuyen;
+    for dich in 1..=3u32 {
+        t.phim(egui::Key::ArrowRight, KHONG);
+        assert_eq!(t.man.phong_to.as_ref().and_then(|p| p.trang()), Some(dich), "sang trang ngay, không chờ hiệu ứng");
+    }
+    assert_eq!(t.man.xg.so_chuyen, so0 + 3);
+    assert_eq!(t.man.xg.huong, 1);
+    t.phim(egui::Key::ArrowLeft, KHONG);
+    assert_eq!(t.man.phong_to.as_ref().and_then(|p| p.trang()), Some(2));
+    assert_eq!(t.man.xg.huong, -1);
 }

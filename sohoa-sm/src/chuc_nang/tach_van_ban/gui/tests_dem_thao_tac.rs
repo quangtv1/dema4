@@ -269,3 +269,52 @@ fn popup_phien_dang_do_kieu_thuong() {
 fn popup_phien_dang_do_kieu_red_hat() {
     kiem_popup(true);
 }
+
+fn chu_bao(m: &ManTach) -> String {
+    m.bao_noi.as_ref().map(|(c, _)| c.clone()).unwrap_or_default()
+}
+
+/// Mỗi loại thao tác được đếm đều có thông báo nổi đúng chữ; kéo / đảo thứ tự còn đặt nháy ô trên lưới.
+#[test]
+fn thong_bao_noi_cho_tung_loai_thay_doi() {
+    let mut cfg = CauHinh::default();
+    let mut m = man_mau(Loc::TatCa);
+    m.chon.chon_rieng(0);
+    m.lam(Viec::Xoay(90), &mut cfg);
+    assert_eq!(chu_bao(&m), "Đã xoay a.1 90°");
+    let ds: Vec<u32> = m.thu_tu[..3].to_vec();
+    m.chon.chon_tat(&ds);
+    m.lam(Viec::Xoay(180), &mut cfg);
+    assert_eq!(chu_bao(&m), "Đã xoay 3 trang 180°");
+    m.chon.chon_rieng(1);
+    m.lam(Viec::Xoa, &mut cfg);
+    assert_eq!(chu_bao(&m), "Đã xoá trang a.2");
+    m.chon.bo_het();
+    m.chon.chon_tat(&[4, 5, 6]);
+    m.lam(Viec::Xoa, &mut cfg);
+    assert_eq!(chu_bao(&m), "Đã xoá 3 trang");
+    m.cap_nhat_thu_tu();
+    // Kéo 1 trang tới sau trang khác: tên tính theo vị trí trước khi đổi; ô được nháy + cuộn tới
+    m.chon.chon_rieng(0);
+    m.lam(Viec::KeoTha(0, Dich::Sau(2)), &mut cfg);
+    assert_eq!(chu_bao(&m), "Đã chuyển trang a.1 tới sau a.3");
+    assert_eq!(m.nhay_o.as_ref().map(|(d, _)| d.clone()), Some(vec![0]));
+    assert_eq!(m.cuon_toi, Some(0));
+    m.cap_nhat_thu_tu();
+    m.chon.bo_het();
+    m.chon.chon_tat(&[0, 2]);
+    m.lam(Viec::DaoNguoc, &mut cfg);
+    assert!(chu_bao(&m).starts_with("Đã đảo ngược thứ tự 2 trang"), "{}", chu_bao(&m));
+    // Hoàn tác / chỉ xem: không thông báo mới
+    m.bao_noi = None;
+    m.lam(Viec::HoanTac, &mut cfg);
+    m.lam(Viec::ChonTat, &mut cfg);
+    assert!(m.bao_noi.is_none());
+}
+
+#[test]
+fn bao_thay_doi_dat_thong_bao_noi() {
+    let mut m = ManTach::default();
+    m.bao_thay_doi("Đã xoay a.5 90°".into());
+    assert_eq!(chu_bao(&m), "Đã xoay a.5 90°");
+}
