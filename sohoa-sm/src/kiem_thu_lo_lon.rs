@@ -5,6 +5,7 @@
 //! `DEMA4_LO_1000=<thư mục mẫu> cargo test --release kiem_thu_lo_lon::sinh_bo_mau -- --ignored --nocapture`
 //! Chức năng: thêm `DEMA4_LO_1000_RA=<thư mục ghi kết quả>`, chạy `kiem_thu_lo_lon::<tên>` (dem, tach, xoa_ghim,
 //! muc_luc, ky_so, boc_tach). Cùng hạt giống → mẫu tạo lại giống hệt.
+//! Biến thể index QR: thêm `DEMA4_LO_1000_INDEX=qr` khi sinh (xem `kiem_thu_lo_lon/qr.rs`), rồi chạy `kiem_thu_lo_lon::tach_qr`.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
@@ -16,6 +17,10 @@ use std::time::{Duration, Instant};
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
+
+mod qr;
+
+use qr::sinh_bo_mau_qr;
 
 use crate::chuc_nang::boc_tach::core::{anh::CauHinhAnh, chay as chay_bt, loai_tai_lieu, mo_hinh::{LoiDoc, MoHinhDoc}};
 use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, OutputMode, SignatureMode};
@@ -194,6 +199,9 @@ fn goc_ra(ten: &str) -> PathBuf {
 #[test]
 #[ignore = "chạy tay: lô 1000 PDF"]
 fn sinh_bo_mau() {
+    if std::env::var("DEMA4_LO_1000_INDEX").as_deref() == Ok("qr") {
+        return sinh_bo_mau_qr(&goc_mau());
+    }
     let goc = goc_mau();
     let _ = std::fs::remove_dir_all(&goc);
     std::fs::create_dir_all(&goc).unwrap();
@@ -579,6 +587,13 @@ fn tach() {
     let trang_ra2: usize = kq2.dong.iter().map(|d| d.so_trang).sum();
     eprintln!("tach lần 2: van_ban={} trang={trang_ra2} file_ra={file_ra2}", kq2.dong.len());
     assert_eq!((kq2.dong.len(), trang_ra2, file_ra2), (kq.dong.len(), trang_ra, file_ra), "chạy lại phải cho cùng kết quả, không nhân đôi");
+}
+
+/// Tách với nhãn index tự động bằng mã QR (mẫu `DEMA4_LO_1000_INDEX=qr`).
+#[test]
+#[ignore = "chạy tay: lô 1000 PDF QR"]
+fn tach_qr() {
+    qr::tach_qr_chay();
 }
 
 // ---------------------------------------------------------------- Chức năng 3: xóa ghim
