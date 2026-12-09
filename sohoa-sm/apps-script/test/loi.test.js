@@ -336,3 +336,20 @@ test('canh_bao_mo_hinh_xep_tin_lam_sach_va_gioi_han', () => {
   assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'hong' }, k, BAY_GIO).loi, 'ban', 'quá 3 tin/phút');
   assert.equal(L.xuLy({ hanh_dong: 'canh_bao_mo_hinh', loai: 'khac' }, khoGia(), BAY_GIO).loi, 'loai');
 });
+
+test('thong_ke_dung_luc_app_chay_xong', () => {
+  const sl = { thu_muc: '/x', so_file: 1, so_trang: 2, quy_a4: 2, canh_bao: 0, file_loi: 0, thoi_gian_ms: 1000 };
+  const tin = (xong) => { const k = khoGia(); goi(k, { hanh_dong: 'thong_ke_dem', so_lieu: sl, xong_ms: xong }); return k.hangDoi[0].noi_dung; };
+  // App chạy xong 08:10:05, trạm nhận lúc 08:15:00 → tin ghi giờ chạy xong
+  assert.match(tin(new Date('2026-11-02T08:10:05+07:00').getTime()), /Thời điểm: 02\.11\.2026, 08:10:05/);
+  // Thiếu / sai / đồng hồ máy lệch quá xa → giờ trạm nhận
+  for (const x of [undefined, 'abc', new Date('2026-10-01T00:00:00+07:00').getTime(), new Date('2026-11-02T09:00:00+07:00').getTime()]) {
+    assert.match(tin(x), /Thời điểm: 02\.11\.2026, 08:15:00/);
+  }
+  // Hàng Ngưỡng trắng cũng ghi giờ chạy xong
+  const k = khoGia();
+  goi(k, { hanh_dong: 'thong_ke_tach', xong_ms: new Date('2026-11-02T08:14:00+07:00').getTime(),
+    so_lieu: { thu_muc: '/y', ho_so: 1, van_ban: 2, so_trang: 3, bo_index: 0, bo_trang: 0, split: 0, sao_nguyen: 0, ho_so_loi: 0, thoi_gian_ms: 500 },
+    nguong: { t1: 1, t2: 3.2, tk: {}, csv: 'a\n', ten_csv: 'n.csv', tieu_de: ['A'], mo_ta: [], dong: ['x', 'y', 'z', 'w', 'v'] } });
+  assert.equal(k.nguong[0][0], '2026-11-02 08:14:00');
+});

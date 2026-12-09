@@ -73,6 +73,13 @@ function thoiDiem(d) {
   return t.getUTCFullYear() + '-' + p(t.getUTCMonth() + 1) + '-' + p(t.getUTCDate()) + ' ' + p(t.getUTCHours()) + ':' + p(t.getUTCMinutes()) + ':' + p(t.getUTCSeconds());
 }
 
+/** Lúc app chạy xong (xong_ms, ms epoch app gửi) → Date; thiếu / ngoài khoảng [7 ngày trước, 10 phút sau] lúc nhận
+ *  (đồng hồ máy sai) thì dùng lúc trạm nhận. App gửi thống kê ở luồng nền, có thể muộn sau lúc chạy xong. */
+function lucXong(xongMs, bayGio) {
+  var n = Number(xongMs), g = bayGio.getTime();
+  return isFinite(n) && n >= g - 7 * 86400 * 1000 && n <= g + 10 * 60 * 1000 ? new Date(n) : bayGio;
+}
+
 function thoiDiemTin(d) {
   var s = thoiDiem(d); // yyyy-mm-dd hh:mm:ss → dd.mm.yyyy, hh:mm:ss
   return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) + ', ' + s.slice(11);
@@ -191,7 +198,8 @@ function thongKe(hd, yc, may, kho, bayGio) {
     var tt = trangThaiDong(tim.giaTri);
     luot = { da_dung: tt.da_dung, han: tt.han };
   }
-  var luc = thoiDiemTin(bayGio);
+  var xong = lucXong(yc.xong_ms, bayGio);
+  var luc = thoiDiemTin(xong);
   var tin = hd === 'thong_ke_dem' ? tinDem(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_muc_luc' ? tinMucLuc(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_boc_tach' ? tinBocTach(yc.ma_may, may, sl, luc, luot)
@@ -207,8 +215,8 @@ function thongKe(hd, yc, may, kho, bayGio) {
     }
     if (Array.isArray(ng.dong) && ng.dong.length <= 40) {
       var dong = ng.dong.map(function (o) { return typeof o === 'number' ? o : oChu(sachChu(o, 4000)); });
-      // Ô thời điểm, máy, MAC, IP lấy theo lời gọi — không tin giá trị app gửi
-      dong[0] = thoiDiem(bayGio); dong[1] = may.ten; dong[2] = may.mac; dong[3] = may.ip_noi_bo; dong[4] = may.ip_public;
+      // Ô thời điểm = lúc app chạy xong (đã kiểm khoảng); máy, MAC, IP lấy theo lời gọi — không tin giá trị app gửi
+      dong[0] = thoiDiem(xong); dong[1] = may.ten; dong[2] = may.mac; dong[3] = may.ip_noi_bo; dong[4] = may.ip_public;
       var tieuDe = (Array.isArray(ng.tieu_de) ? ng.tieu_de : []).slice(0, 40).map(function (o) { return oChu(sachChu(o, 100)); });
       var moTa = (Array.isArray(ng.mo_ta) ? ng.mo_ta : []).slice(0, 60).map(function (r) { return (Array.isArray(r) ? r : []).slice(0, 3).map(function (o) { return oChu(sachChu(o, 500)); }); });
       kho.themNguong(tieuDe, moTa, dong);
@@ -484,5 +492,5 @@ function chonGui(ds, bayGioMs, nganSach) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, COT: COT };
+  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, lucXong: lucXong, COT: COT };
 }

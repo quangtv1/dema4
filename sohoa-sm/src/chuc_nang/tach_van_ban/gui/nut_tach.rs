@@ -340,8 +340,8 @@ impl ManTach {
         self.da_tach = Some((so_lieu.ho_so, so_lieu.van_ban));
         let thoi_gian = t.bat_dau.elapsed();
         // Gửi trạm ở luồng gửi của license (trạm soạn tin + CSV Telegram, ghi 1 hàng tab "Ngưỡng trắng"); test dùng kho giả
-        let (thu_muc, sl, tk, nguong) = (self.thu_muc.trim().to_string(), so_lieu.clone(), t.thong_ke, t.nguong);
-        let co_telegram = self.license.thong_ke("thong_ke_tach", move |may| crate::chung::tram::so_lieu_tach(may, &thu_muc, &sl, thoi_gian, tk.as_ref(), nguong));
+        let (thu_muc, sl, tk, nguong, xong) = (self.thu_muc.trim().to_string(), so_lieu.clone(), t.thong_ke, t.nguong, chrono::Local::now());
+        let co_telegram = self.license.thong_ke("thong_ke_tach", move |may| crate::chung::tram::so_lieu_tach(may, &thu_muc, &sl, thoi_gian, tk.as_ref(), nguong, xong));
         let ten_thu_muc = Path::new(self.thu_muc.trim().trim_end_matches(['/', '\\'])).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         self.xong_tach = Some(XongTach { ten_thu_muc, so_lieu, ra: t.ra, log, thoi_gian, da_dung: t.dung.load(Ordering::Relaxed), khong_xoa: kq.khong_xoa, loi, so_canh_bao: kq.canh_bao.len(), co_telegram });
     }

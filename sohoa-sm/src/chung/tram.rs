@@ -262,7 +262,7 @@ pub struct SoLieuSaoLuu {
 }
 
 /// Số liệu 1 lần Tách + thống kê ngưỡng trắng (tin, file CSV, 1 hàng tab "Ngưỡng trắng" — trạm ghi).
-pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::chuc_nang::tach_van_ban::core::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32)) -> Value {
+pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegram::SoLieuTach, thoi_gian: Duration, thong_ke: Option<&crate::chuc_nang::tach_van_ban::core::thong_ke_nguong::ThongKeNguong>, nguong: (f32, f32), xong: chrono::DateTime<chrono::Local>) -> Value {
     use crate::chuc_nang::tach_van_ban::core::thong_ke_nguong as tkn;
     let mut v = json!({ "so_lieu": {
         "thu_muc": duong_dan_tuyet_doi(thu_muc),
@@ -271,7 +271,7 @@ pub fn so_lieu_tach(may: &ThongTinMay, thu_muc: &str, sl: &crate::chung::telegra
         "thoi_gian_ms": thoi_gian.as_millis() as u64,
     }});
     let Some(tk) = thong_ke else { return v };
-    let bay_gio = chrono::Local::now();
+    let bay_gio = xong;
     let ten = std::path::Path::new(thu_muc.trim_end_matches(['/', '\\'])).file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let dau = [
         bay_gio.format("%Y-%m-%d %H:%M:%S").to_string(),
@@ -525,11 +525,11 @@ mod tests {
         assert!(!d.to_string().contains("bí mật"), "không gửi nội dung kết quả đếm");
 
         let sl = crate::chung::telegram::SoLieuTach { ho_so: 2, van_ban: 211, so_trang: 476, bo_index: 209, bo_trang: 1, ..Default::default() };
-        let t = so_lieu_tach(&may(), "/a/ho_so", &sl, Duration::from_secs(2), None, (1.0, 3.2));
+        let t = so_lieu_tach(&may(), "/a/ho_so", &sl, Duration::from_secs(2), None, (1.0, 3.2), chrono::Local::now());
         assert_eq!(t["so_lieu"]["van_ban"], 211);
         assert!(t.get("nguong").is_none());
         let tk = ThongKeNguong { o: vec![(0, 0); 101], trang_tu_dong: 120, de_xuat: Some((0.9, 3.4)), ..Default::default() };
-        let t = so_lieu_tach(&may(), "/a/ho_so", &sl, Duration::from_secs(2), Some(&tk), (1.0, 3.2));
+        let t = so_lieu_tach(&may(), "/a/ho_so", &sl, Duration::from_secs(2), Some(&tk), (1.0, 3.2), chrono::Local::now());
         let ng = &t["nguong"];
         assert_eq!((ng["t1"].as_f64(), ng["tk"]["trang_tu_dong"].as_u64(), ng["tk"]["de_xuat"][1].as_f64().map(|x| (x * 10.0).round())), (Some(1.0), Some(120), Some(34.0)));
         assert!(ng["ten_csv"].as_str().unwrap().starts_with("nguong_ho_so_") && ng["csv"].as_str().unwrap().contains("may=PC-01"));

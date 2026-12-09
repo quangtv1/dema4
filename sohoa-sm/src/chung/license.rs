@@ -582,7 +582,18 @@ impl KiemTra {
         if self.chung.kho.is_none() {
             return false;
         }
-        self.gui(Viec::ThongKe(hanh_dong, Box::new(soan)));
+        // Lúc chạy xong lấy ngay tại đây: luồng gửi có thể gửi muộn (xếp sau đồng bộ lượt, mạng chậm), trạm ghi giờ này vào tin
+        let xong_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        self.gui(Viec::ThongKe(
+            hanh_dong,
+            Box::new(move |may| {
+                let mut v = soan(may);
+                if let serde_json::Value::Object(m) = &mut v {
+                    m.insert("xong_ms".into(), xong_ms.into());
+                }
+                v
+            }),
+        ));
         true
     }
 
