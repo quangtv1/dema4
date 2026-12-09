@@ -1,9 +1,9 @@
-//! Lọc nâng cao dùng chung (Xóa ghim: danh sách file; Tách văn bản: danh sách hồ sơ): điều kiện (khổ A0–A7, chiều, dải
-//! trang), hàm khớp, tìm tên không dấu và khối vẽ ở đáy cột trái.
+//! Lọc nâng cao dùng chung: điều kiện (khổ A0–A7, chiều, dải trang), hàm khớp, tìm tên không dấu. Khối vẽ ở đáy cột
+//! trái dùng cho Xóa ghim (danh sách file); Tách văn bản có khối riêng kiểu "Lọc chữ ký" và chỉ dùng phần lõi khớp.
 //!
 //! Khối vẽ theo kiểu Xóa ghim (prototype đã chốt): hàng 30 px gồm ô bật / tắt · "Lọc nâng cao" đậm (+ "· đang lọc") ·
 //! mũi thu / mở; mở ra: khổ (lưới 4 cột), chiều, dải trang, ghi chú, nút Bỏ lọc / Áp dụng. Chỉ áp khi bấm Áp dụng;
-//! tắt ô thì giữ điều kiện đã áp nhưng không lọc. Ô Tìm kiếm (tuỳ màn) nằm ở đầu khối.
+//! tắt ô thì giữ điều kiện đã áp nhưng không lọc.
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 use unicode_normalization::UnicodeNormalization;
@@ -169,17 +169,13 @@ pub fn khop_ten(ten: &str, tim: &str) -> bool {
 
 /// Tham số 1 lần vẽ khối.
 pub struct ThongSoKhoi<'a> {
-    /// Tên mục đang lọc, viết thường ("file", "hồ sơ") — dùng trong chú thích.
+    /// Tên mục đang lọc, viết thường ("file") — dùng trong chú thích.
     pub don_vi: &'a str,
-    /// Khổ / chiều có mặt trong các mục đang mở; `None` = chưa có dữ liệu trang → chỉ vẽ ô Tìm kiếm.
-    pub co_mat: Option<([bool; 8], bool, bool)>,
-    /// Ô Tìm kiếm ở đầu khối: (chuỗi tìm, nhãn). `None` = màn không dùng ô này trong khối.
-    pub tim: Option<(&'a mut String, &'a str)>,
-    /// "x / y" mục khớp (chỉ truyền khi đang lọc).
-    pub dem: Option<(usize, usize)>,
+    /// Khổ / chiều có mặt trong các mục đang mở.
+    pub co_mat: ([bool; 8], bool, bool),
 }
 
-/// Vẽ khối ở đáy cột (đo cao vào `tt.cao`): Tìm kiếm (nếu có) rồi hàng Lọc nâng cao và phần mở rộng.
+/// Vẽ khối ở đáy cột (đo cao vào `tt.cao`): hàng Lọc nâng cao và phần mở rộng.
 pub fn ve(ui: &mut egui::Ui, tt: &mut TrangThaiLoc, ts: ThongSoKhoi<'_>) {
     let cao = ui
         .scope(|ui| {
@@ -201,18 +197,7 @@ fn ve_khoi(ui: &mut egui::Ui, tt: &mut TrangThaiLoc, ts: ThongSoKhoi<'_>) {
         ui.painter().rect_filled(o, 0.0, tk::NEN_HANG_SAP);
     }
     ui.painter().hline(o.x_range(), o.top() + 0.5, Stroke::new(1.0, tk::VIEN_KHUNG));
-    let ThongSoKhoi { don_vi, co_mat, tim, dem } = ts;
-    if let Some((chuoi, nhan)) = tim {
-        o_tim(ui, chuoi, nhan);
-    }
-    if let Some((x, y)) = dem {
-        ui.horizontal(|ui| {
-            ui.add_space(10.0);
-            ui.label(egui::RichText::new(format!("{x} / {y} {don_vi}")).font(font(tk::CHU_NHO)).color(tk::CHU_PHU));
-        });
-        ui.add_space(2.0);
-    }
-    let Some((co_kho, co_ngang, co_doc)) = co_mat else { return };
+    let ThongSoKhoi { don_vi, co_mat: (co_kho, co_ngang, co_doc) } = ts;
     let (o_hang, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), tk::kh(30.0)), Sense::hover());
     let mut hang = ui.new_child(egui::UiBuilder::new().max_rect(o_hang.shrink2(egui::vec2(10.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
     hang.spacing_mut().item_spacing.x = 0.0;
@@ -305,7 +290,6 @@ fn ve_khoi(ui: &mut egui::Ui, tt: &mut TrangThaiLoc, ts: ThongSoKhoi<'_>) {
         if o.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             ap = true;
         }
-        phu(ui, &format!("Giữ {don_vi} có ít nhất 1 trang khớp các điều kiện trên."), tk::CHU_NHO);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             let r = ui.add(egui::Button::new(egui::RichText::new("Áp dụng").font(font(tk::CHU_CO)).color(Color32::WHITE)).fill(widget::xanh()).stroke(Stroke::new(1.0, widget::xanh())).corner_radius(widget::bo_nut(tk::kh(24.0))).min_size(egui::vec2(0.0, tk::kh(24.0))));
@@ -322,29 +306,6 @@ fn ve_khoi(ui: &mut egui::Ui, tt: &mut TrangThaiLoc, ts: ThongSoKhoi<'_>) {
     } else if bo {
         tt.ap = None;
     }
-}
-
-/// Ô Tìm kiếm (kính lúp trong ô) ở đầu khối; Esc xoá chuỗi tìm.
-fn o_tim(ui: &mut egui::Ui, chuoi: &mut String, nhan: &str) {
-    ui.add_space(6.0);
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        let rong = (ui.available_width() - 8.0).max(60.0);
-        let te = ui.add(
-            egui::TextEdit::singleline(chuoi)
-                .hint_text(format!("{nhan}…"))
-                .desired_width(rong)
-                .min_size(egui::vec2(rong, tk::kh(tk::CAO_NUT)))
-                .align(egui::Align2::LEFT_CENTER)
-                .margin(egui::Margin { left: 24, right: 6, top: 0, bottom: 0 }),
-        );
-        icon_svg::ve(ui, Rect::from_min_size(egui::pos2(te.rect.left() + 7.0, te.rect.center().y - 6.0), egui::vec2(12.0, 12.0)), "kinh_lup", None);
-        te.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, nhan));
-        if te.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-            chuoi.clear();
-        }
-    });
-    ui.add_space(4.0);
 }
 
 /// 1 ô tick trong hàng tự xuống dòng: xin trước đúng bề rộng ô (hộp 14 + 6 + chữ) để hết chỗ thì xuống dòng

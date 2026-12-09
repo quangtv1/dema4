@@ -109,15 +109,27 @@ pub fn khop_tim(ten: &str, tim: &str) -> bool {
 
 /// Dải đáy cột trái: ô tìm (chìm khi không dùng, nổi khi bấm vào / đang có chữ) + nút thu gọn / mở rộng.
 pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut bool) {
-    day_tuy_chon(ui, id, Some((tim, goi_y)), gon);
+    day_tuy_chon(ui, id, Some((tim, goi_y)), Some(gon));
 }
 
-/// Dải đáy chỉ có nút thu gọn / mở rộng (ô tìm đã nằm ở nơi khác, vd. đầu khối Lọc nâng cao).
-pub fn day_nut(ui: &mut egui::Ui, id: &str, gon: &mut bool) {
-    day_tuy_chon(ui, id, None, gon);
+/// Dải đáy chỉ có ô tìm (nút thu gọn / mở rộng nằm nơi khác, vd. hàng tab).
+pub fn day_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str) {
+    day_tuy_chon(ui, id, Some((tim, goi_y)), None);
 }
 
-fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)>, gon: &mut bool) {
+/// Nút thu gọn / mở rộng cột trái đặt vừa trong `o` (24 × 24, giữa theo chiều dọc); trả về true khi vừa đổi.
+pub fn nut_thu_gon(ui: &mut egui::Ui, o: Rect, gon: &mut bool) -> bool {
+    let (bt, chu) = if *gon { (BieuTuong::MoRong, "Mở rộng cột trái") } else { (BieuTuong::ThuGon, "Thu gọn cột trái — mở rộng vùng xem") };
+    let vung = Rect::from_center_size(o.center(), egui::vec2(24.0, 24.0));
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(vung));
+    let bam = bieu_tuong::nut(&mut con, bt, chu, true).clicked();
+    if bam {
+        *gon = !*gon;
+    }
+    bam
+}
+
+fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)>, mut gon: Option<&mut bool>) {
     let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
     // Red Hat: nền trắng như khối chứa nó (không lộ góc dưới bo tròn), đường kẻ nhạt, nút thu gọn tròn
     let (nen, vien, le) = if bk.la_red_hat { (bk.tam, bk.vien_nhat, egui::Margin { left: 12, right: 8, top: 0, bottom: 0 }) } else { (NEN_DAY, VIEN_NHAT, egui::Margin::symmetric(6, 0)) };
@@ -127,9 +139,11 @@ fn day_tuy_chon(ui: &mut egui::Ui, id: &str, mut tim: Option<(&mut String, &str)
         ui.painter().hline(vung.expand2(egui::vec2(le.left as f32, 0.0)).x_range(), vung.top() + 0.5, Stroke::new(1.0, vien));
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            if let (false, Some((tim, goi_y))) = (*gon, tim.as_mut()) {
-                o_tim(ui, id, tim, goi_y, ui.available_width() - 30.0);
+            let da_gon = gon.as_deref().copied().unwrap_or(false);
+            if let (false, Some((tim, goi_y))) = (da_gon, tim.as_mut()) {
+                o_tim(ui, id, tim, goi_y, ui.available_width() - if gon.is_some() { 30.0 } else { 0.0 });
             }
+            let Some(gon) = gon else { return };
             let (bt, chu) = if *gon { (BieuTuong::MoRong, "Mở rộng cột trái") } else { (BieuTuong::ThuGon, "Thu gọn cột trái — mở rộng vùng xem") };
             if *gon {
                 ui.add_space(((ui.available_width() - 24.0) / 2.0).max(0.0));

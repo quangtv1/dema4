@@ -110,6 +110,7 @@ impl ManTach {
 
     /// Khung làm việc: hàng thư mục, hàng tab, cột trái + vùng duyệt, dòng Thông tin + nút Tách.
     fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, ch: &CauHinhPhanTich, ctx: &egui::Context, viec: &mut Vec<Viec>) {
+        self.khung_luoi = None;
         if bang_kieu::bang(ctx).la_red_hat {
             self.ve_lam_viec_rh(ui, cfg, ch, ctx, viec);
             return;
@@ -159,6 +160,7 @@ impl ManTach {
             });
         }
         let bk = bang_kieu::bang(ui.ctx());
+        self.khung_luoi = Some(ui.available_rect_before_wrap());
         if bk.la_red_hat && self.bang.is_some() {
             egui::Frame::new().fill(bk.nen_luoi).show(ui, |ui| self.luoi(ui, cfg, viec));
         } else {
@@ -239,6 +241,11 @@ impl ManTach {
                 phan_hoi.on_hover_text("Phân tích thư mục trước");
             }
             x += rong;
+        }
+        // Ngay bên phải tab Văn bản: nút thu gọn / mở rộng cột trái (áp cho cả hai tab)
+        if crate::giao_dien::cot_trai::nut_thu_gon(ui, Rect::from_min_size(egui::pos2(x + 6.0, rect.top()), egui::vec2(24.0, cao)), &mut self.trai_gon) {
+            self.hs_dang_cuon = None;
+            self.cuon_ds_vb = true;
         }
         // Bên phải: chữ tiến độ + nút ẩn/hiện dòng thư mục
         let nut_r = Rect::from_min_size(egui::pos2(rect.right() - 30.0, rect.top() + (cao - 24.0) / 2.0), egui::vec2(24.0, 24.0));

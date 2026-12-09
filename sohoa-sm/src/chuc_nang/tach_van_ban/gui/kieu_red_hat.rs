@@ -109,9 +109,7 @@ impl ManTach {
             let trai = cot_trai_panel_rh("tach_ho_so_rh", gon, rong_cu, khe).show(ui, |ui| {
                 bang_kieu::tam(ui, bk, Margin::ZERO, true, |ui| {
                     ui.spacing_mut().item_spacing = sp;
-                    if !gon {
-                        self.hang_tab_rh(ui);
-                    }
+                    self.hang_tab_rh(ui, gon);
                     match self.tab {
                         Tab::HoSo => self.bang_ho_so(ui),
                         Tab::VanBan => self.bang_van_ban(ui, cfg, viec),
@@ -193,11 +191,19 @@ impl ManTach {
     }
 
     /// Hàng tab đầu cột trái: Hồ sơ (n) | Văn bản (n), gạch chân tím màu chức năng ở tab đang chọn.
-    fn hang_tab_rh(&mut self, ui: &mut egui::Ui) {
+    fn hang_tab_rh(&mut self, ui: &mut egui::Ui, gon: bool) {
         let cao = chu_de::khung(CAO_TIEU_DE);
         let bk = bang_kieu::bang(ui.ctx());
         let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
+        // Cột thu gọn: không đủ chỗ cho hai tab, chỉ còn nút mở rộng
+        if gon {
+            if cot_trai::nut_thu_gon(ui, Rect::from_center_size(rect.center(), egui::vec2(24.0, cao)), &mut self.trai_gon) {
+                self.hs_dang_cuon = None;
+                self.cuon_ds_vb = true;
+            }
+            return;
+        }
         let so_hs = self.bang.as_ref().map_or(self.xem_truoc.ten.len(), |b| b.ho_so.len());
         let so_vb = self.tong_van_ban();
         let da_pt = self.da_phan_tich();
@@ -225,6 +231,12 @@ impl ManTach {
                 ph.on_hover_text("Phân tích thư mục trước");
             }
             x += rong;
+        }
+        // Ngay bên phải tab Văn bản (không tràn khỏi cột hẹp)
+        let x_nut = (x + 6.0).min(rect.right() - 28.0);
+        if cot_trai::nut_thu_gon(ui, Rect::from_min_size(egui::pos2(x_nut, rect.top()), egui::vec2(24.0, cao)), &mut self.trai_gon) {
+            self.hs_dang_cuon = None;
+            self.cuon_ds_vb = true;
         }
     }
 

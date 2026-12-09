@@ -175,10 +175,12 @@ impl ManTach {
     /// Vùng phải của tab Văn bản: thanh điều hướng, dòng đáy, lưới / xem trang của văn bản đang chọn.
     pub(super) fn noi_dung_van_ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, viec: &mut Vec<Viec>) {
         if self.ds_vb.is_empty() {
+            self.khung_luoi = Some(ui.max_rect());
             ui.centered_and_justified(|ui| ui.label(RichText::new("Chưa có văn bản nào").color(CHU_PHU)));
             return;
         }
         self.thanh_dieu_huong(ui, cfg, viec);
+        self.khung_luoi = Some(ui.available_rect_before_wrap());
         let vb = self.ds_vb[self.vb].clone();
         // Đáy vùng xem: trang trắng bị bỏ trong dải · số trang đang chọn (như dòng trạng thái tab Hồ sơ)
         let so_chon = self.chon_vb.so_luong();
@@ -207,10 +209,8 @@ impl ManTach {
     }
 
     pub(super) fn bang_van_ban(&mut self, ui: &mut egui::Ui, cfg: &CauHinh, viec: &mut Vec<Viec>) {
-        let gon_truoc = self.trai_gon;
-        super::cot_trai::day(ui, "day_trai_vb", &mut self.tim_vb, "Tìm văn bản", &mut self.trai_gon);
-        if self.trai_gon != gon_truoc {
-            self.cuon_ds_vb = true;
+        if !self.trai_gon {
+            super::cot_trai::day_tim(ui, "day_trai_vb", &mut self.tim_vb, "Tìm văn bản");
         }
         let (vb, cuon) = (self.vb, std::mem::take(&mut self.cuon_ds_vb));
         // Kéo trang sang văn bản khác cùng hồ sơ: dòng đang nằm dưới con trỏ lấy ở khung trước để tô, khung này tính lại

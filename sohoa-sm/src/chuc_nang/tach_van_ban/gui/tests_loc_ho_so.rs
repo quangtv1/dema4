@@ -1,5 +1,5 @@
-//! Test lọc hồ sơ ở cột trái tab Hồ sơ: ô Tìm kiếm ở đầu khối Lọc nâng cao, khối nằm đáy cột; lọc chỉ là hiển thị
-//! (cột hồ sơ, lưới, danh sách văn bản) và không đổi nhãn.
+//! Test lọc hồ sơ ở cột trái tab Hồ sơ (khối Lọc nâng cao kiểu Lọc chữ ký, áp ngay), thông báo nổi trong vùng lưới và
+//! nút thu gọn cột trái ở hàng tab; lọc chỉ là hiển thị (cột hồ sơ, lưới, danh sách văn bản) và không đổi nhãn.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -49,76 +49,113 @@ fn ho_so_cua_luoi(m: &ManTach) -> Vec<u32> {
     hs
 }
 
-/// Khối Lọc nâng cao nằm đáy cột trái, ô Tìm kiếm ở đầu khối; mặc định thu gọn, chưa lọc gì.
+/// Khối Lọc nâng cao nằm đáy cột trái, không còn ô Tìm hồ sơ; mặc định thu gọn, chưa lọc, không có Reset.
 #[test]
-fn khoi_loc_o_day_cot_o_tim_o_dau_khoi() {
+fn khoi_loc_o_day_cot_khong_con_o_tim() {
     let (man, h) = chay(man_mau());
-    let tim = h.get_by_label("Tìm hồ sơ").rect();
-    let bat = h.get_by_label("Bật / tắt lọc nâng cao").rect();
-    let thu_gon = h.get_by_label("Thu gọn cột trái — mở rộng vùng xem").rect();
-    assert!(tim.max.y <= bat.min.y, "ô tìm nằm trên hàng Lọc nâng cao ({tim:?} / {bat:?})");
-    assert!(bat.max.y <= thu_gon.min.y, "khối nằm trên dải thu gọn ở đáy cột ({bat:?} / {thu_gon:?})");
-    assert!(h.query_by_label("ho_so_a.pdf").is_some_and(|n| n.rect().max.y < tim.min.y), "danh sách hồ sơ nằm trên khối");
+    assert!(h.query_by_label("Tìm hồ sơ").is_none(), "không còn ô Tìm hồ sơ");
+    assert!(h.query_by_label("Bật / tắt lọc nâng cao").is_none(), "không còn ô bật / tắt");
+    let td = h.get_by_label("Lọc nâng cao").rect();
+    assert!(h.query_by_label("ho_so_a.pdf").is_some_and(|n| n.rect().max.y < td.min.y), "danh sách hồ sơ nằm trên khối");
+    assert!(h.query_by_label("Reset").is_none(), "chưa lọc: không có Reset");
+    assert!(h.query_by_label("Thu gọn cột trái — mở rộng vùng xem").is_some_and(|n| n.rect().max.y < td.min.y), "nút thu gọn không còn ở đáy cột");
     let m = man.borrow();
     assert!(!m.loc_hs.mo, "mặc định thu gọn");
     assert!(!m.dang_loc_ho_so());
     assert_eq!(ho_so_cua_luoi(&m), [0, 1, 2]);
 }
 
-/// Gõ tìm không dấu: cột hồ sơ + lưới chỉ còn hồ sơ khớp, hiện "x / y hồ sơ"; xoá chữ → đủ lại. Nhãn không đổi.
+/// Bấm tiêu đề mở / thu gọn; chỉ liệt kê khổ / chiều có trong thư mục, mặc định tick hết.
 #[test]
-fn tim_khong_dau_loc_cot_va_luoi_xoa_chu_ve_du() {
+fn tieu_de_mo_thu_chi_liet_ke_kho_chieu_co_mat() {
     let (man, mut h) = chay(man_mau());
-    let nhan_truoc: Vec<_> = man.borrow().bang.as_ref().unwrap().trang.iter().map(|t| t.nhan()).collect();
-    h.get_by_label("Tìm hồ sơ").click();
-    h.run_steps(1);
-    h.get_by_label("Tìm hồ sơ").type_text("ho so dat");
-    h.run_steps(4);
-    {
-        let m = man.borrow();
-        assert_eq!(ho_so_cua_luoi(&m), [1], "lưới chỉ còn hồ sơ khớp");
-        assert_eq!(m.thu_tu.len(), 4);
+    assert!(h.query_by_label("A3").is_none(), "thu gọn: chưa liệt kê");
+    h.get_by_label("Lọc nâng cao").click();
+    h.run_steps(3);
+    assert!(man.borrow().loc_hs.mo);
+    for ten in ["A3", "A4", "Dọc", "Ngang"] {
+        assert!(h.query_by_label(ten).is_some(), "{ten} có trong thư mục");
     }
-    assert!(h.query_by_label("Hồ sơ Đất.pdf").is_some());
-    assert!(h.query_by_label("ho_so_a.pdf").is_none() && h.query_by_label("c.pdf").is_none(), "cột chỉ còn hồ sơ khớp");
-    assert!(h.query_by_label("1 / 3 hồ sơ").is_some(), "số đếm khi đang lọc");
-    assert_eq!(man.borrow().bang.as_ref().unwrap().trang.iter().map(|t| t.nhan()).collect::<Vec<_>>(), nhan_truoc, "lọc không đổi nhãn");
-    man.borrow_mut().tim_hs.clear();
-    h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 1, 2], "xoá chữ: đủ lại");
-    assert!(h.query_by_label("ho_so_a.pdf").is_some() && h.query_by_label("c.pdf").is_some());
-    assert!(h.query_by_label("1 / 3 hồ sơ").is_none(), "hết lọc: không còn số đếm");
+    for ten in ["A0", "A1", "A2", "A5", "A6", "A7"] {
+        assert!(h.query_by_label(ten).is_none(), "{ten} không có trang nào");
+    }
+    assert!(!man.borrow().dang_loc_ho_so(), "tick hết = không lọc");
+    h.get_by_label("Lọc nâng cao").click();
+    h.run_steps(3);
+    assert!(!man.borrow().loc_hs.mo && h.query_by_label("A3").is_none(), "bấm lần nữa: thu gọn");
 }
 
-/// Lọc khổ A3 rồi Áp dụng → chỉ hồ sơ có trang A3; tắt ô bật / tắt → đủ lại (giữ điều kiện); lọc chiều ngang.
+/// Bỏ tick 1 khổ → lưới bớt hồ sơ ngay, hiện Reset; Reset đưa về đủ. Bỏ tick Dọc → chỉ hồ sơ có trang ngang.
 #[test]
-fn loc_kho_ap_dung_tat_o_hien_du() {
+fn bo_tick_ap_ngay_va_reset() {
     let (man, mut h) = chay(man_mau());
-    man.borrow_mut().loc_hs.mo = true;
-    man.borrow_mut().loc_hs.nhap.kho = [false, false, false, true, false, false, false, false];
+    h.get_by_label("Lọc nâng cao").click();
     h.run_steps(3);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 1, 2], "đổi điều kiện chưa áp thì chưa lọc");
-    h.get_by_label("Áp dụng").click();
+    h.get_by_label("A3").click();
     h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [1], "chỉ hồ sơ có trang A3");
-    assert!(h.query_by_label("ho_so_a.pdf").is_none() && h.query_by_label("Hồ sơ Đất.pdf").is_some());
-    assert!(h.query_by_label("1 / 3 hồ sơ").is_some());
-    h.get_by_label("Bật / tắt lọc nâng cao").click();
+    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 2], "bỏ A3: lưới bớt hồ sơ chỉ có A3");
+    assert!(h.query_by_label("Đất.pdf").is_none() && h.query_by_label("Hồ sơ Đất.pdf").is_none(), "cột hồ sơ cũng bớt");
+    assert!(h.query_by_label("Reset").is_some(), "đang lọc: có Reset");
+    h.get_by_label("Reset").click();
     h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 1, 2], "tắt ô: hiện đủ");
-    assert!(man.borrow().loc_hs.ap.is_some(), "tắt ô vẫn giữ điều kiện");
-    h.get_by_label("Bật / tắt lọc nâng cao").click();
+    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 1, 2], "Reset: đủ lại");
+    assert!(h.query_by_label("Reset").is_none() && h.query_by_label("Hồ sơ Đất.pdf").is_some());
+    h.get_by_label("Dọc").click();
     h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [1]);
-    h.get_by_label("Bỏ lọc").click();
-    h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [0, 1, 2], "Bỏ lọc: đủ lại");
-    // Chiều: chọn đủ khổ, bỏ Dọc → chỉ hồ sơ có trang ngang (hồ sơ c)
-    man.borrow_mut().loc_hs.nhap = Default::default();
-    man.borrow_mut().loc_hs.nhap.doc = false;
-    h.get_by_label("Áp dụng").click();
-    h.run_steps(4);
-    assert_eq!(ho_so_cua_luoi(&man.borrow()), [2]);
+    assert_eq!(ho_so_cua_luoi(&man.borrow()), [2], "bỏ Dọc: chỉ hồ sơ có trang ngang");
+    // Đang lọc mà thu gọn: tiêu đề vẫn có Reset
+    h.get_by_label("Lọc nâng cao").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Reset").is_some());
+    assert!(man.borrow().dang_loc_ho_so());
+}
+
+fn bao_noi_trong_luoi(tab: Tab) {
+    let mut man = man_mau();
+    man.cap_nhat_thu_tu();
+    man.cap_nhat_ds_vb();
+    man.tab = tab;
+    let chu = "Thông báo nổi rất dài để kiểm tra việc xuống dòng khi vùng lưới xem PDF hẹp, không được tràn ra ngoài vùng lưới";
+    man.bao_noi = Some((chu.to_string(), std::time::Instant::now()));
+    let (man, mut h) = chay_kiem_a11y(man, false);
+    h.run_steps(3);
+    let luoi = man.borrow().khung_luoi.expect("đã ghi vùng lưới");
+    assert!(luoi.left() > 150.0 && luoi.top() > 40.0, "lưới nằm bên phải cột trái, dưới hàng tab: {luoi:?}");
+    let o = h.get_by_label(chu).rect();
+    assert!(luoi.contains_rect(o), "thông báo nằm trong vùng lưới: {o:?} / {luoi:?}");
+    assert!(o.right() <= luoi.right() - 12.0 + 1.0 && o.top() >= luoi.top() + 12.0 - 1.0, "cách mép ~12: {o:?} / {luoi:?}");
+}
+
+/// Thông báo nổi nằm trong vùng lưới xem PDF của từng tab (không phải cả khung làm việc).
+#[test]
+fn thong_bao_noi_nam_trong_vung_luoi_hai_tab() {
+    bao_noi_trong_luoi(Tab::HoSo);
+    bao_noi_trong_luoi(Tab::VanBan);
+}
+
+/// Nút thu gọn / mở rộng cột trái nằm ở hàng tab, bên phải tab Văn bản, ở cả hai tab; bấm đổi được.
+#[test]
+fn nut_cot_trai_o_hang_tab_ben_phai_tab_van_ban() {
+    for tab in [Tab::HoSo, Tab::VanBan] {
+        let mut man = man_mau();
+        man.cap_nhat_thu_tu();
+        man.cap_nhat_ds_vb();
+        man.tab = tab;
+        let (man, mut h) = chay_kiem_a11y(man, false);
+        // Nút tab Văn bản: nút khớp tên nằm cao nhất, ngoài cột trái / lưới
+        let tab_vb = h.query_all_by_label_contains("Văn bản").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top()).then(a.left().total_cmp(&b.left()))).expect("tab Văn bản");
+        let nut = h.get_by_label("Thu gọn cột trái — mở rộng vùng xem").rect();
+        assert!(nut.left() >= tab_vb.right() && nut.center().y > tab_vb.top() && nut.center().y < tab_vb.bottom(), "{tab:?}: nút ở hàng tab, bên phải tab Văn bản ({nut:?} / {tab_vb:?})");
+        let y_hang = nut.center().y;
+        h.get_by_label("Thu gọn cột trái — mở rộng vùng xem").click();
+        h.run_steps(4);
+        assert!(man.borrow().trai_gon, "{tab:?}: thu gọn");
+        let nut = h.get_by_label("Mở rộng cột trái").rect();
+        assert!((nut.center().y - y_hang).abs() < 2.0, "{tab:?}: nút vẫn ở hàng tab khi thu gọn");
+        h.get_by_label("Mở rộng cột trái").click();
+        h.run_steps(4);
+        assert!(!man.borrow().trai_gon, "{tab:?}: mở rộng lại");
+    }
 }
 
 /// Tab Văn bản chỉ liệt kê văn bản của hồ sơ khớp; chọn riêng 1 hồ sơ ở cột thì lưới giữ nguyên hồ sơ đó.
@@ -129,7 +166,7 @@ fn tab_van_ban_va_chon_rieng_ho_so() {
     man.cap_nhat_ds_vb();
     let so_vb = man.ds_vb.len();
     assert!(man.ds_vb.iter().any(|v| v.ho_so == 0) && man.ds_vb.iter().any(|v| v.ho_so == 1));
-    man.tim_hs = "Đất".into();
+    man.loc_hs.dk.kho[4] = false;
     man.cap_nhat_loc_hs();
     assert!(man.dang_loc_ho_so() && man.ho_so_hien(1) && !man.ho_so_hien(0) && !man.ho_so_hien(2));
     man.cap_nhat_thu_tu();

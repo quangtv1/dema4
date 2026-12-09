@@ -319,10 +319,6 @@ fn chup_man_tach() {
     harness.run_steps(3);
     harness.render().unwrap().save(thu_muc_anh.join("tach_1c_gon.png")).unwrap();
     harness.state_mut().tach.trai_gon = false;
-    harness.state_mut().tach.tim_hs = "2".into();
-    harness.run_steps(3);
-    harness.render().unwrap().save(thu_muc_anh.join("tach_1d_tim.png")).unwrap();
-    harness.state_mut().tach.tim_hs.clear();
     harness.state_mut().tach.chon.bo_het();
     harness.state_mut().tach.loc = crate::chuc_nang::tach_van_ban::gui::bang_trang::Loc::NghiTrang;
     harness.run_steps(2);

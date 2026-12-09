@@ -196,6 +196,8 @@ pub struct ManTach {
     khung_phong_to: Option<Rect>,
     /// Khung trắng vùng làm việc (hàng tab + danh sách + lưới), khung trước: thông báo nổi nằm trong khung này.
     khung_view: Option<Rect>,
+    /// Vùng lưới xem PDF của tab đang mở (dưới thanh công cụ), khung trước: thông báo nổi nằm trong rect này.
+    khung_luoi: Option<Rect>,
     /// Trang đang chọn cuối cùng của từng bộ lọc (Tất cả, Index, Nghi trắng…): quay lại bộ lọc thì chọn lại trang đó;
     /// lần đầu vào bộ lọc (sau Phân tích) thì cuộn về đầu danh sách. Xoá khi đổi thư mục / phân tích lại.
     vi_tri_loc: std::collections::HashMap<Loc, u32>,
@@ -266,11 +268,10 @@ pub struct ManTach {
     bat_dau_pt: Option<Instant>,
     /// Vừa xoá cache: không ghi lại cache cũ trong bộ nhớ cho tới lần Phân tích sau.
     khong_ghi_cache: bool,
-    /// Cột trái: chuỗi tìm của từng tab, thu gọn (không lưu cfg: mở app luôn mở rộng), hồ sơ đã tự cuộn tới.
-    pub(crate) tim_hs: String,
-    /// Lọc nâng cao của cột hồ sơ (khổ / chiều / dải trang; khối dùng chung với Xóa ghim), kết quả lọc hồ sơ đã tính,
+    /// Cột trái: chuỗi tìm tab Văn bản, thu gọn (không lưu cfg: mở app luôn mở rộng), hồ sơ đã tự cuộn tới.
+    /// Lọc nâng cao của cột hồ sơ (khổ / chiều trang, áp ngay), kết quả lọc hồ sơ đã tính,
     /// và quy tắc xếp khổ của Cấu hình › Đếm trang A4 (cập nhật mỗi khung từ cấu hình).
-    pub(crate) loc_hs: crate::giao_dien::loc_nang_cao::TrangThaiLoc,
+    pub(crate) loc_hs: loc_ho_so::LocKhoChieu,
     bo_loc_hs: loc_ho_so::BoLocHoSo,
     quy_tac: crate::chung::pdf::dem::QuyTac,
     tim_vb: String,
@@ -359,6 +360,7 @@ impl Default for ManTach {
             o_luu_nhan: None,
             khung_phong_to: None,
             khung_view: None,
+            khung_luoi: None,
             vi_tri_loc: Default::default(),
             chon_nghi: None,
             trang_thai: String::new(),
@@ -405,7 +407,6 @@ impl Default for ManTach {
             cfg_doi: false,
             bat_dau_pt: None,
             khong_ghi_cache: false,
-            tim_hs: String::new(),
             loc_hs: Default::default(),
             bo_loc_hs: Default::default(),
             quy_tac: Default::default(),

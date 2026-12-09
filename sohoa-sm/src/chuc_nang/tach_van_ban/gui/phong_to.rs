@@ -94,10 +94,11 @@ impl ManTach {
         // Góc trên phải, nằm trong khung: hộp Xem lớn thì dưới hàng công cụ, căn mép phải nội dung hộp;
         // ngoài hộp thì trong khung vùng làm việc (dưới hàng tab), cách mép phải 12
         let trong_hop = self.phong_to.is_some().then_some(self.khung_phong_to).flatten().filter(|r| r.is_positive());
-        let goc = match (trong_hop, self.khung_view.filter(|r| r.is_positive())) {
-            (Some(r), _) => egui::pos2(r.right() - 8.0, r.top() + chu_de::khung(34.0)),
-            (None, Some(v)) => egui::pos2(v.right() - 12.0, v.top() + chu_de::khung(44.0)),
-            (None, None) => man.right_top() + egui::vec2(-16.0, chu_de::khung(56.0)),
+        let (goc, rong_toi_da) = match (trong_hop, self.khung_luoi.filter(|r| r.is_positive()), self.khung_view.filter(|r| r.is_positive())) {
+            (Some(r), ..) => (egui::pos2(r.right() - 8.0, r.top() + chu_de::khung(34.0)), (r.width() - 16.0).max(80.0)),
+            (None, Some(l), _) => (egui::pos2(l.right() - 12.0, l.top() + 12.0), (l.width() - 24.0).max(80.0)),
+            (None, None, Some(v)) => (egui::pos2(v.right() - 12.0, v.top() + chu_de::khung(44.0)), (v.width() - 24.0).max(80.0)),
+            (None, None, None) => (man.right_top() + egui::vec2(-16.0, chu_de::khung(56.0)), (man.width() - 32.0).max(80.0)),
         };
         // Nền xanh lá như chữ "Phân tích xong" ở chân, trong suốt ít; chữ trắng
         let (nen, vien, mau_chu) = (Color32::from_rgba_unmultiplied(0x00, 0x80, 0x00, 215), Color32::TRANSPARENT, Color32::WHITE);
@@ -108,7 +109,9 @@ impl ManTach {
                 .corner_radius(10.0)
                 .inner_margin(Margin::symmetric(14, 6))
                 .show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(mau_chu.gamma_multiply(do_ro)).size(chu_de::co(12.5))).extend());
+                    // Chữ dài xuống dòng trong bề rộng tối đa của vùng (trừ lề khung)
+                    ui.set_max_width((rong_toi_da - 28.0).max(40.0));
+                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(mau_chu.gamma_multiply(do_ro)).size(chu_de::co(12.5))).wrap());
                 });
         });
         ctx.request_repaint_after(std::time::Duration::from_millis(50));

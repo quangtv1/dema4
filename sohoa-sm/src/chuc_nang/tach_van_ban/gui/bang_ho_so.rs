@@ -16,13 +16,8 @@ use super::{Chay, ManTach, CAM};
 
 impl ManTach {
     pub(super) fn bang_ho_so(&mut self, ui: &mut egui::Ui) {
-        let gon_truoc = self.trai_gon;
-        cot_trai::day_nut(ui, "day_trai_hs", &mut self.trai_gon);
         if !self.trai_gon {
             self.khoi_loc_ho_so(ui);
-        }
-        if self.trai_gon != gon_truoc {
-            self.hs_dang_cuon = None;
         }
         let Some(b) = &self.bang else {
             let khung = ui.max_rect();
@@ -100,8 +95,7 @@ impl ManTach {
                     let i = row.index();
                     if khong_thay && i == 1 {
                         row.col(|ui| {
-                            let chu = if self.tim_hs.trim().is_empty() { "Không có hồ sơ nào khớp bộ lọc".to_string() } else { format!("Không có hồ sơ nào khớp “{}”", self.tim_hs.trim()) };
-                            cot_trai::bao_khong_thay(ui, &chu)
+                            cot_trai::bao_khong_thay(ui, "Không có hồ sơ nào khớp bộ lọc")
                         });
                         return;
                     }
@@ -193,7 +187,7 @@ impl ManTach {
             }
             return;
         }
-        let hien: Vec<usize> = (0..x.ten.len()).filter(|&i| cot_trai::khop_tim(&x.ten[i], &self.tim_hs)).collect();
+        let hien: Vec<usize> = (0..x.ten.len()).collect();
         if self.trai_gon {
             cot_trai::cot_so_gon(ui, "cot_so_hs", 1 + hien.len(), cao_dong_bang(), cao_dau_bang(), |i| if i == 0 { "∑".into() } else { (hien[i - 1] + 1).to_string() }, |i| if i == 0 { "Tất cả hồ sơ".into() } else { x.ten[hien[i - 1]].clone() }, |i| i == 0, |_| None, None);
             return;

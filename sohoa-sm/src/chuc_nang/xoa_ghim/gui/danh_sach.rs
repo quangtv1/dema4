@@ -94,7 +94,7 @@ impl ManXoaGhim {
             ui.allocate_ui(egui::vec2(ui.available_width(), cao_ds), |ui| self.cac_dong(ui));
             // Khối dùng chung đo cao của chính nó vào `loc_nc.cao` (scope riêng — min_rect của cả cột luôn chạm đáy)
             let co_mat = loc_nang_cao::co_mat(&self.thong_tin, &self.quy_tac);
-            loc_nang_cao::ve(ui, &mut self.loc_nc, ThongSoKhoi { don_vi: "file", co_mat: Some(co_mat), tim: None, dem: None });
+            loc_nang_cao::ve(ui, &mut self.loc_nc, ThongSoKhoi { don_vi: "file", co_mat });
         }
     }
 
