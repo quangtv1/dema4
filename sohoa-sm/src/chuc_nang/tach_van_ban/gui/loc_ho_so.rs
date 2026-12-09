@@ -23,11 +23,14 @@ struct KhoaLoc {
     quy_tac: QuyTac,
 }
 
+/// Khổ / chiều từng hồ sơ kèm khoá bảng trang đã tính ra chúng.
+type ThongTinCache = ((u64, usize, usize), Vec<Option<ThongTinFile>>);
+
 /// Bộ nhớ đệm lọc hồ sơ.
 #[derive(Default)]
 pub(super) struct BoLocHoSo {
     /// Khổ / chiều từng hồ sơ — chỉ phụ thuộc bảng trang (quy tắc xếp khổ áp lúc khớp).
-    tt: Option<((u64, usize, usize), Vec<Option<ThongTinFile>>)>,
+    tt: Option<ThongTinCache>,
     khoa: Option<KhoaLoc>,
     /// `None` = không lọc; `Some(v)`: `v[h]` = hồ sơ h khớp.
     khop: Option<Vec<bool>>,
@@ -114,7 +117,7 @@ impl ManTach {
         loc.phien += 1;
     }
 
-    fn tt_ho_so<'a>(bo: &'a mut Option<((u64, usize, usize), Vec<Option<ThongTinFile>>)>, b: &BangTrang) -> &'a [Option<ThongTinFile>] {
+    fn tt_ho_so<'a>(bo: &'a mut Option<ThongTinCache>, b: &BangTrang) -> &'a [Option<ThongTinFile>] {
         let k = khoa_bang(b);
         if bo.as_ref().is_none_or(|(c, _)| *c != k) {
             *bo = Some((k, thong_tin_ho_so(b)));
