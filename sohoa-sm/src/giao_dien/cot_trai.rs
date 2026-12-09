@@ -119,10 +119,18 @@ pub fn day_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str) {
 
 /// Nút thu gọn / mở rộng cột trái đặt vừa trong `o` (24 × 24, giữa theo chiều dọc); trả về true khi vừa đổi.
 pub fn nut_thu_gon(ui: &mut egui::Ui, o: Rect, gon: &mut bool) -> bool {
-    let (bt, chu) = if *gon { (BieuTuong::MoRong, "Mở rộng cột trái") } else { (BieuTuong::ThuGon, "Thu gọn cột trái — mở rộng vùng xem") };
-    let vung = Rect::from_center_size(o.center(), egui::vec2(24.0, 24.0));
-    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(vung));
-    let bam = bieu_tuong::nut(&mut con, bt, chu, true).clicked();
+    let chu = if *gon { "Mở rộng cột trái" } else { "Thu gọn cột trái — mở rộng vùng xem" };
+    let vung = Rect::from_center_size(o.center(), egui::vec2(26.0, 24.0));
+    let ph = ui.interact(vung, ui.id().with("nut_thu_gon_cot_trai"), Sense::click());
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, chu));
+    if ph.hovered() {
+        ui.painter().rect_filled(vung, 4.0, crate::giao_dien::chu_de::NUT_HOVER);
+        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+    }
+    // Icon SVG khung bo tròn có vạch dọc trái (cột bên)
+    let o_icon = Rect::from_center_size(vung.center(), egui::vec2(18.0, 18.0));
+    crate::giao_dien::icon_svg::anh(ui.ctx(), "cot_trai", Some(Color32::from_gray(0x3C)), o_icon.size()).paint_at(ui, o_icon);
+    let bam = ph.on_hover_text(chu).clicked();
     if bam {
         *gon = !*gon;
     }

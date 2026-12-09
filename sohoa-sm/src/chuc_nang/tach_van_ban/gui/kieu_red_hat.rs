@@ -233,7 +233,8 @@ impl ManTach {
             x += rong;
         }
         // Ngay bên phải tab Văn bản (không tràn khỏi cột hẹp)
-        let x_nut = (x + 6.0).min(rect.right() - 28.0);
+        // Hàng tab nằm trong cột trái: nút căn thẳng mép phải cột (không tràn khi cột hẹp)
+        let x_nut = if self.trai_gon { x + 6.0 } else { (rect.right() - 30.0).max(x + 6.0) }.min(rect.right() - 28.0);
         if cot_trai::nut_thu_gon(ui, Rect::from_min_size(egui::pos2(x_nut, rect.top()), egui::vec2(24.0, cao)), &mut self.trai_gon) {
             self.hs_dang_cuon = None;
             self.cuon_ds_vb = true;

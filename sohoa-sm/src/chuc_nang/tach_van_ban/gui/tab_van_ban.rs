@@ -176,7 +176,8 @@ impl ManTach {
     }
 
     pub(super) fn tab_van_ban(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh, viec: &mut Vec<Viec>) {
-        super::cot_trai_panel("tach_van_ban_trai", self.trai_gon, cfg.rong_cot_trai).show(ui, |ui| self.bang_van_ban(ui, cfg, viec));
+        let trai = super::cot_trai_panel("tach_van_ban_trai", self.trai_gon, cfg.rong_cot_trai).show(ui, |ui| self.bang_van_ban(ui, cfg, viec));
+        self.phai_cot_trai = Some(trai.response.rect.right());
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| self.noi_dung_van_ban(ui, cfg, viec));
     }
 

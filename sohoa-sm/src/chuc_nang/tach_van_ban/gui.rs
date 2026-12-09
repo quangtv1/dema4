@@ -196,6 +196,8 @@ pub struct ManTach {
     khung_phong_to: Option<Rect>,
     /// Khung trắng vùng làm việc (hàng tab + danh sách + lưới), khung trước: thông báo nổi nằm trong khung này.
     khung_view: Option<Rect>,
+    /// Mép phải cột trái (khung trước): nút thu gọn / mở rộng ở hàng tab căn thẳng mép này.
+    phai_cot_trai: Option<f32>,
     /// Vùng lưới xem PDF của tab đang mở (dưới thanh công cụ), khung trước: thông báo nổi nằm trong rect này.
     khung_luoi: Option<Rect>,
     /// Trang đang chọn cuối cùng của từng bộ lọc (Tất cả, Index, Nghi trắng…): quay lại bộ lọc thì chọn lại trang đó;
@@ -360,6 +362,7 @@ impl Default for ManTach {
             o_luu_nhan: None,
             khung_phong_to: None,
             khung_view: None,
+            phai_cot_trai: None,
             khung_luoi: None,
             vi_tri_loc: Default::default(),
             chon_nghi: None,

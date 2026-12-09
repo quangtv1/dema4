@@ -138,6 +138,7 @@ impl ManTach {
             let rong_cu = cfg.rong_cot_trai;
             let gon = self.trai_gon;
             let trai = cot_trai_panel("tach_ho_so", gon, cfg.rong_cot_trai).show(ui, |ui| self.bang_ho_so(ui));
+            self.phai_cot_trai = Some(trai.response.rect.right());
             let rong = trai.response.rect.width().round();
             if !gon && !self.trai_gon && (rong - rong_cu).abs() >= 1.0 && !ctx.input(|i| i.pointer.any_down()) {
                 cfg.rong_cot_trai = rong;
@@ -242,8 +243,12 @@ impl ManTach {
             }
             x += rong;
         }
-        // Ngay bên phải tab Văn bản: nút thu gọn / mở rộng cột trái (áp cho cả hai tab)
-        if crate::giao_dien::cot_trai::nut_thu_gon(ui, Rect::from_min_size(egui::pos2(x + 6.0, rect.top()), egui::vec2(24.0, cao)), &mut self.trai_gon) {
+        // Bên phải tab Văn bản: nút thu gọn / mở rộng cột trái (áp cho cả hai tab), căn thẳng mép phải cột trái
+        let x_nut = match self.phai_cot_trai {
+            Some(p) if !self.trai_gon => (p - 30.0).max(x + 6.0),
+            _ => x + 6.0,
+        };
+        if crate::giao_dien::cot_trai::nut_thu_gon(ui, Rect::from_min_size(egui::pos2(x_nut, rect.top()), egui::vec2(24.0, cao)), &mut self.trai_gon) {
             self.hs_dang_cuon = None;
             self.cuon_ds_vb = true;
         }

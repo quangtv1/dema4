@@ -48,3 +48,5 @@ trong prototype của dự án, không lấy từ bộ icon bên ngoài. Prototy
 nhưng không dùng: không có file nào ở đây lấy từ hai bộ đó.
 
 `tay_xoa` (cục tẩy, nút Xoá vẽ trong hộp Xem lớn của Tách) là hình vẽ tay của dự án.
+
+`cot_trai` (khung bo tròn có vạch dọc bên trái, nút thu gọn / mở rộng cột trái của Tách) là hình vẽ tay của dự án.

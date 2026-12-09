@@ -174,6 +174,7 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "rh_tai",
     "rh_dong_bo",
     "tay_xoa",
+    "cot_trai",
     // Bộ nét đen trắng của giao diện Cổ điển (icon chức năng nét 1) và hình thư mục / file nhiều màu của danh sách
     "cd_dem",
     "cd_tach",
