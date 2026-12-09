@@ -46,3 +46,5 @@ Mọi icon còn lại (`menu_*`, `caret`, `chev_*`, `thu_ds`, `mo_ds`, `mo_dich`
 `tt_*`, `cd_*`, `cdch_*`, `lon_pdf`, `lon_thu_muc`, `chay`, `vua_ngang`, `vua_cao`, `dau_xanh`, `tai`, `canh_bao`, `cfg_*`) là hình vẽ tay
 trong prototype của dự án, không lấy từ bộ icon bên ngoài. Prototype còn nhúng Tabler (MIT) và Phosphor (MIT) để so sánh,
 nhưng không dùng: không có file nào ở đây lấy từ hai bộ đó.
+
+`tay_xoa` (cục tẩy, nút Xoá vẽ trong hộp Xem lớn của Tách) là hình vẽ tay của dự án.

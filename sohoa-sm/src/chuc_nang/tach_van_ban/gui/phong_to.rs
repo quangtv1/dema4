@@ -2,7 +2,7 @@
 //!
 //! Bố cục: hàng đầu 1 hàng (‹ tên › · S│I│B · ↶│↷ · Xoay phải 90° · Xoá / Bỏ khỏi văn bản · nhóm Xóa ghim · zoom ·
 //! Hiển thị ▾ · ✕) · cột ảnh nhỏ bên trái (mọi trang đang hiện của danh sách đang xem) · vùng ảnh lớn có nền hoạ tiết
-//! theo loại trang · dải đáy 1 dòng ("Trang đang xem: x/y (gán …)" + "Gán nhãn: …").
+//! theo loại trang · dải đáy 1 dòng ("Đang xem: x/y" + "Gán nhãn: …" căn giữa).
 //!
 //! Gán nhãn: S / I / B / C hoặc Tab / Shift+Tab chỉ *chọn* nhãn (nền xem trước đổi ngay), Enter áp rồi sang trang kế
 //! (toast chỉ khi nhãn đổi). Tab Văn bản cũng gán được: Split giữa văn bản → tách đôi, Trắng / Index → bỏ trang khỏi
@@ -51,9 +51,8 @@ pub(super) fn chu_bao_gan(ten_trang: &str, nhan: Nhan) -> String {
 }
 
 /// Chữ trái của dải đáy: vị trí trong các trang đang hiện + nhãn (xem trước nếu chưa áp).
-pub(super) fn chu_dang_xem(vi_tri: usize, tong: usize, loai: LoaiNen, chua_ap: bool) -> String {
-    let them = if chua_ap { " — chưa áp, Enter để áp" } else { "" };
-    format!("Trang đang xem: {vi_tri}/{tong} (gán {}{them})", loai.ten())
+pub(super) fn chu_dang_xem(vi_tri: usize, tong: usize) -> String {
+    format!("Đang xem: {vi_tri}/{tong}")
 }
 
 /// ← / →: sang trang đang hiện kế trước / sau (bỏ qua trang ẩn theo Hiển thị), đứng yên ở đầu / cuối.
@@ -80,15 +79,25 @@ impl ManTach {
         let ra = ((da - BAO_NOI_GIU).max(0.0) / BAO_NOI_MO).min(1.0);
         let do_ro = (1.0 - (1.0 - vao).powi(2)) * (1.0 - ra * ra * (3.0 - 2.0 * ra));
         let man = ctx.content_rect();
-        let goc = self.o_luu_nhan.map_or(man.right_bottom() - egui::vec2(16.0, 16.0), |r| egui::pos2(r.right(), r.top() - 6.0));
+        // Hộp Xem lớn đang mở: thông báo nền xanh nằm trong hộp, ngay trên dải đáy, mép phải thẳng mép phải nội dung hộp
+        let trong_hop = self.phong_to.is_some().then_some(self.khung_phong_to).flatten().filter(|r| r.is_positive());
+        let goc = match trong_hop {
+            Some(r) => egui::pos2(r.right(), r.bottom() - chu_de::khung(CAO_DAY) - 8.0),
+            None => self.o_luu_nhan.map_or(man.right_bottom() - egui::vec2(16.0, 16.0), |r| egui::pos2(r.right(), r.top() - 6.0)),
+        };
+        let (nen, vien, mau_chu) = if trong_hop.is_some() {
+            (chu_de::XANH_COBALT, chu_de::XANH_COBALT, Color32::WHITE)
+        } else {
+            (Color32::from_rgb(0xFF, 0xF4, 0xCC), Color32::from_rgb(0xE6, 0xC8, 0x5C), Color32::from_rgb(0x5A, 0x46, 0x00))
+        };
         egui::Area::new(egui::Id::unique("bao_noi_phong_to")).order(egui::Order::Tooltip).interactable(false).pivot(Align2::RIGHT_BOTTOM).fixed_pos(goc).show(ctx, |ui| {
             egui::Frame::new()
-                .fill(Color32::from_rgb(0xFF, 0xF4, 0xCC).gamma_multiply(do_ro))
-                .stroke(Stroke::new(1.0, Color32::from_rgb(0xE6, 0xC8, 0x5C).gamma_multiply(do_ro)))
+                .fill(nen.gamma_multiply(do_ro))
+                .stroke(Stroke::new(1.0, vien.gamma_multiply(do_ro)))
                 .corner_radius(3.0)
                 .inner_margin(Margin::symmetric(12, 5))
                 .show(ui, |ui| {
-                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(Color32::from_rgb(0x5A, 0x46, 0x00).gamma_multiply(do_ro)).size(chu_de::co(12.5))).extend());
+                    ui.add(egui::Label::new(RichText::new(chu.as_str()).color(mau_chu.gamma_multiply(do_ro)).size(chu_de::co(12.5))).extend());
                 });
         });
         ctx.request_repaint_after(std::time::Duration::from_millis(50));
@@ -357,6 +366,7 @@ impl ManTach {
         let khung = egui::Frame::popup(&ctx.global_style()).inner_margin(Margin::same(8)).fill(Color32::from_gray(245));
         let mut bam_cot_ngoai: Option<usize> = None;
         let sink = egui::Id::unique("phong_to_tieu_diem_phim");
+        let mut khung_noi = Rect::NOTHING;
         let (mut ht, mut ht_mo) = (self.an, self.hien_thi_mo);
         // Xóa ghim: khối AI của trang (tính nền khi AI bật), lý do trang không sửa được, số trang đang chọn
         let (h_k, so_k) = (t.ho_so as usize, t.so);
@@ -574,24 +584,47 @@ impl ManTach {
             ui.horizontal(|ui| {
                 ui.set_min_height(chu_de::khung(CAO_DAY - 8.0));
                 let vi_tri = hien.iter().position(|&j| j == pt.i).map_or(0, |p| p + 1);
-                ui.label(RichText::new(chu_dang_xem(vi_tri, hien.len(), loai, xem_truoc.is_some())).size(chu_de::co(12.5)));
+                // Trạng thái góc dưới trái: nhãn nền xanh lá trong suốt vừa
+                egui::Frame::new().fill(Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 46)).corner_radius(3.0).inner_margin(Margin::symmetric(8, 3)).show(ui, |ui| {
+                    ui.label(RichText::new(chu_dang_xem(vi_tri, hien.len())).size(chu_de::co(12.5)).color(Color32::from_rgb(0x1E, 0x5E, 0x30)));
+                });
                 if thuong {
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        if ui.add(egui::Button::new("Xong (Enter)")).on_hover_text("Áp nhãn đang chọn, sang trang kế").clicked() {
-                            viec.push(Viec::ApNhanHop(nhan_duyet));
-                        }
-                        for (n, chu) in [(Nhan::Split, "Split (S)"), (Nhan::Index, "Index (I)"), (Nhan::NoiDung, "Nội dung (C)"), (Nhan::Trang, "Trắng (B)")] {
-                            ui.label(RichText::new("·").color(CHU_PHU));
-                            if ui.add(egui::Button::new(chu).selected(nhan_duyet == n)).on_hover_text("Chọn nhãn của trang (S I B C, hoặc Tab / Shift+Tab: nhãn kế), rồi Xong / Enter").clicked() {
+                    // "Gán nhãn: …" căn giữa dải đáy; thứ tự nút trùng vòng Tab (Nội dung → Trắng → Index → Split), rồi Xong.
+                    // Bề rộng cụm lấy từ khung trước để đặt giữa (khung đầu lệch nhẹ, khung sau đúng).
+                    let id_rong = egui::Id::new("phong_to_hang_gan_nhan_rong");
+                    let rong = ctx.data(|d| d.get_temp::<f32>(id_rong)).unwrap_or(420.0);
+                    let hang = ui.max_rect();
+                    let x0 = (hang.center().x - rong / 2.0).max(ui.cursor().left() + 12.0);
+                    let o = Rect::from_min_max(egui::pos2(x0, hang.top()), egui::pos2(hang.right(), hang.bottom()));
+                    let cum = ui.scope_builder(egui::UiBuilder::new().max_rect(o).layout(egui::Layout::left_to_right(Align::Center)), |ui| {
+                        ui.label(RichText::new("Gán nhãn:").color(CHU_PHU));
+                        for (i, (n, chu)) in [(Nhan::NoiDung, "Nội dung (C)"), (Nhan::Trang, "Trắng (B)"), (Nhan::Index, "Index (I)"), (Nhan::Split, "Split (S)")].into_iter().enumerate() {
+                            if i > 0 {
+                                ui.label(RichText::new("·").color(CHU_PHU));
+                            }
+                            let chon = nhan_duyet == n;
+                            // Nút đang chọn: nền xanh đặc, chữ trắng cho nổi
+                            let nut = if chon { egui::Button::new(RichText::new(chu).color(Color32::WHITE)).fill(chu_de::XANH_COBALT) } else { egui::Button::new(chu) };
+                            if ui.add(nut).on_hover_text("Tab hoặc Shift+Tab để chuyển, Enter để xác nhận (phím tắt: C B I S)").clicked() {
                                 viec.push(Viec::ChonNghi(n));
                             }
                         }
-                        ui.label(RichText::new("Gán nhãn:").color(CHU_PHU));
+                        ui.add_space(6.0);
+                        if ui.add(egui::Button::new("Xong (Enter)")).on_hover_text("Tab hoặc Shift+Tab để chuyển, Enter để xác nhận").clicked() {
+                            viec.push(Viec::ApNhanHop(nhan_duyet));
+                        }
                     });
+                    let w = cum.response.rect.width();
+                    if (w - rong).abs() > 0.5 {
+                        ctx.data_mut(|d| d.insert_temp(id_rong, w));
+                        ctx.request_repaint();
+                    }
                 }
             });
             giu_tieu_diem(ctx, sink);
+            khung_noi = ui.min_rect();
         });
+        self.khung_phong_to = Some(khung_noi);
         if let (Some(i), Some(pt)) = (bam_cot_ngoai, &mut self.phong_to) {
             pt.i = i;
             pt.cuon_cot = true;
@@ -806,7 +839,8 @@ fn ve_menu_hien_thi(ctx: &egui::Context, ht: &mut HienThiTrang, mo: &mut bool, b
     }
     let ar = egui::Area::new(egui::Id::unique("phong_to_hien_thi")).order(egui::Order::Tooltip).pivot(Align2::RIGHT_TOP).fixed_pos(nut.right_bottom() + egui::vec2(0.0, 4.0)).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.set_min_width(240.0);
+            // Rộng cố định vừa phải: dòng căn phải số trang không kéo khung giãn theo cả màn hình
+            ui.set_width(190.0);
             for l in LoaiAn::TAT_CA {
                 ui.horizontal(|ui| {
                     let mut on = ht.dang_an(l);

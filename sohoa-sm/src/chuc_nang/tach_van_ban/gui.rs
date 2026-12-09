@@ -175,6 +175,8 @@ pub struct ManTach {
     cho_backspace: Option<Instant>,
     /// Vị trí dòng "Tự động lưu index_and_blank.txt" (khung trước): thông báo nổi hiện ngay phía trên dòng này.
     o_luu_nhan: Option<Rect>,
+    /// Khung hộp Xem lớn (khung trước): thông báo gán nhãn hiện trong hộp, căn phải theo mép hộp.
+    khung_phong_to: Option<Rect>,
     /// Trang đang chọn cuối cùng của từng bộ lọc (Tất cả, Index, Nghi trắng…): quay lại bộ lọc thì chọn lại trang đó;
     /// lần đầu vào bộ lọc (sau Phân tích) thì cuộn về đầu danh sách. Xoá khi đổi thư mục / phân tích lại.
     vi_tri_loc: std::collections::HashMap<Loc, u32>,
@@ -323,6 +325,7 @@ impl Default for ManTach {
             bao_noi: None,
             cho_backspace: None,
             o_luu_nhan: None,
+            khung_phong_to: None,
             vi_tri_loc: Default::default(),
             chon_nghi: None,
             trang_thai: String::new(),

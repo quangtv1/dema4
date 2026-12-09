@@ -86,8 +86,7 @@ fn toast(man: &ManTach) -> Option<&str> {
 
 #[test]
 fn chu_dai_day_va_toast_dung_mau() {
-    assert_eq!(chu_dang_xem(3, 7, LoaiNen::NoiDung, false), "Trang đang xem: 3/7 (gán Nội dung)");
-    assert_eq!(chu_dang_xem(1, 2, LoaiNen::Index, true), "Trang đang xem: 1/2 (gán Index — chưa áp, Enter để áp)");
+    assert_eq!(chu_dang_xem(3, 7), "Đang xem: 3/7");
     assert_eq!(chu_bao_gan("L1_05_13.2", Nhan::Trang), "Trang L1_05_13.2 vừa được gán Trắng");
 }
 

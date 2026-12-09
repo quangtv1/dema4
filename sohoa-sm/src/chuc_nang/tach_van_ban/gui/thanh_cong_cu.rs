@@ -167,7 +167,7 @@ impl ManTach {
                 Loc::NghiTrang => {
                     let chu = if trong_hop || co.len() == 1 { format!("Trang {} gán nhãn:", ten(co[0])) } else { format!("{} trang gán nhãn:", co.len()) };
                     ui.label(chu);
-                    for (n, chu) in [(Nhan::Trang, "Trắng (B)"), (Nhan::NoiDung, "Nội dung (C)"), (Nhan::Index, "Index (I)"), (Nhan::Split, "Split (S)")] {
+                    for (n, chu) in [(Nhan::NoiDung, "Nội dung (C)"), (Nhan::Trang, "Trắng (B)"), (Nhan::Index, "Index (I)"), (Nhan::Split, "Split (S)")] {
                         let r = if n == nhan_chon { ui.add(nut_mau(chu, XANH_LA)) } else { ui.add(nut(chu)) };
                         if r.on_hover_text("Chọn nhãn thật của trang, rồi Xong / Enter").clicked() {
                             viec.push(Viec::ChonNghi(n));
@@ -199,7 +199,7 @@ impl ManTach {
                 _ => {
                     // Hộp phóng to, nhóm Tất cả / Index / Trắng / Điểm cắt: chọn nhãn rồi Xong / Enter mới áp
                     ui.label(format!("Trang {} gán nhãn:", ten(co[0])));
-                    for (n, chu) in [(Nhan::Trang, "Trắng (B)"), (Nhan::NoiDung, "Nội dung (C)"), (Nhan::Index, "Index (I)"), (Nhan::Split, "Split (S)")] {
+                    for (n, chu) in [(Nhan::NoiDung, "Nội dung (C)"), (Nhan::Trang, "Trắng (B)"), (Nhan::Index, "Index (I)"), (Nhan::Split, "Split (S)")] {
                         let r = if n == nhan_chon { ui.add(nut_mau(chu, XANH_LA)) } else { ui.add(nut(chu)) };
                         if r.on_hover_text("Chọn nhãn của trang, rồi Xong / Enter").clicked() {
                             viec.push(Viec::ChonNghi(n));
@@ -314,7 +314,7 @@ pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32
 }
 
 /// Rộng menu Sắp xếp và cao mỗi dòng (kiểu PatternFly).
-const RONG_MENU_SAP: f32 = 250.0;
+const RONG_MENU_SAP: f32 = 210.0;
 const CAO_DONG_AN: f32 = 32.0;
 /// Ô tick PatternFly: viền xám, bật = nền xanh #0066cc + ✓ trắng.
 const VIEN_O_AN: Color32 = Color32::from_rgb(0x8A, 0x8D, 0x90);
@@ -323,7 +323,7 @@ const NEN_O_AN: Color32 = Color32::from_rgb(0x00, 0x66, 0xCC);
 /// Menu Sắp xếp: chọn cách sắp (chọn xong đóng menu), rồi 3 ô tick Hiển thị (đổi ngay, menu giữ mở).
 /// `dem` = số đếm phạm vi đang xem, cho số trang từng loại ở mép phải.
 fn menu_sap_xep(ui: &mut egui::Ui, sap: Sap, an: HienThiTrang, dem: super::bang_trang::Dem, viec: &mut Vec<Viec>) {
-    ui.set_min_width(RONG_MENU_SAP);
+    ui.set_width(RONG_MENU_SAP);
     let muc = [(Sap::ThuTu, BieuTuong::DanhSachSo, "Thứ tự trang"), (Sap::LatVanBan, BieuTuong::Luoi, "Lát văn bản"), (Sap::DungLuongTang, BieuTuong::TangDan, "Dung lượng: nhỏ → lớn"), (Sap::DungLuongGiam, BieuTuong::GiamDan, "Dung lượng: lớn → nhỏ")];
     for (i, (s, icon, ten)) in muc.into_iter().enumerate() {
         if i == 2 {
@@ -361,8 +361,7 @@ fn menu_sap_xep(ui: &mut egui::Ui, sap: Sap, an: HienThiTrang, dem: super::bang_
 
 /// Một dòng Hiển thị: ô tick 16 × 16 bo 3 · chữ · số trang ở mép phải. Chỉ có ô tick, chữ, số (không icon).
 fn dong_an(ui: &mut egui::Ui, ten: &str, bat: bool, so: u32, goi_y: &str) -> egui::Response {
-    let rong = ui.available_width().max(RONG_MENU_SAP);
-    let (o, r) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(CAO_DONG_AN)), Sense::click());
+    let (o, r) = ui.allocate_exact_size(egui::vec2(RONG_MENU_SAP, chu_de::khung(CAO_DONG_AN)), Sense::click());
     r.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, bat, ten));
     let p = ui.painter();
     if r.hovered() {

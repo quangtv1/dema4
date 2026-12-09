@@ -255,7 +255,7 @@ fn ve_ai_nen_xoa(ui: &mut egui::Ui, xg: &mut XoaGhimHop, dv: &DauVaoNhom, _lenh:
         xg.nen_trang = !xg.nen_trang;
     }
     super::super::ngan_nho(ui);
-    let r = nut_icon(ui, "xoa_ve", "Xoá vẽ", false, dv.co_xoa_trang, "Bỏ mọi lần xoá ghim của trang này (có hỏi lại, Ctrl+Z hoàn tác). Xoá vùng bảo vệ đang chọn: phím Delete");
+    let r = nut_icon(ui, "tay_xoa", "Xoá vẽ", false, dv.co_xoa_trang, "Bỏ mọi lần xoá ghim của trang này (có hỏi lại, Ctrl+Z hoàn tác). Xoá vùng bảo vệ đang chọn: phím Delete");
     *neo_xoa_ve = r.rect;
     if r.clicked() && dv.co_xoa_trang {
         xg.hoi_xoa_ve = true;
