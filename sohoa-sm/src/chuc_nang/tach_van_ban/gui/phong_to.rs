@@ -76,9 +76,9 @@ impl ManTach {
         self.bao_noi = Some((chu, Instant::now()));
     }
 
-    /// Thông báo nổi: 1 dòng nền xanh lá trong suốt vừa, ví dụ "Trang L1_05_13.2 vừa được gán Trắng", góc dưới phải
-    /// (ngoài hộp: ngay phía trên dòng "Tự động lưu index_and_blank.txt", căn phải theo dòng đó; trong hộp Xem lớn: trên
-    /// dải đáy), nổi trên cả hộp; hiện nhanh, giữ ~2 s rồi mờ chậm.
+    /// Thông báo nổi: 1 dòng nền vàng cam trong suốt vừa, ví dụ "Trang L1_05_13.2 vừa được gán Trắng", góc trên phải
+    /// (ngoài hộp: góc trên phải màn; trong hộp Xem lớn: dưới hàng công cụ, căn phải), nổi trên cả hộp; hiện nhanh,
+    /// giữ ~2 s rồi mờ chậm.
     pub(super) fn ve_bao_noi(&mut self, ctx: &egui::Context) {
         let Some((chu, luc)) = &self.bao_noi else { return };
         let da = luc.elapsed().as_secs_f32();
@@ -91,15 +91,16 @@ impl ManTach {
         let ra = ((da - BAO_NOI_GIU).max(0.0) / BAO_NOI_MO).min(1.0);
         let do_ro = (1.0 - (1.0 - vao).powi(2)) * (1.0 - ra * ra * (3.0 - 2.0 * ra));
         let man = ctx.content_rect();
-        // Hộp Xem lớn đang mở: thông báo nền xanh lá nằm trong hộp, ngay trên dải đáy, mép phải thẳng mép phải nội dung hộp
+        // Góc trên phải: trong hộp Xem lớn thì dưới hàng công cụ, mép phải thẳng mép phải nội dung hộp;
+        // ngoài hộp thì góc trên phải màn (dưới thanh menu)
         let trong_hop = self.phong_to.is_some().then_some(self.khung_phong_to).flatten().filter(|r| r.is_positive());
         let goc = match trong_hop {
-            Some(r) => egui::pos2(r.right(), r.bottom() - chu_de::khung(CAO_DAY) - 8.0),
-            None => self.o_luu_nhan.map_or(man.right_bottom() - egui::vec2(16.0, 16.0), |r| egui::pos2(r.right(), r.top() - 6.0)),
+            Some(r) => egui::pos2(r.right(), r.top() + chu_de::khung(34.0)),
+            None => man.right_top() + egui::vec2(-16.0, chu_de::khung(56.0)),
         };
-        // Nền xanh lá trong suốt vừa, chữ xanh lá đậm (cả trong và ngoài hộp)
-        let (nen, vien, mau_chu) = (Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 56), Color32::from_rgba_unmultiplied(0x2E, 0x9D, 0x4F, 120), Color32::from_rgb(0x1E, 0x5E, 0x30));
-        egui::Area::new(egui::Id::unique("bao_noi_phong_to")).order(egui::Order::Tooltip).interactable(false).pivot(Align2::RIGHT_BOTTOM).fixed_pos(goc).show(ctx, |ui| {
+        // Nền vàng cam trong suốt vừa, chữ nâu cam đậm (cả trong và ngoài hộp)
+        let (nen, vien, mau_chu) = (Color32::from_rgba_unmultiplied(0xF5, 0xA6, 0x23, 72), Color32::from_rgba_unmultiplied(0xE0, 0x8A, 0x00, 150), Color32::from_rgb(0x7A, 0x45, 0x00));
+        egui::Area::new(egui::Id::unique("bao_noi_phong_to")).order(egui::Order::Tooltip).interactable(false).pivot(Align2::RIGHT_TOP).fixed_pos(goc).show(ctx, |ui| {
             egui::Frame::new()
                 .fill(nen.gamma_multiply(do_ro))
                 .stroke(Stroke::new(1.0, vien.gamma_multiply(do_ro)))
