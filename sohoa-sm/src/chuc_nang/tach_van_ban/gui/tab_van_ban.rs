@@ -60,8 +60,16 @@ impl ManTach {
         self.o_so_vb = (self.vb + 1).to_string();
     }
 
+    /// Trang của văn bản đang xem còn hiện sau Lọc nâng cao.
     pub(super) fn trang_vb_hien(&self) -> Vec<u32> {
-        self.ds_vb.get(self.vb).map(|v| v.trang.clone()).unwrap_or_default()
+        let mut ds = self.ds_vb.get(self.vb).map(|v| v.trang.clone()).unwrap_or_default();
+        self.loc_trang_theo_ho_so(&mut ds);
+        ds
+    }
+
+    /// Văn bản còn ít nhất 1 trang hiện sau Lọc nâng cao (không lọc = hiện hết).
+    fn vb_con_trang(&self, v: &MucVanBan) -> bool {
+        !self.dang_loc_ho_so() || v.trang.iter().any(|&k| self.trang_loc_hien(k))
     }
 
     pub(super) fn doi_vb(&mut self, i: usize) {
@@ -181,7 +189,15 @@ impl ManTach {
         }
         self.thanh_dieu_huong(ui, cfg, viec);
         self.khung_luoi = Some(ui.available_rect_before_wrap());
-        let vb = self.ds_vb[self.vb].clone();
+        // Lọc nâng cao: chỉ giữ trang khớp (thứ tự, nhãn, trang gốc không đổi); mở đầu Split chỉ còn khi trang đầu còn hiện
+        let mut vb = self.ds_vb[self.vb].clone();
+        if self.dang_loc_ho_so() {
+            let dau = vb.trang.first().copied();
+            self.loc_trang_theo_ho_so(&mut vb.trang);
+            if vb.trang.first().copied() != dau {
+                vb.mo_dau_split = false;
+            }
+        }
         // Đáy vùng xem: trang trắng bị bỏ trong dải · số trang đang chọn (như dòng trạng thái tab Hồ sơ)
         let so_chon = self.chon_vb.so_luong();
         egui::Panel::bottom("vb_bo_trang").show_separator_line(!crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat).frame(egui::Frame::new().fill(Color32::WHITE).inner_margin(Margin::symmetric(12, 3))).show(ui, |ui| {
@@ -202,6 +218,10 @@ impl ManTach {
                 self.bao_tam(ui);
             });
         });
+        if vb.trang.is_empty() && self.dang_loc_ho_so() {
+            ui.centered_and_justified(|ui| ui.label(RichText::new("Không có trang nào khớp bộ lọc").color(CHU_PHU)));
+            return;
+        }
         match cfg.che_do_vb {
             CheDoVb::Luoi => self.luoi_van_ban(ui, cfg, &vb, viec),
             che_do => self.xem_trang_van_ban(ui, cfg, &vb, che_do == CheDoVb::HaiTrang, viec),
@@ -229,7 +249,7 @@ impl ManTach {
         // Cột trái: tên file văn bản sẽ ghi ra (luôn đuôi `.pdf` thường)
         let ten_vb = |m: &MucVanBan| van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so) + ".pdf";
         // Văn bản hiện trong cột: khớp ô tìm theo tên
-        let hien: Vec<usize> = (0..self.ds_vb.len()).filter(|&i| self.ho_so_hien(self.ds_vb[i].ho_so) && super::cot_trai::khop_tim(&ten_vb(&self.ds_vb[i]), &self.tim_vb)).collect();
+        let hien: Vec<usize> = (0..self.ds_vb.len()).filter(|&i| self.vb_con_trang(&self.ds_vb[i]) && super::cot_trai::khop_tim(&ten_vb(&self.ds_vb[i]), &self.tim_vb)).collect();
         let khong_thay = hien.is_empty() && !self.tim_vb.trim().is_empty();
         let vi_tri = if cuon { hien.iter().position(|&i| i == vb) } else { None };
         if self.trai_gon {
@@ -340,7 +360,7 @@ impl ManTach {
                 }
                 ui.add_space(12.0);
                 ui.label(RichText::new(ten));
-                ui.label(RichText::new(format!("· {} trang", so_nguyen(m.trang.len()))).color(CHU_PHU));
+                ui.label(RichText::new(format!("· {} trang", so_nguyen(m.trang.iter().filter(|&&k| self.trang_loc_hien(k)).count()))).color(CHU_PHU));
                 if m.mo_dau_split {
                     ui.label(RichText::new("· mở đầu bằng Split").color(CAM));
                 }

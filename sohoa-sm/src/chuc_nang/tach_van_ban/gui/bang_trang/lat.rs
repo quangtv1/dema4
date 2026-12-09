@@ -21,11 +21,16 @@ impl BangTrang {
     /// Thứ tự hiện của lưới (bỏ trang đã xoá và trang bị ẩn theo `an`): theo hồ sơ, trong hồ sơ theo thứ tự trang hiện
     /// tại hoặc dung lượng. Kèm các khối khi `sap` = Lát văn bản và bộ lọc Tất cả (còn lại khối rỗng).
     pub fn thu_tu_hien(&self, l: Loc, ho_so: Option<u32>, sap: Sap, an: HienThiTrang) -> (Vec<u32>, Vec<KhoiVanBan>) {
+        self.thu_tu_hien_loc(l, ho_so, sap, an, &|_| true)
+    }
+
+    /// Như `thu_tu_hien`, thêm điều kiện trang `khop` (Lọc nâng cao): trang không khớp không có ô, không tính vào khối.
+    pub fn thu_tu_hien_loc(&self, l: Loc, ho_so: Option<u32>, sap: Sap, an: HienThiTrang, khop: &dyn Fn(u32) -> bool) -> (Vec<u32>, Vec<KhoiVanBan>) {
         let ho_so_hien: Vec<usize> = match ho_so {
             Some(h) => (h as usize..self.ho_so.len()).take(1).collect(),
             None => (0..self.ho_so.len()).collect(),
         };
-        let hien = |k: u32| self.thuoc_loc(k, l) && !an.an(self.trang[k as usize].nhan());
+        let hien = |k: u32| self.thuoc_loc(k, l) && !an.an(self.trang[k as usize].nhan()) && khop(k);
         if sap == Sap::LatVanBan && l == Loc::TatCa {
             let (mut ds, mut khoi) = (Vec::new(), Vec::new());
             for h in ho_so_hien {

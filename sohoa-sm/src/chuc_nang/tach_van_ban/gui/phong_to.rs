@@ -176,9 +176,10 @@ impl ManTach {
             let mut vi = self.vb as i64 + buoc;
             let mut kq = (None, None);
             while vi >= 0 && (vi as usize) < self.ds_vb.len() {
-                let ds = &self.ds_vb[vi as usize].trang;
-                if let Some(p) = dau_tien_hien(ds) {
-                    kq = (Some((ds.clone(), p)), Some(vi as usize));
+                let mut ds = self.ds_vb[vi as usize].trang.clone();
+                self.loc_trang_theo_ho_so(&mut ds);
+                if let Some(p) = dau_tien_hien(&ds) {
+                    kq = (Some((ds, p)), Some(vi as usize));
                     break;
                 }
                 vi += buoc;
@@ -188,7 +189,8 @@ impl ManTach {
             let mut h = b.trang[k as usize].ho_so as i64 + buoc;
             let mut kq = None;
             while h >= 0 && (h as usize) < b.ho_so.len() {
-                let ds = b.thu_tu(self.loc, Some(h as u32), self.sap);
+                let mut ds = b.thu_tu(self.loc, Some(h as u32), self.sap);
+                self.loc_trang_theo_ho_so(&mut ds);
                 if let Some(p) = dau_tien_hien(&ds) {
                     kq = Some((ds, p));
                     break;

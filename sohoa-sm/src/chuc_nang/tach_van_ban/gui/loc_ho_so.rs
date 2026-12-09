@@ -3,18 +3,19 @@
 //! mặc định tick hết (= không lọc), tick / bỏ tick áp ngay. Dùng lõi khớp điều kiện của `giao_dien::loc_nang_cao`; khối
 //! vẽ riêng vì khối dùng chung của Xóa ghim có ô bật / tắt, dải trang và nút Áp dụng.
 //!
-//! Lọc **chỉ là hiển thị**: cột hồ sơ, lưới tab Hồ sơ (khi xem Tất cả) và danh sách văn bản chỉ còn hồ sơ khớp; nhãn,
-//! thứ tự trang và kết quả Tách không đổi (nút Tách vẫn tách toàn bộ thư mục). Khổ trang lấy từ `TrangMeta.rong / cao`
-//! (điểm PDF) của dữ liệu đã phân tích — không đọc / render thêm.
+//! Lọc theo **từng trang**: lưới tab Hồ sơ, tab Văn bản và hộp Xem lớn chỉ hiện trang khớp khổ ∧ chiều; cột hồ sơ chỉ
+//! còn hồ sơ có ít nhất 1 trang khớp. Chiều tính sau xoay (góc xoay thêm), trang đã xoá không tính; tính lại mỗi khi
+//! bảng trang đổi. Lọc **chỉ là hiển thị**: nhãn, thứ tự trang và kết quả Tách không đổi (nút Tách vẫn tách toàn bộ
+//! thư mục). Khổ trang lấy từ `TrangMeta.rong / cao` (điểm PDF) của dữ liệu đã phân tích — không đọc / render thêm.
 
 use eframe::egui::{self, Color32, Rect, Sense, Stroke};
 
 use crate::chuc_nang::xoa_ghim::gui::thiet_ke as tk;
 use crate::chuc_nang::xoa_ghim::gui::widget::{self, font, font_dam};
 use crate::chung::pdf::dem::QuyTac;
-use crate::giao_dien::loc_nang_cao::{self, khop_nang_cao, LocNangCao, ThongTinFile};
+use crate::giao_dien::loc_nang_cao::LocNangCao;
 
-use super::bang_trang::{BangTrang, HienThiTrang, KhoiVanBan, Loc, Sap};
+use super::bang_trang::{BangTrang, HienThiTrang, KhoiVanBan, Loc, Sap, TrangMeta};
 use super::ManTach;
 
 const KHO: [&str; 8] = ["A0", "A1", "A2", "A3", "A4", "A5", "A6", "A7"];
@@ -35,6 +36,15 @@ impl LocKhoChieu {
         self.dk = LocNangCao::default();
     }
 
+    /// Khổ / chiều không còn trang nào thì coi như đã tick (bỏ khỏi điều kiện).
+    fn chuan_hoa(&mut self, (co_kho, co_ngang, co_doc): CoMat) {
+        for (k, c) in self.dk.kho.iter_mut().zip(co_kho) {
+            *k |= !c;
+        }
+        self.dk.ngang |= !co_ngang;
+        self.dk.doc |= !co_doc;
+    }
+
     /// Điều kiện đang lọc thật: có ít nhất 1 khổ / chiều **có mặt** bị bỏ tick. `None` = hiện hết.
     fn hieu_luc(&self, (co_kho, co_ngang, co_doc): CoMat) -> Option<LocNangCao> {
         let d = &self.dk;
@@ -52,19 +62,45 @@ struct KhoaLoc {
     quy_tac: QuyTac,
 }
 
-/// Khổ / chiều từng hồ sơ kèm khoá bảng trang đã tính ra chúng.
-type ThongTinCache = ((u64, usize, usize), Vec<Option<ThongTinFile>>);
+/// Khổ (A0..A7) và chiều (ngang?) **hiện tại** của 1 trang chưa xoá: khổ theo cạnh dài (không đổi khi xoay),
+/// chiều tính sau xoay (/Rotate gốc đã nằm trong kích thước, cộng góc xoay thêm `sua.goc`).
+type KhoChieu = (usize, bool);
 
-/// Bộ nhớ đệm lọc hồ sơ.
+fn kho_chieu(t: &TrangMeta, qt: &QuyTac) -> KhoChieu {
+    let (w, h) = (t.rong as f64, t.cao as f64);
+    (qt.kho(w, h), (w > h) != (t.sua.goc % 180 == 90))
+}
+
+/// Khổ / chiều từng trang (`None` = đã xoá) và các giá trị có mặt, kèm khoá bảng trang + quy tắc đã tính ra chúng.
+struct DuLieuTrang {
+    khoa: ((u64, usize, usize), QuyTac),
+    kc: Vec<Option<KhoChieu>>,
+    co_mat: CoMat,
+}
+
+fn tinh_du_lieu(b: &BangTrang, qt: &QuyTac) -> DuLieuTrang {
+    let kc: Vec<Option<KhoChieu>> = b.trang.iter().map(|t| (!t.da_xoa()).then(|| kho_chieu(t, qt))).collect();
+    let mut co_mat: CoMat = ([false; 8], false, false);
+    for &(kho, ngang) in kc.iter().flatten() {
+        co_mat.0[kho] = true;
+        if ngang {
+            co_mat.1 = true;
+        } else {
+            co_mat.2 = true;
+        }
+    }
+    DuLieuTrang { khoa: (khoa_bang(b), *qt), kc, co_mat }
+}
+
+/// Bộ nhớ đệm lọc: khổ / chiều từng trang (tính lại khi bảng trang đổi — xoay, xoá, khôi phục) và kết quả khớp.
 #[derive(Default)]
 pub(super) struct BoLocHoSo {
-    /// Khổ / chiều từng hồ sơ — chỉ phụ thuộc bảng trang (quy tắc xếp khổ áp lúc khớp).
-    tt: Option<ThongTinCache>,
-    /// Khổ / chiều có mặt, theo quy tắc xếp khổ đã dùng.
-    co_mat: Option<(QuyTac, CoMat)>,
+    du_lieu: Option<DuLieuTrang>,
     khoa: Option<KhoaLoc>,
-    /// `None` = không lọc; `Some(v)`: `v[h]` = hồ sơ h khớp.
+    /// `None` = không lọc; `Some(v)`: `v[k]` = trang k hiện (trang đã xoá luôn `true`: không bị lọc ở đây).
     khop: Option<Vec<bool>>,
+    /// Số trang khớp của từng hồ sơ (chỉ khi đang lọc).
+    so_khop: Vec<u32>,
     /// Tăng mỗi lần kết quả lọc đổi (khoá thứ tự lưới).
     pub phien: u64,
 }
@@ -73,67 +109,71 @@ fn khoa_bang(b: &BangTrang) -> (u64, usize, usize) {
     (b.phien_ban, b.trang.as_ptr() as usize, b.trang.len())
 }
 
-/// Khổ / chiều của từng hồ sơ theo trang gốc (1..=n), từ dữ liệu đã phân tích.
-fn thong_tin_ho_so(b: &BangTrang) -> Vec<Option<ThongTinFile>> {
-    (0..b.ho_so.len())
-        .map(|h| {
-            let trang: Vec<(f64, f64)> = (1..=b.so_trang(h)).map(|so| b.trang[b.chi_so(h, so) as usize]).map(|t| (t.rong as f64, t.cao as f64)).collect();
-            Some(ThongTinFile { so_trang: trang.len() as u32, trang })
-        })
-        .collect()
-}
-
 impl BoLocHoSo {
+    /// Hồ sơ `h` còn hiện trong cột (có ít nhất 1 trang khớp); không lọc = hiện hết.
     fn hien(&self, h: u32) -> bool {
-        self.khop.as_ref().is_none_or(|k| k.get(h as usize).copied().unwrap_or(true))
+        self.khop.is_none() || self.so_khop.get(h as usize).is_none_or(|&n| n > 0)
     }
 
-    fn loc_trang(&self, b: &BangTrang, ho_so_loc: Option<u32>, ds: &mut Vec<u32>, khoi: &mut Vec<KhoiVanBan>) {
-        if ho_so_loc.is_some() || self.khop.is_none() {
-            return;
-        }
-        ds.retain(|&k| self.hien(b.trang[k as usize].ho_so));
-        khoi.retain(|k| self.hien(k.ho_so));
+    /// Trang `k` có hiện không (không lọc = hiện hết).
+    pub(super) fn trang_hien(&self, k: u32) -> bool {
+        self.khop.as_ref().is_none_or(|v| v.get(k as usize).copied().unwrap_or(true))
     }
 
-    /// Làm mới bộ nhớ đệm khổ / chiều theo bảng trang và quy tắc xếp khổ; trả về khổ / chiều có mặt.
+    /// Số trang khớp của hồ sơ `h` (`None` = không lọc).
+    pub(super) fn so_khop(&self, h: u32) -> Option<u32> {
+        self.khop.as_ref().and_then(|_| self.so_khop.get(h as usize).copied())
+    }
+
+    /// Làm mới khổ / chiều từng trang khi bảng trang hoặc quy tắc xếp khổ đổi; trả về khổ / chiều có mặt.
     fn lam_moi(&mut self, b: &BangTrang, qt: &QuyTac) -> CoMat {
-        let k = khoa_bang(b);
-        if self.tt.as_ref().is_none_or(|(c, _)| *c != k) {
-            self.tt = Some((k, thong_tin_ho_so(b)));
-            self.co_mat = None;
+        let khoa = (khoa_bang(b), *qt);
+        if self.du_lieu.as_ref().is_none_or(|d| d.khoa != khoa) {
+            self.du_lieu = Some(tinh_du_lieu(b, qt));
         }
-        match &self.co_mat {
-            Some((q, cm)) if q == qt => *cm,
-            _ => {
-                let cm = loc_nang_cao::co_mat(&self.tt.as_ref().expect("vừa đặt").1, qt);
-                self.co_mat = Some((*qt, cm));
-                cm
-            }
-        }
+        self.du_lieu.as_ref().expect("vừa đặt").co_mat
     }
 }
 
-/// Thứ tự hiện của lưới với bộ lọc `l`, đã bỏ trang của hồ sơ không khớp.
+/// Thứ tự hiện của lưới với bộ lọc `l`, đã bỏ trang không khớp Lọc nâng cao.
 pub(super) fn thu_tu_hien_da_loc(b: &BangTrang, bo: &BoLocHoSo, ho_so_loc: Option<u32>, l: Loc, sap: Sap, an: HienThiTrang) -> (Vec<u32>, Vec<KhoiVanBan>) {
-    let (mut ds, mut khoi) = b.thu_tu_hien(l, ho_so_loc, sap, an);
-    bo.loc_trang(b, ho_so_loc, &mut ds, &mut khoi);
-    (ds, khoi)
+    b.thu_tu_hien_loc(l, ho_so_loc, sap, an, &|k| bo.trang_hien(k))
 }
 
 impl ManTach {
-    /// Đang lọc hồ sơ (Lọc nâng cao có khổ / chiều bị bỏ tick).
+    /// Đang lọc (Lọc nâng cao có khổ / chiều bị bỏ tick).
     pub(super) fn dang_loc_ho_so(&self) -> bool {
         self.bo_loc_hs.khop.is_some()
     }
 
-    /// Hồ sơ `h` có hiện không (không lọc = hiện hết).
+    /// Hồ sơ `h` có hiện không: còn ít nhất 1 trang khớp (không lọc = hiện hết).
     pub(super) fn ho_so_hien(&self, h: u32) -> bool {
         self.bo_loc_hs.hien(h)
     }
 
-    /// Tính lại tập hồ sơ khớp khi điều kiện, quy tắc xếp khổ hoặc bảng trang đổi (rẻ khi không đổi).
+    /// Trang `k` có hiện không (không lọc = hiện hết).
+    pub(super) fn trang_loc_hien(&self, k: u32) -> bool {
+        self.bo_loc_hs.trang_hien(k)
+    }
+
+    /// Số trang khớp của hồ sơ `h` khi đang lọc.
+    pub(super) fn so_trang_khop(&self, h: u32) -> Option<u32> {
+        self.bo_loc_hs.so_khop(h)
+    }
+
+    /// Tính lại trang khớp khi điều kiện, quy tắc xếp khổ hoặc bảng trang đổi (rẻ khi không đổi). Khổ / chiều không
+    /// còn trang nào (xoá, xoay) thì bỏ khỏi điều kiện: ô tick biến mất cũng không còn lọc ngầm.
     pub(super) fn cap_nhat_loc_hs(&mut self) {
+        let phien = self.bo_loc_hs.phien;
+        self.tinh_loc_hs();
+        if self.bo_loc_hs.phien != phien {
+            // Trang vừa bị lọc ra không còn nằm trong vùng chọn của tab Văn bản (thao tác chỉ áp trang đang hiện)
+            let hien = self.trang_vb_hien();
+            self.chon_vb.giu_trong(&hien);
+        }
+    }
+
+    fn tinh_loc_hs(&mut self) {
         let loc = &mut self.bo_loc_hs;
         let Some(b) = &self.bang else {
             loc.khop = None;
@@ -141,6 +181,7 @@ impl ManTach {
             return;
         };
         let cm = loc.lam_moi(b, &self.quy_tac);
+        self.loc_hs.chuan_hoa(cm);
         let Some(nang_cao) = self.loc_hs.hieu_luc(cm) else {
             if loc.khop.take().is_some() {
                 loc.phien += 1;
@@ -152,16 +193,24 @@ impl ManTach {
         if loc.khoa.as_ref() == Some(&khoa) {
             return;
         }
-        let tt = &loc.tt.as_ref().expect("vừa làm mới").1;
-        let khop: Vec<bool> = tt.iter().map(|t| t.as_ref().is_some_and(|t| khop_nang_cao(t, &khoa.nang_cao, &self.quy_tac))).collect();
+        let nc = &khoa.nang_cao;
+        let kc = &loc.du_lieu.as_ref().expect("vừa làm mới").kc;
+        let khop: Vec<bool> = kc.iter().map(|t| t.is_none_or(|(kho, ngang)| nc.kho[kho] && if ngang { nc.ngang } else { nc.doc })).collect();
+        let mut so_khop = vec![0u32; b.ho_so.len()];
+        for (t, (k, _)) in b.trang.iter().zip(kc.iter().enumerate()) {
+            if kc[k].is_some() && khop[k] {
+                so_khop[t.ho_so as usize] += 1;
+            }
+        }
         loc.khoa = Some(khoa);
         loc.khop = Some(khop);
+        loc.so_khop = so_khop;
         loc.phien += 1;
     }
 
-    /// Bỏ trang của hồ sơ không khớp khỏi danh sách (chỉ khi đang xem Tất cả hồ sơ; chọn riêng 1 hồ sơ thì giữ nguyên).
-    pub(super) fn loc_trang_theo_ho_so(&self, b: &BangTrang, ds: &mut Vec<u32>) {
-        self.bo_loc_hs.loc_trang(b, self.ho_so_loc, ds, &mut Vec::new());
+    /// Bỏ trang không khớp Lọc nâng cao khỏi danh sách.
+    pub(super) fn loc_trang_theo_ho_so(&self, ds: &mut Vec<u32>) {
+        ds.retain(|&k| self.bo_loc_hs.trang_hien(k));
     }
 
     /// Khối Lọc nâng cao ở đáy cột trái. Chưa Phân tích (chưa có khổ trang) thì không có khối.

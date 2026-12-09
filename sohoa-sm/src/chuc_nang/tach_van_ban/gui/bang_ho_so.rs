@@ -114,7 +114,7 @@ impl ManTach {
                     };
                     let (dem, so_trang, vb, ten) = match h {
                         None => (b.tong, b.trang.len(), tong_vb, "Tất cả".to_string()),
-                        Some(h) => (b.dem_ho_so(h), b.so_trang(h as usize), b.van_ban(h as usize).van_ban.len(), self.ten_cot[h as usize].clone()),
+                        Some(h) => (b.dem_ho_so(h), self.so_trang_khop(h).map_or_else(|| b.so_trang(h as usize), |n| n as usize), b.van_ban(h as usize).van_ban.len(), self.ten_cot[h as usize].clone()),
                     };
                     let dam = |s: String| RichText::new(s);
                     // Dòng "Tất cả" ngăn với các hồ sơ bằng vạch đậm hơn

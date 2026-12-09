@@ -47,7 +47,7 @@ impl ManTach {
         match (&self.bang, self.tab) {
             (Some(b), Tab::HoSo) => {
                 let mut ds = b.thu_tu(self.loc, self.ho_so_loc, self.sap);
-                self.loc_trang_theo_ho_so(b, &mut ds);
+                self.loc_trang_theo_ho_so(&mut ds);
                 ds
             }
             _ => self.trang_vb_hien(),
