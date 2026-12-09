@@ -94,7 +94,8 @@ fn ve_mau_dau(p: &egui::Painter, o: Rect, dau: DauBut, mau: Color32) {
 fn popover(ctx: &egui::Context, id: &'static str, neo: Rect, noi_dung: impl FnOnce(&mut egui::Ui)) -> Rect {
     let ar = egui::Area::new(egui::Id::unique(id)).order(egui::Order::Tooltip).pivot(Align2::LEFT_TOP).fixed_pos(neo.left_bottom() + egui::vec2(0.0, 4.0)).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.set_min_width(210.0);
+            // Cùng bề rộng với menu Hiển thị của hộp (190)
+            ui.set_width(190.0);
             noi_dung(ui);
         });
     });
@@ -161,9 +162,9 @@ pub fn ve_nhom(ui: &mut egui::Ui, ctx: &egui::Context, xg: &mut XoaGhimHop, dv: 
     match xg.pop {
         Some(Pop::But) => {
             rect_menu = popover(ctx, "xg_pop_but", neo_but, |ui| {
-                ui.label(RichText::new("Độ to bút (điểm ảnh @120 dpi)").color(CHU_PHU).size(chu_de::co(11.5)));
+                ui.label(RichText::new("Độ to bút (px @120 dpi)").color(CHU_PHU).size(chu_de::co(11.5)));
                 let mut co = xg.be_day;
-                ui.spacing_mut().slider_width = 170.0;
+                ui.spacing_mut().slider_width = 112.0;
                 if ui.add(egui::Slider::new(&mut co, BE_DAY_MIN..=BE_DAY_MAX).logarithmic(true).suffix(" px")).changed() {
                     xg.dat_co(i64::from(co));
                     xg.xem_co = Some(std::time::Instant::now());
@@ -171,7 +172,7 @@ pub fn ve_nhom(ui: &mut egui::Ui, ctx: &egui::Context, xg: &mut XoaGhimHop, dv: 
                 ui.add_space(4.0);
                 ui.label(RichText::new("Đầu bút").color(CHU_PHU).size(chu_de::co(11.5)));
                 for d in DauBut::TAT_CA {
-                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(200.0), chu_de::khung(26.0)), Sense::click());
+                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(26.0)), Sense::click());
                     if ph.hovered() || xg.dau == d {
                         ui.painter().rect_filled(r, 3.0, if xg.dau == d { NEN_SANG } else { super::super::thanh_cong_cu::NEN_NHOM_HOVER });
                     }
@@ -190,7 +191,7 @@ pub fn ve_nhom(ui: &mut egui::Ui, ctx: &egui::Context, xg: &mut XoaGhimHop, dv: 
         Some(Pop::Pham) => {
             rect_menu = popover(ctx, "xg_pop_pham", neo_pham, |ui| {
                 for p in PhamVi::TAT_CA {
-                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width().max(200.0), chu_de::khung(28.0)), Sense::click());
+                    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(28.0)), Sense::click());
                     if ph.hovered() {
                         ui.painter().rect_filled(r, 3.0, super::super::thanh_cong_cu::NEN_NHOM_HOVER);
                     }
