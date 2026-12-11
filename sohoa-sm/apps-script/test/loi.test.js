@@ -100,7 +100,7 @@ test('kiem_dau_vao', () => {
 });
 
 const MAY_TIN = { ten: 'ABC', mac: 'AA:BB:CC:DD:EE:FF', ip_noi_bo: '192.168.1.5', ip_public: '117.5.1.1', phien_ban: '1.0.0' };
-const PHAN_MAY = '-----------------\nThông tin máy tính\n- Mã máy: ' + MA + '\n- Tên máy: ABC\n- Địa chỉ MAC: AA:BB:CC:DD:EE:FF\n- IP nội bộ: 192.168.1.5 (117.5.1.1)\n- Phiên bản: 1.0.0\n-----------------\nThông tin chi tiết:\n';
+const PHAN_MAY = '----------------------------------\nThông tin máy tính\n- Mã máy: ' + MA + '\n- Tên máy: ABC\n- Địa chỉ MAC: AA:BB:CC:DD:EE:FF\n- IP nội bộ: 192.168.1.5 (117.5.1.1)\n- Phiên bản: 1.0.0\n----------------------------------\nThông tin chi tiết:\n';
 
 test('tin_dem_chu_thuong_hai_phan', () => {
   assert.equal(L.tinDem(MA, MAY_TIN, { thu_muc: '/Users/quangtv/Documents', so_file: 4, so_trang: 78, quy_a4: 128.5, canh_bao: 0, file_loi: 1, thoi_gian_ms: 65400 }, '26.10.2026, 19:05:30', { da_dung: 3, han: 10 }),

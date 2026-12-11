@@ -366,7 +366,7 @@ function xepThongBao(kho, noiDung) {
 
 // ---- Soạn tin Telegram: chữ thường (không HTML), 2 phần gạch đầu dòng — máy tính / chức năng ----
 
-var GACH = '-----------------';
+var GACH = '----------------------------------';
 
 /**
  * Khung chung: tiêu đề, thời điểm trong ngoặc ngay dưới, gạch, phần máy tính (lấy theo lời gọi; đơn vị theo cột Đơn vị
