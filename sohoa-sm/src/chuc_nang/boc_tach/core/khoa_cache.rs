@@ -1,7 +1,7 @@
 //! Khoá API / bí mật của Bóc tách lưu trong `<thư mục dữ liệu app>/boc_tach/khoa.bin`, mã hoá AES-256-GCM.
 //! Khoá giải mã = SHA-256(bí mật lúc build ‖ ID gốc của máy — không phải mã máy `SM-…` công khai): bí mật lấy từ biến `DEMA4_KHOA_CACHE` khi build (secret CI,
-//! không có trong repo); gắn mã máy nên chép file sang máy khác không giải mã được. Build thiếu biến → không ghi
-//! khoá ra đĩa (chỉ giữ trong phiên). Giới hạn: bí mật nằm trong file chạy — chống đọc trộm file cache, không
+//! không có trong repo); gắn mã máy nên chép file sang máy khác không giải mã được. Build thiếu biến (bản build tay)
+//! → dùng muối riêng của app thay bí mật, khoá vẫn lưu tới khi người dùng Xoá. Giới hạn: bí mật nằm trong file chạy — chống đọc trộm file cache, không
 //! chống người dịch ngược app trên chính máy đó.
 
 use std::collections::BTreeMap;
@@ -14,10 +14,8 @@ use rsa::sha2::{Digest, Sha256};
 
 const BI_MAT: Option<&str> = option_env!("DEMA4_KHOA_CACHE");
 
-/// Bản build này có lưu khoá ra đĩa được không.
-pub fn co_luu() -> bool {
-    bi_mat_build().is_some()
-}
+/// Muối riêng của app khi build không có `DEMA4_KHOA_CACHE`: khoá vẫn lưu được (chỉ đọc lại được trên máy này).
+const MUOI_APP: &str = "SaoMai-sohoa-sm/khoa-boc-tach/v1";
 
 /// Bí mật lúc build (`DEMA4_KHOA_CACHE`); thiếu hoặc rỗng → `None`.
 pub(crate) fn bi_mat_build() -> Option<&'static str> {
@@ -77,20 +75,14 @@ pub fn ghi_vao(f: &Path, bi_mat: &str, ma_may: &str, ds: &BTreeMap<String, Strin
     Ok(())
 }
 
-/// Khoá đã lưu của máy này (bản build không có bí mật → rỗng).
+/// Khoá đã lưu của máy này.
 pub fn doc() -> BTreeMap<String, String> {
-    match BI_MAT.filter(|s| !s.is_empty()) {
-        Some(b) => doc_tu(&file_mac_dinh(), b, &crate::chung::license::id_goc_may()),
-        None => BTreeMap::new(),
-    }
+    doc_tu(&file_mac_dinh(), bi_mat_build().unwrap_or(MUOI_APP), &crate::chung::license::id_goc_may())
 }
 
-/// Ghi khoá; `Ok(false)` = bản build không lưu được (khoá chỉ dùng trong phiên).
-pub fn ghi(ds: &BTreeMap<String, String>) -> std::io::Result<bool> {
-    match BI_MAT.filter(|s| !s.is_empty()) {
-        Some(b) => ghi_vao(&file_mac_dinh(), b, &crate::chung::license::id_goc_may(), ds).map(|_| true),
-        None => Ok(false),
-    }
+/// Ghi khoá (mã hoá) ra đĩa; giữ tới khi người dùng Xoá ở Cấu hình.
+pub fn ghi(ds: &BTreeMap<String, String>) -> std::io::Result<()> {
+    ghi_vao(&file_mac_dinh(), bi_mat_build().unwrap_or(MUOI_APP), &crate::chung::license::id_goc_may(), ds)
 }
 
 #[cfg(test)]

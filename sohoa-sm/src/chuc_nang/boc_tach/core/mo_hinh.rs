@@ -129,17 +129,6 @@ impl NhaCungCap {
         }
     }
 
-    /// Tên công ty cho câu cảnh báo gửi ảnh ra ngoài.
-    pub fn cong_ty(self) -> &'static str {
-        match self {
-            NhaCungCap::NoiBo => "máy chủ nội bộ",
-            NhaCungCap::ChatGpt => "OpenAI",
-            NhaCungCap::Gemini => "Google",
-            NhaCungCap::Claude => "Anthropic",
-            NhaCungCap::OpenRouter => "OpenRouter",
-        }
-    }
-
     /// Địa chỉ cố định của dịch vụ đám mây; Nội bộ do người dùng nhập (`http://<ip máy GPU>:<cổng>/v1`).
     pub fn dia_chi_mac_dinh(self) -> &'static str {
         match self {

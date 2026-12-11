@@ -835,7 +835,7 @@ impl UngDungChinh {
             }
             self.khoa_bt = hop.khoa.clone();
             self.khoa_bt.retain(|_, v| !v.trim().is_empty());
-            // Bản build không có bí mật: khoá chỉ giữ trong phiên (ô Khoá API đã báo)
+            // Khoá ghi ra đĩa (mã hoá theo máy), giữ tới khi Xoá ở Cấu hình
             let _ = crate::chuc_nang::boc_tach::core::khoa_cache::ghi(&self.khoa_bt);
             self.ap_cau_hinh(moi, true);
             if let Some(hop) = &mut self.hop_cau_hinh {

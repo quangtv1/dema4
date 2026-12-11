@@ -444,15 +444,15 @@ impl ManBocTach {
         ds
     }
 
-    /// Kiểm tra kết nối: gửi luôn = lấy danh sách model; theo lô = thử quyền service account trên bucket / Vertex.
+    /// Kiểm tra kết nối: gửi luôn = lấy danh sách model; theo lô = thử quyền service account trên bucket / Vertex và gọi thử model lô.
     fn kiem_tra_ket_noi(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
         let Some(c) = self.lua_chon() else { return };
         let (gui, nhan) = mpsc::channel();
         let ctx = ctx.clone();
         if c.lo {
-            let cfg_lo = cfg.cau_hinh_lo();
+            let (cfg_lo, model) = (cfg.cau_hinh_lo(), cfg.model_lo());
             std::thread::spawn(move || {
-                let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo).map(|_| Vec::new()));
+                let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo, &model).map(|_| Vec::new()));
                 ctx.request_repaint();
             });
         } else {

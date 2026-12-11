@@ -421,8 +421,9 @@ pub fn ds_bucket(file_khoa: &str) -> Result<(String, Vec<String>), String> {
     Ok((du_an, ds))
 }
 
-/// Nút "Kiểm tra lô": khoá đọc được, bucket ghi / xoá được, service account được xem job Vertex ở vùng đã chọn.
-pub fn kiem_tra(cfg: &CauHinhLo) -> Result<String, String> {
+/// Nút "Test kết nối" của lô: khoá đọc được, bucket ghi / xoá được, service account được xem job Vertex ở vùng đã chọn,
+/// và gọi thử `model` một lần (vài token) để biết model có ở vùng này không.
+pub fn kiem_tra(cfg: &CauHinhLo, model: &str) -> Result<String, String> {
     cfg.kiem()?;
     let (token, du_an) = token_sa(&cfg.file_khoa, PHAM_VI)?;
     let bucket = cfg.bucket();
@@ -430,7 +431,11 @@ pub fn kiem_tra(cfg: &CauHinhLo) -> Result<String, String> {
     json(agent(60).post(&format!("{GCS}/upload/storage/v1/b/{}/o?uploadType=media&name={}", ma_url(bucket), ma_url(ten))).header("Authorization", bearer(&token)).header("Content-Type", "text/plain").send("ok"))?;
     than(agent(60).delete(&format!("{GCS}/storage/v1/b/{}/o/{}", ma_url(bucket), ma_url(ten))).header("Authorization", bearer(&token)).call())?;
     json(agent(60).get(&format!("https://{}/v1/projects/{du_an}/locations/{}/batchPredictionJobs?pageSize=1", cfg.host(), cfg.vung())).header("Authorization", bearer(&token)).call())?;
-    Ok(format!("Gửi lô được: project {du_an}, bucket {bucket} ghi / xoá được, vùng {}", cfg.vung()))
+    let model = model.trim();
+    let hoi = json!({ "contents": [{ "role": "user", "parts": [{ "text": "ok" }] }], "generationConfig": { "maxOutputTokens": 16 } });
+    json(agent(60).post(&format!("https://{}/v1/projects/{du_an}/locations/{}/publishers/google/models/{}:generateContent", cfg.host(), cfg.vung(), ma_url(model))).header("Authorization", bearer(&token)).header("Content-Type", "application/json").send(hoi.to_string()))
+        .map_err(|e| format!("Model {model} không gọi được ở vùng {}: {e}", cfg.vung()))?;
+    Ok(format!("Kết nối tốt: project {du_an}, bucket {bucket} ghi / xoá được, model {model} gọi được ở vùng {}", cfg.vung()))
 }
 
 #[cfg(test)]
@@ -490,7 +495,7 @@ mod tests {
     fn gui_lo_that() {
         let (Ok(file_khoa), Ok(bucket)) = (std::env::var("SOHOA_LO_KHOA"), std::env::var("SOHOA_LO_BUCKET")) else { return };
         let cfg = CauHinhLo { file_khoa, bucket, vung: std::env::var("SOHOA_LO_VUNG").unwrap_or_default() };
-        println!("{}", kiem_tra(&cfg).unwrap());
+        println!("{}", kiem_tra(&cfg, NhaCungCap::Gemini.ds_model()[0]).unwrap());
         let d = std::env::temp_dir().join(format!("dema4_lo_that_{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
         crate::chung::thu_nghiem::tao_pdf(&d.join("a.pdf"), 2);

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
+use eframe::egui::{self, Color32, CornerRadius, Rect, RichText, Sense, Stroke, StrokeKind};
 
 use crate::chuc_nang::boc_tach::core::mo_hinh::{LuaChon, NhaCungCap};
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinh, CauHinhBocTach, MoHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG, YEU_CAU_PHUT_KHOANG};
@@ -21,8 +21,6 @@ mod nguon;
 fn cao_buoc() -> f32 { chu_de::khung(46.0) }
 const NEN_CHON: Color32 = Color32::from_rgb(0xEE, 0xF5, 0xFE);
 const NAU: Color32 = Color32::from_rgb(0x8A, 0x5A, 0x00);
-const NEN_CANH_BAO: Color32 = Color32::from_rgb(0xFF, 0xF8, 0xE5);
-const VIEN_CANH_BAO: Color32 = Color32::from_rgb(0xF0, 0xD8, 0x9A);
 /// Khoá Apps Script nằm cùng kho khoá API (URL Web app ghi được vào Sheet nên coi như bí mật).
 pub const KHOA_APPS_SCRIPT: &str = "apps_script";
 /// Mã bí mật chung với script Apps Script (chống người có URL ghi bừa vào Sheet).
@@ -60,7 +58,7 @@ pub struct TabBocTach {
     email_sa: (String, Option<String>),
     ghi_thu: Option<mpsc::Receiver<Result<String, String>>>,
     kq_ghi_thu: Option<Result<String, String>>,
-    /// Nút "Kiểm tra lô" (Gemini gọi theo lô): đang chạy / kết quả.
+    /// Nút "Test kết nối" của lô (Gemini gọi theo lô): đang chạy / kết quả.
     kiem_lo: Option<mpsc::Receiver<Result<String, String>>>,
     kq_kiem_lo: Option<Result<String, String>>,
     /// Danh sách bucket cho lô: đang lấy / (nhóm "Khoá JSON · project", "Kho …") → bucket hoặc lỗi.
@@ -94,6 +92,9 @@ pub fn ten_mo_hinh(ch: &CauHinhBocTach, c: LuaChon) -> String {
     let m = if c.lo { ch.model_lo() } else { ch.mo_hinh(c.ncc).model.clone() };
     if m.is_empty() { ten.into() } else { format!("{ten} · {m}") }
 }
+
+/// Các hãng gộp trong ô "API khác" của thẻ Chọn nhà cung cấp.
+const NHOM_KHAC: [NhaCungCap; 3] = [NhaCungCap::Claude, NhaCungCap::ChatGpt, NhaCungCap::OpenRouter];
 
 fn icon_ncc(n: NhaCungCap) -> BieuTuong {
     match n {
@@ -188,7 +189,7 @@ impl TabBocTach {
     fn muc_mo_hinh(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
         let n = self.ncc;
         let dang = LuaChon { ncc: n, lo: self.lo && n == NhaCungCap::Gemini };
-        // Thẻ 1: 6 ô (Gemini 2 ô: gửi luôn / theo lô) 1 hàng; tiêu đề có Xoá · ★ Mặc định / Đặt làm mặc định (áp sau khi vẽ thẻ)
+        // Thẻ 1: 4 ô 1 hàng (Gemini 2 ô: gửi luôn / theo lô; Claude / GPT / OpenRouter gộp ô API khác); tiêu đề có Xoá · ★ Mặc định / Đặt làm mặc định (áp sau khi vẽ thẻ)
         let (mut dat_mac_dinh, mut xoa) = (false, false);
         let la_mac_dinh = ch.lua_chon_mac_dinh() == Some(dang);
         gc::the_tuy_bien(
@@ -197,11 +198,9 @@ impl TabBocTach {
                 buoc(ui, 1, "Chọn nhà cung cấp");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 14.0;
+                    // ★ của ô mặc định vẽ ở góc phải trên của ô đó (thân thẻ); tiêu đề chỉ ghi chữ
                     if la_mac_dinh {
-                        ui.spacing_mut().item_spacing.x = 4.0;
                         ui.label(RichText::new("Mặc định").size(chu_de::co(12.0)).color(NAU));
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), Sense::hover());
-                        sao(ui.painter(), r, NAU);
                     } else if lien_ket(ui, "Đặt làm mặc định", VIEN_TAB_CHON).on_hover_text("Chọn sẵn mô hình này ở màn Bóc tách").clicked() {
                         dat_mac_dinh = true;
                     }
@@ -212,24 +211,63 @@ impl TabBocTach {
                 });
             },
             |ui| {
-                let so = LuaChon::TAT_CA.len() as f32;
-                let rong = (ui.available_width() - (so - 1.0) * 8.0) / so;
+                // 4 ô: Nội bộ · Gemini gửi luôn · Gemini theo lô · API khác (Claude / GPT / OpenRouter gộp, chọn trong danh sách thả xuống của ô)
+                let mac_dinh = ch.lua_chon_mac_dinh();
+                let phu_cua = |x: LuaChon| match (ch.da_cai_chon(x, khoa_cua(khoa, x.ncc)), x.lo) {
+                    (false, _) => "Chưa cài đặt".to_string(),
+                    (true, true) => ch.model_lo(),
+                    (true, false) => ch.mo_hinh(x.ncc).model.clone(),
+                };
+                let o: [(Option<LuaChon>, &str, BieuTuong); 4] = [
+                    (Some(LuaChon::ngay(NhaCungCap::NoiBo)), LuaChon::ngay(NhaCungCap::NoiBo).ten(), icon_ncc(NhaCungCap::NoiBo)),
+                    (Some(LuaChon::ngay(NhaCungCap::Gemini)), LuaChon::ngay(NhaCungCap::Gemini).ten(), icon_ncc(NhaCungCap::Gemini)),
+                    (Some(LuaChon::LO_GEMINI), LuaChon::LO_GEMINI.ten(), icon_ncc(NhaCungCap::Gemini)),
+                    (None, "API khác", BieuTuong::MoHinhDoc),
+                ];
+                let rong = (ui.available_width() - 3.0 * 8.0) / 4.0;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    for x in LuaChon::TAT_CA {
-                        let cai = ch.da_cai_chon(x, khoa_cua(khoa, x.ncc));
-                        let phu = match (cai, x.lo) {
-                            (false, _) => "Chưa cài đặt".to_string(),
-                            (true, true) => ch.model_lo(),
-                            (true, false) => ch.mo_hinh(x.ncc).model.clone(),
+                    for (x, ten, icon) in o {
+                        // Ô gộp: đại diện là hãng đang mở nếu thuộc nhóm, rồi hãng mặc định, rồi hãng đã cài đầu tiên, rồi Claude
+                        let (dai_dien, chon, cai, phu, la_md) = match x {
+                            Some(x) => (x, x == dang, ch.da_cai_chon(x, khoa_cua(khoa, x.ncc)), phu_cua(x), mac_dinh == Some(x)),
+                            None => {
+                                let d = if NHOM_KHAC.contains(&n) {
+                                    LuaChon::ngay(n)
+                                } else {
+                                    mac_dinh.filter(|m| NHOM_KHAC.contains(&m.ncc)).or_else(|| NHOM_KHAC.into_iter().map(LuaChon::ngay).find(|c| ch.da_cai_chon(*c, khoa_cua(khoa, c.ncc)))).unwrap_or(LuaChon::ngay(NhaCungCap::Claude))
+                                };
+                                let cai = NHOM_KHAC.iter().any(|c| ch.da_cai_chon(LuaChon::ngay(*c), khoa_cua(khoa, *c)));
+                                let phu = if ch.da_cai_chon(d, khoa_cua(khoa, d.ncc)) { format!("{} · {}", d.ten(), ch.mo_hinh(d.ncc).model) } else if cai { d.ten().to_string() } else { "Claude · GPT · OpenRouter".to_string() };
+                                (d, NHOM_KHAC.contains(&n), cai, phu, mac_dinh.is_some_and(|m| NHOM_KHAC.contains(&m.ncc)))
+                            }
                         };
                         let (r, p) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(42.0)), Sense::click());
-                        o_chon(ui, r, &p, x == dang, true, 5);
-                        bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon_ncc(x.ncc), CHU);
-                        hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 40.0, x.ten(), &phu, !cai, 12.5);
-                        p.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, x == dang, x.ten()));
+                        o_chon(ui, r, &p, chon, true, 5);
+                        bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon, CHU);
+                        hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 48.0, ten, &phu, !cai, 12.5);
+                        if la_md {
+                            sao(ui.painter(), Rect::from_center_size(egui::pos2(r.right() - 9.0, r.top() + 9.0), egui::vec2(11.0, 11.0)), NAU);
+                        }
+                        p.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, chon, ten));
                         if p.clicked() {
-                            (self.ncc, self.lo) = (x.ncc, x.lo);
+                            (self.ncc, self.lo) = (dai_dien.ncc, dai_dien.lo);
+                        }
+                        // Ô API khác: ▾ ở đáy phải, bấm ô mở danh sách Claude / GPT / OpenRouter (ít dùng nên không bày ra ngoài)
+                        if x.is_none() {
+                            bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.right() - 10.0, r.bottom() - 11.0), egui::vec2(11.0, 11.0)), BieuTuong::ChevronXuong, CHU_PHU);
+                            egui::Popup::menu(&p).show(|ui| {
+                                ui.set_min_width(r.width());
+                                for c in NHOM_KHAC {
+                                    let lc = LuaChon::ngay(c);
+                                    let cai = ch.da_cai_chon(lc, khoa_cua(khoa, c));
+                                    let sao_md = if mac_dinh == Some(lc) { "  ★" } else { "" };
+                                    let chu = if cai { format!("{} · {}{sao_md}", c.ten(), ch.mo_hinh(c).model) } else { format!("{} · chưa cài{sao_md}", c.ten()) };
+                                    if ui.add(egui::Button::selectable(c == n, chu)).clicked() {
+                                        (self.ncc, self.lo) = (c, false);
+                                    }
+                                }
+                            });
                         }
                     }
                 });
@@ -306,9 +344,6 @@ impl TabBocTach {
                         goi_y_mau(ui, &format!("Đang dùng địa chỉ riêng {} — sửa ở Nâng cao", ch.mo_hinh(n).dia_chi.trim()), NAU);
                     }
                 }
-                if !crate::chuc_nang::boc_tach::core::khoa_cache::co_luu() {
-                    goi_y_mau(ui, "Bản chạy này không lưu khoá ra đĩa — khoá chỉ dùng trong phiên làm việc", NAU);
-                }
             },
         );
         // Thẻ 3: model + kiểm tra kết nối (+ Nâng cao)
@@ -377,8 +412,17 @@ impl TabBocTach {
             });
         });
         dong(ui, "Vùng", |ui| {
-            ui.add(kh::o_nhap(&mut ch.lo_vung).desired_width(chu_de::khung(160.0)).hint_text("global"));
-            ui.label(RichText::new("trống = global (có model mới nhất)").size(chu_de::co(11.5)).color(CHU_PHU));
+            // Mặc định global (giá trị trống); vùng riêng chỉ chọn khi thả xuống
+            const VUNG: [&str; 9] = ["global", "us-central1", "us-east1", "us-east4", "us-west1", "europe-west1", "europe-west4", "asia-southeast1", "asia-northeast1"];
+            let hien = if ch.lo_vung.trim().is_empty() { "global".to_string() } else { ch.lo_vung.trim().to_string() };
+            egui::ComboBox::from_id_salt("bt_lo_vung").width(chu_de::khung(160.0)).selected_text(&hien).show_ui(ui, |ui| {
+                for v in VUNG {
+                    if ui.selectable_label(hien == v, v).clicked() {
+                        ch.lo_vung = if v == "global" { String::new() } else { v.to_string() };
+                    }
+                }
+            });
+            ui.label(RichText::new("global có model mới nhất").size(chu_de::co(11.5)).color(CHU_PHU));
         });
     }
 
@@ -426,7 +470,7 @@ impl TabBocTach {
         }
     }
 
-    /// Thẻ 3 của "Gemini theo lô": model (danh sách Gemini + danh mục của trạm) và nút Kiểm tra lô.
+    /// Thẻ 3 của "Gemini theo lô": model (danh sách Gemini + danh mục của trạm) và nút Test kết nối.
     fn the_model_lo(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach) {
         let n = NhaCungCap::Gemini;
         dong(ui, "Model", |ui| {
@@ -459,11 +503,11 @@ impl TabBocTach {
         }
         dong(ui, "", |ui| {
             let dang = self.kiem_lo.is_some();
-            if ui.add_enabled(!dang, egui::Button::new(if dang { "Đang kiểm tra…" } else { "Kiểm tra lô" }).min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(24.0)))).on_hover_text("Thử quyền: ghi / xoá 1 file nhỏ trên bucket, xem danh sách lô Vertex ở vùng đã chọn").clicked() {
+            if ui.add_enabled(!dang, egui::Button::new(if dang { "Đang kiểm tra…" } else { "Test kết nối" }).min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(24.0)))).on_hover_text("Thử ghi / xoá 1 file nhỏ trên bucket, quyền xem lô Vertex và gọi thử model ở vùng đã chọn (vài token)").clicked() {
                 let (gui, nhan) = mpsc::channel();
-                let (cfg_lo, ctx) = (ch.cau_hinh_lo(), ui.ctx().clone());
+                let (cfg_lo, model, ctx) = (ch.cau_hinh_lo(), ch.model_lo(), ui.ctx().clone());
                 std::thread::spawn(move || {
-                    let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo));
+                    let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo, &model));
                     ctx.request_repaint();
                 });
                 self.kq_kiem_lo = None;
@@ -535,17 +579,6 @@ impl TabBocTach {
             hang_phu(ui, |ui| {
                 ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(11.5)).color(NAU)).wrap());
             });
-        }
-        if n.la_dam_may() {
-            egui::Frame::new().fill(NEN_CANH_BAO).stroke(Stroke::new(1.0, VIEN_CANH_BAO)).corner_radius(4).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), Sense::hover());
-                    canh_bao(ui.painter(), r, NAU);
-                    ui.label(RichText::new(format!("Ảnh trang PDF gửi tới máy chủ của {}. Không dùng cho tài liệu mật.", n.cong_ty())).size(chu_de::co(12.0)).color(NAU));
-                });
-            });
-            ui.add_space(6.0);
         }
         if n == NhaCungCap::Gemini {
             // Gửi luôn: chỉ khai số yêu cầu / phút theo quota; số luồng app tự tính
@@ -946,14 +979,6 @@ fn dau_ket_qua(p: &egui::Painter, r: Rect, ok: bool, mau: Color32) {
         p.line_segment([c + egui::vec2(-3.5, -3.5), c + egui::vec2(3.5, 3.5)], s);
         p.line_segment([c + egui::vec2(3.5, -3.5), c + egui::vec2(-3.5, 3.5)], s);
     }
-}
-
-/// Tam giác cảnh báo có dấu "!".
-fn canh_bao(p: &egui::Painter, r: Rect, mau: Color32) {
-    let (t, l, rr) = (egui::pos2(r.center().x, r.top() + 1.0), egui::pos2(r.left(), r.bottom() - 1.0), egui::pos2(r.right(), r.bottom() - 1.0));
-    p.add(egui::Shape::closed_line(vec![t, rr, l], Stroke::new(1.3, mau)));
-    p.line_segment([r.center() + egui::vec2(0.0, -2.0), r.center() + egui::vec2(0.0, 2.0)], Stroke::new(1.4, mau));
-    p.circle_filled(r.center() + egui::vec2(0.0, 4.2), 0.9, mau);
 }
 
 /// Đầu bước trong dòng tiêu đề thẻ: vòng tròn xanh số trắng + chữ đậm.
