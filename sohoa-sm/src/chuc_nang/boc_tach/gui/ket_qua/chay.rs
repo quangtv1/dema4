@@ -25,6 +25,7 @@ impl ManBocTach {
     pub(crate) fn nap_ket_qua(&mut self) {
         self.tt = vec![TrangThai::Cho; self.files.len()];
         self.kq.sua = None;
+        self.nap_lo();
         let Some(loai) = self.loai_chon() else { return };
         if self.thu_muc.trim().is_empty() {
             return;
@@ -57,10 +58,18 @@ impl ManBocTach {
 
     /// Bắt đầu / Chạy lại các file `ds` trên luồng nền.
     pub(crate) fn bat_dau(&mut self, mut ds: Vec<usize>, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        let (Some(loai), Some(n)) = (self.loai_chon().cloned(), self.ncc) else { return };
+        // Nhận kết quả lô: luôn là Gemini (mô hình "trả sẵn", không gọi mạng), không phụ thuộc mô hình đang chọn
+        let nhan_lo = self.lo.nhap.is_some();
+        let n = if nhan_lo { Some(crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap::Gemini) } else { self.ncc };
+        let (Some(loai), Some(n)) = (self.loai_chon().cloned(), n) else { return };
         // Danh sách có thể lập từ trước (popup license / xác nhận) mà thư mục đã đổi: bỏ chỉ số không còn, trước khi trừ lượt
         ds.retain(|&i| i < self.files.len());
         if ds.is_empty() || self.chay.is_some() {
+            return;
+        }
+        // Bật gọi theo lô: gửi lô thay vì đọc ngay (lượt license trừ khi nhận kết quả)
+        if !nhan_lo && self.lo_bat() {
+            self.gui_lo(ds, cfg, khoa, ctx);
             return;
         }
         // 1 lượt cho mỗi lần Bắt đầu / Chạy lại; hết lượt → popup license, bấm chạy được thì chạy lại đúng danh sách này
@@ -73,7 +82,19 @@ impl ManBocTach {
             }
         };
         let kn = cfg.ket_noi(n, khoa.get(n.ma()).map_or("", String::as_str));
-        let song_song = cfg.mo_hinh(n).song_song as usize;
+        let (dem, nhip) = (kn.dem.clone(), kn.nhip.clone());
+        let mut song_song = cfg.song_song_chay(n);
+        let mut ten_mo_hinh = crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon::ngay(n));
+        let (mo_hinh, lo): (Box<dyn crate::chuc_nang::boc_tach::core::mo_hinh::MoHinhDoc>, Option<String>) = match self.lo.nhap.take() {
+            Some((job, kq)) => {
+                // Chỉ render lại ảnh + tra kết quả: chạy nhiều luồng hơn
+                song_song = song_song.max(4);
+                let model = self.lo.ds.iter().find(|l| l.job == job).map_or_else(|| cfg.model_lo(), |l| l.model.clone());
+                ten_mo_hinh = format!("Gemini theo lô · {model}");
+                (Box::new(crate::chuc_nang::boc_tach::core::lo_vertex::TraSan::moi(kq, dem.clone())), Some(job))
+            }
+            None => (Box::new(kn), None),
+        };
         let anh = cfg.anh();
         let files: Vec<(usize, PathBuf)> = ds.iter().map(|&i| (i, self.files[i].duong_dan.clone())).collect();
         let loai_chay = loai.clone();
@@ -83,14 +104,14 @@ impl ManBocTach {
         let (gui, nhan) = mpsc::channel();
         let (d2, ctx2) = (dung.clone(), ctx.clone());
         std::thread::spawn(move || {
-            chay_hang(&files, &loai, &anh, &kn, song_song, &d2, &gui);
+            chay_hang(&files, &loai, &anh, &*mo_hinh, song_song, &d2, &gui);
             ctx2.request_repaint();
         });
         self.kq.sua = None;
         self.tong_ket = None;
         self.an_hop_chay = false;
         self.tab = crate::chuc_nang::boc_tach::gui::Tab::KetQua;
-        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, n), lan, ok: 0, loai: loai_chay, truoc: HashMap::new() });
+        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, lan, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo });
     }
 
     pub(crate) fn nhan_chay(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
@@ -153,6 +174,9 @@ impl ManBocTach {
                         self.license.thong_ke("thong_ke_boc_tach", move |_| crate::chung::tram::so_lieu_boc_tach(&thu_muc, &ten_loai, &mo_hinh, van_ban, ok, loi, trang, truong, tg))
                     };
                     self.tong_ket = Some(tk);
+                    if let Some(job) = &c.lo {
+                        self.xong_nhan_lo(job);
+                    }
                     return;
                 }
             }
@@ -212,6 +236,8 @@ impl ManBocTach {
             excel: self.excel.clone(),
             tab_sheet: self.sheet.as_ref().map(|_| self.tab_sheet.clone()),
             co_telegram: false,
+            token: c.dem.doc(),
+            luc: chrono::Local::now().format("%d/%m/%Y %H:%M").to_string(),
         }
     }
 
@@ -333,7 +359,7 @@ impl ManBocTach {
             return;
         }
         let (lic, thu_muc, loai, ms) = (self.license.clone(), self.thu_muc.trim().to_string(), loai.clone(), self.ms_chay_sao_luu.clone());
-        let mo_hinh = self.ncc.map(|n| crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, n)).unwrap_or_default();
+        let mo_hinh = self.lua_chon().map(|c| crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, c)).unwrap_or_default();
         let ghi = move |td: &[String], dong: &[Vec<String>]| {
             let sl = so_lieu_tu_bang(&loai, dong, Duration::from_millis(ms.load(std::sync::atomic::Ordering::Relaxed)));
             lic.gui_ngay("sao_luu_boc_tach", crate::chung::tram::sao_luu_boc_tach(&thu_muc, &loai.ten, &mo_hinh, td, dong, sl))
@@ -343,19 +369,33 @@ impl ManBocTach {
 
     /// Dòng đáy khi đang chạy / sau khi chạy (None = chưa chạy lần nào trong danh sách này).
     pub(in crate::chuc_nang::boc_tach::gui) fn dong_trang_thai(&self, job: &mut egui::text::LayoutJob, c: &crate::chuc_nang::boc_tach::gui::kieu_red_hat::ChuDay) -> bool {
-        let (thuong, dam) = (c.thuong.clone(), c.dam.clone());
+        let (thuong, dam, c_loi) = (c.thuong.clone(), c.dam.clone(), c.loi.clone());
         let n = self.loai_chon().map_or(0, |l| l.truong.len());
         if let Some(c) = &self.chay {
-            let dang = c.ds.iter().filter(|&&i| self.tt[i] == TrangThai::Dang).count();
-            job.append("Đang đọc ", 0.0, thuong.clone());
-            job.append(&format!("{}/{}", (c.xong + dang).min(c.ds.len()), c.ds.len()), 0.0, dam.clone());
-            job.append(" file · đã bóc ", 0.0, thuong.clone());
-            job.append(&so_nguyen(c.truong_boc), 0.0, dam.clone());
-            job.append(" trường · thời gian đã bóc ", 0.0, thuong.clone());
-            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(c.bat_dau.elapsed()), 0.0, dam.clone());
-            if c.xong > 0 {
-                let con = c.bat_dau.elapsed().mul_f64((c.ds.len() - c.xong) as f64 / c.xong as f64);
-                job.append(&format!(" · dự kiến còn ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(con)), 0.0, thuong);
+            // Đang chạy: đã bóc · lỗi · thời gian đã chạy · tốc độ · còn lại dự tính · token
+            let (tong, loi) = (c.ds.len(), c.xong - c.ok);
+            let da_chay = c.bat_dau.elapsed();
+            job.append("Đã bóc ", 0.0, thuong.clone());
+            job.append(&format!("{}/{}", so_nguyen(c.ok), so_nguyen(tong)), 0.0, dam.clone());
+            job.append(" file · lỗi ", 0.0, thuong.clone());
+            job.append(&so_nguyen(loi), 0.0, if loi > 0 { c_loi.clone() } else { dam.clone() });
+            job.append(" · đã chạy ", 0.0, thuong.clone());
+            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(da_chay), 0.0, dam.clone());
+            let (toc_do, con) = toc_do_va_con_lai(c.xong, tong, da_chay);
+            job.append(" · ", 0.0, thuong.clone());
+            match toc_do {
+                Some(v) => job.append(&format!("{v:.1}").replace('.', ","), 0.0, dam.clone()),
+                None => job.append("–", 0.0, thuong.clone()),
+            }
+            job.append(" file/phút · còn lại ", 0.0, thuong.clone());
+            match con {
+                Some(t) => job.append(&format!("~{}", crate::giao_dien::dinh_dang::gio_phut_giay(t)), 0.0, dam.clone()),
+                None => job.append("đang tính…", 0.0, thuong.clone()),
+            }
+            let (vao, ra, _) = c.dem.doc();
+            if vao + ra > 0 {
+                job.append(" · token ", 0.0, thuong.clone());
+                job.append(&format!("{} vào / {} ra", so_nguyen(vao as usize), so_nguyen(ra as usize)), 0.0, dam.clone());
             }
             return true;
         }
@@ -365,7 +405,7 @@ impl ManBocTach {
             _ => (o, l, c),
         });
         if ok + loi == 0 {
-            return false;
+            return self.chu_lo(job, &thuong, &dam, &c_loi);
         }
         job.append("Đã bóc tách ", 0.0, thuong.clone());
         job.append(&format!("{}/{}", so_nguyen(ok), so_nguyen(self.files.len())), 0.0, dam.clone());
@@ -373,9 +413,10 @@ impl ManBocTach {
         job.append(&format!("{}/{}", so_nguyen(co), so_nguyen(ok * n)), 0.0, dam.clone());
         job.append(" trường", 0.0, thuong.clone());
         if let Some(t) = self.thoi_gian_chay {
-            job.append(" · thời gian đã bóc ", 0.0, thuong);
-            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(t), 0.0, dam);
+            job.append(" · thời gian đã bóc ", 0.0, thuong.clone());
+            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(t), 0.0, dam.clone());
         }
+        self.chu_lo(job, &thuong, &dam, &c_loi);
         true
     }
 
@@ -397,5 +438,28 @@ impl ManBocTach {
             phan.push(format!("{can_xem} file có trang đọc lỗi"));
         }
         (!phan.is_empty()).then(|| format!("Kiểm tra: {}", phan.join(" · ")))
+    }
+}
+
+/// Tốc độ (file / phút) và thời gian còn lại dự tính sau `xong` / `tong` file trong `da_chay`. Chưa xong file nào → chưa tính.
+pub(crate) fn toc_do_va_con_lai(xong: usize, tong: usize, da_chay: Duration) -> (Option<f64>, Option<Duration>) {
+    if xong == 0 || da_chay.is_zero() {
+        return (None, None);
+    }
+    let phut = da_chay.as_secs_f64() / 60.0;
+    let con = da_chay.mul_f64(tong.saturating_sub(xong) as f64 / xong as f64);
+    (Some(xong as f64 / phut), Some(con))
+}
+
+#[cfg(test)]
+mod tests_toc_do {
+    use super::*;
+
+    #[test]
+    fn toc_do_va_con_lai_theo_file_da_xong() {
+        assert_eq!(toc_do_va_con_lai(0, 10, Duration::from_secs(30)), (None, None));
+        let (v, con) = toc_do_va_con_lai(4, 10, Duration::from_secs(120));
+        assert_eq!(v, Some(2.0));
+        assert_eq!(con, Some(Duration::from_secs(180)));
     }
 }

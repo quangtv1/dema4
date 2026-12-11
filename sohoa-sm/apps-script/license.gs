@@ -7,8 +7,9 @@ var TAB = {
   NGUONG: '2_nguong_trang',
   HANG_DOI: '3_hang_doi_telegram',
 };
+// Tiêu đề tab license: TIEU_DE_MAY ở loi.js (trạm tìm cột theo tiêu đề). Không gán sang biến ở đây: Apps Script nạp
+// license.gs trước loi.js (thứ tự tên file) nên lúc nạp biến đó chưa có giá trị — chỉ dùng bên trong hàm.
 var TIEU_DE = {
-  MAY: ['Mã máy', 'Tên máy', 'MAC', 'IP nội bộ', 'IP public', 'Phiên bản', 'Ngày đăng ký', 'Lần dùng cuối', 'Đã dùng', 'Hạn mức', 'Trạng thái', 'Đơn vị', 'Ghi chú', 'Mã lần gần đây'],
   HANG_DOI: ['Mã', 'Thời điểm', 'Nội dung', 'Tên CSV', 'CSV', 'Số lần thử', 'Trạng thái', 'Lúc đánh dấu'],
 };
 /** Ghi chú (note) ô tiêu đề — thay cho tab mô tả. Ô A1 tab license kèm hướng dẫn cấp lượt. */
@@ -34,6 +35,7 @@ var GHI_CHU = {
     'Tự do: đơn vị sử dụng. Sao Mai sửa.',
     'Tự do: số hợp đồng, ngày cấp… Sao Mai sửa.',
     '20 mã lần chạy gần nhất — trạm dùng để không cộng trùng khi app gửi lại. Cột ẩn, không sửa tay.',
+    'Model, số serial, CPU, RAM, GPU máy tính ở lần liên lạc gần nhất (trạm ghi; app từ bản có đọc cấu hình máy).',
   ],
   HANG_DOI: [
     'Mã dòng (trạm tạo). Tab ẩn: tin Telegram chờ gửi, trigger gửi mỗi phút (tối đa 15 lời gọi/lượt), tự dọn sau 7 ngày. ' +
@@ -43,7 +45,7 @@ var GHI_CHU = {
   ],
 };
 /** Cột lưu dạng chữ (không để Sheets đổi "0.6.0" thành ngày, mã hex thành số). */
-var COT_CHU = ['Mã máy', 'Phiên bản', 'Mã lần gần đây', 'Mã', 'MAC', 'Địa chỉ MAC', 'IP nội bộ', 'IP public'];
+var COT_CHU = ['Mã máy', 'Phiên bản', 'Mã lần gần đây', 'Mã', 'MAC', 'Địa chỉ MAC', 'IP nội bộ', 'IP public', 'Model máy'];
 
 function bang(ten, tieuDe, ghiChu) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -70,6 +72,7 @@ function dinhDangBangMay(sh) {
   sh.getRange(1, 1, 1, COT.DUNG).setBackground('#1F4E79').setFontColor('#FFFFFF');
   sh.getRange(1, COT.HAN, 1, COT.GHI_CHU - COT.HAN + 1).setBackground('#BF8F00').setFontColor('#FFFFFF');
   sh.getRange(1, COT.MA_LAN).setBackground('#1F4E79').setFontColor('#FFFFFF');
+  sh.getRange(1, COT.MODEL).setBackground('#1F4E79').setFontColor('#FFFFFF');
   sh.hideColumns(COT.MA_LAN);
   var vung = sh.getRange(2, COT.DUNG, sh.getMaxRows() - 1, 1);
   var het = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($A2<>"",$I2>=IF($J2="",' + HAN_MAC_DINH + ',$J2))').setFontColor('#C00000').setBold(true).setRanges([vung]).build();
@@ -91,11 +94,26 @@ function chuyenBangCu(sh) {
   sh.setConditionalFormatRules([]);
   sh.showColumns(1, sh.getMaxColumns());
   if (sh.getMaxColumns() > SO_COT_MAY) sh.deleteColumns(SO_COT_MAY + 1, sh.getMaxColumns() - SO_COT_MAY);
-  TIEU_DE.MAY.forEach(function (t, i) { if (COT_CHU.indexOf(t) >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
-  sh.getRange(1, 1, 1, SO_COT_MAY).setValues([TIEU_DE.MAY]).setFontWeight('bold').setNotes([GHI_CHU.MAY]);
+  TIEU_DE_MAY.forEach(function (t, i) { if (COT_CHU.indexOf(t) >= 0) sh.getRange(1, i + 1, sh.getMaxRows(), 1).setNumberFormat('@'); });
+  sh.getRange(1, 1, 1, SO_COT_MAY).setValues([TIEU_DE_MAY]).setFontWeight('bold').setNotes([GHI_CHU.MAY]);
   sh.setFrozenRows(1);
   if (moi.length) sh.getRange(2, 1, moi.length, SO_COT_MAY).setValues(moi);
   dinhDangBangMay(sh);
+}
+
+/** {COT logic: cột Sheet} của tab license; cột thiếu tiêu đề được thêm vào cuối (tiêu đề, ghi chú, dạng chữ). */
+function cotTheoTieuDe(may) {
+  var rong = Math.max(may.getLastColumn(), 1);
+  var vt = viTriCot(may.getRange(1, 1, 1, rong).getDisplayValues()[0]);
+  vt.thieu.forEach(function (k) {
+    var c = Math.max(may.getLastColumn(), 1) + 1;
+    if (c > may.getMaxColumns()) may.insertColumnsAfter(may.getMaxColumns(), 1);
+    var ten = TIEU_DE_MAY[k - 1];
+    if (COT_CHU.indexOf(ten) >= 0) may.getRange(1, c, may.getMaxRows(), 1).setNumberFormat('@');
+    may.getRange(1, c).setValue(ten).setFontWeight('bold').setBackground('#1F4E79').setFontColor('#FFFFFF').setNote(GHI_CHU.MAY[k - 1]);
+    vt.cot[k] = c;
+  });
+  return vt.cot;
 }
 
 /** Ghi chú tiêu đề tab Ngưỡng trắng từ mô tả app gửi kèm: [Cột, Ý nghĩa, Cách đọc]. */
@@ -116,28 +134,30 @@ function themDong(sh, rows) {
 
 function khoSheet() {
   var cache = CacheService.getScriptCache();
-  var may = bang(TAB.MAY, TIEU_DE.MAY, GHI_CHU.MAY);
+  var may = bang(TAB.MAY, TIEU_DE_MAY, GHI_CHU.MAY);
   chuyenBangCu(may);
   var hangDoi = bang(TAB.HANG_DOI, TIEU_DE.HANG_DOI, GHI_CHU.HANG_DOI);
-  // Cột ● "app đang mở" (nhip.gs) chen ngay sau Mã máy: các cột trạm ghi từ Tên máy trở đi lùi sang phải 1 cột. Logic
-  // (loi.js) vẫn tính theo 14 cột liền nhau; lớp này dịch vị trí và không bao giờ ghi vào cột ● (cột công thức).
-  var lech = nhipCoCotCham(may) ? 1 : 0;
+  // Cột trạm đọc / ghi tìm theo TIÊU ĐỀ hàng 1 (viTriCot, loi.js): Sao Mai đổi chỗ cột, chèn cột riêng, cột ● (nhip.gs)
+  // nằm đâu cũng được — trạm chỉ ghi vào đúng cột mang tiêu đề của nó, không bao giờ ghi vào cột lạ. Thiếu tiêu đề
+  // (bảng cũ chưa có cột Model máy, lỡ xoá cột) thì thêm cột đó vào cuối bảng.
+  var vt = cotTheoTieuDe(may);
+  var rongDoc = Math.max.apply(null, Object.keys(vt).map(function (k) { return vt[k]; }));
   return {
     timMay: function (ma) {
-      var o = may.getRange('A:A').createTextFinder(ma).matchEntireCell(true).findNext();
+      var o = may.getRange(1, vt[COT.MA], may.getMaxRows(), 1).createTextFinder(ma).matchEntireCell(true).findNext();
       if (!o) return null;
-      var r = may.getRange(o.getRow(), 1, 1, SO_COT_MAY + lech).getValues()[0];
-      if (lech) r.splice(1, 1);
+      var hang = may.getRange(o.getRow(), 1, 1, rongDoc).getValues()[0];
+      var r = [];
+      for (var k = 1; k <= SO_COT_MAY; k++) r.push(hang[vt[k] - 1]);
       return { hang: o.getRow(), giaTri: r };
     },
     themMay: function (r) {
-      if (!lech) return themDong(may, [r]);
       var hang = may.getLastRow() + 1;
       if (hang > may.getMaxRows()) may.insertRowsAfter(may.getMaxRows(), 500);
-      may.getRange(hang, 1).setValue(r[0]);
-      may.getRange(hang, 3, 1, r.length - 1).setValues([r.slice(1)]);
+      // Ghi từng ô của cột trạm: không đè ô công thức / cột riêng của Sao Mai nằm xen giữa
+      for (var k = 1; k <= SO_COT_MAY; k++) if (r[k - 1] !== '') may.getRange(hang, vt[k]).setValue(r[k - 1]);
     },
-    capNhatMay: function (hang, cot) { Object.keys(cot).forEach(function (c) { may.getRange(hang, Number(c) + (Number(c) >= 2 ? lech : 0)).setValue(cot[c]); }); },
+    capNhatMay: function (hang, cot) { Object.keys(cot).forEach(function (c) { may.getRange(hang, vt[Number(c)]).setValue(cot[c]); }); },
     choPhep: function (khoa, gioiHan, giay) {
       var k = 'dem_' + khoa + '_' + Math.floor(Date.now() / 1000 / giay);
       var n = Number(cache.get(k) || 0) + 1;
@@ -260,6 +280,8 @@ function doPost(e) {
     if (yc.hanh_dong === 'sao_luu_boc_tach') return traJson(xuLy(yc, khoSaoLuu(), new Date()));
     // Nhịp app đang mở: đi ngoài khoá trạm, chỉ ghi tab `nhip` (nhip.gs)
     if (yc.hanh_dong === 'nhip') return traJson(nhipXuLy(yc));
+    // Danh mục model cho Bóc tách: chỉ đọc, không cần mã máy (danh_muc_model.gs)
+    if (yc.hanh_dong === 'danh_muc_model') return traJson(dmmXuLy());
     var khoa = LockService.getScriptLock();
     if (!khoa.tryLock(2500)) return traJson({ ok: false, loi: 'ban' });
     try {

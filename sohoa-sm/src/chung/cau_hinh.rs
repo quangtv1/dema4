@@ -400,6 +400,8 @@ pub struct MoHinhBocTach {
     pub max_tokens: u32,
     /// Gemini: Vertex AI express mode (mặc định) thay vì AI Studio.
     pub vertex: bool,
+    /// Tối đa bao nhiêu yêu cầu / phút, gửi cách đều nhau (0 = không giới hạn) — tránh lỗi 429 của dịch vụ đám mây.
+    pub yeu_cau_phut: u32,
 }
 
 impl MoHinhBocTach {
@@ -412,6 +414,8 @@ impl MoHinhBocTach {
             cho_s: n.cho_mac_dinh_s() as u32,
             max_tokens: n.max_tokens_mac_dinh(),
             vertex: n == NhaCungCap::Gemini,
+            // Gemini gửi luôn: bắt đầu ở mức quota thường gặp, chạm 429 thì tự hạ dần
+            yeu_cau_phut: if n == NhaCungCap::Gemini { 60 } else { 0 },
         }
     }
 }
@@ -428,6 +432,7 @@ pub const DPI_KHOANG: (u32, u32) = (72, 400);
 pub const CANH_KHOANG: (u32, u32) = (512, 4096);
 pub const JPEG_KHOANG: (u32, u32) = (30, 100);
 pub const TOKEN_KHOANG: (u32, u32) = (256, 16384);
+pub const YEU_CAU_PHUT_KHOANG: (u32, u32) = (0, 1000);
 
 /// Cấu hình + lựa chọn gần nhất của màn Bóc tách (khoá `bt_*` trong file).
 #[derive(Debug, Clone, PartialEq)]
@@ -443,6 +448,8 @@ pub struct CauHinhBocTach {
     pub mo_hinh: [MoHinhBocTach; 5],
     /// ★ Mặc định: chọn sẵn và đứng đầu danh sách Mô hình đọc ở màn Bóc tách.
     pub mac_dinh: Option<NhaCungCap>,
+    /// Mặc định là "Gemini theo lô" (cùng `mac_dinh` = Gemini).
+    pub mac_dinh_lo: bool,
     pub dpi: u32,
     pub canh_toi_da: u32,
     pub jpeg: u32,
@@ -456,6 +463,14 @@ pub struct CauHinhBocTach {
     pub sheet_file_khoa: String,
     /// Ô "Google Sheet" ở dòng Ghi ra (Excel luôn tạo).
     pub ghi_sheet: bool,
+    /// Model của "Gemini theo lô" (Vertex AI batch: rẻ ~50%, chờ vài phút tới 24 giờ); trống = model mặc định của Gemini.
+    pub lo_model: String,
+    /// File khoá JSON service account cho lô; trống = dùng file khoá của Google Sheet.
+    pub lo_file_khoa: String,
+    /// Bucket Cloud Storage chứa file vào / ra của lô.
+    pub lo_bucket: String,
+    /// Vùng Vertex; trống = global.
+    pub lo_vung: String,
 }
 
 impl Default for CauHinhBocTach {
@@ -466,6 +481,7 @@ impl Default for CauHinhBocTach {
             mo_hinh: NhaCungCap::TAT_CA.map(MoHinhBocTach::mac_dinh),
             // Máy chủ nội bộ chọn sẵn (đã có địa chỉ và model mặc định)
             mac_dinh: Some(NhaCungCap::NoiBo),
+            mac_dinh_lo: false,
             dpi: 200,
             canh_toi_da: 2048,
             jpeg: 90,
@@ -475,11 +491,67 @@ impl Default for CauHinhBocTach {
             sheet_cach: CachGhiSheet::ServiceAccount,
             sheet_file_khoa: String::new(),
             ghi_sheet: false,
+            lo_model: String::new(),
+            lo_file_khoa: String::new(),
+            lo_bucket: String::new(),
+            lo_vung: String::new(),
         }
     }
 }
 
 impl CauHinhBocTach {
+    /// Thông số gọi theo lô (file khoá trống → dùng file khoá service account của Google Sheet).
+    pub fn cau_hinh_lo(&self) -> crate::chuc_nang::boc_tach::core::lo_vertex::CauHinhLo {
+        let file_khoa = if self.lo_file_khoa.trim().is_empty() { &self.sheet_file_khoa } else { &self.lo_file_khoa };
+        crate::chuc_nang::boc_tach::core::lo_vertex::CauHinhLo { file_khoa: file_khoa.trim().into(), bucket: self.lo_bucket.clone(), vung: self.lo_vung.clone() }
+    }
+
+    /// Model gửi theo lô (trống → model đầu danh sách Gemini).
+    pub fn model_lo(&self) -> String {
+        Some(self.lo_model.trim()).filter(|m| !m.is_empty()).map_or_else(|| NhaCungCap::Gemini.ds_model()[0].to_string(), str::to_string)
+    }
+
+    /// Đủ thông số gửi theo lô: file khoá service account (riêng hoặc của Google Sheet) + bucket. Không cần khoá API.
+    pub fn da_cai_lo(&self) -> bool {
+        let c = self.cau_hinh_lo();
+        !c.file_khoa.is_empty() && !c.bucket.trim().is_empty()
+    }
+
+    /// Ô mặc định (★) ở màn Bóc tách.
+    pub fn lua_chon_mac_dinh(&self) -> Option<crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon> {
+        self.mac_dinh.map(|ncc| crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon { ncc, lo: ncc == NhaCungCap::Gemini && self.mac_dinh_lo })
+    }
+
+    pub fn dat_mac_dinh(&mut self, c: Option<crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon>) {
+        self.mac_dinh = c.map(|c| c.ncc);
+        self.mac_dinh_lo = c.is_some_and(|c| c.lo);
+    }
+
+    /// Ô `c` đã khai đủ để dùng.
+    pub fn da_cai_chon(&self, c: crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon, khoa: &str) -> bool {
+        if c.lo { self.da_cai_lo() } else { self.da_cai(c.ncc, khoa) }
+    }
+
+    /// Kết nối dựng yêu cầu cho lô (model lô, Vertex, số token của Gemini); không dùng khoá API.
+    pub fn ket_noi_lo(&self) -> crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi {
+        let mut k = crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi::moi(NhaCungCap::Gemini, "", "", &self.model_lo()).vertex();
+        k.max_tokens = self.mo_hinh(NhaCungCap::Gemini).max_tokens;
+        k
+    }
+
+    /// Số luồng gọi song song khi chạy. Gemini gửi luôn chỉ khai yêu cầu / phút: đủ luồng để giữ nhịp đó khi mỗi yêu cầu
+    /// mất ~10 giây (nhịp mới là giới hạn thật).
+    pub fn song_song_chay(&self, n: NhaCungCap) -> usize {
+        let m = self.mo_hinh(n);
+        if n != NhaCungCap::Gemini {
+            return m.song_song.max(1) as usize;
+        }
+        match m.yeu_cau_phut {
+            0 => SONG_SONG_KHOANG.1 as usize,
+            r => r.div_ceil(6).clamp(1, SONG_SONG_KHOANG.1) as usize,
+        }
+    }
+
     pub fn mo_hinh(&self, n: NhaCungCap) -> &MoHinhBocTach {
         &self.mo_hinh[n.chi_so()]
     }
@@ -508,6 +580,7 @@ impl CauHinhBocTach {
         }
         k.cho_toi_da = std::time::Duration::from_secs(m.cho_s as u64);
         k.max_tokens = m.max_tokens;
+        k.nhip = std::sync::Arc::new(crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi::moi(m.yeu_cau_phut));
         k
     }
 }
@@ -590,6 +663,12 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         "sheet_cach" => b.sheet_cach = if v == "apps_script" { CachGhiSheet::AppsScript } else { CachGhiSheet::ServiceAccount },
         "sheet_file_khoa" => b.sheet_file_khoa = v.into(),
         "ghi_sheet" => b.ghi_sheet = bool_().unwrap_or(b.ghi_sheet),
+        // Bản cũ: ô tick "gửi theo lô" của Gemini → nay là ô "Gemini theo lô" làm mặc định
+        "lo_bat" | "mac_dinh_lo" => b.mac_dinh_lo = bool_().unwrap_or(b.mac_dinh_lo),
+        "lo_model" => b.lo_model = v.trim().into(),
+        "lo_file_khoa" => b.lo_file_khoa = v.into(),
+        "lo_bucket" => b.lo_bucket = v.into(),
+        "lo_vung" => b.lo_vung = v.into(),
         "kho" => b.kho = crate::chung::luu_tru_s3::kho_dang_nhap::doc_ds_json(v),
         "noi_ket_qua" => b.noi_ket_qua = serde_json::from_str::<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>(v).ok().filter(|n| !n.ma_kho.trim().is_empty() && !n.bucket.trim().is_empty()),
         // Cấu hình bản cũ khai ba đích cố định: chuyển thành kho đã đăng nhập (một lần; đã có kho thì thôi).
@@ -608,6 +687,7 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
                 "cho" => m.cho_s = so(CHO_KHOANG).unwrap_or(m.cho_s),
                 "max_tokens" => m.max_tokens = so(TOKEN_KHOANG).unwrap_or(m.max_tokens),
                 "vertex" => m.vertex = bool_().unwrap_or(m.vertex),
+                "yeu_cau_phut" => m.yeu_cau_phut = so(YEU_CAU_PHUT_KHOANG).unwrap_or(m.yeu_cau_phut),
                 _ => {}
             }
         }
@@ -623,11 +703,11 @@ pub fn dia_chi_hop_le(n: NhaCungCap, dia_chi: &str) -> bool {
 fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     let bool_ = |x: bool| if x { "1" } else { "0" };
     let ma = |n: Option<NhaCungCap>| n.map_or("", NhaCungCap::ma);
-    let mut s = format!("bt_mac_dinh={}\nbt_dpi={}\nbt_canh_toi_da={}\nbt_jpeg={}\n", ma(b.mac_dinh), b.dpi, b.canh_toi_da, b.jpeg);
+    let mut s = format!("bt_mac_dinh={}\nbt_mac_dinh_lo={}\nbt_dpi={}\nbt_canh_toi_da={}\nbt_jpeg={}\n", ma(b.mac_dinh), bool_(b.mac_dinh_lo), b.dpi, b.canh_toi_da, b.jpeg);
     for n in NhaCungCap::TAT_CA {
         let m = b.mo_hinh(n);
         s += &format!("bt_{0}_dia_chi={1}\n", n.ma(), m.dia_chi);
-        s += &format!("bt_{0}_model={1}\nbt_{0}_song_song={2}\nbt_{0}_cho={3}\nbt_{0}_max_tokens={4}\n", n.ma(), m.model, m.song_song, m.cho_s, m.max_tokens);
+        s += &format!("bt_{0}_model={1}\nbt_{0}_song_song={2}\nbt_{0}_cho={3}\nbt_{0}_max_tokens={4}\nbt_{0}_yeu_cau_phut={5}\n", n.ma(), m.model, m.song_song, m.cho_s, m.max_tokens, m.yeu_cau_phut);
         if n == NhaCungCap::Gemini {
             s += &format!("bt_{}_vertex={}\n", n.ma(), bool_(m.vertex));
         }
@@ -635,6 +715,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     let cach = if b.sheet_cach == CachGhiSheet::AppsScript { "apps_script" } else { "service_account" };
     s += &format!("bt_thu_muc_excel={}\nbt_sheet_link={}\nbt_sheet_tab={}\nbt_sheet_cach={cach}\nbt_sheet_file_khoa={}\n", b.thu_muc_excel, b.sheet_link, b.sheet_tab, b.sheet_file_khoa);
     s += &format!("bt_ghi_sheet={}\n", bool_(b.ghi_sheet));
+    s += &format!("bt_lo_model={}\nbt_lo_file_khoa={}\nbt_lo_bucket={}\nbt_lo_vung={}\n", b.lo_model, b.lo_file_khoa, b.lo_bucket, b.lo_vung);
     s += &format!("bt_kho={}\n", crate::chung::luu_tru_s3::kho_dang_nhap::ghi_ds_json(&b.kho).replace(['\r', '\n'], ""));
     if let Some(n) = &b.noi_ket_qua {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));
@@ -1104,7 +1185,7 @@ mod tests {
             },
             boc_tach: {
                 let mut b = CauHinhBocTach { mac_dinh: Some(NhaCungCap::Gemini), dpi: 150, canh_toi_da: 1600, jpeg: 85, ..Default::default() };
-                *b.mo_hinh_mut(NhaCungCap::NoiBo) = MoHinhBocTach { dia_chi: "http://192.168.1.5:8001/v1".into(), model: "5CD-AI/Vintern-1B-v3_5".into(), song_song: 1, cho_s: 300, max_tokens: 768, vertex: false };
+                *b.mo_hinh_mut(NhaCungCap::NoiBo) = MoHinhBocTach { dia_chi: "http://192.168.1.5:8001/v1".into(), model: "5CD-AI/Vintern-1B-v3_5".into(), song_song: 1, cho_s: 300, max_tokens: 768, vertex: false, yeu_cau_phut: 0 };
                 b.mo_hinh_mut(NhaCungCap::Gemini).model = "gemini-2.5-pro".into();
                 b.mo_hinh_mut(NhaCungCap::Gemini).vertex = false;
                 b.sheet_cach = CachGhiSheet::AppsScript;

@@ -60,7 +60,7 @@ fn tach(k: &Mutex<Kho>, pdf: &Path) -> Option<BanTach> {
 fn ban_ghi(file: &str, loai: &str, so: &str, luc: u64, loi: bool) -> BanGhi {
     let mut gia_tri = BTreeMap::new();
     gia_tri.insert("so".to_string(), so.to_string());
-    BanGhi { file: file.into(), loai: loai.into(), so_trang: 1, gia_tri, loi: loi.then(|| "500".into()), sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc, id: None }
+    BanGhi { file: file.into(), loai: loai.into(), so_trang: 1, gia_tri, loi: loi.then(|| "500".into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc, id: None }
 }
 
 fn ten_trong_goi(f: &Path) -> Vec<String> {

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
-use super::xem_pdf::{XemPdf, NAC};
+use super::xem_pdf::XemPdf;
 use super::ManBocTach;
 use crate::chuc_nang::boc_tach::core::chay::SuKien;
 use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
@@ -30,6 +30,7 @@ mod bang_day;
 mod bo_cuc_rh;
 mod chay;
 mod hop_rh;
+pub(crate) mod lo;
 
 use bang_day::bang_day;
 pub(crate) use bo_cuc_rh::ve_rh;
@@ -86,6 +87,51 @@ pub(crate) struct DangChay {
     loai: LoaiTaiLieu,
     /// Trạng thái trước khi đọc lại từng file: đọc lại bị lỗi thì giữ kết quả tốt cũ.
     truoc: HashMap<usize, TrangThai>,
+    /// Token đã dùng trong lần chạy (luồng nền cộng dồn).
+    dem: Arc<crate::chuc_nang::boc_tach::core::mo_hinh::DemToken>,
+    /// Nhịp gửi yêu cầu của lần chạy: chỉnh được ở thanh đáy trong lúc chạy.
+    pub nhip: Arc<crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi>,
+    /// Lần chạy nhận kết quả của lô (job Vertex): xong thì dọn file lô trên bucket.
+    pub lo: Option<String>,
+}
+
+impl DangChay {
+    /// Bấm Dừng: không lấy file mới, thôi chờ lượt gửi.
+    pub(crate) fn dung(&self) {
+        self.dung.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.nhip.huy();
+    }
+}
+
+/// Khoảng cách giữa hai yêu cầu (giây, 1 số lẻ) khi gửi `n` yêu cầu / phút.
+pub(crate) fn giay_cach(n: u32) -> String {
+    format!("{:.1}", 60.0 / n.max(1) as f64).replace('.', ",")
+}
+
+/// Nút chỉnh nhịp ở thanh đáy lúc đang chạy (vẽ trong bố cục phải → trái): "− 30 / phút +". Bậc 5; dưới 5 thì bậc 1;
+/// 0 = không giới hạn, bấm − từ đó về 60.
+pub(crate) fn nut_nhip(ui: &mut egui::Ui, nhip: &crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi) {
+    let n = nhip.yeu_cau_phut();
+    let buoc = |n: u32| if n <= 5 { 1 } else { 5 };
+    if ui.small_button("+").on_hover_text("Tăng số yêu cầu / phút").clicked() && n > 0 {
+        nhip.dat((n + buoc(n)).min(crate::chung::cau_hinh::YEU_CAU_PHUT_KHOANG.1));
+    }
+    let ha = nhip.so_lan_ha();
+    let chu = match (n, ha) {
+        (0, _) => "không giới hạn".to_string(),
+        (n, 0) => format!("{n} / phút"),
+        (n, _) => format!("{n} / phút (tự hạ)"),
+    };
+    let goi_y = match n {
+        0 => "Gửi ngay khi có luồng rảnh; gặp lỗi 429 (vượt quota) thì tự đặt giới hạn theo nhịp thật".to_string(),
+        n if ha > 0 => format!("Đã tự hạ {ha} lần vì Google báo vượt quota (429); đang gửi cách đều {} giây — hết 429 thì giữ mức này", giay_cach(n)),
+        n => format!("Gửi cách đều {} giây; gặp 429 (vượt quota) tự hạ 20% tới khi ổn định", giay_cach(n)),
+    };
+    ui.label(RichText::new(chu).size(chu_de::co(12.5)).color(CHU)).on_hover_text(goi_y);
+    if ui.small_button("−").on_hover_text("Giảm số yêu cầu / phút (tránh lỗi 429)").clicked() {
+        nhip.dat(if n == 0 { 60 } else { n.saturating_sub(buoc(n)).max(1) });
+    }
+    ui.label(RichText::new("Nhịp gửi").size(chu_de::co(12.5)).color(CHU_PHU));
 }
 
 /// Số liệu popup "Đã bóc tách xong".
@@ -107,7 +153,56 @@ pub(crate) struct TongKet {
     tab_sheet: Option<String>,
     /// Đã gửi thống kê lên trạm → hiện câu "Thông tin và kết quả bóc tách đã được ghi lại" (kết quả còn được sao lưu lên trạm).
     co_telegram: bool,
+    /// (token vào, token ra, số yêu cầu) của lần chạy.
+    token: (u64, u64, u64),
+    /// Thời điểm chạy xong (dd/mm/yyyy HH:MM) cho bản chép tính tiền.
+    luc: String,
 }
+
+/// Việc người dùng chọn ở popup "Đã bóc tách xong".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViecTongKet {
+    XemLoi,
+    /// Đọc lại mọi file đang lỗi (không cần lọc rồi bấm Chạy lại).
+    ChayLaiLoi,
+    Dong,
+}
+
+impl TongKet {
+    /// Dòng token cho popup: "1.234.567 vào · 45.678 ra · 120 yêu cầu".
+    pub(crate) fn chu_token(&self) -> String {
+        let (vao, ra, lan) = self.token;
+        format!("{} vào · {} ra · {} yêu cầu", so_nguyen(vao as usize), so_nguyen(ra as usize), so_nguyen(lan as usize))
+    }
+
+    /// Bản tóm tắt để chép (dán vào bảng tính / tin nhắn tính tiền).
+    pub(crate) fn chu_chep(&self) -> String {
+        let (vao, ra, lan) = self.token;
+        format!(
+            "Bóc tách: {}\nLúc xong: {}\nMô hình: {}\nLoại tài liệu: {}\nVăn bản: {} / {} file đọc được, {} lỗi\nTrang đã đọc: {}\nToken vào: {vao}\nToken ra: {ra}\nTổng token: {}\nSố yêu cầu: {lan}\nThời gian: {}",
+            self.ten_nguon,
+            self.luc,
+            self.mo_hinh,
+            self.loai,
+            self.ok,
+            self.tong,
+            self.loi,
+            self.trang,
+            vao + ra,
+            crate::giao_dien::dinh_dang::gio_phut_giay(self.thoi_gian)
+        )
+    }
+}
+
+/// Chỉ số các file đang lỗi (nút "Chạy lại N file lỗi" của popup tổng kết).
+pub(crate) fn chi_so_loi(tt: &[TrangThai]) -> Vec<usize> {
+    tt.iter().enumerate().filter(|(_, t)| matches!(t, TrangThai::Loi(_))).map(|(i, _)| i).collect()
+}
+
+/// Khoá cột Thời gian / Token vào / Token ra của bảng đáy (gạch dưới đầu: không trùng biến của trường).
+pub(crate) const COT_THOI_GIAN: &str = "_thoi_gian";
+pub(crate) const COT_TOKEN_VAO: &str = "_token_vao";
+pub(crate) const COT_TOKEN_RA: &str = "_token_ra";
 
 #[derive(Default)]
 pub(crate) struct TabKetQua {
@@ -115,6 +210,8 @@ pub(crate) struct TabKetQua {
     pub loc: String,
     pub gon_trai: bool,
     pub gon_bang: bool,
+    /// Bảng đáy: chữ dài xuống dòng trong ô (dòng cao theo nội dung) thay vì cắt "…".
+    pub xuong_dong: bool,
     pub xem: XemPdf,
     /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu = bỏ.
     sua: Option<(usize, Vec<String>, Vec<String>)>,
@@ -407,12 +504,20 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
         }
         ui.add_space(6.0);
         let x = &mut m.kq.xem;
-        if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.nac + 1 < NAC.len()).clicked() {
-            x.nac += 1;
+        // Bên phải nút +: trang vừa chiều cao khung (bố cục phải → trái)
+        let vua = bt::nut(ui, BieuTuong::VuaCao, "Vừa chiều cao: cả trang nằm gọn trong khung", true);
+        if x.dang_vua_cao() {
+            ui.painter().rect_stroke(vua.rect.shrink(1.0), 3.0, Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON), egui::StrokeKind::Inside);
+        }
+        if vua.clicked() {
+            x.vua_chieu_cao();
+        }
+        if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.co_the_to()).clicked() {
+            x.phong_to();
         }
         ui.add_sized(egui::vec2(chu_de::khung(44.0), chu_de::khung(22.0)), egui::Label::new(RichText::new(format!("{}%", x.ty_le())).size(chu_de::co(12.0))));
-        if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.nac > 0).clicked() {
-            x.nac -= 1;
+        if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.co_the_nho()).clicked() {
+            x.thu_nho();
         }
     });
     ui.allocate_rect(thanh, Sense::hover());
@@ -526,7 +631,7 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
     let Some((_, goc, ban)) = m.kq.sua.clone() else { return };
     let mut b = match m.tt.get(i) {
         Some(TrangThai::Xong(b)) => b.clone(),
-        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: 0, id: None },
+        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None },
     };
     // Chỉ ghi các trường người dùng đã sửa (trường khác giữ giá trị hiện có)
     for (k, tr) in loai.truong.iter().enumerate() {
@@ -548,7 +653,7 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
 }
 
 /// Hộp "Đã bóc tách xong" theo mẫu giao diện đang dùng (cùng kết quả như `ve_tong_ket`).
-pub(crate) fn ve_tong_ket_theo_giao_dien(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<bool> {
+pub(crate) fn ve_tong_ket_theo_giao_dien(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<ViecTongKet> {
     if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
         hop_rh::ve_tong_ket_rh(ctx, t, link_sheet)
     } else {
@@ -556,8 +661,8 @@ pub(crate) fn ve_tong_ket_theo_giao_dien(ctx: &egui::Context, t: &TongKet, link_
     }
 }
 
-/// Popup "Đã bóc tách xong": trả `Some(true)` = Xem file lỗi, `Some(false)` = Đóng.
-pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<bool> {
+/// Popup "Đã bóc tách xong" (mẫu Cổ điển).
+pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<ViecTongKet> {
     let mut kq = None;
     let tieu_de = {
         let mut job = egui::text::LayoutJob::default();
@@ -593,6 +698,7 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
             dong(ui, "Mô hình đọc", &|j| j.append(&t.mo_hinh, 0.0, dam.clone()));
             let tb = if t.so_file_chay > 0 { format!(" · TB {} s / file", giay(t.thoi_gian / t.so_file_chay as u32)) } else { String::new() };
             dong(ui, "Thời gian", &|j| j.append(&format!("{}{tb}", crate::giao_dien::dinh_dang::gio_phut_giay(t.thoi_gian)), 0.0, dam.clone()));
+            dong(ui, "Token", &|j| j.append(&t.chu_token(), 0.0, dam.clone()));
             let excel = match &t.excel {
                 Some(Ok(p)) => p.display().to_string(),
                 Some(Err(e)) => format!("Excel lỗi: {e}"),
@@ -609,12 +715,18 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
             }
         });
         kh::chan(ui, |ui| {
+            if t.loi > 0 && ui.add(kh::nut_chan(&format!("Chạy lại {} file lỗi", so_nguyen(t.loi)))).on_hover_text("Đọc lại mọi file đang lỗi").clicked() {
+                kq = Some(ViecTongKet::ChayLaiLoi);
+            }
             if t.loi > 0 && ui.add(kh::nut_chan("Xem file lỗi")).on_hover_text("Lọc danh sách: chỉ file lỗi").clicked() {
-                kq = Some(true);
+                kq = Some(ViecTongKet::XemLoi);
+            }
+            if ui.add(kh::nut_chan("Chép thông tin")).on_hover_text("Chép số file, trang, token vào / ra để tính tiền").clicked() {
+                ui.ctx().copy_text(t.chu_chep());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.add(kh::nut_chan("Đóng")).clicked() {
-                    kq = Some(false);
+                    kq = Some(ViecTongKet::Dong);
                 }
                 let co_sheet = !link_sheet.trim().is_empty();
                 if ui.add_enabled(co_sheet, kh::nut_chan("Mở GSheet")).on_disabled_hover_text("Chưa khai link Google Sheet").clicked() {
@@ -629,7 +741,7 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
             });
         });
     });
-    kq.or(ph.should_close().then_some(false))
+    kq.or(ph.should_close().then_some(ViecTongKet::Dong))
 }
 
 #[cfg(test)]
@@ -638,7 +750,7 @@ mod tests {
 
     fn xong(n: usize) -> TrangThai {
         let gia_tri = (0..6).map(|k| (format!("b{k}"), if k < n { "x".to_string() } else { String::new() })).collect();
-        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, tho: vec![], luc: 0, id: None })
+        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None })
     }
 
     #[test]

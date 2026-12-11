@@ -29,6 +29,11 @@ pub struct BanGhi {
     pub sua: Vec<String>,
     #[serde(default)]
     pub giay: f32,
+    /// Token (vào, ra) đã dùng để đọc file này; bản ghi cũ / máy chủ không báo = 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub token_vao: u64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub token_ra: u64,
     /// Cảnh báo cần Kiểm tra (vd trang không trả JSON) — giá trị vẫn dùng được.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub canh_bao: Option<String>,
@@ -54,6 +59,8 @@ impl BanGhi {
             sua: vec![],
             canh_bao: (!kq.loi_trang.is_empty()).then(|| format!("Trang {} không trả JSON", kq.loi_trang.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "))),
             giay: kq.thoi_gian.as_secs_f32(),
+            token_vao: kq.token.0,
+            token_ra: kq.token.1,
             tho: kq.tho.clone(),
             luc: crate::chung::moc_sua::bay_gio_ms(),
             id: None,
@@ -61,13 +68,17 @@ impl BanGhi {
     }
 
     pub fn loi(file: &str, loai: &LoaiTaiLieu, so_trang: usize, loi: &str) -> Self {
-        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None }
+        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None }
     }
 
     /// Giá trị theo thứ tự trường của loại (biến thiếu → rỗng).
     pub fn theo_truong(&self, loai: &LoaiTaiLieu) -> Vec<String> {
         loai.truong.iter().map(|t| self.gia_tri.get(&t.bien).cloned().unwrap_or_default()).collect()
     }
+}
+
+fn is_zero(x: &u64) -> bool {
+    *x == 0
 }
 
 pub fn file_jsonl(thu_muc_nguon: &Path) -> PathBuf {
@@ -143,7 +154,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dema4_bt_luu_{}", std::process::id()));
         let f = d.join("boc_tach.jsonl");
         let l = &co_san()[0];
-        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![] };
+        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![], token: (0, 0) };
         ghi_them(&f, &BanGhi::tu_ket_qua("HS01/a.pdf", l, &kq)).unwrap();
         ghi_them(&f, &BanGhi::loi("HS01/b.pdf", l, 2, "Mô hình không trả JSON ở trang 1")).unwrap();
         std::fs::OpenOptions::new().append(true).open(&f).unwrap().write_all(b"{\"file\": \"ghi d").unwrap();

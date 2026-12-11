@@ -3,7 +3,7 @@
 //! tượng loại + tên + trạng thái khoá ("Đã lưu khoá" / "Chưa lưu khoá" / "Đã kết nối (phiên này)"), dòng phụ "máy chủ ·
 //! tài khoản …7XQ2 · lần trước: bucket/thư-mục". Bên phải một nút chính — "Mở kho" (kiểm tra kết nối rồi mở duyệt kho)
 //! khi có khoá, "Kết nối" (hộp đăng nhập điền sẵn) khi chưa — và nút "⋯" mở menu Kiểm tra, Đổi tên, Quên khoá, Xoá kho
-//! (hỏi lại ngay trong thẻ). Cột nút được giữ chỗ trước nên chữ dài chỉ bị cắt "…", không chui xuống dưới nút. Kèm
+//! (hỏi lại ngay trong thẻ). Cột nút được giữ chỗ trước nên chữ dài xuống dòng trong cột chữ (hiện đủ tên), không chui xuống dưới nút. Kèm
 //! "+ Đăng nhập kho…". Mọi thay đổi danh sách kho lưu vào cấu hình ngay (không chờ nút Lưu: khoá đã nằm ở kho khoá nên
 //! kho không được mất khi Huỷ bản nháp). Phần không bí mật nằm trong cấu hình; khoá truy cập chỉ ở kho khoá của app — không
 //! vào file cấu hình, log hay thông báo lỗi.
@@ -382,7 +382,7 @@ fn the_kho(ui: &mut egui::Ui, st: &mut TrangThaiKho, k: &KhoDangNhap, tt: TrangT
                 dong_ten(ui, k, tt, chu, chu_phu);
                 let mo_ta = k.mo_ta_day_du();
                 if !mo_ta.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(mo_ta).size(co(11.5)).color(chu_phu)).truncate());
+                    ui.add(egui::Label::new(RichText::new(mo_ta).size(co(11.5)).color(chu_phu)).wrap());
                 }
             });
         });
@@ -425,7 +425,7 @@ fn the_kho(ui: &mut egui::Ui, st: &mut TrangThaiKho, k: &KhoDangNhap, tt: TrangT
     }
 }
 
-/// Dòng đầu của thẻ: biểu tượng loại, tên (đậm, dài thì cắt "…", rê chuột hiện đủ) và nhãn trạng thái khoá.
+/// Dòng đầu của thẻ: biểu tượng loại, tên (đậm, dài thì xuống dòng — hiện đủ) và nhãn trạng thái khoá.
 fn dong_ten(ui: &mut egui::Ui, k: &KhoDangNhap, tt: TrangThaiKhoa, chu: Color32, chu_phu: Color32) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
@@ -436,7 +436,7 @@ fn dong_ten(ui: &mut egui::Ui, k: &KhoDangNhap, tt: TrangThaiKhoa, chu: Color32,
         let rong_ten = (ui.available_width() - rong_nhan - 6.0).max(24.0);
         ui.scope(|ui| {
             ui.set_max_width(rong_ten);
-            ui.add(egui::Label::new(RichText::new(&k.ten).size(co(13.0)).color(chu).strong()).truncate());
+            ui.add(egui::Label::new(RichText::new(&k.ten).size(co(13.0)).color(chu).strong()).wrap());
         });
         egui::Frame::new().fill(mau.gamma_multiply(0.1)).corner_radius(8).inner_margin(Margin::symmetric(6, 1)).show(ui, |ui| {
             ui.label(RichText::new(tt.nhan()).font(font).color(mau));

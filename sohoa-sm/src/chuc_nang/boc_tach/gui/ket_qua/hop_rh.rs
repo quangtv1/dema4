@@ -8,10 +8,9 @@ use std::time::Duration;
 
 use eframe::egui;
 
-use super::{NutChay, TongKet, TrangThai};
+use super::{NutChay, TongKet, TrangThai, ViecTongKet};
 use crate::chuc_nang::boc_tach::core::excel;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
-use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
 use crate::chuc_nang::boc_tach::gui::{cau_hinh, FilePdf, ManBocTach};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::bang_kieu;
@@ -25,7 +24,7 @@ pub(crate) struct ThongTinChay<'a> {
     pub thu_muc: &'a str,
     pub files: &'a [FilePdf],
     pub loai: Option<&'a LoaiTaiLieu>,
-    pub ncc: Option<NhaCungCap>,
+    pub ncc: Option<crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon>,
     pub cfg: &'a CauHinhBocTach,
 }
 
@@ -149,12 +148,14 @@ enum Viec {
     MoExcel(PathBuf),
     MoSheet,
     XemLoi,
+    ChayLaiLoi,
+    ChepThongTin,
     Dong,
 }
 
-/// Hộp "Đã bóc tách xong": kết quả, cảnh báo / lỗi, Mở Excel, Mở GSheet, Xem file lỗi, Đóng. Trả `Some(true)` = xem file
-/// lỗi, `Some(false)` = đóng.
-pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<bool> {
+/// Hộp "Đã bóc tách xong": kết quả, token, cảnh báo / lỗi, Mở Excel, Mở GSheet, Chép thông tin, Chạy lại / Xem file lỗi,
+/// Đóng.
+pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<ViecTongKet> {
     let tb = if t.so_file_chay > 0 { format!(" · TB {} s / file", super::giay(t.thoi_gian / t.so_file_chay as u32)) } else { String::new() };
     let loi_chu = if t.loi > 0 { format!(" · *{}* lỗi", so_nguyen(t.loi)) } else { String::new() };
     let thieu = if t.thieu > 0 { format!(" · {} file thiếu trường", so_nguyen(t.thieu)) } else { String::new() };
@@ -170,6 +171,7 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
         ("Trường", format!("*{}* / {}{thieu}", so_nguyen(t.truong_co), so_nguyen(t.truong_tong))),
         ("Mô hình đọc", t.mo_hinh.clone()),
         ("Thời gian", format!("*{}*{tb}", gio_phut_giay(t.thoi_gian))),
+        ("Token", t.chu_token()),
         ("Ghi ra", format!("{excel}{sheet}")),
     ];
     let p_excel = t.excel.as_ref().and_then(|k| k.as_ref().ok()).filter(|p| p.exists()).cloned();
@@ -180,8 +182,10 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
     if !link_sheet.trim().is_empty() {
         ds.push((NutHop::moi("Mở GSheet", KieuNutHop::VienXanh), Viec::MoSheet));
     }
+    ds.push((NutHop::moi("Chép thông tin", KieuNutHop::VienXanh), Viec::ChepThongTin));
     if t.loi > 0 {
         ds.push((NutHop::moi("Xem file lỗi", KieuNutHop::VienXanh), Viec::XemLoi));
+        ds.push((NutHop::moi("Chạy lại file lỗi", KieuNutHop::VienXanh), Viec::ChayLaiLoi));
     }
     ds.push((NutHop::moi("Đóng", KieuNutHop::Chinh), Viec::Dong));
     let nut: Vec<NutHop> = ds.iter().map(|d| d.0).collect();
@@ -215,10 +219,15 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
                 ctx.open_url(egui::OpenUrl::new_tab(link_sheet.trim()));
                 None
             }
-            Viec::XemLoi => Some(true),
-            Viec::Dong => Some(false),
+            Viec::ChepThongTin => {
+                ctx.copy_text(t.chu_chep());
+                None
+            }
+            Viec::XemLoi => Some(ViecTongKet::XemLoi),
+            Viec::ChayLaiLoi => Some(ViecTongKet::ChayLaiLoi),
+            Viec::Dong => Some(ViecTongKet::Dong),
         },
-        Some(KetQuaHop::Dong) => Some(false),
+        Some(KetQuaHop::Dong) => Some(ViecTongKet::Dong),
         None => None,
     }
 }
@@ -228,7 +237,7 @@ mod tests {
     use super::*;
 
     fn thong_tin<'a>(cfg: &'a CauHinhBocTach, files: &'a [FilePdf], loai: Option<&'a LoaiTaiLieu>) -> ThongTinChay<'a> {
-        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, ncc: Some(NhaCungCap::NoiBo), cfg }
+        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, ncc: Some(crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon::ngay(crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap::NoiBo)), cfg }
     }
 
     fn file(ten: &str, so_trang: usize) -> FilePdf {

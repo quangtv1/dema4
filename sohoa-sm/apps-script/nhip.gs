@@ -13,35 +13,26 @@ var NHIP = {
   DA_CAI: 'nhip_da_cai_4'
 };
 
-// Cột ● ở tab license: cột B, ngay sau Mã máy. Lớp kho của trạm (`khoSheet`) hỏi hàm dưới để biết các cột của nó đã
-// lùi sang phải 1 cột hay chưa.
+// Cột ● ở tab license: đặt ở cột B (ngay sau Mã máy) khi cài; Sao Mai dời đi đâu cũng được — trạm license tìm cột
+// của nó theo tiêu đề (`cotTheoTieuDe`) và không ghi vào cột ●.
 var NHIP_COT_CHAM = 2;
 
-// Nhận biết bằng vị trí tiêu đề `Tên máy` (ô chữ thường, không phụ thuộc công thức cột ● có đang lỗi hay không).
-// Bố cục lạ thì báo lỗi để trạm dừng lời gọi thay vì ghi lệch cột.
-function nhipCoCotCham(may) {
-  var t = may.getRange(1, NHIP_COT_CHAM, 1, 2).getValues()[0];
-  if (String(t[0]).trim() === TIEU_DE.MAY[1]) return false;
-  if (String(t[1]).trim() === TIEU_DE.MAY[1]) return true;
-  throw new Error('Tab ' + TAB.MAY + ': không thấy cột "' + TIEU_DE.MAY[1] + '" ở cột B hoặc C');
+// Cột ● đang ở đâu (dò ô tiêu đề hiển thị "●"); 0 = chưa có.
+function nhipCotCham(may) {
+  return may.getRange(1, 1, 1, Math.max(may.getLastColumn(), 1)).getDisplayValues()[0].map(function (t) { return String(t).trim(); }).indexOf('●') + 1;
 }
 
-// Đưa cột ● về cột B: dời cột ● đang nằm cuối bảng (bản cài trước) hoặc chèn cột mới. Việc này đổi vị trí các cột
-// trạm license ghi, nên chạy trong khoá trạm (không lời gọi license nào đang đọc / ghi dở) và sao tab ra bản ẩn trước.
+// Chưa có cột ● thì chèn vào cột B. Việc này đổi vị trí các cột trạm license ghi, nên chạy trong khoá trạm (không lời
+// gọi license nào đang đọc / ghi dở) và sao tab ra bản ẩn trước.
 function nhipDatCotCham(ss, may) {
-  if (nhipCoCotCham(may)) return;
+  if (nhipCotCham(may)) return;
   var khoa = LockService.getScriptLock();
   khoa.waitLock(25000);
   try {
     var banSao = TAB.MAY + '_truoc_cot_cham_' + thoiDiem(new Date()).slice(0, 10);
     if (!ss.getSheetByName(banSao)) ss.insertSheet(banSao, ss.getNumSheets(), { template: may }).hideSheet();
-    var cuoi = may.getMaxColumns();
-    if (cuoi > SO_COT_MAY && may.getRange(1, cuoi).getDisplayValue() === '●') {
-      may.moveColumns(may.getRange(1, cuoi, may.getMaxRows(), 1), NHIP_COT_CHAM);
-    } else {
-      may.insertColumnAfter(NHIP_COT_CHAM - 1);
-      may.getRange(1, NHIP_COT_CHAM).setValue('●');
-    }
+    may.insertColumnAfter(NHIP_COT_CHAM - 1);
+    may.getRange(1, NHIP_COT_CHAM).setValue('●');
     SpreadsheetApp.flush();
   } finally {
     khoa.releaseLock();
@@ -127,11 +118,11 @@ function nhipCaiDat() {
   tab.hideSheet();
 
   var may = ss.getSheetByName(TAB.MAY);
-  var c = NHIP_COT_CHAM;
   nhipDatCotCham(ss, may);
+  var c = nhipCotCham(may);
   may.showColumns(c);
-  // Dời / chèn cột làm cột `Mã lần gần đây` hiện ra lại: ẩn như cũ
-  may.hideColumns(COT.MA_LAN + 1);
+  // Chèn cột làm cột `Mã lần gần đây` hiện ra lại: ẩn như cũ
+  may.hideColumns(cotTheoTieuDe(may)[COT.MA_LAN]);
   // Cột chèn cạnh cột chữ thừa hưởng dạng chữ: phải về dạng thường thì công thức mới chạy
   var cot = may.getRange(1, c, may.getMaxRows(), 1);
   cot.setNumberFormat('General').setHorizontalAlignment('center').setFontColor('#9ca3af').setFontWeight('normal');

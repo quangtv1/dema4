@@ -72,23 +72,6 @@ impl ManBocTach {
         l.ngay = true;
     }
 
-    /// Nút "Đổi…" nơi đẩy kết quả cạnh dòng trạng thái đáy (chỉ khi nguồn là kho): menu chọn kho / mặc định. Việc chọn
-    /// được xử lý ở `xu_ly_noi_ket_qua`.
-    pub(super) fn nut_noi_ket_qua(&mut self, ui: &mut egui::Ui, cfg: &CauHinhBocTach) {
-        let Some((kho, dich, _)) = self.kho_ket_qua(cfg) else { return };
-        let dich_chu = crate::chung::luu_tru_s3::luu_tru::duong_dan_hien(kho.loai, &dich);
-        let r = ui.add_enabled(!self.dang_chay(), egui::Button::new("Đổi…")).on_hover_text(format!("Kết quả đang đẩy lên {} · {dich_chu}. Bấm để chọn kho, bucket, thư mục khác.", kho.ten));
-        let bm = self.kho_bi_mat();
-        if let Some(l) = crate::giao_dien::kho_dam_may::menu_noi_luu(&r, Some(("Mặc định (cạnh thư mục nguồn)", cfg.noi_ket_qua.is_none())), &cfg.kho, cfg.noi_ket_qua.as_ref().map(|n| n.ma_kho.as_str()), &*bm) {
-            self.viec_noi_ket_qua = Some(l);
-        }
-    }
-
-    /// Có nút "Đổi…" ở dòng đáy không.
-    pub(super) fn co_nut_noi_ket_qua(&self, cfg: &CauHinhBocTach) -> bool {
-        self.kho_ket_qua(cfg).is_some()
-    }
-
     /// Xử lý việc chọn ở menu "Đổi…". `true` khi cấu hình đổi (cần ghi).
     pub(crate) fn xu_ly_noi_ket_qua(&mut self, cfg: &mut CauHinhBocTach) -> bool {
         use crate::giao_dien::kho_dam_may::{self, LuaChonNoi};
@@ -268,7 +251,7 @@ mod tests {
     }
 
     fn ghi_ket_qua(goc: &Path, file: &str) {
-        let b = BanGhi { file: file.into(), loai: "Văn bản hành chính".into(), so_trang: 1, gia_tri: Default::default(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, tho: vec![], luc: 1, id: None };
+        let b = BanGhi { file: file.into(), loai: "Văn bản hành chính".into(), so_trang: 1, gia_tri: Default::default(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id: None };
         ghi_them(&luu::file_jsonl(goc), &b).unwrap();
     }
 
@@ -404,7 +387,7 @@ mod tests {
         man.dat_kho_bi_mat(bm);
         let ctx = egui::Context::default();
         man.nhan_len_bucket(&ctx, &cfg);
-        assert!(man.co_nut_noi_ket_qua(&cfg), "nguồn kho + bộ đệm: có nút Đổi…");
+        assert!(man.kho_ket_qua(&cfg).is_some(), "nguồn kho + bộ đệm: có nơi đẩy kết quả");
         ghi_ket_qua(&goc, "a.pdf");
         chay_het(&mut man, &ctx, &cfg);
         assert_eq!(put_den(&m), [format!("/kho/boc/ket_qua/boc_tach__{}.jsonl", crate::chung::license::ma_may())], "mặc định: <tiền tố nguồn>/ket_qua/ cùng bucket");

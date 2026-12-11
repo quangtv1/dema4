@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
-use super::{ap_dung_viec, bang_day, chu_trang_thai, chuan_bi_sua, cao_dong_bang, form, sidebar, VietThanh, NAC, RONG_GON};
+use super::{ap_dung_viec, bang_day, chu_trang_thai, chuan_bi_sua, cao_dong_bang, form, sidebar, VietThanh, RONG_GON};
 use crate::chuc_nang::boc_tach::gui::kieu_red_hat::{kieu_o, the};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
 use crate::chung::cau_hinh::CauHinhBocTach;
@@ -162,12 +162,20 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
                 }
                 ui.add_space(8.0);
                 let x = &mut m.kq.xem;
-                if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.nac + 1 < NAC.len()).clicked() {
-                    x.nac += 1;
+                // Bên phải nút +: trang vừa chiều cao khung (bố cục phải → trái)
+                let vua = bt::nut(ui, BieuTuong::VuaCao, "Vừa chiều cao: cả trang nằm gọn trong khung", true);
+                if x.dang_vua_cao() {
+                    ui.painter().rect_stroke(vua.rect.shrink(1.0), 3.0, Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON), egui::StrokeKind::Inside);
+                }
+                if vua.clicked() {
+                    x.vua_chieu_cao();
+                }
+                if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.co_the_to()).clicked() {
+                    x.phong_to();
                 }
                 ui.add_sized(egui::vec2(chu_de::khung(48.0), chu_de::khung(22.0)), egui::Label::new(RichText::new(format!("{}%", x.ty_le())).font(rh::chu(13.0))));
-                if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.nac > 0).clicked() {
-                    x.nac -= 1;
+                if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.co_the_nho()).clicked() {
+                    x.thu_nho();
                 }
             });
             let vung = Rect::from_min_max(egui::pos2(tb.left(), tb.bottom()), ui.max_rect().max);

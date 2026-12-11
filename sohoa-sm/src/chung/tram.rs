@@ -22,6 +22,8 @@ pub struct ThongTinMay {
     pub ip_noi_bo: String,
     pub ip_public: String,
     pub phien_ban: String,
+    /// `Model (SN, CPU, RAM, GPU)` — rỗng khi chưa đọc xong / không đọc được.
+    pub model: String,
 }
 
 /// Câu trả lời trạm đã kiểm chữ ký.
@@ -95,12 +97,39 @@ impl KhoLicense for KhoTram {
     }
 }
 
+/// Danh mục model gợi ý (tab `4_danh_muc_model` của trạm) của nhà cung cấp mã `ma` (`gemini`, `chat_gpt`…), thứ tự ưu
+/// tiên. Nhớ 10 phút trong phiên; không gọi được trạm / chưa có danh mục → rỗng (app dùng danh sách có sẵn).
+pub fn danh_muc_model(ma: &str) -> Vec<String> {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static NHO: Mutex<Option<(Instant, Value)>> = Mutex::new(None);
+    if cfg!(test) || URL_TRAM.is_empty() {
+        return Vec::new();
+    }
+    let mut nho = NHO.lock().unwrap_or_else(|e| e.into_inner());
+    if nho.as_ref().is_none_or(|(luc, _)| luc.elapsed() > Duration::from_secs(600)) {
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
+        let v = agent
+            .post(URL_TRAM)
+            .header("Content-Type", "application/json")
+            .send(json!({ "hanh_dong": "danh_muc_model" }).to_string())
+            .ok()
+            .and_then(|mut ph| ph.body_mut().read_to_string().ok())
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .filter(|v| v["ok"] == true);
+        // Lỗi mạng: không nhớ, lần sau thử lại
+        let Some(v) = v else { return Vec::new() };
+        *nho = Some((Instant::now(), v));
+    }
+    nho.as_ref().and_then(|(_, v)| v["model"][ma].as_array()).map(|a| a.iter().filter_map(|m| m.as_str()).map(str::to_string).collect()).unwrap_or_default()
+}
+
 fn yeu_cau(may: &ThongTinMay, hanh_dong: &str, nonce: &str, them: Value) -> Value {
     let mut v = json!({
         "hanh_dong": hanh_dong,
         "ma_may": may.ma,
         "nonce": nonce,
-        "may": { "ten": may.ten, "mac": may.mac, "ip_noi_bo": may.ip_noi_bo, "ip_public": may.ip_public, "phien_ban": may.phien_ban },
+        "may": { "ten": may.ten, "mac": may.mac, "ip_noi_bo": may.ip_noi_bo, "ip_public": may.ip_public, "phien_ban": may.phien_ban, "model": may.model },
     });
     if let (Some(dst), Value::Object(src)) = (v.as_object_mut(), them) {
         dst.extend(src);
@@ -239,6 +268,23 @@ pub fn so_lieu_boc_tach(thu_muc: &str, loai: &str, mo_hinh: &str, van_ban: usize
         "truong_co": truong.0,
         "truong_tong": truong.1,
         "thoi_gian_ms": thoi_gian.as_millis() as u64,
+    }})
+}
+
+/// Mốc 1 lô Gemini (Vertex batch) của Bóc tách: `giai_doan` = "bat_dau" (vừa gửi) / "ket_thuc" (Google xử lý xong / lỗi /
+/// huỷ). Chỉ số đếm + tên model, không nội dung văn bản.
+#[allow(clippy::too_many_arguments)]
+pub fn so_lieu_lo_boc_tach(giai_doan: &str, thu_muc: &str, loai: &str, mo_hinh: &str, so_file: usize, so_trang: usize, anh_moi: usize, trang_thai: &str, cho: Duration) -> Value {
+    json!({ "so_lieu": {
+        "giai_doan": giai_doan,
+        "thu_muc": duong_dan_tuyet_doi(thu_muc),
+        "loai": loai,
+        "mo_hinh": mo_hinh,
+        "van_ban": so_file,
+        "trang": so_trang,
+        "anh_moi": anh_moi,
+        "trang_thai": trang_thai,
+        "thoi_gian_ms": cho.as_millis() as u64,
     }})
 }
 
@@ -484,7 +530,7 @@ mod tests {
     }
 
     fn may() -> ThongTinMay {
-        ThongTinMay { ma: "SM-2145-6787-A9FB".into(), ten: "PC-01".into(), mac: "AA:BB".into(), ip_noi_bo: "10.0.0.2".into(), ip_public: "1.2.3.4".into(), phien_ban: "0.6.0".into() }
+        ThongTinMay { ma: "SM-2145-6787-A9FB".into(), ten: "PC-01".into(), mac: "AA:BB".into(), ip_noi_bo: "10.0.0.2".into(), ip_public: "1.2.3.4".into(), phien_ban: "0.6.0".into(), model: String::new() }
     }
 
     #[test]
@@ -573,7 +619,7 @@ mod tests {
         if std::env::var("DEMA4_SAO_LUU_THU").is_err() {
             return;
         }
-        let may = ThongTinMay { ma: crate::chung::license::ma_may(), ten: "thu-sao-luu".into(), mac: String::new(), ip_noi_bo: String::new(), ip_public: String::new(), phien_ban: env!("CARGO_PKG_VERSION").into() };
+        let may = ThongTinMay { ma: crate::chung::license::ma_may(), ten: "thu-sao-luu".into(), mac: String::new(), ip_noi_bo: String::new(), ip_public: String::new(), phien_ban: env!("CARGO_PKG_VERSION").into(), model: String::new() };
         let td: Vec<String> = ["Tên file", "Hồ sơ", "Số trang", "Số, ký hiệu", "Ngày tháng", "Trích yếu"].map(String::from).to_vec();
         let dong: Vec<Vec<String>> = (1..=3).map(|i| vec![format!("VB{i:02}.pdf"), "HS-01".into(), "2".into(), format!("{i}/QĐ-UBND"), "01/02/2015".into(), format!("Trích yếu văn bản thử {i}")]).collect();
         KhoTram::moi().unwrap().thong_ke(&may, "sao_luu_boc_tach", sao_luu_boc_tach("/tmp/SoHoa/Van_ban_thu", "Văn bản hành chính", "Thử sao lưu", &td, &dong, SoLieuSaoLuu { van_ban: 3, ok: 3, trang: 6, truong_co: 9, truong_tong: 9, thoi_gian: Duration::from_secs(75), ..Default::default() })).unwrap();

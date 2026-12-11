@@ -40,6 +40,14 @@ pub struct XemPdf {
     pub nac: usize,
     /// 2 trang cạnh nhau (100% = 2 trang vừa khít bề ngang khung); tắt = 1 trang mỗi hàng.
     pub hai_trang: bool,
+    /// Trang vừa chiều cao khung (bỏ qua `nac`); bấm + / − thì về nấc gần nhất.
+    vua_cao: bool,
+    /// Tỉ lệ (%) đang dùng khi vừa chiều cao, so với 100% = vừa bề ngang (tính lúc vẽ).
+    ty_le_vua: u16,
+    /// Trang đang nằm giữa khung (theo vị trí cuộn lần vẽ trước).
+    trang_giua: usize,
+    /// Lần vẽ tới: cuộn để trang này nằm giữa khung.
+    cuon_toi_trang: Option<usize>,
 }
 
 impl Default for XemPdf {
@@ -53,11 +61,56 @@ impl XemPdf {
         let (gui, nhan_tin) = mpsc::channel::<Tin>();
         let (gui_ve, nhan) = mpsc::channel::<Ve>();
         std::thread::spawn(move || luong_ve(nhan_tin, gui_ve));
-        Self { pdf: None, kich_thuoc: vec![], anh: HashMap::new(), cho: HashSet::new(), loi: None, the_he: 0, gui, nhan, nac: 3, hai_trang: false }
+        Self { pdf: None, kich_thuoc: vec![], anh: HashMap::new(), cho: HashSet::new(), loi: None, the_he: 0, gui, nhan, nac: 3, hai_trang: false, vua_cao: false, ty_le_vua: 100, trang_giua: 0, cuon_toi_trang: None }
     }
 
     pub fn ty_le(&self) -> u16 {
-        NAC[self.nac]
+        if self.vua_cao { self.ty_le_vua } else { NAC[self.nac] }
+    }
+
+    /// Nấc gần tỉ lệ đang hiện nhất (khi đang vừa chiều cao).
+    fn nac_gan(&self) -> usize {
+        (0..NAC.len()).min_by_key(|&i| NAC[i].abs_diff(self.ty_le())).unwrap_or(3)
+    }
+
+    pub fn co_the_to(&self) -> bool {
+        if self.vua_cao { NAC.iter().any(|n| *n > self.ty_le_vua) } else { self.nac + 1 < NAC.len() }
+    }
+
+    pub fn co_the_nho(&self) -> bool {
+        if self.vua_cao { NAC.iter().any(|n| *n < self.ty_le_vua) } else { self.nac > 0 }
+    }
+
+    /// Nút +: nấc kế tiếp lớn hơn tỉ lệ đang hiện; giữ trang đang xem ở giữa.
+    pub fn phong_to(&mut self) {
+        if self.vua_cao {
+            self.nac = NAC.iter().position(|n| *n > self.ty_le_vua).unwrap_or(self.nac_gan());
+            self.vua_cao = false;
+        } else if self.nac + 1 < NAC.len() {
+            self.nac += 1;
+        }
+        self.cuon_toi_trang = Some(self.trang_giua);
+    }
+
+    /// Nút −: nấc kế tiếp nhỏ hơn tỉ lệ đang hiện.
+    pub fn thu_nho(&mut self) {
+        if self.vua_cao {
+            self.nac = NAC.iter().rposition(|n| *n < self.ty_le_vua).unwrap_or(self.nac_gan());
+            self.vua_cao = false;
+        } else if self.nac > 0 {
+            self.nac -= 1;
+        }
+        self.cuon_toi_trang = Some(self.trang_giua);
+    }
+
+    /// Nút "Vừa chiều cao": trang đang xem cao vừa khung, trục giữa trang trùng trục giữa khung.
+    pub fn vua_chieu_cao(&mut self) {
+        self.vua_cao = true;
+        self.cuon_toi_trang = Some(self.trang_giua);
+    }
+
+    pub fn dang_vua_cao(&self) -> bool {
+        self.vua_cao
     }
 
     /// Mở file khác (cùng file → không làm gì).
@@ -71,6 +124,8 @@ impl XemPdf {
         self.anh.clear();
         self.cho.clear();
         self.loi = None;
+        self.trang_giua = 0;
+        self.cuon_toi_trang = None;
         if let Some(p) = &self.pdf {
             let _ = self.gui.send(Tin::Mo(self.the_he, p.clone()));
         }
@@ -109,7 +164,17 @@ impl XemPdf {
         let ppp = ui.ctx().pixels_per_point();
         // Bố cục: mỗi hàng 1 hoặc 2 trang, trang rộng bằng nhau; hàng cao bằng trang cao nhất của hàng
         let cot = if self.hai_trang { 2 } else { 1 };
-        let rong = ((khung.width() - 2.0 * LE - (cot - 1) as f32 * KHE) / cot as f32 * self.ty_le() as f32 / 100.0).max(40.0);
+        let rong_100 = (khung.width() - 2.0 * LE - (cot - 1) as f32 * KHE) / cot as f32;
+        let rong = if self.vua_cao {
+            // Trang đang xem (hoặc trang cao nhất của hàng) vừa chiều cao khung
+            let dau_hang = self.trang_giua.min(self.kich_thuoc.len() - 1) / cot * cot;
+            let ti = self.kich_thuoc[dau_hang..(dau_hang + cot).min(self.kich_thuoc.len())].iter().map(|(w, h)| h / w).fold(0.0, f32::max);
+            let r = ((khung.height() - 2.0 * LE) / ti.max(0.01)).max(40.0);
+            self.ty_le_vua = (r / rong_100.max(1.0) * 100.0).round().clamp(1.0, 999.0) as u16;
+            r
+        } else {
+            (rong_100 * self.ty_le() as f32 / 100.0).max(40.0)
+        };
         let rong_hang = cot as f32 * rong + (cot - 1) as f32 * KHE;
         let mut vi_tri = Vec::with_capacity(self.kich_thuoc.len());
         let mut y = LE;
@@ -122,7 +187,14 @@ impl XemPdf {
         }
         let tong_cao = y + LE - KHE;
         let so = self.kich_thuoc.len();
-        egui::ScrollArea::both().id_salt(("bt_xem_pdf", self.the_he)).auto_shrink([false, false]).show(ui, |ui| {
+        let mut sa = egui::ScrollArea::both().id_salt(("bt_xem_pdf", self.the_he)).auto_shrink([false, false]);
+        if let Some(i) = self.cuon_toi_trang.take().filter(|i| *i < vi_tri.len()) {
+            // Trục giữa trang trùng trục giữa khung (dọc); ngang: giữa vùng nội dung
+            let o = vi_tri[i];
+            let rong_noi_dung = (rong_hang + 2.0 * LE).max(khung.width());
+            sa = sa.scroll_offset(egui::vec2(((rong_noi_dung - khung.width()) / 2.0).max(0.0), (o.center().y - khung.height() / 2.0).max(0.0)));
+        }
+        let ra = sa.show(ui, |ui| {
             let (r, _) = ui.allocate_exact_size(egui::vec2((rong_hang + 2.0 * LE).max(khung.width()), tong_cao), Sense::hover());
             let goc = egui::vec2(r.left() + ((r.width() - rong_hang) / 2.0).max(LE), r.top());
             let mut can = Vec::new();
@@ -150,6 +222,9 @@ impl XemPdf {
                 let _ = self.gui.send(Tin::Ve(self.the_he, i, bac));
             }
         });
+        // Trang đang ở giữa khung: giữ đúng trang khi đổi tỉ lệ
+        let giua = ra.state.clamped_offset().y + ra.inner_rect.height() / 2.0;
+        self.trang_giua = vi_tri.iter().position(|o| o.bottom() + KHE / 2.0 >= giua).unwrap_or(vi_tri.len().saturating_sub(1));
         if !self.cho.is_empty() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(30));
         }

@@ -9,6 +9,7 @@ pub mod doc_json;
 pub mod excel;
 pub mod ket_qua_s3;
 pub mod khoa_cache;
+pub mod lo_vertex;
 pub mod loai_tai_lieu;
 pub mod luu;
 pub mod theo_id;

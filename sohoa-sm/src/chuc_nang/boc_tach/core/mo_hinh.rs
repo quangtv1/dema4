@@ -5,7 +5,9 @@
 //!
 //! Mỗi yêu cầu đúng 1 ảnh trang (máy chủ vLLM nhỏ chỉ nhận 1 ảnh / yêu cầu).
 
-use std::time::Duration;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -18,6 +20,41 @@ pub enum NhaCungCap {
     Gemini,
     Claude,
     OpenRouter,
+}
+
+/// Một ô ở "Chọn nhà cung cấp" / ô Mô hình đọc: nhà cung cấp và cách gửi. Gemini có 2 ô: gửi luôn từng trang (khoá API)
+/// và gửi theo lô (Vertex AI batch, service account + bucket).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LuaChon {
+    pub ncc: NhaCungCap,
+    /// Gửi theo lô (chỉ Gemini).
+    pub lo: bool,
+}
+
+impl LuaChon {
+    pub const fn ngay(ncc: NhaCungCap) -> Self {
+        Self { ncc, lo: false }
+    }
+
+    pub const LO_GEMINI: LuaChon = LuaChon { ncc: NhaCungCap::Gemini, lo: true };
+
+    /// Thứ tự ô trong Cấu hình › Bóc tách và ô Mô hình đọc.
+    pub const TAT_CA: [LuaChon; 6] = [
+        LuaChon::ngay(NhaCungCap::NoiBo),
+        LuaChon::ngay(NhaCungCap::Gemini),
+        LuaChon::LO_GEMINI,
+        LuaChon::ngay(NhaCungCap::Claude),
+        LuaChon::ngay(NhaCungCap::ChatGpt),
+        LuaChon::ngay(NhaCungCap::OpenRouter),
+    ];
+
+    pub fn ten(self) -> &'static str {
+        match (self.ncc, self.lo) {
+            (NhaCungCap::Gemini, false) => "Gemini gửi luôn",
+            (NhaCungCap::Gemini, true) => "Gemini theo lô",
+            (n, _) => n.ten(),
+        }
+    }
 }
 
 /// Máy chủ mô hình nội bộ của đơn vị: địa chỉ và model chọn sẵn ở Bóc tách (sửa được ở Cấu hình).
@@ -80,6 +117,18 @@ impl NhaCungCap {
         }
     }
 
+    /// Trang lấy khoá API (liên kết dưới ô Khoá API); `vertex` = Gemini qua Vertex AI.
+    pub fn url_lay_khoa(self, vertex: bool) -> &'static str {
+        match self {
+            NhaCungCap::NoiBo => "",
+            NhaCungCap::Gemini if vertex => "https://console.cloud.google.com/apis/credentials",
+            NhaCungCap::Gemini => "https://aistudio.google.com/apikey",
+            NhaCungCap::ChatGpt => "https://platform.openai.com/api-keys",
+            NhaCungCap::Claude => "https://console.anthropic.com/settings/keys",
+            NhaCungCap::OpenRouter => "https://openrouter.ai/keys",
+        }
+    }
+
     /// Tên công ty cho câu cảnh báo gửi ảnh ra ngoài.
     pub fn cong_ty(self) -> &'static str {
         match self {
@@ -131,6 +180,157 @@ const TAT_LOC_AN_TOAN: [&str; 4] = ["HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_
 /// Địa chỉ Gemini qua Vertex AI express mode (khoá API, không cần service account).
 pub const DIA_CHI_VERTEX: &str = "https://aiplatform.googleapis.com/v1/publishers/google/models";
 
+thread_local! {
+    /// Token (vào, ra) của luồng đang đọc 1 file (xem `DemToken::lay_cua_luong`).
+    static TOKEN_LUONG: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+}
+
+/// Bộ đếm token của một lượt chạy (cộng dồn qua mọi luồng song song): số liệu để tính tiền dịch vụ đám mây.
+#[derive(Debug, Default)]
+pub struct DemToken {
+    pub vao: AtomicU64,
+    /// Token trả lời, gồm cả token suy luận (thinking) — nhà cung cấp tính tiền như token ra.
+    pub ra: AtomicU64,
+    /// Số yêu cầu máy chủ trả lời thành công.
+    pub lan: AtomicU64,
+}
+
+impl DemToken {
+    /// Cộng phần `usage` trong câu trả lời (OpenAI / vLLM: `usage.prompt_tokens`; Anthropic: `usage.input_tokens`;
+    /// Gemini: `usageMetadata`). Máy chủ không trả `usage` → chỉ đếm số yêu cầu.
+    pub(crate) fn cong(&self, v: &Value) {
+        let so = |x: &Value| x.as_u64().unwrap_or(0);
+        let (u, g) = (&v["usage"], &v["usageMetadata"]);
+        let vao = so(&u["prompt_tokens"]) + so(&u["input_tokens"]) + so(&u["cache_read_input_tokens"]) + so(&u["cache_creation_input_tokens"]) + so(&g["promptTokenCount"]);
+        let ra = so(&u["completion_tokens"]) + so(&u["output_tokens"]) + so(&g["candidatesTokenCount"]) + so(&g["thoughtsTokenCount"]);
+        self.vao.fetch_add(vao, Ordering::Relaxed);
+        self.ra.fetch_add(ra, Ordering::Relaxed);
+        self.lan.fetch_add(1, Ordering::Relaxed);
+        TOKEN_LUONG.with(|t| {
+            let (a, b) = t.get();
+            t.set((a + vao, b + ra));
+        });
+    }
+
+    /// Token (vào, ra) luồng này đã dùng từ lần gọi trước (rồi đặt lại 0): mỗi file đọc trọn trên 1 luồng của hàng đợi
+    /// nên gọi đầu và cuối lần đọc 1 file ra đúng token của file đó.
+    pub fn lay_cua_luong() -> (u64, u64) {
+        TOKEN_LUONG.with(|t| t.replace((0, 0)))
+    }
+
+    /// (token vào, token ra, số yêu cầu).
+    pub fn doc(&self) -> (u64, u64, u64) {
+        (self.vao.load(Ordering::Relaxed), self.ra.load(Ordering::Relaxed), self.lan.load(Ordering::Relaxed))
+    }
+}
+
+/// Nhịp gửi yêu cầu: tối đa `yeu_cau_phut` yêu cầu / phút, các yêu cầu cách đều nhau 60 / n giây (dùng chung mọi luồng
+/// song song) để không chạm hạn mức của dịch vụ (lỗi 429). 0 = không giới hạn. Đổi được trong lúc chạy.
+#[derive(Debug, Default)]
+pub struct NhipGoi {
+    yeu_cau_phut: AtomicU32,
+    /// Thời điểm sớm nhất được gửi yêu cầu kế tiếp.
+    ke_tiep: Mutex<Option<Instant>>,
+    /// Người dùng bấm Dừng: thôi chờ lượt.
+    huy: AtomicBool,
+    /// Lúc tự hạ nhịp gần nhất: các 429 về sát nhau (yêu cầu đã gửi trước khi hạ) chỉ tính 1 lần.
+    lan_ha: Mutex<Option<Instant>>,
+    /// Các lần gửi trong 1 phút gần nhất (đo nhịp thật khi chưa giới hạn).
+    da_gui: Mutex<std::collections::VecDeque<Instant>>,
+    /// Số lần đã tự hạ vì quota (hiện cho người dùng biết nhịp đang tự chỉnh).
+    so_lan_ha: AtomicU32,
+}
+
+/// Sau 1 lần tự hạ, bỏ qua 429 trong chừng này (các yêu cầu đang bay vẫn có thể bị 429 theo nhịp cũ).
+const KHOANG_HA: Duration = Duration::from_secs(15);
+
+impl NhipGoi {
+    pub fn moi(yeu_cau_phut: u32) -> Self {
+        Self { yeu_cau_phut: AtomicU32::new(yeu_cau_phut), ..Default::default() }
+    }
+
+    pub fn yeu_cau_phut(&self) -> u32 {
+        self.yeu_cau_phut.load(Ordering::Relaxed)
+    }
+
+    pub fn dat(&self, n: u32) {
+        self.yeu_cau_phut.store(n, Ordering::Relaxed);
+    }
+
+    pub fn huy(&self) {
+        self.huy.store(true, Ordering::Relaxed);
+    }
+
+    /// Số lần đã tự hạ nhịp vì quota trong lần chạy này.
+    pub fn so_lan_ha(&self) -> u32 {
+        self.so_lan_ha.load(Ordering::Relaxed)
+    }
+
+    fn ghi_gui(&self) {
+        let bay_gio = Instant::now();
+        let mut d = self.da_gui.lock().unwrap_or_else(|e| e.into_inner());
+        while d.front().is_some_and(|t| bay_gio.duration_since(*t) > Duration::from_secs(60)) {
+            d.pop_front();
+        }
+        d.push_back(bay_gio);
+    }
+
+    /// Chờ tới lượt của mình rồi giữ chỗ lượt sau. Trả `false` khi đã bấm Dừng trong lúc chờ.
+    fn cho_luot(&self) -> bool {
+        self.ghi_gui();
+        let n = self.yeu_cau_phut();
+        if n == 0 {
+            return true;
+        }
+        let luot = {
+            let mut k = self.ke_tiep.lock().unwrap_or_else(|e| e.into_inner());
+            let luot = k.map_or_else(Instant::now, |t| t.max(Instant::now()));
+            *k = Some(luot + Duration::from_secs_f64(60.0 / n as f64));
+            luot
+        };
+        while Instant::now() < luot {
+            if self.huy.load(Ordering::Relaxed) {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(100).min(luot - Instant::now()));
+        }
+        true
+    }
+
+    /// Dịch vụ báo quá tải (429): hạ nhịp 20% (ít nhất 1 / phút) rồi giữ ở đó — chạm quota thì hạ dần tới mức không còn
+    /// 429. Chưa giới hạn thì lấy 80% nhịp thật của phút vừa qua làm giới hạn. Các 429 về trong `KHOANG_HA` sau 1 lần
+    /// hạ chỉ tính 1 lần.
+    fn giam(&self) {
+        {
+            let mut l = self.lan_ha.lock().unwrap_or_else(|e| e.into_inner());
+            if l.is_some_and(|t| t.elapsed() < KHOANG_HA) {
+                return;
+            }
+            *l = Some(Instant::now());
+        }
+        let that = self.da_gui.lock().unwrap_or_else(|e| e.into_inner()).len() as u32;
+        let cu = self.yeu_cau_phut();
+        let moi = if cu == 0 { (that * 4 / 5).max(1) } else { (cu * 4 / 5).max(1) };
+        if moi != cu {
+            self.yeu_cau_phut.store(moi, Ordering::Relaxed);
+            self.so_lan_ha.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Bộ đếm không thuộc thông số kết nối: hai kết nối cùng địa chỉ / khoá / model là như nhau dù đã đếm bao nhiêu.
+impl PartialEq for DemToken {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl PartialEq for NhipGoi {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 /// Thông số gọi 1 mô hình (lấy từ Cấu hình › Bóc tách).
 #[derive(Clone, PartialEq)]
 pub struct KetNoi {
@@ -142,6 +342,10 @@ pub struct KetNoi {
     pub max_tokens: u32,
     /// Gemini qua Vertex AI (generateContent) thay vì AI Studio (chuẩn OpenAI).
     pub vertex: bool,
+    /// Token đã dùng qua kết nối này (bản sao kết nối dùng chung bộ đếm).
+    pub dem: Arc<DemToken>,
+    /// Nhịp gửi yêu cầu (bản sao kết nối dùng chung).
+    pub nhip: Arc<NhipGoi>,
 }
 
 /// Không in khoá API khi debug / log.
@@ -154,7 +358,7 @@ impl std::fmt::Debug for KetNoi {
 impl KetNoi {
     pub fn moi(ncc: NhaCungCap, dia_chi: &str, khoa: &str, model: &str) -> Self {
         let dia_chi = if dia_chi.trim().is_empty() { ncc.dia_chi_mac_dinh() } else { dia_chi.trim() };
-        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false }
+        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default() }
     }
 
     /// Gemini qua Vertex AI express mode (địa chỉ mặc định AI Studio → địa chỉ Vertex; địa chỉ tự nhập giữ nguyên).
@@ -175,6 +379,19 @@ impl KetNoi {
             c["thinkingConfig"] = json!({ "thinkingLevel": "MEDIUM" });
         }
         c
+    }
+
+    /// Thân yêu cầu `generateContent` của Vertex (gọi trực tiếp và từng dòng của lô batch dùng chung).
+    pub(crate) fn than_vertex(&self, cau_lenh: &str, jpeg: &[u8]) -> Value {
+        json!({
+            "contents": [{ "role": "user", "parts": [
+                { "text": cau_lenh },
+                { "inline_data": { "mime_type": "image/jpeg", "data": super::anh::base64(jpeg) } },
+            ]}],
+            "generationConfig": self.cau_hinh_vertex(),
+            // Văn bản hành chính: tắt bộ lọc an toàn để không bị chặn nhầm nội dung (như mẫu Vertex AI Studio)
+            "safetySettings": TAT_LOC_AN_TOAN.map(|c| json!({ "category": c, "threshold": "OFF" })),
+        })
     }
 
     fn url(&self, duoi: &str) -> String {
@@ -221,6 +438,7 @@ impl std::fmt::Display for LoiDoc {
             LoiDoc::Khoa(e) => write!(f, "Khoá API sai hoặc hết quyền ({e})"),
             LoiDoc::QuaTai { .. } => write!(f, "Dịch vụ đang quá tải / vượt giới hạn yêu cầu, thử lại sau"),
             LoiDoc::AnhKhongNhan(e) => write!(f, "Máy chủ / model không nhận ảnh này: {e}"),
+            LoiDoc::May(404, e) => write!(f, "Máy chủ báo lỗi 404: {e} — model có thể đã ngừng hoạt động: vào Cấu hình › Bóc tách, bấm Kiểm tra kết nối để chọn model khác"),
             LoiDoc::May(m, e) => write!(f, "Máy chủ báo lỗi {m}: {e}"),
             LoiDoc::TraLoi(e) => write!(f, "{e}"),
         }
@@ -233,20 +451,25 @@ pub trait MoHinhDoc: Send + Sync {
 }
 
 impl MoHinhDoc for KetNoi {
+    /// Chờ tới lượt theo nhịp gửi rồi mới gọi; bị 429 thì tự giảm nhịp.
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
-        let b64 = super::anh::base64(jpeg);
-        if self.vertex {
-            let than = json!({
-                "contents": [{ "role": "user", "parts": [
-                    { "text": cau_lenh },
-                    { "inline_data": { "mime_type": "image/jpeg", "data": b64 } },
-                ]}],
-                "generationConfig": self.cau_hinh_vertex(),
-                // Văn bản hành chính: tắt bộ lọc an toàn để không bị chặn nhầm nội dung (như mẫu Vertex AI Studio)
-                "safetySettings": TAT_LOC_AN_TOAN.map(|c| json!({ "category": c, "threshold": "OFF" })),
-            });
-            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &than)?);
+        if !self.nhip.cho_luot() {
+            return Err(LoiDoc::QuaTai { cho: None });
         }
+        let kq = self.doc_ngay(cau_lenh, jpeg);
+        if matches!(kq, Err(LoiDoc::QuaTai { .. })) {
+            self.nhip.giam();
+        }
+        kq
+    }
+}
+
+impl KetNoi {
+    fn doc_ngay(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
+        if self.vertex {
+            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &self.than_vertex(cau_lenh, jpeg))?);
+        }
+        let b64 = super::anh::base64(jpeg);
         if self.ncc == NhaCungCap::Claude {
             let than = json!({
                 "model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
@@ -281,28 +504,119 @@ impl MoHinhDoc for KetNoi {
 impl KetNoi {
     fn post(&self, duoi: &str, than: &Value) -> Result<Value, LoiDoc> {
         let rq = self.header(self.agent().post(&self.url(duoi)).header("Content-Type", "application/json"));
-        tra_loi(rq.send(than.to_string()))
+        let v = tra_loi(rq.send(than.to_string()))?;
+        self.dem.cong(&v);
+        Ok(v)
     }
 
-    /// Danh sách model (`GET /models`) — dùng cho ô chọn Model và Kiểm tra kết nối.
-    /// Vertex express mode không liệt kê model: gửi 1 câu rất ngắn để thử khoá, trả danh sách có sẵn.
+    /// Danh sách model dùng được (ô chọn Model, Kiểm tra kết nối): đã lọc bỏ model không đọc ảnh (embedding, âm thanh,
+    /// tạo ảnh…), model gợi ý sẵn đứng đầu theo thứ tự ưu tiên, còn lại mới trước cũ.
+    /// Vertex express mode không có API liệt kê: thử `countTokens` (miễn phí) song song cho từng model trong danh mục của
+    /// trạm license + danh sách có sẵn + model đang chọn, bỏ model máy chủ báo 404 (đã ngừng / không có quyền).
     pub fn liet_ke_model(&self) -> Result<Vec<String>, LoiDoc> {
         if self.vertex {
-            let model = if self.model.is_empty() { self.ncc.ds_model()[0] } else { self.model.as_str() };
-            let than = json!({ "contents": [{ "role": "user", "parts": [{ "text": "OK" }] }], "generationConfig": { "maxOutputTokens": 5 } });
-            self.post(&format!("{model}:generateContent"), &than)?;
-            return Ok(self.ncc.ds_model().iter().map(|s| s.to_string()).collect());
+            return self.model_vertex_con_dung();
         }
         let v = tra_loi(self.header(self.agent().get(&self.url("models"))).call())?;
-        let mut ds: Vec<String> = v["data"]
+        let ds = v["data"]
             .as_array()
             .or(v["models"].as_array())
-            .map(|a| a.iter().filter_map(|m| m["id"].as_str().or(m["name"].as_str())).map(|s| s.trim_start_matches("models/").to_string()).collect())
+            .map(|a| {
+                a.iter()
+                    .filter(|m| doc_duoc_anh(m))
+                    .filter_map(|m| m["id"].as_str().or(m["name"].as_str()))
+                    .map(|s| s.trim_start_matches("models/").to_string())
+                    .filter(|id| model_hop_le(self.ncc, id))
+                    .collect()
+            })
             .unwrap_or_default();
-        ds.sort();
-        ds.dedup();
-        Ok(ds)
+        Ok(sap_xep_model(self.ncc, ds))
     }
+
+    fn model_vertex_con_dung(&self) -> Result<Vec<String>, LoiDoc> {
+        let mut ung_vien = uu_tien(self.ncc);
+        if !self.model.is_empty() && !ung_vien.contains(&self.model) {
+            ung_vien.insert(0, self.model.clone());
+        }
+        let than = json!({ "contents": [{ "role": "user", "parts": [{ "text": "OK" }] }] });
+        let kq: Vec<(String, Result<Value, LoiDoc>)> = std::thread::scope(|s| {
+            let viec: Vec<_> = ung_vien.iter().map(|m| { let than = &than; s.spawn(move || (m.clone(), self.post(&format!("{m}:countTokens"), than))) }).collect();
+            viec.into_iter().filter_map(|v| v.join().ok()).collect()
+        });
+        if let Some((_, Err(e))) = kq.iter().find(|(_, r)| matches!(r, Err(LoiDoc::Khoa(_)))) {
+            return Err(e.clone());
+        }
+        if !kq.iter().any(|(_, r)| r.is_ok()) {
+            // Không model nào trả lời được: báo lỗi đầu tiên không phải 404 (mạng, quá tải…), không có thì báo hết model
+            let loi = kq.into_iter().filter_map(|(_, r)| r.err()).find(|e| !matches!(e, LoiDoc::May(404, _)));
+            return Err(loi.unwrap_or_else(|| LoiDoc::TraLoi("Không model Gemini nào trong danh sách còn dùng được với khoá này — gõ tên model mới vào ô Model".into())));
+        }
+        let con = kq.into_iter().filter(|(_, r)| !matches!(r, Err(LoiDoc::May(404, _)))).map(|(m, _)| m).collect();
+        Ok(sap_xep_model(self.ncc, con))
+    }
+}
+
+/// OpenRouter ghi rõ kiểu đầu vào của model: chỉ giữ model nhận ảnh. Máy chủ khác không ghi → giữ.
+fn doc_duoc_anh(m: &Value) -> bool {
+    m["architecture"]["input_modalities"].as_array().is_none_or(|a| a.iter().any(|x| x == "image"))
+}
+
+/// Bỏ model không dùng để đọc ảnh trang (danh sách GPT / Gemini trả về cả embedding, giọng nói, tạo ảnh, video…).
+fn model_hop_le(ncc: NhaCungCap, id: &str) -> bool {
+    let id = id.to_lowercase();
+    let co = |ds: &[&str]| ds.iter().any(|x| id.contains(x));
+    match ncc {
+        NhaCungCap::Gemini => id.contains("gemini") && !co(&["embedding", "tts", "audio", "live", "-image", "imagen", "veo", "robotics", "computer-use"]),
+        NhaCungCap::ChatGpt => {
+            let ho = id.starts_with("gpt-") || id.starts_with("chatgpt") || (id.starts_with('o') && id[1..].starts_with(|c: char| c.is_ascii_digit()));
+            ho && !id.starts_with("gpt-3.5") && !co(&["audio", "realtime", "tts", "transcribe", "search", "embedding", "image", "instruct", "codex", "moderation"])
+        }
+        _ => true,
+    }
+}
+
+/// Model gợi ý theo thứ tự ưu tiên: danh mục trên trạm license (quản trị cập nhật khi có model mới / model ngừng), thêm
+/// các model có sẵn trong app chưa có trong danh mục.
+fn uu_tien(ncc: NhaCungCap) -> Vec<String> {
+    let mut ds = crate::chung::tram::danh_muc_model(ncc.ma());
+    for m in ncc.ds_model() {
+        if !ds.iter().any(|d| d == m) {
+            ds.push(m.to_string());
+        }
+    }
+    ds
+}
+
+/// Model gợi ý (theo thứ tự ưu tiên) đứng đầu, còn lại xếp ngược tên (bản mới thường đứng trước).
+fn sap_xep_model(ncc: NhaCungCap, mut ds: Vec<String>) -> Vec<String> {
+    ds.sort();
+    ds.dedup();
+    let uu: Vec<String> = uu_tien(ncc).into_iter().filter(|m| ds.contains(m)).collect();
+    let con: Vec<String> = ds.into_iter().rev().filter(|d| !uu.contains(d)).collect();
+    uu.into_iter().chain(con).collect()
+}
+
+/// Kiểu khoá Gemini theo tiền tố: `AIza…` = khoá AI Studio / khoá API thường (`Some(false)`), `AQ.…` = khoá Vertex AI
+/// gắn service account (`Some(true)`); tiền tố khác → không đoán.
+pub fn khoa_vertex(khoa: &str) -> Option<bool> {
+    let k = khoa.trim();
+    if k.starts_with("AIza") {
+        Some(false)
+    } else if k.starts_with("AQ.") {
+        Some(true)
+    } else {
+        None
+    }
+}
+
+/// Model cần đổi sau khi lấy danh sách: model đang chọn trống hoặc không còn trên máy chủ (ngừng hoạt động) → model
+/// đầu danh sách. `None` = giữ nguyên.
+pub fn model_thay_the(hien: &str, ds: &[String]) -> Option<String> {
+    let hien = hien.trim();
+    if ds.is_empty() || (!hien.is_empty() && ds.iter().any(|m| m == hien)) {
+        return None;
+    }
+    Some(ds[0].clone())
 }
 
 /// Mã HTTP → lỗi / JSON trả về.
@@ -337,7 +651,7 @@ fn noi_dung_openai(v: &Value) -> Result<String, LoiDoc> {
     het_token(s, c["finish_reason"].as_str() == Some("length"))
 }
 
-fn noi_dung_vertex(v: &Value) -> Result<String, LoiDoc> {
+pub(crate) fn noi_dung_vertex(v: &Value) -> Result<String, LoiDoc> {
     let c = &v["candidates"][0];
     let s = c["content"]["parts"].as_array().map(|a| a.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("")).unwrap_or_default();
     het_token(s, c["finishReason"].as_str() == Some("MAX_TOKENS"))
@@ -488,6 +802,102 @@ pub(crate) mod tests {
         assert_eq!(kn4.dia_chi, DIA_CHI_VERTEX);
         assert_eq!(KetNoi::moi(NhaCungCap::Gemini, "https://proxy.example/m", "k", "x").vertex().dia_chi, "https://proxy.example/m", "địa chỉ tự nhập giữ nguyên");
         assert_eq!(NhaCungCap::Gemini.ds_model()[0], "gemini-3.7-flash", "model mặc định");
+    }
+
+    #[test]
+    fn liet_ke_model_loc_model_khong_doc_anh_va_xep_goi_y_truoc() {
+        let ds = json!({ "data": [{ "id": "gpt-4o" }, { "id": "text-embedding-3-small" }, { "id": "gpt-4o-audio-preview" }, { "id": "gpt-4.1-mini" }, { "id": "o4-mini" }, { "id": "dall-e-3" }, { "id": "gpt-6" }] }).to_string();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], ds)]);
+        assert_eq!(KetNoi::moi(NhaCungCap::ChatGpt, &dc, "k", "").liet_ke_model().unwrap(), ["gpt-4.1-mini", "gpt-4o", "o4-mini", "gpt-6"]);
+        let ds = json!({ "data": [{ "id": "a/chu", "architecture": { "input_modalities": ["text"] } }, { "id": "b/anh", "architecture": { "input_modalities": ["text", "image"] } }] }).to_string();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], ds)]);
+        assert_eq!(KetNoi::moi(NhaCungCap::OpenRouter, &dc, "k", "").liet_ke_model().unwrap(), ["b/anh"]);
+    }
+
+    #[test]
+    fn vertex_bo_model_404_bao_loi_khoa() {
+        let n = NhaCungCap::Gemini.ds_model().len() + 1;
+        // Model đang chọn đã ngừng (404), các model gợi ý còn
+        let mut ph: Vec<_> = (0..n).map(|_| (200, vec![], json!({ "totalTokens": 1 }).to_string())).collect();
+        ph[0] = (404, vec![], json!({ "error": { "message": "Publisher Model was not found" } }).to_string());
+        let (dc, nhan) = may_chu_gia(ph);
+        let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "k", "gemini-1.0-cu").vertex();
+        kn.dia_chi = format!("{dc}/publishers/google/models");
+        // Yêu cầu chạy song song: không biết model nào nhận 404 → chỉ kiểm tổng
+        let ds = kn.liet_ke_model().unwrap();
+        assert_eq!(ds.len(), n - 1);
+        let yc: Vec<String> = (0..n).map(|_| nhan.recv().unwrap()).collect();
+        assert!(yc.iter().all(|y| y.contains(":countTokens ")));
+        let (dc, _n) = may_chu_gia((0..n).map(|_| (403, vec![], json!({ "error": { "message": "denied" } }).to_string())).collect());
+        let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "k", "").vertex();
+        kn.dia_chi = format!("{dc}/publishers/google/models");
+        assert_eq!(kn.liet_ke_model(), Err(LoiDoc::Khoa("denied".into())));
+    }
+
+    #[test]
+    fn dem_token_vao_ra_theo_tung_giao_thuc() {
+        let oa = json!({ "choices": [{ "message": { "content": "x" }, "finish_reason": "stop" }], "usage": { "prompt_tokens": 100, "completion_tokens": 20 } }).to_string();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], oa.clone()), (200, vec![], oa)]);
+        let kn = KetNoi::moi(NhaCungCap::NoiBo, &dc, "", "m");
+        let ban_sao = kn.clone();
+        kn.doc("", &[1]).unwrap();
+        ban_sao.doc("", &[1]).unwrap();
+        assert_eq!(kn.dem.doc(), (200, 40, 2), "bản sao kết nối dùng chung bộ đếm");
+        let vx = json!({ "candidates": [{ "content": { "parts": [{ "text": "x" }] } }], "usageMetadata": { "promptTokenCount": 300, "candidatesTokenCount": 30, "thoughtsTokenCount": 70 } }).to_string();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], vx)]);
+        let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "k", "gemini-2.5-flash").vertex();
+        kn.dia_chi = format!("{dc}/publishers/google/models");
+        kn.doc("", &[1]).unwrap();
+        assert_eq!(kn.dem.doc(), (300, 100, 1), "token suy luận tính vào token ra");
+        let cl = json!({ "content": [{ "type": "text", "text": "x" }], "usage": { "input_tokens": 50, "output_tokens": 5 } }).to_string();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], cl)]);
+        let kn = KetNoi::moi(NhaCungCap::Claude, &dc, "k", "m");
+        kn.doc("", &[1]).unwrap();
+        assert_eq!(kn.dem.doc(), (50, 5, 1));
+    }
+
+    #[test]
+    fn nhip_goi_cach_deu_va_giam_khi_qua_tai() {
+        let nhip = NhipGoi::moi(600); // 0,1 s / yêu cầu
+        let t = Instant::now();
+        for _ in 0..4 {
+            assert!(nhip.cho_luot());
+        }
+        assert!(t.elapsed() >= Duration::from_millis(290), "4 yêu cầu cách đều 0,1 s: {:?}", t.elapsed());
+        nhip.giam();
+        assert_eq!(nhip.yeu_cau_phut(), 480);
+        nhip.giam();
+        assert_eq!(nhip.yeu_cau_phut(), 480, "429 về sát nhau chỉ hạ 1 lần");
+        assert_eq!(nhip.so_lan_ha(), 1);
+        let ko = NhipGoi::moi(0);
+        for _ in 0..10 {
+            assert!(ko.cho_luot());
+        }
+        ko.giam();
+        assert_eq!(ko.yeu_cau_phut(), 8, "chưa giới hạn: lấy 80% nhịp thật của phút vừa qua");
+        let mot = NhipGoi::moi(1);
+        mot.giam();
+        assert_eq!(mot.yeu_cau_phut(), 1);
+        let cham = NhipGoi::moi(1);
+        assert!(cham.cho_luot());
+        cham.huy();
+        assert!(!cham.cho_luot(), "bấm Dừng thì thôi chờ lượt");
+    }
+
+    #[test]
+    fn nhan_kieu_khoa_gemini_theo_tien_to() {
+        assert_eq!(khoa_vertex(" AIzaSyX "), Some(false));
+        assert_eq!(khoa_vertex("AQ.Ab8RN6"), Some(true));
+        assert_eq!(khoa_vertex("khac"), None);
+    }
+
+    #[test]
+    fn doi_model_khi_khong_con_tren_may_chu() {
+        let ds = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(model_thay_the("b", &ds), None);
+        assert_eq!(model_thay_the("cu", &ds).as_deref(), Some("a"));
+        assert_eq!(model_thay_the("", &ds).as_deref(), Some("a"));
+        assert_eq!(model_thay_the("cu", &[]), None, "máy chủ không trả danh sách: giữ model đã gõ");
     }
 
     #[test]

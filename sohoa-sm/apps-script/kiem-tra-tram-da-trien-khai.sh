@@ -26,6 +26,12 @@ for hd in $ds; do
     *) echo "LỖI    $hd  (trạm trả lời lạ: $(printf '%s' "$tl" | cut -c1-80))"; thieu=1 ;;
   esac
 done
+# Danh mục model (danh_muc_model.gs): chỉ đọc, không cần mã máy → trạm mới trả "model"
+tl=$(curl -sL -m 30 -H "Content-Type: application/json" -d '{"hanh_dong":"danh_muc_model"}' "$url" || true)
+case "$tl" in
+  *'"model"'*) echo "ok     danh_muc_model" ;;
+  *) echo "THIẾU  danh_muc_model  (trạm đang chạy chưa có danh_muc_model.gs)"; thieu=1 ;;
+esac
 if [ "$thieu" -ne 0 ]; then
   echo "=> Trạm đang chạy là bản cũ. Triển khai lại loi.js / license.gs (New version) TRƯỚC khi phát hành app." >&2
   exit 1

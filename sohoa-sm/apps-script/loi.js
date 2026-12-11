@@ -11,8 +11,13 @@ var GIOI_HAN_LOI_GOI_MOI_PHUT = 120;
 var TOI_DA_HANG_DOI = 2000;
 var HAN_MAC_DINH = 10; // tổng lượt dùng thử (chung mọi chức năng) khi ô Hạn mức trống
 // Cột tab license (1-based). Một hạn mức + một số đã dùng chung cho Đếm / Tách / Sinh mục lục
-var COT = { MA: 1, TEN: 2, MAC: 3, IP_NB: 4, IP_PUB: 5, PHIEN_BAN: 6, NGAY_DK: 7, LAN_CUOI: 8, DUNG: 9, HAN: 10, TRANG_THAI: 11, DON_VI: 12, GHI_CHU: 13, MA_LAN: 14 };
-var SO_COT_MAY = 14;
+// Đây là thứ tự LOGIC (mảng dòng trong loi.js); vị trí thật trên Sheet dò theo tiêu đề (viTriCot), Sao Mai đổi chỗ cột
+// thoải mái. Cột thêm sau (Model máy) đứng cuối để bảng cũ không phải chuyển.
+var COT = { MA: 1, TEN: 2, MAC: 3, IP_NB: 4, IP_PUB: 5, PHIEN_BAN: 6, NGAY_DK: 7, LAN_CUOI: 8, DUNG: 9, HAN: 10, TRANG_THAI: 11, DON_VI: 12, GHI_CHU: 13, MA_LAN: 14, MODEL: 15 };
+var SO_COT_MAY = 15;
+// Tiêu đề từng cột logic (chỉ số = COT - 1) + tên cũ / tên khác vẫn nhận ra
+var TIEU_DE_MAY = ['Mã máy', 'Tên máy', 'MAC', 'IP nội bộ', 'IP public', 'Phiên bản', 'Ngày đăng ký', 'Lần dùng cuối', 'Đã dùng', 'Hạn mức', 'Trạng thái', 'Đơn vị', 'Ghi chú', 'Mã lần gần đây', 'Model máy'];
+var TEN_KHAC_MAY = { 2: ['Tên PC'], 3: ['Địa chỉ MAC'], 15: ['Model', 'Cấu hình máy'] };
 // Số mã lần gần nhất giữ trong dòng máy để chống trùng (app gửi lại tối đa vài lần chưa được xác nhận)
 var GIU_MA_LAN = 20;
 var TEN_CN = { dem: 'Đếm', tach: 'Tách', muc_luc: 'Mục lục', boc_tach: 'Bóc tách', xoa_ghim: 'Xóa ghim', ky_so: 'Ký số', scan_canon: 'Scan Canon' };
@@ -49,7 +54,32 @@ function sachMay(m) {
     ip_noi_bo: ipHopLe(m.ip_noi_bo),
     ip_public: ipHopLe(m.ip_public),
     phien_ban: MAU_PHIEN_BAN.test(String(m.phien_ban)) ? String(m.phien_ban) : '?',
+    // `Model (SN, CPU, RAM, GPU)` app đọc từ hệ điều hành; app cũ không gửi → rỗng (tin bỏ dòng Model)
+    model: oChu(sachChu(m.model, 300)),
+    don_vi: '',
   };
+}
+
+/** Chuẩn hoá tiêu đề để so: NFC, bỏ khoảng trắng thừa, chữ thường. */
+function chuanTieuDe(s) {
+  return String(s == null ? '' : s).normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+/**
+ * Hàng tiêu đề tab license (giá trị hiển thị, trái → phải) → { cot: {COT logic: cột Sheet 1-based}, thieu: [COT logic] }.
+ * Mỗi tiêu đề chỉ gán 1 cột: tiêu đề lặp thì lấy cột đầu tiên (không ghi 2 nơi); một cột Sheet không gán cho 2 cột logic.
+ * Cột lạ (●, cột Sao Mai tự thêm) bỏ qua — trạm không bao giờ ghi vào.
+ */
+function viTriCot(hang) {
+  var cot = {}, dung = {}, thieu = [];
+  for (var k = 1; k <= SO_COT_MAY; k++) {
+    var ten = [TIEU_DE_MAY[k - 1]].concat(TEN_KHAC_MAY[k] || []).map(chuanTieuDe);
+    for (var i = 0; i < hang.length; i++) {
+      if (!dung[i] && ten.indexOf(chuanTieuDe(hang[i])) >= 0) { cot[k] = i + 1; dung[i] = true; break; }
+    }
+    if (!cot[k]) thieu.push(k);
+  }
+  return { cot: cot, thieu: thieu };
 }
 
 /** Ô Trạng thái (do Sao Mai chọn) → mã ASCII; giá trị lạ → khoa (không vô tình mở khoá). */
@@ -81,8 +111,8 @@ function lucXong(xongMs, bayGio) {
 }
 
 function thoiDiemTin(d) {
-  var s = thoiDiem(d); // yyyy-mm-dd hh:mm:ss → dd.mm.yyyy, hh:mm:ss
-  return s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) + ', ' + s.slice(11);
+  var s = thoiDiem(d); // yyyy-mm-dd hh:mm:ss → hh:mm:ss · dd.mm.yyyy
+  return s.slice(11) + ' · ' + s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4);
 }
 
 function maNgauNhien() {
@@ -117,7 +147,7 @@ function chuyenDongCu(r) {
   var o = function (i) { return r[i] == null ? '' : r[i]; };
   var dung = soKhongAm(o(8)) + soKhongAm(o(9)) + soKhongAm(o(16));
   var han = hanMuc(o(10)) + hanMuc(o(11)) + hanMuc(o(17));
-  return [o(0), o(1), o(2), o(3), o(4), o(5), o(6), o(7), dung, han, o(12), o(13), o(14), o(15)];
+  return [o(0), o(1), o(2), o(3), o(4), o(5), o(6), o(7), dung, han, o(12), o(13), o(14), o(15), ''];
 }
 
 /**
@@ -129,7 +159,7 @@ function xuLy(yc, kho, bayGio) {
   var hd = yc.hanh_dong;
   // Cảnh báo mô hình đọc nội bộ (script theo dõi trên máy chủ mô hình): không đụng bảng license, chỉ xếp tin Telegram
   if (hd === 'canh_bao_mo_hinh') return canhBaoMoHinh(yc, kho, bayGio);
-  if (['kiem_tra', 'ghi_lan', 'thong_ke_dem', 'thong_ke_tach', 'thong_ke_muc_luc', 'thong_ke_boc_tach', 'thong_ke_xoa_ghim', 'thong_ke_ky_so', 'sao_luu_boc_tach'].indexOf(hd) < 0) return { ok: false, loi: 'hanh_dong' };
+  if (['kiem_tra', 'ghi_lan', 'thong_ke_dem', 'thong_ke_tach', 'thong_ke_muc_luc', 'thong_ke_boc_tach', 'thong_ke_lo_boc_tach', 'thong_ke_xoa_ghim', 'thong_ke_ky_so', 'sao_luu_boc_tach'].indexOf(hd) < 0) return { ok: false, loi: 'hanh_dong' };
   if (!MAU_MA_MAY.test(String(yc.ma_may))) return { ok: false, loi: 'ma_may' };
   // Sao lưu không đụng bảng license (license.gs gọi ngoài khoá trạm): chỉ kiểm dữ liệu rồi giao cho kho ghi file
   if (hd === 'sao_luu_boc_tach') return saoLuu(yc, kho, bayGio);
@@ -153,16 +183,18 @@ function xuLy(yc, kho, bayGio) {
   var tim = kho.timMay(yc.ma_may);
   if (!tim) {
     if (!kho.choPhep('dang_ky', GIOI_HAN_DANG_KY_MOI_GIO, 3600)) return { ok: false, loi: 'ban' };
-    kho.themMay([yc.ma_may, may.ten, may.mac, may.ip_noi_bo, may.ip_public, may.phien_ban, luc, luc, 0, '', 'Dùng thử', '', '', '']);
+    kho.themMay([yc.ma_may, may.ten, may.mac, may.ip_noi_bo, may.ip_public, may.phien_ban, luc, luc, 0, '', 'Dùng thử', '', '', '', may.model]);
     tim = kho.timMay(yc.ma_may);
     xepThongBao(kho, tinMayMoi(yc.ma_may, may, thoiDiemTin(bayGio)));
   }
   var d = tim.giaTri;
+  may.don_vi = sachChu(d[COT.DON_VI - 1], 100);
   var cot = {};
   cot[COT.IP_NB] = may.ip_noi_bo;
   cot[COT.IP_PUB] = may.ip_public;
   cot[COT.PHIEN_BAN] = may.phien_ban;
   cot[COT.LAN_CUOI] = luc;
+  if (may.model) cot[COT.MODEL] = may.model;
 
   var daGhi = [];
   var truoc = soKhongAm(d[COT.DUNG - 1]), dung = truoc, cnCuoi = null;
@@ -195,6 +227,7 @@ function thongKe(hd, yc, may, kho, bayGio) {
   // (đã dùng / hạn mức) cho tiêu đề: app ghi lượt lên trạm trước rồi mới gửi thống kê, nên số đã gồm lần này
   var tim = kho.timMay(yc.ma_may), luot = null;
   if (tim) {
+    may.don_vi = sachChu(tim.giaTri[COT.DON_VI - 1], 100);
     var tt = trangThaiDong(tim.giaTri);
     luot = { da_dung: tt.da_dung, han: tt.han };
   }
@@ -203,6 +236,7 @@ function thongKe(hd, yc, may, kho, bayGio) {
   var tin = hd === 'thong_ke_dem' ? tinDem(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_muc_luc' ? tinMucLuc(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_boc_tach' ? tinBocTach(yc.ma_may, may, sl, luc, luot)
+    : hd === 'thong_ke_lo_boc_tach' ? tinLoBocTach(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_xoa_ghim' ? tinXoaGhim(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_ky_so' ? tinKySo(yc.ma_may, may, sl, luc, luot)
     : tinTach(yc.ma_may, may, sl, ng, luc, luot);
@@ -315,26 +349,33 @@ function xepThongBao(kho, noiDung) {
 
 var GACH = '-----------------';
 
-/** Khung chung: tiêu đề, phần máy tính (lấy theo lời gọi), đường gạch, phần chức năng. */
-function soanTin(tieuDe, maMay, may, dongChucNang) {
-  return tieuDe + '\n\n' +
+/**
+ * Khung chung: tiêu đề + dòng thời điểm ngay dưới, phần máy tính (lấy theo lời gọi; đơn vị theo cột Đơn vị của dòng
+ * máy), đường gạch, phần chức năng; `dongCuoi` (thời gian chạy / chờ) luôn là dòng cuối tin.
+ */
+function soanTin(tieuDe, maMay, may, dongChucNang, dongThoiDiem, dongCuoi) {
+  return tieuDe + (dongThoiDiem ? '\n' + dongThoiDiem : '') + '\n\n' +
     'Thông tin máy tính\n' +
     '- Mã máy: ' + maMay + '\n' +
-    '- Tên PC: ' + may.ten + '\n' +
+    '- Tên PC: ' + may.ten + (may.don_vi ? ' (' + may.don_vi + ')' : '') + '\n' +
+    (may.model ? '- Model: ' + may.model + '\n' : '') +
     '- Địa chỉ MAC: ' + may.mac + '\n' +
-    '- IP nội bộ: ' + may.ip_noi_bo + '\n' +
-    '- IP public: ' + may.ip_public + '\n' +
+    '- IP: ' + may.ip_noi_bo + ' (public: ' + may.ip_public + ')\n' +
     '- Phiên bản: ' + may.phien_ban + '\n' +
     GACH + '\n' +
     'Thông tin chức năng\n' +
-    dongChucNang.map(function (d) { return '- ' + d; }).join('\n');
+    dongChucNang.concat(dongCuoi ? [dongCuoi] : []).map(function (d) { return '- ' + d; }).join('\n');
 }
+
+/** Dòng dưới tiêu đề tin chạy chức năng. */
+function chayLuc(luc) { return 'Thời điểm chạy: ' + luc; }
+/** Dòng cuối tin chạy chức năng. */
+function thoiGianChay(sl) { return 'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms); }
 
 function tinMayMoi(maMay, may, luc) {
   return soanTin('🆕 MÁY MỚI ĐĂNG KÝ', maMay, may, [
     'Dùng thử: ' + HAN_MAC_DINH + ' lần (dùng chung Đếm · Tách · Sinh mục lục · Bóc tách)',
-    'Thời điểm: ' + luc,
-  ]);
+  ], 'Thời điểm: ' + luc);
 }
 
 /** `cn`: chức năng của lần chạy làm chạm hạn mức (hạn mức dùng chung mọi chức năng). */
@@ -344,9 +385,8 @@ function tinHetLuot(maMay, may, cn, daDung, han, trangThai, luc) {
     'Lần cuối: ' + (TEN_CN[cn] || '?'),
     'Đã dùng: ' + daDung + '/' + han,
     'Trạng thái: ' + tenTT,
-    'Thời điểm: ' + luc,
     'Cấp thêm: tab 1_license → sửa Hạn mức (tổng mới) + Trạng thái Đã cấp',
-  ]);
+  ], 'Thời điểm: ' + luc);
 }
 
 function soNguyen(n) {
@@ -381,9 +421,7 @@ function tinDem(maMay, may, sl, luc, luot) {
     'Quy ra A4: ' + soThuc(sl.quy_a4),
     'Cảnh báo: ' + soNguyen(sl.canh_bao),
     'File lỗi: ' + soNguyen(sl.file_loi),
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
-  ]);
+  ], chayLuc(luc), thoiGianChay(sl));
 }
 
 /** `ng`: thống kê ngưỡng trắng app gửi kèm ({tk, t1, t2}); không có → bỏ phần ngưỡng. */
@@ -398,8 +436,6 @@ function tinTach(maMay, may, sl, ng, luc, luot) {
     'Split: ' + soNguyen(sl.split),
     'Sao nguyên: ' + soNguyen(sl.sao_nguyen),
     'Hồ sơ lỗi: ' + soNguyen(sl.ho_so_loi),
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
   ];
   if (ng) {
     var tk = ng.tk || {};
@@ -415,7 +451,7 @@ function tinTach(maMay, may, sl, ng, luc, luot) {
       'Xoay: xác nhận ' + n(tk.xoay_xac_nhan) + ' · chỉnh ' + n(tk.xoay_chinh) + ' · 0° ' + n(tk.xoay_0)
     );
   }
-  return soanTin(kemLuot('✂️ TÁCH VĂN BẢN', luot), maMay, may, d);
+  return soanTin(kemLuot('✂️ TÁCH VĂN BẢN', luot), maMay, may, d, chayLuc(luc), thoiGianChay(sl));
 }
 
 function tinMucLuc(maMay, may, sl, luc, luot) {
@@ -426,9 +462,7 @@ function tinMucLuc(maMay, may, sl, luc, luot) {
     'Văn bản: ' + soNguyen(sl.van_ban),
     'File ra: ' + soNguyen(sl.docx) + ' DOCX · ' + soNguyen(sl.pdf) + ' PDF',
     'Lỗi: ' + soNguyen(sl.loi),
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
-  ]);
+  ], chayLuc(luc), thoiGianChay(sl));
 }
 
 /** Bóc tách dữ liệu: chỉ số đếm + tên mô hình đọc — không có nội dung văn bản, không có khoá API. */
@@ -440,9 +474,22 @@ function tinBocTach(maMay, may, sl, luc, luot) {
     'Văn bản: ' + soNguyen(sl.ok) + '/' + soNguyen(sl.van_ban) + ' file · lỗi ' + soNguyen(sl.loi),
     'Trang đã đọc: ' + soNguyen(sl.trang),
     'Trường: ' + soNguyen(sl.truong_co) + '/' + soNguyen(sl.truong_tong),
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
-  ]);
+  ], chayLuc(luc), thoiGianChay(sl));
+}
+
+/** Lô Gemini (Vertex batch) của Bóc tách: BẮT ĐẦU khi gửi lô, KẾT THÚC khi Google xử lý xong / lỗi / huỷ. */
+function tinLoBocTach(maMay, may, sl, luc, luot) {
+  var batDau = sl.giai_doan === 'bat_dau';
+  var dong = [
+    'Thư mục: ' + thuMucGon(sl.thu_muc),
+    'Loại tài liệu: ' + sachChu(sl.loai, 120),
+    'Mô hình đọc: ' + sachChu(sl.mo_hinh, 160),
+    'Văn bản: ' + soNguyen(sl.van_ban) + ' file · ' + soNguyen(sl.trang) + ' trang',
+  ];
+  if (batDau) dong.push('Ảnh tải mới lên bucket: ' + soNguyen(sl.anh_moi) + '/' + soNguyen(sl.trang));
+  dong.push('Trạng thái: ' + sachChu(sl.trang_thai, 200));
+  return soanTin(kemLuot(batDau ? '📤 LÔ BÓC TÁCH — BẮT ĐẦU' : '📥 LÔ BÓC TÁCH — KẾT THÚC', luot), maMay, may, dong,
+    (batDau ? 'Thời điểm gửi lô: ' : 'Thời điểm xong: ') + luc, batDau ? '' : 'Thời gian chờ Google: ' + phutGiay(sl.thoi_gian_ms));
 }
 
 /** Xóa ghim: chỉ số đếm (app không gửi đường dẫn / tên file). */
@@ -452,9 +499,7 @@ function tinXoaGhim(maMay, may, sl, luc, luot) {
     'Trang đã xoá ghim: ' + soNguyen(sl.trang_xu_ly) + '/' + soNguyen(sl.so_trang),
     'Vùng: ' + soNguyen(sl.so_vung) + ' · DPI ' + (soKhongAm(sl.dpi) === 0 ? 'Gốc' : soNguyen(sl.dpi)),
     'AI bảo vệ chữ: ' + (sl.ai === true ? 'bật' : 'tắt'),
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
-  ]);
+  ], chayLuc(luc), thoiGianChay(sl));
 }
 
 /** Ký số: chỉ số đếm (app không gửi tên chủ chứng thư, thumbprint, đường dẫn, PIN). */
@@ -464,9 +509,7 @@ function tinKySo(maMay, may, sl, luc, luot) {
     'File: ' + soNguyen(sl.ok) + '/' + soNguyen(sl.so_file) + ' · lỗi ' + soNguyen(sl.loi) + ' · bỏ qua ' + soNguyen(sl.bo_qua),
     'Dấu thời gian: ' + (sl.co_tsa === true ? 'có' : 'không'),
     'Nền tảng: ' + nenTang,
-    'Thời điểm: ' + luc,
-    'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms),
-  ]);
+  ], chayLuc(luc), thoiGianChay(sl));
 }
 
 // ---- Hàng đợi Telegram ----
@@ -492,5 +535,5 @@ function chonGui(ds, bayGioMs, nganSach) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, lucXong: lucXong, COT: COT };
+  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinLoBocTach: tinLoBocTach, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, lucXong: lucXong, COT: COT, TIEU_DE_MAY: TIEU_DE_MAY, viTriCot: viTriCot };
 }

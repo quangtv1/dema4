@@ -65,6 +65,64 @@ impl ManBocTach {
         }
     }
 
+    /// Ô đường dẫn đầu vào khi nguồn là kho: gõ tay được (Enter để mở), nút "Đổi…" ở cuối ô mở hộp duyệt kho.
+    /// `vung` là chỗ cho ô gõ (đã trừ chỗ nút); trả rect nút "Đổi…" đã vẽ để ô vẽ khung bao quanh.
+    /// `kieu_rh`: ô không khung, chữ Red Hat (khung vẽ ngoài); không thì ô có khung của bố cục cổ điển.
+    pub(crate) fn o_duong_dan_kho(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, kieu_rh: bool, vung: egui::Rect, nut: Option<egui::Rect>, nhan: Option<egui::Id>) {
+        let mut chu = self.go_kho.clone().unwrap_or_else(|| self.duong_dan_kho(cfg));
+        let mut o_go = ui.new_child(egui::UiBuilder::new().max_rect(vung).layout(egui::Layout::left_to_right(egui::Align::Center)));
+        let go = egui::TextEdit::singleline(&mut chu).desired_width(vung.width());
+        let go = if kieu_rh {
+            go.frame(egui::Frame::NONE).font(crate::giao_dien::rh::chu(13.5)).min_size(vung.size()).align(egui::Align2::LEFT_CENTER)
+        } else {
+            go.margin(egui::Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA })
+        };
+        let go = if self.loi_go_kho.is_some() { go.text_color(crate::giao_dien::rh::DO) } else { go };
+        let mut ph = o_go.add(go.hint_text(if cfg.kho.is_empty() { "Đăng nhập kho ở ô Nguồn văn bản" } else { "Gõ s3://bucket/thư-mục rồi Enter, hoặc bấm Đổi…" }));
+        if let Some(id) = nhan {
+            ph = ph.labelled_by(id);
+        }
+        self.dang_go = ph.has_focus();
+        if ph.changed() {
+            self.go_kho = Some(chu.clone());
+        }
+        if ph.lost_focus() {
+            if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                self.nhan_go_kho(cfg, ui.ctx());
+            } else if self.loi_go_kho.is_none() {
+                // Bỏ dở (không Enter): hiện lại đường dẫn đang dùng
+                self.go_kho = None;
+            }
+        }
+        let Some(r) = nut else { return };
+        let ma = self.nguon.as_ref().map(|n| n.ma_kho.clone());
+        let bat = !self.dang_chay() && !self.dang_dong_bo() && ma.is_some();
+        if ui.put(r, egui::Button::new("Đổi…")).on_hover_text("Chọn bucket / thư mục khác trên kho").interact(egui::Sense::click()).clicked() && bat {
+            if let Some(ma) = ma {
+                self.mo_hop_duyet(cfg, &ma);
+            }
+        }
+    }
+
+    /// Có nút "Đổi…" ở cuối ô đường dẫn (nguồn kho đã có thư mục).
+    pub(crate) fn co_nut_doi_kho(&self, cfg: &CauHinhBocTach) -> bool {
+        self.la_kho && !self.duong_dan_kho(cfg).is_empty()
+    }
+
+    /// Enter ở ô đường dẫn kho: đọc `s3://bucket/thư-mục` rồi mở (đồng bộ) thư mục đó; sai thì báo đỏ ở thanh đáy.
+    pub(crate) fn nhan_go_kho(&mut self, cfg: &mut CauHinhBocTach, ctx: &egui::Context) {
+        let Some(chu) = self.go_kho.clone() else { return };
+        let Some((kho, cu)) = self.nguon_dang_dung(cfg).map(|(k, n)| (k.clone(), n.clone())) else { return };
+        match doc_duong_dan_kho(&kho, &chu, &cu) {
+            Ok(n) if n.bucket == cu.bucket && n.tien_to == cu.tien_to => {
+                self.go_kho = None;
+                self.loi_go_kho = None;
+            }
+            Ok(n) => self.chon_nguon_kho(n, cfg, ctx),
+            Err(e) => self.loi_go_kho = Some(e),
+        }
+    }
+
     /// Chữ ở ô chọn Nguồn văn bản: "Máy tính" hoặc tên kho.
     pub(crate) fn ten_nguon(&self, cfg: &CauHinhBocTach) -> String {
         self.nguon_dang_dung(cfg).map_or_else(|| "Máy tính".to_string(), |(k, _)| k.ten.clone())
@@ -136,6 +194,8 @@ impl ManBocTach {
 
     /// Đổi về nguồn Máy tính: bỏ thư mục và danh sách file của nguồn cũ.
     fn doi_nguon(&mut self, ctx: &egui::Context) {
+        self.go_kho = None;
+        self.loi_go_kho = None;
         self.nguon = None;
         self.la_kho = false;
         self.ket_qua_kho = None;
@@ -146,6 +206,8 @@ impl ManBocTach {
     pub(crate) fn chon_nguon_kho(&mut self, n: NguonKho, cfg: &mut CauHinhBocTach, ctx: &egui::Context) {
         let Some(kho) = cfg.kho.iter_mut().find(|k| k.ma == n.ma_kho) else { return };
         kho.lan_cuoi = Some(n.vi_tri());
+        self.go_kho = None;
+        self.loi_go_kho = None;
         self.nguon = Some(n);
         self.la_kho = true;
         self.ket_qua_kho = None;
@@ -312,8 +374,14 @@ impl ManBocTach {
             }
             job.append(chu, 0.0, kieu.clone());
         };
+        if let Some(e) = &self.loi_go_kho {
+            them(e, &c.loi);
+        }
         match &self.ket_qua_kho {
             Some(KetQuaKho::Loi(e)) => them(e, &c.loi),
+            Some(KetQuaKho::Xong(kq)) if kq.tong_pdf == 0 && kq.loi_chung.is_none() && !kq.bi_dung => {
+                them("Không có file PDF nào trong bucket / thư mục đã chọn — kiểm tra lại đường dẫn hoặc bấm Đổi…", &c.loi);
+            }
             Some(KetQuaKho::Xong(kq)) => {
                 if let Some(l) = &kq.loi_chung {
                     them(&format!("Kho: {} file chưa tải được ({l})", so_nguyen(kq.chua_tai())), &c.loi);
@@ -329,6 +397,36 @@ impl ManBocTach {
             them(&chu, if loi { &c.loi } else { &c.thuong });
         }
     }
+}
+
+/// Đọc đường dẫn kho gõ tay: `s3://bucket/thư-mục`, `gs://…` hoặc `bucket/thư-mục`, trên kho `kho`. Cùng bucket với
+/// nguồn cũ thì giữ vùng (region) cũ. Lỗi là câu báo cho người dùng.
+pub(crate) fn doc_duong_dan_kho(kho: &KhoDangNhap, chu: &str, cu: &NguonKho) -> Result<NguonKho, String> {
+    use crate::chung::luu_tru_s3::luu_tru::{chuan_hoa_tien_to, LoaiLuuTru};
+    let chu = chu.trim();
+    let la_gcs = kho.loai == LoaiLuuTru::Gcs;
+    let (giao_thuc, con) = match chu.split_once("://") {
+        Some((g, con)) => (Some(g.to_ascii_lowercase()), con),
+        None => (None, chu),
+    };
+    match giao_thuc.as_deref() {
+        None => {}
+        Some("gs") if la_gcs => {}
+        Some("s3") if !la_gcs => {}
+        Some("gs") => return Err(format!("Đường dẫn gs:// là Google Cloud Storage, còn kho \"{}\" là S3: gõ s3://bucket/thư-mục", kho.ten)),
+        Some("s3") => return Err(format!("Kho \"{}\" là Google Cloud Storage: gõ gs://bucket/thư-mục", kho.ten)),
+        Some(g) => return Err(format!("Không nhận đường dẫn {g}:// — gõ {}://bucket/thư-mục", if la_gcs { "gs" } else { "s3" })),
+    }
+    let (bucket, tien_to) = con.trim_start_matches('/').split_once('/').unwrap_or((con.trim_start_matches('/'), ""));
+    let bucket = bucket.trim();
+    if bucket.is_empty() {
+        return Err("Đường dẫn kho thiếu tên bucket (dạng s3://bucket/thư-mục)".into());
+    }
+    if !bucket.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "-._".contains(c)) {
+        return Err(format!("Tên bucket \"{bucket}\" không hợp lệ: chỉ chữ thường không dấu, số, dấu - . _"));
+    }
+    let vung = if bucket == cu.bucket.trim() { cu.vung.clone() } else { String::new() };
+    Ok(NguonKho { ma_kho: kho.ma.clone(), bucket: bucket.to_string(), tien_to: chuan_hoa_tien_to(tien_to), vung })
 }
 
 /// Dựng môi trường thử dùng chung cho test của nguồn kho và của việc đẩy kết quả lên bucket.

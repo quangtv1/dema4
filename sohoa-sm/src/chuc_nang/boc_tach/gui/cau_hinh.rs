@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Margin, Rect, RichText, Sense, Stroke, StrokeKind};
 
-use crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap;
-use crate::chung::cau_hinh::{CachGhiSheet, CauHinh, CauHinhBocTach, MoHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG};
+use crate::chuc_nang::boc_tach::core::mo_hinh::{LuaChon, NhaCungCap};
+use crate::chung::cau_hinh::{CachGhiSheet, CauHinh, CauHinhBocTach, MoHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG, YEU_CAU_PHUT_KHOANG};
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{ChuDam, CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::chuc_nang::cau_hinh::gui as gc;
@@ -38,19 +38,34 @@ pub enum Muc {
 }
 
 type KetQuaKiemTra = Result<(Vec<String>, Duration), String>;
+type DsBucket = Vec<(String, Result<Vec<String>, String>)>;
 
 pub struct TabBocTach {
     pub muc: Muc,
     /// Nhà cung cấp đang sửa ở bước 1.
     pub ncc: NhaCungCap,
+    /// Đang sửa ô "Gemini theo lô" (cùng `ncc` = Gemini).
+    pub lo: bool,
     nang_cao: bool,
     dang_kiem_tra: Option<(NhaCungCap, mpsc::Receiver<KetQuaKiemTra>)>,
     kq_kiem_tra: HashMap<NhaCungCap, Result<(usize, Duration), String>>,
     ds_model: HashMap<NhaCungCap, Vec<String>>,
+    /// Lần kiểm tra gần nhất của mỗi nhà cung cấp ứng với (địa chỉ, khoá, kiểu khoá) nào: đổi thì tự kiểm tra lại.
+    da_thu: HashMap<NhaCungCap, u64>,
+    /// Vừa đổi địa chỉ / khoá: chờ người dùng gõ xong (nhà cung cấp, dấu, lúc đổi) rồi mới tự kiểm tra.
+    cho_tu_thu: Option<(NhaCungCap, u64, Instant)>,
+    /// Model đang chọn không còn trên máy chủ, đã tự đổi: (model cũ, model mới).
+    doi_model: HashMap<NhaCungCap, (String, String)>,
     /// (đường dẫn file khoá service account, email đọc được trong file).
     email_sa: (String, Option<String>),
     ghi_thu: Option<mpsc::Receiver<Result<String, String>>>,
     kq_ghi_thu: Option<Result<String, String>>,
+    /// Nút "Kiểm tra lô" (Gemini gọi theo lô): đang chạy / kết quả.
+    kiem_lo: Option<mpsc::Receiver<Result<String, String>>>,
+    kq_kiem_lo: Option<Result<String, String>>,
+    /// Danh sách bucket cho lô: đang lấy / (nhóm "Khoá JSON · project", "Kho …") → bucket hoặc lỗi.
+    ds_bucket: Option<mpsc::Receiver<DsBucket>>,
+    kq_bucket: Option<DsBucket>,
     da_chep_script: bool,
     /// Bấm "Quản lý kho đám mây…": trang Cấu hình chuyển sang mục Kho đám mây (lấy bằng `take`).
     pub sang_kho: bool,
@@ -72,10 +87,11 @@ pub fn mac_dinh(c: &CauHinh) -> CauHinh {
     CauHinh { boc_tach: b, ..c.clone() }
 }
 
-/// "Máy chủ nội bộ · qwen2.5-vl-7b" cho ô Mô hình đọc của sơ đồ luồng / ô chọn ở màn chính.
-pub fn ten_mo_hinh(ch: &CauHinhBocTach, n: NhaCungCap) -> String {
-    let ten = if n == NhaCungCap::NoiBo { "Máy chủ nội bộ" } else { n.ten() };
-    let m = &ch.mo_hinh(n).model;
+/// "Máy chủ nội bộ · qwen2.5-vl-7b" / "Gemini theo lô · gemini-3.7-flash" cho ô Mô hình đọc của sơ đồ luồng / ô chọn ở
+/// màn chính.
+pub fn ten_mo_hinh(ch: &CauHinhBocTach, c: LuaChon) -> String {
+    let ten = if c.ncc == NhaCungCap::NoiBo { "Máy chủ nội bộ" } else { c.ten() };
+    let m = if c.lo { ch.model_lo() } else { ch.mo_hinh(c.ncc).model.clone() };
     if m.is_empty() { ten.into() } else { format!("{ten} · {m}") }
 }
 
@@ -98,13 +114,21 @@ impl TabBocTach {
         Self {
             muc: Muc::MoHinh,
             ncc: ch.mac_dinh.unwrap_or(NhaCungCap::NoiBo),
+            lo: ch.mac_dinh == Some(NhaCungCap::Gemini) && ch.mac_dinh_lo,
             nang_cao: false,
             dang_kiem_tra: None,
             kq_kiem_tra: HashMap::new(),
             ds_model: HashMap::new(),
+            da_thu: HashMap::new(),
+            cho_tu_thu: None,
+            doi_model: HashMap::new(),
             email_sa: (String::new(), None),
             ghi_thu: None,
             kq_ghi_thu: None,
+            kiem_lo: None,
+            kq_kiem_lo: None,
+            ds_bucket: None,
+            kq_bucket: None,
             da_chep_script: false,
             sang_kho: false,
             kho_bi_mat: None,
@@ -131,8 +155,8 @@ impl TabBocTach {
 
     /// 3 nút bước rộng đều nối mũi tên; nút là chuyển mục, dòng phụ tóm tắt lựa chọn.
     fn so_do(&mut self, ui: &mut egui::Ui, ch: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
-        let mo_hinh = match ch.mac_dinh.filter(|n| ch.da_cai(*n, khoa_cua(khoa, *n))) {
-            Some(n) => ten_mo_hinh(ch, n),
+        let mo_hinh = match ch.lua_chon_mac_dinh().filter(|c| ch.da_cai_chon(*c, khoa_cua(khoa, c.ncc))) {
+            Some(c) => ten_mo_hinh(ch, c),
             None => "Chưa chọn mô hình mặc định".into(),
         };
         let ghi = if ch.ghi_sheet || !ch.sheet_link.trim().is_empty() { "Excel + Google Sheet" } else { "Excel" };
@@ -163,9 +187,10 @@ impl TabBocTach {
 
     fn muc_mo_hinh(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
         let n = self.ncc;
-        // Thẻ 1: 5 ô nhà cung cấp 1 hàng; tiêu đề có Xoá · ★ Mặc định / Đặt làm mặc định (áp sau khi vẽ thẻ)
+        let dang = LuaChon { ncc: n, lo: self.lo && n == NhaCungCap::Gemini };
+        // Thẻ 1: 6 ô (Gemini 2 ô: gửi luôn / theo lô) 1 hàng; tiêu đề có Xoá · ★ Mặc định / Đặt làm mặc định (áp sau khi vẽ thẻ)
         let (mut dat_mac_dinh, mut xoa) = (false, false);
-        let la_mac_dinh = ch.mac_dinh == Some(n);
+        let la_mac_dinh = ch.lua_chon_mac_dinh() == Some(dang);
         gc::the_tuy_bien(
             ui,
             |ui| {
@@ -181,25 +206,30 @@ impl TabBocTach {
                         dat_mac_dinh = true;
                     }
                     ui.spacing_mut().item_spacing.x = 14.0;
-                    if lien_ket(ui, "Xoá", DO).on_hover_text("Xoá địa chỉ, khoá, model đã khai của nhà cung cấp này").clicked() {
+                    if lien_ket(ui, "Xoá", DO).on_hover_text(if dang.lo { "Xoá model, file khoá, bucket, vùng đã khai cho lô" } else { "Xoá địa chỉ, khoá, model đã khai của nhà cung cấp này" }).clicked() {
                         xoa = true;
                     }
                 });
             },
             |ui| {
-                let rong = (ui.available_width() - 4.0 * 8.0) / 5.0;
+                let so = LuaChon::TAT_CA.len() as f32;
+                let rong = (ui.available_width() - (so - 1.0) * 8.0) / so;
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 8.0;
-                    for x in NhaCungCap::TAT_CA {
-                        let cai = ch.da_cai(x, khoa_cua(khoa, x));
-                        let phu = if cai { ch.mo_hinh(x).model.clone() } else { "Chưa cài đặt".into() };
+                    for x in LuaChon::TAT_CA {
+                        let cai = ch.da_cai_chon(x, khoa_cua(khoa, x.ncc));
+                        let phu = match (cai, x.lo) {
+                            (false, _) => "Chưa cài đặt".to_string(),
+                            (true, true) => ch.model_lo(),
+                            (true, false) => ch.mo_hinh(x.ncc).model.clone(),
+                        };
                         let (r, p) = ui.allocate_exact_size(egui::vec2(rong, chu_de::khung(42.0)), Sense::click());
-                        o_chon(ui, r, &p, x == n, true, 5);
-                        bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon_ncc(x), CHU);
+                        o_chon(ui, r, &p, x == dang, true, 5);
+                        bt::ve(ui.painter(), Rect::from_center_size(egui::pos2(r.left() + 18.0, r.center().y), egui::vec2(15.0, 15.0)), icon_ncc(x.ncc), CHU);
                         hai_dong(ui, egui::pos2(r.left() + 34.0, r.top() + 6.0), r.width() - 40.0, x.ten(), &phu, !cai, 12.5);
-                        p.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, x == n, x.ten()));
+                        p.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, x == dang, x.ten()));
                         if p.clicked() {
-                            self.ncc = x;
+                            (self.ncc, self.lo) = (x.ncc, x.lo);
                         }
                     }
                 });
@@ -207,52 +237,74 @@ impl TabBocTach {
             },
         );
         if dat_mac_dinh {
-            ch.mac_dinh = Some(n);
+            ch.dat_mac_dinh(Some(dang));
         }
-        if xoa {
+        if xoa && dang.lo {
+            (ch.lo_model, ch.lo_file_khoa, ch.lo_bucket, ch.lo_vung) = Default::default();
+            self.kq_kiem_lo = None;
+            self.kq_bucket = None;
+            if la_mac_dinh {
+                ch.dat_mac_dinh(None);
+            }
+        } else if xoa {
             *ch.mo_hinh_mut(n) = MoHinhBocTach::mac_dinh(n);
             khoa.remove(n.ma());
             self.kq_kiem_tra.remove(&n);
-            if ch.mac_dinh == Some(n) {
-                ch.mac_dinh = None;
+            self.ds_model.remove(&n);
+            self.da_thu.remove(&n);
+            self.doi_model.remove(&n);
+            if la_mac_dinh {
+                ch.dat_mac_dinh(None);
             }
+        }
+        if dang.lo {
+            gc::the_tuy_bien(ui, |ui| buoc(ui, 2, "Khoá service account và bucket"), |ui| self.the_lo(ui, ch));
+            gc::the_tuy_bien(ui, |ui| buoc(ui, 3, "Chọn model, kiểm tra"), |ui| self.the_model_lo(ui, ch));
+            return;
         }
         // Thẻ 2: địa chỉ (dịch vụ đám mây tự điền, khoá ô) + khoá API
         gc::the_tuy_bien(
             ui,
             |ui| buoc(ui, 2, if n.la_dam_may() { "Dán khoá API" } else { "Máy chủ nội bộ" }),
             |ui| {
+                // Máy chủ nội bộ: địa chỉ là thông tin chính. Dịch vụ đám mây: địa chỉ mặc định, ô sửa nằm ở Nâng cao
+                if !n.la_dam_may() {
+                    o_dia_chi(ui, ch, n);
+                }
+                dong(ui, "Khoá API", |ui| {
+                    let k = khoa.entry(n.ma().to_string()).or_default();
+                    let goi = if n.la_dam_may() { "Dán khoá API" } else { "Không bắt buộc" };
+                    let r = ui.add(kh::o_nhap(k).password(true).desired_width(ui.available_width()).hint_text(goi));
+                    // Gemini: nhận kiểu khoá theo tiền tố khi dán / sửa (AIza… = AI Studio, AQ.… = Vertex AI)
+                    if r.changed() && n == NhaCungCap::Gemini {
+                        if let Some(v) = crate::chuc_nang::boc_tach::core::mo_hinh::khoa_vertex(k) {
+                            ch.mo_hinh_mut(n).vertex = v;
+                        }
+                    }
+                });
                 if n == NhaCungCap::Gemini {
                     dong(ui, "Kiểu khoá", |ui| {
                         ui.spacing_mut().item_spacing.x = 18.0;
                         kh::o_radio(ui, &mut ch.mo_hinh_mut(n).vertex, true, "Vertex AI (express)");
                         kh::o_radio(ui, &mut ch.mo_hinh_mut(n).vertex, false, "AI Studio");
                     });
+                    goi_y(ui, "Tự chọn theo khoá vừa dán: AIza… = AI Studio, AQ.… = Vertex AI");
                 }
-                // Dịch vụ đám mây: trống = địa chỉ mặc định (hiện mờ trong ô); sửa được để đi qua proxy / cổng riêng của đơn vị
-                let mac_dinh = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { crate::chuc_nang::boc_tach::core::mo_hinh::DIA_CHI_VERTEX } else { n.dia_chi_mac_dinh() };
-                dong(ui, "Địa chỉ", |ui| {
-                    let goi = if n.la_dam_may() { mac_dinh } else { "http://máy-chủ:cổng/v1" };
-                    ui.add(kh::o_nhap(&mut ch.mo_hinh_mut(n).dia_chi).desired_width(ui.available_width()).hint_text(goi));
-                });
-                let dc = ch.mo_hinh(n).dia_chi.trim().to_string();
-                if !n.la_dam_may() {
-                    goi_y(ui, "vLLM: cổng 8000 · Ollama: 11434 · LM Studio: 1234 — địa chỉ kết thúc bằng /v1");
-                } else if dc.is_empty() || dc == mac_dinh {
-                    goi_y(ui, "Để trống = địa chỉ mặc định của nhà cung cấp");
-                } else if !crate::chung::cau_hinh::dia_chi_hop_le(n, &dc) {
-                    goi_y_mau(ui, "Địa chỉ dịch vụ đám mây phải bắt đầu bằng https:// — đang dùng địa chỉ mặc định", DO);
-                } else {
-                    goi_y_mau(ui, "Địa chỉ tự nhập: khoá API và ảnh văn bản sẽ gửi tới địa chỉ này — xoá trống để về mặc định", DO);
-                }
-                dong(ui, "Khoá API", |ui| {
-                    let k = khoa.entry(n.ma().to_string()).or_default();
-                    let goi = if n.la_dam_may() { "Dán khoá API" } else { "Không bắt buộc" };
-                    ui.add(kh::o_nhap(k).password(true).desired_width(ui.available_width()).hint_text(goi));
-                });
                 if n.la_dam_may() {
-                    let noi = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { "console.cloud.google.com › Vertex AI › API keys (express mode)" } else { n.noi_lay_khoa() };
-                    goi_y(ui, &format!("Lấy khoá: {noi}"));
+                    let vertex = n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex;
+                    hang_phu(ui, |ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        ui.label(RichText::new("Lấy khoá:").size(chu_de::co(11.5)).color(CHU_PHU));
+                        let url = n.url_lay_khoa(vertex);
+                        let ten = if vertex { "console.cloud.google.com › APIs & Services › Credentials" } else { n.noi_lay_khoa() };
+                        if lien_ket(ui, ten, VIEN_TAB_CHON).on_hover_text(url).clicked() {
+                            ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+                        }
+                    });
+                    // Địa chỉ riêng đang dùng mà Nâng cao đóng: vẫn nhắc để không quên khoá gửi đi đâu
+                    if !self.nang_cao && !ch.mo_hinh(n).dia_chi.trim().is_empty() {
+                        goi_y_mau(ui, &format!("Đang dùng địa chỉ riêng {} — sửa ở Nâng cao", ch.mo_hinh(n).dia_chi.trim()), NAU);
+                    }
                 }
                 if !crate::chuc_nang::boc_tach::core::khoa_cache::co_luu() {
                     goi_y_mau(ui, "Bản chạy này không lưu khoá ra đĩa — khoá chỉ dùng trong phiên làm việc", NAU);
@@ -263,7 +315,175 @@ impl TabBocTach {
         gc::the_tuy_bien(ui, |ui| buoc(ui, 3, "Chọn model, kiểm tra"), |ui| self.the_model(ui, ch, khoa, n));
     }
 
+    /// Gemini theo lô (Vertex AI batch): rẻ ~50%, chờ vài phút tới 24 giờ; cần service account + bucket, không cần khoá API.
+    fn the_lo(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach) {
+        goi_y(ui, "Gửi cả thư mục 1 lần, Google xử lý trong vài phút tới 24 giờ, giá khoảng 50% gửi luôn. Cần file khoá JSON service account (vai trò Vertex AI User + Storage Object Admin) và 1 bucket Cloud Storage.");
+        dong(ui, "File khoá JSON", |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let goi = if ch.sheet_file_khoa.trim().is_empty() { "File khoá service account (.json)".to_string() } else { "Trống = dùng file khoá của Google Sheet".to_string() };
+            if ui.add(kh::o_nhap(&mut ch.lo_file_khoa).desired_width(ui.available_width() - 64.0).hint_text(goi)).changed() {
+                self.kq_bucket = None;
+            }
+            if ui.add(egui::Button::new("Chọn").min_size(egui::vec2(chu_de::khung(60.0), chu_de::khung(24.0)))).clicked() {
+                if let Some(p) = rfd::FileDialog::new().add_filter("Khoá JSON", &["json"]).pick_file() {
+                    ch.lo_file_khoa = p.display().to_string();
+                    self.kq_bucket = None;
+                }
+            }
+        });
+        self.nhan_ds_bucket(ui.ctx());
+        dong(ui, "Bucket", |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let dang = self.ds_bucket.is_some();
+                let (nut, _) = egui::containers::menu::MenuButton::from_button(egui::Button::new(if dang { "Đang lấy…" } else { "Chọn bucket" }).min_size(egui::vec2(chu_de::khung(96.0), chu_de::khung(24.0)))).ui(ui, |ui| {
+                    ui.set_min_width(240.0);
+                    match &self.kq_bucket {
+                        None => {
+                            ui.label(RichText::new("Đang lấy danh sách bucket…").color(CHU_PHU));
+                        }
+                        Some(nhom) => {
+                            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                                for (ten, kq) in nhom {
+                                    ui.label(RichText::new(ten).size(chu_de::co(11.5)).color(CHU_PHU).strong());
+                                    match kq {
+                                        Ok(ds) if ds.is_empty() => {
+                                            ui.label(RichText::new("  (không có bucket)").color(CHU_MO));
+                                        }
+                                        Ok(ds) => {
+                                            for b in ds {
+                                                if ui.selectable_label(ch.lo_bucket.trim() == b, b).clicked() {
+                                                    ch.lo_bucket = b.clone();
+                                                    self.kq_kiem_lo = None;
+                                                    ui.close();
+                                                }
+                                            }
+                                        }
+                                        Err(e) => {
+                                            ui.add(egui::Label::new(RichText::new(e).size(chu_de::co(11.5)).color(DO)).wrap());
+                                        }
+                                    }
+                                    ui.add_space(4.0);
+                                }
+                            });
+                        }
+                    }
+                });
+                if nut.clicked() && !dang && self.kq_bucket.is_none() {
+                    self.lay_ds_bucket(ui.ctx(), ch);
+                }
+                nut.on_hover_text("Bucket lấy từ project của file khoá JSON, và từ các kho Google Cloud Storage đã đăng nhập");
+                ui.add(kh::o_nhap(&mut ch.lo_bucket).desired_width(ui.available_width()).hint_text("Tên bucket Cloud Storage, hoặc bấm Chọn bucket"));
+            });
+        });
+        dong(ui, "Vùng", |ui| {
+            ui.add(kh::o_nhap(&mut ch.lo_vung).desired_width(chu_de::khung(160.0)).hint_text("global"));
+            ui.label(RichText::new("trống = global (có model mới nhất)").size(chu_de::co(11.5)).color(CHU_PHU));
+        });
+    }
+
+    /// Lấy danh sách bucket ở luồng nền: từ project của file khoá JSON và từ các kho Google Cloud Storage đã đăng nhập.
+    fn lay_ds_bucket(&mut self, ctx: &egui::Context, ch: &CauHinhBocTach) {
+        use crate::chung::luu_tru_s3::kho_dang_nhap as kdn;
+        let bm = self.kho_bi_mat();
+        let kho: Vec<_> = ch.kho.iter().filter(|k| k.loai == crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru::Gcs).map(|k| (k.clone(), kdn::doc_khoa(&*bm, k))).collect();
+        let file_khoa = ch.cau_hinh_lo().file_khoa;
+        let (gui, nhan) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut ds: DsBucket = Vec::new();
+            if !file_khoa.is_empty() {
+                match crate::chuc_nang::boc_tach::core::lo_vertex::ds_bucket(&file_khoa) {
+                    Ok((du_an, b)) => ds.push((format!("Khoá JSON · project {du_an}"), Ok(b))),
+                    Err(e) => ds.push(("Khoá JSON".into(), Err(e))),
+                }
+            }
+            for (k, khoa) in kho {
+                let kq = match khoa {
+                    Some(khoa) => kdn::liet_ke_bucket(&k, &khoa).map_err(|e| e.chu()),
+                    None => Err("Kho chưa có khoá: kết nối lại ở Cấu hình › Kho đám mây".into()),
+                };
+                ds.push((format!("Kho {}", k.ten), kq));
+            }
+            if ds.is_empty() {
+                ds.push(("Chưa có nguồn".into(), Err("Chọn file khoá JSON, hoặc đăng nhập kho Google Cloud Storage ở Cấu hình › Kho đám mây".into())));
+            }
+            let _ = gui.send(ds);
+            ctx.request_repaint();
+        });
+        self.ds_bucket = Some(nhan);
+    }
+
+    fn nhan_ds_bucket(&mut self, ctx: &egui::Context) {
+        let Some(n) = &self.ds_bucket else { return };
+        match n.try_recv() {
+            Ok(ds) => {
+                self.kq_bucket = Some(ds);
+                self.ds_bucket = None;
+            }
+            Err(mpsc::TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+            Err(mpsc::TryRecvError::Disconnected) => self.ds_bucket = None,
+        }
+    }
+
+    /// Thẻ 3 của "Gemini theo lô": model (danh sách Gemini + danh mục của trạm) và nút Kiểm tra lô.
+    fn the_model_lo(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach) {
+        let n = NhaCungCap::Gemini;
+        dong(ui, "Model", |ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let ds = self.ds_model.get(&n).cloned().filter(|d| !d.is_empty()).unwrap_or_else(|| n.ds_model().iter().map(|s| s.to_string()).collect());
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let (nut, _) = egui::containers::menu::MenuButton::from_button(egui::Button::new(bt::atom_mau(BieuTuong::ChevronXuong, 13.0, CHU)).min_size(egui::vec2(24.0, 24.0))).ui(ui, |ui| {
+                    egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                        for m in &ds {
+                            if ui.selectable_label(ch.model_lo() == *m, m).clicked() {
+                                ch.lo_model = m.clone();
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+                nut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Chọn model"));
+                ui.add(kh::o_nhap(&mut ch.lo_model).desired_width(ui.available_width()).hint_text(n.ds_model()[0]));
+            });
+        });
+        if let Some(nhan) = &self.kiem_lo {
+            match nhan.try_recv() {
+                Ok(kq) => {
+                    self.kq_kiem_lo = Some(kq);
+                    self.kiem_lo = None;
+                }
+                Err(mpsc::TryRecvError::Empty) => ui.ctx().request_repaint_after(Duration::from_millis(100)),
+                Err(mpsc::TryRecvError::Disconnected) => self.kiem_lo = None,
+            }
+        }
+        dong(ui, "", |ui| {
+            let dang = self.kiem_lo.is_some();
+            if ui.add_enabled(!dang, egui::Button::new(if dang { "Đang kiểm tra…" } else { "Kiểm tra lô" }).min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(24.0)))).on_hover_text("Thử quyền: ghi / xoá 1 file nhỏ trên bucket, xem danh sách lô Vertex ở vùng đã chọn").clicked() {
+                let (gui, nhan) = mpsc::channel();
+                let (cfg_lo, ctx) = (ch.cau_hinh_lo(), ui.ctx().clone());
+                std::thread::spawn(move || {
+                    let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo));
+                    ctx.request_repaint();
+                });
+                self.kq_kiem_lo = None;
+                self.kiem_lo = Some(nhan);
+            }
+            match &self.kq_kiem_lo {
+                Some(Ok(chu)) => {
+                    ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(12.0)).color(XANH_LA)).wrap());
+                }
+                Some(Err(e)) => {
+                    ui.add(egui::Label::new(RichText::new(e).size(chu_de::co(12.0)).color(DO)).wrap());
+                }
+                None => {}
+            }
+        });
+        goi_y(ui, "Ở màn Bóc tách chọn \"Gemini theo lô\" rồi bấm Gửi lô; app tự hỏi Google mỗi phút, lô xong thì tự nhận và ghi kết quả như chạy thường. Ảnh trang lưu trên bucket (sohoa-sm/anh/): gửi lại cùng file không phải tải lên lần nữa. Tắt app cũng không mất lô: mở lại đúng thư mục nguồn đó, app nhận tiếp.");
+    }
+
     fn the_model(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>, n: NhaCungCap) {
+        self.tu_kiem_tra(ui.ctx(), ch, khoa, n);
         let dang = self.dang_kiem_tra.as_ref().is_some_and(|(x, _)| *x == n);
         dong(ui, "Model", |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
@@ -272,7 +492,7 @@ impl TabBocTach {
             // Phải → trái: nút Kiểm tra, nút ▾ danh sách model, ô model lấp phần còn lại
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let co_dia_chi = n.la_dam_may() || !ch.mo_hinh(n).dia_chi.trim().is_empty();
-                let nut = ui.add_enabled(!dang && co_dia_chi, egui::Button::new("Kiểm tra kết nối").min_size(egui::vec2(chu_de::khung(120.0), chu_de::khung(24.0)))).on_hover_text("Gửi 1 yêu cầu lấy danh sách model").on_disabled_hover_text("Nhập địa chỉ máy chủ trước");
+                let nut = ui.add_enabled(!dang && co_dia_chi, egui::Button::new("Kiểm tra kết nối").min_size(egui::vec2(chu_de::khung(120.0), chu_de::khung(24.0)))).on_hover_text("Lấy lại danh sách model đang dùng được (tự chạy khi dán khoá / đổi địa chỉ)").on_disabled_hover_text("Nhập địa chỉ máy chủ trước");
                 if nut.clicked() {
                     self.kiem_tra(ui.ctx(), ch, n, khoa_cua(khoa, n));
                 }
@@ -291,7 +511,9 @@ impl TabBocTach {
                 })
                 .response
                 .on_disabled_hover_text("Bấm Kiểm tra kết nối để lấy danh sách model");
-                ui.add(kh::o_nhap(&mut ch.mo_hinh_mut(n).model).desired_width(ui.available_width()).hint_text("Tên model, hoặc Kiểm tra kết nối để lấy danh sách"));
+                if ui.add(kh::o_nhap(&mut ch.mo_hinh_mut(n).model).desired_width(ui.available_width()).hint_text("Tên model, hoặc Kiểm tra kết nối để lấy danh sách")).changed() {
+                    self.doi_model.remove(&n);
+                }
             });
         });
         let (chu, mau, dau) = match (dang, self.kq_kiem_tra.get(&n)) {
@@ -308,6 +530,12 @@ impl TabBocTach {
             }
             ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(11.5)).color(mau)).wrap());
         });
+        if let Some((cu, moi)) = self.doi_model.get(&n).filter(|_| !dang) {
+            let chu = if cu.is_empty() { format!("Đã chọn model {moi}") } else { format!("Model {cu} không còn trên máy chủ (đã ngừng hoặc không có quyền) — đã chuyển sang {moi}") };
+            hang_phu(ui, |ui| {
+                ui.add(egui::Label::new(RichText::new(chu).size(chu_de::co(11.5)).color(NAU)).wrap());
+            });
+        }
         if n.la_dam_may() {
             egui::Frame::new().fill(NEN_CANH_BAO).stroke(Stroke::new(1.0, VIEN_CANH_BAO)).corner_radius(4).inner_margin(Margin::symmetric(10, 6)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -319,8 +547,18 @@ impl TabBocTach {
             });
             ui.add_space(6.0);
         }
+        if n == NhaCungCap::Gemini {
+            // Gửi luôn: chỉ khai số yêu cầu / phút theo quota; số luồng app tự tính
+            let m = ch.mo_hinh_mut(n);
+            dong(ui, "Yêu cầu / phút", |ui| {
+                so(ui, &mut m.yeu_cau_phut, YEU_CAU_PHUT_KHOANG);
+                ui.label(RichText::new(if m.yeu_cau_phut == 0 { "0 = không giới hạn".to_string() } else { format!("tối đa {} trang / phút, 1 trang mỗi {} giây", m.yeu_cau_phut, super::ket_qua::giay_cach(m.yeu_cau_phut)) }).color(CHU_PHU));
+            });
+            goi_y(ui, "Số trang gửi tối đa trong 1 phút, theo quota Google của project (console.cloud.google.com › IAM & Admin › Quotas, mục \"generate content requests per minute\" của Vertex AI). Đặt cao một chút cũng được: lúc chạy gặp lỗi 429 (vượt quota) app tự hạ 20% mỗi lần cho tới khi hết 429 rồi giữ mức đó; thanh đáy hiện nhịp đang dùng, chỉnh tay được.");
+            ui.add_space(4.0);
+        }
         let mui = if self.nang_cao { BieuTuong::ChevronXuong } else { BieuTuong::PhaiChevron };
-        let nut = ui.add(egui::Button::new((bt::atom_mau(mui, 12.0, CHU), RichText::new("Nâng cao: song song, thời gian chờ, ảnh gửi đi").size(chu_de::co(12.5)))).frame(false));
+        let nut = ui.add(egui::Button::new((bt::atom_mau(mui, 12.0, CHU), RichText::new(if n == NhaCungCap::Gemini { "Nâng cao: địa chỉ riêng, thời gian chờ, ảnh gửi đi" } else if n.la_dam_may() { "Nâng cao: địa chỉ riêng, song song, thời gian chờ, ảnh gửi đi" } else { "Nâng cao: song song, thời gian chờ, ảnh gửi đi" }).size(chu_de::co(12.5)))).frame(false));
         if nut.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -328,15 +566,30 @@ impl TabBocTach {
             self.nang_cao = !self.nang_cao;
         }
         if self.nang_cao {
+            if n.la_dam_may() {
+                o_dia_chi(ui, ch, n);
+            }
             let m = ch.mo_hinh_mut(n);
-            dong(ui, "Chạy song song", |ui| {
-                so(ui, &mut m.song_song, SONG_SONG_KHOANG);
-                ui.label("yêu cầu");
-                ui.add_space(12.0);
-                ui.label(RichText::new("Chờ tối đa").color(CHU_PHU));
-                so(ui, &mut m.cho_s, CHO_KHOANG);
-                ui.label("giây, thử lại 1 lần");
-            });
+            if n == NhaCungCap::Gemini {
+                dong(ui, "Chờ tối đa", |ui| {
+                    so(ui, &mut m.cho_s, CHO_KHOANG);
+                    ui.label("giây mỗi trang, thử lại 1 lần");
+                });
+            } else {
+                dong(ui, "Chạy song song", |ui| {
+                    so(ui, &mut m.song_song, SONG_SONG_KHOANG);
+                    ui.label("yêu cầu");
+                    ui.add_space(12.0);
+                    ui.label(RichText::new("Chờ tối đa").color(CHU_PHU));
+                    so(ui, &mut m.cho_s, CHO_KHOANG);
+                    ui.label("giây, thử lại 1 lần");
+                });
+                dong(ui, "Nhịp gửi", |ui| {
+                    so(ui, &mut m.yeu_cau_phut, YEU_CAU_PHUT_KHOANG);
+                    ui.label("yêu cầu / phút");
+                    ui.label(RichText::new(if m.yeu_cau_phut == 0 { "0 = không giới hạn".to_string() } else { format!("gửi cách đều {} giây; bị 429 tự giảm", super::ket_qua::giay_cach(m.yeu_cau_phut)) }).color(CHU_PHU));
+                });
+            }
             dong(ui, "Ảnh gửi đi", |ui| {
                 so(ui, &mut ch.dpi, DPI_KHOANG);
                 ui.label("DPI");
@@ -356,7 +609,48 @@ impl TabBocTach {
         }
     }
 
+    /// Dấu của thông số kết nối (địa chỉ, khoá, kiểu khoá): đổi dấu = cần kiểm tra lại.
+    fn dau_ket_noi(ch: &CauHinhBocTach, n: NhaCungCap, khoa: &str) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let kn = ch.ket_noi(n, khoa);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (kn.dia_chi, kn.khoa, kn.vertex).hash(&mut h);
+        h.finish()
+    }
+
+    /// Tự kiểm tra kết nối (lấy danh sách model) khi mở nhà cung cấp đã có khoá / địa chỉ, hoặc 0,8 s sau lần sửa
+    /// khoá / địa chỉ cuối — người dùng không phải bấm Kiểm tra.
+    fn tu_kiem_tra(&mut self, ctx: &egui::Context, ch: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>, n: NhaCungCap) {
+        let k = khoa_cua(khoa, n);
+        let du = if n.la_dam_may() { !k.trim().is_empty() } else { !ch.mo_hinh(n).dia_chi.trim().is_empty() };
+        if !du || self.dang_kiem_tra.is_some() {
+            return;
+        }
+        let dau = Self::dau_ket_noi(ch, n, k);
+        if self.da_thu.get(&n) == Some(&dau) {
+            self.cho_tu_thu = None;
+            return;
+        }
+        // Lần đầu mở (chưa kiểm tra lần nào) thì chạy ngay; vừa sửa thì chờ gõ xong
+        let cho = if self.da_thu.contains_key(&n) { Duration::from_millis(800) } else { Duration::ZERO };
+        match self.cho_tu_thu {
+            Some((x, d, luc)) if x == n && d == dau => {
+                if luc.elapsed() >= cho {
+                    self.cho_tu_thu = None;
+                    self.kiem_tra(ctx, ch, n, k);
+                } else {
+                    ctx.request_repaint_after(cho - luc.elapsed());
+                }
+            }
+            _ => {
+                self.cho_tu_thu = Some((n, dau, Instant::now()));
+                ctx.request_repaint_after(cho);
+            }
+        }
+    }
+
     fn kiem_tra(&mut self, ctx: &egui::Context, ch: &CauHinhBocTach, n: NhaCungCap, khoa: &str) {
+        self.da_thu.insert(n, Self::dau_ket_noi(ch, n, khoa));
         let kn = ch.ket_noi(n, khoa);
         let (gui, nhan) = mpsc::channel();
         let ctx = ctx.clone();
@@ -377,10 +671,10 @@ impl TabBocTach {
                 self.dang_kiem_tra = None;
                 match kq {
                     Ok((ds, t)) => {
-                        // Chưa có model → điền model đầu tiên của máy chủ (máy chủ nội bộ thường chỉ chạy 1 model)
+                        // Chưa có model, hoặc model đang chọn không còn trên máy chủ (ngừng hoạt động) → model đầu danh sách
                         let m = ch.mo_hinh_mut(n);
-                        if m.model.trim().is_empty() {
-                            m.model = ds.first().cloned().unwrap_or_default();
+                        if let Some(moi) = crate::chuc_nang::boc_tach::core::mo_hinh::model_thay_the(&m.model, &ds) {
+                            self.doi_model.insert(n, (std::mem::replace(&mut m.model, moi.clone()).trim().to_string(), moi));
                         }
                         self.kq_kiem_tra.insert(n, Ok((ds.len(), t)));
                         self.ds_model.insert(n, ds);
@@ -571,6 +865,26 @@ impl TabBocTach {
                 None => {}
             }
         });
+    }
+}
+
+/// Dòng Địa chỉ + gợi ý. Dịch vụ đám mây: trống = địa chỉ mặc định (hiện mờ trong ô), sửa được để đi qua proxy / cổng
+/// riêng của đơn vị.
+fn o_dia_chi(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, n: NhaCungCap) {
+    let mac_dinh = if n == NhaCungCap::Gemini && ch.mo_hinh(n).vertex { crate::chuc_nang::boc_tach::core::mo_hinh::DIA_CHI_VERTEX } else { n.dia_chi_mac_dinh() };
+    dong(ui, "Địa chỉ", |ui| {
+        let goi = if n.la_dam_may() { mac_dinh } else { "http://máy-chủ:cổng/v1" };
+        ui.add(kh::o_nhap(&mut ch.mo_hinh_mut(n).dia_chi).desired_width(ui.available_width()).hint_text(goi));
+    });
+    let dc = ch.mo_hinh(n).dia_chi.trim().to_string();
+    if !n.la_dam_may() {
+        goi_y(ui, "vLLM: cổng 8000 · Ollama: 11434 · LM Studio: 1234 — địa chỉ kết thúc bằng /v1");
+    } else if dc.is_empty() || dc == mac_dinh {
+        goi_y(ui, "Để trống = địa chỉ mặc định của nhà cung cấp");
+    } else if !crate::chung::cau_hinh::dia_chi_hop_le(n, &dc) {
+        goi_y_mau(ui, "Địa chỉ dịch vụ đám mây phải bắt đầu bằng https:// — đang dùng địa chỉ mặc định", DO);
+    } else {
+        goi_y_mau(ui, "Địa chỉ tự nhập: khoá API và ảnh văn bản sẽ gửi tới địa chỉ này — xoá trống để về mặc định", DO);
     }
 }
 

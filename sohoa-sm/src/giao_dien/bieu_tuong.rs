@@ -36,6 +36,8 @@ pub enum BieuTuong {
     ChevronXuong,
     KinhTru,
     KinhCong,
+    /// Trang vừa chiều cao khung (mũi tên lên / xuống trong trang)
+    VuaCao,
     SapXep,
     /// Thanh menu: lưới 4 ô (Chức năng), bánh răng (Cấu hình)
     MenuLuoi,
@@ -108,6 +110,7 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
         ChevronXuong => (r#"<path d="M4.5 6.5 8 10l3.5-3.5"/>"#, 16, 1.3),
         KinhTru => (r#"<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14M5 7h4"/>"#, 16, 1.3),
         KinhCong => (r#"<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14M5 7h4M7 5v4"/>"#, 16, 1.3),
+        VuaCao => (r#"<rect x="4" y="1.5" width="8" height="13" rx="0.5"/><path d="M8 4.5v7M6.2 6.2 8 4.4l1.8 1.8M6.2 9.8 8 11.6l1.8-1.8"/>"#, 16, 1.3),
         SapXep => (r#"<path d="M5 3v10M2.5 10.5 5 13l2.5-2.5M11 13V3M8.5 5.5 11 3l2.5 2.5"/>"#, 16, 1.3),
         MenuLuoi => (r#"<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>"#, 24, 1.8),
         BanhRang => (r#"<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>"#, 24, 1.8),
@@ -152,10 +155,10 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
     })
 }
 
-const TAT_CA: [BieuTuong; 63] = {
+const TAT_CA: [BieuTuong; 64] = {
     use BieuTuong::*;
     [
-        Dau, MuiTenXuong, HoanTac, LamLai, XoayPhai, Xoay180, ThongTin, CapNhat, HoiDap, TaiLieu, Keo, But, BocTach, ChuanTen, GoiAip, TraiChevron, PhaiChevron, Luoi, MotTrang, HaiTrang, BoKhoi, Dong, ChevronXuong, KinhTru, KinhCong, SapXep, MenuLuoi,
+        Dau, MuiTenXuong, HoanTac, LamLai, XoayPhai, Xoay180, ThongTin, CapNhat, HoiDap, TaiLieu, Keo, But, BocTach, ChuanTen, GoiAip, TraiChevron, PhaiChevron, Luoi, MotTrang, HaiTrang, BoKhoi, Dong, ChevronXuong, KinhTru, KinhCong, VuaCao, SapXep, MenuLuoi,
         BanhRang, ChongTrang, MaVach, TrangTrong, TrangHoi, XoayMenu, DanhSachSo, TangDan, GiamDan, ThungRac, TrangGach, ThuGon, MoRong, KinhLup, AnDong, HienDong, BoNhan, ChonTat, BoChon, KhoiPhuc,
         TrangChu, ManHinh, Khien, DongHo, DongLenh, ThuMuc, MoHinhDoc, BangKetQua, MayChu, NccOpenAi, NccGemini, NccClaude, NccOpenRouter, GgDrive, DamMay, KhoS3,
     ]

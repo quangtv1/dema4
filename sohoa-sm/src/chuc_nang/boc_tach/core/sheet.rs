@@ -60,20 +60,44 @@ fn b64url(b: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
 }
 
-/// JWT RS256 xin token OAuth cho service account (hiệu lực 1 giờ).
+/// JWT RS256 xin token OAuth cho service account (hiệu lực 1 giờ), phạm vi Google Sheets.
 pub fn jwt(email: &str, khoa_pem: &str, aud: &str, bay_gio: u64) -> Result<String, String> {
+    jwt_pham_vi(email, khoa_pem, aud, PHAM_VI, bay_gio)
+}
+
+/// Token OAuth của service account trong file khoá `duong_dan` với phạm vi `pham_vi`, kèm mã project trong file
+/// (nhớ 50 phút theo file + phạm vi).
+pub fn token_sa(duong_dan: &str, pham_vi: &str) -> Result<(String, String), String> {
+    use std::collections::HashMap;
+    static NHO: Mutex<Option<HashMap<(String, String), (String, String, Instant)>>> = Mutex::new(None);
+    let khoa = (duong_dan.trim().to_string(), pham_vi.to_string());
+    if let Some((t, da, _)) = NHO.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|m| m.get(&khoa)).filter(|(_, _, het)| Instant::now() < *het) {
+        return Ok((t.clone(), da.clone()));
+    }
+    let (email, khoa_pem) = doc_khoa_sa(duong_dan)?;
+    let du_an = std::fs::read_to_string(duong_dan.trim()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v["project_id"].as_str().map(str::to_string)).ok_or("File khoá thiếu project_id")?;
+    let bay_gio = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let j = jwt_pham_vi(&email, &khoa_pem, URL_TOKEN, pham_vi, bay_gio)?;
+    let than = format!("grant_type={}&assertion={j}", ma_url("urn:ietf:params:oauth:grant-type:jwt-bearer"));
+    let v = tra_loi(agent().post(URL_TOKEN).header("Content-Type", "application/x-www-form-urlencoded").send(than))?;
+    let t = v["access_token"].as_str().ok_or("Google không trả token")?.to_string();
+    NHO.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(HashMap::new).insert(khoa, (t.clone(), du_an.clone(), Instant::now() + Duration::from_secs(3000)));
+    Ok((t, du_an))
+}
+
+fn jwt_pham_vi(email: &str, khoa_pem: &str, aud: &str, pham_vi: &str, bay_gio: u64) -> Result<String, String> {
     use rsa::pkcs8::DecodePrivateKey;
     use rsa::signature::{SignatureEncoding, Signer};
     let khoa = rsa::RsaPrivateKey::from_pkcs8_pem(khoa_pem).map_err(|_| "Khoá riêng trong file JSON không đọc được".to_string())?;
     let dau = b64url(br#"{"alg":"RS256","typ":"JWT"}"#);
-    let than = b64url(json!({ "iss": email, "scope": PHAM_VI, "aud": aud, "iat": bay_gio, "exp": bay_gio + 3600 }).to_string().as_bytes());
+    let than = b64url(json!({ "iss": email, "scope": pham_vi, "aud": aud, "iat": bay_gio, "exp": bay_gio + 3600 }).to_string().as_bytes());
     let noi_dung = format!("{dau}.{than}");
     let ky = rsa::pkcs1v15::SigningKey::<rsa::sha2::Sha256>::new(khoa).sign(noi_dung.as_bytes());
     Ok(format!("{noi_dung}.{}", b64url(&ky.to_bytes())))
 }
 
 /// Mã hoá phần đường dẫn URL (tên tab có dấu, khoảng trắng, dấu nháy…).
-fn ma_url(s: &str) -> String {
+pub(crate) fn ma_url(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 

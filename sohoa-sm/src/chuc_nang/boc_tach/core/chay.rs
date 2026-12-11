@@ -23,6 +23,8 @@ pub struct KetQua {
     pub thoi_gian: Duration,
     /// Trang mô hình không trả JSON (các trang khác vẫn dùng được) → file cần Kiểm tra.
     pub loi_trang: Vec<usize>,
+    /// Token (vào, ra) các trang của file này (máy chủ không báo `usage` → 0).
+    pub token: (u64, u64),
 }
 
 impl KetQua {
@@ -62,6 +64,8 @@ fn goi(mo_hinh: &dyn MoHinhDoc, cl: &str, jpeg: &[u8], dung: &AtomicBool) -> Res
 /// Gộp: trường nhắc "trang cuối" lấy ở trang cuối đã đọc, còn lại ở trang đầu; trống thì lấy trang khác đầu tiên có giá trị.
 pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
     let bat_dau = Instant::now();
+    // Bỏ phần token luồng này còn lại từ file trước (lần đọc trước lỗi giữa chừng)
+    super::mo_hinh::DemToken::lay_cua_luong();
     let doc = mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| LoiDoc::TraLoi(format!("Không mở được PDF: {e}")))?;
     let so_trang = doc.page_count().map_err(|e| LoiDoc::TraLoi(format!("Không đọc được số trang: {e}")))? as usize;
     crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang).map_err(LoiDoc::TraLoi)?;
@@ -102,7 +106,7 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
             (0..theo_trang.len()).filter(|&i| i != uu_tien).map(lay).find(|g| !g.is_empty()).unwrap_or_default()
         })
         .collect();
-    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang })
+    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong() })
 }
 
 #[derive(Debug, Clone, PartialEq)]

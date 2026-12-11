@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui::{self, Color32, CornerRadius, Rect, Sense, Stroke};
 
-use super::xem_pdf::{XemPdf, NAC};
+use super::xem_pdf::XemPdf;
 use super::{hop_loai, FilePdf, Hop, ManBocTach};
 use crate::chuc_nang::boc_tach::core::chay::{doc_file, KetQua};
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu};
@@ -41,7 +41,11 @@ fn rong_mac_dinh(bien: &str) -> f32 {
 
 /// Bề rộng mặc định cột bảng Kết quả bóc (thêm cột #).
 pub(crate) fn rong_mac_dinh_kq(bien: &str) -> f32 {
-    if bien == "stt" { 44.0 } else { rong_mac_dinh(bien) }
+    match bien {
+        "stt" => 44.0,
+        super::ket_qua::COT_THOI_GIAN | super::ket_qua::COT_TOKEN_VAO | super::ket_qua::COT_TOKEN_RA => 92.0,
+        _ => rong_mac_dinh(bien),
+    }
 }
 
 struct DangThu {
@@ -337,12 +341,20 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
     con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         let x = &mut m.truong.xem;
-        if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.nac + 1 < NAC.len()).clicked() {
-            x.nac += 1;
+        // Bên phải nút +: trang vừa chiều cao khung (bố cục phải → trái)
+        let vua = bt::nut(ui, BieuTuong::VuaCao, "Vừa chiều cao: cả trang nằm gọn trong khung", true);
+        if x.dang_vua_cao() {
+            ui.painter().rect_stroke(vua.rect.shrink(1.0), 3.0, Stroke::new(1.0, crate::giao_dien::chu_de::VIEN_TAB_CHON), egui::StrokeKind::Inside);
+        }
+        if vua.clicked() {
+            x.vua_chieu_cao();
+        }
+        if bt::nut(ui, BieuTuong::KinhCong, "Phóng to", x.co_the_to()).clicked() {
+            x.phong_to();
         }
         ui.add_sized(egui::vec2(chu_de::khung(44.0), chu_de::khung(22.0)), egui::Label::new(egui::RichText::new(format!("{}%", x.ty_le())).size(chu_de::co(12.0))));
-        if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.nac > 0).clicked() {
-            x.nac -= 1;
+        if bt::nut(ui, BieuTuong::KinhTru, "Thu nhỏ", x.co_the_nho()).clicked() {
+            x.thu_nho();
         }
     });
     ui.allocate_rect(thanh, Sense::hover());
