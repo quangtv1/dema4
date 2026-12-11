@@ -25,6 +25,13 @@ pub(crate) struct DongBoKho {
     thu_muc: PathBuf,
 }
 
+impl DongBoKho {
+    /// Yêu cầu dừng đồng bộ (luồng nền dừng sau tệp đang tải).
+    pub(crate) fn huy(&self) {
+        self.nen.huy();
+    }
+}
+
 /// Kết quả lần đồng bộ gần nhất, hiện ở thanh đáy.
 pub(crate) enum KetQuaKho {
     Xong(KetQuaDongBo),
@@ -199,7 +206,7 @@ impl ManBocTach {
         self.nguon = None;
         self.la_kho = false;
         self.ket_qua_kho = None;
-        self.chon_thu_muc(String::new(), ctx);
+        self.quet_thu_muc(String::new(), ctx);
     }
 
     /// Chọn thư mục trên kho làm nguồn: nhớ làm "lần dùng cuối" của kho rồi đồng bộ về bộ đệm.
@@ -211,7 +218,7 @@ impl ManBocTach {
         self.nguon = Some(n);
         self.la_kho = true;
         self.ket_qua_kho = None;
-        self.chon_thu_muc(String::new(), ctx);
+        self.quet_thu_muc(String::new(), ctx);
         self.bam_dong_bo(cfg, ctx);
     }
 
@@ -287,13 +294,12 @@ impl ManBocTach {
         let Some((kho, nguon)) = self.nguon_dang_dung(cfg).map(|(k, n)| (k.clone(), n.clone())) else { return };
         let dich = kho.dich_nguon(&nguon);
         if dich.bucket.trim().is_empty() {
-            self.thong_bao_ngan("Chưa chọn thư mục trên kho: mở ô Nguồn văn bản và chọn kho.");
+            self.ket_qua_kho = Some(KetQuaKho::Loi("Nguồn trên kho chưa có thư mục: sửa profile ở Cấu hình › Bóc tách".into()));
             return;
         }
         let bm = self.kho_bi_mat();
         let Some(khoa) = kdn::doc_khoa(&*bm, &kho) else {
-            self.thong_bao_ngan("Kho này chưa có khoá truy cập: đăng nhập lại ở Cấu hình › Bóc tách › Nguồn văn bản.");
-            self.mo_cau_hinh = true;
+            self.ket_qua_kho = Some(KetQuaKho::Loi("Kho này chưa có khoá truy cập: đăng nhập lại ở Cấu hình › Kho đám mây".into()));
             return;
         };
         let khach = match KhachS3::tu_cau_hinh(kho.loai, &dich, &khoa, false) {
@@ -335,7 +341,7 @@ impl ManBocTach {
                     };
                     if mo {
                         let _ = std::fs::create_dir_all(&thu_muc);
-                        self.chon_thu_muc(thu_muc.display().to_string(), ctx);
+                        self.quet_thu_muc(thu_muc.display().to_string(), ctx);
                     }
                     return;
                 }

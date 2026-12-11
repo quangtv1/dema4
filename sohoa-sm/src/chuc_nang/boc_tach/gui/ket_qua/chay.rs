@@ -1,7 +1,11 @@
-//! Tab Kết quả bóc — phần chạy: nạp kết quả cũ, chạy hàng loạt ở luồng nền, đọc lại 1 file, ghi Excel / Google Sheet,
-//! dòng trạng thái và cảnh báo.
+//! Tab Kết quả bóc — phần chạy: nạp kết quả cũ, chạy cả profile (hàng đợi các nguồn, mỗi nguồn là 1 thư mục làm việc
+//! chạy bằng luồng 1-thư-mục), đọc lại 1 file, ghi Excel / Google Sheet, dòng trạng thái và cảnh báo.
+//!
+//! Một lần bấm chạy = MỘT lần chạy profile (`LanChayProfile`): đúng 1 lượt license (trừ sau khi đã nạp / đồng bộ nguồn),
+//! 1 tin trạm, 1 Excel gộp, 1 tổng kết. Luồng 1-thư-mục bên trong chỉ đọc file + ghi kết quả của thư mục đó + sao lưu
+//! thư mục đó; việc chung của cả lần chạy làm ở `ket_thuc_lan`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{self, TryRecvError};
@@ -9,16 +13,110 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
+use serde_json::Value;
 
-use super::{khop_loc, so_lieu_tu_bang, tao_dich_sheet, DangChay, TongKet, TrangThai};
-use crate::chuc_nang::boc_tach::gui::ManBocTach;
-use crate::chuc_nang::boc_tach::core::chay::{chay_hang, SuKien};
+use super::{khop_loc, so_lieu_tu_bang, tao_dich_sheet_kho, DangChay, TongKet, TrangThai};
+use crate::chuc_nang::boc_tach::core::chay::SuKien;
 use crate::chuc_nang::boc_tach::core::excel::{self, DongExcel};
-use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
+use crate::chuc_nang::boc_tach::core::lan_chay::{self, BanGhiLanChay, MauThanhVien};
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chuc_nang::boc_tach::core::luu::{self, BanGhi};
+use crate::chuc_nang::boc_tach::core::nhom_mo_hinh::{chay_nhom, ThanhVien};
+use crate::chuc_nang::boc_tach::core::profile::ProfileBocTach;
+use crate::chuc_nang::boc_tach::core::sheet::{DongBoSheet, TrangThaiGui};
+use crate::chuc_nang::boc_tach::gui::chon_profile::TinhTrangNguon;
+use crate::chuc_nang::boc_tach::gui::{FilePdf, ManBocTach, Tab};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::dinh_dang::so_nguyen;
+
+/// Cách chọn file của một nguồn trong hàng đợi.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum DsChay {
+    /// Đúng các file này (nguồn đang xem lúc bấm nút).
+    Chi(Vec<usize>),
+    /// File chưa có kết quả.
+    ChuaDoc,
+    TatCa,
+    /// File đang lỗi.
+    Loi,
+}
+
+/// Điều người dùng chọn lúc bấm chạy, ngoài danh sách file của nguồn đang xem.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct KeHoach {
+    /// Cách chọn file của các nguồn còn lại của profile; `None` = chỉ chạy nguồn đang xem.
+    pub nguon_khac: Option<DsChay>,
+    /// Chạy lại file lỗi của lần trước: không trừ thêm lượt license, ghi vào cùng file Excel.
+    pub chay_lai_loi: bool,
+}
+
+struct ViecNguon {
+    i_nguon: usize,
+    ds: DsChay,
+}
+
+/// Số liệu cộng dồn qua các nguồn của lần chạy (cho tổng kết và tin trạm).
+#[derive(Default)]
+struct CongDon {
+    tong: usize,
+    ok: usize,
+    loi: usize,
+    trang: usize,
+    truong_co: usize,
+    truong_tong: usize,
+    thieu: usize,
+    so_file_chay: usize,
+    so_file_ds: usize,
+    ok_chay: usize,
+}
+
+type KetQuaLo = HashMap<String, Result<Value, String>>;
+
+/// Một lần chạy cả profile (bao quanh các lần chạy từng thư mục nguồn).
+pub(crate) struct LanChayProfile {
+    bat_dau: Instant,
+    /// Lượt license của lần chạy; `None` khi chạy lại file lỗi (dùng lượt của lần trước).
+    license: Option<crate::chung::license::LanChay>,
+    hang_doi: VecDeque<ViecNguon>,
+    mau: Vec<MauThanhVien>,
+    /// Kết quả lô đã tải, chờ chạy bằng mô hình "trả sẵn" (chỉ nguồn đang xem).
+    lo: Option<(String, KetQuaLo)>,
+    lo_job: Option<String>,
+    cong: CongDon,
+    dung_som: Option<String>,
+    loai_mo_hinh: Vec<String>,
+    ten_mo_hinh: String,
+    loai: LoaiTaiLieu,
+    /// Số nguồn trong lần chạy và số nguồn đã chạy xong.
+    n_nguon: usize,
+    da_xong: usize,
+    thu_muc_dau: String,
+}
+
+impl LanChayProfile {
+    /// Nguồn đang chạy là nguồn thứ mấy (từ 1) / tổng, khi lần chạy có nhiều nguồn.
+    pub(crate) fn thu_tu_nguon(&self) -> Option<(usize, usize)> {
+        (self.n_nguon > 1).then(|| ((self.da_xong + 1).min(self.n_nguon), self.n_nguon))
+    }
+}
+
+/// Một Google Sheet đang đồng bộ của lần chạy: tab đích + hàng đợi ghi.
+pub(crate) struct SheetLam {
+    pub tab: String,
+    pub ds: DongBoSheet,
+}
+
+/// Dòng Excel / Sheet của 1 file (đã đọc xong hoặc lỗi); `goc` = thư mục nguồn chứa file.
+fn dong_tu_trang_thai(f: &FilePdf, goc: &Path, loai: &LoaiTaiLieu, tt: &TrangThai) -> Option<DongExcel> {
+    // Hồ sơ = thư mục chứa file (file ở ngay thư mục nguồn → tên thư mục nguồn)
+    let ho_so = Path::new(&f.ten).parent().and_then(|p| p.file_name()).or_else(|| goc.file_name()).map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let (gia_tri, loi) = match tt {
+        TrangThai::Xong(b) => (b.theo_truong(loai), None),
+        TrangThai::Loi(e) => (vec![String::new(); loai.truong.len()], Some(e.clone())),
+        _ => return None,
+    };
+    Some(DongExcel { ten_file: f.ten.clone(), ho_so, so_trang: f.so_trang, gia_tri, loi })
+}
 
 impl ManBocTach {
     /// Nạp kết quả đã đọc trước đó (jsonl) cho danh sách file + loại đang chọn.
@@ -53,65 +151,151 @@ impl ManBocTach {
 
     /// Đang chạy: (số file đã xong, tổng file của lần chạy); đang đọc lại 1 file = (0, 1). Cho hộp hỏi khi đóng app.
     pub(crate) fn tien_do_chay(&self) -> Option<(usize, usize)> {
-        self.chay.as_ref().map(|c| (c.xong, c.ds.len())).or(self.kq.doc_lai.is_some().then_some((0, 1)))
+        self.chay.as_ref().map(|c| (c.xong, c.ds.len())).or(self.kq.doc_lai.is_some().then_some((0, 1))).or(self.lan.is_some().then_some((0, 1)))
     }
 
-    /// Bắt đầu / Chạy lại các file `ds` trên luồng nền.
+    /// Mô hình dùng cho lần chạy: nhận kết quả lô → mô hình "trả sẵn" theo mô hình lô trong Kho; không thì các mô hình đang
+    /// bật của profile. Trả (các thành viên, tên hiển thị) hoặc câu báo lỗi.
+    fn mau_thanh_vien(&self, p: &ProfileBocTach, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, nhan_lo: bool) -> Result<(Vec<MauThanhVien>, String), String> {
+        if nhan_lo {
+            let job = self.lo.nhap.as_ref().map(|(j, _)| j.clone()).unwrap_or_default();
+            let (k, gh) = self.mo_hinh_lo(cfg).ok_or("Không còn mô hình Gemini theo lô trong Kho để nhận kết quả")?;
+            let model = self.lo.ds.iter().find(|l| l.job == job).map_or_else(|| k.model_dung(), |l| l.model.clone());
+            let ten = format!("Gemini theo lô · {model}");
+            return Ok((vec![MauThanhVien { ten: ten.clone(), ket_noi: k.ket_noi(&gh, ""), gioi_han: gh, trong_so: 1 }], ten));
+        }
+        let ds = lan_chay::mo_hinh_chay(p, &cfg.ds_mo_hinh, khoa);
+        if ds.is_empty() {
+            return Err("Profile chưa có mô hình đọc nào dùng được — kiểm tra mô hình đang bật và khoá ở Cấu hình › Kho đám mây".into());
+        }
+        let nhieu = ds.len() > 1;
+        let ten = ds.iter().map(|m| if nhieu { format!("{} ×{}", m.kho.ten, m.ct.trong_so) } else { m.kho.ten.clone() }).collect::<Vec<_>>().join(" · ");
+        Ok((ds.iter().map(MauThanhVien::tu_profile).collect(), ten))
+    }
+
+    /// Bắt đầu / Chạy lại các file `ds` của nguồn đang xem; các nguồn còn lại của profile chạy theo `ke_hoach`.
     pub(crate) fn bat_dau(&mut self, mut ds: Vec<usize>, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        // Nhận kết quả lô: luôn là Gemini (mô hình "trả sẵn", không gọi mạng), không phụ thuộc mô hình đang chọn
-        let nhan_lo = self.lo.nhap.is_some();
-        let n = if nhan_lo { Some(crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap::Gemini) } else { self.ncc };
-        let (Some(loai), Some(n)) = (self.loai_chon().cloned(), n) else { return };
+        let Some(loai) = self.loai_chon().cloned() else { return };
+        let Some(p) = self.profile_hien_tai(cfg).cloned() else { return };
         // Danh sách có thể lập từ trước (popup license / xác nhận) mà thư mục đã đổi: bỏ chỉ số không còn, trước khi trừ lượt
         ds.retain(|&i| i < self.files.len());
-        if ds.is_empty() || self.chay.is_some() {
+        let kh = self.ke_hoach.clone();
+        if (ds.is_empty() && kh.nguon_khac.is_none()) || self.dang_chay() || self.dang_nap() {
             return;
         }
-        // Bật gọi theo lô: gửi lô thay vì đọc ngay (lượt license trừ khi nhận kết quả)
-        if !nhan_lo && self.lo_bat() {
+        let nhan_lo = self.lo.nhap.is_some();
+        // Profile có Gemini theo lô: gửi lô thay vì đọc ngay (lượt license trừ khi nhận kết quả)
+        if !nhan_lo && self.lo_bat(cfg) {
             self.gui_lo(ds, cfg, khoa, ctx);
             return;
         }
-        // 1 lượt cho mỗi lần Bắt đầu / Chạy lại; hết lượt → popup license, bấm chạy được thì chạy lại đúng danh sách này
-        let lan = match self.license.bat_dau(crate::chung::license::ChucNang::BocTach) {
-            Ok(lan) => lan,
-            Err(qd) => {
-                self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
-                self.cho_chay = Some(ds);
+        let (mau, ten_mo_hinh) = match self.mau_thanh_vien(&p, cfg, khoa, nhan_lo) {
+            Ok(m) => m,
+            Err(e) => {
+                self.thong_bao_ngan(&e);
                 return;
             }
         };
-        let kn = cfg.ket_noi(n, khoa.get(n.ma()).map_or("", String::as_str));
-        let (dem, nhip) = (kn.dem.clone(), kn.nhip.clone());
-        let mut song_song = cfg.song_song_chay(n);
-        let mut ten_mo_hinh = crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon::ngay(n));
-        let (mo_hinh, lo): (Box<dyn crate::chuc_nang::boc_tach::core::mo_hinh::MoHinhDoc>, Option<String>) = match self.lo.nhap.take() {
-            Some((job, kq)) => {
-                // Chỉ render lại ảnh + tra kết quả: chạy nhiều luồng hơn
-                song_song = song_song.max(4);
-                let model = self.lo.ds.iter().find(|l| l.job == job).map_or_else(|| cfg.model_lo(), |l| l.model.clone());
-                ten_mo_hinh = format!("Gemini theo lô · {model}");
-                (Box::new(crate::chuc_nang::boc_tach::core::lo_vertex::TraSan::moi(kq, dem.clone())), Some(job))
+        // 1 lượt cho cả lần chạy profile; hết lượt → popup license, bấm chạy được thì chạy lại đúng danh sách này.
+        // Chạy lại file lỗi không trừ thêm lượt.
+        let license = if kh.chay_lai_loi {
+            None
+        } else {
+            match self.license.bat_dau(crate::chung::license::ChucNang::BocTach) {
+                Ok(lan) => Some(lan),
+                Err(qd) => {
+                    self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(qd));
+                    self.cho_chay = Some(ds);
+                    return;
+                }
             }
-            None => (Box::new(kn), None),
         };
-        let anh = cfg.anh();
+        self.ke_hoach = KeHoach::default();
+        // Nhiều nguồn: chốt tên file Excel 1 lần lúc bắt đầu để đọc lại / sửa tay / chạy lại file lỗi ghi đúng file đó
+        if self.nhieu_nguon() {
+            self.chot_excel_nhieu(cfg, &p, &chrono::Local::now(), kh.chay_lai_loi);
+        }
+        let lo = if nhan_lo { self.lo.nhap.take() } else { None };
+        let mut hang = VecDeque::from([ViecNguon { i_nguon: self.i_nguon, ds: DsChay::Chi(ds) }]);
+        if let Some(che_do) = kh.nguon_khac {
+            hang.extend((0..self.nguon_lam.len()).filter(|&j| j != self.i_nguon && self.nguon_lam[j].tinh_trang == TinhTrangNguon::San).map(|j| ViecNguon { i_nguon: j, ds: che_do.clone() }));
+        }
+        let n_nguon = hang.len();
+        let ten_hien = if self.nhieu_nguon() { format!("{} — {ten_mo_hinh}", p.ten.trim()) } else { ten_mo_hinh };
+        self.lan = Some(LanChayProfile {
+            bat_dau: Instant::now(),
+            license,
+            hang_doi: hang,
+            mau,
+            lo_job: lo.as_ref().map(|(j, _)| j.clone()),
+            lo,
+            cong: CongDon::default(),
+            dung_som: None,
+            loai_mo_hinh: Vec::new(),
+            ten_mo_hinh: ten_hien,
+            loai,
+            n_nguon,
+            da_xong: 0,
+            thu_muc_dau: self.thu_muc.trim().to_string(),
+        });
+        self.tao_sheet(cfg, khoa, ctx);
+        self.tong_ket = None;
+        self.an_hop_chay = false;
+        self.tab = Tab::KetQua;
+        self.tiep_nguon(cfg, ctx);
+        if self.chay.is_none() {
+            // Không có file nào cần đọc ở mọi nguồn: hoàn lượt
+            if let Some(l) = self.lan.take().and_then(|l| l.license) {
+                self.license.ket_thuc(&l, false);
+            }
+        }
+    }
+
+    /// Lấy nguồn kế trong hàng đợi có file cần đọc và chạy nó; hết hàng đợi → `self.chay` vẫn `None`.
+    fn tiep_nguon(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        while let Some(v) = self.lan.as_mut().and_then(|l| l.hang_doi.pop_front()) {
+            if v.i_nguon != self.i_nguon {
+                self.chuyen_nguon(v.i_nguon);
+            }
+            let ds = match v.ds {
+                DsChay::Chi(d) => d,
+                DsChay::ChuaDoc => super::chi_so_chua_doc(&self.tt),
+                DsChay::TatCa => (0..self.files.len()).collect(),
+                DsChay::Loi => super::chi_so_loi(&self.tt),
+            };
+            if !ds.is_empty() {
+                self.chay_nguon(ds, cfg, ctx);
+                return;
+            }
+        }
+    }
+
+    /// Chạy các file `ds` của nguồn đang xem trên luồng nền (nhiều mô hình theo trọng số; 1 mô hình = như trước).
+    fn chay_nguon(&mut self, ds: Vec<usize>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        let Some(lan) = &mut self.lan else { return };
+        let tv: Vec<ThanhVien> = match lan.lo.take() {
+            // Chỉ render lại ảnh + tra kết quả: chạy nhiều luồng hơn
+            Some((_, kq)) => {
+                let m = &lan.mau[0];
+                vec![ThanhVien { ten: m.ten.clone(), mo_hinh: Box::new(crate::chuc_nang::boc_tach::core::lo_vertex::TraSan::moi(kq, m.ket_noi.dem.clone())), anh: m.gioi_han.anh(), song_song: m.gioi_han.song_song_chay().max(4), trong_so: 1 }]
+            }
+            None => lan.mau.iter().map(MauThanhVien::thanh_vien).collect(),
+        };
+        let dem = lan_chay::bo_dem(&lan.mau);
+        let nhip = if lan.lo_job.is_some() { Vec::new() } else { lan_chay::bo_nhip(&lan.mau) };
+        let (loai, ten_mo_hinh, lo_job) = (lan.loai.clone(), lan.ten_mo_hinh.clone(), lan.lo_job.clone());
         let files: Vec<(usize, PathBuf)> = ds.iter().map(|&i| (i, self.files[i].duong_dan.clone())).collect();
         let loai_chay = loai.clone();
-        self.tao_sheet(cfg, khoa, ctx);
-        self.tao_sao_luu(cfg, ctx);
+        self.tao_sao_luu(cfg, ctx, &ten_mo_hinh);
         let dung = Arc::new(AtomicBool::new(false));
         let (gui, nhan) = mpsc::channel();
         let (d2, ctx2) = (dung.clone(), ctx.clone());
         std::thread::spawn(move || {
-            chay_hang(&files, &loai, &anh, &*mo_hinh, song_song, &d2, &gui);
+            chay_nhom(&files, &loai, &tv, &d2, &gui);
             ctx2.request_repaint();
         });
         self.kq.sua = None;
-        self.tong_ket = None;
-        self.an_hop_chay = false;
-        self.tab = crate::chuc_nang::boc_tach::gui::Tab::KetQua;
-        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, lan, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo, loai_mo_hinh: Vec::new() });
+        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo: lo_job, loai_mo_hinh: Vec::new() });
     }
 
     pub(crate) fn nhan_chay(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
@@ -162,49 +346,45 @@ impl ManBocTach {
                 SuKien::DungSom(l) => c.dung_som = Some(l),
                 SuKien::LoaiMoHinh(l) => c.loai_mo_hinh.push(l),
                 SuKien::HetHang => {
-                    let c = self.chay.take().unwrap();
-                    self.thoi_gian_chay = Some(c.bat_dau.elapsed());
-                    self.ms_chay_sao_luu.store(c.bat_dau.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
-                    self.ghi_excel(cfg);
-                    self.len_bucket_ngay();
-                    self.license.ket_thuc(&c.lan, c.ok > 0);
-                    let mut tk = self.tinh_tong_ket(&c, &loai);
-                    tk.co_telegram = c.ok > 0 && {
-                        let (thu_muc, ten_loai, mo_hinh) = (self.thu_muc.trim().to_string(), loai.ten.clone(), c.mo_hinh.clone());
-                        let (van_ban, ok, loi, trang, truong, tg) = (c.ds.len(), c.ok, c.xong - c.ok, tk.trang, (tk.truong_co, tk.truong_tong), tk.thoi_gian);
-                        self.license.thong_ke("thong_ke_boc_tach", move |_| crate::chung::tram::so_lieu_boc_tach(&thu_muc, &ten_loai, &mo_hinh, van_ban, ok, loi, trang, truong, tg))
-                    };
-                    self.tong_ket = Some(tk);
-                    if let Some(job) = &c.lo {
-                        self.xong_nhan_lo(job);
-                    }
+                    self.xong_nguon(cfg, ctx);
                     return;
                 }
             }
         }
     }
 
-    /// Dữ liệu đổi → bật cờ; luồng đồng bộ ghi lại cả tab tối đa 1 lần / phút (không gọi API ở đây).
-    fn danh_dau_sheet(&self) {
-        for ds in [&self.sheet, &self.sao_luu].into_iter().flatten() {
-            ds.danh_dau();
+    /// Xong 1 thư mục nguồn: đẩy kết quả của thư mục này, cộng số liệu vào lần chạy rồi sang nguồn kế. Hết hàng đợi, bấm
+    /// Dừng hoặc mọi mô hình hỏng → kết thúc cả lần chạy (không trừ lượt / gửi tin / ghi Excel riêng từng nguồn).
+    fn xong_nguon(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        let Some(c) = self.chay.take() else { return };
+        self.ms_chay_sao_luu.store(c.bat_dau.elapsed().as_millis() as u64, std::sync::atomic::Ordering::Relaxed);
+        self.len_bucket_ngay();
+        self.cong_don(&c);
+        if let Some(job) = &c.lo {
+            self.xong_nhan_lo(job);
+        }
+        let dung = c.dung.load(std::sync::atomic::Ordering::Relaxed);
+        if let Some(l) = &mut self.lan {
+            l.da_xong += 1;
+            l.loai_mo_hinh.extend(c.loai_mo_hinh.iter().cloned());
+            if c.dung_som.is_some() {
+                l.dung_som = c.dung_som.clone();
+            }
+            if dung || c.dung_som.is_some() {
+                l.hang_doi.clear();
+            }
+        }
+        self.tiep_nguon(cfg, ctx);
+        if self.chay.is_none() {
+            self.ket_thuc_lan(cfg);
+        } else {
+            ctx.request_repaint();
         }
     }
 
-    /// Mỗi khung hình: luồng đồng bộ xin bảng → nộp toàn bộ dòng hiện có (giống file Excel).
-    pub(crate) fn nop_sheet(&self) {
-        let Some(loai) = self.loai_chon() else { return };
-        let xin: Vec<_> = [&self.sheet, &self.sao_luu].into_iter().flatten().filter(|ds| ds.xin_bang()).collect();
-        if xin.is_empty() {
-            return;
-        }
-        let dong: Vec<Vec<String>> = (0..self.files.len()).filter_map(|i| self.dong_excel(i, loai)).map(|d| excel::dong_chu(&d, true)).collect();
-        for ds in xin {
-            ds.nop(excel::tieu_de(loai, true), dong.clone());
-        }
-    }
-
-    fn tinh_tong_ket(&self, c: &DangChay, loai: &LoaiTaiLieu) -> TongKet {
+    /// Cộng số liệu của nguồn vừa chạy xong vào lần chạy.
+    fn cong_don(&mut self, c: &DangChay) {
+        let loai = &c.loai;
         let (mut ok, mut loi, mut co, mut thieu) = (0, 0, 0, 0);
         for t in &self.tt {
             match t {
@@ -218,36 +398,122 @@ impl ManBocTach {
                 _ => {}
             }
         }
-        let trang = c.ds.iter().filter(|&&i| matches!(self.tt[i], TrangThai::Xong(_))).map(|&i| loai.trang_doc.cac_trang(self.files[i].so_trang).len()).sum();
-        let ten_nguon = Path::new(self.thu_muc.trim()).file_name().map_or_else(|| self.thu_muc.clone(), |s| s.to_string_lossy().into_owned());
-        TongKet {
+        let trang: usize = c.ds.iter().filter(|&&i| matches!(self.tt[i], TrangThai::Xong(_))).map(|&i| loai.trang_doc.cac_trang(self.files[i].so_trang).len()).sum();
+        let tong_file = self.files.len();
+        let Some(l) = &mut self.lan else { return };
+        let k = &mut l.cong;
+        k.tong += tong_file;
+        k.ok += ok;
+        k.loi += loi;
+        k.trang += trang;
+        k.truong_co += co;
+        k.truong_tong += ok * loai.truong.len();
+        k.thieu += thieu;
+        k.so_file_chay += c.xong;
+        k.so_file_ds += c.ds.len();
+        k.ok_chay += c.ok;
+    }
+
+    /// Hết lần chạy profile: ghi Excel gộp, tính lượt license, gửi 1 tin trạm, mở tổng kết.
+    fn ket_thuc_lan(&mut self, cfg: &CauHinhBocTach) {
+        let Some(l) = self.lan.take() else { return };
+        self.thoi_gian_chay = Some(l.bat_dau.elapsed());
+        self.ghi_excel(cfg);
+        self.len_bucket_ngay();
+        if let Some(lic) = &l.license {
+            self.license.ket_thuc(lic, l.cong.ok_chay > 0);
+        }
+        let ten_nguon = if self.nhieu_nguon() {
+            self.profile_hien_tai(cfg).map_or_else(|| "Profile".to_string(), |p| p.ten.clone())
+        } else {
+            Path::new(self.thu_muc.trim()).file_name().map_or_else(|| self.thu_muc.clone(), |s| s.to_string_lossy().into_owned())
+        };
+        let k = &l.cong;
+        let token = lan_chay::tong_token(&lan_chay::bo_dem(&l.mau));
+        let tab_sheet = (!self.sheet.is_empty()).then(|| self.tab_sheet.clone());
+        let mut tk = TongKet {
             ten_nguon,
-            tong: self.files.len(),
-            ok,
-            loi,
-            trang,
-            loai: loai.ten.clone(),
-            truong_co: co,
-            truong_tong: ok * loai.truong.len(),
-            thieu,
-            mo_hinh: c.mo_hinh.clone(),
-            thoi_gian: c.bat_dau.elapsed(),
-            so_file_chay: c.xong,
-            dung_som: c.dung_som.clone(),
-            loai_mo_hinh: c.loai_mo_hinh.clone(),
+            tong: k.tong,
+            ok: k.ok,
+            loi: k.loi,
+            trang: k.trang,
+            loai: l.loai.ten.clone(),
+            truong_co: k.truong_co,
+            truong_tong: k.truong_tong,
+            thieu: k.thieu,
+            mo_hinh: l.ten_mo_hinh.clone(),
+            thoi_gian: l.bat_dau.elapsed(),
+            so_file_chay: k.so_file_chay,
+            dung_som: l.dung_som.clone(),
+            loai_mo_hinh: l.loai_mo_hinh.clone(),
             excel: self.excel.clone(),
-            tab_sheet: self.sheet.as_ref().map(|_| self.tab_sheet.clone()),
+            tab_sheet,
             co_telegram: false,
-            token: c.dem.doc(),
+            token,
             luc: chrono::Local::now().format("%d/%m/%Y %H:%M").to_string(),
+        };
+        tk.co_telegram = k.ok_chay > 0 && {
+            let (thu_muc, ten_loai, mo_hinh) = (l.thu_muc_dau.clone(), l.loai.ten.clone(), l.ten_mo_hinh.clone());
+            let (van_ban, ok, loi, trang, truong, tg) = (k.so_file_ds, k.ok_chay, k.so_file_chay.saturating_sub(k.ok_chay), tk.trang, (tk.truong_co, tk.truong_tong), tk.thoi_gian);
+            self.license.thong_ke("thong_ke_boc_tach", move |_| crate::chung::tram::so_lieu_boc_tach(&thu_muc, &ten_loai, &mo_hinh, van_ban, ok, loi, trang, truong, tg))
+        };
+        self.tong_ket = Some(tk);
+    }
+
+    /// Dữ liệu đổi → bật cờ; luồng đồng bộ ghi lại cả tab tối đa 1 lần / phút (không gọi API ở đây).
+    fn danh_dau_sheet(&self) {
+        for ds in self.sheet.iter().map(|s| &s.ds).chain(self.sao_luu.iter()) {
+            ds.danh_dau();
         }
     }
 
-    /// ReOCR: đọc lại file `i` bằng mô hình đang chọn (luồng nền); kết quả thay vào bảng + chi tiết.
+    /// Mỗi khung hình: luồng đồng bộ xin bảng → nộp toàn bộ dòng hiện có (giống file Excel). Sheet của profile nhiều nguồn
+    /// nhận dòng của MỌI nguồn (cột đầu "Nguồn") rồi ghi lại cả tab; bản sao lưu trạm vẫn theo thư mục đang xem.
+    pub(crate) fn nop_sheet(&self) {
+        let Some(loai) = self.loai_chon() else { return };
+        let xin_sheet: Vec<&DongBoSheet> = self.sheet.iter().map(|s| &s.ds).filter(|ds| ds.xin_bang()).collect();
+        let xin_sao_luu = self.sao_luu.as_ref().filter(|ds| ds.xin_bang());
+        if xin_sheet.is_empty() && xin_sao_luu.is_none() {
+            return;
+        }
+        let dong_thu_muc = || -> Vec<Vec<String>> { (0..self.files.len()).filter_map(|i| self.dong_excel(i, loai)).map(|d| excel::dong_chu(&d, true)).collect() };
+        if !xin_sheet.is_empty() {
+            let (tieu_de, dong): (Vec<String>, Vec<Vec<String>>) = if self.nhieu_nguon() {
+                (excel::tieu_de_nhieu_nguon(loai, true), self.tat_ca_dong(loai).iter().map(|(n, d)| excel::dong_chu_nhieu_nguon(n, d, true)).collect())
+            } else {
+                (excel::tieu_de(loai, true), dong_thu_muc())
+            };
+            for ds in xin_sheet {
+                ds.nop(tieu_de.clone(), dong.clone());
+            }
+        }
+        if let Some(ds) = xin_sao_luu {
+            ds.nop(excel::tieu_de(loai, true), dong_thu_muc());
+        }
+    }
+
+    /// Trạng thái gộp của các Sheet đang ghi (bảng đáy): lần ghi sớm nhất, có thay đổi chờ ghi nếu Sheet nào còn chờ.
+    pub(crate) fn trang_thai_sheet(&self) -> Option<TrangThaiGui> {
+        let ds: Vec<TrangThaiGui> = self.sheet.iter().map(|s| s.ds.trang_thai()).collect();
+        if ds.is_empty() {
+            return None;
+        }
+        Some(TrangThaiGui {
+            so_dong: ds.iter().map(|t| t.so_dong).max().unwrap_or(0),
+            lan_ghi: if ds.iter().any(|t| t.lan_ghi.is_none()) { None } else { ds.iter().filter_map(|t| t.lan_ghi).min() },
+            con_doi: ds.iter().any(|t| t.con_doi),
+            loi: ds.iter().find_map(|t| t.loi.clone()),
+        })
+    }
+
+    /// ReOCR: đọc lại file `i` bằng mô hình đầu tiên của profile (luồng nền); kết quả thay vào bảng + chi tiết.
     pub(super) fn doc_lai(&mut self, i: usize, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        let (Some(loai), Some(n), Some(f)) = (self.loai_chon().cloned(), self.ncc, self.files.get(i)) else { return };
-        let kn = cfg.ket_noi(n, khoa.get(n.ma()).map_or("", String::as_str));
-        let (pdf, anh, ctx2) = (f.duong_dan.clone(), cfg.anh(), ctx.clone());
+        let (Some(loai), Some(f)) = (self.loai_chon().cloned(), self.files.get(i)) else { return };
+        let Some((_, kn, anh)) = self.mo_hinh_don(cfg, khoa) else {
+            self.thong_bao_ngan("Profile chưa có mô hình đọc thường nào dùng được (profile chỉ có Gemini theo lô: thêm 1 mô hình Gemini vào Kho)");
+            return;
+        };
+        let (pdf, ctx2) = (f.duong_dan.clone(), ctx.clone());
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
             let kq = crate::chuc_nang::boc_tach::core::chay::doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
@@ -301,67 +567,164 @@ impl ManBocTach {
 
     /// Sửa 1 file (Lưu / ReOCR) ngoài lượt chạy: chưa có đồng bộ Sheet thì tạo, rồi bật cờ.
     pub(super) fn sua_sheet(&mut self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        if self.sheet.is_none() {
+        if self.sheet.is_empty() && self.loi_sheet.is_none() {
             self.tao_sheet(cfg, khoa, ctx);
         }
         if self.sao_luu.is_none() {
-            self.tao_sao_luu(cfg, ctx);
+            let mo_hinh = self.ten_mo_hinh_profile(cfg);
+            self.tao_sao_luu(cfg, ctx, &mo_hinh);
         }
         self.danh_dau_sheet();
     }
 
-    /// Dòng Excel / Sheet của file `i` (đã đọc xong hoặc lỗi).
+    /// Dòng Excel / Sheet của file `i` của nguồn đang xem (đã đọc xong hoặc lỗi).
     fn dong_excel(&self, i: usize, loai: &LoaiTaiLieu) -> Option<DongExcel> {
-        let f = &self.files[i];
-        let goc = Path::new(self.thu_muc.trim());
-        // Hồ sơ = thư mục chứa file (file ở ngay thư mục nguồn → tên thư mục nguồn)
-        let ho_so = Path::new(&f.ten).parent().and_then(|p| p.file_name()).or_else(|| goc.file_name()).map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-        let (gia_tri, loi) = match self.tt.get(i)? {
-            TrangThai::Xong(b) => (b.theo_truong(loai), None),
-            TrangThai::Loi(e) => (vec![String::new(); loai.truong.len()], Some(e.clone())),
-            _ => return None,
-        };
-        Some(DongExcel { ten_file: f.ten.clone(), ho_so, so_trang: f.so_trang, gia_tri, loi })
+        dong_tu_trang_thai(&self.files[i], Path::new(self.thu_muc.trim()), loai, self.tt.get(i)?)
     }
 
-    /// Ghi lại toàn bộ Excel từ kết quả hiện có (chạy xong / Lưu sửa tay).
+    /// Dòng của nguồn `j`: nguồn đang xem lấy từ bảng trạng thái, nguồn khác đọc từ kết quả đã lưu trong thư mục đó
+    /// (kết quả ghi xuống đĩa ngay sau từng file nên luôn đủ).
+    fn dong_cua_nguon(&self, j: usize, loai: &LoaiTaiLieu) -> Vec<DongExcel> {
+        if j == self.i_nguon {
+            return (0..self.files.len()).filter_map(|i| self.dong_excel(i, loai)).collect();
+        }
+        let Some(n) = self.nguon_lam.get(j) else { return Vec::new() };
+        let goc = Path::new(n.thu_muc.trim());
+        let da_luu = luu::doc(&luu::file_jsonl(goc), &loai.ten);
+        n.files
+            .iter()
+            .filter_map(|f| {
+                let b = da_luu.get(&f.ten)?;
+                let tt = match &b.loi {
+                    Some(e) => TrangThai::Loi(e.clone()),
+                    None => TrangThai::Xong(b.clone()),
+                };
+                dong_tu_trang_thai(f, goc, loai, &tt)
+            })
+            .collect()
+    }
+
+    /// Dòng của mọi nguồn của profile, kèm tên nguồn (cột "Nguồn").
+    fn tat_ca_dong(&self, loai: &LoaiTaiLieu) -> Vec<(String, DongExcel)> {
+        (0..self.nguon_lam.len()).flat_map(|j| self.dong_cua_nguon(j, loai).into_iter().map(move |d| (self.nguon_lam[j].nhan.clone(), d))).collect()
+    }
+
+    // ----- Excel -----
+
+    /// Thư mục ghi Excel của profile; trống → Desktop (nhiều nguồn / nguồn kho không có "cạnh thư mục nguồn" để dùng).
+    pub(crate) fn thu_muc_excel(&self, cfg: &CauHinhBocTach) -> PathBuf {
+        let khai = self.profile_hien_tai(cfg).map(|p| p.thu_muc_excel.trim().to_string()).unwrap_or_default();
+        if !khai.is_empty() {
+            return PathBuf::from(khai);
+        }
+        match crate::chuc_nang::scan_canon::core::ho_so::thu_muc_desktop() {
+            d if !d.is_empty() => PathBuf::from(d),
+            _ => Path::new(self.thu_muc.trim()).parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+        }
+    }
+
+    /// Excel của profile 1 nguồn theo mẫu tên ở Nâng cao; thư mục Excel trống → cạnh thư mục nguồn (nguồn kho → Desktop).
+    pub(crate) fn duong_dan_excel_mot_nguon(&self, cfg: &CauHinhBocTach) -> Option<PathBuf> {
+        let p = self.profile_hien_tai(cfg)?;
+        if self.thu_muc.trim().is_empty() {
+            return None;
+        }
+        let goc = Path::new(self.thu_muc.trim());
+        let ten_nguon = self.nguon_lam.get(self.i_nguon).map_or_else(|| goc.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone());
+        let thu_muc_excel = if p.thu_muc_excel.trim().is_empty() && self.nguon.is_some() { self.thu_muc_excel(cfg).display().to_string() } else { p.thu_muc_excel.clone() };
+        Some(lan_chay::duong_dan_mot_nguon(goc, &ten_nguon, &thu_muc_excel, &cfg.mau_ten_excel, &p.ten, &chrono::Local::now()))
+    }
+
+    /// File Excel gộp của lần chạy nhiều nguồn gần nhất của profile (bản ghi `.boc_tach_lan_chay.json`); chưa có → tên mới theo
+    /// giờ hiện tại.
+    fn excel_nhieu(&self, cfg: &CauHinhBocTach, p: &ProfileBocTach) -> PathBuf {
+        let thu_muc = self.thu_muc_excel(cfg);
+        match lan_chay::doc_lan_chay(&thu_muc, &p.ma) {
+            Some(b) => PathBuf::from(b.excel),
+            None => lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, &chrono::Local::now()),
+        }
+    }
+
+    /// Chốt file Excel của lần chạy nhiều nguồn lúc bắt đầu: tên `<profile>_<yyyymmdd_HHMM>`; chạy lại file lỗi giữ file cũ.
+    fn chot_excel_nhieu(&mut self, cfg: &CauHinhBocTach, p: &ProfileBocTach, luc: &chrono::DateTime<chrono::Local>, giu_cu: bool) {
+        let thu_muc = self.thu_muc_excel(cfg);
+        if giu_cu && lan_chay::doc_lan_chay(&thu_muc, &p.ma).is_some() {
+            return;
+        }
+        let f = lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, luc);
+        let b = BanGhiLanChay { excel: f.display().to_string(), bat_dau: luc.format("%d/%m/%Y %H:%M:%S").to_string() };
+        if let Err(e) = lan_chay::ghi_lan_chay(&thu_muc, &p.ma, &b) {
+            self.thong_bao_ngan(&format!("Không ghi được bản ghi lần chạy: {e}"));
+        }
+    }
+
+    /// Ghi lại toàn bộ Excel từ kết quả hiện có (chạy xong / Lưu sửa tay / đọc lại). 1 nguồn: file theo mẫu tên; nhiều nguồn:
+    /// 1 file 1 sheet gộp mọi nguồn (cột đầu "Nguồn"), đúng file đã chốt lúc bắt đầu chạy.
     pub(crate) fn ghi_excel(&mut self, cfg: &CauHinhBocTach) {
         let Some(loai) = self.loai_chon().cloned() else { return };
-        let dong: Vec<DongExcel> = (0..self.files.len()).filter_map(|i| self.dong_excel(i, &loai)).collect();
-        if dong.is_empty() {
-            return;
+        let Some(p) = self.profile_hien_tai(cfg) else { return };
+        if self.nhieu_nguon() {
+            let dong = self.tat_ca_dong(&loai);
+            if dong.is_empty() {
+                return;
+            }
+            let f = self.excel_nhieu(cfg, p);
+            self.excel = Some(excel::ghi_nhieu_nguon(&f, &loai, &dong));
+        } else {
+            let dong: Vec<DongExcel> = (0..self.files.len()).filter_map(|i| self.dong_excel(i, &loai)).collect();
+            if dong.is_empty() {
+                return;
+            }
+            let Some(f) = self.duong_dan_excel_mot_nguon(cfg) else { return };
+            self.excel = Some(excel::ghi(&f, &loai, &dong));
         }
-        let f = excel::duong_dan(Path::new(self.thu_muc.trim()), &cfg.thu_muc_excel);
-        self.excel = Some(excel::ghi(&f, &loai, &dong));
     }
 
-    /// Đồng bộ Google Sheet theo Cấu hình (ô Google Sheet đang bật); lỗi cấu hình → ghi vào `loi_sheet`.
-    /// Tab trống ở Cấu hình = tên thư mục nguồn (mỗi thư mục 1 tab, ghi lại không đè thư mục khác).
+    // ----- Google Sheet / sao lưu -----
+
+    /// Mỗi Google Sheet đang bật của profile có 1 đồng bộ riêng. Tab: tab khai ở profile; trống → tên thư mục nguồn (1 nguồn)
+    /// / tên profile (nhiều nguồn). Lỗi cấu hình → ghi vào `loi_sheet`.
     fn tao_sheet(&mut self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        self.sheet = None;
+        self.sheet.clear();
+        self.tab_sheet.clear();
         self.loi_sheet = None;
-        if !cfg.ghi_sheet || self.loai_chon().is_none() {
+        let Some(p) = self.profile_hien_tai(cfg) else { return };
+        if self.loai_chon().is_none() {
             return;
         }
-        let nguon = Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned());
-        match tao_dich_sheet(cfg, khoa, &nguon) {
-            Ok(d) => {
-                self.tab_sheet = if cfg.sheet_tab.trim().is_empty() { nguon } else { cfg.sheet_tab.trim().into() };
-                self.sheet = Some(DongBoSheet::moi(move |td, dong| d.ghi_lai(td, dong), Some(ctx.clone()), self.khoang_sheet));
+        let nhieu = self.nhieu_nguon();
+        let ten_nguon = self.nguon_lam.get(self.i_nguon).map_or_else(|| Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone());
+        let (mut loi, mut tab_ds) = (Vec::new(), Vec::new());
+        for s in p.sheet.iter().filter(|s| s.bat) {
+            let Some(kho) = cfg.ds_sheet.iter().find(|k| k.ma == s.ma) else {
+                loi.push(format!("Sheet «{}» không còn trong Kho đám mây", s.ma));
+                continue;
+            };
+            let tab = match s.tab.trim() {
+                "" if nhieu => p.ten.trim().to_string(),
+                "" => ten_nguon.clone(),
+                t => t.to_string(),
+            };
+            match tao_dich_sheet_kho(kho, khoa, &tab) {
+                Ok(d) => {
+                    tab_ds.push(tab.clone());
+                    self.sheet.push(SheetLam { tab, ds: DongBoSheet::moi(move |td, dong| d.ghi_lai(td, dong), Some(ctx.clone()), self.khoang_sheet) });
+                }
+                Err(e) => loi.push(e),
             }
-            Err(e) => self.loi_sheet = Some(e),
         }
+        self.tab_sheet = tab_ds.join(", ");
+        self.loi_sheet = (!loi.is_empty()).then(|| loi.join("; "));
     }
 
     /// Sao lưu kết quả thư mục này lên trạm (cùng nhịp cờ + 1 phút như Sheet); không có trạm thì thôi.
-    fn tao_sao_luu(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+    fn tao_sao_luu(&mut self, _cfg: &CauHinhBocTach, ctx: &egui::Context, mo_hinh: &str) {
         self.sao_luu = None;
         let Some(loai) = self.loai_chon() else { return };
         if !self.license.co_tram() {
             return;
         }
-        let (lic, thu_muc, loai, ms) = (self.license.clone(), self.thu_muc.trim().to_string(), loai.clone(), self.ms_chay_sao_luu.clone());
-        let mo_hinh = self.lua_chon().map(|c| crate::chuc_nang::boc_tach::gui::cau_hinh::ten_mo_hinh(cfg, c)).unwrap_or_default();
+        let (lic, thu_muc, loai, ms, mo_hinh) = (self.license.clone(), self.thu_muc.trim().to_string(), loai.clone(), self.ms_chay_sao_luu.clone(), mo_hinh.to_string());
         let ghi = move |td: &[String], dong: &[Vec<String>]| {
             let sl = so_lieu_tu_bang(&loai, dong, Duration::from_millis(ms.load(std::sync::atomic::Ordering::Relaxed)));
             lic.gui_ngay("sao_luu_boc_tach", crate::chung::tram::sao_luu_boc_tach(&thu_muc, &loai.ten, &mo_hinh, td, dong, sl))
@@ -374,6 +737,10 @@ impl ManBocTach {
         let (thuong, dam, c_loi) = (c.thuong.clone(), c.dam.clone(), c.loi.clone());
         let n = self.loai_chon().map_or(0, |l| l.truong.len());
         if let Some(c) = &self.chay {
+            // Nhiều nguồn: "Nguồn 2/3 · " đứng đầu
+            if let Some((k, tong)) = self.lan.as_ref().and_then(LanChayProfile::thu_tu_nguon) {
+                job.append(&format!("Nguồn {k}/{tong} · "), 0.0, thuong.clone());
+            }
             // Đang chạy: đã bóc · lỗi · thời gian đã chạy · tốc độ · còn lại dự tính · token
             let (tong, loi) = (c.ds.len(), c.xong - c.ok);
             let da_chay = c.bat_dau.elapsed();
@@ -394,7 +761,7 @@ impl ManBocTach {
                 Some(t) => job.append(&format!("~{}", crate::giao_dien::dinh_dang::gio_phut_giay(t)), 0.0, dam.clone()),
                 None => job.append("đang tính…", 0.0, thuong.clone()),
             }
-            let (vao, ra, _) = c.dem.doc();
+            let (vao, ra, _) = lan_chay::tong_token(&c.dem);
             if vao + ra > 0 {
                 job.append(" · token ", 0.0, thuong.clone());
                 job.append(&format!("{} vào / {} ra", so_nguyen(vao as usize), so_nguyen(ra as usize)), 0.0, dam.clone());

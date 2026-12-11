@@ -1,6 +1,7 @@
 //! Ghi kết quả bóc ra Excel `<tên thư mục nguồn>_boc_tach.xlsx`: dòng 1 = tên cột (Tên file, Hồ sơ, Số trang, các
 //! trường theo thứ tự loại tài liệu), mỗi file 1 dòng. Ô trường định dạng văn bản (`@`) để Excel không đổi số ký hiệu /
 //! ngày thành số. Tên cột trùng biến Sinh mục lục (so khớp không dấu) → file nạp thẳng làm file biên mục.
+//! Profile nhiều nguồn: 1 file, 1 sheet, cột đầu "Nguồn" cho biết dòng thuộc nguồn nào.
 
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,9 @@ pub struct DongExcel {
 
 pub const TAB: &str = "Boc_tach";
 
+/// Tên cột đầu của file / tab gộp nhiều nguồn.
+pub const COT_NGUON: &str = "Nguồn";
+
 /// `<thư mục ghi>/<tên nguồn>_boc_tach.xlsx`; thư mục ghi trống = thư mục cha của thư mục nguồn (cạnh thư mục nguồn).
 pub fn duong_dan(thu_muc_nguon: &Path, thu_muc_ghi: &str) -> PathBuf {
     let ten = thu_muc_nguon.file_name().map_or_else(|| "van_ban".into(), |s| s.to_string_lossy().into_owned());
@@ -37,11 +41,17 @@ pub fn tieu_de(loai: &LoaiTaiLieu, co_loi: bool) -> Vec<String> {
     t
 }
 
+/// Tiêu đề cột khi gộp nhiều nguồn: cột "Nguồn" đứng đầu.
+pub fn tieu_de_nhieu_nguon(loai: &LoaiTaiLieu, co_loi: bool) -> Vec<String> {
+    std::iter::once(COT_NGUON.to_string()).chain(tieu_de(loai, co_loi)).collect()
+}
+
 /// Bề rộng cột theo tên cột (Excel: số ký tự; Google Sheet: pixel) — Trích yếu / Nội dung rộng nhất.
 pub fn rong_cot(ten: &str) -> (f64, u32) {
     match crate::chuc_nang::muc_luc::core::khop::chuan_hoa(ten).as_str() {
         "trichyeu" | "noidung" => (70.0, 480),
         "tenfile" => (30.0, 220),
+        "nguon" => (22.0, 160),
         "loiboctach" => (40.0, 280),
         "hoso" => (14.0, 110),
         "sotrang" => (9.0, 70),
@@ -59,21 +69,38 @@ pub fn dong_chu(d: &DongExcel, co_loi: bool) -> Vec<String> {
     v
 }
 
+/// Dòng dạng chữ khi gộp nhiều nguồn (Google Sheet): cột đầu là tên nguồn.
+pub fn dong_chu_nhieu_nguon(nguon: &str, d: &DongExcel, co_loi: bool) -> Vec<String> {
+    std::iter::once(nguon.to_string()).chain(dong_chu(d, co_loi)).collect()
+}
+
 /// Ghi file; file đang mở (khoá ghi) → ghi bản có hậu tố thời gian bên cạnh. Trả đường dẫn đã ghi.
 pub fn ghi(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel]) -> Result<PathBuf, String> {
-    match ghi_vao(duong_dan, loai, dong) {
+    ghi_hoac_ban_khac(duong_dan, |p| ghi_vao(p, loai, dong, None))
+}
+
+/// Ghi file gộp nhiều nguồn: mỗi dòng kèm tên nguồn ở cột đầu; khoá ghi xử lý như `ghi`.
+pub fn ghi_nhieu_nguon(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[(String, DongExcel)]) -> Result<PathBuf, String> {
+    let (nguon, dong): (Vec<&str>, Vec<DongExcel>) = dong.iter().map(|(n, d)| (n.as_str(), d.clone())).unzip();
+    ghi_hoac_ban_khac(duong_dan, |p| ghi_vao(p, loai, &dong, Some(&nguon)))
+}
+
+fn ghi_hoac_ban_khac(duong_dan: &Path, ghi: impl Fn(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+    match ghi(duong_dan) {
         Ok(()) => Ok(duong_dan.to_path_buf()),
         Err(e) if duong_dan.exists() => {
             let goc = duong_dan.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
             let khac = duong_dan.with_file_name(format!("{goc}_{}.xlsx", chrono::Local::now().format("%Y%m%d_%H%M%S")));
-            ghi_vao(&khac, loai, dong).map(|_| khac).map_err(|e2| format!("{e}; {e2}"))
+            ghi(&khac).map(|_| khac).map_err(|e2| format!("{e}; {e2}"))
         }
         Err(e) => Err(e),
     }
 }
 
-fn ghi_vao(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel]) -> Result<(), String> {
+/// `nguon`: tên nguồn từng dòng (cùng thứ tự `dong`) → thêm cột "Nguồn" ở đầu.
+fn ghi_vao(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel], nguon: Option<&[&str]>) -> Result<(), String> {
     let co_loi = dong.iter().any(|d| d.loi.is_some());
+    let le = u16::from(nguon.is_some());
     let mut wb = Workbook::new();
     let ws = wb.add_worksheet();
     ws.set_name(TAB).map_err(|e| e.to_string())?;
@@ -81,21 +108,24 @@ fn ghi_vao(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel]) -> Result<(
     let dam = Format::new().set_bold().set_background_color(0xF3F3F3).set_text_wrap().set_align(FormatAlign::VerticalCenter);
     let chu = Format::new().set_num_format("@").set_text_wrap().set_align(FormatAlign::VerticalCenter);
     let so = Format::new().set_align(FormatAlign::VerticalCenter).set_align(FormatAlign::Center);
-    let td = tieu_de(loai, co_loi);
+    let td = if nguon.is_some() { tieu_de_nhieu_nguon(loai, co_loi) } else { tieu_de(loai, co_loi) };
     for (c, t) in td.iter().enumerate() {
         ws.write_string_with_format(0, c as u16, t, &dam).map_err(|e| e.to_string())?;
         ws.set_column_width(c as u16, rong_cot(t).0).map_err(|e| e.to_string())?;
     }
     for (r, d) in dong.iter().enumerate() {
         let r = r as u32 + 1;
-        ws.write_string_with_format(r, 0, &d.ten_file, &chu).map_err(|e| e.to_string())?;
-        ws.write_string_with_format(r, 1, &d.ho_so, &chu).map_err(|e| e.to_string())?;
-        ws.write_number_with_format(r, 2, d.so_trang as f64, &so).map_err(|e| e.to_string())?;
+        if let Some(n) = nguon.and_then(|n| n.get(r as usize - 1)) {
+            ws.write_string_with_format(r, 0, *n, &chu).map_err(|e| e.to_string())?;
+        }
+        ws.write_string_with_format(r, le, &d.ten_file, &chu).map_err(|e| e.to_string())?;
+        ws.write_string_with_format(r, le + 1, &d.ho_so, &chu).map_err(|e| e.to_string())?;
+        ws.write_number_with_format(r, le + 2, d.so_trang as f64, &so).map_err(|e| e.to_string())?;
         for (k, g) in d.gia_tri.iter().enumerate() {
-            ws.write_string_with_format(r, 3 + k as u16, g, &chu).map_err(|e| e.to_string())?;
+            ws.write_string_with_format(r, le + 3 + k as u16, g, &chu).map_err(|e| e.to_string())?;
         }
         if let (true, Some(l)) = (co_loi, &d.loi) {
-            ws.write_string_with_format(r, 3 + loai.truong.len() as u16, l, &chu).map_err(|e| e.to_string())?;
+            ws.write_string_with_format(r, le + 3 + loai.truong.len() as u16, l, &chu).map_err(|e| e.to_string())?;
         }
     }
     // Dòng tiêu đề cố định + bộ lọc trên toàn bảng
@@ -123,6 +153,22 @@ mod tests {
     fn duong_dan_canh_thu_muc_nguon_hoac_thu_muc_cau_hinh() {
         assert_eq!(duong_dan(Path::new("/tmp/SoHoa/Van_ban"), ""), Path::new("/tmp/SoHoa/Van_ban_boc_tach.xlsx"));
         assert_eq!(duong_dan(Path::new("/tmp/SoHoa/Van_ban"), "/tmp/Ra"), Path::new("/tmp/Ra/Van_ban_boc_tach.xlsx"));
+    }
+
+    #[test]
+    fn gop_nhieu_nguon_cot_dau_la_nguon() {
+        let d = std::env::temp_dir().join(format!("dema4_bt_excel_nguon_{}", std::process::id()));
+        let f = d.join("Ho_tich_20261211_1530.xlsx");
+        let l = &co_san()[0];
+        let dong: Vec<(String, DongExcel)> = dong().into_iter().enumerate().map(|(i, x)| (format!("Nguon{}", i + 1), x)).collect();
+        assert_eq!(ghi_nhieu_nguon(&f, l, &dong).unwrap(), f);
+        let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&f, None, 1).unwrap();
+        assert_eq!(bang.tieu_de[..3], ["Nguồn", "Tên file", "Hồ sơ"]);
+        assert_eq!(bang.dong[1][0], "Nguon2");
+        assert_eq!(bang.dong[0][5], "15/TTr-TCKH");
+        assert_eq!(tieu_de_nhieu_nguon(l, false)[0], COT_NGUON);
+        assert_eq!(dong_chu_nhieu_nguon("A", &dong[0].1, false)[..2], ["A".to_string(), "HS-01/VB01.pdf".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

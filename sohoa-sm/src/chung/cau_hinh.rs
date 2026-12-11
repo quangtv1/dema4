@@ -480,6 +480,8 @@ pub struct CauHinhBocTach {
     pub ds_profile: Vec<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>,
     /// Mã profile ★ mặc định; trống = chưa đặt.
     pub profile_mac_dinh: String,
+    /// Mã profile chọn lần gần nhất ở màn Bóc tách (nhớ qua các lần mở app); trống / không còn dùng được → ★ mặc định.
+    pub profile_chon: String,
     /// Mẫu Nâng cao: chép vào từng mô hình khi tạo profile / thêm mô hình vào profile.
     pub nang_cao: crate::chuc_nang::boc_tach::core::profile::GioiHan,
     /// Tên file Excel 1 nguồn: `{nguon}`, `{profile}`, `{ngay}`.
@@ -519,6 +521,7 @@ impl Default for CauHinhBocTach {
             ds_sheet: Vec::new(),
             ds_profile: Vec::new(),
             profile_mac_dinh: String::new(),
+            profile_chon: String::new(),
             nang_cao: Default::default(),
             mau_ten_excel: MAU_TEN_EXCEL_MAC_DINH.into(),
             da_chuyen: false,
@@ -766,6 +769,7 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
             }
         }
         "profile_mac_dinh" => b.profile_mac_dinh = v.into(),
+        "profile_chon" => b.profile_chon = v.into(),
         "nang_cao" => {
             if let Ok(mut g) = serde_json::from_str::<crate::chuc_nang::boc_tach::core::profile::GioiHan>(v) {
                 g.kep();
@@ -826,7 +830,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));
     }
     // Profile + Kho mô hình / Sheet (JSON một dòng). Khoá `bt_<ncc>_*` cũ ở trên vẫn ghi để lùi về bản trước còn chạy.
-    s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_mac_dinh={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_mac_dinh, b.mau_ten_excel);
+    s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_mac_dinh={}\nbt_profile_chon={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_mac_dinh, b.profile_chon.replace(['\r', '\n'], ""), b.mau_ten_excel);
     s += &format!("bt_nang_cao={}\nbt_ds_mo_hinh={}\nbt_ds_sheet={}\nbt_ds_profile={}\n", json_mot_dong(&b.nang_cao), json_mot_dong(&b.ds_mo_hinh), json_mot_dong(&b.ds_sheet), json_mot_dong(&b.ds_profile));
     s
 }

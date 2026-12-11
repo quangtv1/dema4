@@ -11,7 +11,9 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use serde_json::Value;
 
+use crate::chuc_nang::boc_tach::core::lan_chay;
 use crate::chuc_nang::boc_tach::core::lo_vertex::{self, Lo};
+use crate::chuc_nang::boc_tach::core::profile::{GioiHan, LoaiMoHinh, MoHinhKho};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
 use crate::chung::cau_hinh::CauHinhBocTach;
 
@@ -42,9 +44,19 @@ pub(crate) struct TheoDoiLo {
 }
 
 impl ManBocTach {
-    /// Đang chọn ô "Gemini theo lô".
-    pub(crate) fn lo_bat(&self) -> bool {
-        self.lua_chon().is_some_and(|c| c.lo)
+    /// Mô hình gửi / nhận lô: Gemini theo lô đang bật của profile; không có (nhận lô cũ khi profile đã đổi) → mô hình Gemini
+    /// theo lô đầu tiên trong Kho. Trả (mô hình, giới hạn).
+    pub(crate) fn mo_hinh_lo(&self, cfg: &CauHinhBocTach) -> Option<(MoHinhKho, GioiHan)> {
+        if let Some((k, ct)) = self.profile_hien_tai(cfg).and_then(|p| lan_chay::mo_hinh_lo(p, &cfg.ds_mo_hinh)) {
+            return Some((k.clone(), ct.gioi_han));
+        }
+        let k = cfg.ds_mo_hinh.iter().find(|k| k.loai == LoaiMoHinh::GeminiLo)?;
+        Some((k.clone(), GioiHan::tu_mau(&cfg.nang_cao, LoaiMoHinh::GeminiLo)))
+    }
+
+    /// File khoá service account của mô hình lô (hỏi trạng thái / tải kết quả / huỷ lô).
+    fn file_khoa_lo(&self, cfg: &CauHinhBocTach) -> String {
+        self.mo_hinh_lo(cfg).map(|(k, _)| k.cau_hinh_lo().file_khoa).unwrap_or_default()
     }
 
     /// Báo trạm (Telegram) 1 mốc của lô: "bat_dau" / "ket_thuc".
@@ -85,9 +97,13 @@ impl ManBocTach {
             return;
         }
         let _ = khoa;
-        let kn = cfg.ket_noi_lo();
+        let Some((k, gh)) = self.mo_hinh_lo(cfg) else {
+            self.thong_bao_ngan("Profile chưa có mô hình Gemini theo lô");
+            return;
+        };
+        let kn = k.ket_noi(&gh, "");
         // Render + tải ảnh lên bucket: nhiều luồng (không gọi mô hình, không tính quota)
-        let (cfg_lo, anh, song_song) = (cfg.cau_hinh_lo(), cfg.anh(), 8);
+        let (cfg_lo, anh, song_song) = (k.cau_hinh_lo(), gh.anh(), 8);
         let files: Vec<_> = ds.iter().map(|&i| (i, self.files[i].duong_dan.clone())).collect();
         let (da, dung) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         self.lo.chuan_bi = Some((da.clone(), files.len(), dung.clone()));
@@ -122,11 +138,11 @@ impl ManBocTach {
             return;
         }
         ctx.request_repaint_after(Duration::from_secs(5));
-        let file_khoa = cfg.cau_hinh_lo().file_khoa;
+        let file_khoa = self.file_khoa_lo(cfg);
         // Kết quả đã tải: chạy hàng đợi khi rảnh và đang chọn đúng loại tài liệu của lô
         if let Some((job, _)) = &self.lo.nhap {
             // Popup license đang mở / đang chờ license cho chạy đúng danh sách của lô
-            if self.chay.is_some() || self.hop_license.is_some() || self.cho_chay.is_some() {
+            if self.dang_chay() || self.hop_license.is_some() || self.cho_chay.is_some() {
                 return;
             }
             let Some(lo) = self.lo.ds.iter().find(|l| &l.job == job).cloned() else {
@@ -151,7 +167,7 @@ impl ManBocTach {
         }
         // Lô đã xong trên Google: tải kết quả (1 lô mỗi lần); lần tải trước lỗi thì chờ hết khoảng hỏi mới thử lại
         let co_the_thu = self.lo.loi.is_none() || self.lo.hoi_luc.is_none_or(|t| t.elapsed() >= KHOANG_HOI);
-        if self.chay.is_none() && co_the_thu {
+        if !self.dang_chay() && co_the_thu {
             if let Some(lo) = self.lo.ds.iter().find(|l| l.xong() && l.loi.is_none()).cloned() {
                 let (tx, rx) = mpsc::channel();
                 self.lo.viec = Some(rx);
@@ -315,7 +331,7 @@ impl ManBocTach {
             return false;
         }
         let ctx = ui.ctx().clone();
-        let file_khoa = cfg.cau_hinh_lo().file_khoa;
+        let file_khoa = self.file_khoa_lo(cfg);
         for lo in self.lo.ds.clone() {
             let (chu, goi_y) = if lo.hong() { ("Bỏ lô", "Bỏ lô này khỏi danh sách (file trên bucket giữ nguyên)") } else { ("Huỷ lô", "Huỷ lô trên Google (phần đã xử lý vẫn có thể bị tính tiền); file trên bucket giữ nguyên") };
             if ui.button(chu).on_hover_text(goi_y).clicked() {

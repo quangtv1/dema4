@@ -29,6 +29,7 @@ use super::kieu_red_hat::mau_noi;
 mod bang_day;
 mod bo_cuc_rh;
 mod chay;
+pub(crate) use chay::{DsChay, KeHoach, LanChayProfile, SheetLam};
 mod hop_rh;
 pub(crate) mod lo;
 
@@ -80,17 +81,15 @@ pub(crate) struct DangChay {
     bat_dau_file: HashMap<usize, Instant>,
     dung_som: Option<String>,
     mo_hinh: String,
-    /// Lượt license của lần chạy: ≥ 1 file đọc được mới tính, không thì hoàn lượt.
-    lan: crate::chung::license::LanChay,
     ok: usize,
     /// Loại tài liệu lúc bấm Bắt đầu — luồng nền dùng đúng bộ trường này (sửa / xoá loại giữa chừng không lệch cột).
     loai: LoaiTaiLieu,
     /// Trạng thái trước khi đọc lại từng file: đọc lại bị lỗi thì giữ kết quả tốt cũ.
     truoc: HashMap<usize, TrangThai>,
-    /// Token đã dùng trong lần chạy (luồng nền cộng dồn).
-    dem: Arc<crate::chuc_nang::boc_tach::core::mo_hinh::DemToken>,
-    /// Nhịp gửi yêu cầu của lần chạy: chỉnh được ở thanh đáy trong lúc chạy.
-    pub nhip: Arc<crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi>,
+    /// Bộ đếm token của từng mô hình trong lần chạy (luồng nền cộng dồn; thanh đáy hiện tổng).
+    dem: Vec<Arc<crate::chuc_nang::boc_tach::core::mo_hinh::DemToken>>,
+    /// Nhịp gửi yêu cầu của từng mô hình; nút ở thanh đáy chỉnh mô hình đầu tiên, Dừng huỷ hết.
+    pub nhip: Vec<Arc<crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi>>,
     /// Lần chạy nhận kết quả của lô (job Vertex): xong thì dọn file lô trên bucket.
     pub lo: Option<String>,
     /// Mô hình bị loại giữa lần chạy (nhiều mô hình) kèm lý do.
@@ -101,7 +100,9 @@ impl DangChay {
     /// Bấm Dừng: không lấy file mới, thôi chờ lượt gửi.
     pub(crate) fn dung(&self) {
         self.dung.store(true, std::sync::atomic::Ordering::Relaxed);
-        self.nhip.huy();
+        for n in &self.nhip {
+            n.huy();
+        }
     }
 }
 
@@ -497,14 +498,14 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     con.add(egui::Label::new(job).sense(Sense::hover())).on_hover_text(format!("{} · {tt_chu}", fp.ten));
     let mut luu = false;
     let mut ocr_lai = false;
-    let co_mo_hinh = m.ncc.is_some_and(|n| cfg.da_cai(n, khoa.get(n.ma()).map_or("", String::as_str)));
+    let co_mo_hinh = m.mo_hinh_don(cfg, khoa).is_some();
     let ranh = m.chay.is_none() && m.kq.doc_lai.is_none();
     con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         luu = ui.add_enabled(doi, egui::Button::new(RichText::new("Lưu").size(chu_de::co(12.0))).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0)))).on_hover_text("Lưu giá trị sửa tay (ghi lại kết quả của file này)").on_disabled_hover_text("Sửa ô bên dưới để bật Lưu").clicked();
         ui.add_space(4.0);
         let dang_lai = m.kq.doc_lai.as_ref().is_some_and(|(j, _)| *j == i);
-        let goi_y_ocr = if !co_mo_hinh { "Chọn mô hình đọc trước" } else if m.chay.is_some() { "Đang chạy hàng loạt" } else { "Đang đọc lại file khác" };
+        let goi_y_ocr = if !co_mo_hinh { "Profile chưa có mô hình đọc thường dùng được" } else if m.chay.is_some() { "Đang chạy hàng loạt" } else { "Đang đọc lại file khác" };
         ocr_lai = ui
             .add_enabled(ranh && co_mo_hinh, egui::Button::new(RichText::new(if dang_lai { "Đang đọc…" } else { "ReOCR" }).size(chu_de::co(12.0))).min_size(egui::vec2(chu_de::khung(76.0), chu_de::khung(22.0))))
             .on_hover_text("Đọc lại file này bằng mô hình đang chọn; cập nhật bảng, chi tiết, Excel và Sheet (bỏ giá trị sửa tay chưa Lưu)")

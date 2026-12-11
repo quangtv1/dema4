@@ -72,7 +72,7 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
     let (tt, doi) = chuan_bi_sua(m, loai, i);
     let khe = bk.khe;
     let mut viec = VietThanh { luu: false, ocr_lai: false, toi: None };
-    let co_mo_hinh = m.ncc.is_some_and(|n| cfg.da_cai(n, khoa.get(n.ma()).map_or("", String::as_str)));
+    let co_mo_hinh = m.mo_hinh_don(cfg, khoa).is_some();
     let ranh = m.chay.is_none() && m.kq.doc_lai.is_none();
     let dang_lai = m.kq.doc_lai.as_ref().is_some_and(|(j, _)| *j == i);
     let rong_toi_da = (ui.available_width() * 0.7).max(300.0);

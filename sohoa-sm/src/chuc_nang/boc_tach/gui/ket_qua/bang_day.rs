@@ -5,7 +5,6 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke};
 use super::{cao_dong_bang, TrangThai, COT_THOI_GIAN, COT_TOKEN_RA, COT_TOKEN_VAO, NAU, XANH_DOC};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
-use crate::chuc_nang::boc_tach::core::sheet::DongBoSheet;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de;
@@ -55,8 +54,9 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     }
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(dau.right() - 440.0, dau.top()), egui::pos2(o_dong.left() - 8.0, dau.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     con.spacing_mut().item_spacing.x = 4.0;
-    let co_sheet = !cfg.sheet_link.trim().is_empty();
-    let tt_sheet = m.sheet.as_ref().map(DongBoSheet::trang_thai);
+    let link_sheet = m.link_sheet(cfg);
+    let co_sheet = !link_sheet.is_empty();
+    let tt_sheet = m.trang_thai_sheet();
     let goi_sheet = match (&tt_sheet, &m.loi_sheet) {
         (_, Some(e)) => format!("Không ghi được Google Sheet: {e}"),
         (Some(t), _) => {
@@ -69,7 +69,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     };
     let mau_sheet = if m.loi_sheet.is_some() || tt_sheet.as_ref().is_some_and(|t| t.loi.is_some()) { DO } else { CHU };
     if lien_ket(&mut con, "Mở GSheet", co_sheet, mau_sheet).on_hover_text(&goi_sheet).on_disabled_hover_text("Chưa khai link Google Sheet ở Cấu hình › Bóc tách").clicked() {
-        con.ctx().open_url(egui::OpenUrl::new_tab(cfg.sheet_link.trim()));
+        con.ctx().open_url(egui::OpenUrl::new_tab(link_sheet.clone()));
     }
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
     match &m.excel {

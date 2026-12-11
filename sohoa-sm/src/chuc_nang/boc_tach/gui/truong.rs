@@ -110,9 +110,9 @@ impl TabTruong {
         }
     }
 
-    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, kn: crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi) {
+    fn thu_doc(&mut self, ctx: &egui::Context, f: &FilePdf, loai: &LoaiTaiLieu, anh: crate::chuc_nang::boc_tach::core::anh::CauHinhAnh, kn: crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi) {
         let (gui, nhan) = mpsc::channel();
-        let (pdf, loai, anh, ctx2) = (f.duong_dan.clone(), loai.clone(), cfg.anh(), ctx.clone());
+        let (pdf, loai, ctx2) = (f.duong_dan.clone(), loai.clone(), ctx.clone());
         std::thread::spawn(move || {
             let kq = doc_file(&pdf, &loai, &anh, &kn, &AtomicBool::new(false)).map_err(|e| e.to_string());
             let _ = gui.send(kq);
@@ -321,11 +321,12 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
         m.truong.i_file += 1;
     }
     con.add_space(6.0);
-    let ncc = m.ncc;
-    let co_mo_hinh = ncc.is_some_and(|n| cfg.da_cai(n, khoa.get(n.ma()).map_or("", String::as_str)));
+    // Thử đọc bằng mô hình thường đầu tiên của profile (profile chỉ có lô: Gemini thường trong Kho)
+    let mo_hinh_thu = m.mo_hinh_don(cfg, khoa);
+    let co_mo_hinh = mo_hinh_thu.is_some();
     let duoc_thu = co_mo_hinh && !dang_thu && file.is_some();
     let nhan_thu = if dang_thu { "Đang đọc…" } else { "Thử đọc" };
-    let (goi_y, goi_y_tat) = ("Đọc thử file đang xem bằng mô hình đã chọn — không trừ lượt chạy", if dang_thu { "Đang đọc thử" } else { "Mô hình đọc chưa khai đủ ở Cấu hình" });
+    let (goi_y, goi_y_tat) = ("Đọc thử file đang xem bằng mô hình đã chọn — không trừ lượt chạy", if dang_thu { "Đang đọc thử" } else { "Profile chưa có mô hình đọc thường dùng được" });
     let bam = if la_rh {
         rh::nut_xep(&mut con, nhan_thu, Some("chay_net"), KieuNut::Chinh, duoc_thu, 28.0).on_hover_text(if duoc_thu { goi_y } else { goi_y_tat }).clicked()
     } else {
@@ -333,9 +334,8 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
         con.add_enabled(duoc_thu, nut).on_hover_text(goi_y).on_disabled_hover_text(goi_y_tat).clicked()
     };
     if bam {
-        if let (Some(f), Some(n)) = (file, ncc) {
-            let kn = cfg.ket_noi(n, khoa.get(n.ma()).map_or("", String::as_str));
-            m.truong.thu_doc(ui.ctx(), f, loai, cfg, kn);
+        if let (Some(f), Some((_, kn, anh))) = (file, mo_hinh_thu) {
+            m.truong.thu_doc(ui.ctx(), f, loai, anh, kn);
         }
     }
     con.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

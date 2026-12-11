@@ -10,7 +10,7 @@ use std::time::Duration;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::chuc_nang::boc_tach::core::mo_hinh::{LuaChon, NhaCungCap};
+use crate::chuc_nang::boc_tach::core::profile::NguonProfile;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
@@ -20,6 +20,7 @@ use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 pub mod cau_hinh;
+mod chon_profile;
 mod hop_loai;
 pub(crate) mod ket_qua;
 mod kieu_red_hat;
@@ -56,13 +57,6 @@ pub struct FilePdf {
     pub id: Option<crate::chung::kho::Id>,
 }
 
-/// Kết quả kiểm tra kết nối mô hình đang chọn.
-enum KetNoi {
-    /// Đang kiểm tra; xong trả danh sách model dùng được (lô: rỗng).
-    Dang(LuaChon, Receiver<Result<Vec<String>, String>>),
-    Xong(LuaChon, Result<(), String>),
-}
-
 pub(crate) enum Hop {
     CauLenh(bool),
     Sua(hop_loai::BanSua),
@@ -80,13 +74,28 @@ pub struct ManBocTach {
     pub files: Vec<FilePdf>,
     quet: Option<Receiver<Result<Vec<FilePdf>, String>>>,
     loi_quet: Option<String>,
-    chon_tm: Option<Receiver<Option<PathBuf>>>,
     pub ds_loai: Vec<LoaiTaiLieu>,
     pub loai: Option<usize>,
-    pub ncc: Option<NhaCungCap>,
-    /// Ô "Gemini theo lô" đang chọn (cùng `ncc` = Gemini).
-    pub theo_lo: bool,
-    ket_noi: Option<KetNoi>,
+    /// Mã profile đang chọn (`None` = chưa có profile nào đang Dùng).
+    pub(crate) profile: Option<String>,
+    /// Thư mục đang mở từ ngoài (Gần đây, kéo thả, Scan): thay nguồn của profile cho lần này, không sửa profile.
+    pub(crate) ghi_de: bool,
+    /// Nguồn đang bật của profile lúc nạp: profile đổi nguồn (Sửa profile) thì nạp lại.
+    pub(crate) nguon_da_nap: Vec<NguonProfile>,
+    /// Các nguồn của profile (mỗi nguồn 1 thư mục làm việc) và nguồn đang xem.
+    pub(crate) nguon_lam: Vec<chon_profile::NguonLam>,
+    pub(crate) i_nguon: usize,
+    pub(crate) nap: Option<chon_profile::NapNguon>,
+    /// Việc mở thư mục từ ngoài chờ `ve` xử lý (cần Cấu hình).
+    pub(crate) cho_mo: Option<chon_profile::MoNgoai>,
+    /// Kết quả Kiểm tra kết nối các mô hình của profile.
+    pub(crate) ket_noi: Option<chon_profile::KetNoi>,
+    /// Profile có mô hình dùng được (cập nhật mỗi khung hình).
+    mo_hinh_ok: bool,
+    /// Lần chạy cả profile đang diễn ra (bao quanh các lần chạy từng thư mục nguồn).
+    pub(crate) lan: Option<ket_qua::LanChayProfile>,
+    /// Việc chạy kèm theo lần bấm nút chạy sắp tới (các nguồn còn lại, chạy lại file lỗi).
+    pub(crate) ke_hoach: ket_qua::KeHoach,
     pub tab: Tab,
     /// Thu gọn khối đầu vào (nút góc phải hàng tab).
     pub gon: bool,
@@ -106,7 +115,7 @@ pub struct ManBocTach {
     /// File Excel đã ghi lần gần nhất (hoặc lỗi ghi).
     pub(crate) excel: Option<Result<PathBuf, String>>,
     /// Hàng đợi Google Sheet của lần chạy (giữ sau khi chạy để gửi lại / ghi đè khi Lưu).
-    pub(crate) sheet: Option<crate::chuc_nang::boc_tach::core::sheet::DongBoSheet>,
+    pub(crate) sheet: Vec<ket_qua::SheetLam>,
     /// Sao lưu kết quả lên trạm (Drive của Sao Mai, mỗi máy 1 thư mục) — luôn bật, ngoài cấu hình Sheet người dùng.
     pub(crate) sao_luu: Option<crate::chuc_nang::boc_tach::core::sheet::DongBoSheet>,
     pub(crate) loi_sheet: Option<String>,
@@ -119,7 +128,7 @@ pub struct ManBocTach {
     pub(crate) ms_chay_sao_luu: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Bấm Bắt đầu / Chạy lại: danh sách file cần chạy (xử lý sau khi vẽ, cần Cấu hình + khoá).
     yeu_cau_chay: Option<Vec<usize>>,
-    /// Đã chọn sẵn mô hình ★ Mặc định (1 lần mỗi lần mở màn).
+    /// Đã chọn sẵn profile (1 lần mỗi lần mở màn).
     da_mac_dinh: bool,
     pub license: std::sync::Arc<crate::chung::license::KiemTra>,
     pub(crate) hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
@@ -167,12 +176,19 @@ impl Default for ManBocTach {
             files: vec![],
             quet: None,
             loi_quet: None,
-            chon_tm: None,
             ds_loai: loai_tai_lieu::doc(&loai_tai_lieu::file_mac_dinh()),
             loai: None,
-            ncc: None,
-            theo_lo: false,
+            profile: None,
+            ghi_de: false,
+            nguon_da_nap: Vec::new(),
+            nguon_lam: Vec::new(),
+            i_nguon: 0,
+            nap: None,
+            cho_mo: None,
             ket_noi: None,
+            mo_hinh_ok: false,
+            lan: None,
+            ke_hoach: Default::default(),
             tab: Tab::Truong,
             gon: false,
             mo_trai_gt: false,
@@ -187,7 +203,7 @@ impl Default for ManBocTach {
             thoi_gian_chay: None,
             ms_chay_sao_luu: Default::default(),
             excel: None,
-            sheet: None,
+            sheet: Vec::new(),
             sao_luu: None,
             loi_sheet: None,
             khoang_sheet: crate::chuc_nang::boc_tach::core::sheet::KHOANG_GHI,
@@ -235,7 +251,7 @@ impl ManBocTach {
     }
 
     pub fn dang_chay(&self) -> bool {
-        self.chay.is_some() || self.kq.doc_lai.is_some()
+        self.chay.is_some() || self.kq.doc_lai.is_some() || self.lan.is_some()
     }
 
     /// Mở thư mục `thu_muc` và chạy riêng các PDF `files` vừa lưu từ Scan Canon. Chưa chọn đủ loại tài liệu và mô hình
@@ -254,10 +270,10 @@ impl ManBocTach {
         let ds = chi_so_theo_duong_dan(&self.files, &cho);
         if ds.is_empty() {
             self.ghi_chu = Some(("Không thấy các PDF vừa quét trong thư mục.".into(), std::time::Instant::now()));
-        } else if self.loai_chon().is_some() && self.ncc.is_some() {
+        } else if self.loai_chon().is_some() && self.mo_hinh_ok {
             self.yeu_cau_chay = Some(ds);
         } else {
-            self.ghi_chu = Some(("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu.".into(), std::time::Instant::now()));
+            self.ghi_chu = Some(("Chọn loại tài liệu và kiểm tra mô hình của profile rồi bấm Bắt đầu.".into(), std::time::Instant::now()));
         }
     }
 
@@ -289,9 +305,9 @@ impl ManBocTach {
         self.loai.and_then(|i| self.ds_loai.get(i))
     }
 
-    /// Đủ 3 bước: có file PDF, đã chọn mô hình đọc và loại tài liệu.
+    /// Đủ 3 bước: có file PDF, profile có mô hình đọc dùng được và đã chọn loại tài liệu.
     pub fn du_buoc(&self) -> [bool; 3] {
-        [!self.files.is_empty(), self.ncc.is_some(), self.loai.is_some()]
+        [!self.files.is_empty(), self.mo_hinh_ok, self.loai.is_some()]
     }
 
     fn san_sang(&self) -> bool {
@@ -334,16 +350,21 @@ impl ManBocTach {
 
     /// Mở từ Làm tiếp gần đây: thư mục + loại tài liệu (còn trong danh sách) + tab Kết quả; kết quả cũ nạp khi quét xong.
     /// `kho` = thư mục trên kho đám mây mà `thu_muc` (bộ đệm) là bản tải về: mở lại đúng nguồn kho đó.
-    pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, kho: Option<&crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
-        self.mo_nguon_gan_day(kho, cfg);
+    pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, kho: Option<&crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>, _cfg: &CauHinhBocTach, _ctx: &egui::Context) {
         self.loai = loai.and_then(|t| self.ds_loai.iter().position(|l| l.ten == t)).or_else(|| self.loai_mac_dinh());
         if self.loai.is_some() {
             self.tab = Tab::KetQua;
         }
-        self.chon_thu_muc(thu_muc.to_string(), ctx);
+        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc: thu_muc.to_string(), kho: kho.cloned() });
     }
 
-    pub fn chon_thu_muc(&mut self, thu_muc: String, ctx: &egui::Context) {
+    /// Mở một thư mục từ ngoài (menu, kéo thả, Scan Canon): chạy bằng profile mặc định, thư mục đó là nguồn của lần này.
+    pub fn chon_thu_muc(&mut self, thu_muc: String, _ctx: &egui::Context) {
+        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc, kho: None });
+    }
+
+    /// Quét thư mục `thu_muc` (luồng nền) thành danh sách file; chuỗi rỗng = bỏ thư mục đang mở.
+    pub(crate) fn quet_thu_muc(&mut self, thu_muc: String, ctx: &egui::Context) {
         self.thu_muc = thu_muc;
         self.files.clear();
         self.tt.clear();
@@ -381,125 +402,42 @@ impl ManBocTach {
                 Err(TryRecvError::Disconnected) => self.quet = None,
             }
         }
-        if let Some(n) = &self.chon_tm {
-            match n.try_recv() {
-                Ok(kq) => {
-                    self.chon_tm = None;
-                    // Hộp chọn thư mục (luồng riêng trên Windows) trả về lúc đang chạy: bỏ qua, không đổi danh sách file giữa chừng
-                    if let Some(p) = kq.filter(|_| !self.dang_chay()) {
-                        self.chon_thu_muc(p.display().to_string(), ctx);
-                    }
-                }
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => self.chon_tm = None,
-            }
-        }
-    }
-
-    /// Nhận kết quả Kiểm tra kết nối; model đang chọn không còn trên máy chủ (ngừng hoạt động) thì tự đổi sang model
-    /// dùng được và báo. Trả `true` khi đã đổi model (cần ghi Cấu hình).
-    fn nhan_ket_noi(&mut self, ctx: &egui::Context, cfg: &mut CauHinhBocTach) -> bool {
-        let Some(KetNoi::Dang(c, nhan)) = &self.ket_noi else { return false };
-        let c = *c;
-        let kq = match nhan.try_recv() {
-            Ok(kq) => kq,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(Duration::from_millis(100));
-                return false;
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.ket_noi = None;
-                return false;
-            }
-        };
-        let mut doi = false;
-        if let (false, Ok(ds)) = (c.lo, &kq) {
-            let m = cfg.mo_hinh_mut(c.ncc);
-            if let Some(moi) = crate::chuc_nang::boc_tach::core::mo_hinh::model_thay_the(&m.model, ds) {
-                let cu = std::mem::replace(&mut m.model, moi.clone());
-                doi = true;
-                if !cu.trim().is_empty() {
-                    self.thong_bao_ngan(&format!("Model {} không còn trên máy chủ — đã chuyển sang {moi}", cu.trim()));
-                }
-            }
-        }
-        self.ket_noi = Some(KetNoi::Xong(c, kq.map(|_| ())));
-        doi
-    }
-
-    /// Ô Mô hình đọc đang chọn (nhà cung cấp + cách gửi).
-    pub(crate) fn lua_chon(&self) -> Option<LuaChon> {
-        self.ncc.map(|ncc| LuaChon { ncc, lo: self.theo_lo && ncc == NhaCungCap::Gemini })
-    }
-
-    pub(crate) fn dat_lua_chon(&mut self, c: Option<LuaChon>) {
-        self.ncc = c.map(|c| c.ncc);
-        self.theo_lo = c.is_some_and(|c| c.lo);
-    }
-
-    /// Các ô đã khai đủ ở Cấu hình; ★ Mặc định đứng đầu.
-    fn ds_lua_chon(cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) -> Vec<LuaChon> {
-        let mut ds: Vec<LuaChon> = LuaChon::TAT_CA.into_iter().filter(|c| cfg.da_cai_chon(*c, khoa.get(c.ncc.ma()).map_or("", String::as_str))).collect();
-        ds.sort_by_key(|c| Some(*c) != cfg.lua_chon_mac_dinh());
-        ds
-    }
-
-    /// Kiểm tra kết nối: gửi luôn = lấy danh sách model; theo lô = thử quyền service account trên bucket / Vertex và gọi thử model lô.
-    fn kiem_tra_ket_noi(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
-        let Some(c) = self.lua_chon() else { return };
-        let (gui, nhan) = mpsc::channel();
-        let ctx = ctx.clone();
-        if c.lo {
-            let (cfg_lo, model) = (cfg.cau_hinh_lo(), cfg.model_lo());
-            std::thread::spawn(move || {
-                let _ = gui.send(crate::chuc_nang::boc_tach::core::lo_vertex::kiem_tra(&cfg_lo, &model).map(|_| Vec::new()));
-                ctx.request_repaint();
-            });
-        } else {
-            let kn = cfg.ket_noi(c.ncc, khoa.get(c.ncc.ma()).map_or("", String::as_str));
-            std::thread::spawn(move || {
-                let _ = gui.send(kn.liet_ke_model().map_err(|e| e.to_string()));
-                ctx.request_repaint();
-            });
-        }
-        self.ket_noi = Some(KetNoi::Dang(c, nhan));
     }
 
     pub fn ve(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
         let ctx = ui.ctx().clone();
+        // Thư mục mở từ ngoài (đang chạy thì bỏ: không đổi danh sách file giữa chừng)
+        if let Some(m) = self.cho_mo.take().filter(|_| !self.dang_chay()) {
+            self.mo_ngoai(m, cfg, &ctx);
+        }
         if !std::mem::replace(&mut self.da_mac_dinh, true) {
-            let c = cfg.lua_chon_mac_dinh().filter(|c| cfg.da_cai_chon(*c, khoa.get(c.ncc.ma()).map_or("", String::as_str)));
-            self.dat_lua_chon(c);
+            self.tu_chon_profile(cfg, &ctx);
         }
-        // Kho đã đăng xuất ở Cấu hình: về nguồn Máy tính
-        if self.nguon.is_some() && self.nguon_dang_dung(cfg).is_none() {
-            self.nguon = None;
-        }
-        self.la_kho = self.nguon.is_some();
         self.nhan_nen(&ctx);
         self.nhan_dong_bo(&ctx);
+        self.tien_nap(cfg, &ctx);
+        self.theo_doi_profile(cfg, &ctx);
+        self.nhan_ket_noi(&ctx);
+        self.mo_hinh_ok = self.co_mo_hinh(cfg, khoa);
         self.nhan_len_bucket(&ctx, cfg);
         self.nhan_chay(&ctx, cfg);
         self.nhan_lo(&ctx, cfg, khoa);
         self.nhan_doc_lai(&ctx, cfg, khoa);
         self.nop_sheet();
-        let mut cfg_doi = self.nhan_ket_noi(&ctx, cfg);
-        if self.man_dau() {
-            crate::giao_dien::man_dau::dat_kho_nguon_khac(&ctx, cfg.kho.iter().map(|k| k.ten.clone()).collect());
-            let bam = crate::giao_dien::man_dau::ve(ui, &crate::giao_dien::man_dau::BOC_TACH);
-            self.xu_ly_man_dau(bam, cfg, &ctx);
+        let mut cfg_doi = false;
+        let bk = crate::giao_dien::bang_kieu::bang(&ctx);
+        if bk.la_red_hat {
+            let khung = egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8));
+            egui::CentralPanel::default().frame(khung).show(ui, |ui| cfg_doi = self.ve_lam_viec_rh(ui, cfg, khoa));
         } else {
-            let bk = crate::giao_dien::bang_kieu::bang(&ctx);
-            if bk.la_red_hat {
-                let khung = egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8));
-                egui::CentralPanel::default().frame(khung).show(ui, |ui| cfg_doi = self.ve_lam_viec_rh(ui, cfg, khoa));
-            } else {
-                let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
-                egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
-            }
+            let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
         }
-        if let Some(ds) = self.yeu_cau_chay.take() {
-            self.bat_dau(ds, cfg, khoa, &ctx);
+        // Đang nạp nguồn: chờ nạp xong mới chạy (danh sách file chỉ có nghĩa sau khi nạp)
+        if !self.dang_nap() {
+            if let Some(ds) = self.yeu_cau_chay.take() {
+                self.bat_dau(ds, cfg, khoa, &ctx);
+            }
         }
         self.cac_hop(&ctx, cfg);
         cfg_doi |= self.xu_ly_noi_ket_qua(cfg);
@@ -512,6 +450,7 @@ impl ManBocTach {
                 KetQuaHop::Dong => {
                     self.hop_license = None;
                     self.cho_chay = None;
+                    self.ke_hoach = Default::default();
                 }
                 KetQuaHop::DuocChay => {
                     self.hop_license = None;
@@ -524,9 +463,9 @@ impl ManBocTach {
         cfg_doi
     }
 
-    /// Màn đầu: chưa có thư mục, danh sách file, lượt quét hay lượt chạy nào (trạng thái đã chốt, không xét chữ đang gõ).
+    /// Màn đầu: chưa có nguồn, thư mục, danh sách file, lượt nạp hay lượt chạy nào.
     pub(crate) fn man_dau(&self) -> bool {
-        self.thu_muc.trim().is_empty() && !self.dang_go && self.files.is_empty() && self.quet.is_none() && !self.dang_chay() && !self.la_kho && self.dong_bo.is_none()
+        self.thu_muc.trim().is_empty() && self.files.is_empty() && self.quet.is_none() && !self.dang_chay() && self.nap.is_none() && self.nguon_lam.iter().all(|n| n.files.is_empty())
     }
 
     #[cfg(test)]
@@ -543,23 +482,6 @@ impl ManBocTach {
         true
     }
 
-    fn xu_ly_man_dau(&mut self, bam: Option<crate::giao_dien::man_dau::BamManDau>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
-        use crate::giao_dien::man_dau::BamManDau;
-        match bam {
-            Some(BamManDau::Kho(i)) => {
-                if let Some(ma) = cfg.kho.get(i).map(|k| k.ma.clone()) {
-                    self.mo_hop_duyet(cfg, &ma);
-                }
-            }
-            Some(BamManDau::DangNhapKho) => self.mo_hop_dang_nhap(),
-            Some(BamManDau::MoThuMuc) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ctx)),
-            Some(BamManDau::Dan(p)) => {
-                self.mo_duong_dan(p, ctx);
-            }
-            _ => {}
-        }
-    }
-
     /// Khung làm việc: 2 dòng đầu vào, tab Trường / Kết quả, dòng đáy. Trả `true` khi đổi tuỳ chọn cần ghi Cấu hình.
     fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
         let mut cfg_doi = false;
@@ -573,6 +495,10 @@ impl ManBocTach {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
             self.thanh_tab(ui);
             ui.add_space(-ui.spacing().item_spacing.y);
+            if let Some(thieu) = self.thieu_nguon(cfg) {
+                self.ve_thieu_nguon(ui, &thieu);
+                return;
+            }
             if !self.san_sang() {
                 self.gioi_thieu(ui);
                 return;
@@ -586,7 +512,7 @@ impl ManBocTach {
     }
 
     /// Màn giới thiệu khi chưa chọn đủ: cột trái trống như prototype, 3 bước (bước xong có dấu ✓).
-    fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
         let mut gon = !self.mo_trai_gt;
         let rong = if gon { crate::giao_dien::cot_trai::RONG_GON } else { 300.0 };
         egui::Panel::left(if gon { "bt_trai_gt_gon" } else { "bt_trai_gt" }).exact_size(rong).resizable(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
@@ -597,8 +523,8 @@ impl ManBocTach {
         ui.painter().vline(r.left() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
             match crate::giao_dien::gioi_thieu::ve_trang_thai(ui, &crate::giao_dien::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
-                Some(crate::giao_dien::gioi_thieu::Bam::Chon) if self.chon_tm.is_none() => self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx())),
-                Some(crate::giao_dien::gioi_thieu::Bam::MoHinh) => self.mo_o = Some("bt_mo_hinh"),
+                // Nguồn và mô hình do profile quy định: sửa ở Cấu hình
+                Some(crate::giao_dien::gioi_thieu::Bam::Chon) | Some(crate::giao_dien::gioi_thieu::Bam::MoHinh) => self.mo_cau_hinh = true,
                 Some(crate::giao_dien::gioi_thieu::Bam::LoaiTaiLieu) | Some(crate::giao_dien::gioi_thieu::Bam::TruongDuLieu) => self.mo_o = Some("bt_loai"),
                 _ => {}
             }
@@ -613,60 +539,45 @@ impl ManBocTach {
         .inner
     }
 
-    /// 2 dòng đầu vào; trả `true` khi đổi tuỳ chọn cần ghi Cấu hình (ô Google Sheet).
+    /// Màn khi profile chưa có thư mục làm việc nào dùng được: nói rõ lý do và nút mở Cấu hình để sửa profile.
+    pub(super) fn ve_thieu_nguon(&mut self, ui: &mut egui::Ui, thieu: &str) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(chu_de::khung(80.0));
+            let chu = if thieu == "Profile chưa có thư mục" { "Profile chưa có thư mục — Sửa profile".to_string() } else { thieu.to_string() };
+            ui.label(RichText::new(chu).size(chu_de::co(14.0)).color(CHU_PHU));
+            ui.add_space(10.0);
+            if ui.add(nut("Sửa profile")).on_hover_text("Mở Cấu hình › Bóc tách để sửa nguồn, mô hình và nơi ghi của profile").clicked() {
+                self.mo_cau_hinh = true;
+            }
+        });
+    }
+
+    /// 2 dòng đầu vào: Profile · Kiểm tra · Loại tài liệu / Nguồn · Nạp lại · Ghi ra (chỉ xem). Trả `true` khi Cấu hình đổi
+    /// (nhớ profile vừa chọn).
     fn hai_dong_dau_vao(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
         let khe = ui.spacing().item_spacing.x;
         let mut cfg_doi = false;
         let rong_giua = |ui: &egui::Ui| ui.available_width() - crate::giao_dien::widget::RONG_NUT - rong_khoi_phai() - 3.0 * khe - 13.0;
+        let kieu = chon_profile::KieuO { font: None, xanh: XANH_LA, do_: DO, mo: CHU_MO };
         ui.horizontal(|ui| {
-            let nhan = Self::nhan_co_dinh(ui, "Nguồn văn bản:");
+            Self::nhan_co_dinh(ui, "Profile:");
+            let w = rong_giua(ui);
+            let mut chon_pf = None;
             ui.scope(|ui| {
                 kieu_o_chon(ui, Color32::WHITE, VIEN);
-                // Chữ dài (tên kho) cắt "…" trong ô, không nở ô đẩy cả hàng tràn mép phải
-                ui.set_max_width(rong_nguon());
-                egui::ComboBox::from_id_salt("bt_nguon")
-                    .icon(mui_ten_chon)
-                    .truncate()
-                    .width(rong_nguon())
-                    .selected_text(self.ten_nguon(cfg))
-                    .show_ui(ui, |ui| self.menu_nguon(ui, cfg))
-                    .response
-                    .labelled_by(nhan.id);
+                chon_pf = self.o_profile(ui, cfg, w, &kieu);
             });
-            // Bề rộng còn lại đã trừ ô Máy tính → ô đường dẫn kết thúc thẳng ô Mô hình đọc dòng dưới
-            let w = rong_giua(ui);
-            if self.la_kho {
-                // Nguồn kho: gõ `s3://bucket/thư-mục` + Enter, hoặc "Đổi…" ngay sau ô
-                let co_doi = self.co_nut_doi_kho(cfg);
-                let rong_doi = if co_doi { 58.0 + khe } else { 0.0 };
-                let cao = ui.spacing().interact_size.y.max(chu_de::khung(26.0));
-                let (r, _) = ui.allocate_exact_size(egui::vec2(w - rong_doi, cao), Sense::hover());
-                let o_doi = co_doi.then(|| ui.allocate_exact_size(egui::vec2(58.0, cao), Sense::hover()).0);
-                self.o_duong_dan_kho(ui, cfg, false, r, o_doi, Some(nhan.id));
-                let dang = self.dang_dong_bo();
-                if ui.add_enabled(!self.dang_chay(), nut(if dang { "Dừng" } else { "Đồng bộ" })).on_hover_text("Tải PDF mới / đã đổi từ kho về máy rồi mở như thư mục").clicked() {
-                    self.bam_dong_bo(cfg, ui.ctx());
-                }
-            } else {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.thu_muc).hint_text("Chọn thư mục PDF (gồm cả thư mục con)").desired_width(w).margin(Margin { left: 8, ..crate::giao_dien::widget::LE_O_CO_NUT_XOA }));
-                self.dang_go = r.has_focus();
-                if !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá đường dẫn") {
-                    self.dang_go = false;
-                    r.surrender_focus();
-                    self.chon_thu_muc(String::new(), ui.ctx());
-                }
-                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
-                    let tm = self.thu_muc.clone();
-                    self.chon_thu_muc(tm, ui.ctx());
-                }
-                if ui.add_enabled(self.chon_tm.is_none(), nut("Chọn")).clicked() {
-                    self.chon_tm = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
-                }
+            let dang = self.dang_thu_ket_noi();
+            if ui.add_enabled(self.profile.is_some() && !dang, nut(if dang { "Đang thử…" } else { "Kiểm tra" })).on_hover_text("Kiểm tra kết nối tới mọi mô hình đang bật của profile").on_disabled_hover_text("Chưa có profile").clicked() {
+                self.kiem_tra_ket_noi(ui.ctx(), cfg, khoa);
+            }
+            if let Some(ma) = chon_pf {
+                cfg_doi |= self.chon_profile(&ma, cfg, ui.ctx());
             }
             ui.add_space(10.0);
             ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
                 let mut chon = None;
-                // Cột nhãn chung 2 dòng khối phải: "Loại tài liệu" / "Ghi ra" thẳng mép trái, ô chọn và ô tick Excel cùng 1 cột
+                // Cột nhãn chung 2 dòng khối phải: "Loại tài liệu" / "Ghi ra" thẳng mép trái
                 nhan_khoi_phai(ui, "Loại tài liệu").on_hover_text("Mỗi loại tài liệu có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
                 ui.scope(|ui| {
                     kieu_o_chon(ui, Color32::WHITE, VIEN);
@@ -694,94 +605,43 @@ impl ManBocTach {
         });
         ui.add_space(8.0 - ui.spacing().item_spacing.y);
         ui.horizontal(|ui| {
-            Self::nhan_co_dinh(ui, "Mô hình đọc:");
+            Self::nhan_co_dinh(ui, "Nguồn:");
             let w = rong_giua(ui);
-            let ds = Self::ds_lua_chon(cfg, khoa);
             let mut chon = None;
-            let mut mo_ch = false;
-            let o = ui.scope(|ui| {
+            ui.scope(|ui| {
                 kieu_o_chon(ui, Color32::WHITE, VIEN);
-                let hien = self.lua_chon().map_or_else(|| RichText::new("— Chọn mô hình bóc tách —"), |c| RichText::new(cau_hinh::ten_mo_hinh(cfg, c)));
-                // Như ô Mẫu mục lục: không vẽ mũi tên (bấm cả ô mở danh sách), đuôi ô dành cho trạng thái + ⓧ.
-                // ComboBox vẽ hẹp hơn ô chữ cùng tham số ~2 px (đo trên ảnh chụp) → bù để thẳng ô đường dẫn dòng trên
-                ui.set_max_width(w + 1.0);
-                let ph = egui::ComboBox::from_id_salt("bt_mo_hinh").icon(|_, _, _, _| {}).truncate().width(w + 1.0).selected_text(hien).show_ui(ui, |ui| {
-                    for c in &ds {
-                        if ui.selectable_label(self.lua_chon() == Some(*c), cau_hinh::ten_mo_hinh(cfg, *c)).clicked() {
-                            chon = Some(*c);
-                        }
-                    }
-                    if ds.is_empty() {
-                        ui.label(RichText::new("Chưa khai mô hình nào").color(CHU_MO));
-                    }
-                    ui.separator();
-                    if ui.selectable_label(false, "Cấu hình mô hình…").clicked() {
-                        mo_ch = true;
-                    }
-                });
-                ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Mô hình đọc"));
-                if self.mo_o == Some("bt_mo_hinh") {
-                    self.mo_o = None;
-                    egui::Popup::open_id(ui.ctx(), ph.response.id.with("popup"));
-                }
-                ph.response.rect
+                chon = self.o_nguon(ui, w, &kieu);
             });
-            let o = o.inner;
-            if self.ncc.is_some() && crate::giao_dien::widget::nut_xoa_trong_o(ui, o, "Bỏ chọn mô hình") {
-                self.dat_lua_chon(None);
-                self.ket_noi = None;
-                self.truong.bo_ket_qua_thu();
-            }
-            // Trạng thái kết nối trong ô, trước ⓧ
-            if let Some(KetNoi::Xong(c, kq)) = &self.ket_noi {
-                if Some(*c) == self.lua_chon() {
-                    let (chu, mau) = match kq {
-                        Ok(()) => ("Đã kết nối".to_string(), XANH_LA),
-                        Err(_) => ("Lỗi kết nối".to_string(), DO),
-                    };
-                    let f = egui::FontId::proportional(chu_de::co(12.0));
-                    let g = ui.painter().layout_no_wrap(chu, f, mau);
-                    let x = o.right() - 30.0 - g.size().x;
-                    ui.painter().circle_filled(egui::pos2(x - 8.0, o.center().y), 3.5, mau);
-                    let r = Rect::from_min_size(egui::pos2(x, o.center().y - g.size().y / 2.0), g.size());
-                    ui.painter().galley(r.min, g, mau);
-                    if let Err(e) = kq {
-                        ui.interact(r, ui.scope_id().with("bt_loi_kn"), Sense::hover()).on_hover_text(e);
-                    }
+            let (chu, bat) = if self.dang_nap() { ("Dừng", self.dang_dong_bo()) } else { ("Nạp lại", self.profile.is_some() && !self.dang_chay()) };
+            if ui.add_enabled(bat, nut(chu)).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: tải PDF mới / đã đổi về máy)").clicked() {
+                if self.dang_nap() {
+                    self.bam_dong_bo(cfg, ui.ctx());
+                } else {
+                    self.nap_lai_nguon(cfg, ui.ctx());
                 }
             }
-            if let Some(c) = chon {
-                if self.lua_chon() != Some(c) {
-                    self.dat_lua_chon(Some(c));
-                    self.truong.bo_ket_qua_thu();
-                }
-                // Bấm chọn mô hình: tự kiểm tra kết nối, model cũ đã ngừng thì đổi sang model dùng được
-                self.kiem_tra_ket_noi(ui.ctx(), cfg, khoa);
-            }
-            if mo_ch {
-                self.mo_cau_hinh = true;
-            }
-            let dang = matches!(self.ket_noi, Some(KetNoi::Dang(..)));
-            if ui.add_enabled(self.ncc.is_some() && !dang, nut(if dang { "Đang thử…" } else { "Kiểm tra" })).on_hover_text("Kiểm tra kết nối tới mô hình đọc").on_disabled_hover_text("Chọn mô hình đọc trước").clicked() {
-                self.kiem_tra_ket_noi(ui.ctx(), cfg, khoa);
+            if let Some(j) = chon {
+                self.chuyen_nguon(j);
             }
             ui.add_space(10.0);
             ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
                 nhan_khoi_phai(ui, "Ghi ra");
+                let n_sheet = self.profile_hien_tai(cfg).map_or(0, |p| p.sheet.iter().filter(|s| s.bat).count());
                 let mut excel = true;
-                ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text("File Excel luôn được tạo");
+                ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text(self.tom_tat_ghi_ra(cfg));
                 ui.add_space(14.0);
-                if crate::giao_dien::khung_hop::o_tick(ui, &mut cfg.ghi_sheet, "Google Sheet").changed() {
-                    cfg_doi = true;
-                }
+                let mut co_sheet = n_sheet > 0;
+                let chu = if n_sheet > 1 { format!("Google Sheet ({n_sheet})") } else { "Google Sheet".to_string() };
+                ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut co_sheet, &chu)).response.on_disabled_hover_text("Đổi nơi ghi ở Cấu hình › Bóc tách (Sửa profile)");
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let co_link = !cfg.sheet_link.trim().is_empty();
+                    let link = self.link_sheet(cfg);
+                    let co_link = !link.is_empty();
                     let l = ui.add_enabled(co_link, egui::Label::new(RichText::new("Mở Sheet").color(CHU)).sense(Sense::click()));
                     if co_link && l.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    if l.on_disabled_hover_text("Nhập link Google Sheet ở Cấu hình › Bóc tách › Ghi kết quả").clicked() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(cfg.sheet_link.trim()));
+                    if l.on_disabled_hover_text("Profile chưa ghi ra Google Sheet nào có link").clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(link));
                     }
                 });
             });
@@ -860,10 +720,10 @@ impl ManBocTach {
                 let trang = self.so_trang_doc();
                 job.append(" · Trang sẽ đọc: ", 0.0, c.thuong.clone());
                 job.append(&so_nguyen(trang), 0.0, c.dam.clone());
-                if self.lo_bat() {
+                if self.lo_bat(cfg) {
                     job.append(" · Gửi theo lô: kết quả về trong vài phút tới 24 giờ", 0.0, c.thuong.clone());
-                } else if let Some(n) = self.ncc {
-                    let ss = cfg.song_song_chay(n).max(1);
+                } else if let Some(p) = self.profile_hien_tai(cfg) {
+                    let ss = p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.gioi_han.song_song_chay()).sum::<usize>().max(1);
                     let giay = trang as f32 * self.truong.giay_moi_trang().unwrap_or(GIAY_MOI_TRANG) / ss as f32;
                     job.append(&format!(" · Ước tính ~{}", crate::giao_dien::dinh_dang::gio_phut_giay(Duration::from_secs_f32(giay))), 0.0, c.thuong.clone());
                     job.append(&format!(" ({ss} yêu cầu song song)"), 0.0, c.mo.clone());
@@ -877,29 +737,41 @@ impl ManBocTach {
     }
 
     /// Nút chạy chính theo trạng thái: (loại nút, nhãn, gợi ý, bật được, danh sách file đang hiện theo ô lọc).
-    fn nut_chay_hien_tai(&self) -> (ket_qua::NutChay, String, String, bool, Vec<usize>) {
+    fn nut_chay_hien_tai(&self, cfg: &CauHinhBocTach) -> (ket_qua::NutChay, String, String, bool, Vec<usize>) {
         let san_sang = self.san_sang();
         let hien = if san_sang { self.hien() } else { vec![] };
         let nut = ket_qua::nut_chay(&self.tt, self.kq.loc.trim().is_empty(), hien.len());
         let (chu, goi_y) = match nut {
-            _ if !san_sang => ("Bắt đầu".to_string(), "Chọn nguồn văn bản, mô hình đọc và loại tài liệu trước".to_string()),
-            ket_qua::NutChay::BatDau => ("Bắt đầu".into(), "Đọc mọi file PDF trong thư mục".into()),
+            _ if !san_sang => ("Bắt đầu".to_string(), "Cần có nguồn có file PDF, profile có mô hình đọc dùng được và loại tài liệu".to_string()),
+            ket_qua::NutChay::BatDau => ("Bắt đầu".into(), if self.nhieu_nguon() { "Đọc mọi file PDF của mọi nguồn trong profile".into() } else { "Đọc mọi file PDF trong thư mục".into() }),
             ket_qua::NutChay::TiepTuc(n) => (format!("Tiếp tục ({n})"), format!("Chỉ đọc {n} file chưa có kết quả — file đã đọc giữ nguyên, không đọc lại")),
             ket_qua::NutChay::ChayLaiTatCa => ("Chạy lại tất cả".into(), "Mọi file đã có kết quả — đọc lại cả thư mục (hỏi xác nhận trước)".into()),
             ket_qua::NutChay::ChayLaiLoc(k) => (format!("Chạy lại ({k})"), format!("Đọc lại {k} file đang hiện theo bộ lọc")),
         };
         // Gọi theo lô: nút gửi lô thay vì đọc ngay
-        let (chu, goi_y) = if san_sang && self.lo_bat() {
+        let (chu, goi_y) = if san_sang && self.lo_bat(cfg) {
             let chu = match nut {
                 ket_qua::NutChay::TiepTuc(k) | ket_qua::NutChay::ChayLaiLoc(k) => format!("Gửi lô ({k})"),
                 _ => "Gửi lô".into(),
             };
-            (chu, format!("{goi_y} — gửi theo lô Vertex: rẻ ~50%, kết quả về trong vài phút tới 24 giờ, app tự nhận khi xong (đổi ở ô Mô hình đọc)"))
+            (chu, format!("{goi_y} — gửi theo lô Vertex: rẻ ~50%, kết quả về trong vài phút tới 24 giờ, app tự nhận khi xong (đổi ở profile)"))
         } else {
             (chu, goi_y)
         };
         let bat = san_sang && !hien.is_empty() && self.kq.doc_lai.is_none();
         (nut, chu, goi_y, bat, hien)
+    }
+
+    /// Điều kèm theo lần chạy sắp tới: profile nhiều nguồn thì các nguồn còn lại cũng chạy (cùng cách chọn file như nút);
+    /// "chạy lại theo bộ lọc" chỉ áp cho nguồn đang xem.
+    pub(crate) fn dat_ke_hoach(&mut self, nut: ket_qua::NutChay) {
+        let nguon_khac = match nut {
+            _ if !self.nhieu_nguon() => None,
+            ket_qua::NutChay::BatDau | ket_qua::NutChay::TiepTuc(_) => Some(ket_qua::DsChay::ChuaDoc),
+            ket_qua::NutChay::ChayLaiTatCa => Some(ket_qua::DsChay::TatCa),
+            ket_qua::NutChay::ChayLaiLoc(_) => None,
+        };
+        self.ke_hoach = ket_qua::KeHoach { nguon_khac, chay_lai_loi: false };
     }
 
     /// Bấm nút chạy chính. `xac_nhan` (mẫu Red Hat): hỏi trước, trừ "Chạy lại tất cả" vốn đã có hộp riêng; Cổ điển chạy ngay.
@@ -911,6 +783,7 @@ impl ManBocTach {
                 if xac_nhan {
                     self.hop = Some(Hop::XacNhanChay(ds, nut));
                 } else {
+                    self.dat_ke_hoach(nut);
                     self.yeu_cau_chay = Some(ds);
                 }
             }
@@ -940,14 +813,16 @@ impl ManBocTach {
                     }
                     if !dung {
                         ui.add_space(8.0);
-                        ket_qua::nut_nhip(ui, &c.nhip);
+                        if let Some(n) = c.nhip.first() {
+                            ket_qua::nut_nhip(ui, n);
+                        }
                     }
                     return;
                 }
                 if self.nut_lo(ui, cfg) {
                     return;
                 }
-                let (nut, chu, goi_y, bat, hien) = self.nut_chay_hien_tai();
+                let (nut, chu, goi_y, bat, hien) = self.nut_chay_hien_tai(cfg);
                 if ui.add_enabled(bat, nut_mau(&chu, if bat { XANH_LA } else { NUT_TAT }).min_size(egui::vec2(chu_de::khung(130.0), chu_de::khung(28.0)))).on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
                     self.bam_nut_chay(nut, hien, false);
                 }
@@ -960,8 +835,9 @@ impl ManBocTach {
     }
 
     fn cac_hop(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
+        let link_sheet = self.link_sheet(cfg);
         if let Some(t) = &self.tong_ket {
-            match ket_qua::ve_tong_ket_theo_giao_dien(ctx, t, &cfg.sheet_link) {
+            match ket_qua::ve_tong_ket_theo_giao_dien(ctx, t, &link_sheet) {
                 Some(ket_qua::ViecTongKet::XemLoi) => {
                     self.tong_ket = None;
                     self.tab = Tab::KetQua;
@@ -970,7 +846,9 @@ impl ManBocTach {
                 Some(ket_qua::ViecTongKet::ChayLaiLoi) => {
                     self.tong_ket = None;
                     self.tab = Tab::KetQua;
-                    // Đọc lại đúng các file lỗi; kết quả tốt cũ của file nào cũng không bị mất nếu lại lỗi
+                    // Đọc lại đúng các file lỗi (mọi nguồn của profile); không trừ thêm lượt, ghi vào cùng file Excel;
+                    // kết quả tốt cũ của file nào cũng không bị mất nếu lại lỗi
+                    self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::Loi), chay_lai_loi: true };
                     self.yeu_cau_chay = Some(ket_qua::chi_so_loi(&self.tt));
                 }
                 Some(ket_qua::ViecTongKet::Dong) => self.tong_ket = None,
@@ -983,7 +861,7 @@ impl ManBocTach {
             self.hop = None;
         }
         let la_red_hat = crate::giao_dien::bang_kieu::bang(ctx).la_red_hat;
-        let lua_chon = self.lua_chon();
+        let thong_tin = (self.mo_hinh_va_ghi_ra(cfg), self.thu_muc.clone());
         let Some(hop) = &mut self.hop else { return };
         let mut dong = false;
         let mut sau: Option<Hop> = None;
@@ -1026,9 +904,10 @@ impl ManBocTach {
             Hop::XacNhanChayLai => {
                 let tong = self.files.len();
                 let da_co = (0..tong).filter(|&i| !matches!(self.tt.get(i), Some(ket_qua::TrangThai::Cho) | None)).count();
-                let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &self.thu_muc, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), ncc: lua_chon, cfg }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
+                let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
                 match tra_loi {
                     Some(true) => {
+                        self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::TatCa), chay_lai_loi: false };
                         self.yeu_cau_chay = Some((0..tong).collect());
                         dong = true;
                     }
@@ -1036,9 +915,11 @@ impl ManBocTach {
                     None => {}
                 }
             }
-            Hop::XacNhanChay(ds, nut) => match ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &self.thu_muc, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), ncc: lua_chon, cfg }, ds, *nut, 0) {
+            Hop::XacNhanChay(ds, nut) => match ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, ds, *nut, 0) {
                 Some(true) => {
+                    let nut = *nut;
                     self.yeu_cau_chay = Some(std::mem::take(ds));
+                    self.dat_ke_hoach(nut);
                     dong = true;
                 }
                 Some(false) => dong = true,

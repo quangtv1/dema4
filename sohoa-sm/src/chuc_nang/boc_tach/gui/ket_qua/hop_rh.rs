@@ -9,10 +9,8 @@ use std::time::Duration;
 use eframe::egui;
 
 use super::{NutChay, TongKet, TrangThai, ViecTongKet};
-use crate::chuc_nang::boc_tach::core::excel;
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu;
-use crate::chuc_nang::boc_tach::gui::{cau_hinh, FilePdf, ManBocTach};
-use crate::chung::cau_hinh::CauHinhBocTach;
+use crate::chuc_nang::boc_tach::gui::{FilePdf, ManBocTach};
 use crate::giao_dien::bang_kieu;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::dinh_dang::{gio_phut_giay, so_nguyen};
@@ -24,8 +22,10 @@ pub(crate) struct ThongTinChay<'a> {
     pub thu_muc: &'a str,
     pub files: &'a [FilePdf],
     pub loai: Option<&'a LoaiTaiLieu>,
-    pub ncc: Option<crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon>,
-    pub cfg: &'a CauHinhBocTach,
+    /// Chữ tóm tắt mô hình đang bật của profile.
+    pub mo_hinh: String,
+    /// Nơi ghi: Excel + số Google Sheet của profile.
+    pub ghi_ra: String,
 }
 
 /// Tiêu đề, nhãn nút xác nhận, và có phải việc ghi đè (nút đỏ) của từng nút chạy.
@@ -55,16 +55,11 @@ fn bao_xac_nhan(nut: NutChay, tong_file: usize, da_co: usize) -> Option<(KieuBao
 fn dong_xac_nhan(t: &ThongTinChay, ds: &[usize]) -> Vec<(&'static str, String)> {
     // Số trang thật sự gửi đọc theo trang đọc của loại tài liệu
     let trang: usize = ds.iter().filter_map(|&i| t.files.get(i)).map(|f| t.loai.map_or(f.so_trang, |l| l.trang_doc.cac_trang(f.so_trang).len())).sum();
-    let excel = excel::duong_dan(Path::new(t.thu_muc.trim()), &t.cfg.thu_muc_excel);
-    let mut ghi_ra = excel.display().to_string();
-    if t.cfg.ghi_sheet {
-        ghi_ra += " · Google Sheet";
-    }
     vec![
         ("Nguồn", format!("{} · {} file · {} trang sẽ đọc", t.thu_muc.trim(), so_nguyen(ds.len()), so_nguyen(trang))),
-        ("Mô hình đọc", t.ncc.map_or_else(|| "—".to_string(), |n| cau_hinh::ten_mo_hinh(t.cfg, n))),
+        ("Mô hình đọc", t.mo_hinh.clone()),
         ("Loại tài liệu", t.loai.map_or_else(|| "—".to_string(), |l| format!("{} · {} trường", l.ten, l.truong.len()))),
-        ("Ghi ra", ghi_ra),
+        ("Ghi ra", t.ghi_ra.clone()),
     ]
 }
 
@@ -239,8 +234,8 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
 mod tests {
     use super::*;
 
-    fn thong_tin<'a>(cfg: &'a CauHinhBocTach, files: &'a [FilePdf], loai: Option<&'a LoaiTaiLieu>) -> ThongTinChay<'a> {
-        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, ncc: Some(crate::chuc_nang::boc_tach::core::mo_hinh::LuaChon::ngay(crate::chuc_nang::boc_tach::core::mo_hinh::NhaCungCap::NoiBo)), cfg }
+    fn thong_tin<'a>(files: &'a [FilePdf], loai: Option<&'a LoaiTaiLieu>) -> ThongTinChay<'a> {
+        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, mo_hinh: "GPU-01".into(), ghi_ra: "/d/Van_ban_boc_tach.xlsx".into() }
     }
 
     fn file(ten: &str, so_trang: usize) -> FilePdf {
@@ -262,26 +257,16 @@ mod tests {
 
     #[test]
     fn bang_xac_nhan_dem_trang_theo_trang_doc_cua_loai() {
-        let cfg = CauHinhBocTach::default();
         let loai = crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san().remove(0);
         let files = [file("a.pdf", 4), file("b.pdf", 1), file("c.pdf", 3)];
         // Văn bản hành chính đọc trang đầu + trang cuối: 4 → 2, 1 → 1, 3 → 2
-        let hang = dong_xac_nhan(&thong_tin(&cfg, &files, Some(&loai)), &[0, 1, 2]);
+        let hang = dong_xac_nhan(&thong_tin(&files, Some(&loai)), &[0, 1, 2]);
         assert_eq!(hang[0].1, "/d/Van_ban · 3 file · 5 trang sẽ đọc");
         assert_eq!(hang[2].1, format!("{} · {} trường", loai.ten, loai.truong.len()));
         // Chỉ chạy 1 file
-        assert_eq!(dong_xac_nhan(&thong_tin(&cfg, &files, Some(&loai)), &[0])[0].1, "/d/Van_ban · 1 file · 2 trang sẽ đọc");
+        assert_eq!(dong_xac_nhan(&thong_tin(&files, Some(&loai)), &[0])[0].1, "/d/Van_ban · 1 file · 2 trang sẽ đọc");
         // Chưa chọn loại: tính mọi trang
-        assert_eq!(dong_xac_nhan(&thong_tin(&cfg, &files, None), &[0, 1])[0].1, "/d/Van_ban · 2 file · 5 trang sẽ đọc");
+        assert_eq!(dong_xac_nhan(&thong_tin(&files, None), &[0, 1])[0].1, "/d/Van_ban · 2 file · 5 trang sẽ đọc");
         assert!(hang[3].1.ends_with("Van_ban_boc_tach.xlsx"), "{}", hang[3].1);
-    }
-
-    #[test]
-    fn bang_xac_nhan_ghi_ra_them_google_sheet_khi_bat() {
-        let mut cfg = CauHinhBocTach::default();
-        let files = [file("a.pdf", 1)];
-        assert!(!dong_xac_nhan(&thong_tin(&cfg, &files, None), &[0])[3].1.contains("Google Sheet"));
-        cfg.ghi_sheet = true;
-        assert!(dong_xac_nhan(&thong_tin(&cfg, &files, None), &[0])[3].1.ends_with(" · Google Sheet"));
     }
 }
