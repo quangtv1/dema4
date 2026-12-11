@@ -111,7 +111,7 @@ impl ManBocTach {
         self.tong_ket = None;
         self.an_hop_chay = false;
         self.tab = crate::chuc_nang::boc_tach::gui::Tab::KetQua;
-        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, lan, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo });
+        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, lan, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo, loai_mo_hinh: Vec::new() });
     }
 
     pub(crate) fn nhan_chay(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
@@ -160,6 +160,7 @@ impl ManBocTach {
                     }
                 }
                 SuKien::DungSom(l) => c.dung_som = Some(l),
+                SuKien::LoaiMoHinh(l) => c.loai_mo_hinh.push(l),
                 SuKien::HetHang => {
                     let c = self.chay.take().unwrap();
                     self.thoi_gian_chay = Some(c.bat_dau.elapsed());
@@ -233,6 +234,7 @@ impl ManBocTach {
             thoi_gian: c.bat_dau.elapsed(),
             so_file_chay: c.xong,
             dung_som: c.dung_som.clone(),
+            loai_mo_hinh: c.loai_mo_hinh.clone(),
             excel: self.excel.clone(),
             tab_sheet: self.sheet.as_ref().map(|_| self.tab_sheet.clone()),
             co_telegram: false,

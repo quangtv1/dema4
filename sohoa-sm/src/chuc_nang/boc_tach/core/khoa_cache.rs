@@ -66,13 +66,19 @@ pub fn ghi_vao(f: &Path, bi_mat: &str, ma_may: &str, ds: &BTreeMap<String, Strin
     }
     let ro = serde_json::to_vec(ds).map_err(std::io::Error::other)?;
     let s = ma_hoa(&khoa(bi_mat, ma_may), &ro).ok_or_else(|| std::io::Error::other("không mã hoá được khoá"))?;
-    std::fs::write(f, s)?;
+    // File đang có mà không giải mã được (bản build / máy khác ghi): giữ lại cạnh bên, không ghi đè mất khoá
+    if f.exists() && std::fs::read_to_string(f).ok().and_then(|c| giai_ma(&khoa(bi_mat, ma_may), &c)).is_none() {
+        let _ = std::fs::rename(f, f.with_extension("bin.khong_doc_duoc"));
+    }
+    // Ghi file tạm rồi đổi tên: tắt máy giữa chừng không để lại file hỏng
+    let tam = f.with_extension("bin.tam");
+    std::fs::write(&tam, s)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(f, std::fs::Permissions::from_mode(0o600));
+        let _ = std::fs::set_permissions(&tam, std::fs::Permissions::from_mode(0o600));
     }
-    Ok(())
+    std::fs::rename(&tam, f)
 }
 
 /// Khoá đã lưu của máy này.
@@ -105,6 +111,11 @@ mod tests {
         assert_ne!(std::fs::read_to_string(&f).unwrap(), tren_dia);
         std::fs::write(&f, "hỏng").unwrap();
         assert!(doc_tu(&f, "bi-mat-build", "MAY-A").is_empty());
+        // Ghi đè lên file không đọc được → bản cũ được giữ lại cạnh bên
+        ghi_vao(&f, "bi-mat-khac", "MAY-A", &ds).unwrap();
+        ghi_vao(&f, "bi-mat-build", "MAY-A", &ds).unwrap();
+        assert!(d.join("khoa.bin.khong_doc_duoc").exists());
+        assert_eq!(doc_tu(&f, "bi-mat-build", "MAY-A"), ds);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

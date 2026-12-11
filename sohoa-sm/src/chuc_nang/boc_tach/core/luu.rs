@@ -154,7 +154,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dema4_bt_luu_{}", std::process::id()));
         let f = d.join("boc_tach.jsonl");
         let l = &co_san()[0];
-        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![], token: (0, 0) };
+        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![], token: (0, 0), mo_hinh: String::new() };
         ghi_them(&f, &BanGhi::tu_ket_qua("HS01/a.pdf", l, &kq)).unwrap();
         ghi_them(&f, &BanGhi::loi("HS01/b.pdf", l, 2, "Mô hình không trả JSON ở trang 1")).unwrap();
         std::fs::OpenOptions::new().append(true).open(&f).unwrap().write_all(b"{\"file\": \"ghi d").unwrap();

@@ -420,7 +420,8 @@ impl MoHinhBocTach {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum CachGhiSheet {
     ServiceAccount,
     AppsScript,
@@ -429,7 +430,8 @@ pub enum CachGhiSheet {
 pub const SONG_SONG_KHOANG: (u32, u32) = (1, 16);
 pub const CHO_KHOANG: (u32, u32) = (10, 600);
 pub const DPI_KHOANG: (u32, u32) = (72, 400);
-pub const CANH_KHOANG: (u32, u32) = (512, 4096);
+/// Tối đa = cạnh dài A3 ở 300 DPI.
+pub const CANH_KHOANG: (u32, u32) = (512, 4961);
 pub const JPEG_KHOANG: (u32, u32) = (30, 100);
 pub const TOKEN_KHOANG: (u32, u32) = (256, 16384);
 pub const YEU_CAU_PHUT_KHOANG: (u32, u32) = (0, 1000);
@@ -471,11 +473,29 @@ pub struct CauHinhBocTach {
     pub lo_bucket: String,
     /// Vùng Vertex; trống = global.
     pub lo_vung: String,
+    /// Kho mô hình đọc (chỉ kết nối), dùng chung mọi profile.
+    pub ds_mo_hinh: Vec<crate::chuc_nang::boc_tach::core::profile::MoHinhKho>,
+    /// Kho Google Sheet.
+    pub ds_sheet: Vec<crate::chuc_nang::boc_tach::core::profile::SheetKho>,
+    pub ds_profile: Vec<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>,
+    /// Mã profile ★ mặc định; trống = chưa đặt.
+    pub profile_mac_dinh: String,
+    /// Mẫu Nâng cao: chép vào từng mô hình khi tạo profile / thêm mô hình vào profile.
+    pub nang_cao: crate::chuc_nang::boc_tach::core::profile::GioiHan,
+    /// Tên file Excel 1 nguồn: `{nguon}`, `{profile}`, `{ngay}`.
+    pub mau_ten_excel: String,
+    /// Đã có danh sách profile (file ghi `bt_da_chuyen=1`); chưa → chuyển từ thông số cũ khi đọc.
+    pub da_chuyen: bool,
+    /// Bộ đếm cấp mã mới cho mô hình / Sheet / profile (không tái dùng mã đã xoá).
+    pub ma_tiep: u32,
 }
+
+/// Mẫu tên Excel mặc định (giữ như bản trước: `<nguồn>_boc_tach.xlsx`).
+pub const MAU_TEN_EXCEL_MAC_DINH: &str = "{nguon}_boc_tach";
 
 impl Default for CauHinhBocTach {
     fn default() -> Self {
-        Self {
+        let mut b = Self {
             kho: Vec::new(),
             noi_ket_qua: None,
             mo_hinh: NhaCungCap::TAT_CA.map(MoHinhBocTach::mac_dinh),
@@ -495,11 +515,74 @@ impl Default for CauHinhBocTach {
             lo_file_khoa: String::new(),
             lo_bucket: String::new(),
             lo_vung: String::new(),
-        }
+            ds_mo_hinh: Vec::new(),
+            ds_sheet: Vec::new(),
+            ds_profile: Vec::new(),
+            profile_mac_dinh: String::new(),
+            nang_cao: Default::default(),
+            mau_ten_excel: MAU_TEN_EXCEL_MAC_DINH.into(),
+            da_chuyen: false,
+            ma_tiep: 0,
+        };
+        // Máy cài mới: 1 profile "Mặc định" (ổ cứng + máy chủ nội bộ)
+        b.chuyen_cau_hinh_cu(false);
+        b
     }
 }
 
 impl CauHinhBocTach {
+    /// Dựng Kho mô hình / Sheet + profile "Mặc định" từ thông số theo nhà cung cấp (bản trước chưa có profile).
+    /// `co_cu`: file cấu hình có thông số Bóc tách cũ → chuyển cả 5 nhà cung cấp (không dựa vào khoá API: file khoá có thể
+    /// chưa giải mã được ở bản build này), lô, Sheet; máy cài mới chỉ có máy chủ nội bộ.
+    /// Mã cố định = mã nhà cung cấp / `gemini_lo` / `sheet` để khoá API cũ vẫn tìm được (`profile::khoa_mo_hinh`).
+    pub fn chuyen_cau_hinh_cu(&mut self, co_cu: bool) {
+        use crate::chuc_nang::boc_tach::core::profile::*;
+        let mut ds_mh = Vec::new();
+        for n in NhaCungCap::TAT_CA.into_iter().filter(|n| *n == NhaCungCap::NoiBo || co_cu) {
+            let m = self.mo_hinh(n);
+            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_bucket: String::new(), lo_vung: String::new(), lo_file_khoa: String::new() });
+        }
+        let co_lo = co_cu && self.da_cai_lo();
+        if co_lo {
+            // File khoá lô trống ở bản cũ = dùng file khoá của Google Sheet → chép đường dẫn thật vào mô hình lô
+            let c = self.cau_hinh_lo();
+            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini theo lô".into(), loai: LoaiMoHinh::GeminiLo, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_bucket: c.bucket, lo_vung: c.vung, lo_file_khoa: c.file_khoa });
+        }
+        let mut ds_sheet = Vec::new();
+        if co_cu && (!self.sheet_link.trim().is_empty() || self.sheet_cach == CachGhiSheet::AppsScript) {
+            ds_sheet.push(SheetKho { ma: MA_SHEET_CU.into(), ten: "Google Sheet".into(), link: self.sheet_link.clone(), cach: self.sheet_cach, file_khoa: self.sheet_file_khoa.clone() });
+        }
+        // Mô hình của profile = ★ mặc định cũ, giữ nguyên thông số cũ để chạy ra cùng kết quả
+        let ncc = self.mac_dinh.unwrap_or(NhaCungCap::NoiBo);
+        let (ma, loai) = if co_lo && self.mac_dinh_lo { (MA_LO_CU.to_string(), LoaiMoHinh::GeminiLo) } else if co_cu { (ncc.ma().to_string(), LoaiMoHinh::tu_ncc(ncc)) } else { (NhaCungCap::NoiBo.ma().to_string(), LoaiMoHinh::NoiBo) };
+        let gioi_han = if co_cu {
+            let m = self.mo_hinh(loai.ncc());
+            let mut g = GioiHan { yeu_cau_phut: m.yeu_cau_phut, cho_s: m.cho_s, song_song: Some(m.song_song), max_tokens: m.max_tokens, dpi: self.dpi, canh_toi_da: self.canh_toi_da, jpeg: self.jpeg };
+            if loai == LoaiMoHinh::Gemini {
+                g.song_song = None;
+            }
+            g
+        } else {
+            GioiHan::tu_mau(&self.nang_cao, loai)
+        };
+        let sheet = ds_sheet.iter().map(|s| SheetProfile { ma: s.ma.clone(), tab: self.sheet_tab.clone(), bat: self.ghi_sheet }).collect();
+        self.ds_profile = vec![ProfileBocTach {
+            ma: MA_PROFILE_MAC_DINH.into(),
+            ten: "Mặc định".into(),
+            dung: true,
+            // Thư mục nguồn chưa biết (bản cũ chọn mỗi lần chạy) → màn Bóc tách nhắc sửa profile
+            nguon: vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: String::new() }, bat: true }],
+            mo_hinh: vec![MoHinhProfile { ma, trong_so: 1, bat: true, gioi_han }],
+            sheet,
+            thu_muc_excel: self.thu_muc_excel.clone(),
+            noi_ket_qua: self.noi_ket_qua.clone(),
+        }];
+        self.ds_mo_hinh = ds_mh;
+        self.ds_sheet = ds_sheet;
+        self.profile_mac_dinh = MA_PROFILE_MAC_DINH.into();
+        self.da_chuyen = true;
+    }
+
     /// Thông số gọi theo lô (file khoá trống → dùng file khoá service account của Google Sheet).
     pub fn cau_hinh_lo(&self) -> crate::chuc_nang::boc_tach::core::lo_vertex::CauHinhLo {
         let file_khoa = if self.lo_file_khoa.trim().is_empty() { &self.sheet_file_khoa } else { &self.lo_file_khoa };
@@ -670,6 +753,28 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         "lo_bucket" => b.lo_bucket = v.into(),
         "lo_vung" => b.lo_vung = v.into(),
         "kho" => b.kho = crate::chung::luu_tru_s3::kho_dang_nhap::doc_ds_json(v),
+        // JSON hỏng → giữ danh sách đang có (không làm hỏng cả file)
+        "ds_mo_hinh" => b.ds_mo_hinh = serde_json::from_str(v).unwrap_or_else(|_| b.ds_mo_hinh.clone()),
+        "ds_sheet" => b.ds_sheet = serde_json::from_str(v).unwrap_or_else(|_| b.ds_sheet.clone()),
+        "ds_profile" => {
+            if let Ok(mut ds) = serde_json::from_str::<Vec<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>>(v) {
+                ds.iter_mut().flat_map(|p| p.mo_hinh.iter_mut()).for_each(|m| {
+                    m.gioi_han.kep();
+                    m.trong_so = m.trong_so.max(1);
+                });
+                b.ds_profile = ds;
+            }
+        }
+        "profile_mac_dinh" => b.profile_mac_dinh = v.into(),
+        "nang_cao" => {
+            if let Ok(mut g) = serde_json::from_str::<crate::chuc_nang::boc_tach::core::profile::GioiHan>(v) {
+                g.kep();
+                b.nang_cao = g;
+            }
+        }
+        "mau_ten_excel" if !v.trim().is_empty() => b.mau_ten_excel = v.into(),
+        "da_chuyen" => b.da_chuyen = bool_().unwrap_or(b.da_chuyen),
+        "ma_tiep" => b.ma_tiep = v.parse().unwrap_or(b.ma_tiep),
         "noi_ket_qua" => b.noi_ket_qua = serde_json::from_str::<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>(v).ok().filter(|n| !n.ma_kho.trim().is_empty() && !n.bucket.trim().is_empty()),
         // Cấu hình bản cũ khai ba đích cố định: chuyển thành kho đã đăng nhập (một lần; đã có kho thì thôi).
         // `bt_nguon` cũ (nguồn đang chọn) bỏ qua: nguồn mặc định là Máy tính.
@@ -720,7 +825,15 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     if let Some(n) = &b.noi_ket_qua {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));
     }
+    // Profile + Kho mô hình / Sheet (JSON một dòng). Khoá `bt_<ncc>_*` cũ ở trên vẫn ghi để lùi về bản trước còn chạy.
+    s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_mac_dinh={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_mac_dinh, b.mau_ten_excel);
+    s += &format!("bt_nang_cao={}\nbt_ds_mo_hinh={}\nbt_ds_sheet={}\nbt_ds_profile={}\n", json_mot_dong(&b.nang_cao), json_mot_dong(&b.ds_mo_hinh), json_mot_dong(&b.ds_sheet), json_mot_dong(&b.ds_profile));
     s
+}
+
+/// JSON một dòng (giá trị trong file khoá=giá trị không được xuống dòng).
+fn json_mot_dong<T: serde::Serialize>(x: &T) -> String {
+    serde_json::to_string(x).unwrap_or_default().replace(['\r', '\n'], "")
 }
 
 /// Giá trị không hợp lệ: hộp Cấu hình hiện đỏ và khoá Lưu; lúc đọc file thì nhóm đó về mặc định.
@@ -774,6 +887,8 @@ impl CauHinh {
     pub fn phan_tich(noi_dung: &str) -> Self {
         let md = Self::default();
         let mut c = md.clone();
+        // Chỉ file có `bt_da_chuyen=1` mới giữ danh sách profile đọc được; còn lại chuyển từ thông số cũ ở cuối
+        c.boc_tach.da_chuyen = false;
         for dong in noi_dung.lines().map(str::trim).filter(|d| !d.is_empty() && !d.starts_with('#')) {
             let Some((k, v)) = dong.split_once('=') else { continue };
             let (k, v) = (k.trim(), v.trim());
@@ -908,6 +1023,11 @@ impl CauHinh {
             if crate::chung::luu_tru_s3::kho_dang_nhap::chuyen_luu_tru_scan_cu(&mut luu, &mut c.boc_tach.kho) {
                 c.scan_canon.luu_tru_json = luu.ghi_json();
             }
+        }
+        // Sau khi đọc đủ mọi khoá `bt_*` (thứ tự dòng trong file không quan trọng)
+        if !c.boc_tach.da_chuyen {
+            let co_cu = noi_dung.lines().any(|d| d.trim_start().starts_with("bt_"));
+            c.boc_tach.chuyen_cau_hinh_cu(co_cu);
         }
         c
     }

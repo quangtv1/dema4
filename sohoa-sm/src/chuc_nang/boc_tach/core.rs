@@ -14,5 +14,7 @@ pub mod loai_tai_lieu;
 pub mod luu;
 pub mod theo_id;
 pub mod mo_hinh;
+pub mod nhom_mo_hinh;
+pub mod profile;
 pub mod nguon_s3;
 pub mod sheet;

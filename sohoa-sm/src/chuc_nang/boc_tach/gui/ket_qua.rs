@@ -93,6 +93,8 @@ pub(crate) struct DangChay {
     pub nhip: Arc<crate::chuc_nang::boc_tach::core::mo_hinh::NhipGoi>,
     /// Lần chạy nhận kết quả của lô (job Vertex): xong thì dọn file lô trên bucket.
     pub lo: Option<String>,
+    /// Mô hình bị loại giữa lần chạy (nhiều mô hình) kèm lý do.
+    loai_mo_hinh: Vec<String>,
 }
 
 impl DangChay {
@@ -149,6 +151,7 @@ pub(crate) struct TongKet {
     thoi_gian: Duration,
     so_file_chay: usize,
     dung_som: Option<String>,
+    loai_mo_hinh: Vec<String>,
     excel: Option<Result<PathBuf, String>>,
     tab_sheet: Option<String>,
     /// Đã gửi thống kê lên trạm → hiện câu "Thông tin và kết quả bóc tách đã được ghi lại" (kết quả còn được sao lưu lên trạm).
@@ -708,6 +711,9 @@ pub(crate) fn ve_tong_ket(ctx: &egui::Context, t: &TongKet, link_sheet: &str) ->
             dong(ui, "Ghi ra", &|j| j.append(&format!("{excel}{}", sheet.clone().unwrap_or_default()), 0.0, crate::giao_dien::widget::chu_dong(CHU, false)));
             if let Some(l) = &t.dung_som {
                 dong(ui, "Dừng sớm", &|j| j.append(l, 0.0, crate::giao_dien::widget::chu_dong(DO, false)));
+            }
+            for l in &t.loai_mo_hinh {
+                dong(ui, "Bỏ mô hình", &|j| j.append(l, 0.0, crate::giao_dien::widget::chu_dong(DO, false)));
             }
             if t.co_telegram {
                 ui.add_space(6.0);

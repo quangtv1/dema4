@@ -418,6 +418,10 @@ pub enum LoiDoc {
     May(u16, String),
     /// Trả lời không đọc được (không có nội dung, không có JSON…).
     TraLoi(String),
+    /// Lỗi của chính file PDF (không mở / không render được) — xảy ra trước khi gọi mô hình, không do mô hình.
+    File(String),
+    /// Người dùng bấm Dừng giữa lúc chờ / gọi.
+    DaDung,
 }
 
 impl std::fmt::Display for LoiDoc {
@@ -429,7 +433,8 @@ impl std::fmt::Display for LoiDoc {
             LoiDoc::AnhKhongNhan(e) => write!(f, "Máy chủ / model không nhận ảnh này: {e}"),
             LoiDoc::May(404, e) => write!(f, "Máy chủ báo lỗi 404: {e} — model có thể đã ngừng hoạt động: vào Cấu hình › Bóc tách, bấm Kiểm tra kết nối để chọn model khác"),
             LoiDoc::May(m, e) => write!(f, "Máy chủ báo lỗi {m}: {e}"),
-            LoiDoc::TraLoi(e) => write!(f, "{e}"),
+            LoiDoc::TraLoi(e) | LoiDoc::File(e) => write!(f, "{e}"),
+            LoiDoc::DaDung => write!(f, "Đã dừng"),
         }
     }
 }

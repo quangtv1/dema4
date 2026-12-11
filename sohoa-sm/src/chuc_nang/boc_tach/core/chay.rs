@@ -25,6 +25,8 @@ pub struct KetQua {
     pub loi_trang: Vec<usize>,
     /// Token (vào, ra) các trang của file này (máy chủ không báo `usage` → 0).
     pub token: (u64, u64),
+    /// Tên mô hình đã đọc file này (chạy nhiều mô hình); trống = mô hình duy nhất của lần chạy.
+    pub mo_hinh: String,
 }
 
 impl KetQua {
@@ -49,12 +51,14 @@ fn goi(mo_hinh: &dyn MoHinhDoc, cl: &str, jpeg: &[u8], dung: &AtomicBool) -> Res
                 let het = Instant::now() + cho;
                 while Instant::now() < het {
                     if dung.load(Ordering::Relaxed) {
-                        return Err(LoiDoc::QuaTai { cho: None });
+                        return Err(LoiDoc::DaDung);
                     }
                     std::thread::sleep(Duration::from_millis(100).min(het - Instant::now()));
                 }
             }
             Err(LoiDoc::Mang(_)) if mang < THU_LAI_MANG => mang += 1,
+            // Nhịp gửi bị huỷ vì bấm Dừng (không phải quá tải thật)
+            Err(LoiDoc::QuaTai { .. }) if dung.load(Ordering::Relaxed) => return Err(LoiDoc::DaDung),
             kq => return kq,
         }
     }
@@ -66,19 +70,19 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
     let bat_dau = Instant::now();
     // Bỏ phần token luồng này còn lại từ file trước (lần đọc trước lỗi giữa chừng)
     super::mo_hinh::DemToken::lay_cua_luong();
-    let doc = mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| LoiDoc::TraLoi(format!("Không mở được PDF: {e}")))?;
-    let so_trang = doc.page_count().map_err(|e| LoiDoc::TraLoi(format!("Không đọc được số trang: {e}")))? as usize;
-    crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang).map_err(LoiDoc::TraLoi)?;
+    let doc = mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| LoiDoc::File(format!("Không mở được PDF: {e}")))?;
+    let so_trang = doc.page_count().map_err(|e| LoiDoc::File(format!("Không đọc được số trang: {e}")))? as usize;
+    crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang).map_err(LoiDoc::File)?;
     let trang = loai.trang_doc.cac_trang(so_trang);
     if trang.is_empty() {
-        return Err(LoiDoc::TraLoi("PDF không có trang nào".into()));
+        return Err(LoiDoc::File("PDF không có trang nào".into()));
     }
     let mut tho = Vec::new();
     let mut theo_trang = Vec::new();
     let mut loi_trang = Vec::new();
     let bien: Vec<&str> = loai.truong.iter().map(|t| t.bien.as_str()).collect();
     for &t in &trang {
-        let jpeg = jpeg_trang(&doc, t, anh).map_err(LoiDoc::TraLoi)?;
+        let jpeg = jpeg_trang(&doc, t, anh).map_err(LoiDoc::File)?;
         let tl = goi(mo_hinh, &cau_lenh(loai, t, so_trang), &jpeg, dung)?;
         // 1 trang không trả JSON: giữ kết quả các trang khác (đã tốn lượt gọi), đánh dấu cần Kiểm tra
         match doc_json::doc_khop(&tl, &bien) {
@@ -106,7 +110,7 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
             (0..theo_trang.len()).filter(|&i| i != uu_tien).map(lay).find(|g| !g.is_empty()).unwrap_or_default()
         })
         .collect();
-    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong() })
+    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +121,8 @@ pub enum SuKien {
     Loi(usize, String),
     /// Hàng đợi dừng sớm (sai khoá, mất kết nối liên tiếp); các file chưa đọc giữ nguyên.
     DungSom(String),
+    /// Chạy nhiều mô hình: 1 mô hình bị loại khỏi lần chạy (lý do); file của nó chuyển mô hình khác.
+    LoaiMoHinh(String),
     /// Luôn gửi cuối cùng.
     HetHang,
 }

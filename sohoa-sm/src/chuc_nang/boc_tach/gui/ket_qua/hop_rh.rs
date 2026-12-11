@@ -199,6 +199,9 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
             if let Some(l) = &t.dung_som {
                 ht::bao(ui, KieuBao::Vang, l);
             }
+            for l in &t.loai_mo_hinh {
+                ht::bao(ui, KieuBao::Vang, &format!("Đã bỏ mô hình {l}"));
+            }
             if let Some(Err(e)) = &t.excel {
                 ht::bao(ui, KieuBao::Do, &format!("Không ghi được file Excel: {e}"));
             }
