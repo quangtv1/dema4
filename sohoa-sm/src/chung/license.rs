@@ -387,10 +387,10 @@ struct Chung {
 }
 
 impl Chung {
-    /// Tên máy / MAC đọc 1 lần; IP đọc lại mỗi lời gọi (máy có thể đã chuyển mạng).
+    /// Tên máy / MAC đọc 1 lần; IP đọc lại mỗi lời gọi (máy có thể đã chuyển mạng). Chỉ gọi ở luồng gửi (chờ đọc model).
     fn may(&self) -> ThongTinMay {
         let (ip_noi_bo, ip_public) = (self.lay_ip)();
-        ThongTinMay { ma: self.ma.clone(), ten: self.ten.clone(), mac: self.mac.clone(), ip_noi_bo, ip_public, phien_ban: env!("CARGO_PKG_VERSION").into(), model: crate::chung::may_tinh::mo_ta() }
+        ThongTinMay { ma: self.ma.clone(), ten: self.ten.clone(), mac: self.mac.clone(), ip_noi_bo, ip_public, phien_ban: env!("CARGO_PKG_VERSION").into(), model: crate::chung::may_tinh::mo_ta_cho(std::time::Duration::from_secs(10)) }
     }
 
     fn nhan(&self, kq: &KetQuaTram) {

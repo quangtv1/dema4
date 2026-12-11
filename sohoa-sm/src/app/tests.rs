@@ -108,7 +108,7 @@ fn het_luot_dem_hien_popup_kiem_tra_lai_thi_dem() {
     // Nút Đếm ở thanh chọn thư mục (nút đầu tiên có nhãn "Đếm")
     h.get_all_by_label("Đếm").next().unwrap().click();
     h.run();
-    h.get_by_label("Lý do: Số lần dùng còn lại (");
+    h.get_by_label(crate::giao_dien::hop_license::HUONG_DAN);
     h.get_by_label(&ma);
     h.get_by_label(crate::giao_dien::hop_license::DIEN_THOAI);
     assert!(h.state().dem.dang_dem.is_none(), "hết lượt: không chạy đếm");

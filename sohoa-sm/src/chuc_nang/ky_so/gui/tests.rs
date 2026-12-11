@@ -637,7 +637,7 @@ fn het_luot_hien_popup_lien_he_khong_hoi_pin() {
     let mut t = dung(NguonGia::moi(), 0);
     t.mo(&goc, 2);
     t.ky();
-    t.h.get_by_label("Lý do: Số lần dùng còn lại (");
+    t.h.get_by_label(crate::giao_dien::hop_license::HUONG_DAN);
     assert!(!t.man.borrow().chay.hop_pin_dang_mo(), "hết lượt thì không hỏi PIN");
     assert_eq!(t.nguon.so_lan_mo.load(Ordering::SeqCst), 0);
     let _ = std::fs::remove_dir_all(&d);

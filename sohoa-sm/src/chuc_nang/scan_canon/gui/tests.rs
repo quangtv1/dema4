@@ -988,7 +988,7 @@ fn het_luot_hien_hop_license_khong_tao_lo_va_khong_chay_tien_trinh() {
     h.get_by_role_and_label(Role::Button, "Quét").click();
     h.step();
     h.step();
-    h.get_by_label("Lý do: Số lần dùng còn lại (");
+    h.get_by_label(crate::giao_dien::hop_license::HUONG_DAN);
     assert!(h.state().man.lo.is_none() && h.state().man.phien.is_none());
     assert!(Lo::tim_lo_chua_luu(&goc).is_empty() && !lo::thu_muc_cac_lo(&goc).exists(), "không để lại lô nào");
     assert_eq!(h.state().man.hop_license.as_ref().map(|x| x.qd), Some(QuyetDinh::HetLuot(ChucNang::ScanCanon)));

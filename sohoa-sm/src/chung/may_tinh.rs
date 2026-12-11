@@ -18,6 +18,19 @@ pub fn mo_ta() -> String {
     KQ.get().cloned().unwrap_or_default()
 }
 
+/// Như `mo_ta` nhưng chờ đọc xong (tối đa `toi_da`) — chỉ gọi ở luồng nền (luồng gửi trạm): lời gọi trạm đầu tiên
+/// lúc mở app xảy ra trước khi đọc xong, không chờ thì trạm không nhận được Model.
+pub fn mo_ta_cho(toi_da: std::time::Duration) -> String {
+    let tu = std::time::Instant::now();
+    loop {
+        let s = mo_ta();
+        if KQ.get().is_some() || tu.elapsed() >= toi_da {
+            return s;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
 /// Thông số đã đọc (trống = không biết).
 #[derive(Default, Debug, PartialEq)]
 struct ThongSo {
