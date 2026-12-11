@@ -100,11 +100,11 @@ test('kiem_dau_vao', () => {
 });
 
 const MAY_TIN = { ten: 'ABC', mac: 'AA:BB:CC:DD:EE:FF', ip_noi_bo: '192.168.1.5', ip_public: '117.5.1.1', phien_ban: '1.0.0' };
-const PHAN_MAY = 'Thông tin máy tính\n- Mã máy: ' + MA + '\n- Tên PC: ABC\n- Địa chỉ MAC: AA:BB:CC:DD:EE:FF\n- IP: 192.168.1.5 (public: 117.5.1.1)\n- Phiên bản: 1.0.0\n-----------------\nThông tin chức năng\n';
+const PHAN_MAY = '-----------------\nThông tin máy tính\n- Mã máy: ' + MA + '\n- Tên máy: ABC\n- Địa chỉ MAC: AA:BB:CC:DD:EE:FF\n- IP nội bộ: 192.168.1.5 (117.5.1.1)\n- Phiên bản: 1.0.0\n-----------------\nThông tin chi tiết:\n';
 
 test('tin_dem_chu_thuong_hai_phan', () => {
   assert.equal(L.tinDem(MA, MAY_TIN, { thu_muc: '/Users/quangtv/Documents', so_file: 4, so_trang: 78, quy_a4: 128.5, canh_bao: 0, file_loi: 1, thoi_gian_ms: 65400 }, '26.10.2026, 19:05:30', { da_dung: 3, han: 10 }),
-    '📊 ĐẾM TRANG A4 (3/10)\nThời điểm chạy: 26.10.2026, 19:05:30\n\n' + PHAN_MAY +
+    '📊 ĐẾM TRANG A4 (3/10)\n(Lúc 26.10.2026, 19:05:30)\n' + PHAN_MAY +
     '- Thư mục: /Users/quangtv/Documents\n- File PDF: 4\n- Số trang: 78\n- Quy ra A4: 128,5\n- Cảnh báo: 0\n- File lỗi: 1\n- Thời gian chạy: 1 phút, 5,4 giây');
 });
 
@@ -112,7 +112,7 @@ test('tin_tach_chu_thuong_hai_phan', () => {
   const sl = { thu_muc: '/a/<b>', ho_so: 2, van_ban: 1211, so_trang: 476, bo_index: 209, bo_trang: 1, split: 0, sao_nguyen: 0, ho_so_loi: 0, thoi_gian_ms: 1200 };
   const tk = { trang_tu_dong: 120, trang_tu_dong_sua: 2, nghi: 30, nghi_thanh_trang: 25, nghi_giu: 5, trang_lot: 1, de_xuat: [0.9, 3.4], xoay_xac_nhan: 7, xoay_chinh: 1, xoay_0: 2 };
   assert.equal(L.tinTach(MA, MAY_TIN, sl, { tk: tk, t1: 1, t2: 3.2 }, '29.10.2026, 11:30:00', { da_dung: 7, han: 100 }),
-    '✂️ TÁCH VĂN BẢN (7/100)\nThời điểm chạy: 29.10.2026, 11:30:00\n\n' + PHAN_MAY +
+    '✂️ TÁCH VĂN BẢN (7/100)\n(Lúc 29.10.2026, 11:30:00)\n' + PHAN_MAY +
     '- Thư mục: /a/<b>\n- Hồ sơ: 2\n- Văn bản: 1.211\n- Số trang: 476\n- Bỏ index: 209\n- Bỏ trắng: 1\n- Split: 0\n- Sao nguyên: 0\n- Hồ sơ lỗi: 0\n' +
     '- Ngưỡng trắng / nghi: 1,00 % / 3,20 %\n- Trắng tự động: 120 (sửa 2)\n- Nghi trắng: 30 → Trắng 25 · giữ 5\n- Trắng lọt: 1\n- Đề xuất lô: 0,90 / 3,40\n- Xoay: xác nhận 7 · chỉnh 1 · 0° 2\n' +
     '- Thời gian chạy: 0 phút, 1,2 giây');
@@ -124,9 +124,9 @@ test('tin_tach_chu_thuong_hai_phan', () => {
 
 test('tin_may_moi_va_het_luot', () => {
   assert.equal(L.tinMayMoi(MA, MAY_TIN, '30.10.2026, 20:00:00'),
-    '🆕 MÁY MỚI ĐĂNG KÝ\nThời điểm: 30.10.2026, 20:00:00\n\n' + PHAN_MAY + '- Dùng thử: 10 lần (dùng chung Đếm · Tách · Sinh mục lục · Bóc tách)');
+    '🆕 MÁY MỚI ĐĂNG KÝ\n(Lúc 30.10.2026, 20:00:00)\n' + PHAN_MAY + '- Dùng thử: 10 lần (dùng chung Đếm · Tách · Sinh mục lục · Bóc tách)');
   assert.equal(L.tinHetLuot(MA, MAY_TIN, 'tach', 10, 10, 'dung_thu', '30.10.2026, 20:05:00'),
-    '⛔ HẾT LƯỢT\nThời điểm: 30.10.2026, 20:05:00\n\n' + PHAN_MAY + '- Lần cuối: Tách\n- Đã dùng: 10/10\n- Trạng thái: Dùng thử\n- Cấp thêm: tab 1_license → sửa Hạn mức (tổng mới) + Trạng thái Đã cấp');
+    '⛔ HẾT LƯỢT\n(Lúc 30.10.2026, 20:05:00)\n' + PHAN_MAY + '- Lần cuối: Tách\n- Đã dùng: 10/10\n- Trạng thái: Dùng thử\n- Cấp thêm: tab 1_license → sửa Hạn mức (tổng mới) + Trạng thái Đã cấp');
 });
 
 test('tin_kem_don_vi_va_model', () => {
@@ -136,14 +136,45 @@ test('tin_kem_don_vi_va_model', () => {
   assert.equal(k.may[0][L.COT.MODEL - 1], 'MacBook Pro (SN: ABC, CPU: Apple M1 Pro, RAM: 16 GB, GPU: Apple M1 Pro)', 'cột Model máy');
   goi(k, { hanh_dong: 'thong_ke_dem', may: Object.assign({}, MAY, { model: 'MacBook Pro (SN: ABC)' }), so_lieu: { thu_muc: '/x', so_file: 1, so_trang: 2, quy_a4: 2, canh_bao: 0, file_loi: 0, thoi_gian_ms: 1000 } });
   const tin = k.hangDoi.slice(-1)[0].noi_dung.split('\n');
-  const i = tin.findIndex((d) => d.startsWith('- Tên PC: '));
-  assert.equal(tin[i], '- Tên PC: ' + MAY.ten + ' (Quang)');
-  assert.equal(tin[i + 1], '- Model: MacBook Pro (SN: ABC)');
-  assert.ok(tin[1].startsWith('Thời điểm chạy: 08:15:00 · 02.11.2026'), tin[1]);
+  const i = tin.findIndex((d) => d.startsWith('- Tên máy: '));
+  assert.equal(tin[i], '- Tên máy: ' + MAY.ten + ' (Quang)');
+  assert.equal(tin[i + 1], '- Model: MacBook Pro');
+  assert.equal(tin[i + 2], '- Chi tiết: SN: ABC');
+  assert.ok(tin[1].startsWith('(Lúc 08:15:00 · 02.11.2026)'), tin[1]);
   assert.ok(tin[tin.length - 1].startsWith('- Thời gian chạy: '), 'thời gian chạy luôn ở cuối');
   // App cũ không gửi model: bỏ dòng Model, không xoá Model đã ghi
   goi(k, { hanh_dong: 'kiem_tra' });
   assert.ok(k.may[0][L.COT.MODEL - 1].startsWith('MacBook Pro'));
+});
+
+test('tach_model_va_chi_tiet', () => {
+  assert.deepEqual(L.tachModel('MacBook Pro MacBookPro18,1 (SN: A, CPU: Apple M1 Pro, RAM: 16 GB, GPU: Apple M1 Pro)'),
+    { model: 'MacBook Pro MacBookPro18,1', chiTiet: 'SN: A, CPU: Apple M1 Pro, RAM: 16 GB, GPU: Apple M1 Pro' });
+  assert.deepEqual(L.tachModel('HP (Intel) (CPU: i5 (8 nhân))'), { model: 'HP (Intel)', chiTiet: 'CPU: i5 (8 nhân)' });
+  assert.deepEqual(L.tachModel('(RAM: 8 GB)'), { model: '', chiTiet: 'RAM: 8 GB' });
+  assert.deepEqual(L.tachModel('PC'), { model: 'PC', chiTiet: '' });
+  assert.deepEqual(L.tachModel(undefined), { model: '', chiTiet: '' });
+});
+
+test('cot_ma_may_doi_ten', () => {
+  assert.equal(L.viTriCot([' ID', '●', 'Tên máy']).cot[L.COT.MA], 1, 'tiêu đề " ID" = Mã máy');
+  const dong = [['x', 'SM-2145-6787-A9FB', '1'], ['y', 'SM-2871-AC99-A869', '2'], ['', '', '']];
+  assert.equal(L.cotMaTheoDuLieu(dong, {}), 2);
+  assert.equal(L.cotMaTheoDuLieu(dong, { 2: true }), 0, 'cột đã gán cho trường khác thì bỏ');
+  assert.equal(L.cotMaTheoDuLieu([['a', 'b']], {}), 0);
+});
+
+test('het_luot_bi_chan_bao_telegram_co_gioi_han', () => {
+  const k = khoGia();
+  goi(k, { hanh_dong: 'kiem_tra' });
+  const truoc = k.hangDoi.length;
+  for (let i = 0; i < 5; i++) assert.equal(goi(k, { hanh_dong: 'thong_ke_het_luot', so_lieu: { cn: 'tach', offline: false } }).ok, true);
+  const tin = k.hangDoi.slice(truoc);
+  assert.equal(tin.length, 3, 'tối đa 3 tin / giờ / máy');
+  const d = tin[0].noi_dung.split('\n');
+  assert.ok(d[0].startsWith('🚫 HẾT LƯỢT — MÁY BỊ CHẶN ('), d[0]);
+  assert.ok(tin[0].noi_dung.includes('- Chức năng muốn chạy: Tách'));
+  assert.ok(tin[0].noi_dung.includes('- Lý do chặn: hết lượt'));
 });
 
 test('vi_tri_cot_theo_tieu_de', () => {
@@ -229,8 +260,8 @@ test('tin_dem_tach_co_tieu_de_rieng', () => {
   const k = khoGia();
   goi(k, { hanh_dong: 'thong_ke_dem', so_lieu: { thu_muc: '/x', so_file: 1, so_trang: 2, quy_a4: 2, canh_bao: 0, file_loi: 0, thoi_gian_ms: 1000 } });
   goi(k, { hanh_dong: 'thong_ke_tach', so_lieu: { thu_muc: '/y', ho_so: 1, van_ban: 2, so_trang: 3, bo_index: 0, bo_trang: 0, split: 0, sao_nguyen: 0, ho_so_loi: 0, thoi_gian_ms: 500 } });
-  assert.ok(k.hangDoi[0].noi_dung.startsWith('📊 ĐẾM TRANG A4\nThời điểm chạy: '), 'máy chưa đăng ký → không có (x/y)');
-  assert.ok(k.hangDoi[1].noi_dung.startsWith('✂️ TÁCH VĂN BẢN\nThời điểm chạy: '), k.hangDoi[1].noi_dung);
+  assert.ok(k.hangDoi[0].noi_dung.startsWith('📊 ĐẾM TRANG A4\n(Lúc '), 'máy chưa đăng ký → không có (x/y)');
+  assert.ok(k.hangDoi[1].noi_dung.startsWith('✂️ TÁCH VĂN BẢN\n(Lúc '), k.hangDoi[1].noi_dung);
   goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(501), cn: 'dem', nguon: 'online' }] });
   k.may[0][9] = 50;
   goi(k, { hanh_dong: 'thong_ke_dem', so_lieu: { thu_muc: '/x', so_file: 1, so_trang: 2, quy_a4: 2, canh_bao: 0, file_loi: 0, thoi_gian_ms: 1000 } });
@@ -388,10 +419,10 @@ test('thong_ke_dung_luc_app_chay_xong', () => {
   const sl = { thu_muc: '/x', so_file: 1, so_trang: 2, quy_a4: 2, canh_bao: 0, file_loi: 0, thoi_gian_ms: 1000 };
   const tin = (xong) => { const k = khoGia(); goi(k, { hanh_dong: 'thong_ke_dem', so_lieu: sl, xong_ms: xong }); return k.hangDoi[0].noi_dung; };
   // App chạy xong 08:10:05, trạm nhận lúc 08:15:00 → tin ghi giờ chạy xong
-  assert.match(tin(new Date('2026-11-02T08:10:05+07:00').getTime()), /Thời điểm chạy: 08:10:05 · 02\.11\.2026/);
+  assert.match(tin(new Date('2026-11-02T08:10:05+07:00').getTime()), /\(Lúc 08:10:05 · 02\.11\.2026\)/);
   // Thiếu / sai / đồng hồ máy lệch quá xa → giờ trạm nhận
   for (const x of [undefined, 'abc', new Date('2026-10-01T00:00:00+07:00').getTime(), new Date('2026-11-02T09:00:00+07:00').getTime()]) {
-    assert.match(tin(x), /Thời điểm chạy: 08:15:00 · 02\.11\.2026/);
+    assert.match(tin(x), /\(Lúc 08:15:00 · 02\.11\.2026\)/);
   }
   // Hàng Ngưỡng trắng cũng ghi giờ chạy xong
   const k = khoGia();

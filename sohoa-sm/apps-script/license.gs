@@ -105,6 +105,15 @@ function chuyenBangCu(sh) {
 function cotTheoTieuDe(may) {
   var rong = Math.max(may.getLastColumn(), 1);
   var vt = viTriCot(may.getRange(1, 1, 1, rong).getDisplayValues()[0]);
+  if (vt.thieu.indexOf(COT.MA) >= 0 && may.getLastRow() > 1) {
+    // Đã có dữ liệu mà không thấy tiêu đề Mã máy (bị đổi tên): nhận cột theo giá trị; không thấy thì dừng, không thêm cột
+    var daDung = {};
+    Object.keys(vt.cot).forEach(function (k) { daDung[vt.cot[k]] = true; });
+    var c = cotMaTheoDuLieu(may.getRange(2, 1, Math.min(may.getLastRow() - 1, 200), rong).getDisplayValues(), daDung);
+    if (!c) throw new Error('Tab 1_license: không thấy cột Mã máy (tiêu đề "Mã máy" / "ID")');
+    vt.cot[COT.MA] = c;
+    vt.thieu = vt.thieu.filter(function (k) { return k !== COT.MA; });
+  }
   vt.thieu.forEach(function (k) {
     var c = Math.max(may.getLastColumn(), 1) + 1;
     if (c > may.getMaxColumns()) may.insertColumnsAfter(may.getMaxColumns(), 1);

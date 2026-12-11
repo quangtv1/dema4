@@ -17,9 +17,11 @@ var COT = { MA: 1, TEN: 2, MAC: 3, IP_NB: 4, IP_PUB: 5, PHIEN_BAN: 6, NGAY_DK: 7
 var SO_COT_MAY = 15;
 // Tiêu đề từng cột logic (chỉ số = COT - 1) + tên cũ / tên khác vẫn nhận ra
 var TIEU_DE_MAY = ['Mã máy', 'Tên máy', 'MAC', 'IP nội bộ', 'IP public', 'Phiên bản', 'Ngày đăng ký', 'Lần dùng cuối', 'Đã dùng', 'Hạn mức', 'Trạng thái', 'Đơn vị', 'Ghi chú', 'Mã lần gần đây', 'Model máy'];
-var TEN_KHAC_MAY = { 2: ['Tên PC'], 3: ['Địa chỉ MAC'], 15: ['Model', 'Cấu hình máy'] };
+var TEN_KHAC_MAY = { 1: ['ID', 'Mã'], 2: ['Tên PC'], 3: ['Địa chỉ MAC'], 15: ['Model', 'Cấu hình máy'] };
 // Số mã lần gần nhất giữ trong dòng máy để chống trùng (app gửi lại tối đa vài lần chưa được xác nhận)
 var GIU_MA_LAN = 20;
+/** Tin "máy bị chặn vì hết lượt": tối đa mỗi máy mỗi giờ. */
+var GIOI_HAN_TIN_HET_LUOT_MOI_GIO = 3;
 var TEN_CN = { dem: 'Đếm', tach: 'Tách', muc_luc: 'Mục lục', boc_tach: 'Bóc tách', xoa_ghim: 'Xóa ghim', ky_so: 'Ký số', scan_canon: 'Scan Canon' };
 // Sao lưu kết quả Bóc tách (dữ liệu để nâng chất lượng bóc / đánh nhãn): giới hạn kích thước, số lần mỗi máy
 var SAO_LUU = { DONG: 5000, COT: 60, O: 5000, MOI_GIO: 120 };
@@ -80,6 +82,20 @@ function viTriCot(hang) {
     if (!cot[k]) thieu.push(k);
   }
   return { cot: cot, thieu: thieu };
+}
+
+/**
+ * Tiêu đề cột Mã máy bị đổi tên lạ: tìm cột (chưa gán) có giá trị dạng mã máy `SM-xxxx-xxxx-xxxx` ở các dòng dữ liệu.
+ * Không thấy → 0. Tránh việc thêm cột Mã máy mới rồi coi mọi máy cũ là máy mới (tạo dòng trùng).
+ */
+function cotMaTheoDuLieu(dong, daDung) {
+  var dem = {};
+  dong.forEach(function (r) {
+    r.forEach(function (o, i) { if (/^SM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(String(o).trim())) dem[i] = (dem[i] || 0) + 1; });
+  });
+  var tot = 0, n = 0;
+  Object.keys(dem).forEach(function (i) { if (!daDung[Number(i) + 1] && dem[i] > n) { n = dem[i]; tot = Number(i) + 1; } });
+  return tot;
 }
 
 /** Ô Trạng thái (do Sao Mai chọn) → mã ASCII; giá trị lạ → khoa (không vô tình mở khoá). */
@@ -159,7 +175,7 @@ function xuLy(yc, kho, bayGio) {
   var hd = yc.hanh_dong;
   // Cảnh báo mô hình đọc nội bộ (script theo dõi trên máy chủ mô hình): không đụng bảng license, chỉ xếp tin Telegram
   if (hd === 'canh_bao_mo_hinh') return canhBaoMoHinh(yc, kho, bayGio);
-  if (['kiem_tra', 'ghi_lan', 'thong_ke_dem', 'thong_ke_tach', 'thong_ke_muc_luc', 'thong_ke_boc_tach', 'thong_ke_lo_boc_tach', 'thong_ke_xoa_ghim', 'thong_ke_ky_so', 'sao_luu_boc_tach'].indexOf(hd) < 0) return { ok: false, loi: 'hanh_dong' };
+  if (['kiem_tra', 'ghi_lan', 'thong_ke_dem', 'thong_ke_tach', 'thong_ke_muc_luc', 'thong_ke_boc_tach', 'thong_ke_lo_boc_tach', 'thong_ke_xoa_ghim', 'thong_ke_ky_so', 'thong_ke_het_luot', 'sao_luu_boc_tach'].indexOf(hd) < 0) return { ok: false, loi: 'hanh_dong' };
   if (!MAU_MA_MAY.test(String(yc.ma_may))) return { ok: false, loi: 'ma_may' };
   // Sao lưu không đụng bảng license (license.gs gọi ngoài khoá trạm): chỉ kiểm dữ liệu rồi giao cho kho ghi file
   if (hd === 'sao_luu_boc_tach') return saoLuu(yc, kho, bayGio);
@@ -222,6 +238,8 @@ function xuLy(yc, kho, bayGio) {
 
 function thongKe(hd, yc, may, kho, bayGio) {
   if (kho.soTinCho() >= TOI_DA_HANG_DOI) return { ok: false, loi: 'hang_doi_day' };
+  // Popup bị chặn có thể mở lại liên tục: mỗi máy tối đa vài tin / giờ, quá thì bỏ qua êm (app không cần thử lại)
+  if (hd === 'thong_ke_het_luot' && !kho.choPhep('het_luot_' + yc.ma_may, GIOI_HAN_TIN_HET_LUOT_MOI_GIO, 3600)) return { ok: true };
   var sl = yc.so_lieu || {};
   var ng = yc.nguong;
   // (đã dùng / hạn mức) cho tiêu đề: app ghi lượt lên trạm trước rồi mới gửi thống kê, nên số đã gồm lần này
@@ -239,6 +257,7 @@ function thongKe(hd, yc, may, kho, bayGio) {
     : hd === 'thong_ke_lo_boc_tach' ? tinLoBocTach(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_xoa_ghim' ? tinXoaGhim(yc.ma_may, may, sl, luc, luot)
     : hd === 'thong_ke_ky_so' ? tinKySo(yc.ma_may, may, sl, luc, luot)
+    : hd === 'thong_ke_het_luot' ? tinBiChan(yc.ma_may, may, sl, luc, luot, tim ? trangThaiDong(tim.giaTri).trang_thai : '')
     : tinTach(yc.ma_may, may, sl, ng, luc, luot);
   var hang = { ma: maNgauNhien(), luc: 0, trang_thai: 'cho', so_lan_thu: 0, noi_dung: tin, ten_csv: '', csv: '' };
   if (hd === 'thong_ke_tach' && ng) {
@@ -350,32 +369,46 @@ function xepThongBao(kho, noiDung) {
 var GACH = '-----------------';
 
 /**
- * Khung chung: tiêu đề + dòng thời điểm ngay dưới, phần máy tính (lấy theo lời gọi; đơn vị theo cột Đơn vị của dòng
- * máy), đường gạch, phần chức năng; `dongCuoi` (thời gian chạy / chờ) luôn là dòng cuối tin.
+ * Khung chung: tiêu đề, thời điểm trong ngoặc ngay dưới, gạch, phần máy tính (lấy theo lời gọi; đơn vị theo cột Đơn vị
+ * của dòng máy), gạch, phần chi tiết; `dongCuoi` (thời gian chạy / chờ) luôn là dòng cuối tin.
  */
 function soanTin(tieuDe, maMay, may, dongChucNang, dongThoiDiem, dongCuoi) {
-  return tieuDe + (dongThoiDiem ? '\n' + dongThoiDiem : '') + '\n\n' +
+  var m = tachModel(may.model);
+  return tieuDe + (dongThoiDiem ? '\n' + dongThoiDiem : '') + '\n' +
+    GACH + '\n' +
     'Thông tin máy tính\n' +
     '- Mã máy: ' + maMay + '\n' +
-    '- Tên PC: ' + may.ten + (may.don_vi ? ' (' + may.don_vi + ')' : '') + '\n' +
-    (may.model ? '- Model: ' + may.model + '\n' : '') +
+    '- Tên máy: ' + may.ten + (may.don_vi ? ' (' + may.don_vi + ')' : '') + '\n' +
+    (m.model ? '- Model: ' + m.model + '\n' : '') +
+    (m.chiTiet ? '- Chi tiết: ' + m.chiTiet + '\n' : '') +
     '- Địa chỉ MAC: ' + may.mac + '\n' +
-    '- IP: ' + may.ip_noi_bo + ' (public: ' + may.ip_public + ')\n' +
+    '- IP nội bộ: ' + may.ip_noi_bo + ' (' + may.ip_public + ')\n' +
     '- Phiên bản: ' + may.phien_ban + '\n' +
     GACH + '\n' +
-    'Thông tin chức năng\n' +
+    'Thông tin chi tiết:\n' +
     dongChucNang.concat(dongCuoi ? [dongCuoi] : []).map(function (d) { return '- ' + d; }).join('\n');
 }
 
+/** App gửi `Model (SN: …, CPU: …, RAM: …, GPU: …)` → tách tên model và phần cấu hình trong cặp ngoặc cuối. */
+function tachModel(s) {
+  s = String(s || '').trim();
+  if (s.slice(-1) !== ')') return { model: s, chiTiet: '' };
+  for (var i = s.length - 1, sau = 0; i >= 0; i--) {
+    if (s[i] === ')') sau++;
+    else if (s[i] === '(' && --sau === 0) return { model: s.slice(0, i).trim(), chiTiet: s.slice(i + 1, -1).trim() };
+  }
+  return { model: s, chiTiet: '' };
+}
+
 /** Dòng dưới tiêu đề tin chạy chức năng. */
-function chayLuc(luc) { return 'Thời điểm chạy: ' + luc; }
+function chayLuc(luc) { return '(Lúc ' + luc + ')'; }
 /** Dòng cuối tin chạy chức năng. */
 function thoiGianChay(sl) { return 'Thời gian chạy: ' + phutGiay(sl.thoi_gian_ms); }
 
 function tinMayMoi(maMay, may, luc) {
   return soanTin('🆕 MÁY MỚI ĐĂNG KÝ', maMay, may, [
     'Dùng thử: ' + HAN_MAC_DINH + ' lần (dùng chung Đếm · Tách · Sinh mục lục · Bóc tách)',
-  ], 'Thời điểm: ' + luc);
+  ], chayLuc(luc));
 }
 
 /** `cn`: chức năng của lần chạy làm chạm hạn mức (hạn mức dùng chung mọi chức năng). */
@@ -386,7 +419,19 @@ function tinHetLuot(maMay, may, cn, daDung, han, trangThai, luc) {
     'Đã dùng: ' + daDung + '/' + han,
     'Trạng thái: ' + tenTT,
     'Cấp thêm: tab 1_license → sửa Hạn mức (tổng mới) + Trạng thái Đã cấp',
-  ], 'Thời điểm: ' + luc);
+  ], chayLuc(luc));
+}
+
+/** Máy bị chặn (popup Liên hệ Sao Mai mở) khi bấm chạy `sl.cn` mà đã hết lượt; `sl.offline`: app chưa kết nối được trạm. */
+function tinBiChan(maMay, may, sl, luc, luot, trangThai) {
+  var tenTT = { dung_thu: 'Dùng thử', da_cap: 'Đã cấp', khoa: 'Khoá' }[trangThai] || '—';
+  return soanTin(kemLuot('🚫 HẾT LƯỢT — MÁY BỊ CHẶN', luot), maMay, may, [
+    'Chức năng muốn chạy: ' + (TEN_CN[sl.cn] || '?'),
+    'Đã dùng: ' + (luot ? luot.da_dung + '/' + luot.han : '?'),
+    'Trạng thái: ' + tenTT,
+    'Lý do chặn: ' + (sl.offline === true ? 'hết lượt dùng offline (chưa kết nối được máy chủ)' : 'hết lượt'),
+    'Cấp thêm: tab 1_license → sửa Hạn mức (tổng mới) + Trạng thái Đã cấp',
+  ], chayLuc(luc));
 }
 
 function soNguyen(n) {
@@ -489,7 +534,7 @@ function tinLoBocTach(maMay, may, sl, luc, luot) {
   if (batDau) dong.push('Ảnh tải mới lên bucket: ' + soNguyen(sl.anh_moi) + '/' + soNguyen(sl.trang));
   dong.push('Trạng thái: ' + sachChu(sl.trang_thai, 200));
   return soanTin(kemLuot(batDau ? '📤 LÔ BÓC TÁCH — BẮT ĐẦU' : '📥 LÔ BÓC TÁCH — KẾT THÚC', luot), maMay, may, dong,
-    (batDau ? 'Thời điểm gửi lô: ' : 'Thời điểm xong: ') + luc, batDau ? '' : 'Thời gian chờ Google: ' + phutGiay(sl.thoi_gian_ms));
+    '(' + (batDau ? 'Gửi lô lúc ' : 'Xong lúc ') + luc + ')', batDau ? '' : 'Thời gian chờ Google: ' + phutGiay(sl.thoi_gian_ms));
 }
 
 /** Xóa ghim: chỉ số đếm (app không gửi đường dẫn / tên file). */
@@ -535,5 +580,5 @@ function chonGui(ds, bayGioMs, nganSach) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinLoBocTach: tinLoBocTach, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, lucXong: lucXong, COT: COT, TIEU_DE_MAY: TIEU_DE_MAY, viTriCot: viTriCot };
+  module.exports = { canhBaoMoHinh: canhBaoMoHinh, chuyenDongCu: chuyenDongCu, TIEU_DE_COT_J_CU: TIEU_DE_COT_J_CU, GIU_MA_LAN: GIU_MA_LAN, HAN_MAC_DINH: HAN_MAC_DINH, SO_COT_MAY: SO_COT_MAY, xuLy: xuLy, tenFileSaoLuu: tenFileSaoLuu, SAO_LUU: SAO_LUU, oChu: oChu, sachChu: sachChu, maTrangThai: maTrangThai, hanMuc: hanMuc, tinDem: tinDem, tinTach: tinTach, tinMucLuc: tinMucLuc, tinLoBocTach: tinLoBocTach, tinMayMoi: tinMayMoi, tinHetLuot: tinHetLuot, soNguyen: soNguyen, soThuc: soThuc, chonGui: chonGui, thoiDiem: thoiDiem, lucXong: lucXong, COT: COT, TIEU_DE_MAY: TIEU_DE_MAY, viTriCot: viTriCot, tachModel: tachModel, cotMaTheoDuLieu: cotMaTheoDuLieu };
 }

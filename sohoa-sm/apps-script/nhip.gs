@@ -10,7 +10,10 @@ var NHIP = {
   // Ai cũng gửi được tới web app, nên giới hạn số máy trạm chịu ghi.
   TOI_DA_MAY: 5000,
   GIAY_NHO_DONG: 21600,
-  DA_CAI: 'nhip_da_cai_4'
+  DA_CAI: 'nhip_da_cai_4',
+  // Cột "Cách đây" (tab license): cài riêng 1 lần, không chạy lại phần cài cột ●
+  CACH_DAY_DA_CAI: 'nhip_cach_day_1',
+  TIEU_DE_CACH_DAY: 'Cách đây'
 };
 
 // Cột ● ở tab license: đặt ở cột B (ngay sau Mã máy) khi cài; Sao Mai dời đi đâu cũng được — trạm license tìm cột
@@ -42,7 +45,10 @@ function nhipDatCotCham(ss, may) {
 function nhipXuLy(yc) {
   if (!MAU_MA_MAY.test(String(yc.ma_may))) return { ok: false, loi: 'ma_may' };
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (PropertiesService.getScriptProperties().getProperty(NHIP.DA_CAI) !== '1' && !nhipTrongKhoa(nhipCaiDat)) return { ok: false, loi: 'ban' };
+  var pr = PropertiesService.getScriptProperties();
+  if (pr.getProperty(NHIP.DA_CAI) !== '1' && !nhipTrongKhoa(nhipCaiDat)) return { ok: false, loi: 'ban' };
+  // Cài lỗi thì nhịp vẫn chạy bình thường, nhịp sau thử cài lại
+  if (pr.getProperty(NHIP.CACH_DAY_DA_CAI) !== '1') { try { nhipTrongKhoa(nhipCaiCachDay); } catch (e) { console.error(e); } }
   var tab = ss.getSheetByName(NHIP.TAB);
   var dong = nhipTimDong(tab, yc.ma_may) || nhipTrongKhoa(function () { return nhipThemMay(tab, yc.ma_may); });
   if (!dong) return { ok: false, loi: 'ban' };
@@ -142,5 +148,58 @@ function nhipCaiDat() {
 
   ss.setRecalculationInterval(SpreadsheetApp.RecalculationInterval.MINUTE);
   PropertiesService.getScriptProperties().setProperty(NHIP.DA_CAI, '1');
+  return 1;
+}
+
+
+// Số cột → chữ cột (1 → A, 27 → AA).
+function nhipChuCot(n) {
+  var s = '';
+  for (; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s;
+  return s;
+}
+
+// Cột "Cách đây" ở tab license, ngay sau "Lần dùng cuối" (rồi ẩn cột giờ gốc — trạm vẫn ghi vào đó): máy đang có
+// nhịp → "đang dùng"; còn lại tính từ Lần dùng cuối: vừa xong / cách đây N phút (≤ 60) / N tiếng (< 24) / N ngày.
+// Công thức mảng đặt ở ô tiêu đề như cột ●; bảng tính đã tự tính lại mỗi phút. Trạm license không ghi vào cột này
+// (tiêu đề lạ). Đã có cột mang tiêu đề "Cách đây" thì chỉ đánh dấu đã cài.
+function nhipCaiCachDay() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var may = ss.getSheetByName(TAB.MAY);
+  var tieuDe = function () { return may.getRange(1, 1, 1, Math.max(may.getLastColumn(), 1)).getDisplayValues()[0].map(function (t) { return String(t).trim(); }); };
+  if (tieuDe().indexOf(NHIP.TIEU_DE_CACH_DAY) < 0) {
+    // Chèn cột làm dời các cột trạm ghi: chạy trong khoá trạm (không lời gọi license nào đang ghi dở)
+    var khoa = LockService.getScriptLock();
+    khoa.waitLock(25000);
+    try {
+      var vt = cotTheoTieuDe(may);
+      may.insertColumnAfter(vt[COT.LAN_CUOI]);
+      vt = cotTheoTieuDe(may);
+      var c = vt[COT.LAN_CUOI] + 1;
+      var ma = nhipChuCot(vt[COT.MA]), lan = nhipChuCot(vt[COT.LAN_CUOI]);
+      var cuoi = 'MAX(2,MAX(ROW(' + ma + ':' + ma + ')*(' + ma + ':' + ma + '<>"")))';
+      var cot = may.getRange(1, c, may.getMaxRows(), 1);
+      cot.clearContent().setNumberFormat('General').setHorizontalAlignment('left').setFontColor('#4b5563').setFontWeight('normal');
+      nhipDatCongThuc(may.getRange(1, c),
+        '={"' + NHIP.TIEU_DE_CACH_DAY + '";ARRAYFORMULA(LET(m,' + ma + '2:INDEX(' + ma + ':' + ma + ',' + cuoi + '),t,' + lan + '2:INDEX(' + lan + ':' + lan + ',' + cuoi + '),' +
+        'p,IFERROR((NOW()-t)*1440,-1),' +
+        'IF(m="","",IF(IFERROR(VLOOKUP(m,' + NHIP.TAB + '!A:F,' + NHIP.COT.DANG_MO + ',FALSE),0)=1,"đang dùng",' +
+        'IF((t="")+(p<0),"",IF(p<1,"vừa xong",IF(p<=60,"cách đây "&ROUND(p)&" phút",' +
+        'IF(p<1440,"cách đây "&ROUND(p/60)&" tiếng","cách đây "&ROUND(p/1440)&" ngày"))))))))}')
+        .setBackground('#1F4E79').setFontColor('#FFFFFF').setFontWeight('bold')
+        .setNote('Lần dùng cuối tính đến bây giờ (tự tính lại mỗi phút). "đang dùng" = app đang mở (có nhịp trong ' + NHIP.PHUT_CON_SONG +
+          ' phút gần đây). Giờ gốc ở cột "Lần dùng cuối" (đã ẩn) — trạm ghi vào đó, không xoá. Không gõ vào ô dưới tiêu đề này.');
+      may.setColumnWidth(c, 120);
+      var luat = may.getConditionalFormatRules();
+      luat.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo('đang dùng').setFontColor('#16a34a').setBold(true)
+        .setRanges([may.getRange(2, c, may.getMaxRows() - 1, 1)]).build());
+      may.setConditionalFormatRules(luat);
+      may.hideColumns(vt[COT.LAN_CUOI]);
+      SpreadsheetApp.flush();
+    } finally {
+      khoa.releaseLock();
+    }
+  }
+  PropertiesService.getScriptProperties().setProperty(NHIP.CACH_DAY_DA_CAI, '1');
   return 1;
 }
