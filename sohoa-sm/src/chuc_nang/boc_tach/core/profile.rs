@@ -227,6 +227,56 @@ impl ProfileBocTach {
     }
 }
 
+impl MoHinhKho {
+    /// Kết nối gọi mô hình (địa chỉ trống / sai giao thức → mặc định của dịch vụ) với giới hạn `g` của profile.
+    pub fn ket_noi(&self, g: &GioiHan, khoa: &str) -> super::mo_hinh::KetNoi {
+        let n = self.loai.ncc();
+        let dia_chi = if crate::chung::cau_hinh::dia_chi_hop_le(n, &self.dia_chi) { self.dia_chi.as_str() } else { "" };
+        let mut k = super::mo_hinh::KetNoi::moi(n, dia_chi, if self.loai == LoaiMoHinh::GeminiLo { "" } else { khoa }, &self.model_dung());
+        if n == NhaCungCap::Gemini && (self.vertex || self.loai == LoaiMoHinh::GeminiLo) {
+            k = k.vertex();
+        }
+        k.cho_toi_da = std::time::Duration::from_secs(g.cho_s as u64);
+        k.max_tokens = g.max_tokens;
+        k.nhip = std::sync::Arc::new(super::mo_hinh::NhipGoi::moi(g.yeu_cau_phut));
+        k
+    }
+
+    /// Model đã khai; trống → model đầu danh sách của nhà cung cấp.
+    pub fn model_dung(&self) -> String {
+        Some(self.model.trim()).filter(|m| !m.is_empty()).map_or_else(|| self.loai.ncc().ds_model().first().map_or_else(String::new, |m| m.to_string()), str::to_string)
+    }
+
+    /// Thông số lô (chỉ loại Gemini theo lô).
+    pub fn cau_hinh_lo(&self) -> super::lo_vertex::CauHinhLo {
+        super::lo_vertex::CauHinhLo { file_khoa: self.lo_file_khoa.trim().into(), bucket: self.lo_bucket.trim().into(), vung: self.lo_vung.trim().into() }
+    }
+
+    /// Đủ thông số để gọi: Nội bộ có địa chỉ; đám mây có khoá; lô có file khoá + bucket.
+    pub fn da_cai(&self, khoa: &str) -> bool {
+        match self.loai {
+            LoaiMoHinh::NoiBo => !self.dia_chi.trim().is_empty(),
+            LoaiMoHinh::GeminiLo => !self.lo_file_khoa.trim().is_empty() && !self.lo_bucket.trim().is_empty(),
+            _ => !khoa.trim().is_empty(),
+        }
+    }
+}
+
+impl GioiHan {
+    pub fn anh(&self) -> super::anh::CauHinhAnh {
+        super::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
+    }
+
+    /// Số luồng song song khi chạy: `None` (Gemini gửi luôn) → đủ luồng giữ nhịp yêu cầu / phút khi mỗi yêu cầu ~10 giây.
+    pub fn song_song_chay(&self) -> usize {
+        match (self.song_song, self.yeu_cau_phut) {
+            (Some(s), _) => s.max(1) as usize,
+            (None, 0) => SONG_SONG_KHOANG.1 as usize,
+            (None, r) => r.div_ceil(6).clamp(1, SONG_SONG_KHOANG.1) as usize,
+        }
+    }
+}
+
 pub fn tim<'a>(kho: &'a [MoHinhKho], ma: &str) -> Option<&'a MoHinhKho> {
     kho.iter().find(|m| m.ma == ma)
 }

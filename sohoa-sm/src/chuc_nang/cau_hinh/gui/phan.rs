@@ -29,8 +29,12 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
             CauHinh { muc_luc: CauHinhMucLuc { thu_muc_ra: m.thu_muc_ra.clone(), mau_ten: m.mau_ten.clone(), ghi_de: m.ghi_de, ..Default::default() }, ..md }
         }
         // Danh sách kho đã đăng nhập là của mục Kho đám mây, không tính vào Bóc tách
-        TabCauHinh::BocTach => CauHinh { boc_tach: CauHinhBocTach { kho: Vec::new(), ..c.boc_tach.clone() }, ..md },
-        TabCauHinh::KhoDamMay => CauHinh { boc_tach: CauHinhBocTach { kho: c.boc_tach.kho.clone(), ..CauHinhBocTach::default() }, ..md },
+        // Danh sách kho lưu trữ, mô hình đọc, Google Sheet là của mục Kho đám mây (dùng chung mọi profile)
+        TabCauHinh::BocTach => CauHinh { boc_tach: CauHinhBocTach { kho: Vec::new(), ds_mo_hinh: Vec::new(), ds_sheet: Vec::new(), ma_tiep: 0, ..c.boc_tach.clone() }, ..md },
+        TabCauHinh::KhoDamMay => {
+            let b = &c.boc_tach;
+            CauHinh { boc_tach: CauHinhBocTach { kho: b.kho.clone(), ds_mo_hinh: b.ds_mo_hinh.clone(), ds_sheet: b.ds_sheet.clone(), ..CauHinhBocTach::default() }, ..md }
+        }
         // Độ rộng danh sách do màn Xóa ghim tự nhớ
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
         TabCauHinh::KySo => CauHinh { ky_so: c.ky_so.chi_phan_cau_hinh(), ..md },

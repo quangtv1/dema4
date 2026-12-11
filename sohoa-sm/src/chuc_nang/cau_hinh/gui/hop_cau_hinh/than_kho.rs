@@ -251,6 +251,11 @@ impl HopCauHinh {
     pub(super) fn tab_kho(&mut self, ui: &mut egui::Ui) {
         let ds = &mut self.nhap.boc_tach.kho;
         ve(ui, &mut self.kho, ds);
+        // Mô hình đọc + Google Sheet: qua bản nháp, bấm Lưu mới ghi (khác danh sách kho lưu trữ lưu ngay)
+        ui.add_space(super::super::KHE_THE);
+        crate::giao_dien::kho_dam_may::mo_hinh::ve_the(ui, &mut self.kho_mh, &mut self.nhap.boc_tach, &mut self.khoa);
+        ui.add_space(super::super::KHE_THE);
+        crate::giao_dien::kho_dam_may::sheet::ve_the(ui, &mut self.kho_sheet, &mut self.nhap.boc_tach, &mut self.khoa);
     }
 }
 

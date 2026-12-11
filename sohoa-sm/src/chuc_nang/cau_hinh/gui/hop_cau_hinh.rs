@@ -99,6 +99,9 @@ pub struct HopCauHinh {
     pub scan: than_scan::TrangThaiScan,
     /// Mục Kho đám mây: hộp đăng nhập / xem kho, kiểm tra kết nối, đổi tên, đăng xuất.
     pub kho: than_kho::TrangThaiKho,
+    /// Mục Kho đám mây › Mô hình đọc / Google Sheet: hộp thêm / sửa, dòng hỏi xoá, bộ lọc.
+    pub kho_mh: crate::giao_dien::kho_dam_may::mo_hinh::TrangThaiMoHinh,
+    pub kho_sheet: crate::giao_dien::kho_dam_may::sheet::TrangThaiSheet,
     /// Trang Dữ liệu ứng dụng (app tạo khi mở Cấu hình; chưa có thì tạo lúc vẽ, không biết thư mục Tách).
     pub du_lieu: Option<super::du_lieu::TrangDuLieu>,
     /// Bản đang dùng (đã lưu) — so với `nhap` để biết chức năng nào còn thay đổi.
@@ -121,8 +124,9 @@ pub struct HopCauHinh {
 }
 
 /// Khoá có giá trị (ô khoá trống thân Bóc tách tự thêm khi vẽ không tính là thay đổi; app cũng bỏ chúng khi lưu).
-fn khoa_co_gia_tri(k: &std::collections::BTreeMap<String, String>) -> Vec<(&String, &String)> {
-    k.iter().filter(|(_, v)| !v.trim().is_empty()).collect()
+/// `cua_kho`: khoá của mô hình / Sheet trong Kho (`mh:`, `sh:`) thuộc mục Kho đám mây; còn lại thuộc Bóc tách.
+fn khoa_co_gia_tri(k: &std::collections::BTreeMap<String, String>, cua_kho: bool) -> Vec<(&String, &String)> {
+    k.iter().filter(|(t, v)| !v.trim().is_empty() && (t.starts_with("mh:") || t.starts_with("sh:")) == cua_kho).collect()
 }
 
 fn so_o(v: f32) -> String {
@@ -210,6 +214,8 @@ impl HopCauHinh {
             kho_pin: crate::chuc_nang::ky_so::core::pin::kho_pin(),
             scan: Default::default(),
             kho: Default::default(),
+            kho_mh: Default::default(),
+            kho_sheet: Default::default(),
             du_lieu: None,
             goc: cfg.clone(),
             khoa_goc: Default::default(),
@@ -236,7 +242,8 @@ impl HopCauHinh {
     /// Chức năng `tab` còn thay đổi chưa lưu.
     pub fn doi(&self, tab: TabCauHinh) -> bool {
         super::phan::khac(tab, &self.nhap, &self.goc)
-            || (tab == TabCauHinh::BocTach && khoa_co_gia_tri(&self.khoa) != khoa_co_gia_tri(&self.khoa_goc))
+            || (tab == TabCauHinh::BocTach && khoa_co_gia_tri(&self.khoa, false) != khoa_co_gia_tri(&self.khoa_goc, false))
+            || (tab == TabCauHinh::KhoDamMay && khoa_co_gia_tri(&self.khoa, true) != khoa_co_gia_tri(&self.khoa_goc, true))
             || (tab == TabCauHinh::XoaGhim && self.xg.thu_muc != self.xg_goc)
     }
 

@@ -10,6 +10,8 @@ use crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru;
 pub(crate) mod dang_nhap;
 pub(crate) mod duyet;
 mod khung;
+pub(crate) mod mo_hinh;
+pub(crate) mod sheet;
 
 /// Việc người dùng chọn trong menu nơi lưu.
 #[derive(Debug, Clone, PartialEq, Eq)]

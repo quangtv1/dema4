@@ -321,6 +321,24 @@ pub(crate) fn tao_dich_sheet(cfg: &CauHinhBocTach, khoa: &BTreeMap<String, Strin
     DichSheet::moi(cach, &cfg.sheet_link, if cfg.sheet_tab.trim().is_empty() { tab_mac_dinh } else { &cfg.sheet_tab })
 }
 
+/// Đích của 1 Google Sheet trong Kho; tab trống → `tab_mac_dinh`.
+pub(crate) fn tao_dich_sheet_kho(s: &crate::chuc_nang::boc_tach::core::profile::SheetKho, khoa: &BTreeMap<String, String>, tab: &str) -> Result<DichSheet, String> {
+    let cach = match s.cach {
+        CachGhiSheet::ServiceAccount => {
+            if s.file_khoa.trim().is_empty() {
+                return Err(format!("Sheet {}: chưa chọn file khoá service account (Cấu hình › Kho đám mây)", s.ten));
+            }
+            let (email, khoa_pem) = sheet::doc_khoa_sa(&s.file_khoa)?;
+            CachGhi::ServiceAccount { email, khoa_pem }
+        }
+        CachGhiSheet::AppsScript => {
+            let (url, bi_mat) = crate::chuc_nang::boc_tach::core::profile::khoa_sheet(khoa, &s.ma);
+            CachGhi::AppsScript { url: url.into(), bi_mat: bi_mat.into() }
+        }
+    };
+    DichSheet::moi(cach, &s.link, tab)
+}
+
 fn giay(d: Duration) -> String {
     format!("{:.1}", d.as_secs_f32()).replace('.', ",")
 }
