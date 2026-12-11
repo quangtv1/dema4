@@ -1,7 +1,7 @@
 //! Khung trang Cấu hình: toàn cửa sổ (`ve_trang`) hoặc cửa sổ thu nhỏ nổi trên màn chức năng (`ve_cua_so`). Việc chung
 //! (phím tắt, Lưu, Huỷ, Khôi phục mặc định, hỏi trước khi rời, thông báo) ở đây; hình vẽ theo mẫu giao diện đang chọn:
 //! `red_hat` (các tấm trắng bo trên nền xám) hoặc `co_dien` (cột trái xám nhạt, thẻ trắng viền mảnh). Đổi mẫu ở mục
-//! Giao diện thì khung đổi theo ngay, vẫn đúng mục đang xem.
+//! Cấu hình chung thì khung đổi theo ngay, vẫn đúng mục đang xem.
 //!
 //! Phím: Esc = quay lại (còn thay đổi → hỏi), Ctrl+S = Lưu, Ctrl+M = đổi kiểu cửa sổ, Ctrl+B = thu / mở cột trái.
 
@@ -146,7 +146,7 @@ impl HopCauHinh {
     fn bam_mac_dinh(&mut self) {
         let t = self.tab;
         self.mac_dinh_tab();
-        if t == TabCauHinh::GiaoDien {
+        if t == TabCauHinh::Chung {
             self.bao("Giao diện: đã về mặc định");
         } else {
             self.bao(format!("{}: đã về mặc định — bấm Lưu để giữ", t.ten()));

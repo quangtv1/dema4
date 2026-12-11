@@ -86,7 +86,7 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
     let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(goc.clone(), &ctx);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
     h.run_steps(2);
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
@@ -133,11 +133,11 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     // Khoảng ghi lại cả tab rút ngắn cho test (thật: 1 phút)
     h.state_mut().boc_tach.khoang_sheet = std::time::Duration::from_millis(300);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
     h.run_steps(2);
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
-    cho_boc_tach(&mut h, |s| s.boc_tach.sheet.as_ref().is_some_and(|q| q.trang_thai().so_dong == 3 && !q.trang_thai().con_doi));
+    cho_boc_tach(&mut h, |s| s.boc_tach.sheet.first().is_some_and(|q| q.ds.trang_thai().so_dong == 3 && !q.ds.trang_thai().con_doi));
     // Excel cạnh thư mục nguồn: 3 dòng (1 lỗi), ngày giữ dạng chữ
     let f = crate::chuc_nang::boc_tach::core::excel::duong_dan(&d, "");
     assert!(matches!(&h.state().boc_tach.excel, Some(Ok(p)) if *p == f));
@@ -187,7 +187,7 @@ fn boc_tach_that_dau_cuoi_sao_luu_len_tram() {
     h.state_mut().boc_tach.chon_thu_muc(thu_muc, &ctx);
     cho(&mut h, 60, &|s| !s.boc_tach.files.is_empty());
     let n = h.state().boc_tach.files.len();
-    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
     h.run_steps(2);
     bam_chay(&mut h, "Bắt đầu");
     cho(&mut h, 900, &|s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
@@ -219,7 +219,7 @@ fn boc_tach_license(ten: &str, han: u32, phan_hoi: Vec<Result<&'static str, u16>
     // Khoảng ghi lại cả bảng rút ngắn cho test (thật: 1 phút)
     h.state_mut().boc_tach.khoang_sheet = std::time::Duration::from_millis(300);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
     h.run_steps(2);
     (d, h, kt)
 }

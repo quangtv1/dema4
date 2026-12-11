@@ -243,7 +243,7 @@ fn chup_trang_cau_hinh() {
     chup("ch-xg.png", Man::XoaGhim, TabCauHinh::XoaGhim, false, false, None);
     chup("ch-ks.png", Man::Ky, TabCauHinh::KySo, false, false, None);
     chup("ch-sc.png", Man::ScanCanon, TabCauHinh::ScanCanon, false, false, None);
-    chup("ch-dl.png", Man::Tach, TabCauHinh::DuLieu, false, false, None);
+    chup("ch-chung.png", Man::Tach, TabCauHinh::Chung, false, false, None);
     chup("ch-chua-luu.png", Man::Tach, TabCauHinh::Tach, false, false, Some(sua));
     chup("ch-cua-so-nho.png", Man::Tach, TabCauHinh::Tach, true, false, Some(sua));
     chup("ch-thu-nho.png", Man::Tach, TabCauHinh::Tach, false, true, Some(sua));
@@ -630,7 +630,7 @@ fn chup_man_boc_tach() {
         }
         std::thread::sleep(Duration::from_millis(30));
     }
-    h.state_mut().boc_tach.ncc = Some(NhaCungCap::NoiBo);
+    h.state_mut().boc_tach.mo_hinh_ok = true;
     h.state_mut().boc_tach.thu_muc = r"D:\SoHoa\Van_ban".into();
     h.run_steps(3);
     h.render().unwrap().save(thu_muc_anh.join("bt_gioi_thieu_2_buoc.png")).unwrap();
@@ -676,7 +676,7 @@ fn chup_ket_qua_boc_tach() {
     let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
     h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &ctx);
     cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-    (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+    (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
     h.run_steps(2);
     h.get_by_label("Bắt đầu").click();
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
@@ -1025,4 +1025,134 @@ fn chup_menu_tha() {
         }
         h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
     }
+}
+
+/// Cấu hình mẫu giống dữ liệu prototype "profile + kho": 2 kho, 7 mô hình, 2 Sheet, 3 profile.
+fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
+    use crate::chuc_nang::boc_tach::core::profile::*;
+    use crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho;
+    let mut c = crate::chung::cau_hinh::CauHinh::default();
+    let b = &mut c.boc_tach;
+    b.kho = serde_json::from_value(serde_json::json!([
+        {"ma": "gcs", "ten": "Google Cloud · saomai-sohoa-2026", "loai": "Gcs", "dia_chi": ""},
+        {"ma": "minio", "ten": "MinIO 10.20.0.56:9000 · kho-scan", "loai": "MinIo", "dia_chi": "http://10.20.0.56:9000"}
+    ]))
+    .unwrap();
+    let mh = |ma: &str, ten: &str, loai: LoaiMoHinh, dia_chi: &str, model: &str| MoHinhKho {
+        ma: ma.into(),
+        ten: ten.into(),
+        loai,
+        dia_chi: dia_chi.into(),
+        model: model.into(),
+        vertex: false,
+        lo_vung: String::new(),
+        lo_file_khoa: String::new(),
+        xac_thuc_json: ma == "lo",
+    };
+    b.ds_mo_hinh = vec![
+        mh("g1", "GPU-01", LoaiMoHinh::NoiBo, "http://10.20.0.36:8001/v1", "Vintern-1B-v3_5"),
+        mh("g2", "GPU-02", LoaiMoHinh::NoiBo, "http://10.20.0.37:8001/v1", "Vintern-1B-v3_5"),
+        mh("g3", "GPU-03", LoaiMoHinh::NoiBo, "http://10.20.0.38:8001/v1", "Vintern-1B-v3_5"),
+        mh("gm", "Gemini · Sở Nội vụ", LoaiMoHinh::Gemini, "", "gemini-3.7-flash"),
+        mh("lo", "Gemini JSON · dongda-sohoa-sm", LoaiMoHinh::Gemini, "", "gemini-3.8-flash"),
+        mh("cl", "Claude · cá nhân", LoaiMoHinh::Claude, "", "claude-haiku-4-5"),
+        mh("gp", "GPT · Phòng CNTT", LoaiMoHinh::Gpt, "", "gpt-4.1-mini"),
+    ];
+    b.ds_sheet = vec![
+        SheetKho { ma: "sh1".into(), ten: "Theo dõi hộ tịch 2026".into(), link: "https://docs.google.com/spreadsheets/d/1AbX/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::AppsScript, file_khoa: String::new() },
+        SheetKho { ma: "sh2".into(), ten: "Tổng hợp đất đai".into(), link: "https://docs.google.com/spreadsheets/d/9QwE/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::ServiceAccount, file_khoa: "/khoa.json".into() },
+    ];
+    let g = b.nang_cao;
+    let m = |ma: &str, w: u32, bat: bool| MoHinhProfile { ma: ma.into(), trong_so: w, bat, gioi_han: g };
+    let kho = |tien_to: &str| ViTriNguon::Kho(NguonKho { ma_kho: "gcs".into(), bucket: "saomai-sohoa-2026".into(), tien_to: tien_to.into(), vung: String::new() });
+    b.ds_profile = vec![
+        ProfileBocTach {
+            ma: "p1".into(),
+            ten: "Hộ tịch Đống Đa".into(),
+            dung: true,
+            nguon: vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: "D:\\SoHoa\\HoTich".into() }, bat: true }, NguonProfile { vi_tri: kho("ho-tich/2026/"), bat: true }],
+            mo_hinh: vec![m("g1", 3, true), m("g3", 2, true), m("gm", 1, true), m("g2", 1, false)],
+            sheet: vec![SheetProfile { ma: "sh1".into(), tab: String::new(), bat: true }],
+            thu_muc_excel: "D:\\SoHoa\\KetQua\\HoTich".into(),
+            noi_ket_qua: None,
+            excel: true,
+            lo: false,
+        },
+        ProfileBocTach { ma: "p2".into(), ten: "Đất đai — Gemini lô".into(), dung: true, nguon: vec![NguonProfile { vi_tri: kho("dat-dai/"), bat: true }], mo_hinh: vec![m("lo", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: true },
+        ProfileBocTach { ma: "p3".into(), ten: "Thử Claude".into(), dung: false, nguon: vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: "C:\\Users\\sohoa\\Documents".into() }, bat: true }], mo_hinh: vec![m("cl", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false },
+    ];
+    b.profile_mac_dinh = "p1".into();
+    c
+}
+
+/// Ảnh đối chiếu prototype "profile + kho": Cấu hình › Bóc tách, Kho đám mây, popup profile 3 bước (1600 × 900).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_profile_kho
+#[test]
+#[ignore = "cần GPU"]
+fn chup_profile_kho() {
+    use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+    let ra = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let chup = |ten: &str, tab: TabCauHinh, buoc: u8, bam: Option<&str>| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let cfg = cau_hinh_mau_profile();
+            let mut app = UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() };
+            let mut hop = HopCauHinh::moi(&cfg, tab);
+            if buoc > 0 {
+                hop.bt.mo_profile_thu(&cfg.boc_tach, 0, buoc);
+            }
+            app.mo_cau_hinh(&cc.egui_ctx, hop);
+            app
+        });
+        for _ in 0..8 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        if let Some(nhan) = bam {
+            use egui_kittest::kittest::Queryable;
+            h.query_all_by_label(nhan).next().unwrap().click();
+            for _ in 0..4 {
+                h.run_steps(1);
+            }
+        }
+        h.render().unwrap().save(ra.join(ten)).unwrap();
+    };
+    // Màn Bóc tách (không mở Cấu hình)
+    {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cau_hinh_mau_profile(), ..Default::default() }
+        });
+        for _ in 0..10 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        h.render().unwrap().save(ra.join("app_man_bt.png")).unwrap();
+    }
+    // Màn Bóc tách, chế độ Mặc định: 1 nguồn trên máy + 1 mô hình, ghi Excel + Sheet
+    {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            use crate::chuc_nang::boc_tach::core::profile::*;
+            let mut cfg = cau_hinh_mau_profile();
+            let b = &mut cfg.boc_tach;
+            b.profile_chon = MA_NHANH.into();
+            b.profile_nhanh.nguon = vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: std::env::temp_dir().display().to_string() }, bat: true }];
+            b.profile_nhanh.mo_hinh = vec![MoHinhProfile { ma: "gm".into(), trong_so: 1, bat: true, gioi_han: b.nang_cao }];
+            b.profile_nhanh.sheet = vec![SheetProfile { ma: "sh1".into(), tab: String::new(), bat: true }];
+            UngDungChinh { man: Man::BocTach, cfg, ..Default::default() }
+        });
+        for _ in 0..10 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        h.render().unwrap().save(ra.join("app_man_bt_nhanh.png")).unwrap();
+    }
+    chup("app_bt.png", TabCauHinh::BocTach, 0, None);
+    chup("app_kho.png", TabCauHinh::KhoDamMay, 0, None);
+    chup("app_kho_menu.png", TabCauHinh::KhoDamMay, 0, Some("Thao tác khác"));
+    chup("app_pf_dv.png", TabCauHinh::BocTach, 1, None);
+    chup("app_pf_mh.png", TabCauHinh::BocTach, 2, None);
+    chup("app_pf_mh_menu.png", TabCauHinh::BocTach, 2, Some("Thêm mô hình"));
+    chup("app_pf_dr.png", TabCauHinh::BocTach, 3, None);
 }

@@ -167,6 +167,9 @@ impl NhaCungCap {
 const TAT_LOC_AN_TOAN: [&str; 4] = ["HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_DANGEROUS_CONTENT", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_HARASSMENT"];
 
 /// Địa chỉ Gemini qua Vertex AI express mode (khoá API, không cần service account).
+/// Phạm vi OAuth của service account khi gọi Vertex AI.
+const PHAM_VI_CLOUD: &str = "https://www.googleapis.com/auth/cloud-platform";
+
 pub const DIA_CHI_VERTEX: &str = "https://aiplatform.googleapis.com/v1/publishers/google/models";
 
 thread_local! {
@@ -335,6 +338,10 @@ pub struct KetNoi {
     pub dem: Arc<DemToken>,
     /// Nhịp gửi yêu cầu (bản sao kết nối dùng chung).
     pub nhip: Arc<NhipGoi>,
+    /// Gemini Vertex xác thực bằng file khoá service account (token OAuth, endpoint theo project) thay khoá API.
+    pub file_khoa: String,
+    /// Vùng Vertex khi dùng service account; trống = global.
+    pub vung: String,
 }
 
 /// Không in khoá API khi debug / log.
@@ -347,7 +354,7 @@ impl std::fmt::Debug for KetNoi {
 impl KetNoi {
     pub fn moi(ncc: NhaCungCap, dia_chi: &str, khoa: &str, model: &str) -> Self {
         let dia_chi = if dia_chi.trim().is_empty() { ncc.dia_chi_mac_dinh() } else { dia_chi.trim() };
-        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default() }
+        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new() }
     }
 
     /// Gemini qua Vertex AI express mode (địa chỉ mặc định AI Studio → địa chỉ Vertex; địa chỉ tự nhập giữ nguyên).
@@ -362,7 +369,8 @@ impl KetNoi {
     /// generationConfig Vertex: Gemini từ thế hệ 3 suy luận mức MEDIUM như mẫu Vertex AI Studio (1.x / 2.x không nhận
     /// `thinkingLevel`).
     fn cau_hinh_vertex(&self) -> Value {
-        let mut c = json!({ "temperature": 0, "maxOutputTokens": self.max_tokens });
+        // Ép trả JSON: bớt câu trả lời lẫn chữ / khối ```json làm hỏng bóc tách
+        let mut c = json!({ "temperature": 0, "maxOutputTokens": self.max_tokens, "responseMimeType": "application/json" });
         let the_he = self.model.strip_prefix("gemini-").and_then(|s| s.split(['.', '-']).next()).and_then(|s| s.parse::<u32>().ok());
         if the_he.is_some_and(|t| t >= 3) {
             c["thinkingConfig"] = json!({ "thinkingLevel": "MEDIUM" });
@@ -381,6 +389,69 @@ impl KetNoi {
             // Văn bản hành chính: tắt bộ lọc an toàn để không bị chặn nhầm nội dung (như mẫu Vertex AI Studio)
             "safetySettings": TAT_LOC_AN_TOAN.map(|c| json!({ "category": c, "threshold": "OFF" })),
         })
+    }
+
+    /// Thân `generateContent` đọc cả file PDF ở `url` (Vertex đọc thẳng `gs://`; lô dùng chung).
+    /// Thân yêu cầu Vertex đọc 1 PDF gửi kèm (các trang cần đọc của file trên máy).
+    fn than_vertex_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Value {
+        let mut v = self.than_vertex(cau_lenh, &[]);
+        v["contents"][0]["parts"][1] = json!({ "inline_data": { "mime_type": "application/pdf", "data": super::anh::base64(pdf) } });
+        v
+    }
+
+    pub(crate) fn than_vertex_url(&self, cau_lenh: &str, url: &str) -> Value {
+        let mut v = self.than_vertex(cau_lenh, &[]);
+        v["contents"][0]["parts"][1] = json!({ "fileData": { "mimeType": "application/pdf", "fileUri": uri_gcs(url) } });
+        v
+    }
+
+    /// Gửi 1 yêu cầu đọc cả file PDF ở `url`, theo đúng kiểu của từng nhà cung cấp.
+    fn doc_url_ngay(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
+        if self.vertex {
+            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &self.than_vertex_url(cau_lenh, url))?);
+        }
+        match self.ncc {
+            NhaCungCap::Claude => {
+                let than = json!({
+                    "model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
+                    "messages": [{ "role": "user", "content": [
+                        { "type": "document", "source": { "type": "url", "url": url } },
+                        { "type": "text", "text": cau_lenh },
+                    ]}],
+                });
+                noi_dung_anthropic(&self.post("messages", &than)?)
+            }
+            // OpenAI chỉ nhận PDF qua URL ở Responses API (`input_file.file_url`)
+            NhaCungCap::ChatGpt => {
+                let than = json!({
+                    "model": self.model, "max_output_tokens": self.max_tokens,
+                    "input": [{ "role": "user", "content": [
+                        { "type": "input_text", "text": cau_lenh },
+                        { "type": "input_file", "file_url": url },
+                    ]}],
+                });
+                noi_dung_responses(&self.post("responses", &than)?)
+            }
+            // Máy chủ tương thích OpenAI (GPU nội bộ, OpenRouter…): phần `file` trỏ URL PDF — máy chủ phải hỗ trợ đọc PDF
+            _ => {
+                let than = json!({
+                    "model": self.model, "temperature": 0, "max_tokens": self.max_tokens,
+                    "messages": [{ "role": "user", "content": [
+                        { "type": "text", "text": cau_lenh },
+                        { "type": "file", "file": { "file_url": url, "filename": url.rsplit('/').next().unwrap_or("van_ban.pdf") } },
+                    ]}],
+                });
+                noi_dung_openai(&self.post("chat/completions", &than)?)
+            }
+        }
+    }
+
+    /// (token, project) khi gọi Vertex bằng file khoá service account (token nhớ 50 phút); `None` = dùng khoá API.
+    fn sa(&self) -> Result<Option<(String, String)>, LoiDoc> {
+        if !self.vertex || self.file_khoa.trim().is_empty() {
+            return Ok(None);
+        }
+        super::sheet::token_sa(&self.file_khoa, PHAM_VI_CLOUD).map(Some).map_err(LoiDoc::Khoa)
     }
 
     fn url(&self, duoi: &str) -> String {
@@ -442,6 +513,46 @@ impl std::fmt::Display for LoiDoc {
 /// Mô hình đọc 1 ảnh trang + câu lệnh → câu trả lời chữ (thường là JSON). Test thay bằng mô hình giả.
 pub trait MoHinhDoc: Send + Sync {
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc>;
+    /// Đọc cả file PDF ở `url` (public, `https://storage.googleapis.com/…`) trong 1 yêu cầu — mô hình tự tải file.
+    fn doc_url(&self, _cau_lenh: &str, _url: &str) -> Result<String, LoiDoc> {
+        Err(LoiDoc::TraLoi("Mô hình này không đọc thẳng file qua URL".into()))
+    }
+    /// Nhận PDF gửi kèm (thay ảnh từng trang) — hiện có Gemini qua Vertex.
+    fn nhan_pdf(&self) -> bool {
+        false
+    }
+    /// Đọc 1 PDF gửi kèm (các trang cần đọc) trong 1 yêu cầu.
+    fn doc_pdf(&self, _cau_lenh: &str, _pdf: &[u8]) -> Result<String, LoiDoc> {
+        Err(LoiDoc::TraLoi("Mô hình này không nhận PDF gửi kèm".into()))
+    }
+}
+
+/// `gs://bucket/khoá` của URL public Google Cloud Storage (Vertex đọc thẳng bucket); URL khác giữ nguyên.
+pub fn uri_gcs(url: &str) -> String {
+    match url.strip_prefix("https://storage.googleapis.com/") {
+        // URL mã hoá từng đoạn (tên tiếng Việt, dấu cách…); gs:// dùng tên gốc của đối tượng
+        Some(con) => format!("gs://{}", giai_ma_url(con)),
+        None => url.to_string(),
+    }
+}
+
+/// Giải mã `%XX` (UTF-8) của đường dẫn URL.
+fn giai_ma_url(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut ra = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(x) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                ra.push(x);
+                i += 3;
+                continue;
+            }
+        }
+        ra.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&ra).into_owned()
 }
 
 impl MoHinhDoc for KetNoi {
@@ -451,6 +562,35 @@ impl MoHinhDoc for KetNoi {
             return Err(LoiDoc::QuaTai { cho: None });
         }
         let kq = self.doc_ngay(cau_lenh, jpeg);
+        if matches!(kq, Err(LoiDoc::QuaTai { .. })) {
+            self.nhip.giam();
+        }
+        kq
+    }
+
+    fn doc_url(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
+        if !self.nhip.cho_luot() {
+            return Err(LoiDoc::QuaTai { cho: None });
+        }
+        let kq = self.doc_url_ngay(cau_lenh, url);
+        if matches!(kq, Err(LoiDoc::QuaTai { .. })) {
+            self.nhip.giam();
+        }
+        kq
+    }
+
+    fn nhan_pdf(&self) -> bool {
+        self.vertex
+    }
+
+    fn doc_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
+        if !self.vertex {
+            return Err(LoiDoc::TraLoi("Mô hình này không nhận PDF gửi kèm".into()));
+        }
+        if !self.nhip.cho_luot() {
+            return Err(LoiDoc::QuaTai { cho: None });
+        }
+        let kq = self.post(&format!("{}:generateContent", self.model), &self.than_vertex_pdf(cau_lenh, pdf)).and_then(|v| noi_dung_vertex(&v));
         if matches!(kq, Err(LoiDoc::QuaTai { .. })) {
             self.nhip.giam();
         }
@@ -497,7 +637,16 @@ impl KetNoi {
 
 impl KetNoi {
     fn post(&self, duoi: &str, than: &Value) -> Result<Value, LoiDoc> {
-        let rq = self.header(self.agent().post(&self.url(duoi)).header("Content-Type", "application/json"));
+        let rq = match self.sa()? {
+            // Service account: endpoint theo project + vùng, token OAuth
+            Some((token, du_an)) => {
+                let vung = Some(self.vung.trim()).filter(|v| !v.is_empty()).unwrap_or("global");
+                let may = if vung == "global" { "aiplatform.googleapis.com".to_string() } else { format!("{vung}-aiplatform.googleapis.com") };
+                let url = format!("https://{may}/v1/projects/{du_an}/locations/{vung}/publishers/google/models/{duoi}");
+                self.agent().post(&url).header("Content-Type", "application/json").header("Authorization", &format!("Bearer {token}"))
+            }
+            None => self.header(self.agent().post(&self.url(duoi)).header("Content-Type", "application/json")),
+        };
         let v = tra_loi(rq.send(than.to_string()))?;
         self.dem.cong(&v);
         Ok(v)
@@ -643,6 +792,15 @@ fn noi_dung_openai(v: &Value) -> Result<String, LoiDoc> {
         _ => String::new(),
     };
     het_token(s, c["finish_reason"].as_str() == Some("length"))
+}
+
+/// Trả lời Responses API (OpenAI): ghép mọi đoạn `output_text`.
+fn noi_dung_responses(v: &Value) -> Result<String, LoiDoc> {
+    let s = v["output"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|o| o["content"].as_array()).flatten().filter(|p| p["type"] == "output_text").filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join(""))
+        .unwrap_or_default();
+    het_token(s, v["incomplete_details"]["reason"].as_str() == Some("max_output_tokens"))
 }
 
 pub(crate) fn noi_dung_vertex(v: &Value) -> Result<String, LoiDoc> {

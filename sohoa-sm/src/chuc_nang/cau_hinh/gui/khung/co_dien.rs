@@ -38,8 +38,8 @@ fn icon_cd(t: TabCauHinh) -> &'static str {
         TabCauHinh::XoaGhim => "cdch_ghim",
         TabCauHinh::KySo => "cdch_ky",
         TabCauHinh::ScanCanon => "cdch_scan",
-        TabCauHinh::GiaoDien => "cdch_giao_dien",
-        TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => "cdch_du_lieu",
+        TabCauHinh::Chung => "cdch_giao_dien",
+        TabCauHinh::KhoDamMay => "cdch_du_lieu",
     }
 }
 
@@ -172,9 +172,8 @@ impl HopCauHinh {
                 self.cd_muc(ui, t);
             }
             self.cd_nhom(ui, "ỨNG DỤNG");
-            self.cd_muc(ui, TabCauHinh::GiaoDien);
+            self.cd_muc(ui, TabCauHinh::Chung);
             self.cd_muc(ui, TabCauHinh::KhoDamMay);
-            self.cd_muc(ui, TabCauHinh::DuLieu);
         });
         if co_ghi {
             p.hline(vung.x_range(), vung.bottom() - cao_ghi, Stroke::new(1.0, KE));
@@ -213,7 +212,7 @@ impl HopCauHinh {
         }
         let x_bt = if thu { o.center().x } else { o.left() + 18.0 };
         icon_svg::ve(ui, Rect::from_center_size(egui::pos2(x_bt, o.center().y), egui::vec2(16.0, 16.0)), icon_cd(t), Some(if chon { ma.chinh } else { NET_XAM }));
-        let doi = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && self.doi(t);
+        let doi = t != TabCauHinh::Chung && self.doi(t);
         if !thu {
             let mau = if chon { ma.dam } else { CHU };
             let rong_chu = o.width() - 40.0 - if doi { 24.0 } else { 8.0 };
@@ -266,8 +265,8 @@ impl HopCauHinh {
         let ma = nhan(ui.ctx());
         let ds = self.ds_doi();
         let (n, co_tab) = (ds.len(), self.doi(t));
-        let co_nut = !(matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && n == 0);
-        let co_md = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::KhoDamMay);
+        let co_nut = t != TabCauHinh::Chung || n > 0;
+        let co_md = t != TabCauHinh::KhoDamMay;
         let sai = !self.loi().is_empty();
         let p = ui.painter().clone();
         // Nhãn trạng thái: tính trước bề rộng để biết cụm nút chiếm bao nhiêu

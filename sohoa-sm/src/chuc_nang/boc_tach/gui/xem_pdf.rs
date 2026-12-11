@@ -48,6 +48,8 @@ pub struct XemPdf {
     trang_giua: usize,
     /// Lần vẽ tới: cuộn để trang này nằm giữa khung.
     cuon_toi_trang: Option<usize>,
+    /// PDF trên kho (URL public) đang tải về bộ đệm xem.
+    dang_tai: bool,
 }
 
 impl Default for XemPdf {
@@ -61,7 +63,7 @@ impl XemPdf {
         let (gui, nhan_tin) = mpsc::channel::<Tin>();
         let (gui_ve, nhan) = mpsc::channel::<Ve>();
         std::thread::spawn(move || luong_ve(nhan_tin, gui_ve));
-        Self { pdf: None, kich_thuoc: vec![], anh: HashMap::new(), cho: HashSet::new(), loi: None, the_he: 0, gui, nhan, nac: 3, hai_trang: false, vua_cao: false, ty_le_vua: 100, trang_giua: 0, cuon_toi_trang: None }
+        Self { pdf: None, kich_thuoc: vec![], anh: HashMap::new(), cho: HashSet::new(), loi: None, the_he: 0, gui, nhan, nac: 3, hai_trang: false, vua_cao: false, ty_le_vua: 100, trang_giua: 0, cuon_toi_trang: None, dang_tai: false }
     }
 
     pub fn ty_le(&self) -> u16 {
@@ -126,6 +128,7 @@ impl XemPdf {
         self.loi = None;
         self.trang_giua = 0;
         self.cuon_toi_trang = None;
+        self.dang_tai = self.pdf.as_deref().is_some_and(|p| la_url(p).is_some());
         if let Some(p) = &self.pdf {
             let _ = self.gui.send(Tin::Mo(self.the_he, p.clone()));
         }
@@ -134,13 +137,19 @@ impl XemPdf {
     fn nhan_anh(&mut self, ctx: &egui::Context) {
         while let Ok(v) = self.nhan.try_recv() {
             match v {
-                Ve::KichThuoc(t, k) if t == self.the_he => self.kich_thuoc = k,
+                Ve::KichThuoc(t, k) if t == self.the_he => {
+                    self.kich_thuoc = k;
+                    self.dang_tai = false;
+                }
                 Ve::Anh(t, i, bac, anh) if t == self.the_he => {
                     self.cho.remove(&(i, bac));
                     let tex = ctx.load_texture(format!("bt_trang_{t}_{i}_{bac}"), anh, egui::TextureOptions::LINEAR);
                     self.anh.insert((i, bac), tex);
                 }
-                Ve::Loi(t, e) if t == self.the_he => self.loi = Some(e),
+                Ve::Loi(t, e) if t == self.the_he => {
+                    self.loi = Some(e);
+                    self.dang_tai = false;
+                }
                 _ => {}
             }
         }
@@ -158,6 +167,9 @@ impl XemPdf {
             return;
         }
         if self.kich_thuoc.is_empty() {
+            if self.dang_tai {
+                ui.painter().text(khung.center(), egui::Align2::CENTER_CENTER, "Đang tải PDF từ kho…", egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
+            }
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
             return;
         }
@@ -236,7 +248,20 @@ fn luong_ve(nhan: Receiver<Tin>, gui: Sender<Ve>) {
     let mut dang: Option<(u64, mupdf::Document)> = None;
     while let Ok(tin) = nhan.recv() {
         match tin {
-            Tin::Mo(t, p) => match mupdf::Document::open(p.to_string_lossy().as_ref()) {
+            Tin::Mo(t, p) => {
+                // PDF trên kho: tải qua URL public về bộ đệm xem rồi mở như file trên máy
+                let p = match la_url(&p) {
+                    Some(url) => match tep_xem(url) {
+                        Ok(f) => f,
+                        Err(e) => {
+                            let _ = gui.send(Ve::Loi(t, format!("Không tải được PDF từ kho: {e}")));
+                            dang = None;
+                            continue;
+                        }
+                    },
+                    None => p,
+                };
+                match mupdf::Document::open(p.to_string_lossy().as_ref()) {
                 Ok(doc) => {
                     let n = doc.page_count().unwrap_or(0).max(0) as usize;
                     let k = (0..n)
@@ -249,7 +274,8 @@ fn luong_ve(nhan: Receiver<Tin>, gui: Sender<Ve>) {
                     let _ = gui.send(Ve::Loi(t, format!("Không mở được PDF: {e}")));
                     dang = None;
                 }
-            },
+            }
+            }
             Tin::Ve(t, i, bac) => {
                 let Some((td, doc)) = &dang else { continue };
                 if *td != t {
@@ -265,4 +291,54 @@ fn luong_ve(nhan: Receiver<Tin>, gui: Sender<Ve>) {
             }
         }
     }
+}
+
+use crate::chuc_nang::boc_tach::core::chay::la_url;
+
+/// Số file đầu của nguồn trên kho được tải sẵn để xem ngay.
+pub const SO_TAI_TRUOC: usize = 5;
+
+/// File bộ đệm xem của 1 URL (thư mục tạm của máy, tên theo băm URL).
+fn duong_dan_dem(url: &str) -> PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    url.hash(&mut h);
+    std::env::temp_dir().join("sohoa-sm-xem-pdf").join(format!("{:016x}.pdf", h.finish()))
+}
+
+/// PDF của `url` trên máy: có sẵn trong bộ đệm thì dùng luôn, chưa có thì tải (ghi file tạm rồi đổi tên — tải dở không
+/// thành file hỏng).
+pub fn tep_xem(url: &str) -> Result<PathBuf, String> {
+    let f = duong_dan_dem(url);
+    if std::fs::metadata(&f).is_ok_and(|m| m.len() > 0) {
+        return Ok(f);
+    }
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(120))).build().into();
+    let mut tl = agent.get(url).call().map_err(|e| e.to_string())?;
+    // Tên tạm riêng mỗi lần tải: tải sẵn và khung xem có thể cùng tải 1 file
+    static DEM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tam = f.with_extension(format!("tai{}_{}", std::process::id(), DEM.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let mut ra = std::fs::File::create(&tam).map_err(|e| e.to_string())?;
+    std::io::copy(&mut tl.body_mut().with_config().limit(500 * 1024 * 1024).reader(), &mut ra).map_err(|e| {
+        let _ = std::fs::remove_file(&tam);
+        e.to_string()
+    })?;
+    drop(ra);
+    std::fs::rename(&tam, &f).map_err(|e| e.to_string())?;
+    Ok(f)
+}
+
+/// Tải sẵn (luồng nền, lần lượt) các PDF trên kho để mở xem không phải chờ.
+pub fn tai_truoc(urls: Vec<String>) {
+    if urls.is_empty() {
+        return;
+    }
+    std::thread::spawn(move || {
+        for u in urls {
+            let _ = tep_xem(&u);
+        }
+    });
 }

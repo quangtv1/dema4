@@ -92,15 +92,16 @@ pub fn mo_hinh_chay<'a>(p: &'a ProfileBocTach, kho: &'a [MoHinhKho], khoa: &'a B
         .iter()
         .filter(|m| m.bat)
         .filter_map(|m| tim(kho, &m.ma).map(|k| (k, m)))
-        .filter(|(k, _)| k.loai != LoaiMoHinh::GeminiLo)
+        // Profile gửi theo lô: Gemini đi lô, không gọi trực tiếp
+        .filter(|(k, _)| !(p.lo && k.loai == LoaiMoHinh::Gemini))
         .map(|(k, m)| MoHinhChay { kho: k, ct: m, khoa: khoa_mo_hinh(khoa, k) })
         .filter(|m| m.kho.da_cai(m.khoa))
         .collect()
 }
 
-/// Mô hình "Gemini theo lô" đang bật của profile.
+/// Mô hình Gemini đang bật của profile bật gửi theo lô.
 pub fn mo_hinh_lo<'a>(p: &'a ProfileBocTach, kho: &'a [MoHinhKho]) -> Option<(&'a MoHinhKho, &'a MoHinhProfile)> {
-    p.mo_hinh.iter().filter(|m| m.bat).filter_map(|m| tim(kho, &m.ma).map(|k| (k, m))).find(|(k, _)| k.loai == LoaiMoHinh::GeminiLo)
+    p.mo_hinh.iter().filter(|m| m.bat).filter_map(|m| tim(kho, &m.ma).map(|k| (k, m))).find(|(k, _)| p.lo && k.loai == LoaiMoHinh::Gemini)
 }
 
 /// Kết nối + giới hạn của 1 mô hình trong lần chạy. Kết nối nhân bản dùng chung bộ đếm token và nhịp gửi, nên chạy

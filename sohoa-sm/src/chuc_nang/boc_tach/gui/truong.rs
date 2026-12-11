@@ -17,6 +17,7 @@ use super::kieu_red_hat::{mau_noi, the};
 use crate::giao_dien::bang_kieu::BangKieu;
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NUT_HOVER, VIEN_NHAT, XANH_LA};
+use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::rh::{self, KieuNut};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
@@ -397,56 +398,81 @@ fn dai_thu(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Opti
     // Thu / mở: icon gạch + mũi tên góc phải; bấm cả thanh cũng được
     bt::ve(&p, Rect::from_center_size(egui::pos2(dau.right() - 18.0, dau.center().y), egui::vec2(14.0, 14.0)), if t.gon_thu { BieuTuong::HienDong } else { BieuTuong::AnDong }, CHU);
     ph_dau.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, if t.gon_thu { "Mở Kết quả đọc thử" } else { "Thu gọn Kết quả đọc thử" }));
+    // "Xuống dòng" dùng chung với bảng Kết quả bóc; đặt trước nút thu gọn (vẽ sau nên bấm được trên thanh tiêu đề)
+    let o_xd = Rect::from_min_max(egui::pos2(dau.right() - 140.0, dau.top()), egui::pos2(dau.right() - 34.0, dau.bottom()));
+    let mut ui_xd = ui.new_child(egui::UiBuilder::new().max_rect(o_xd).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    crate::giao_dien::khung_hop::o_tick(&mut ui_xd, &mut m.kq.xuong_dong, "Xuống dòng").on_hover_text("Chữ dài xuống dòng trong ô (tắt: cắt \"…\", rê chuột xem đủ)");
+    let xuong_dong = m.kq.xuong_dong;
     if ph_dau.on_hover_text(&tt).clicked() {
         t.gon_thu = !t.gon_thu;
     }
     if t.gon_thu {
         return;
     }
-    // Bảng: Tên file | Số trang | các trường; giá trị "-" khi chưa thử
-    let cot: Vec<(String, String)> = [("ten_file".to_string(), "Tên file".to_string()), ("so_trang".into(), "Số trang".into())].into_iter().chain(loai.truong.iter().map(|tr| (tr.bien.clone(), tr.ten_cot.clone()))).collect();
+    // Bảng: Tên file | Số trang | Thời gian | Token vào | Token ra | các trường; giá trị "-" khi chưa thử
+    const SO_CO_DINH: usize = 5;
+    let co_dinh = [("ten_file", "Tên file"), ("so_trang", "Số trang"), (super::ket_qua::COT_THOI_GIAN, "Thời gian"), (super::ket_qua::COT_TOKEN_VAO, "Token vào"), (super::ket_qua::COT_TOKEN_RA, "Token ra")];
+    let cot: Vec<(String, String)> = co_dinh.iter().map(|(b, t)| (b.to_string(), t.to_string())).chain(loai.truong.iter().map(|tr| (tr.bien.clone(), tr.ten_cot.clone()))).collect();
     let kq_dung = t.kq_thu.as_ref().filter(|(i, _)| *i == t.i_file);
+    let kq_ok = match kq_dung {
+        Some((_, Ok(kq))) => Some(kq),
+        _ => None,
+    };
+    let so = |x: u64| if x == 0 { "-".to_string() } else { so_nguyen(x as usize) };
     let gia_tri: Vec<String> = cot
         .iter()
         .enumerate()
         .map(|(k, _)| match k {
             0 => file.map_or(String::new(), |f| f.ten.clone()),
             1 => file.map_or(String::new(), |f| f.so_trang.to_string()),
-            _ => match kq_dung {
-                Some((_, Ok(kq))) => kq.gia_tri.get(k - 2).filter(|g| !g.is_empty()).cloned().unwrap_or_else(|| "-".into()),
-                _ => "-".into(),
-            },
+            2 => kq_ok.map_or_else(|| "-".into(), |kq| format!("{} s", giay(kq.thoi_gian))),
+            3 => kq_ok.map_or_else(|| "-".into(), |kq| so(kq.token.0)),
+            4 => kq_ok.map_or_else(|| "-".into(), |kq| so(kq.token.1)),
+            _ => kq_ok.and_then(|kq| kq.gia_tri.get(k - SO_CO_DINH)).filter(|g| !g.is_empty()).cloned().unwrap_or_else(|| "-".into()),
         })
         .collect();
     let vung = Rect::from_min_max(egui::pos2(khung.left(), dau.bottom()), khung.max);
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(vung));
-    egui::ScrollArea::horizontal().id_salt("bt_bang_thu").auto_shrink([false, false]).show(&mut con, |ui| {
-        let rong: Vec<f32> = cot.iter().map(|(b, _)| *t.rong_cot_thu.get(b).unwrap_or(&rong_mac_dinh(b))).collect();
+    egui::ScrollArea::both().id_salt("bt_bang_thu").auto_shrink([false, false]).show(&mut con, |ui| {
+        let rong: Vec<f32> = cot.iter().map(|(b, _)| *t.rong_cot_thu.get(b).unwrap_or(&rong_mac_dinh_kq(b))).collect();
         let tong: f32 = rong.iter().sum();
-        let (r, _) = ui.allocate_exact_size(egui::vec2(tong.max(vung.width()), 2.0 * cao_dong_thu()), Sense::hover());
-        let p = ui.painter_at(Rect::from_min_max(r.min, egui::pos2(r.right(), vung.bottom())));
+        // Chữ dòng giá trị: xuống dòng thì dòng cao theo ô dài nhất
+        let g_gt: Vec<_> = gia_tri
+            .iter()
+            .zip(&rong)
+            .map(|(chu, w)| {
+                let mau = if chu == "-" { CHU_MO } else { CHU };
+                let mut job = egui::text::LayoutJob::single_section(chu.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.5)), color: mau, ..Default::default() });
+                job.wrap = if xuong_dong { egui::text::TextWrapping::wrap_at_width((w - 20.0).max(10.0)) } else { egui::text::TextWrapping::truncate_at_width(w - 20.0) };
+                (ui.fonts_mut(|fo| fo.layout_job(job)), mau)
+            })
+            .collect();
+        let cao_gt = if xuong_dong { (g_gt.iter().map(|(g, _)| g.size().y).fold(0.0, f32::max) + 12.0).max(cao_dong_thu()) } else { cao_dong_thu() };
+        let (r, _) = ui.allocate_exact_size(egui::vec2(tong.max(vung.width()), cao_dong_thu() + cao_gt), Sense::hover());
+        let p = ui.painter_at(Rect::from_min_max(r.min, egui::pos2(r.right(), r.bottom().max(vung.bottom()))));
         p.rect_filled(Rect::from_min_size(r.min, egui::vec2(r.width(), cao_dong_thu())), 0.0, mn.nen_dau_bang);
         let mut xx = r.left();
         for (k, ((bien, ten), w)) in cot.iter().zip(&rong).enumerate() {
-            let o = Rect::from_min_size(egui::pos2(xx, r.top()), egui::vec2(*w, 2.0 * cao_dong_thu()));
-            let la_chon = k >= 2 && k - 2 == t.chon;
+            let o = Rect::from_min_size(egui::pos2(xx, r.top()), egui::vec2(*w, cao_dong_thu() + cao_gt));
+            let la_chon = k >= SO_CO_DINH && k - SO_CO_DINH == t.chon;
             if la_chon {
                 p.rect_filled(o, 0.0, mn.nen_chon);
             }
-            let ph = ui.interact(o, ui.scope_id().with(("bt_cot_thu", k)), if k >= 2 { Sense::click() } else { Sense::hover() });
-            if k >= 2 {
+            let ph = ui.interact(o, ui.scope_id().with(("bt_cot_thu", k)), if k >= SO_CO_DINH { Sense::click() } else { Sense::hover() });
+            if k >= SO_CO_DINH {
                 ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, la_chon, format!("Cột {ten}")));
                 if ph.clicked() {
-                    t.chon = k - 2;
+                    t.chon = k - SO_CO_DINH;
                 }
             }
-            for (dong, chu, mau) in [(0, ten.as_str(), CHU_PHU), (1, gia_tri[k].as_str(), if gia_tri[k] == "-" { CHU_MO } else { CHU })] {
-                let mut job = egui::text::LayoutJob::single_section(chu.to_string(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.5)), color: mau, ..Default::default() });
-                job.wrap = egui::text::TextWrapping::truncate_at_width(w - 20.0);
-                let g = ui.fonts_mut(|fo| fo.layout_job(job));
-                p.galley(egui::pos2(o.left() + 12.0, o.top() + dong as f32 * cao_dong_thu() + (cao_dong_thu() - g.size().y) / 2.0), g, mau);
-            }
-            if gia_tri[k].len() > 20 {
+            let mut job = egui::text::LayoutJob::single_section(ten.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.5)), color: CHU_PHU, ..Default::default() });
+            job.wrap = egui::text::TextWrapping::truncate_at_width(w - 20.0);
+            let g = ui.fonts_mut(|fo| fo.layout_job(job));
+            p.galley(egui::pos2(o.left() + 12.0, o.top() + (cao_dong_thu() - g.size().y) / 2.0), g, CHU_PHU);
+            let (g, mau) = g_gt[k].clone();
+            let y = if xuong_dong { o.top() + cao_dong_thu() + 6.0 } else { o.top() + cao_dong_thu() + (cao_dong_thu() - g.size().y) / 2.0 };
+            p.galley(egui::pos2(o.left() + 12.0, y), g, mau);
+            if !xuong_dong && gia_tri[k].len() > 20 {
                 ph.on_hover_text(&gia_tri[k]);
             }
             // Kéo mép phải tiêu đề đổi độ rộng cột
@@ -461,7 +487,7 @@ fn dai_thu(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Opti
             xx += w;
         }
         p.hline(r.x_range(), r.top() + cao_dong_thu() - 0.5, Stroke::new(1.0, VIEN_NHAT));
-        p.hline(r.x_range(), r.top() + 2.0 * cao_dong_thu() - 0.5, Stroke::new(1.0, VIEN_NHAT));
+        p.hline(r.x_range(), r.bottom() - 0.5, Stroke::new(1.0, VIEN_NHAT));
     });
     // Giữ chiều cao panel (kéo mép trên đổi được), không co theo nội dung
     ui.allocate_rect(khung, Sense::hover());

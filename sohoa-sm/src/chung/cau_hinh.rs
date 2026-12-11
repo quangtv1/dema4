@@ -427,7 +427,7 @@ pub enum CachGhiSheet {
     AppsScript,
 }
 
-pub const SONG_SONG_KHOANG: (u32, u32) = (1, 16);
+pub const SONG_SONG_KHOANG: (u32, u32) = (1, 64);
 pub const CHO_KHOANG: (u32, u32) = (10, 600);
 pub const DPI_KHOANG: (u32, u32) = (72, 400);
 /// Tối đa = cạnh dài A3 ở 300 DPI.
@@ -482,6 +482,8 @@ pub struct CauHinhBocTach {
     pub profile_mac_dinh: String,
     /// Mã profile chọn lần gần nhất ở màn Bóc tách (nhớ qua các lần mở app); trống / không còn dùng được → ★ mặc định.
     pub profile_chon: String,
+    /// Chế độ "Mặc định" của màn Bóc tách: 1 nguồn + 1 mô hình + nơi ghi chọn ngay trên màn (nhớ qua các lần mở).
+    pub profile_nhanh: crate::chuc_nang::boc_tach::core::profile::ProfileBocTach,
     /// Mẫu Nâng cao: chép vào từng mô hình khi tạo profile / thêm mô hình vào profile.
     pub nang_cao: crate::chuc_nang::boc_tach::core::profile::GioiHan,
     /// Tên file Excel 1 nguồn: `{nguon}`, `{profile}`, `{ngay}`.
@@ -522,6 +524,7 @@ impl Default for CauHinhBocTach {
             ds_profile: Vec::new(),
             profile_mac_dinh: String::new(),
             profile_chon: String::new(),
+            profile_nhanh: crate::chuc_nang::boc_tach::core::profile::ProfileBocTach::nhanh(),
             nang_cao: Default::default(),
             mau_ten_excel: MAU_TEN_EXCEL_MAC_DINH.into(),
             da_chuyen: false,
@@ -543,13 +546,13 @@ impl CauHinhBocTach {
         let mut ds_mh = Vec::new();
         for n in NhaCungCap::TAT_CA.into_iter().filter(|n| *n == NhaCungCap::NoiBo || co_cu) {
             let m = self.mo_hinh(n);
-            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_bucket: String::new(), lo_vung: String::new(), lo_file_khoa: String::new() });
+            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false });
         }
         let co_lo = co_cu && self.da_cai_lo();
         if co_lo {
             // File khoá lô trống ở bản cũ = dùng file khoá của Google Sheet → chép đường dẫn thật vào mô hình lô
             let c = self.cau_hinh_lo();
-            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini theo lô".into(), loai: LoaiMoHinh::GeminiLo, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_bucket: c.bucket, lo_vung: c.vung, lo_file_khoa: c.file_khoa });
+            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini (JSON)".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_vung: c.vung, lo_file_khoa: c.file_khoa, xac_thuc_json: true });
         }
         let mut ds_sheet = Vec::new();
         if co_cu && (!self.sheet_link.trim().is_empty() || self.sheet_cach == CachGhiSheet::AppsScript) {
@@ -557,10 +560,11 @@ impl CauHinhBocTach {
         }
         // Mô hình của profile = ★ mặc định cũ, giữ nguyên thông số cũ để chạy ra cùng kết quả
         let ncc = self.mac_dinh.unwrap_or(NhaCungCap::NoiBo);
-        let (ma, loai) = if co_lo && self.mac_dinh_lo { (MA_LO_CU.to_string(), LoaiMoHinh::GeminiLo) } else if co_cu { (ncc.ma().to_string(), LoaiMoHinh::tu_ncc(ncc)) } else { (NhaCungCap::NoiBo.ma().to_string(), LoaiMoHinh::NoiBo) };
+        let lo = co_lo && self.mac_dinh_lo;
+        let (ma, loai) = if lo { (MA_LO_CU.to_string(), LoaiMoHinh::Gemini) } else if co_cu { (ncc.ma().to_string(), LoaiMoHinh::tu_ncc(ncc)) } else { (NhaCungCap::NoiBo.ma().to_string(), LoaiMoHinh::NoiBo) };
         let gioi_han = if co_cu {
             let m = self.mo_hinh(loai.ncc());
-            let mut g = GioiHan { yeu_cau_phut: m.yeu_cau_phut, cho_s: m.cho_s, song_song: Some(m.song_song), max_tokens: m.max_tokens, dpi: self.dpi, canh_toi_da: self.canh_toi_da, jpeg: self.jpeg };
+            let mut g = GioiHan { yeu_cau_phut: m.yeu_cau_phut, cho_s: m.cho_s, song_song: Some(m.song_song), max_tokens: m.max_tokens, dpi: self.dpi, canh_toi_da: self.canh_toi_da, jpeg: self.jpeg, gui_pdf: false };
             if loai == LoaiMoHinh::Gemini {
                 g.song_song = None;
             }
@@ -579,11 +583,32 @@ impl CauHinhBocTach {
             sheet,
             thu_muc_excel: self.thu_muc_excel.clone(),
             noi_ket_qua: self.noi_ket_qua.clone(),
+            excel: true,
+            lo,
         }];
         self.ds_mo_hinh = ds_mh;
         self.ds_sheet = ds_sheet;
         self.profile_mac_dinh = MA_PROFILE_MAC_DINH.into();
         self.da_chuyen = true;
+    }
+
+    /// Kho mô hình bản trước có loại "Gemini theo lô" riêng (đã đọc thành Gemini): chuyển thành Gemini xác thực JSON, và
+    /// profile đang bật mô hình đó thì bật gửi theo lô. `ds_mo_hinh_tho`: dòng JSON Kho mô hình như trong file.
+    pub fn chuyen_gemini_lo(&mut self, ds_mo_hinh_tho: &str) {
+        let Ok(serde_json::Value::Array(tho)) = serde_json::from_str(ds_mo_hinh_tho) else { return };
+        let ma_lo: Vec<&str> = tho.iter().filter(|m| m["loai"] == "gemini_lo").filter_map(|m| m["ma"].as_str()).collect();
+        if ma_lo.is_empty() {
+            return;
+        }
+        for k in self.ds_mo_hinh.iter_mut().filter(|k| ma_lo.contains(&k.ma.as_str())) {
+            k.xac_thuc_json = true;
+            k.vertex = true;
+        }
+        for p in self.ds_profile.iter_mut().chain(std::iter::once(&mut self.profile_nhanh)) {
+            if p.mo_hinh.iter().any(|m| m.bat && ma_lo.contains(&m.ma.as_str())) {
+                p.lo = true;
+            }
+        }
     }
 
     /// Thông số gọi theo lô (file khoá trống → dùng file khoá service account của Google Sheet).
@@ -653,7 +678,7 @@ impl CauHinhBocTach {
     }
 
     pub fn anh(&self) -> crate::chuc_nang::boc_tach::core::anh::CauHinhAnh {
-        crate::chuc_nang::boc_tach::core::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8 }
+        crate::chuc_nang::boc_tach::core::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8, gui_pdf: false }
     }
 
     /// Địa chỉ trống → mặc định của nhà cung cấp (Gemini: Vertex AI hoặc AI Studio theo kiểu khoá).
@@ -770,6 +795,13 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         }
         "profile_mac_dinh" => b.profile_mac_dinh = v.into(),
         "profile_chon" => b.profile_chon = v.into(),
+        "profile_nhanh" => {
+            if let Ok(mut p) = serde_json::from_str::<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>(v) {
+                p.ma = crate::chuc_nang::boc_tach::core::profile::MA_NHANH.into();
+                p.mo_hinh.iter_mut().for_each(|m| m.gioi_han.kep());
+                b.profile_nhanh = p;
+            }
+        }
         "nang_cao" => {
             if let Ok(mut g) = serde_json::from_str::<crate::chuc_nang::boc_tach::core::profile::GioiHan>(v) {
                 g.kep();
@@ -832,6 +864,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     // Profile + Kho mô hình / Sheet (JSON một dòng). Khoá `bt_<ncc>_*` cũ ở trên vẫn ghi để lùi về bản trước còn chạy.
     s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_mac_dinh={}\nbt_profile_chon={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_mac_dinh, b.profile_chon.replace(['\r', '\n'], ""), b.mau_ten_excel);
     s += &format!("bt_nang_cao={}\nbt_ds_mo_hinh={}\nbt_ds_sheet={}\nbt_ds_profile={}\n", json_mot_dong(&b.nang_cao), json_mot_dong(&b.ds_mo_hinh), json_mot_dong(&b.ds_sheet), json_mot_dong(&b.ds_profile));
+    s += &format!("bt_profile_nhanh={}\n", json_mot_dong(&b.profile_nhanh));
     s
 }
 
@@ -1029,6 +1062,9 @@ impl CauHinh {
             }
         }
         // Sau khi đọc đủ mọi khoá `bt_*` (thứ tự dòng trong file không quan trọng)
+        if let Some(d) = noi_dung.lines().find_map(|d| d.trim_start().strip_prefix("bt_ds_mo_hinh=")) {
+            c.boc_tach.chuyen_gemini_lo(d);
+        }
         if !c.boc_tach.da_chuyen {
             let co_cu = noi_dung.lines().any(|d| d.trim_start().starts_with("bt_"));
             c.boc_tach.chuyen_cau_hinh_cu(co_cu);

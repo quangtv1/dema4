@@ -1,0 +1,330 @@
+//! Đầu vào màn Bóc tách, chế độ "Mặc định": chọn ngay trên màn 1 nguồn (thư mục máy hoặc thư mục trên kho), 1 mô hình
+//! trong Kho mô hình và nơi ghi (Excel và / hoặc 1 Google Sheet). Lựa chọn lưu vào `profile_nhanh` của Cấu hình nên lần
+//! chạy dùng lại nguyên đường của profile. Kèm các việc của nút ✕ (bỏ profile / mô hình / nguồn để chọn lại).
+
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+
+use eframe::egui;
+
+use super::chon_profile::KieuO;
+use super::ManBocTach;
+use crate::chuc_nang::boc_tach::core::profile::{tim, GioiHan, MoHinhProfile, NguonProfile, SheetProfile, ViTriNguon, MA_NHANH};
+use crate::chung::cau_hinh::CauHinhBocTach;
+
+/// Việc chọn nguồn đang chờ ở chế độ Mặc định.
+#[derive(Default)]
+pub(crate) struct ChoNguonNhanh {
+    /// Hộp chọn thư mục máy đang mở.
+    thu_muc: Option<Receiver<Option<PathBuf>>>,
+    /// Hộp duyệt kho đang mở để chọn nguồn cho chế độ Mặc định (không phải mở thư mục từ ngoài).
+    pub(crate) kho: bool,
+    /// Hộp chọn thư mục ghi Excel (Kết quả: Đường dẫn) đang mở.
+    ket_qua: Option<Receiver<Option<PathBuf>>>,
+    /// Hộp Google Sheet đang mở: (mã Sheet trong Kho, tab).
+    hop_sheet: Option<(String, String)>,
+}
+
+/// Nơi ghi kết quả của chế độ Mặc định (1 nơi).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum KieuKetQua {
+    CanhGoc,
+    DuongDan,
+    Sheet,
+}
+
+impl KieuKetQua {
+    fn cua(p: &crate::chuc_nang::boc_tach::core::profile::ProfileBocTach) -> Self {
+        if !p.excel && p.sheet.iter().any(|s| s.bat) {
+            Self::Sheet
+        } else if !p.thu_muc_excel.trim().is_empty() {
+            Self::DuongDan
+        } else {
+            Self::CanhGoc
+        }
+    }
+}
+
+impl ManBocTach {
+    /// Profile đang chọn có mô hình Gemini đang bật (mới hiện ô "Theo lô").
+    pub(crate) fn co_gemini(&self, cfg: &CauHinhBocTach) -> bool {
+        self.profile_hien_tai(cfg).is_some_and(|p| p.mo_hinh.iter().any(|m| m.bat && crate::chuc_nang::boc_tach::core::profile::tim(&cfg.ds_mo_hinh, &m.ma).is_some_and(|k| k.loai == crate::chuc_nang::boc_tach::core::profile::LoaiMoHinh::Gemini)))
+    }
+
+    /// Ô tick "Theo lô" của profile đang chọn (ghi thẳng vào profile, lưu cấu hình); trả `true` khi đổi.
+    pub(crate) fn o_theo_lo(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach) -> bool {
+        let Some(ma) = self.profile.clone() else { return false };
+        let p = if ma == crate::chuc_nang::boc_tach::core::profile::MA_NHANH { Some(&mut cfg.profile_nhanh) } else { cfg.ds_profile.iter_mut().find(|p| p.ma == ma) };
+        let Some(p) = p else { return false };
+        let truoc = p.lo;
+        ui.add_enabled_ui(!self.dang_chay(), |ui| {
+            crate::giao_dien::khung_hop::o_tick(ui, &mut p.lo, "Theo lô")
+                .on_hover_text("Gửi theo lô (Vertex AI batch): rẻ khoảng 50%, Google trả kết quả sau vài phút tới 24 giờ. Cần Gemini xác thực bằng file JSON và thư mục PDF trên bucket Google Cloud Storage.");
+        });
+        p.lo != truoc
+    }
+
+    /// ✕ ở ô Đầu vào (chế độ profile): bỏ profile đang chọn, màn trống chờ chọn lại.
+    pub(crate) fn bo_profile(&mut self, cfg: &mut CauHinhBocTach, ctx: &egui::Context) -> bool {
+        if self.dang_chay() {
+            return false;
+        }
+        self.bo_chon = true;
+        self.profile = None;
+        self.ket_noi = None;
+        self.nap_nguon(Vec::new(), cfg, ctx);
+        let doi = !cfg.profile_chon.is_empty();
+        cfg.profile_chon.clear();
+        doi
+    }
+
+    /// ✕ ở ô Mô hình (chế độ Mặc định): bỏ mô hình để chọn lại.
+    pub(crate) fn bo_mo_hinh_nhanh(&mut self, cfg: &mut CauHinhBocTach) -> bool {
+        self.ket_noi = None;
+        !std::mem::take(&mut cfg.profile_nhanh.mo_hinh).is_empty()
+    }
+
+    /// ✕ ở ô Nguồn: chế độ Mặc định bỏ nguồn; chế độ profile chuyển sang Mặc định (giữ mô hình của profile) để chọn nguồn khác.
+    pub(crate) fn bo_nguon(&mut self, cfg: &mut CauHinhBocTach, ctx: &egui::Context) -> bool {
+        if self.dang_chay() {
+            return false;
+        }
+        if !self.che_do_nhanh() {
+            let mh = self.profile_hien_tai(cfg).and_then(|p| p.mo_hinh.iter().find(|m| m.bat).cloned());
+            if let Some(m) = mh {
+                cfg.profile_nhanh.mo_hinh = vec![m];
+            }
+            cfg.profile_nhanh.nguon.clear();
+            self.chon_profile(MA_NHANH, cfg, ctx);
+            return true;
+        }
+        !std::mem::take(&mut cfg.profile_nhanh.nguon).is_empty()
+    }
+
+    /// Ô Mô hình (chế độ Mặc định): 1 mô hình trong Kho mô hình. Trả `true` khi đổi.
+    pub(crate) fn o_mo_hinh_nhanh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, rong: f32, kieu: &KieuO) -> bool {
+        let dang = cfg.profile_nhanh.mo_hinh.first().and_then(|m| tim(&cfg.ds_mo_hinh, &m.ma)).map(|k| format!("{} · {}", k.ten, k.model_dung()));
+        let hien = match &dang {
+            Some(t) => kieu.chu(t.clone()),
+            None => kieu.chu("— Chọn mô hình đọc —").color(kieu.mo),
+        };
+        let mut chon = None;
+        ui.set_max_width(rong + 1.0);
+        let ph = egui::ComboBox::from_id_salt("bt_mo_hinh_nhanh").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
+            for k in &cfg.ds_mo_hinh {
+                let dang_chon = cfg.profile_nhanh.mo_hinh.first().is_some_and(|m| m.ma == k.ma);
+                if ui.selectable_label(dang_chon, format!("{} · {}", k.ten, k.model_dung())).clicked() {
+                    chon = Some((k.ma.clone(), k.loai));
+                }
+            }
+            if cfg.ds_mo_hinh.is_empty() {
+                ui.label(kieu.chu("Kho chưa có mô hình — thêm ở Cấu hình › Kho đám mây").color(kieu.mo));
+            }
+        });
+        ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Mô hình đọc"));
+        let Some((ma, loai)) = chon else { return false };
+        self.ket_noi = None;
+        cfg.profile_nhanh.mo_hinh = vec![MoHinhProfile { ma, trong_so: 1, bat: true, gioi_han: GioiHan::tu_mau(&cfg.nang_cao, loai) }];
+        true
+    }
+
+    /// Ô Nguồn (chế độ Mặc định): thư mục trên máy này hoặc thư mục trên một kho đã đăng nhập. Trả `true` khi Cấu hình đổi.
+    pub(crate) fn o_nguon_nhanh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, rong: f32, kieu: &KieuO) -> bool {
+        let mut doi = self.nhan_thu_muc_nhanh(cfg);
+        let co_nguon = !cfg.profile_nhanh.nguon.is_empty();
+        let (chu, _) = if co_nguon { self.chu_o_nguon() } else { ("— Chọn nguồn: thư mục trên máy hoặc trên kho —".to_string(), false) };
+        let hien = if co_nguon { kieu.chu(chu) } else { kieu.chu(chu).color(kieu.mo) };
+        let khoa = self.dang_chay() || self.dang_nap();
+        let mut viec: Option<Option<String>> = None;
+        ui.set_max_width(rong + 1.0);
+        let ph = ui.add_enabled_ui(!khoa, |ui| {
+            egui::ComboBox::from_id_salt("bt_nguon_nhanh").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
+                if ui.selectable_label(false, "Thư mục trên máy này…").clicked() {
+                    viec = Some(None);
+                }
+                for k in &cfg.kho {
+                    if ui.selectable_label(false, format!("Thư mục trên {}…", k.ten)).clicked() {
+                        viec = Some(Some(k.ma.clone()));
+                    }
+                }
+            })
+        });
+        ph.inner.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Nguồn"));
+        match viec {
+            Some(None) => self.cho_nhanh.thu_muc = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen("", ui.ctx())),
+            Some(Some(ma)) => {
+                self.cho_nhanh.kho = true;
+                self.mo_hop_duyet(cfg, &ma);
+            }
+            None => {}
+        }
+        doi |= self.nhan_thu_muc_nhanh(cfg);
+        doi
+    }
+
+    /// Nhận thư mục máy vừa chọn ở hộp chọn thư mục.
+    fn nhan_thu_muc_nhanh(&mut self, cfg: &mut CauHinhBocTach) -> bool {
+        let Some(n) = &self.cho_nhanh.thu_muc else { return false };
+        match n.try_recv() {
+            Ok(tm) => {
+                self.cho_nhanh.thu_muc = None;
+                let Some(tm) = tm else { return false };
+                cfg.profile_nhanh.nguon = vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: tm.display().to_string() }, bat: true }];
+                true
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(_) => {
+                self.cho_nhanh.thu_muc = None;
+                false
+            }
+        }
+    }
+
+    /// Ô "Kết quả" (chế độ Mặc định), cách làm như ô Ghi ra của Ký số: Cạnh gốc (Excel cạnh thư mục PDF trên máy) ·
+    /// Đường dẫn… (chọn thư mục ghi Excel, bên phải hiện "path" mở thư mục) · Google Sheet… (hộp chọn Sheet + tab, bên phải
+    /// hiện "sheet" mở trang tính). Trả `true` khi Cấu hình đổi.
+    pub(crate) fn khoi_ket_qua_nhanh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach) -> bool {
+        let mut doi = self.nhan_thu_muc_ket_qua(cfg);
+        let nguon_may = cfg.profile_nhanh.nguon.iter().all(|n| matches!(n.vi_tri, ViTriNguon::May { .. }));
+        let kieu = KieuKetQua::cua(&cfg.profile_nhanh);
+        let ten = |k: KieuKetQua| match k {
+            KieuKetQua::CanhGoc => "Cạnh gốc",
+            KieuKetQua::DuongDan => "Đường dẫn",
+            KieuKetQua::Sheet => "Google Sheet",
+        };
+        let chu_link = match kieu {
+            KieuKetQua::CanhGoc => None,
+            KieuKetQua::DuongDan => Some("path"),
+            KieuKetQua::Sheet => Some("sheet"),
+        };
+        let rong_link = chu_link.map_or(0.0, |c| ui.painter().layout_no_wrap(c.to_string(), crate::giao_dien::rh::chu(13.5), crate::giao_dien::rh::XANH).size().x + 10.0);
+        let mut chon: Option<KieuKetQua> = None;
+        let khoa = self.dang_chay();
+        let rong = (ui.available_width() - rong_link - 4.0).clamp(90.0, 170.0);
+        ui.add_enabled_ui(!khoa, |ui| {
+            let ph = egui::ComboBox::from_id_salt("bt_ket_qua_nhanh").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong).selected_text(ten(kieu)).show_ui(ui, |ui| {
+                let r = ui.add_enabled(nguon_may, egui::Button::selectable(kieu == KieuKetQua::CanhGoc, ten(KieuKetQua::CanhGoc)));
+                if r.on_hover_text("File Excel ghi cạnh thư mục PDF").on_disabled_hover_text("Nguồn trên kho không có thư mục trên máy: chọn Đường dẫn hoặc Google Sheet").clicked() {
+                    chon = Some(KieuKetQua::CanhGoc);
+                }
+                if ui.selectable_label(kieu == KieuKetQua::DuongDan, "Đường dẫn…").on_hover_text("Chọn thư mục ghi file Excel").clicked() {
+                    chon = Some(KieuKetQua::DuongDan);
+                }
+                if ui.selectable_label(kieu == KieuKetQua::Sheet, "Google Sheet…").on_hover_text("Chọn Google Sheet và tab sẽ ghi").clicked() {
+                    chon = Some(KieuKetQua::Sheet);
+                }
+            });
+            ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Kết quả"));
+        });
+        match chon {
+            Some(KieuKetQua::CanhGoc) => {
+                let p = &mut cfg.profile_nhanh;
+                p.excel = true;
+                p.thu_muc_excel.clear();
+                p.sheet.clear();
+                doi = true;
+            }
+            // Chọn lại cùng kiểu cũng mở hộp: đổi thư mục / Sheet khác
+            Some(KieuKetQua::DuongDan) => self.cho_nhanh.ket_qua = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&cfg.profile_nhanh.thu_muc_excel, ui.ctx())),
+            Some(KieuKetQua::Sheet) => {
+                let s = cfg.profile_nhanh.sheet.iter().find(|s| s.bat);
+                let ma = s.map(|s| s.ma.clone()).or_else(|| cfg.ds_sheet.first().map(|k| k.ma.clone())).unwrap_or_default();
+                self.cho_nhanh.hop_sheet = Some((ma, s.map(|s| s.tab.clone()).unwrap_or_default()));
+            }
+            None => {}
+        }
+        match kieu {
+            KieuKetQua::DuongDan => {
+                let tm = cfg.profile_nhanh.thu_muc_excel.clone();
+                if crate::giao_dien::hang_ds::link(ui, "path").on_hover_text(format!("Mở thư mục ghi Excel: {tm}")).clicked() {
+                    crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(std::path::Path::new(&tm));
+                }
+            }
+            KieuKetQua::Sheet => {
+                let k = cfg.profile_nhanh.sheet.iter().find(|s| s.bat).and_then(|s| cfg.ds_sheet.iter().find(|k| k.ma == s.ma).map(|k| (k, s.tab.clone())));
+                if let Some((k, tab)) = k {
+                    let tab = if tab.trim().is_empty() { "tên thư mục nguồn".to_string() } else { tab };
+                    if crate::giao_dien::hang_ds::link(ui, "sheet").on_hover_text(format!("{} · tab: {tab}\nBấm để mở trang tính", k.ten)).clicked() && !k.link.trim().is_empty() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.trim()));
+                    }
+                }
+            }
+            KieuKetQua::CanhGoc => {}
+        }
+        doi |= self.hop_sheet_nhanh(ui.ctx(), cfg);
+        doi
+    }
+
+    /// Nhận thư mục ghi Excel vừa chọn (Kết quả: Đường dẫn).
+    fn nhan_thu_muc_ket_qua(&mut self, cfg: &mut CauHinhBocTach) -> bool {
+        let Some(n) = &self.cho_nhanh.ket_qua else { return false };
+        match n.try_recv() {
+            Ok(tm) => {
+                self.cho_nhanh.ket_qua = None;
+                let Some(tm) = tm else { return false };
+                let p = &mut cfg.profile_nhanh;
+                p.excel = true;
+                p.thu_muc_excel = tm.display().to_string();
+                p.sheet.clear();
+                true
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => false,
+            Err(_) => {
+                self.cho_nhanh.ket_qua = None;
+                false
+            }
+        }
+    }
+
+    /// Hộp "Ghi kết quả ra Google Sheet": chọn Sheet trong Kho + tab. Trả `true` khi Cấu hình đổi.
+    fn hop_sheet_nhanh(&mut self, ctx: &egui::Context, cfg: &mut CauHinhBocTach) -> bool {
+        use crate::giao_dien::khung_hop as kh;
+        let Some((ma, tab)) = &mut self.cho_nhanh.hop_sheet else { return false };
+        let mut xong: Option<bool> = None;
+        let ph = kh::hop(ctx, "bt_hop_sheet_nhanh", 460.0, "Ghi kết quả ra Google Sheet", |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
+                if cfg.ds_sheet.is_empty() {
+                    ui.label(egui::RichText::new("Chưa có Google Sheet nào. Thêm Sheet (link + cách ghi) ở Cấu hình › Kho đám mây › Google Sheet.").color(crate::giao_dien::rh::CHU_PHU));
+                    return;
+                }
+                ui.label(egui::RichText::new("Google Sheet").color(crate::giao_dien::rh::CHU_PHU));
+                let hien = cfg.ds_sheet.iter().find(|k| k.ma == *ma).map_or("— Chọn Sheet —".to_string(), |k| k.ten.clone());
+                egui::ComboBox::from_id_salt("bt_hop_sheet_chon").icon(crate::giao_dien::widget::mui_ten_chon).width(ui.available_width()).selected_text(hien).show_ui(ui, |ui| {
+                    for k in &cfg.ds_sheet {
+                        ui.selectable_value(ma, k.ma.clone(), &k.ten).on_hover_text(&k.link);
+                    }
+                });
+                if let Some(k) = cfg.ds_sheet.iter().find(|k| k.ma == *ma) {
+                    ui.label(egui::RichText::new(&k.link).size(crate::giao_dien::chu_de::co(11.5)).color(crate::giao_dien::rh::CHU_MO));
+                }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Tab sẽ ghi").color(crate::giao_dien::rh::CHU_PHU));
+                ui.add(kh::o_nhap(tab).desired_width(f32::INFINITY).hint_text("Để trống = tên thư mục nguồn"));
+            });
+            kh::chan(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let duoc = cfg.ds_sheet.iter().any(|k| k.ma == *ma);
+                    if ui.add_enabled(duoc, kh::nut_chan_mau("Lưu", crate::giao_dien::rh::XANH)).clicked() {
+                        xong = Some(true);
+                    }
+                    if ui.add(kh::nut_chan("Huỷ")).clicked() {
+                        xong = Some(false);
+                    }
+                });
+            });
+        });
+        if xong.is_none() && ph.should_close() {
+            xong = Some(false);
+        }
+        let Some(luu) = xong else { return false };
+        let (ma, tab) = self.cho_nhanh.hop_sheet.take().unwrap_or_default();
+        if !luu {
+            return false;
+        }
+        let p = &mut cfg.profile_nhanh;
+        p.sheet = vec![SheetProfile { ma, tab: tab.trim().to_string(), bat: true }];
+        p.excel = false;
+        p.thu_muc_excel.clear();
+        true
+    }
+}

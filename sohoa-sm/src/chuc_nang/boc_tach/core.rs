@@ -19,3 +19,5 @@ pub mod nhom_mo_hinh;
 pub mod profile;
 pub mod nguon_s3;
 pub mod sheet;
+#[cfg(test)]
+mod thu_quota;

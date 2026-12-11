@@ -257,7 +257,16 @@ impl ManBocTach {
             }
             HopKho::Duyet(mut h) => match h.ve(ctx) {
                 KetQuaDuyet::Mo => Some(HopKho::Duyet(h)),
-                KetQuaDuyet::Huy => None,
+                KetQuaDuyet::Huy => {
+                    self.cho_nhanh.kho = false;
+                    None
+                }
+                // Chế độ Mặc định: thư mục trên kho thành nguồn duy nhất (lưu vào Cấu hình, màn tự nạp lại)
+                KetQuaDuyet::Chon(n) if std::mem::take(&mut self.cho_nhanh.kho) => {
+                    cfg.profile_nhanh.nguon = vec![crate::chuc_nang::boc_tach::core::profile::NguonProfile { vi_tri: crate::chuc_nang::boc_tach::core::profile::ViTriNguon::Kho(n), bat: true }];
+                    cfg_doi = true;
+                    None
+                }
                 KetQuaDuyet::Chon(n) => {
                     cfg_doi = true;
                     self.chon_nguon_kho(n, cfg, ctx);
@@ -310,10 +319,10 @@ impl ManBocTach {
             }
         };
         let thu_muc = nguon_s3::thu_muc_bo_dem(crate::chung::du_lieu_an::goc_du_lieu(), kho.loai, &dich);
-        let ctx2 = ctx.clone();
-        let nen = nguon_s3::chay_nen(khach, thu_muc.clone(), nguon_s3::SONG_SONG_TAI, move || ctx2.request_repaint());
+        // Bucket luôn public: chỉ liệt kê, mô hình đọc thẳng URL công khai của từng file — không tải PDF về máy
         self.ket_qua_kho = None;
-        self.dong_bo = Some(DongBoKho { nen, tien_do: None, thu_muc });
+        let goc = nguon_s3::goc_url_cong_khai(kho.loai, &dich);
+        self.quet_url(thu_muc, khach, dich.bucket.trim().to_string(), goc, ctx);
     }
 
     /// Nhận tiến độ / kết quả đồng bộ; xong thì mở bộ đệm như một thư mục máy.

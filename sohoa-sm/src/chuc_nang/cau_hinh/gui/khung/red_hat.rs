@@ -28,8 +28,8 @@ pub(super) fn kieu_rh(t: TabCauHinh) -> (&'static str, rh::Mau) {
         TabCauHinh::XoaGhim => ("rh_ghim", rh::M_GHIM),
         TabCauHinh::KySo => ("rh_ky", rh::M_KY),
         TabCauHinh::ScanCanon => ("rh_scan", rh::M_SCAN),
-        TabCauHinh::GiaoDien => ("rh_cau_hinh", rh::M_DANG_PHAT_TRIEN),
-        TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => ("rh_du_lieu", rh::M_DANG_PHAT_TRIEN),
+        TabCauHinh::Chung => ("rh_cau_hinh", rh::M_DANG_PHAT_TRIEN),
+        TabCauHinh::KhoDamMay => ("rh_du_lieu", rh::M_DANG_PHAT_TRIEN),
     }
 }
 
@@ -127,9 +127,8 @@ impl HopCauHinh {
                 self.muc(ui, t);
             }
             self.nhom(ui, "ỨNG DỤNG");
-            self.muc(ui, TabCauHinh::GiaoDien);
+            self.muc(ui, TabCauHinh::Chung);
             self.muc(ui, TabCauHinh::KhoDamMay);
-            self.muc(ui, TabCauHinh::DuLieu);
         });
         if co_ghi {
             let o = Rect::from_min_max(egui::pos2(vung.left(), vung.bottom() - cao_ghi), vung.max);
@@ -171,7 +170,7 @@ impl HopCauHinh {
         let mau_icon = if chon { rh::Mau { m: mau.m, n: Color32::WHITE } } else { mau };
         crate::app::trang_chu::ve_icon_nuoc(ui, o_icon, ui.scope_id().with(("ch_nuoc", t as u8)), khoa, mau_icon, 18.0, chon || ph.hovered(), chon, false);
         let p = ui.painter();
-        let doi = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && self.doi(t);
+        let doi = t != TabCauHinh::Chung && self.doi(t);
         if !thu {
             let f = if chon { rh::dam(14.0) } else { rh::chu(14.0) };
             let g = rh::cat(p, t.ten(), f, CHU, o.width() - 50.0 - if doi { 26.0 } else { 10.0 }, false);
@@ -194,7 +193,7 @@ impl HopCauHinh {
         let t = self.tab;
         let ds = self.ds_doi();
         let (n, co_tab) = (ds.len(), self.doi(t));
-        let co_nut = !(matches!(t, TabCauHinh::DuLieu | TabCauHinh::GiaoDien) && n == 0);
+        let co_nut = t != TabCauHinh::Chung || n > 0;
         let sai = !self.loi().is_empty();
         let f_nut = rh::dam(13.0);
         let p = ui.painter().clone();
@@ -204,7 +203,7 @@ impl HopCauHinh {
         let g_tt = p.layout_no_wrap(chu_tt.clone(), f_nut.clone(), mau_tt);
         let g_md = p.layout_no_wrap("Khôi phục mặc định".into(), rh::chu(13.5), CHU);
         let (w_luu, w_huy, w_tt) = (rh::rong_nut(&p, "Lưu", &f_nut, None, 16.0), rh::rong_nut(&p, "Huỷ thay đổi", &f_nut, None, 14.0), g_tt.size().x + 35.0);
-        let co_md = !matches!(t, TabCauHinh::DuLieu | TabCauHinh::KhoDamMay);
+        let co_md = t != TabCauHinh::KhoDamMay;
         let rong_cum = 32.0 + if co_nut { 8.0 + w_luu + 8.0 + w_huy + 8.0 + w_tt + if co_md { 12.0 + g_md.size().x } else { 0.0 } } else { 0.0 };
         let trong = chinh.width() - 40.0;
         let hai_hang = trong - rong_cum - 14.0 < 260.0;

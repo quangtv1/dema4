@@ -30,6 +30,33 @@ pub fn cau_lenh(loai: &LoaiTaiLieu, trang: usize, tong: usize) -> String {
     s
 }
 
+/// Câu lệnh đọc cả file PDF trong 1 yêu cầu (nguồn URL): trường nhắc "trang cuối" lấy ở trang cuối, còn lại ở trang đầu
+/// (trống thì lấy trang khác); kèm trường `so_trang` = tổng số trang để thống kê.
+pub fn cau_lenh_ca_file(loai: &LoaiTaiLieu) -> String {
+    let mut s = String::new();
+    if !loai.huong_dan.trim().is_empty() {
+        s += loai.huong_dan.trim();
+        s.push('\n');
+    }
+    s += "Đây là TOÀN BỘ file PDF của văn bản. Trường mô tả nhắc \"trang cuối\" lấy ở trang cuối, các trường khác lấy ở trang đầu; trang đó không có thì lấy ở trang khác.\n";
+    s += "Trích xuất các dữ liệu trong văn bản. Trường không có để chuỗi rỗng \"\". Tuyệt đối không suy đoán.\nTrả về đúng JSON theo mẫu:\n{";
+    let mut dong: Vec<String> = loai
+        .truong
+        .iter()
+        .map(|t| {
+            let ds = if t.chuan_hoa == ChuanHoa::DanhSach && !t.danh_sach.is_empty() { format!(": {}", t.danh_sach.join(" | ")) } else { String::new() };
+            format!("\n  \"{}\": \"{}{}\"", t.bien, mo_ta_json(&t.mo_ta), ds)
+        })
+        .collect();
+    dong.push(format!("\n  \"{TRUONG_SO_TRANG}\": \"tổng số trang của file PDF (chỉ ghi số)\""));
+    s += &dong.join(",");
+    s += "\n}";
+    s
+}
+
+/// Trường phụ trong câu trả lời cả file: tổng số trang mô hình đếm được.
+pub const TRUONG_SO_TRANG: &str = "so_trang_pdf";
+
 /// Mô tả nằm trong chuỗi JSON mẫu: bỏ xuống dòng, thay `"` để mẫu vẫn là JSON hợp lệ.
 fn mo_ta_json(mo_ta: &str) -> String {
     mo_ta.split_whitespace().collect::<Vec<_>>().join(" ").replace('"', "'")

@@ -13,6 +13,7 @@ pub(crate) mod dinh_dang;
 pub(crate) mod doan_van;
 pub(crate) mod gan_day;
 pub(crate) mod gioi_thieu;
+pub(crate) mod hang_ds;
 pub(crate) mod hop_license;
 pub(crate) mod hop_thuc_hien;
 pub(crate) mod icon_svg;

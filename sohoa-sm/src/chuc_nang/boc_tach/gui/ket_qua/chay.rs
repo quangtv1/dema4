@@ -663,6 +663,10 @@ impl ManBocTach {
     pub(crate) fn ghi_excel(&mut self, cfg: &CauHinhBocTach) {
         let Some(loai) = self.loai_chon().cloned() else { return };
         let Some(p) = self.profile_hien_tai(cfg) else { return };
+        // Chế độ Mặc định bỏ tick Excel (chỉ ghi Google Sheet)
+        if !p.excel {
+            return;
+        }
         if self.nhieu_nguon() {
             let dong = self.tat_ca_dong(&loai);
             if dong.is_empty() {

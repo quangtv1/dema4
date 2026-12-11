@@ -24,6 +24,17 @@ pub(crate) fn ve_rh(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach,
         m.kq.i_xem = 0;
     }
     let khe = bk.khe;
+    // Nguồn đọc thẳng qua URL: không có PDF trên máy để xem — chỉ bảng kết quả, chiếm cả vùng
+    if m.nguon_url() {
+        egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
+            the(ui, bk, Margin::ZERO, true, |ui| {
+                ui.spacing_mut().item_spacing = sp;
+                bang_day(m, ui, &loai, &hien, cfg);
+            });
+        });
+        m.kq.cuon_toi = false;
+        return;
+    }
     // `khe` nằm trong panel nên mép kéo rơi đúng vào khe giữa hai khối
     let khung_duoi = egui::Frame::new().inner_margin(Margin { top: khe as i8, ..Margin::ZERO });
     let mut p = egui::Panel::bottom("bt_kq_bang_rh").show_separator_line(false).frame(khung_duoi).resizable(!m.kq.gon_bang).size_range(60.0 + khe..=400.0 + khe).default_size(150.0 + khe);

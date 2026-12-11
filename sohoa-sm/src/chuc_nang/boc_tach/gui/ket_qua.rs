@@ -350,6 +350,10 @@ pub(crate) fn ve(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, kh
     if m.kq.i_xem >= m.files.len() {
         m.kq.i_xem = 0;
     }
+    if m.nguon_url() {
+        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| bang_day(m, ui, &loai, &hien, cfg));
+        return;
+    }
     let cao = if m.kq.gon_bang { cao_dong_bang() } else { 150.0 };
     let mut p = egui::Panel::bottom("bt_kq_bang").frame(egui::Frame::new().fill(Color32::WHITE)).resizable(!m.kq.gon_bang).size_range(60.0..=400.0).default_size(cao);
     if m.kq.gon_bang {

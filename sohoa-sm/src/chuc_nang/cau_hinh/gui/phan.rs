@@ -39,8 +39,8 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
         TabCauHinh::XoaGhim => CauHinh { xoa_ghim: CauHinhXoaGhim { rong_ds: CauHinhXoaGhim::default().rong_ds, ..c.xoa_ghim.clone() }, ..md },
         TabCauHinh::KySo => CauHinh { ky_so: c.ky_so.chi_phan_cau_hinh(), ..md },
         TabCauHinh::ScanCanon => CauHinh { scan_canon: c.scan_canon.clone(), ..md },
-        // Giao diện áp và ghi ngay, không có phần "chưa lưu"
-        TabCauHinh::GiaoDien | TabCauHinh::DuLieu => md,
+        // Giao diện áp và ghi ngay, Dữ liệu ứng dụng không có tuỳ chọn: không có phần "chưa lưu"
+        TabCauHinh::Chung => md,
     }
 }
 
@@ -54,7 +54,7 @@ mod tests {
     use super::*;
     use crate::chung::cau_hinh::CauHinhScanCanon;
 
-    const MOI_TAB: [TabCauHinh; 10] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::GiaoDien, TabCauHinh::DuLieu, TabCauHinh::KhoDamMay];
+    const MOI_TAB: [TabCauHinh; 9] = [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::Chung, TabCauHinh::KhoDamMay];
 
     /// Đổi 1 trường của 1 chức năng → chỉ chức năng đó báo đổi; trường giao diện không làm chức năng nào đổi.
     #[test]

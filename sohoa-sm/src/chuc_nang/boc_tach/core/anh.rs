@@ -9,11 +9,13 @@ pub struct CauHinhAnh {
     pub canh_toi_da: u32,
     /// Chất lượng JPEG 1..100.
     pub chat_luong: u8,
+    /// Mô hình nhận PDF (Gemini Vertex): gửi PDF các trang cần đọc thay ảnh JPEG từng trang.
+    pub gui_pdf: bool,
 }
 
 impl Default for CauHinhAnh {
     fn default() -> Self {
-        Self { dpi: 200.0, canh_toi_da: 2048, chat_luong: 90 }
+        Self { dpi: 200.0, canh_toi_da: 2048, chat_luong: 90, gui_pdf: false }
     }
 }
 
@@ -48,7 +50,7 @@ mod tests {
         let f = d.join("a.pdf");
         crate::chung::thu_nghiem::tao_pdf(&f, 2);
         let doc = mupdf::Document::open(f.to_str().unwrap()).unwrap();
-        let ch = CauHinhAnh { dpi: 200.0, canh_toi_da: 800, chat_luong: 80 };
+        let ch = CauHinhAnh { dpi: 200.0, canh_toi_da: 800, chat_luong: 80, ..Default::default() };
         let j = jpeg_trang(&doc, 2, &ch).unwrap();
         assert_eq!(&j[..2], [0xFF, 0xD8], "đầu file JPEG");
         // Kích thước trong khung SOF0: FF C0 len(2) bits(1) cao(2) rong(2)

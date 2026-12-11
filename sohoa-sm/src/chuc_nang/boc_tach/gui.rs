@@ -21,6 +21,7 @@ use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 pub mod cau_hinh;
 mod chon_profile;
+mod dau_vao;
 mod hop_loai;
 pub(crate) mod ket_qua;
 mod kieu_red_hat;
@@ -91,7 +92,7 @@ pub struct ManBocTach {
     /// Kết quả Kiểm tra kết nối các mô hình của profile.
     pub(crate) ket_noi: Option<chon_profile::KetNoi>,
     /// Profile có mô hình dùng được (cập nhật mỗi khung hình).
-    mo_hinh_ok: bool,
+    pub(crate) mo_hinh_ok: bool,
     /// Lần chạy cả profile đang diễn ra (bao quanh các lần chạy từng thư mục nguồn).
     pub(crate) lan: Option<ket_qua::LanChayProfile>,
     /// Việc chạy kèm theo lần bấm nút chạy sắp tới (các nguồn còn lại, chạy lại file lỗi).
@@ -152,6 +153,10 @@ pub struct ManBocTach {
     hop_kho: Option<nguon_kho::HopKho>,
     /// Kho bí mật của hệ điều hành (nạp lần đầu dùng): khoá truy cập của nguồn kho.
     kho_bi_mat: Option<std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat>>,
+    /// Đã bấm ✕ ở ô Profile: không tự chọn lại profile, chờ người dùng chọn.
+    pub(crate) bo_chon: bool,
+    /// Chế độ Mặc định: hộp chọn thư mục / duyệt kho đang chờ.
+    pub(crate) cho_nhanh: dau_vao::ChoNguonNhanh,
     /// Đồng bộ bucket → bộ đệm đang chạy.
     dong_bo: Option<nguon_kho::DongBoKho>,
     /// Kết quả đồng bộ gần nhất (thanh đáy).
@@ -220,6 +225,8 @@ impl Default for ManBocTach {
             an_hop_chay: false,
             nguon: None,
             la_kho: false,
+            bo_chon: false,
+            cho_nhanh: Default::default(),
             hop_kho: None,
             kho_bi_mat: None,
             dong_bo: None,
@@ -384,13 +391,50 @@ impl ManBocTach {
         self.quet = Some(nhan);
     }
 
+    /// Nguồn trên kho (bucket public: GCS, S3, RustFS / MinIO): liệt kê PDF dưới thư mục ở luồng nền, mỗi file là URL đọc thẳng — không tải về
+    /// máy. Kết quả đọc vẫn lưu theo thư mục `thu_muc` (bộ đệm của nguồn) như khi đã đồng bộ.
+    pub(crate) fn quet_url(&mut self, thu_muc: PathBuf, khach: crate::chung::luu_tru_s3::s3::KhachS3, bucket: String, goc: String, ctx: &egui::Context) {
+        use crate::chuc_nang::boc_tach::core::nguon_s3;
+        self.quet_thu_muc(String::new(), ctx);
+        self.thu_muc = thu_muc.display().to_string();
+        let (gui, nhan) = mpsc::channel();
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let tien_to = khach.tien_to().to_string();
+            let kq = nguon_s3::liet_ke_pdf(&khach, crate::chung::luu_tru_s3::s3::NGHI_THU_LAI)
+                .map_err(|e| e.chu())
+                .and_then(|ds| {
+                    std::fs::create_dir_all(&thu_muc).map_err(|e| format!("Không tạo được thư mục kết quả {}: {e}", thu_muc.display()))?;
+                    let files: Vec<FilePdf> = nguon_s3::tep_url(&ds, &goc, &bucket, &tien_to)
+                        .into_iter()
+                        .map(|t| FilePdf { ten: crate::chuc_nang::tach_van_ban::core::nhan::duong_dan_ghi(&thu_muc, &thu_muc.join(&t.tuong_doi)), duong_dan: PathBuf::from(t.url), so_trang: 0, id: Some(t.id) })
+                        .collect();
+                    crate::chuc_nang::boc_tach::core::theo_id::bo_sung(&thu_muc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
+                    Ok(files)
+                });
+            let _ = gui.send(kq);
+            ctx.request_repaint();
+        });
+        self.quet = Some(nhan);
+    }
+
+    /// Đang làm việc với nguồn đọc thẳng qua URL (không có PDF trên máy để xem trước).
+    pub(crate) fn nguon_url(&self) -> bool {
+        self.files.first().is_some_and(|f| crate::chuc_nang::boc_tach::core::chay::la_url(&f.duong_dan).is_some())
+    }
+
     fn nhan_nen(&mut self, ctx: &egui::Context) {
         if let Some(n) = &self.quet {
             match n.try_recv() {
                 Ok(kq) => {
                     self.quet = None;
                     match kq {
-                        Ok(ds) => self.files = ds,
+                        Ok(ds) => {
+                            // Nguồn trên kho đọc thẳng URL: tải sẵn vài file đầu để khung xem PDF mở ngay
+                            let urls = ds.iter().take(xem_pdf::SO_TAI_TRUOC).filter_map(|f| crate::chuc_nang::boc_tach::core::chay::la_url(&f.duong_dan).map(str::to_string)).collect();
+                            xem_pdf::tai_truoc(urls);
+                            self.files = ds;
+                        }
                         Err(e) => self.loi_quet = Some(e),
                     }
                     self.truong.dat_lai_file();
@@ -577,8 +621,8 @@ impl ManBocTach {
             ui.add_space(10.0);
             ui.allocate_ui_with_layout(egui::vec2(rong_khoi_phai(), chu_de::khung(26.0)), Layout::left_to_right(Align::Center), |ui| {
                 let mut chon = None;
-                // Cột nhãn chung 2 dòng khối phải: "Loại tài liệu" / "Ghi ra" thẳng mép trái
-                nhan_khoi_phai(ui, "Loại tài liệu").on_hover_text("Mỗi loại tài liệu có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
+                // Cột nhãn chung 2 dòng khối phải: "Metadata" / "Ghi ra" thẳng mép trái
+                nhan_khoi_phai(ui, "Metadata").on_hover_text("Loại tài liệu: mỗi loại có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
                 ui.scope(|ui| {
                     kieu_o_chon(ui, Color32::WHITE, VIEN);
                     let hien = self.loai_chon().map_or_else(|| RichText::new("— Chọn loại tài liệu —"), |l| RichText::new(&l.ten));
@@ -716,7 +760,9 @@ impl ManBocTach {
         } else if !self.files.is_empty() {
             job.append("File PDF: ", 0.0, c.thuong.clone());
             job.append(&so_nguyen(self.files.len()), 0.0, c.dam.clone());
-            if self.loai.is_some() {
+            if self.loai.is_some() && self.nguon_url() {
+                job.append(" · Đọc thẳng từ kho (mỗi file 1 yêu cầu, không tải về máy)", 0.0, c.thuong.clone());
+            } else if self.loai.is_some() {
                 let trang = self.so_trang_doc();
                 job.append(" · Trang sẽ đọc: ", 0.0, c.thuong.clone());
                 job.append(&so_nguyen(trang), 0.0, c.dam.clone());
@@ -878,7 +924,14 @@ impl ManBocTach {
                 hop_loai::HanhDong::Mo => {}
                 hop_loai::HanhDong::Huy => dong = true,
                 hop_loai::HanhDong::Luu => {
-                    self.ds_loai[b.chi_so] = b.ket_qua();
+                    if b.tao_moi.is_some() {
+                        self.ds_loai.push(b.ket_qua());
+                        self.loai = Some(self.ds_loai.len() - 1);
+                        self.truong.chon = 0;
+                        self.tab = Tab::Truong;
+                    } else {
+                        self.ds_loai[b.chi_so] = b.ket_qua();
+                    }
                     let _ = loai_tai_lieu::ghi(&loai_tai_lieu::file_mac_dinh(), &self.ds_loai);
                     self.truong.bo_ket_qua_thu();
                     self.nap_ket_qua();
@@ -1061,13 +1114,13 @@ mod tests {
         assert!(chi_so_theo_duong_dan(&files, &[PathBuf::from("/d/khac.pdf")]).is_empty());
     }
 
-    fn man_da_quet(files: &[&str], loai: Option<usize>, ncc: Option<NhaCungCap>) -> ManBocTach {
-        ManBocTach { files: files.iter().map(|p| file_pdf(p)).collect(), loai, ncc, ..Default::default() }
+    fn man_da_quet(files: &[&str], loai: Option<usize>, mo_hinh_ok: bool) -> ManBocTach {
+        ManBocTach { files: files.iter().map(|p| file_pdf(p)).collect(), loai, mo_hinh_ok, ..Default::default() }
     }
 
     #[test]
     fn tu_scan_da_chon_loai_va_mo_hinh_thi_chay_dung_cac_file_moi() {
-        let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf", "/d/c.pdf", "/d/d.pdf"], Some(0), Some(NhaCungCap::Gemini));
+        let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf", "/d/c.pdf", "/d/d.pdf"], Some(0), true);
         m.cho_tu_scan = vec![PathBuf::from("/d/c.pdf"), PathBuf::from("/d/d.pdf")];
         m.ap_cho_tu_scan();
         assert_eq!(m.yeu_cau_chay, Some(vec![2, 3]));
@@ -1076,12 +1129,12 @@ mod tests {
 
     #[test]
     fn tu_scan_chua_chon_loai_hoac_mo_hinh_thi_nhac_va_khong_chay() {
-        for (loai, ncc) in [(None, Some(NhaCungCap::Gemini)), (Some(0), None), (None, None)] {
-            let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf"], loai, ncc);
+        for (loai, ok) in [(None, true), (Some(0), false), (None, false)] {
+            let mut m = man_da_quet(&["/d/a.pdf", "/d/b.pdf"], loai, ok);
             m.cho_tu_scan = vec![PathBuf::from("/d/b.pdf")];
             m.ap_cho_tu_scan();
             assert!(m.yeu_cau_chay.is_none(), "không tự chạy khi chưa chọn đủ");
-            assert_eq!(m.ghi_chu.as_ref().map(|g| g.0.as_str()), Some("Chọn loại tài liệu và mô hình rồi bấm Bắt đầu."));
+            assert_eq!(m.ghi_chu.as_ref().map(|g| g.0.as_str()), Some("Chọn loại tài liệu và kiểm tra mô hình của profile rồi bấm Bắt đầu."));
             assert!(m.cho_tu_scan.is_empty(), "bỏ việc chờ");
         }
     }

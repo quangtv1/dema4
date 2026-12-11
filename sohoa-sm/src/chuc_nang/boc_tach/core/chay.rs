@@ -66,16 +66,33 @@ fn goi(mo_hinh: &dyn MoHinhDoc, cl: &str, jpeg: &[u8], dung: &AtomicBool) -> Res
 
 /// Đọc 1 file: render các trang theo loại tài liệu, gọi mô hình từng trang, gộp + chuẩn hoá.
 /// Gộp: trường nhắc "trang cuối" lấy ở trang cuối đã đọc, còn lại ở trang đầu; trống thì lấy trang khác đầu tiên có giá trị.
+/// File nằm trên kho public: "đường dẫn" là URL (`https://…`) — đọc thẳng qua URL, không tải về máy.
+pub fn la_url(pdf: &Path) -> Option<&str> {
+    pdf.to_str().filter(|s| s.starts_with("https://") || s.starts_with("http://"))
+}
+
 pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
     let bat_dau = Instant::now();
     // Bỏ phần token luồng này còn lại từ file trước (lần đọc trước lỗi giữa chừng)
     super::mo_hinh::DemToken::lay_cua_luong();
+    if let Some(url) = la_url(pdf) {
+        return doc_url(url, loai, mo_hinh, dung, bat_dau);
+    }
     let doc = mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| LoiDoc::File(format!("Không mở được PDF: {e}")))?;
     let so_trang = doc.page_count().map_err(|e| LoiDoc::File(format!("Không đọc được số trang: {e}")))? as usize;
     crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang).map_err(LoiDoc::File)?;
     let trang = loai.trang_doc.cac_trang(so_trang);
     if trang.is_empty() {
         return Err(LoiDoc::File("PDF không có trang nào".into()));
+    }
+    // Gửi PDF các trang cần đọc (1 yêu cầu, không cắt ảnh) khi được bật và mô hình nhận PDF; PDF quá lớn → gửi ảnh như cũ
+    if anh.gui_pdf && mo_hinh.nhan_pdf() {
+        if let Some(pdf_con) = pdf_cac_trang(pdf, &trang, so_trang) {
+            let cl = super::cau_lenh::cau_lenh_ca_file(loai);
+            let mut kq = doc_ca_file(|| mo_hinh.doc_pdf(&cl, &pdf_con), loai, dung, bat_dau)?;
+            kq.so_trang = so_trang;
+            return Ok(kq);
+        }
     }
     let mut tho = Vec::new();
     let mut theo_trang = Vec::new();
@@ -111,6 +128,71 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
         })
         .collect();
     Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
+}
+
+/// Đọc cả file PDF ở `url` trong 1 yêu cầu: mô hình tự tải file; số trang lấy theo mô hình đếm (không có thì 0).
+fn doc_url(url: &str, loai: &LoaiTaiLieu, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool, bat_dau: Instant) -> Result<KetQua, LoiDoc> {
+    let cl = super::cau_lenh::cau_lenh_ca_file(loai);
+    doc_ca_file(|| mo_hinh.doc_url(&cl, url), loai, dung, bat_dau)
+}
+
+/// PDF chỉ gồm các trang `trang` (đánh số từ 1) của file `pdf`; đủ mọi trang thì lấy nguyên file. `None` khi không tách
+/// được hoặc quá 15 MB (giới hạn dữ liệu gửi kèm của Vertex).
+fn pdf_cac_trang(pdf: &Path, trang: &[usize], so_trang: usize) -> Option<Vec<u8>> {
+    const TOI_DA: usize = 15 << 20;
+    if trang.len() == so_trang {
+        return std::fs::read(pdf).ok().filter(|b| b.len() <= TOI_DA);
+    }
+    let mut d = lopdf::Document::load(pdf).ok()?;
+    let bo: Vec<u32> = (1..=so_trang as u32).filter(|t| !trang.contains(&(*t as usize))).collect();
+    d.delete_pages(&bo);
+    d.prune_objects();
+    let mut ra = Vec::new();
+    d.save_to(&mut ra).ok()?;
+    Some(ra).filter(|b| b.len() <= TOI_DA)
+}
+
+/// 1 yêu cầu đọc cả file (URL hoặc PDF gửi kèm), có thử lại khi quá tải / lỗi mạng; bóc JSON theo câu lệnh cả file.
+fn doc_ca_file(goi: impl Fn() -> Result<String, LoiDoc>, loai: &LoaiTaiLieu, dung: &AtomicBool, bat_dau: Instant) -> Result<KetQua, LoiDoc> {
+    let (mut qua_tai, mut mang) = (0, 0);
+    let tl = loop {
+        match goi() {
+            Err(LoiDoc::QuaTai { cho }) if qua_tai < THU_LAI_QUA_TAI => {
+                qua_tai += 1;
+                if !nghi(cho.unwrap_or(Duration::from_secs(2 << qua_tai)), dung) {
+                    return Err(LoiDoc::DaDung);
+                }
+            }
+            Err(LoiDoc::Mang(_)) if mang < THU_LAI_MANG => {
+                mang += 1;
+                if !nghi(Duration::from_secs(1), dung) {
+                    return Err(LoiDoc::DaDung);
+                }
+            }
+            Err(LoiDoc::QuaTai { .. }) if dung.load(Ordering::Relaxed) => return Err(LoiDoc::DaDung),
+            kq => break kq?,
+        }
+    };
+    let mut bien: Vec<&str> = loai.truong.iter().map(|t| t.bien.as_str()).collect();
+    bien.push(super::cau_lenh::TRUONG_SO_TRANG);
+    let Some(m) = doc_json::doc_khop(&tl, &bien) else {
+        return Err(LoiDoc::TraLoi("Mô hình không trả JSON cho file này".into()));
+    };
+    let so_trang = doc_json::chuoi(&m, super::cau_lenh::TRUONG_SO_TRANG).chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
+    let gia_tri = loai.truong.iter().map(|tr| chuan_hoa(&doc_json::chuoi(&m, &tr.bien), tr)).collect();
+    Ok(KetQua { so_trang, gia_tri, tho: vec![(0, tl)], thoi_gian: bat_dau.elapsed(), loi_trang: vec![], token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
+}
+
+/// Chờ `cho` (thôi chờ khi bấm Dừng); `false` = đã dừng.
+fn nghi(cho: Duration, dung: &AtomicBool) -> bool {
+    let het = Instant::now() + cho;
+    while Instant::now() < het {
+        if dung.load(Ordering::Relaxed) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100).min(het.saturating_duration_since(Instant::now())));
+    }
+    true
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -302,7 +384,7 @@ mod tests {
         let ncc: NhaCungCap = serde_json::from_value(serde_json::json!(bien("DEMA4_BT_NCC"))).unwrap_or(NhaCungCap::NoiBo);
         let kn = KetNoi::moi(ncc, &bien("DEMA4_BT_DIA_CHI"), &bien("DEMA4_BT_KHOA"), &bien("DEMA4_BT_MODEL"));
         let loai = &co_san()[0];
-        let kq = doc_file(Path::new(&bien("DEMA4_BT_PDF")), loai, &CauHinhAnh { dpi: 150.0, canh_toi_da: 1600, chat_luong: 85 }, &kn, &AtomicBool::new(false)).unwrap();
+        let kq = doc_file(Path::new(&bien("DEMA4_BT_PDF")), loai, &CauHinhAnh { dpi: 150.0, canh_toi_da: 1600, chat_luong: 85, ..Default::default() }, &kn, &AtomicBool::new(false)).unwrap();
         for (t, tl) in &kq.tho {
             println!("--- trang {t} ---\n{tl}");
         }

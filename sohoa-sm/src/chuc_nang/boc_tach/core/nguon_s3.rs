@@ -61,6 +61,52 @@ pub fn liet_ke_pdf(khach: &KhachS3, nghi: Duration) -> Result<Vec<DoiTuong>, Loi
     khach.liet_ke(SO_LAN_TOI_DA, nghi, &|d| la_pdf_nguon(d, &tien_to))
 }
 
+/// Một PDF nguồn đọc thẳng qua URL public (không tải về máy).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TepUrl {
+    /// Đường dẫn tương đối dưới tiền tố nguồn (`/`), như tên file trong bộ đệm.
+    pub tuong_doi: String,
+    /// `https://storage.googleapis.com/<bucket>/<khoá>` (mã hoá từng đoạn).
+    pub url: String,
+    /// Id nội dung theo ETag + kích thước (đổi nội dung thì đổi id) — không cần tải file.
+    pub id: (u64, u64),
+}
+
+/// Các PDF nguồn của `ds` (đã liệt kê dưới `tien_to` của `bucket`) thành URL public `goc` (máy chủ GCS), xếp theo tên.
+/// Gốc URL công khai (kiểu đường dẫn: `<gốc>/<bucket>/<khoá>`) của bucket public: GCS `storage.googleapis.com`,
+/// Amazon S3 `s3.<vùng>.amazonaws.com`, RustFS / MinIO địa chỉ máy chủ đã khai.
+pub fn goc_url_cong_khai(loai: crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru, dich: &crate::chung::luu_tru_s3::luu_tru::DichMay) -> String {
+    use crate::chung::luu_tru_s3::luu_tru::{LoaiLuuTru, GCS_ENDPOINT};
+    match loai {
+        LoaiLuuTru::Gcs => GCS_ENDPOINT.to_string(),
+        LoaiLuuTru::S3 => format!("https://s3.{}.amazonaws.com", dich.vung.trim()),
+        _ => dich.endpoint.trim().trim_end_matches('/').to_string(),
+    }
+}
+
+pub fn tep_url(ds: &[DoiTuong], goc: &str, bucket: &str, tien_to: &str) -> Vec<TepUrl> {
+    let mut v: Vec<TepUrl> = ds
+        .iter()
+        .filter_map(|d| {
+            let tuong_doi = duong_tuong_doi(&d.khoa, tien_to)?;
+            let mut u = url::Url::parse(goc).ok()?;
+            u.path_segments_mut().ok()?.pop_if_empty().push(bucket.trim()).extend(d.khoa.split('/'));
+            Some(TepUrl { tuong_doi, url: u.to_string(), id: (van_tay_etag(&d.etag, d.kich_thuoc), d.kich_thuoc) })
+        })
+        .collect();
+    v.sort_by(|a, b| a.tuong_doi.cmp(&b.tuong_doi));
+    v
+}
+
+/// Băm FNV-1a của ETag + kích thước.
+fn van_tay_etag(etag: &str, kich_thuoc: u64) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for &x in kich_thuoc.to_le_bytes().iter().chain(etag.as_bytes()) {
+        h = (h ^ x as u64).wrapping_mul(0x100_0000_01b3);
+    }
+    h
+}
+
 /// File đánh dấu ETag + kích thước của bản đã tải: `.<tên>.etag` cạnh file.
 fn file_danh_dau(dich: &Path) -> PathBuf {
     let ten = dich.file_name().map_or_else(String::new, |t| t.to_string_lossy().into_owned());

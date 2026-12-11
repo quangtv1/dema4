@@ -121,6 +121,9 @@ fn nut_x(ui: &egui::Ui, c: egui::Pos2, ten: &str) -> bool {
 }
 
 /// Nhãn cột trái của khối đầu vào: rộng cố định để các ô thẳng cột.
+/// Độ rộng nhãn khối phải (Metadata / Kết quả): bằng nhau để ô chọn hai dòng thẳng mép.
+const RONG_NHAN_PHAI: f32 = 66.0;
+
 fn nhan(ui: &mut egui::Ui, chu: &str, rong: f32, mau: Color32) -> egui::Response {
     ui.allocate_ui_with_layout(egui::vec2(rong, chu_de::khung(34.0)), Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_width(rong);
@@ -172,7 +175,9 @@ impl ManBocTach {
                 });
                 return;
             }
-            if !self.san_sang() {
+            // Trường dữ liệu xem / sửa được ngay khi có loại tài liệu; Kết quả bóc cần đủ nguồn + mô hình + loại
+            let xem_truong = self.tab == Tab::Truong && self.loai.is_some();
+            if !self.san_sang() && !xem_truong {
                 the(ui, bk, Margin::ZERO, true, |ui| {
                     ui.spacing_mut().item_spacing = sp;
                     self.gioi_thieu(ui);
@@ -206,13 +211,35 @@ impl ManBocTach {
         ui.spacing_mut().item_spacing = egui::vec2(khe_x, 10.0);
         let kieu = KieuO { font: Some(rh::chu(13.5)), xanh: rh::XANH_LA, do_: rh::DO, mo: rh::CHU_MO };
         let rong_o = rong_nguon + khe_x + rong_giua;
+        let nhanh = self.che_do_nhanh();
         ui.horizontal(|ui| {
-            nhan(ui, "Profile:", rong_nhan, rh::CHU);
+            nhan(ui, "Chọn mô hình:", rong_nhan, rh::CHU);
             let mut chon = None;
-            ui.scope(|ui| {
+            // Profile có Gemini: chừa chỗ ô tick "Theo lô" cuối cột
+            let rong_lo = if self.co_gemini(cfg) { 92.0 } else { 0.0 };
+            let rong_o = rong_o - rong_lo;
+            // Chế độ Mặc định: ô Đầu vào hẹp + ô Mô hình; chế độ profile: ô Đầu vào chiếm cả cột
+            let rong_dv = if nhanh { (rong_o * 0.32).max(150.0) } else { rong_o };
+            let o_dv = ui.scope(|ui| {
                 kieu_o(ui, cao);
-                chon = self.o_profile(ui, cfg, rong_o, &kieu);
+                chon = self.o_profile(ui, cfg, rong_dv, &kieu);
             });
+            if nhanh {
+                let o_mh = ui.scope(|ui| {
+                    kieu_o(ui, cao);
+                    cfg_doi |= self.o_mo_hinh_nhanh(ui, cfg, rong_o - rong_dv - khe_x, &kieu);
+                });
+                if !cfg.profile_nhanh.mo_hinh.is_empty() && nut_x(ui, o_mh.response.rect.right_center() - egui::vec2(36.0, 0.0), "Bỏ mô hình để chọn lại") {
+                    cfg_doi |= self.bo_mo_hinh_nhanh(cfg);
+                }
+            } else if self.profile.is_some() && !self.dang_chay() && nut_x(ui, o_dv.response.rect.right_center() - egui::vec2(18.0, 0.0), "Bỏ profile để chọn lại") {
+                cfg_doi |= self.bo_profile(cfg, ui.ctx());
+            }
+            if rong_lo > 0.0 {
+                ui.allocate_ui_with_layout(egui::vec2(rong_lo - khe_x, cao), Layout::left_to_right(Align::Center), |ui| {
+                    cfg_doi |= self.o_theo_lo(ui, cfg);
+                });
+            }
             let dang = self.dang_thu_ket_noi();
             if nut_rong(ui, if dang { "Đang thử…" } else { "Kiểm tra" }, None, KieuNut::VienXanh, self.profile.is_some() && !dang, rong_cot_nut).on_hover_text("Kiểm tra kết nối tới mọi mô hình đang bật của profile").on_disabled_hover_text("Chưa có profile").clicked() {
                 self.kiem_tra_ket_noi(ui.ctx(), cfg, khoa);
@@ -225,12 +252,20 @@ impl ManBocTach {
             });
         });
         ui.horizontal(|ui| {
-            nhan(ui, "Nguồn:", rong_nhan, rh::CHU);
+            nhan(ui, "Thư mục PDF:", rong_nhan, rh::CHU);
             let mut chon = None;
-            ui.scope(|ui| {
+            let o_ng = ui.scope(|ui| {
                 kieu_o(ui, cao);
-                chon = self.o_nguon(ui, rong_o, &kieu);
+                if nhanh {
+                    cfg_doi |= self.o_nguon_nhanh(ui, cfg, rong_o, &kieu);
+                } else {
+                    chon = self.o_nguon(ui, rong_o, &kieu);
+                }
             });
+            let co_nguon = if nhanh { !cfg.profile_nhanh.nguon.is_empty() } else { !self.nguon_lam.is_empty() };
+            if co_nguon && !self.dang_chay() && nut_x(ui, o_ng.response.rect.right_center() - egui::vec2(36.0, 0.0), "Bỏ nguồn để chọn lại") {
+                cfg_doi |= self.bo_nguon(cfg, ui.ctx());
+            }
             let (chu, bat) = if self.dang_nap() { ("Dừng", self.dang_dong_bo()) } else { ("Nạp lại", self.profile.is_some() && !self.dang_chay()) };
             if nut_rong(ui, chu, Some("rh_dong_bo"), KieuNut::Vien, bat, rong_cot_nut).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: tải PDF mới / đã đổi về máy)").clicked() {
                 if self.dang_nap() {
@@ -243,7 +278,13 @@ impl ManBocTach {
                 self.chuyen_nguon(j);
             }
             ui.allocate_ui_with_layout(egui::vec2(rong_phai, cao), Layout::left_to_right(Align::Center), |ui| {
-                self.khoi_ghi_ra_rh(ui, cfg);
+                if nhanh {
+                    nhan(ui, "Kết quả", RONG_NHAN_PHAI, rh::CHU_PHU);
+                    kieu_o(ui, cao);
+                    cfg_doi |= self.khoi_ket_qua_nhanh(ui, cfg);
+                } else {
+                    self.khoi_ghi_ra_rh(ui, cfg);
+                }
             });
         });
         cfg_doi
@@ -252,8 +293,9 @@ impl ManBocTach {
     /// Ô chọn Loại tài liệu (khối phải dòng 1).
     fn o_loai_tai_lieu_rh(&mut self, ui: &mut egui::Ui, cao: f32) {
         let mut chon = None;
-        ui.label(RichText::new("Loại tài liệu").font(rh::chu(13.5)).color(rh::CHU_PHU)).on_hover_text("Mỗi loại tài liệu có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
-        ui.scope(|ui| {
+        let mut tao = false;
+        nhan(ui, "Metadata", RONG_NHAN_PHAI, rh::CHU_PHU).on_hover_text("Loại tài liệu: mỗi loại có bộ trường, mô tả, chuẩn hoá và trang đọc riêng");
+        let o = ui.scope(|ui| {
             kieu_o(ui, cao);
             let hien = self.loai_chon().map_or_else(|| RichText::new("— Chọn loại tài liệu —"), |l| RichText::new(&l.ten)).font(rh::chu(13.5));
             let ph = egui::ComboBox::from_id_salt("bt_loai").icon(mui_ten_chon).truncate().width(ui.available_width() - 2.0).selected_text(hien).show_ui(ui, |ui| {
@@ -262,6 +304,10 @@ impl ManBocTach {
                         chon = Some(i);
                     }
                 }
+                ui.separator();
+                if ui.selectable_label(false, RichText::new("+ Tạo loại tài liệu mới…").color(chu_de::nhan(ui.ctx()).chinh)).clicked() {
+                    tao = true;
+                }
             });
             ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Loại tài liệu"));
             if self.mo_o == Some("bt_loai") {
@@ -269,6 +315,24 @@ impl ManBocTach {
                 egui::Popup::open_id(ui.ctx(), ph.response.id.with("popup"));
             }
         });
+        // ✎ cuối ô: sửa loại đang chọn (tên cột, mô tả, chuẩn hoá, thứ tự)
+        let khoa_sua = self.dang_chay();
+        if let Some(i) = self.loai.filter(|_| !khoa_sua) {
+            let c = o.response.rect.right_center() - egui::vec2(38.0, 0.0);
+            let r = Rect::from_center_size(c, egui::vec2(22.0, 22.0));
+            let ph = ui.interact(r, ui.scope_id().with("bt_sua_loai_o"), Sense::click());
+            ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Sửa loại tài liệu"));
+            if ph.hovered() {
+                ui.painter().rect_filled(r, 4.0, rh::XAM);
+            }
+            icon_svg::ve_net(ui, r.shrink(4.0), "pf_ten", Some(if ph.hovered() { rh::CHU } else { rh::CHU_PHU }), 1.6);
+            if ph.on_hover_text("Sửa loại tài liệu: tên cột, mô tả, chuẩn hoá, thứ tự").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                self.hop = Some(super::Hop::Sua(super::hop_loai::BanSua::moi(&self.ds_loai[i], i)));
+            }
+        }
+        if tao && !khoa_sua {
+            self.hop = Some(super::Hop::Sua(super::hop_loai::BanSua::tao(self.ds_loai.iter().map(|l| l.ten.clone()).collect())));
+        }
         if let Some(i) = chon {
             self.loai = Some(i);
             self.truong.chon = 0;
@@ -279,7 +343,7 @@ impl ManBocTach {
 
     /// Khối "Ghi ra" (chỉ xem — nơi ghi do profile quy định): Excel · số Google Sheet · Mở Sheet.
     fn khoi_ghi_ra_rh(&self, ui: &mut egui::Ui, cfg: &CauHinhBocTach) {
-        ui.label(RichText::new("Ghi ra").font(rh::chu(13.5)).color(rh::CHU_PHU));
+        nhan(ui, "Kết quả", RONG_NHAN_PHAI, rh::CHU_PHU);
         let n_sheet = self.profile_hien_tai(cfg).map_or(0, |p| p.sheet.iter().filter(|s| s.bat).count());
         let mut excel = true;
         ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text(self.tom_tat_ghi_ra(cfg));
@@ -308,10 +372,11 @@ impl ManBocTach {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), Sense::hover());
         ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
         let mau_cn = rh::mau_cn(ui.ctx(), rh::M_BOC).m;
-        let san = self.san_sang();
+        let san_kq = self.san_sang();
         let so_truong = self.loai_chon().map_or(0, |l| l.truong.len());
         let mut x = rect.left() + 6.0;
         for (tab, ten, so) in [(Tab::Truong, "Trường dữ liệu", so_truong), (Tab::KetQua, "Kết quả bóc", self.files.len())] {
+            let san = if tab == Tab::Truong { self.loai.is_some() } else { san_kq };
             let chon = san && self.tab == tab;
             let mau_ten = if !san { rh::CHU_MO } else if chon { rh::CHU } else { rh::CHU_VUA };
             let g_ten = ui.painter().layout_no_wrap(ten.into(), rh::chu(13.5), mau_ten);
@@ -342,7 +407,7 @@ impl ManBocTach {
             self.gon = !self.gon;
         }
         // Cảnh báo đầu khung: file lỗi / thiếu trường bắt buộc — bấm lọc file lỗi
-        let Some(cb) = self.canh_bao().filter(|_| san) else { return };
+        let Some(cb) = self.canh_bao().filter(|_| san_kq) else { return };
         let (nen, mau) = if cb.contains("lỗi") { (Color32::from_rgb(0xfc, 0xe3, 0xe3), Color32::from_rgb(0xa3, 0x00, 0x00)) } else { (Color32::from_rgb(0xff, 0xf4, 0xcc), Color32::from_rgb(0x73, 0x48, 0x0b)) };
         let rong_toi_da = (o.left() - 12.0 - (x + 20.0)).max(60.0);
         let g = rh::cat(ui.painter(), &cb, rh::chu(12.5), mau, rong_toi_da - 20.0, false);

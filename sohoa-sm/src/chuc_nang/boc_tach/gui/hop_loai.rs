@@ -16,12 +16,21 @@ pub struct BanSua {
     pub chi_so: usize,
     ds_chu: Vec<String>,
     keo: Option<usize>,
+    /// Tên các loại đã có khi đang tạo loại mới (`None` = đang sửa loại `chi_so`).
+    pub tao_moi: Option<Vec<String>>,
 }
 
 impl BanSua {
     pub fn moi(loai: &LoaiTaiLieu, chi_so: usize) -> Self {
         let ds_chu = loai.truong.iter().map(|t| t.danh_sach.join(", ")).collect();
-        Self { loai: loai.clone(), chi_so, ds_chu, keo: None }
+        Self { loai: loai.clone(), chi_so, ds_chu, keo: None, tao_moi: None }
+    }
+
+    /// Bản trống để tạo loại tài liệu mới (1 trường sẵn); `da_co` = tên các loại đang có (chặn trùng tên).
+    pub fn tao(da_co: Vec<String>) -> Self {
+        let mut b = Self { loai: LoaiTaiLieu { ten: String::new(), trang_doc: TrangDoc::default(), huong_dan: String::new(), truong: Vec::new() }, chi_so: usize::MAX, ds_chu: Vec::new(), keo: None, tao_moi: Some(da_co) };
+        b.them();
+        b
     }
 
     /// Loại đã sửa (danh sách giá trị tách theo dấu phẩy / xuống dòng).
@@ -36,6 +45,10 @@ impl BanSua {
 
     /// Lỗi chặn Lưu: tên trống, chưa có trường, biến trống / sai ký tự / trùng, Danh sách chưa có giá trị.
     pub fn loi(&self) -> Option<String> {
+        let ten = self.loai.ten.trim();
+        if self.tao_moi.as_ref().is_some_and(|ds| ds.iter().any(|t| t.trim().eq_ignore_ascii_case(ten))) {
+            return Some(format!("Đã có loại tài liệu \"{ten}\""));
+        }
         crate::chuc_nang::boc_tach::core::loai_tai_lieu::kiem(&self.ket_qua())
     }
 
@@ -110,7 +123,8 @@ pub fn ve_cau_lenh(ctx: &egui::Context, loai: &LoaiTaiLieu, so_trang: usize, da_
 pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
     let mut hd = HanhDong::Mo;
     let rong = 1000.0_f32.min(ctx.content_rect().width() - 40.0);
-    let ph = kh::hop(ctx, "bt_sua_loai", rong, "Chỉnh sửa loại tài liệu", |ui| {
+    let tao = b.tao_moi.is_some();
+    let ph = kh::hop(ctx, "bt_sua_loai", rong, if tao { "Tạo loại tài liệu mới" } else { "Chỉnh sửa loại tài liệu" }, |ui| {
         kh::than(ui, "bt_than_sua_loai", 520.0, Margin::same(14), |ui| {
             ui.horizontal(|ui| {
                 let w = ui.available_width() - 230.0;
@@ -151,10 +165,10 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
         });
         let loi = b.loi();
         kh::chan(ui, |ui| {
-            if ui.add(kh::nut_chan("Xoá loại")).on_hover_text("Xoá loại tài liệu này").clicked() {
+            if !tao && ui.add(kh::nut_chan("Xoá loại")).on_hover_text("Xoá loại tài liệu này").clicked() {
                 hd = HanhDong::Xoa;
             }
-            if ui.add_enabled(loi.is_none(), kh::nut_chan("Lưu thành loại mới…")).on_disabled_hover_text(loi.clone().unwrap_or_default()).clicked() {
+            if !tao && ui.add_enabled(loi.is_none(), kh::nut_chan("Lưu thành loại mới…")).on_disabled_hover_text(loi.clone().unwrap_or_default()).clicked() {
                 hd = HanhDong::LuuMoi;
             }
             if let Some(l) = &loi {

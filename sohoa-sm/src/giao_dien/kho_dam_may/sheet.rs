@@ -11,8 +11,7 @@ use eframe::egui::{self, RichText};
 use super::khung::{self, NutKho, Viec};
 use crate::chuc_nang::boc_tach::core::profile::{self as pf, SheetKho};
 use crate::chung::cau_hinh::{CachGhiSheet, CauHinhBocTach};
-use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
-use crate::giao_dien::chu_de::{co, khung as kh_co};
+use crate::giao_dien::chu_de::khung as kh_co;
 
 pub struct HopSheet {
     sua: Option<String>,
@@ -232,73 +231,81 @@ pub struct TrangThaiSheet {
     hoi_xoa: Option<String>,
 }
 
+/// Thẻ "Google Sheet (n)" trong Cấu hình › Kho đám mây: mỗi dòng tên + link, cách ghi, Ghi thử (mở hộp sửa có nút Ghi thử), ✎, ⋯ Xoá.
 pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiSheet, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
+    use crate::giao_dien::hang_ds as hd;
+    use crate::giao_dien::rh;
     if let Some(hop) = &mut st.hop {
         if ve_hop(ui.ctx(), hop, ch, khoa).is_some() {
             st.hop = None;
         }
     }
-    let rh = khung::la_red_hat(ui.ctx());
     let mut them = false;
     let mut viec: Option<(String, bool)> = None;
+    let tong = ch.ds_sheet.len();
     crate::chuc_nang::cau_hinh::gui::the_tuy_bien(
         ui,
         |ui| {
-            ui.label(RichText::new("Google Sheet").size(co(14.0)).strong().color(khung::mau_chinh(rh)));
+            ui.label(RichText::new("Google Sheet").font(rh::dam(16.0)).color(rh::CHU));
+            ui.label(RichText::new(format!("({tong})")).font(rh::chu(13.0)).color(rh::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                them = ui.button("+ Thêm Google Sheet").clicked();
+                them = hd::pill(ui, "Thêm Sheet", Some("pf_cong"), false, hd::KieuPill::VienXanh, true, true).clicked();
             });
         },
         |ui| {
             if ch.ds_sheet.is_empty() {
-                khung::ghi_chu(ui, rh, "Chưa có Google Sheet nào.", khung::mau_phu(rh));
+                hd::trong(ui, "Chưa có Google Sheet nào — bấm Thêm Sheet.");
             }
-            for s in ch.ds_sheet.clone() {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 10.0;
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(20.0, 20.0), egui::Sense::hover());
-                    bt::ve(ui.painter(), r, BieuTuong::BangKetQua, khung::mau_chinh(rh));
-                    let rong_chu = (ui.available_width() - kh_co(190.0)).max(120.0);
-                    ui.allocate_ui_with_layout(egui::vec2(rong_chu, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(rong_chu);
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        ui.add(egui::Label::new(RichText::new(&s.ten).strong().color(khung::mau_chinh(rh))).truncate());
-                        ui.add(egui::Label::new(RichText::new(&s.link).size(co(11.5)).color(khung::mau_phu(rh))).truncate());
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let (nut, _) = egui::containers::menu::MenuButton::from_button(egui::Button::new("⋯").min_size(egui::vec2(26.0, 24.0))).ui(ui, |ui| {
-                            if ui.button("Sửa…").clicked() {
+            let cot = [hd::cot(32.0, true, ""), hd::cot_gian(""), hd::cot_phai(330.0, "")];
+            for (i, s) in ch.ds_sheet.clone().into_iter().enumerate() {
+                let (url, _) = pf::khoa_sheet(khoa, &s.ma);
+                let (cach, ok) = match s.cach {
+                    CachGhiSheet::AppsScript if url.trim().is_empty() => ("Apps Script · chưa có URL", Some(false)),
+                    CachGhiSheet::AppsScript => ("Apps Script", None),
+                    CachGhiSheet::ServiceAccount if s.file_khoa.trim().is_empty() => ("Service account · chưa có khoá", Some(false)),
+                    CachGhiSheet::ServiceAccount => ("Service account", None),
+                };
+                hd::dong(ui, &cot, i == 0, |c, ui| match c {
+                    0 => hd::o_icon_xam(ui, "pf_sheet"),
+                    1 => {
+                        hd::ten2(ui, &s.ten, &s.link, None, false);
+                    }
+                    _ => {
+                        let ba = hd::nut_ic(ui, "pf_ba", "Sửa · Xoá", true);
+                        hd::menu(&ba, 200.0).show(|ui| {
+                            if hd::menu_muc(ui, Some(("pf_ten", rh::CHU_VUA)), "Sửa Google Sheet", "", false, None) {
                                 viec = Some((s.ma.clone(), false));
-                                ui.close();
                             }
-                            if ui.button(RichText::new("Xoá Google Sheet…").color(khung::mau_loi(rh))).clicked() {
+                            if hd::menu_muc(ui, Some(("pf_rac", hd::CHU_LOI)), "Xoá Google Sheet…", "", false, Some(hd::CHU_LOI)) {
                                 viec = Some((s.ma.clone(), true));
-                                ui.close();
                             }
                         });
-                        nut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Hành động"));
-                        if ui.add(egui::Button::new("✎").min_size(egui::vec2(26.0, 24.0))).on_hover_text("Sửa").clicked() {
+                        if hd::nut_ic(ui, "pf_ten", "Sửa", true).clicked() {
                             viec = Some((s.ma.clone(), false));
                         }
-                        ui.label(RichText::new(if s.cach == CachGhiSheet::AppsScript { "Apps Script" } else { "Service account" }).size(co(12.0)).color(khung::mau_phu(rh)));
-                    });
+                        if hd::pill(ui, "Ghi thử", None, false, hd::KieuPill::Vien, true, true).on_hover_text("Mở hộp sửa để ghi thử 1 dòng vào tab kiểm tra").clicked() {
+                            viec = Some((s.ma.clone(), false));
+                        }
+                        hd::cham(ui, cach, ok);
+                    }
                 });
                 if st.hoi_xoa.as_deref() == Some(s.ma.as_str()) {
                     let dung: Vec<String> = ch.ds_profile.iter().filter(|p| p.sheet.iter().any(|x| x.ma == s.ma)).map(|p| p.ten.clone()).collect();
                     ui.horizontal_wrapped(|ui| {
                         let chu = if dung.is_empty() { format!("Xoá {}?", s.ten) } else { format!("Xoá {}? Sẽ gỡ khỏi profile: {}", s.ten, dung.join(", ")) };
-                        ui.label(RichText::new(chu).size(co(12.0)).color(khung::mau_loi(rh)));
-                        if ui.button(RichText::new("Xoá").color(khung::mau_loi(rh))).clicked() {
+                        ui.label(RichText::new(chu).font(rh::chu(13.0)).color(hd::CHU_LOI));
+                        if hd::pill(ui, "Xoá", Some("pf_rac"), false, hd::KieuPill::Do, true, true).clicked() {
                             xoa(ch, khoa, &s.ma);
                             st.hoi_xoa = None;
                         }
-                        if ui.button("Huỷ").clicked() {
+                        if hd::pill(ui, "Huỷ", None, false, hd::KieuPill::Vien, true, true).clicked() {
                             st.hoi_xoa = None;
                         }
                     });
+                    ui.add_space(6.0);
                 }
-                ui.add_space(4.0);
             }
+            ui.add_space(4.0);
         },
     );
     if them {

@@ -57,10 +57,10 @@ impl CauHinhLo {
 
     fn kiem(&self) -> Result<(), String> {
         if self.file_khoa.trim().is_empty() {
-            return Err("Chưa chọn file khoá JSON service account cho lô (Cấu hình › Bóc tách › Gemini)".into());
+            return Err("Gửi theo lô cần mô hình Gemini xác thực bằng file JSON service account (Cấu hình › Kho đám mây)".into());
         }
         if self.bucket().is_empty() {
-            return Err("Chưa nhập bucket Cloud Storage cho lô (Cấu hình › Bóc tách › Gemini)".into());
+            return Err("Gửi theo lô chỉ nhận thư mục PDF trên bucket Google Cloud Storage".into());
         }
         Ok(())
     }
@@ -216,6 +216,17 @@ impl MoHinhDoc for ThuThap<'_> {
         }
         Ok("{}".into())
     }
+
+    /// File trên kho public: dòng lô trỏ thẳng `gs://…pdf`, không tải gì lên bucket lô.
+    fn doc_url(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
+        let k = khoa(cau_lenh, url.as_bytes());
+        let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
+        if g.1.insert(k.clone()) {
+            let than = self.kn.than_vertex_url(cau_lenh, url);
+            writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
+        }
+        Ok("{}".into())
+    }
 }
 
 /// Mô hình "trả sẵn": trả lời của lô theo khoá trang (`Err` = Google báo lỗi riêng yêu cầu đó).
@@ -240,6 +251,10 @@ impl MoHinhDoc for TraSan {
                 noi_dung_vertex(v)
             }
         }
+    }
+
+    fn doc_url(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
+        self.doc(cau_lenh, url.as_bytes())
     }
 }
 
@@ -501,7 +516,7 @@ mod tests {
         crate::chung::thu_nghiem::tao_pdf(&d.join("a.pdf"), 2);
         let files = vec![(0, d.join("a.pdf"))];
         let loai = &crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san()[0];
-        let anh = CauHinhAnh { dpi: 100.0, canh_toi_da: 1024, chat_luong: 80 };
+        let anh = CauHinhAnh { dpi: 100.0, canh_toi_da: 1024, chat_luong: 80, ..Default::default() };
         let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "", NhaCungCap::Gemini.ds_model()[0]).vertex();
         kn.max_tokens = 2048;
         let mut lo = gui(&cfg, &kn, &files, loai, &anh, 2, &AtomicBool::new(false), &|_| {}).unwrap();

@@ -15,7 +15,9 @@ use crate::chuc_nang::cau_hinh::gui as gc;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
 
+mod hop_profile;
 mod nguon;
+mod profile;
 
 /// Cao nút bước.
 fn cao_buoc() -> f32 { chu_de::khung(46.0) }
@@ -71,12 +73,15 @@ pub struct TabBocTach {
     kho_bi_mat: Option<std::sync::Arc<dyn crate::chung::luu_tru_s3::bi_mat::KhoBiMat>>,
     /// Hộp "Chọn nơi lưu" của mục Ghi kết quả đang mở.
     hop_noi_ket_qua: Option<crate::giao_dien::kho_dam_may::duyet::HopDuyet>,
+    /// Bảng profile (dòng hỏi xoá) + popup thêm / sửa profile đang mở.
+    ds_profile: profile::TrangThaiDs,
+    hop_profile: Option<hop_profile::HopProfile>,
 }
 
 /// Mặc định tab Bóc tách: chỉ phần Nâng cao (ảnh gửi đi, token, song song, chờ); giữ nhà cung cấp, model, Sheet, lựa chọn gần nhất.
 pub fn mac_dinh(c: &CauHinh) -> CauHinh {
     let md = CauHinhBocTach::default();
-    let mut b = CauHinhBocTach { dpi: md.dpi, canh_toi_da: md.canh_toi_da, jpeg: md.jpeg, ..c.boc_tach.clone() };
+    let mut b = CauHinhBocTach { dpi: md.dpi, canh_toi_da: md.canh_toi_da, jpeg: md.jpeg, nang_cao: md.nang_cao, mau_ten_excel: md.mau_ten_excel.clone(), ..c.boc_tach.clone() };
     for n in NhaCungCap::TAT_CA {
         let m = b.mo_hinh_mut(n);
         let d = MoHinhBocTach::mac_dinh(n);
@@ -134,7 +139,17 @@ impl TabBocTach {
             sang_kho: false,
             kho_bi_mat: None,
             hop_noi_ket_qua: None,
+            ds_profile: Default::default(),
+            hop_profile: None,
         }
+    }
+
+    /// Mở sẵn popup sửa profile thứ `i` ở bước `buoc` (1–3) — dùng khi chụp ảnh đối chiếu.
+    #[cfg(test)]
+    pub fn mo_profile_thu(&mut self, ch: &CauHinhBocTach, i: usize, buoc: u8) {
+        let mut h = hop_profile::HopProfile::sua(&ch.ds_profile[i]);
+        h.dat_buoc(buoc);
+        self.hop_profile = Some(h);
     }
 
     #[cfg(test)]
@@ -144,14 +159,9 @@ impl TabBocTach {
 
     /// Thân tab trong cột nội dung: 3 nút bước rồi các thẻ của bước đang chọn.
     pub fn ve(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
-        self.nhan_kiem_tra(ui.ctx(), ch);
-        self.so_do(ui, ch, khoa);
+        profile::ve(ui, &mut self.ds_profile, &mut self.hop_profile, ch, khoa);
         ui.add_space(gc::KHE_THE);
-        match self.muc {
-            Muc::MoHinh => self.muc_mo_hinh(ui, ch, khoa),
-            Muc::Nguon => self.sang_kho |= nguon::ve(ui, ch),
-            Muc::Ghi => self.muc_ghi(ui, ch, khoa),
-        }
+        profile::ve_nang_cao(ui, ch);
     }
 
     /// 3 nút bước rộng đều nối mũi tên; nút là chuyển mục, dòng phụ tóm tắt lựa chọn.

@@ -19,10 +19,9 @@ pub enum TabCauHinh {
     XoaGhim,
     KySo,
     ScanCanon,
-    /// Giao diện: mẫu, phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ (không có tuỳ chọn để lưu: chọn là áp và ghi ngay).
-    GiaoDien,
-    /// Dữ liệu ứng dụng: thư mục dữ liệu, xoá cache, dọn dữ liệu cũ (không có tuỳ chọn để lưu).
-    DuLieu,
+    /// Cấu hình chung: phần Giao diện (phông, cỡ chữ, màu, mật độ, hiệu ứng, thu phóng, cửa sổ — chọn là áp và ghi ngay)
+    /// rồi phần Dữ liệu ứng dụng (thư mục dữ liệu, xoá cache, dọn dữ liệu cũ). Không có tuỳ chọn chờ Lưu.
+    Chung,
     /// Kho đám mây: danh sách kho đã đăng nhập dùng chung cho Bóc tách và Scan Canon.
     KhoDamMay,
 }
@@ -40,8 +39,7 @@ impl TabCauHinh {
             TabCauHinh::XoaGhim => "Xóa ghim",
             TabCauHinh::KySo => "Ký số",
             TabCauHinh::ScanCanon => "Scan Canon",
-            TabCauHinh::GiaoDien => "Giao diện",
-            TabCauHinh::DuLieu => "Dữ liệu ứng dụng",
+            TabCauHinh::Chung => "Cấu hình chung",
             TabCauHinh::KhoDamMay => "Kho đám mây",
         }
     }
@@ -55,8 +53,7 @@ impl TabCauHinh {
             TabCauHinh::XoaGhim => "Nhận diện, xuất file, hiệu năng và hiển thị.",
             TabCauHinh::KySo => "Dấu thời gian, font và nội dung chữ ký, số file ký song song, mã PIN đã lưu.",
             TabCauHinh::ScanCanon => "Hồ sơ quét và ngưỡng dò trang trắng.",
-            TabCauHinh::GiaoDien => "Mẫu giao diện, phông chữ, cỡ chữ, màu nhấn và hiệu ứng — áp cho mọi màn của ứng dụng.",
-            TabCauHinh::DuLieu => "Thư mục dữ liệu, cache phân tích và dọn dữ liệu cũ — dùng chung mọi chức năng.",
+            TabCauHinh::Chung => "Giao diện (phông, cỡ chữ, màu, cửa sổ) và dữ liệu ứng dụng (thư mục dữ liệu, cache, dọn dữ liệu cũ) — dùng chung mọi chức năng.",
             TabCauHinh::KhoDamMay => "Kho RustFS / MinIO, Amazon S3, Google Cloud Storage đã đăng nhập — Bóc tách và Scan Canon dùng chung.",
         }
     }
@@ -285,14 +282,14 @@ impl HopCauHinh {
                 n
             }
             TabCauHinh::ScanCanon => CauHinh { scan_canon: Default::default(), ..self.nhap.clone() },
-            // Giao diện áp ngay (không chờ Lưu): giữ vị trí cửa sổ đã nhớ
-            TabCauHinh::GiaoDien => {
+            // Cấu hình chung: chỉ phần Giao diện có mặc định, áp ngay (không chờ Lưu), giữ vị trí cửa sổ đã nhớ
+            TabCauHinh::Chung => {
                 let gd = crate::chung::cau_hinh::CauHinhGiaoDien { cua_so: self.nhap.giao_dien.cua_so, ..Default::default() };
                 self.ap_giao_dien(gd);
                 return;
             }
             // Danh sách kho đã đăng nhập không có "mặc định": khôi phục sẽ xoá kho của người dùng
-            TabCauHinh::DuLieu | TabCauHinh::KhoDamMay => return,
+            TabCauHinh::KhoDamMay => return,
         };
         self.dong_bo_o();
     }
@@ -353,9 +350,10 @@ impl HopCauHinh {
                 }
             }
             TabCauHinh::KhoDamMay => self.tab_kho(ui),
-            TabCauHinh::GiaoDien => self.tab_giao_dien(ui),
-            TabCauHinh::DuLieu => {
+            // Phần Giao diện trên, phần Dữ liệu ứng dụng dưới
+            TabCauHinh::Chung => {
                 use super::du_lieu::ViecDuLieu;
+                self.tab_giao_dien(ui);
                 let trang = self.du_lieu.get_or_insert_with(|| super::du_lieu::TrangDuLieu::moi(ui.ctx(), crate::chung::du_lieu_an::goc_du_lieu().to_path_buf(), None));
                 match trang.ve(ui) {
                     ViecDuLieu::XoaCache => self.xoa_cache = true,

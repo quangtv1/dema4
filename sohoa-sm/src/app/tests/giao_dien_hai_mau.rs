@@ -344,12 +344,12 @@ fn cau_hinh_hai_mau_moi_muc_mo_dung_tab_va_doi_giao_dien() {
         h.run_steps(4);
         h.get_by_label("Cấu hình").click();
         h.run_steps(4);
-        for tab in [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::GiaoDien, TabCauHinh::KhoDamMay, TabCauHinh::DuLieu] {
+        for tab in [TabCauHinh::Dem, TabCauHinh::Tach, TabCauHinh::MucLuc, TabCauHinh::BocTach, TabCauHinh::XoaGhim, TabCauHinh::KySo, TabCauHinh::ScanCanon, TabCauHinh::Chung, TabCauHinh::KhoDamMay] {
             bam_den(&mut h, Role::Tab, tab.ten(), |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(tab));
             assert_eq!(h.state().hop_cau_hinh.as_ref().map(|x| x.tab), Some(tab), "{ctx}: mục {} không mở", tab.ten());
         }
 
-        bam_den(&mut h, Role::Tab, "Giao diện", |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::GiaoDien));
+        bam_den(&mut h, Role::Tab, "Cấu hình chung", |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::Chung));
 
         // Nhóm nút cỡ chữ: rê trước rồi bấm (egui nhận bấm khi đã có khung rê)
         bam_den(&mut h, Role::RadioButton, "Rất lớn", |h| h.state().cfg.giao_dien.co_chu == 18);
@@ -467,7 +467,7 @@ fn chup_giao_dien_hai_mau_menu_cau_hinh_tro_giup() {
 
             h.get_by_label("Cấu hình").click();
             h.run_steps(4);
-            h.get_by_role_and_label(Role::Tab, "Giao diện").click();
+            h.get_by_role_and_label(Role::Tab, "Cấu hình chung").click();
             h.run_steps(4);
             chup(&mut h, &anh, &ten_anh(km, co, "cau-hinh-giao-dien"));
             h.get_by_label_contains("Quay lại").click();
@@ -573,7 +573,7 @@ fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
         let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
         h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &c);
         cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-        (h.state_mut().boc_tach.ncc, h.state_mut().boc_tach.loai) = (Some(NhaCungCap::NoiBo), Some(0));
+        (h.state_mut().boc_tach.mo_hinh_ok, h.state_mut().boc_tach.loai) = (true, Some(0));
         h.run_steps(3);
         assert!(co_nhan(&h, "Bắt đầu"), "{ctx}: thiếu nút Bắt đầu");
         assert!(!h.state().boc_tach.man_dau(), "{ctx}: đã có thư mục thì vào màn làm việc");
@@ -866,7 +866,7 @@ fn chup_boc_tach_hai_mau() {
         let _ = std::fs::remove_file(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d));
         h.state_mut().boc_tach.chon_thu_muc(d.display().to_string(), &c);
         cho_boc_tach(&mut h, |s| s.boc_tach.files.len() == 3);
-        h.state_mut().boc_tach.ncc = Some(NhaCungCap::NoiBo);
+        h.state_mut().boc_tach.mo_hinh_ok = true;
         h.state_mut().boc_tach.loai = None;
         chup(&mut h, &anh, &format!("{}-boc-tach-gioi-thieu.png", km.ma));
         h.state_mut().boc_tach.loai = Some(0);

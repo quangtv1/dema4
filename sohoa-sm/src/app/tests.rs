@@ -380,7 +380,7 @@ fn cau_hinh_xem_khong_sua_quay_lai_khong_hoi() {
         h.run();
         h.get_by_label("Cấu hình").click();
         h.run();
-        for t in TabCauHinh::CHUC_NANG.into_iter().chain([TabCauHinh::KhoDamMay, TabCauHinh::DuLieu]) {
+        for t in TabCauHinh::CHUC_NANG.into_iter().chain([TabCauHinh::KhoDamMay, TabCauHinh::Chung]) {
             h.get_by_role_and_label(egui::accesskit::Role::Tab, t.ten()).click();
             h.run_steps(3);
             let ds = h.state().hop_cau_hinh.as_ref().unwrap().ds_doi();

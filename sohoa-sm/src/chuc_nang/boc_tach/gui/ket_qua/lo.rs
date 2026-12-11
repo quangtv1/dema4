@@ -17,6 +17,22 @@ use crate::chuc_nang::boc_tach::core::profile::{GioiHan, LoaiMoHinh, MoHinhKho};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
 use crate::chung::cau_hinh::CauHinhBocTach;
 
+/// Bucket Google Cloud Storage chung của mọi file (`https://storage.googleapis.com/<bucket>/…`); file trên máy, kho khác
+/// hoặc khác bucket → `None`.
+fn bucket_gcs(files: &[(usize, std::path::PathBuf)]) -> Option<String> {
+    let goc = crate::chung::luu_tru_s3::luu_tru::GCS_ENDPOINT.trim_end_matches('/');
+    let mut chung: Option<String> = None;
+    for (_, p) in files {
+        let s = p.to_string_lossy();
+        let b = s.strip_prefix(goc)?.strip_prefix('/')?.split('/').next().filter(|b| !b.is_empty())?.to_string();
+        match &chung {
+            Some(c) if *c != b => return None,
+            _ => chung = Some(b),
+        }
+    }
+    chung
+}
+
 /// Hỏi Google trạng thái lô chưa xong mỗi chừng này.
 const KHOANG_HOI: Duration = Duration::from_secs(60);
 
@@ -44,19 +60,19 @@ pub(crate) struct TheoDoiLo {
 }
 
 impl ManBocTach {
-    /// Mô hình gửi / nhận lô: Gemini theo lô đang bật của profile; không có (nhận lô cũ khi profile đã đổi) → mô hình Gemini
-    /// theo lô đầu tiên trong Kho. Trả (mô hình, giới hạn).
+    /// Mô hình gửi / nhận lô: Gemini đang bật của profile bật gửi theo lô; không có (nhận lô cũ khi profile đã đổi) → mô hình
+    /// Gemini xác thực JSON đầu tiên trong Kho. Trả (mô hình, giới hạn).
     pub(crate) fn mo_hinh_lo(&self, cfg: &CauHinhBocTach) -> Option<(MoHinhKho, GioiHan)> {
         if let Some((k, ct)) = self.profile_hien_tai(cfg).and_then(|p| lan_chay::mo_hinh_lo(p, &cfg.ds_mo_hinh)) {
             return Some((k.clone(), ct.gioi_han));
         }
-        let k = cfg.ds_mo_hinh.iter().find(|k| k.loai == LoaiMoHinh::GeminiLo)?;
-        Some((k.clone(), GioiHan::tu_mau(&cfg.nang_cao, LoaiMoHinh::GeminiLo)))
+        let k = cfg.ds_mo_hinh.iter().find(|k| k.dung_json())?;
+        Some((k.clone(), GioiHan::tu_mau(&cfg.nang_cao, LoaiMoHinh::Gemini)))
     }
 
     /// File khoá service account của mô hình lô (hỏi trạng thái / tải kết quả / huỷ lô).
     fn file_khoa_lo(&self, cfg: &CauHinhBocTach) -> String {
-        self.mo_hinh_lo(cfg).map(|(k, _)| k.cau_hinh_lo().file_khoa).unwrap_or_default()
+        self.mo_hinh_lo(cfg).map(|(k, _)| k.lo_file_khoa.trim().to_string()).unwrap_or_default()
     }
 
     /// Báo trạm (Telegram) 1 mốc của lô: "bat_dau" / "ket_thuc".
@@ -98,13 +114,21 @@ impl ManBocTach {
         }
         let _ = khoa;
         let Some((k, gh)) = self.mo_hinh_lo(cfg) else {
-            self.thong_bao_ngan("Profile chưa có mô hình Gemini theo lô");
+            self.thong_bao_ngan("Gửi theo lô cần bật 1 mô hình Gemini trong profile");
+            return;
+        };
+        if !k.dung_json() || k.lo_file_khoa.trim().is_empty() {
+            self.thong_bao_ngan(&format!("Gửi theo lô cần Gemini xác thực bằng file JSON service account — sửa \"{}\" ở Cấu hình › Kho đám mây, hoặc bỏ tick Gửi theo lô", k.ten));
+            return;
+        }
+        let files: Vec<_> = ds.iter().map(|&i| (i, self.files[i].duong_dan.clone())).collect();
+        // File lô ghi vào chính bucket nguồn: mọi file phải nằm trên cùng 1 bucket Google Cloud Storage
+        let Some(bucket) = bucket_gcs(&files) else {
+            self.thong_bao_ngan("Gửi theo lô chỉ nhận thư mục PDF trên bucket Google Cloud Storage — chọn thư mục trên kho GCS, hoặc bỏ tick Gửi theo lô");
             return;
         };
         let kn = k.ket_noi(&gh, "");
-        // Render + tải ảnh lên bucket: nhiều luồng (không gọi mô hình, không tính quota)
-        let (cfg_lo, anh, song_song) = (k.cau_hinh_lo(), gh.anh(), 8);
-        let files: Vec<_> = ds.iter().map(|&i| (i, self.files[i].duong_dan.clone())).collect();
+        let (cfg_lo, anh, song_song) = (k.cau_hinh_lo(&bucket), gh.anh(), 8);
         let (da, dung) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
         self.lo.chuan_bi = Some((da.clone(), files.len(), dung.clone()));
         self.lo.loi = None;
