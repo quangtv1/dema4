@@ -105,7 +105,7 @@ const PHAN_MAY = '-----------------\nThông tin máy tính\n- Mã máy: ' + MA +
 test('tin_dem_chu_thuong_hai_phan', () => {
   assert.equal(L.tinDem(MA, MAY_TIN, { thu_muc: '/Users/quangtv/Documents', so_file: 4, so_trang: 78, quy_a4: 128.5, canh_bao: 0, file_loi: 1, thoi_gian_ms: 65400 }, '26.10.2026, 19:05:30', { da_dung: 3, han: 10 }),
     '📊 ĐẾM TRANG A4 (3/10)\n(Lúc 26.10.2026, 19:05:30)\n' + PHAN_MAY +
-    '- Thư mục: /Users/quangtv/Documents\n- File PDF: 4\n- Số trang: 78\n- Quy ra A4: 128,5\n- Cảnh báo: 0\n- File lỗi: 1\n- Thời gian chạy: 1 phút, 5,4 giây');
+    '- Thư mục: /Users/quangtv/Documents\n- File PDF: 4\n- Số trang: 78\n- Quy ra A4: 128,5\n- Cảnh báo: 0\n- File lỗi: 1\n- Thời gian chạy: 1 phút 5.4 giây');
 });
 
 test('tin_tach_chu_thuong_hai_phan', () => {
@@ -115,7 +115,7 @@ test('tin_tach_chu_thuong_hai_phan', () => {
     '✂️ TÁCH VĂN BẢN (7/100)\n(Lúc 29.10.2026, 11:30:00)\n' + PHAN_MAY +
     '- Thư mục: /a/<b>\n- Hồ sơ: 2\n- Văn bản: 1.211\n- Số trang: 476\n- Bỏ index: 209\n- Bỏ trắng: 1\n- Split: 0\n- Sao nguyên: 0\n- Hồ sơ lỗi: 0\n' +
     '- Ngưỡng trắng / nghi: 1,00 % / 3,20 %\n- Trắng tự động: 120 (sửa 2)\n- Nghi trắng: 30 → Trắng 25 · giữ 5\n- Trắng lọt: 1\n- Đề xuất lô: 0,90 / 3,40\n- Xoay: xác nhận 7 · chỉnh 1 · 0° 2\n' +
-    '- Thời gian chạy: 0 phút, 1,2 giây');
+    '- Thời gian chạy: 0 phút 1.2 giây');
   assert.ok(!L.tinTach(MA, MAY_TIN, sl, null, 't').includes('Ngưỡng'), 'không có thống kê ngưỡng → bỏ phần ngưỡng');
   assert.ok(L.tinTach(MA, MAY_TIN, sl, null, 't').startsWith('✂️ TÁCH VĂN BẢN\n'), 'không có dòng máy → tiêu đề không kèm (x/y)');
   assert.ok(L.tinTach(MA, MAY_TIN, sl, { tk: {}, t1: 1, t2: 3 }, 't').includes('- Đề xuất lô: chưa đủ dữ liệu'));
@@ -316,7 +316,7 @@ test('lo_boc_tach_tin_bat_dau_va_ket_thuc', () => {
   assert.equal(goi(k, { hanh_dong: 'thong_ke_lo_boc_tach', so_lieu: Object.assign({ giai_doan: 'ket_thuc', trang_thai: 'đã xong, đang nhận kết quả', thoi_gian_ms: 276000 }, sl) }).ok, true);
   const cuoi = k.hangDoi.slice(-1)[0].noi_dung;
   assert.ok(cuoi.split('\n')[0].startsWith('📥 LÔ BÓC TÁCH — KẾT THÚC'));
-  assert.ok(cuoi.includes('- Thời gian chờ Google: 4 phút, 36,0 giây'));
+  assert.ok(cuoi.includes('- Thời gian chờ Google: 4 phút 36.0 giây'));
   assert.ok(!cuoi.includes('Ảnh tải mới'));
 });
 
@@ -358,7 +358,7 @@ test('xoa_ghim_dem_luot_chung_va_tin_thong_ke', () => {
   assert.equal(tk.ok, true);
   const tin = k.hangDoi.slice(-1)[0].noi_dung;
   assert.equal(tin.split('\n')[0], '🧷 XÓA GHIM (1/10)');
-  for (const d of ['- File: 107/108 · lỗi 1', '- Trang đã xoá ghim: 266/266', '- Vùng: 5 · DPI Gốc', '- AI bảo vệ chữ: tắt', '- Thời gian chạy: 1 phút, 35,0 giây']) assert.ok(tin.includes(d), d);
+  for (const d of ['- File: 107/108 · lỗi 1', '- Trang đã xoá ghim: 266/266', '- Vùng: 5 · DPI Gốc', '- AI bảo vệ chữ: tắt', '- Thời gian chạy: 1 phút 35.0 giây']) assert.ok(tin.includes(d), d);
 });
 
 test('ky_so_dem_luot_chung_va_tin_thong_ke', () => {
@@ -371,7 +371,7 @@ test('ky_so_dem_luot_chung_va_tin_thong_ke', () => {
   assert.equal(tk.ok, true);
   const tin = k.hangDoi.slice(-1)[0].noi_dung;
   assert.equal(tin.split('\n')[0], '✍️ KÝ SỐ (1/10)');
-  for (const d of ['- File: 48/50 · lỗi 1 · bỏ qua 1', '- Dấu thời gian: có', '- Nền tảng: Windows', '- Thời gian chạy: 1 phút, 35,0 giây']) assert.ok(tin.includes(d), d);
+  for (const d of ['- File: 48/50 · lỗi 1 · bỏ qua 1', '- Dấu thời gian: có', '- Nền tảng: Windows', '- Thời gian chạy: 1 phút 35.0 giây']) assert.ok(tin.includes(d), d);
 });
 
 test('sao_luu_boc_tach', () => {

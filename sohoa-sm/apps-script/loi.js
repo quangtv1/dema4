@@ -446,7 +446,7 @@ function soThuc(x) {
 function phutGiay(ms) {
   var giay = soKhongAm(ms) / 1000;
   var phut = Math.floor(giay / 60);
-  return phut + ' phút, ' + (giay - phut * 60).toFixed(1).replace('.', ',') + ' giây';
+  return phut + ' phút ' + (giay - phut * 60).toFixed(1) + ' giây';
 }
 function thuMucGon(s) {
   s = sachChu(s, 4000);
