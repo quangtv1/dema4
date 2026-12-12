@@ -24,6 +24,7 @@ use crate::chuc_nang::boc_tach::core::luu::{self, BanGhi};
 use crate::chuc_nang::boc_tach::core::nhom_mo_hinh::{chay_nhom, ThanhVien};
 use crate::chuc_nang::boc_tach::core::profile::ProfileBocTach;
 use crate::chuc_nang::boc_tach::core::sheet::{DongBoSheet, TrangThaiGui};
+use crate::chuc_nang::boc_tach::core::tron_sheet::{self, BangGhi};
 use crate::chuc_nang::boc_tach::gui::chon_profile::TinhTrangNguon;
 use crate::chuc_nang::boc_tach::gui::{FilePdf, ManBocTach, Tab};
 use crate::chung::cau_hinh::CauHinhBocTach;
@@ -39,6 +40,9 @@ pub(crate) enum DsChay {
     TatCa,
     /// File đang lỗi.
     Loi,
+    /// Theo trạng thái trên Google Sheet đích (khoá = đường dẫn đầy đủ, `true` = OK): file chưa OK hoặc chưa có trên
+    /// Sheet; `chi_moi` = chỉ file chưa có trên Sheet.
+    TheoSheet { ok: Arc<HashMap<String, bool>>, chi_moi: bool },
 }
 
 /// Điều người dùng chọn lúc bấm chạy, ngoài danh sách file của nguồn đang xem.
@@ -102,8 +106,43 @@ impl LanChayProfile {
 
 /// Một Google Sheet đang đồng bộ của lần chạy: tab đích + hàng đợi ghi.
 pub(crate) struct SheetLam {
+    /// Tên hiện (Sheet tạo mới: tên Sheet; Sheet có sẵn: trống — lấy theo link).
+    pub ten: String,
     pub tab: String,
     pub ds: DongBoSheet,
+    /// Link Sheet (Sheet tạo mới: có sau lần ghi đầu) — nút "Mở GSheet".
+    pub link: Arc<std::sync::Mutex<String>>,
+}
+
+/// Sheet có sẵn chọn lúc chạy (Sheet lần trước / dán link).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct SheetChon {
+    pub ten: String,
+    pub link: String,
+}
+
+/// Đọc trạng thái từng file trên Sheet đích (nền): khoá đường dẫn → OK hay chưa.
+pub(crate) struct DocTrangThaiSheet {
+    pub link: String,
+    pub tab: String,
+    /// Lúc bắt đầu đọc: Sheet ghi xong sau mốc này thì đọc lại.
+    luc: std::time::SystemTime,
+    nhan: Option<mpsc::Receiver<Result<HashMap<String, bool>, String>>>,
+    pub kq: Option<Result<Arc<HashMap<String, bool>>, String>>,
+}
+
+impl DocTrangThaiSheet {
+    pub fn dang(&self) -> bool {
+        self.nhan.is_some()
+    }
+}
+
+/// Đích Sheet ghi bằng khoá service account chung (Cấu hình › Kho đám mây › Tài khoản Google).
+pub(crate) fn dich_sa(cfg: &CauHinhBocTach, link: &str, tab: &str) -> Result<crate::chuc_nang::boc_tach::core::sheet::DichSheet, String> {
+    use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
+    let file_khoa = Some(cfg.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).ok_or("chưa chọn khoá service account (Cấu hình › Kho đám mây › Tài khoản Google)")?;
+    let (email, khoa_pem) = sheet::doc_khoa_sa(&file_khoa)?;
+    DichSheet::moi(CachGhi::ServiceAccount { email, khoa_pem }, link, tab)
 }
 
 /// Dòng Excel / Sheet của 1 file (đã đọc xong hoặc lỗi); `goc` = thư mục nguồn chứa file.
@@ -262,6 +301,7 @@ impl ManBocTach {
                 DsChay::ChuaDoc => super::chi_so_chua_doc(&self.tt),
                 DsChay::TatCa => (0..self.files.len()).collect(),
                 DsChay::Loi => super::chi_so_loi(&self.tt),
+                DsChay::TheoSheet { ok, chi_moi } => self.chi_so_theo_sheet(&ok, chi_moi),
             };
             if !ds.is_empty() {
                 self.chay_nguon(ds, cfg, ctx);
@@ -272,6 +312,8 @@ impl ManBocTach {
 
     /// Chạy các file `ds` của nguồn đang xem trên luồng nền (nhiều mô hình theo trọng số; 1 mô hình = như trước).
     fn chay_nguon(&mut self, ds: Vec<usize>, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        // Trang + cách gửi (PDF / ảnh) theo Nâng cao của đầu vào đang chạy, áp cho mọi mô hình
+        let anh = self.anh_nguon(cfg);
         let Some(lan) = &mut self.lan else { return };
         let tv: Vec<ThanhVien> = match lan.lo.take() {
             // Chỉ render lại ảnh + tra kết quả: chạy nhiều luồng hơn
@@ -281,6 +323,7 @@ impl ManBocTach {
             }
             None => lan.mau.iter().map(MauThanhVien::thanh_vien).collect(),
         };
+        let tv: Vec<ThanhVien> = tv.into_iter().map(|t| ThanhVien { anh: anh.clone(), ..t }).collect();
         let dem = lan_chay::bo_dem(&lan.mau);
         let nhip = if lan.lo_job.is_some() { Vec::new() } else { lan_chay::bo_nhip(&lan.mau) };
         let (loai, ten_mo_hinh, lo_job) = (lan.loai.clone(), lan.ten_mo_hinh.clone(), lan.lo_job.clone());
@@ -329,6 +372,7 @@ impl ManBocTach {
                     c.ok += 1;
                     c.truong_boc += kq.so_co();
                     self.tt[i] = TrangThai::Xong(b);
+                    self.da_doc(i);
                     self.danh_dau_sheet();
                 }
                 SuKien::Loi(i, e) => {
@@ -339,6 +383,7 @@ impl ManBocTach {
                         Some(cu @ TrangThai::Xong(_)) => self.tt[i] = cu,
                         _ => {
                             self.tt[i] = TrangThai::Loi(e);
+                            self.da_doc(i);
                             self.danh_dau_sheet();
                         }
                     }
@@ -374,6 +419,8 @@ impl ManBocTach {
                 l.hang_doi.clear();
             }
         }
+        // Nguồn kế đổi thư mục đang xem: sao lưu trạm của thư mục này ghi nốt ngay
+        self.chot_sao_luu();
         self.tiep_nguon(cfg, ctx);
         if self.chay.is_none() {
             self.ket_thuc_lan(cfg);
@@ -398,7 +445,7 @@ impl ManBocTach {
                 _ => {}
             }
         }
-        let trang: usize = c.ds.iter().filter(|&&i| matches!(self.tt[i], TrangThai::Xong(_))).map(|&i| loai.trang_doc.cac_trang(self.files[i].so_trang).len()).sum();
+        let trang: usize = c.ds.iter().filter(|&&i| matches!(self.tt[i], TrangThai::Xong(_))).map(|&i| self.so_trang_se_doc(self.files[i].so_trang)).sum();
         let tong_file = self.files.len();
         let Some(l) = &mut self.lan else { return };
         let k = &mut l.cong;
@@ -419,6 +466,10 @@ impl ManBocTach {
         let Some(l) = self.lan.take() else { return };
         self.thoi_gian_chay = Some(l.bat_dau.elapsed());
         self.ghi_excel(cfg);
+        // Sheet có ngay các dòng cuối, không đợi hết khoảng 1 phút
+        for ds in self.sheet.iter().map(|s| &s.ds).chain(self.sao_luu.iter()) {
+            ds.ghi_ngay();
+        }
         self.len_bucket_ngay();
         if let Some(lic) = &l.license {
             self.license.ket_thuc(lic, l.cong.ok_chay > 0);
@@ -467,29 +518,173 @@ impl ManBocTach {
         }
     }
 
-    /// Mỗi khung hình: luồng đồng bộ xin bảng → nộp toàn bộ dòng hiện có (giống file Excel). Sheet của profile nhiều nguồn
-    /// nhận dòng của MỌI nguồn (cột đầu "Nguồn") rồi ghi lại cả tab; bản sao lưu trạm vẫn theo thư mục đang xem.
+    /// Bảng ghi lên Google Sheet: profile nhiều nguồn nhận dòng của MỌI nguồn (cột đầu "Nguồn"), 1 nguồn = như file Excel.
+    /// Bảng nộp cho Sheet người dùng: cột Đường dẫn (khoá) + Trạng thái đứng đầu; dòng đọc / sửa trong phiên này
+    /// đứng trước (thay dòng trên Sheet), kết quả cũ trên máy sau (chỉ thêm nếu Sheet chưa có).
+    fn bang_sheet(&self, loai: &LoaiTaiLieu) -> BangGhi {
+        let nhieu = self.nhieu_nguon();
+        let mut tieu_de = vec![tron_sheet::COT_DUONG_DAN.to_string(), tron_sheet::COT_TRANG_THAI.to_string()];
+        tieu_de.extend(if nhieu { excel::tieu_de_nhieu_nguon(loai, true) } else { excel::tieu_de(loai, true) });
+        let nguon: Vec<usize> = if nhieu { (0..self.nguon_lam.len()).collect() } else { vec![self.i_nguon] };
+        let (mut thay, mut them) = (Vec::new(), Vec::new());
+        for j in nguon {
+            let nhan = self.nguon_lam.get(j).map_or_else(String::new, |n| n.nhan.clone());
+            for d in self.dong_cua_nguon(j, loai) {
+                let khoa = self.khoa_file(j, &d.ten_file);
+                let tt = if d.loi.is_some() { tron_sheet::TT_LOI } else { tron_sheet::TT_OK }.to_string();
+                let mut dong = vec![khoa.clone(), tt];
+                dong.extend(if nhieu { excel::dong_chu_nhieu_nguon(&nhan, &d, true) } else { excel::dong_chu(&d, true) });
+                if self.doc_lan_nay.contains(&khoa) { thay.push(dong) } else { them.push(dong) }
+            }
+        }
+        let so_thay = thay.len();
+        thay.extend(them);
+        BangGhi { tieu_de, dong: thay, so_thay }
+    }
+
+    /// Đường dẫn đầy đủ của file `ten` (tương đối trong nguồn `j`): thư mục máy → đường dẫn trên máy; kho →
+    /// `bucket/thư-mục/tên` (không phụ thuộc thư mục đệm tải về).
+    pub(crate) fn khoa_file(&self, j: usize, ten: &str) -> String {
+        use crate::chuc_nang::boc_tach::core::profile::ViTriNguon;
+        match self.nguon_lam.get(j).map(|n| &n.vi_tri) {
+            Some(ViTriNguon::Kho(k)) => {
+                let tt = k.tien_to.trim().trim_matches('/');
+                if tt.is_empty() { format!("{}/{ten}", k.bucket.trim()) } else { format!("{}/{tt}/{ten}", k.bucket.trim()) }
+            }
+            Some(ViTriNguon::May { thu_muc }) => Path::new(thu_muc.trim()).join(ten).display().to_string(),
+            None => Path::new(self.thu_muc.trim()).join(ten).display().to_string(),
+        }
+    }
+
+    /// Sheet có sẵn sẽ ghi lần chạy này (chọn lúc chạy, hoặc Sheet chỉ định của profile) kèm tab; `None` = tạo Sheet
+    /// mới / không ghi Sheet.
+    pub(crate) fn sheet_co_san(&self, cfg: &CauHinhBocTach) -> Option<(String, String)> {
+        let p = self.profile_hien_tai(cfg)?;
+        let chinh = p.sheet.iter().find(|s| s.bat && !s.la_cu());
+        let link = match &self.sheet_dich {
+            Some(c) => c.link.clone(),
+            None => chinh.filter(|s| !s.tao_moi).map(|s| s.link.trim().to_string())?,
+        };
+        let tab = chinh.map(|s| s.tab.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| {
+            if self.nhieu_nguon() { p.ten.trim().to_string() } else { self.nguon_lam.get(self.i_nguon).map_or_else(|| Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone()) }
+        });
+        Some((link, tab))
+    }
+
+    /// Mỗi khung hình: Sheet đích có sẵn đổi → đọc lại trạng thái từng file ở luồng nền; nhận kết quả khi xong.
+    pub(crate) fn theo_doi_sheet_tt(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        let dich = self.sheet_co_san(cfg);
+        match (&dich, &self.sheet_tt) {
+            (None, _) => self.sheet_tt = None,
+            // Cùng Sheet: đọc lại khi app vừa ghi xong lên Sheet (sau lần đọc trước)
+            (Some((l, t)), Some(d)) if d.link == *l && d.tab == *t => {
+                let moi_ghi = !d.dang() && self.sheet.iter().any(|s| !s.ds.con_cho() && s.ds.trang_thai().lan_ghi.is_some_and(|g| g > d.luc));
+                if moi_ghi {
+                    self.doc_sheet_tt(cfg, l.clone(), t.clone(), ctx);
+                }
+            }
+            (Some((l, t)), _) => self.doc_sheet_tt(cfg, l.clone(), t.clone(), ctx),
+        }
+        if let Some(d) = &mut self.sheet_tt {
+            if let Some(n) = &d.nhan {
+                match n.try_recv() {
+                    Ok(kq) => {
+                        d.kq = Some(kq.map(Arc::new));
+                        d.nhan = None;
+                    }
+                    Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(200)),
+                    Err(TryRecvError::Disconnected) => d.nhan = None,
+                }
+            }
+        }
+    }
+
+    /// Đọc (lại) trạng thái từng file trên Sheet `link` › `tab` ở luồng nền.
+    pub(crate) fn doc_sheet_tt(&mut self, cfg: &CauHinhBocTach, link: String, tab: String, ctx: &egui::Context) {
+        let (gui, nhan) = mpsc::channel();
+        let d = dich_sa(cfg, &link, &tab);
+        let ctx2 = ctx.clone();
+        std::thread::spawn(move || {
+            let kq = d.and_then(|d| d.doc_bang()).map(|b| tron_sheet::trang_thai_theo_khoa(&b));
+            let _ = gui.send(kq);
+            ctx2.request_repaint();
+        });
+        let kq = self.sheet_tt.as_ref().filter(|d| d.link == link && d.tab == tab).and_then(|d| d.kq.clone());
+        self.sheet_tt = Some(DocTrangThaiSheet { link, tab, luc: std::time::SystemTime::now(), nhan: Some(nhan), kq });
+    }
+
+    /// Chạy theo trạng thái trên Sheet đích: file chưa OK (hoặc chỉ file chưa có trên Sheet) ở mọi nguồn của profile.
+    pub(crate) fn chay_theo_sheet(&mut self, chi_moi: bool, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
+        let Some(Ok(ok)) = self.sheet_tt.as_ref().and_then(|d| d.kq.clone()) else { return };
+        let ds = self.chi_so_theo_sheet(&ok, chi_moi);
+        self.ke_hoach.nguon_khac = self.nhieu_nguon().then(|| DsChay::TheoSheet { ok: ok.clone(), chi_moi });
+        self.ke_hoach.chay_lai_loi = false;
+        self.bat_dau(ds, cfg, khoa, ctx);
+    }
+
+    /// File của nguồn đang xem cần đọc theo trạng thái trên Sheet: chưa OK (trống, Lỗi, Kém…) hoặc chưa có dòng;
+    /// `chi_moi` = chỉ file chưa có dòng.
+    pub(crate) fn chi_so_theo_sheet(&self, ok: &HashMap<String, bool>, chi_moi: bool) -> Vec<usize> {
+        (0..self.files.len())
+            .filter(|&i| match ok.get(&self.khoa_file(self.i_nguon, &self.files[i].ten)) {
+                None => true,
+                Some(da_ok) => !chi_moi && !da_ok,
+            })
+            .collect()
+    }
+
+    /// File `i` của nguồn đang xem vừa đọc / sửa: dòng của nó thay dòng cùng khoá trên Sheet.
+    fn da_doc(&mut self, i: usize) {
+        if let Some(f) = self.files.get(i) {
+            let k = self.khoa_file(self.i_nguon, &f.ten);
+            self.doc_lan_nay.insert(k);
+        }
+    }
+
+    /// Dòng của thư mục đang xem (bản sao lưu trạm theo thư mục).
+    fn dong_thu_muc(&self, loai: &LoaiTaiLieu) -> Vec<Vec<String>> {
+        (0..self.files.len()).filter_map(|i| self.dong_excel(i, loai)).map(|d| excel::dong_chu(&d, true)).collect()
+    }
+
+    /// Mỗi khung hình: luồng đồng bộ xin bảng → nộp toàn bộ dòng hiện có (giống file Excel) rồi luồng ghi lại cả tab.
     pub(crate) fn nop_sheet(&self) {
         let Some(loai) = self.loai_chon() else { return };
         let xin_sheet: Vec<&DongBoSheet> = self.sheet.iter().map(|s| &s.ds).filter(|ds| ds.xin_bang()).collect();
-        let xin_sao_luu = self.sao_luu.as_ref().filter(|ds| ds.xin_bang());
-        if xin_sheet.is_empty() && xin_sao_luu.is_none() {
-            return;
-        }
-        let dong_thu_muc = || -> Vec<Vec<String>> { (0..self.files.len()).filter_map(|i| self.dong_excel(i, loai)).map(|d| excel::dong_chu(&d, true)).collect() };
         if !xin_sheet.is_empty() {
-            let (tieu_de, dong): (Vec<String>, Vec<Vec<String>>) = if self.nhieu_nguon() {
-                (excel::tieu_de_nhieu_nguon(loai, true), self.tat_ca_dong(loai).iter().map(|(n, d)| excel::dong_chu_nhieu_nguon(n, d, true)).collect())
-            } else {
-                (excel::tieu_de(loai, true), dong_thu_muc())
-            };
+            let b = self.bang_sheet(loai);
             for ds in xin_sheet {
-                ds.nop(tieu_de.clone(), dong.clone());
+                ds.nop(b.clone());
             }
         }
-        if let Some(ds) = xin_sao_luu {
-            ds.nop(excel::tieu_de(loai, true), dong_thu_muc());
+        if let Some(ds) = self.sao_luu.as_ref().filter(|ds| ds.xin_bang()) {
+            ds.nop(BangGhi::moi(excel::tieu_de(loai, true), self.dong_thu_muc(loai)));
         }
+    }
+
+    /// Sắp bỏ các đồng bộ (đóng app / lần chạy mới): nộp bảng cuối cho đồng bộ còn thay đổi chưa ghi, để không mất các
+    /// dòng của phút cuối. `cho` = chờ ghi xong tối đa chừng đó (đóng app: tiến trình thoát là luồng nền dừng).
+    pub(crate) fn chot_sheet(&self, cho: Option<Duration>) {
+        let Some(loai) = self.loai_chon() else { return };
+        let con: Vec<&DongBoSheet> = self.sheet.iter().map(|s| &s.ds).filter(|ds| ds.con_cho()).collect();
+        if !con.is_empty() {
+            let b = self.bang_sheet(loai);
+            for ds in &con {
+                ds.chot(b.clone());
+            }
+        }
+        self.chot_sao_luu();
+        if let Some(han) = cho {
+            let het = Instant::now() + han;
+            for ds in self.sheet.iter().map(|s| &s.ds).chain(self.sao_luu.iter()) {
+                ds.cho_ghi_xong(het.saturating_duration_since(Instant::now()));
+            }
+        }
+    }
+
+    /// Bản sao lưu trạm của thư mục đang xem: nộp bảng cuối trước khi sang thư mục khác.
+    fn chot_sao_luu(&self) {
+        let (Some(loai), Some(ds)) = (self.loai_chon(), self.sao_luu.as_ref().filter(|ds| ds.con_cho())) else { return };
+        ds.chot(BangGhi::moi(excel::tieu_de(loai, true), self.dong_thu_muc(loai)));
     }
 
     /// Trạng thái gộp của các Sheet đang ghi (bảng đáy): lần ghi sớm nhất, có thay đổi chờ ghi nếu Sheet nào còn chờ.
@@ -562,14 +757,15 @@ impl ManBocTach {
         };
         self.kq.sua = None;
         self.ghi_excel(cfg);
-        self.sua_sheet(cfg, khoa, ctx);
+        self.sua_sheet(i, cfg, khoa, ctx);
     }
 
     /// Sửa 1 file (Lưu / ReOCR) ngoài lượt chạy: chưa có đồng bộ Sheet thì tạo, rồi bật cờ.
-    pub(super) fn sua_sheet(&mut self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
+    pub(super) fn sua_sheet(&mut self, i: usize, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
         if self.sheet.is_empty() && self.loi_sheet.is_none() {
             self.tao_sheet(cfg, khoa, ctx);
         }
+        self.da_doc(i);
         if self.sao_luu.is_none() {
             let mo_hinh = self.ten_mo_hinh_profile(cfg);
             self.tao_sao_luu(cfg, ctx, &mo_hinh);
@@ -617,6 +813,9 @@ impl ManBocTach {
         if !khai.is_empty() {
             return PathBuf::from(khai);
         }
+        if !cfg.thu_muc_mac_dinh.trim().is_empty() {
+            return PathBuf::from(cfg.thu_muc_mac_dinh.trim());
+        }
         match crate::chuc_nang::scan_canon::core::ho_so::thu_muc_desktop() {
             d if !d.is_empty() => PathBuf::from(d),
             _ => Path::new(self.thu_muc.trim()).parent().map_or_else(|| PathBuf::from("."), Path::to_path_buf),
@@ -631,8 +830,8 @@ impl ManBocTach {
         }
         let goc = Path::new(self.thu_muc.trim());
         let ten_nguon = self.nguon_lam.get(self.i_nguon).map_or_else(|| goc.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone());
-        let thu_muc_excel = if p.thu_muc_excel.trim().is_empty() && self.nguon.is_some() { self.thu_muc_excel(cfg).display().to_string() } else { p.thu_muc_excel.clone() };
-        Some(lan_chay::duong_dan_mot_nguon(goc, &ten_nguon, &thu_muc_excel, &cfg.mau_ten_excel, &p.ten, &chrono::Local::now()))
+        let thu_muc_excel = if p.thu_muc_excel.trim().is_empty() && (self.nguon.is_some() || !cfg.thu_muc_mac_dinh.trim().is_empty()) { self.thu_muc_excel(cfg).display().to_string() } else { p.thu_muc_excel.clone() };
+        Some(lan_chay::duong_dan_mot_nguon(goc, &ten_nguon, &thu_muc_excel, p.mau_excel(&cfg.mau_ten_excel), &p.ten, &chrono::Local::now()))
     }
 
     /// File Excel gộp của lần chạy nhiều nguồn gần nhất của profile (bản ghi `.boc_tach_lan_chay.json`); chưa có → tên mới theo
@@ -641,7 +840,7 @@ impl ManBocTach {
         let thu_muc = self.thu_muc_excel(cfg);
         match lan_chay::doc_lan_chay(&thu_muc, &p.ma) {
             Some(b) => PathBuf::from(b.excel),
-            None => lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, &chrono::Local::now()),
+            None => lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, &p.ten_excel, &chrono::Local::now()),
         }
     }
 
@@ -651,7 +850,7 @@ impl ManBocTach {
         if giu_cu && lan_chay::doc_lan_chay(&thu_muc, &p.ma).is_some() {
             return;
         }
-        let f = lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, luc);
+        let f = lan_chay::duong_dan_nhieu_nguon(&thu_muc, &p.ten, &p.ten_excel, luc);
         let b = BanGhiLanChay { excel: f.display().to_string(), bat_dau: luc.format("%d/%m/%Y %H:%M:%S").to_string() };
         if let Err(e) = lan_chay::ghi_lan_chay(&thu_muc, &p.ma, &b) {
             self.thong_bao_ngan(&format!("Không ghi được bản ghi lần chạy: {e}"));
@@ -689,7 +888,9 @@ impl ManBocTach {
     /// Mỗi Google Sheet đang bật của profile có 1 đồng bộ riêng. Tab: tab khai ở profile; trống → tên thư mục nguồn (1 nguồn)
     /// / tên profile (nhiều nguồn). Lỗi cấu hình → ghi vào `loi_sheet`.
     fn tao_sheet(&mut self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
+        self.chot_sheet(None);
         self.sheet.clear();
+        self.doc_lan_nay.clear();
         self.tab_sheet.clear();
         self.loi_sheet = None;
         let Some(p) = self.profile_hien_tai(cfg) else { return };
@@ -699,20 +900,56 @@ impl ManBocTach {
         let nhieu = self.nhieu_nguon();
         let ten_nguon = self.nguon_lam.get(self.i_nguon).map_or_else(|| Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone());
         let (mut loi, mut tab_ds) = (Vec::new(), Vec::new());
-        for s in p.sheet.iter().filter(|s| s.bat) {
+        let bay_gio = chrono::Local::now().naive_local();
+        let tab_mac_dinh = if nhieu { p.ten.trim().to_string() } else { ten_nguon.clone() };
+        let tab_cua = |s: &crate::chuc_nang::boc_tach::core::profile::SheetProfile| if s.tab.trim().is_empty() { tab_mac_dinh.clone() } else { s.tab.trim().to_string() };
+        // Sheet chọn lúc chạy thay cho Sheet tạo mới / chỉ định của profile (Sheet cũ trong Kho vẫn ghi)
+        let mut ds_ghi: Vec<crate::chuc_nang::boc_tach::core::profile::SheetProfile> = p.sheet.iter().filter(|s| s.bat).cloned().collect();
+        if let Some(c) = &self.sheet_dich {
+            let tab = ds_ghi.iter().find(|s| !s.la_cu()).map(|s| s.tab.clone()).unwrap_or_default();
+            ds_ghi.retain(|s| s.la_cu());
+            ds_ghi.insert(0, crate::chuc_nang::boc_tach::core::profile::SheetProfile { link: c.link.clone(), tab, ..crate::chuc_nang::boc_tach::core::profile::SheetProfile::co_san(String::new()) });
+        }
+        for s in &ds_ghi {
+            if s.tao_moi {
+                let tab = tab_cua(s);
+                let ten = s.ten_sheet_moi(p.ten.trim(), &ten_nguon, bay_gio);
+                match sheet_tao_moi(cfg, &ten, &tab) {
+                    Ok((ghi, link)) => {
+                        tab_ds.push(format!("{ten} › {tab}"));
+                        self.sheet.push(SheetLam { ten: ten.clone(), tab, ds: DongBoSheet::moi(ghi, Some(ctx.clone()), self.khoang_sheet), link });
+                    }
+                    Err(e) => loi.push(format!("Sheet mới «{ten}»: {e}")),
+                }
+                continue;
+            }
+            if !s.la_cu() {
+                if s.link.trim().is_empty() {
+                    loi.push("Sheet chỉ định chưa có link (sửa profile, bước 3)".into());
+                    continue;
+                }
+                let tab = tab_cua(s);
+                match dich_sa(cfg, &s.link, &tab) {
+                    Ok(d) => {
+                        tab_ds.push(tab.clone());
+                        let link = Arc::new(std::sync::Mutex::new(s.link.trim().to_string()));
+                        let ten = self.sheet_dich.as_ref().map_or_else(String::new, |c| c.ten.clone());
+                        self.sheet.push(SheetLam { ten, tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link });
+                    }
+                    Err(e) => loi.push(format!("Sheet chỉ định: {e}")),
+                }
+                continue;
+            }
             let Some(kho) = cfg.ds_sheet.iter().find(|k| k.ma == s.ma) else {
                 loi.push(format!("Sheet «{}» không còn trong Kho đám mây", s.ma));
                 continue;
             };
-            let tab = match s.tab.trim() {
-                "" if nhieu => p.ten.trim().to_string(),
-                "" => ten_nguon.clone(),
-                t => t.to_string(),
-            };
+            let tab = kho.tab_ghi(&s.tab, &tab_mac_dinh);
             match tao_dich_sheet_kho(kho, khoa, &tab) {
                 Ok(d) => {
                     tab_ds.push(tab.clone());
-                    self.sheet.push(SheetLam { tab, ds: DongBoSheet::moi(move |td, dong| d.ghi_lai(td, dong), Some(ctx.clone()), self.khoang_sheet) });
+                    let link = Arc::new(std::sync::Mutex::new(kho.link.trim().to_string()));
+                    self.sheet.push(SheetLam { ten: kho.ten.clone(), tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link });
                 }
                 Err(e) => loi.push(e),
             }
@@ -729,8 +966,10 @@ impl ManBocTach {
             return;
         }
         let (lic, thu_muc, loai, ms, mo_hinh) = (self.license.clone(), self.thu_muc.trim().to_string(), loai.clone(), self.ms_chay_sao_luu.clone(), mo_hinh.to_string());
-        let ghi = move |td: &[String], dong: &[Vec<String>]| {
-            let sl = so_lieu_tu_bang(&loai, dong, Duration::from_millis(ms.load(std::sync::atomic::Ordering::Relaxed)));
+        let chon_trang = self.chon_trang.clone();
+        let ghi = move |b: &BangGhi| {
+            let (td, dong) = (&b.tieu_de, &b.dong);
+            let sl = so_lieu_tu_bang(&loai, &chon_trang, dong, Duration::from_millis(ms.load(std::sync::atomic::Ordering::Relaxed)));
             lic.gui_ngay("sao_luu_boc_tach", crate::chung::tram::sao_luu_boc_tach(&thu_muc, &loai.ten, &mo_hinh, td, dong, sl))
         };
         self.sao_luu = Some(DongBoSheet::moi(ghi, Some(ctx.clone()), self.khoang_sheet));
@@ -822,6 +1061,33 @@ pub(crate) fn toc_do_va_con_lai(xong: usize, tong: usize, da_chay: Duration) -> 
     let phut = da_chay.as_secs_f64() / 60.0;
     let con = da_chay.mul_f64(tong.saturating_sub(xong) as f64 / xong as f64);
     (Some(xong as f64 / phut), Some(con))
+}
+
+/// Hàm ghi cho Sheet tạo mới trong thư mục Drive của Kho: lần ghi đầu tìm Sheet cùng tên trong thư mục (có → ghi tiếp,
+/// chưa có → tạo) ở luồng nền, không chặn giao diện; lỗi (mạng, quyền) → đồng bộ thử lại sau. Trả kèm ô link để hiện nút mở.
+#[allow(clippy::type_complexity)]
+fn sheet_tao_moi(cfg: &CauHinhBocTach, ten: &str, tab: &str) -> Result<(Box<dyn Fn(&BangGhi) -> Result<(), String> + Send>, Arc<std::sync::Mutex<String>>), String> {
+    use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
+    let dr = &cfg.drive_sheet;
+    if dr.link.trim().is_empty() {
+        return Err("chưa đặt thư mục Drive (Cấu hình › Kho đám mây › Google Sheet)".into());
+    }
+    let file_khoa = Some(dr.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).ok_or("chưa chọn khoá service account cho thư mục Drive")?;
+    let (email, khoa_pem) = sheet::doc_khoa_sa(&file_khoa)?;
+    let (thu_muc, ten, tab) = (dr.link.trim().to_string(), ten.to_string(), tab.to_string());
+    let link = Arc::new(std::sync::Mutex::new(String::new()));
+    let o_link = link.clone();
+    let dich: std::sync::OnceLock<DichSheet> = std::sync::OnceLock::new();
+    let ghi = move |b: &BangGhi| {
+        if dich.get().is_none() {
+            let id = sheet::tim_hoac_tao_sheet(&file_khoa, &thu_muc, &ten)?;
+            let d = DichSheet::moi(CachGhi::ServiceAccount { email: email.clone(), khoa_pem: khoa_pem.clone() }, &id, &tab)?;
+            *o_link.lock().unwrap() = format!("https://docs.google.com/spreadsheets/d/{id}/edit");
+            let _ = dich.set(d);
+        }
+        dich.get().ok_or("Chưa mở được Sheet")?.ghi_tron(b)
+    };
+    Ok((Box::new(ghi), link))
 }
 
 #[cfg(test)]

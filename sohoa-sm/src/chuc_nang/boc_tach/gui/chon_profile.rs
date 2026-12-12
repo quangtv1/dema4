@@ -12,7 +12,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense};
 use super::nguon_kho::KetQuaKho;
 use super::{FilePdf, ManBocTach};
 use crate::chuc_nang::boc_tach::core::lan_chay;
-use crate::chuc_nang::boc_tach::core::profile::{khoa_mo_hinh, tim, GioiHan, LoaiMoHinh, MoHinhKho, NguonProfile, ProfileBocTach, ViTriNguon, MA_NHANH};
+use crate::chuc_nang::boc_tach::core::profile::{khoa_mo_hinh, tim, GioiHan, LoaiMoHinh, MoHinhKho, ProfileBocTach, ViTriNguon, MA_NHANH};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho;
 
@@ -130,7 +130,7 @@ fn lam_nhan_duy_nhat(ds: &mut [NguonLam]) {
 impl ManBocTach {
     /// Các profile đang Dùng, ★ mặc định đứng đầu.
     pub(crate) fn ds_profile_dung(cfg: &CauHinhBocTach) -> Vec<&ProfileBocTach> {
-        let mut ds: Vec<&ProfileBocTach> = cfg.ds_profile.iter().filter(|p| p.dung).collect();
+        let mut ds: Vec<&ProfileBocTach> = cfg.ds_profile.iter().collect();
         ds.sort_by_key(|p| p.ma != cfg.profile_mac_dinh);
         ds
     }
@@ -146,8 +146,8 @@ impl ManBocTach {
 
     /// Profile gần nhất đã chọn (kể cả chế độ Mặc định) → ★ mặc định → profile Dùng đầu tiên.
     fn ma_profile_ban_dau(cfg: &CauHinhBocTach) -> Option<String> {
-        let dung = |ma: &str| tim_profile(cfg, ma).is_some_and(|p| p.dung);
-        [cfg.profile_chon.as_str(), cfg.profile_mac_dinh.as_str()].into_iter().find(|m| dung(m)).map(str::to_string).or_else(|| cfg.ds_profile.iter().find(|p| p.dung).map(|p| p.ma.clone()))
+        let dung = |ma: &str| tim_profile(cfg, ma).is_some();
+        [cfg.profile_chon.as_str(), cfg.profile_mac_dinh.as_str()].into_iter().find(|m| dung(m)).map(str::to_string).or_else(|| cfg.ds_profile.first().map(|p| p.ma.clone()))
     }
 
     /// Mở màn: chọn sẵn profile rồi nạp nguồn của nó.
@@ -181,7 +181,7 @@ impl ManBocTach {
         self.ghi_de = false;
         self.ket_noi = None;
         self.truong.bo_ket_qua_thu();
-        self.nguon_da_nap = p.nguon.iter().filter(|n| n.bat).cloned().collect();
+        self.nguon_da_nap = p.nguon.iter().filter(|n| n.bat).map(|n| n.vi_tri.clone()).collect();
         let nguon = nguon_tu_profile(p);
         self.nap_nguon(nguon, cfg, ctx);
     }
@@ -204,7 +204,7 @@ impl ManBocTach {
     /// Mở thư mục từ ngoài bằng profile mặc định (thư mục đó là nguồn duy nhất của lần này).
     pub(crate) fn mo_ngoai(&mut self, m: MoNgoai, cfg: &CauHinhBocTach, ctx: &egui::Context) {
         self.da_mac_dinh = true;
-        let ma = [cfg.profile_mac_dinh.as_str(), self.profile.as_deref().unwrap_or("")].into_iter().find(|m| cfg.ds_profile.iter().any(|p| p.ma == *m && p.dung)).map(str::to_string).or_else(|| Self::ma_profile_ban_dau(cfg));
+        let ma = [cfg.profile_mac_dinh.as_str(), self.profile.as_deref().unwrap_or("")].into_iter().find(|m| cfg.ds_profile.iter().any(|p| p.ma == *m)).map(str::to_string).or_else(|| Self::ma_profile_ban_dau(cfg));
         self.profile = ma;
         self.ghi_de = true;
         self.ket_noi = None;
@@ -225,8 +225,9 @@ impl ManBocTach {
             return;
         }
         match self.profile_hien_tai(cfg) {
-            Some(p) if p.dung => {
-                let nguon: Vec<NguonProfile> = p.nguon.iter().filter(|n| n.bat).cloned().collect();
+            Some(p) => {
+                // Chỉ đổi vị trí nguồn mới nạp lại (sửa Nâng cao của đầu vào thì không)
+                let nguon: Vec<ViTriNguon> = p.nguon.iter().filter(|n| n.bat).map(|n| n.vi_tri.clone()).collect();
                 if nguon != self.nguon_da_nap {
                     let ma = p.ma.clone();
                     self.dat_profile(&ma, cfg, ctx);
@@ -431,6 +432,28 @@ impl ManBocTach {
         matches!(self.ket_noi, Some(KetNoi::Dang { .. }))
     }
 
+    /// Nâng cao của đầu vào đang xem (profile đang chọn, theo vị trí nguồn); không tìm thấy → mặc định.
+    pub(crate) fn nang_cao_nguon(&self, cfg: &CauHinhBocTach) -> crate::chuc_nang::boc_tach::core::profile::NangCaoNguon {
+        let Some(vt) = self.nguon_lam.get(self.i_nguon).map(|n| &n.vi_tri) else { return Default::default() };
+        self.profile_hien_tai(cfg).and_then(|p| p.nguon.iter().find(|n| &n.vi_tri == vt)).map(|n| n.nang_cao.clone()).unwrap_or_default()
+    }
+
+    /// Cách gửi file của đầu vào đang xem cho mô hình (trang, PDF / ảnh).
+    pub(crate) fn anh_nguon(&self, cfg: &CauHinhBocTach) -> crate::chuc_nang::boc_tach::core::anh::CauHinhAnh {
+        self.nang_cao_nguon(cfg).anh()
+    }
+
+    /// Nâng cao (sửa được) của đầu vào trên máy đang xem: profile đang chọn, nguồn cùng vị trí.
+    pub(crate) fn nang_cao_nguon_mut<'a>(&self, cfg: &'a mut CauHinhBocTach) -> Option<&'a mut crate::chuc_nang::boc_tach::core::profile::NangCaoNguon> {
+        let vt = self.nguon_lam.get(self.i_nguon).map(|n| n.vi_tri.clone())?;
+        if !matches!(vt, ViTriNguon::May { .. }) {
+            return None;
+        }
+        let ma = self.profile.as_deref()?;
+        let p = if ma == MA_NHANH { &mut cfg.profile_nhanh } else { cfg.ds_profile.iter_mut().find(|p| p.ma == ma)? };
+        p.nguon.iter_mut().find(|n| n.vi_tri == vt).map(|n| &mut n.nang_cao)
+    }
+
     /// Có ít nhất một mô hình đang bật dùng được (hoặc profile lô đã khai đủ).
     pub(crate) fn co_mo_hinh(&self, cfg: &CauHinhBocTach, khoa: &std::collections::BTreeMap<String, String>) -> bool {
         let Some(p) = self.profile_hien_tai(cfg) else { return false };
@@ -447,14 +470,14 @@ impl ManBocTach {
     pub(crate) fn mo_hinh_don(&self, cfg: &CauHinhBocTach, khoa: &std::collections::BTreeMap<String, String>) -> Option<(String, crate::chuc_nang::boc_tach::core::mo_hinh::KetNoi, crate::chuc_nang::boc_tach::core::anh::CauHinhAnh)> {
         let p = self.profile_hien_tai(cfg)?;
         if let Some(m) = lan_chay::mo_hinh_chay(p, &cfg.ds_mo_hinh, khoa).first() {
-            return Some((m.kho.ten.clone(), m.kho.ket_noi(&m.ct.gioi_han, m.khoa), m.ct.gioi_han.anh()));
+            return Some((m.kho.ten.clone(), m.kho.ket_noi(&m.ct.gioi_han, m.khoa), self.anh_nguon(cfg)));
         }
         if !p.la_lo(&cfg.ds_mo_hinh) {
             return None;
         }
         let k = cfg.ds_mo_hinh.iter().find(|k| k.loai == LoaiMoHinh::Gemini && k.da_cai(khoa_mo_hinh(khoa, k)))?;
         let gh = GioiHan::tu_mau(&cfg.nang_cao, LoaiMoHinh::Gemini);
-        Some((k.ten.clone(), k.ket_noi(&gh, khoa_mo_hinh(khoa, k)), gh.anh()))
+        Some((k.ten.clone(), k.ket_noi(&gh, khoa_mo_hinh(khoa, k)), self.anh_nguon(cfg)))
     }
 
     /// Chữ tóm tắt mô hình đang bật của profile ("GPU-01 ×3 · Gemini ×1").
@@ -468,7 +491,8 @@ impl ManBocTach {
     pub(crate) fn tom_tat_ghi_ra(&self, cfg: &CauHinhBocTach) -> String {
         let Some(p) = self.profile_hien_tai(cfg) else { return "—".into() };
         let excel = if self.nhieu_nguon() {
-            format!("{} · {}_<ngày giờ>.xlsx", self.thu_muc_excel(cfg).display(), p.ten.trim())
+            let ten = if p.ten_excel.trim().is_empty() { format!("{}_<ngày giờ>", p.ten.trim()) } else { p.ten_excel.trim().to_string() };
+            format!("{} · {ten}.xlsx", self.thu_muc_excel(cfg).display())
         } else {
             self.duong_dan_excel_mot_nguon(cfg).map_or_else(|| "—".to_string(), |f| f.display().to_string())
         };
@@ -483,8 +507,20 @@ impl ManBocTach {
 
     /// Link của Google Sheet đầu tiên đang bật trong profile (nút "Mở GSheet"); trống khi không có.
     pub(crate) fn link_sheet(&self, cfg: &CauHinhBocTach) -> String {
+        // Đang / vừa ghi: link thật của lần chạy (gồm Sheet tạo mới trong thư mục Drive)
+        if let Some(l) = self.sheet.iter().map(|s| s.link.lock().unwrap().clone()).find(|l| !l.is_empty()) {
+            return l;
+        }
+        if let Some(c) = &self.sheet_dich {
+            return c.link.clone();
+        }
         let Some(p) = self.profile_hien_tai(cfg) else { return String::new() };
-        p.sheet.iter().filter(|s| s.bat).filter_map(|s| cfg.ds_sheet.iter().find(|k| k.ma == s.ma)).map(|k| k.link.trim().to_string()).find(|l| !l.is_empty()).unwrap_or_default()
+        p.sheet
+            .iter()
+            .filter(|s| s.bat)
+            .map(|s| if s.la_cu() { cfg.ds_sheet.iter().find(|k| k.ma == s.ma).map_or_else(String::new, |k| k.link.trim().to_string()) } else { s.link.trim().to_string() })
+            .find(|l| !l.is_empty())
+            .unwrap_or_default()
     }
 
     // ----- Giao diện dùng chung 2 mẫu -----
@@ -503,7 +539,12 @@ impl ManBocTach {
             ui.separator();
             for p in &ds {
                 let ten = format!("{}{}", if p.ma == cfg.profile_mac_dinh { "★ " } else { "" }, p.ten);
-                if ui.selectable_label(self.profile.as_deref() == Some(p.ma.as_str()), ten).clicked() {
+                let mut r = ui.selectable_label(self.profile.as_deref() == Some(p.ma.as_str()), ten);
+                if p.la_lo(&cfg.ds_mo_hinh) {
+                    crate::giao_dien::hang_ds::ve_icon_lo(ui.painter(), egui::pos2(r.rect.right() - 12.0, r.rect.center().y));
+                    r = r.on_hover_text(crate::giao_dien::hang_ds::CHU_LO);
+                }
+                if r.clicked() {
                     chon = Some(p.ma.clone());
                 }
             }
@@ -517,6 +558,13 @@ impl ManBocTach {
         });
         ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Profile"));
         let o = ph.response.rect;
+        // Profile gửi theo lô: icon động ngay sau tên trong ô
+        if let Some(p) = self.profile_hien_tai(cfg).filter(|p| p.la_lo(&cfg.ds_mo_hinh)) {
+            let ten = format!("{}{}", if p.ma == cfg.profile_mac_dinh { "★ " } else { "" }, p.ten);
+            let rong_chu = ui.painter().layout_no_wrap(ten, egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x;
+            let x = (o.left() + ui.spacing().button_padding.x + rong_chu + 14.0).min(o.right() - 40.0);
+            crate::giao_dien::hang_ds::ve_icon_lo(ui.painter(), egui::pos2(x, o.center().y));
+        }
         self.ve_trang_thai_ket_noi(ui, o, kieu);
         if mo_ch {
             self.mo_cau_hinh = true;

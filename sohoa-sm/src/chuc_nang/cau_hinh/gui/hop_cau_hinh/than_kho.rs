@@ -1,9 +1,8 @@
 //! Cấu hình › Kho đám mây: danh sách kho đã đăng nhập dùng chung cho cả ứng dụng (Bóc tách lấy văn bản và đẩy kết quả,
 //! Scan Canon lưu PDF), chia nhóm theo loại ("RustFS / MinIO (2)", "Amazon S3 (1)"…). Mỗi kho là một thẻ hai dòng: biểu
-//! tượng loại + tên + trạng thái khoá ("Đã lưu khoá" / "Chưa lưu khoá" / "Đã kết nối (phiên này)"), dòng phụ "máy chủ ·
-//! tài khoản …7XQ2 · lần trước: bucket/thư-mục". Bên phải một nút chính — "Mở kho" (kiểm tra kết nối rồi mở duyệt kho)
-//! khi có khoá, "Kết nối" (hộp đăng nhập điền sẵn) khi chưa — và nút "⋯" mở menu Kiểm tra, Đổi tên, Quên khoá, Xoá kho
-//! (hỏi lại ngay trong thẻ). Cột nút được giữ chỗ trước nên chữ dài xuống dòng trong cột chữ (hiện đủ tên), không chui xuống dưới nút. Kèm
+//! tượng loại + tên (bấm vào để sửa: hộp đăng nhập điền sẵn), cột Thông tin = thư mục sẽ đọc (rê chuột xem đủ), trạng thái
+//! kết nối ("Sẵn sàng" / "Lỗi kết nối" / "Chưa kiểm tra" / "Chưa có khoá"), cột Hành động: link "Kết nối" (có khoá:
+//! kiểm tra rồi mở kho; chưa có: hộp nhập khoá) và icon xoá (popup hỏi lại). Đổi tên, bỏ nhớ khoá ở hộp sửa. Kèm
 //! "+ Đăng nhập kho…". Mọi thay đổi danh sách kho lưu vào cấu hình ngay (không chờ nút Lưu: khoá đã nằm ở kho khoá nên
 //! kho không được mất khi Huỷ bản nháp). Phần không bí mật nằm trong cấu hình; khoá truy cập chỉ ở kho khoá của app — không
 //! vào file cấu hình, log hay thông báo lỗi.
@@ -26,17 +25,11 @@ use crate::giao_dien::kho_dam_may::dang_nhap::{HopDangNhap, KetQuaDangNhap};
 use crate::giao_dien::kho_dam_may::duyet::{HopDuyet, KetQuaDuyet};
 
 enum Viec {
-    LuuTen(String, String),
-    HuySua,
-    BatDauSua(String, String),
-    /// Chọn "Xoá kho" ở menu: thẻ hiện dòng hỏi lại.
+    /// Bấm icon xoá: mở popup hỏi lại.
     HoiXoa(String),
-    HuyXoa,
-    XoaKho(String),
-    KiemTra(KhoDangNhap),
     /// Kiểm tra kết nối rồi mở duyệt kho.
     Dung(KhoDangNhap),
-    QuenKhoa(String),
+    /// Mở hộp đăng nhập điền sẵn (sửa tên, nhập lại khoá, bỏ nhớ khoá).
     KetNoi(String),
 }
 
@@ -58,8 +51,6 @@ pub struct TrangThaiKho {
     duyet: Option<HopDuyet>,
     /// Kết quả kiểm tra kết nối theo mã kho.
     kiem_tra: HashMap<String, KiemTra>,
-    /// (mã kho, tên đang gõ)
-    doi_ten: Option<(String, String)>,
     thong_bao: Option<Result<String, String>>,
     /// Trạng thái khoá theo mã kho (đọc kho khoá một lần, không đọc mỗi khung hình).
     trang_thai: HashMap<String, TrangThaiKhoa>,
@@ -190,32 +181,6 @@ impl TrangThaiKho {
         }
     }
 
-    /// Quên khoá: xoá khoá đã lưu (và khoá trong phiên) của kho, giữ kho trong danh sách để kết nối lại.
-    fn quen_khoa(&mut self, ds: &[KhoDangNhap], ma: &str) {
-        let Some(k) = ds.iter().find(|k| k.ma == ma) else { return };
-        let kho = self.kho();
-        match kdn::xoa_khoa(&*kho, k) {
-            Ok(()) => {
-                self.trang_thai.remove(&k.ma);
-                self.kiem_tra.remove(&k.ma);
-                self.thong_bao = Some(Ok(format!("Đã quên khoá của {}. Kho vẫn còn: bấm Kết nối để nhập khoá lại.", k.ten)));
-            }
-            Err(e) => self.thong_bao = Some(Err(format!("Không xoá được khoá: {e}"))),
-        }
-    }
-
-    /// Đổi tên hiển thị; tên rỗng thì giữ tên cũ, trùng kho khác thì thêm "(2)", "(3)"…. `true` khi tên đổi.
-    fn luu_ten(ds: &mut [KhoDangNhap], ma: &str, ten: &str) -> bool {
-        let ten = kdn::ten_khong_trung(ten, ds, Some(ma));
-        match ds.iter_mut().find(|k| k.ma == ma) {
-            Some(k) if !ten.is_empty() && k.ten != ten => {
-                k.ten = ten;
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// Hộp đăng nhập / xem kho (nếu đang mở) vẽ ở lớp riêng phía trên.
     fn ve_hop(&mut self, ctx: &egui::Context, ds: &mut Vec<KhoDangNhap>) {
         if let Some(mut h) = self.dang_nhap.take() {
@@ -249,7 +214,7 @@ impl HopCauHinh {
     pub(super) fn tab_kho(&mut self, ui: &mut egui::Ui) {
         let ds = &mut self.nhap.boc_tach.kho;
         ve(ui, &mut self.kho, ds);
-        // Mô hình đọc + Google Sheet: qua bản nháp, bấm Lưu mới ghi (khác danh sách kho lưu trữ lưu ngay)
+        // Mô hình đọc + Tài khoản Google: qua bản nháp, bấm Lưu mới ghi (khác danh sách kho lưu trữ lưu ngay)
         ui.add_space(super::super::KHE_THE);
         crate::giao_dien::kho_dam_may::mo_hinh::ve_the(ui, &mut self.kho_mh, &mut self.nhap.boc_tach, &mut self.khoa);
         ui.add_space(super::super::KHE_THE);
@@ -257,8 +222,8 @@ impl HopCauHinh {
     }
 }
 
-/// Thân mục Kho đám mây: thẻ "Kho lưu trữ (n)" — mỗi kho một dòng (icon loại, tên + mô tả, trạng thái khoá, Mở kho / Kết nối,
-/// đổi tên, menu ⋯), kho cùng loại đứng liền nhau.
+/// Thân mục Kho đám mây: thẻ "Kho lưu trữ (n)" — mỗi kho một dòng (icon loại, tên + mô tả, thư mục sẽ đọc, trạng thái
+/// kết nối, Kết nối · xoá), kho cùng loại đứng liền nhau.
 pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiKho, ds_kho: &mut Vec<KhoDangNhap>) {
     st.nhan_kiem_tra(ui.ctx());
     st.ve_hop(ui.ctx(), ds_kho);
@@ -283,6 +248,9 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiKho, ds_kho: &mut Vec<KhoDangNhap
                 hd::trong(ui, "Chưa đăng nhập kho nào — bấm Đăng nhập kho.");
             }
             let ds: Vec<KhoDangNhap> = ds_kho.clone();
+            if !ds_kho.is_empty() {
+                hd::dau_cot(ui, &COT_KHO);
+            }
             let mut viec = None;
             let mut dau = true;
             for (_, nhom) in kdn::nhom_theo_loai(&ds) {
@@ -293,30 +261,11 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiKho, ds_kho: &mut Vec<KhoDangNhap
                 }
             }
             match viec {
-                Some(Viec::LuuTen(ma, ten)) => {
-                    st.doi |= TrangThaiKho::luu_ten(ds_kho, &ma, &ten);
-                    st.doi_ten = None;
-                }
-                Some(Viec::HuySua) => st.doi_ten = None,
-                Some(Viec::BatDauSua(ma, ten)) => {
-                    st.xac_nhan_xoa = None;
-                    st.doi_ten = Some((ma, ten));
-                }
-                Some(Viec::HoiXoa(ma)) => {
-                    st.doi_ten = None;
-                    st.xac_nhan_xoa = Some(ma);
-                }
-                Some(Viec::HuyXoa) => st.xac_nhan_xoa = None,
-                Some(Viec::XoaKho(ma)) => {
-                    st.xac_nhan_xoa = None;
-                    st.xoa_kho(ds_kho, &ma);
-                }
-                Some(Viec::KiemTra(k)) => st.bat_dau_kiem_tra(ui.ctx(), &k),
+                Some(Viec::HoiXoa(ma)) => st.xac_nhan_xoa = Some(ma),
                 Some(Viec::Dung(k)) => {
                     st.dung_cho = Some(k.clone());
                     st.bat_dau_kiem_tra(ui.ctx(), &k);
                 }
-                Some(Viec::QuenKhoa(ma)) => st.quen_khoa(ds_kho, &ma),
                 Some(Viec::KetNoi(ma)) => st.mo_ket_noi(ds_kho, &ma),
                 None => {}
             }
@@ -328,10 +277,25 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiKho, ds_kho: &mut Vec<KhoDangNhap
             ui.add_space(4.0);
         },
     );
+    // Xoá kho: popup xác nhận
+    if let Some(ma) = st.xac_nhan_xoa.clone() {
+        let ten = ds_kho.iter().find(|k| k.ma == ma).map_or_else(|| ma.clone(), |k| k.ten.clone());
+        match crate::giao_dien::kho_dam_may::xac_nhan_xoa(ui.ctx(), "Xoá kho", &format!("Xoá kho {ten} và khoá đã lưu?")) {
+            Some(true) => {
+                st.xac_nhan_xoa = None;
+                st.xoa_kho(ds_kho, &ma);
+            }
+            Some(false) => st.xac_nhan_xoa = None,
+            None => {}
+        }
+    }
     if dang_nhap {
         st.mo_dang_nhap();
     }
 }
+
+/// Cột bảng Kho lưu trữ: icon · tên · thông tin (thư mục sẽ đọc) · trạng thái · hành động.
+const COT_KHO: [hd::Cot; 5] = [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(200.0, false, "Thông tin"), hd::cot(140.0, false, "Trạng thái"), hd::cot(100.0, false, "Hành động")];
 
 /// Icon ô vuông theo loại kho: Google Cloud = đám mây, kho S3 / MinIO = máy chủ.
 fn icon_kho(loai: LoaiLuuTru) -> &'static str {
@@ -345,79 +309,64 @@ fn icon_kho(loai: LoaiLuuTru) -> &'static str {
 fn the_kho(ui: &mut egui::Ui, st: &mut TrangThaiKho, k: &KhoDangNhap, tt: TrangThaiKhoa, dau: bool, viec: &mut Option<Viec>) {
     let dang_kt = matches!(st.kiem_tra.get(&k.ma), Some(KiemTra::Dang(_)));
     let hop_ranh = st.duyet.is_none() && st.dang_nhap.is_none();
-    let hoi_xoa = st.xac_nhan_xoa.as_deref() == Some(k.ma.as_str());
-    let cot = [hd::cot(32.0, true, ""), hd::cot_gian(""), hd::cot_phai(330.0, "")];
+    let cot = COT_KHO;
+    // Thư mục sẽ đọc: thư mục duyệt lần trước của kho (bucket/thư-mục)
+    let thong_tin = k.lan_cuoi.as_ref().filter(|v| !v.bucket.trim().is_empty()).map(|v| {
+        let tt = v.tien_to.trim().trim_end_matches('/');
+        if tt.is_empty() { v.bucket.trim().to_string() } else { format!("{}/{tt}", v.bucket.trim()) }
+    });
     hd::dong(ui, &cot, dau, |c, ui| match c {
-        0 => hd::o_icon_xam(ui, icon_kho(k.loai)),
-        1 => {
-            hd::ten2(ui, &k.ten, &k.mo_ta_day_du(), None, false);
-        }
-        _ => {
-            let ba = hd::nut_ic(ui, "pf_ba", "Kiểm tra, đổi tên, quên khoá, xoá kho", true);
-            ba.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Thao tác khác"));
-            hd::menu(&ba, 200.0).show(|ui| {
-                if tt.co() && !dang_kt && hd::menu_muc(ui, Some(("pf_tick", rh::CHU_VUA)), "Kiểm tra", "liệt kê bucket", false, None) {
-                    *viec = Some(Viec::KiemTra(k.clone()));
-                }
-                if hd::menu_muc(ui, Some(("pf_ten", rh::CHU_VUA)), "Đổi tên", "", false, None) {
-                    *viec = Some(Viec::BatDauSua(k.ma.clone(), k.ten.clone()));
-                }
-                if tt.co() && hd::menu_muc(ui, Some(("pf_x", rh::CHU_VUA)), "Quên khoá", "kho vẫn còn", false, None) {
-                    *viec = Some(Viec::QuenKhoa(k.ma.clone()));
-                }
-                hd::menu_vach(ui);
-                if hd::menu_muc(ui, Some(("pf_rac", hd::CHU_LOI)), "Xoá kho", "", false, Some(hd::CHU_LOI)) {
-                    *viec = Some(Viec::HoiXoa(k.ma.clone()));
-                }
-            });
-            if hd::nut_ic(ui, "pf_ten", "Đổi tên", true).clicked() {
-                *viec = Some(Viec::BatDauSua(k.ma.clone(), k.ten.clone()));
-            }
-            if tt.co() {
-                if hd::pill(ui, "Mở kho", None, false, hd::KieuPill::Vien, true, hop_ranh && !dang_kt).on_hover_text("Kiểm tra kết nối rồi mở kho để xem thư mục và file").clicked() {
-                    *viec = Some(Viec::Dung(k.clone()));
-                }
-            } else if hd::pill(ui, "Kết nối", None, false, hd::KieuPill::Vien, true, hop_ranh).on_hover_text("Nhập khoá truy cập của kho này").clicked() {
+        // Bấm icon / tên = mở sửa (nhập lại khoá, đổi tên trong hộp)
+        0 => {
+            hd::o_icon_xam(ui, icon_kho(k.loai));
+            if hop_ranh && hd::bam_sua(ui, ui.min_rect(), ("kho_ic", &k.ma), "Sửa kho") {
                 *viec = Some(Viec::KetNoi(k.ma.clone()));
             }
-            hd::cham(ui, tt.nhan(), if tt.co() { Some(true) } else { None });
+        }
+        1 => {
+            let r = hd::ten2(ui, &k.ten, &k.mo_ta_ngan(None), None, false);
+            if hop_ranh && hd::bam_sua(ui, r.rect, ("kho_ten", &k.ma), "Sửa kho") {
+                *viec = Some(Viec::KetNoi(k.ma.clone()));
+            }
+        }
+        2 => match &thong_tin {
+            Some(t) => {
+                hd::chu(ui, t, rh::CHU_VUA).on_hover_text(t);
+            }
+            None => {
+                hd::chu(ui, "Chưa chọn thư mục", rh::CHU_PHU);
+            }
+        },
+        3 => match st.kiem_tra.get(&k.ma) {
+            Some(KiemTra::Dang(_)) => {
+                hd::cham(ui, "Đang kiểm tra…", None);
+            }
+            Some(KiemTra::Xong(Ok(d))) => {
+                hd::cham(ui, "Sẵn sàng", Some(true)).on_hover_text(kdn::tom_tat_ket_noi(d.as_deref()));
+            }
+            Some(KiemTra::Xong(Err(e))) => {
+                hd::cham(ui, "Lỗi kết nối", Some(false)).on_hover_text(e);
+            }
+            None if tt.co() => {
+                hd::cham(ui, "Chưa kiểm tra", None).on_hover_text(tt.nhan());
+            }
+            None => {
+                hd::cham(ui, "Chưa có khoá", None);
+            }
+        },
+        _ => {
+            // Hành động: Kết nối (có khoá: kiểm tra rồi mở kho; chưa có: hộp nhập khoá) · xoá
+            let bam = hop_ranh && !dang_kt && hd::link(ui, "Kết nối").on_hover_text(if tt.co() { "Kiểm tra kết nối rồi mở kho (xem thư mục và file)" } else { "Nhập khoá truy cập của kho này" }).clicked();
+            if bam {
+                *viec = Some(if tt.co() { Viec::Dung(k.clone()) } else { Viec::KetNoi(k.ma.clone()) });
+            }
+            if hd::nut_ic(ui, "pf_rac", "Xoá kho", true).clicked() {
+                *viec = Some(Viec::HoiXoa(k.ma.clone()));
+            }
         }
     });
-    if let Some((_, ten)) = st.doi_ten.as_mut().filter(|(ma, _)| *ma == k.ma) {
-        ui.horizontal(|ui| {
-            ui.add_space(46.0);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            hd::kieu_o(ui);
-            let r = ui.add_sized(egui::vec2(320.0, 32.0), hd::o_nhap(ten));
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Tên kho mới"));
-            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            if hd::pill(ui, "Lưu", None, false, hd::KieuPill::Xanh, true, true).clicked() || enter {
-                *viec = Some(Viec::LuuTen(k.ma.clone(), ten.clone()));
-            } else if hd::pill(ui, "Huỷ", None, false, hd::KieuPill::Vien, true, true).clicked() {
-                *viec = Some(Viec::HuySua);
-            }
-        });
-        ui.add_space(8.0);
-    }
-    if hoi_xoa {
-        ui.horizontal(|ui| {
-            ui.add_space(46.0);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            ui.add(egui::Label::new(RichText::new(format!("Xoá kho {} và khoá đã lưu?", k.ten)).font(rh::chu(13.0)).color(hd::CHU_LOI)).truncate());
-            if hd::pill(ui, "Xoá", Some("pf_rac"), false, hd::KieuPill::Do, true, true).clicked() {
-                *viec = Some(Viec::XoaKho(k.ma.clone()));
-            }
-            if hd::pill(ui, "Huỷ", None, false, hd::KieuPill::Vien, true, true).clicked() {
-                *viec = Some(Viec::HuyXoa);
-            }
-        });
-        ui.add_space(8.0);
-    }
-    match st.kiem_tra.get(&k.ma) {
-        Some(KiemTra::Dang(_)) => dong_thong_bao(ui, "Đang kiểm tra…", rh::CHU_PHU),
-        Some(KiemTra::Xong(Ok(d))) => dong_thong_bao(ui, &kdn::tom_tat_ket_noi(d.as_deref()), hd::CHU_OK),
-        Some(KiemTra::Xong(Err(e))) => dong_thong_bao(ui, e, hd::CHU_LOI),
-        None => {}
+    if let Some(KiemTra::Xong(Err(e))) = st.kiem_tra.get(&k.ma) {
+        dong_thong_bao(ui, e, hd::CHU_LOI);
     }
 }
 
@@ -459,18 +408,6 @@ mod tests {
     }
 
     #[test]
-    fn doi_ten_giu_ten_cu_khi_de_trong_va_khong_trung_kho_khac() {
-        let mut ds = vec![kho("k1", "RustFS a"), kho("k2", "Kho chung")];
-        TrangThaiKho::luu_ten(&mut ds, "k1", "  Kho nội bộ  ");
-        assert_eq!(ds[0].ten, "Kho nội bộ");
-        TrangThaiKho::luu_ten(&mut ds, "k1", "   ");
-        assert_eq!(ds[0].ten, "Kho nội bộ");
-        assert!(TrangThaiKho::luu_ten(&mut ds, "k1", "KHO CHUNG"));
-        assert_eq!(ds[0].ten, "KHO CHUNG (2)", "trùng tên kho khác thì thêm số");
-        assert!(!TrangThaiKho::luu_ten(&mut ds, "k2", "Kho chung"), "giữ đúng tên của chính nó không tính là trùng");
-    }
-
-    #[test]
     fn kho_cu_chua_co_goi_y_khoa_duoc_dien_lan_doc_dau_va_danh_dau_luu() {
         let bm = Arc::new(KhoBoNho::default());
         bi_mat::luu_truy_cap_ma(&*bm, "k1", "AKIAEXAMPLE7XQ2", "BI-MAT-KHONG-LO").unwrap();
@@ -502,7 +439,7 @@ mod tests {
         }, (st, ds))
     }
 
-    /// Kho cùng loại đứng liền nhau, mỗi kho một nút chính (Mở kho / Kết nối) và nút "⋯"; chữ dài không đè lên nút.
+    /// Kho cùng loại đứng liền nhau; cột Hành động: Kết nối + icon xoá, không còn menu "⋯"; chữ dài không đè lên nút.
     #[test]
     fn danh_sach_xep_theo_loai_nut_chinh_va_chu_dai_khong_de_len_nut() {
         use egui_kittest::kittest::Queryable;
@@ -510,16 +447,12 @@ mod tests {
         bi_mat::luu_truy_cap_ma(&*bm, "k1", "AKIAEXAMPLE", "BI-MAT").unwrap();
         let dai = "Kho lưu trữ số hoá của phòng lưu trữ tầng ba toà nhà A rất dài";
         let s3 = KhoDangNhap { loai: LoaiLuuTru::S3, dia_chi: String::new(), ..kho("k3", "Amazon S3 · …7XQ2") };
-        let mut h = harness_ds(vec![s3, kho("k1", "RustFS a"), kho("k2", dai)], bm, 460.0);
+        let mut h = harness_ds(vec![s3, kho("k1", "RustFS a"), kho("k2", dai)], bm, 900.0);
         h.run();
-        for nhan in ["Mở kho", "Đã lưu khoá"] {
-            assert!(h.query_by_label(nhan).is_some(), "thiếu {nhan}");
-        }
-        assert_eq!(h.query_all_by_label("Kết nối").count(), 2, "kho chưa có khoá: nút Kết nối");
-        assert_eq!(h.query_all_by_label("Thao tác khác").count(), 3);
-        for nhan in ["Kiểm tra", "Đổi tên", "Xoá kho", "Dùng"] {
-            assert!(h.query_by_label(nhan).is_none(), "{nhan} nằm trong menu ⋯, không ở thẻ");
-        }
+        assert!(h.query_by_label("Chưa kiểm tra").is_some(), "kho có khoá chưa kiểm tra");
+        assert_eq!(h.query_all_by_label("Kết nối").count(), 3, "mỗi kho một link Kết nối");
+        assert_eq!(h.query_all_by_label("Xoá kho").count(), 3, "icon xoá ở từng dòng");
+        assert_eq!(h.query_all_by_label("Thao tác khác").count(), 0, "không còn menu ⋯");
         // Kho RustFS / MinIO đứng trước Amazon S3 dù S3 đăng nhập trước
         assert!(h.get_by_label("RustFS a").rect().top() < h.get_by_label("Amazon S3 · …7XQ2").rect().top());
         // Tên dài bị cắt trước cột nút
@@ -528,53 +461,32 @@ mod tests {
         assert!(ten > 0.0 && ten <= nut_trai, "tên dài ({ten}) phải dừng trước nút ({nut_trai})");
     }
 
-    /// "Xoá kho" ở menu ⋯ chỉ hỏi lại; Huỷ giữ kho, Xoá mới xoá kho và khoá.
+    /// Icon xoá chỉ mở popup hỏi lại; Huỷ giữ kho, Xoá mới xoá kho và khoá.
     #[test]
-    fn xoa_kho_o_menu_phai_xac_nhan() {
+    fn xoa_kho_phai_xac_nhan() {
         use egui_kittest::kittest::Queryable;
         let bm = Arc::new(KhoBoNho::default());
         bi_mat::luu_truy_cap_ma(&*bm, "k1", "AKIAEXAMPLE", "BI-MAT").unwrap();
-        let mut h = harness_ds(vec![kho("k1", "RustFS a")], bm.clone(), 640.0);
+        let mut h = harness_ds(vec![kho("k1", "RustFS a")], bm.clone(), 900.0);
         h.run();
         let chon_xoa = |h: &mut egui_kittest::Harness<'static, TrangThaiThu>| {
-            h.get_by_label("Thao tác khác").click();
-            h.run();
-            for nhan in ["Kiểm tra", "Đổi tên", "Quên khoá"] {
-                assert!(h.query_by_label(nhan).is_some(), "menu thiếu {nhan}");
-            }
             h.get_by_label("Xoá kho").click();
+            h.run();
             h.run();
         };
         chon_xoa(&mut h);
         assert_eq!(h.state().1.len(), 1, "chưa xác nhận thì chưa xoá");
-        assert!(h.query_by_label("Xoá kho RustFS a và khoá đã lưu?").is_some(), "thẻ hỏi lại");
+        assert!(h.query_by_label("Xoá kho RustFS a và khoá đã lưu?").is_some(), "popup hỏi lại");
         h.get_by_label("Huỷ").click();
+        h.run();
         h.run();
         assert!(h.query_by_label("Xoá kho RustFS a và khoá đã lưu?").is_none() && h.state().1.len() == 1);
         chon_xoa(&mut h);
         h.get_by_label("Xoá").click();
         h.run();
+        h.run();
         assert!(h.state().1.is_empty() && h.state().0.doi, "xác nhận rồi mới xoá, lưu ngay");
         assert!(bi_mat::doc_truy_cap_ma(&*bm, "k1").is_none(), "khoá cũng đã xoá");
-    }
-
-    /// Đổi tên trong thẻ: ô nhập + Lưu, trùng kho khác thì thêm số.
-    #[test]
-    fn doi_ten_trong_the() {
-        use egui_kittest::kittest::Queryable;
-        let mut h = harness_ds(vec![kho("k1", "RustFS a"), kho("k2", "Kho B")], Arc::new(KhoBoNho::default()), 640.0);
-        h.run();
-        h.get_all_by_label("Thao tác khác").next().unwrap().click();
-        h.run();
-        h.get_by_label("Đổi tên").click();
-        h.run();
-        h.state_mut().0.doi_ten.as_mut().unwrap().1 = "kho b".into();
-        h.run();
-        assert!(h.query_by_label("Tên kho mới").is_some());
-        h.get_by_label("Lưu").click();
-        h.run();
-        assert_eq!(h.state().1[0].ten, "kho b (2)");
-        assert!(h.state().0.doi && h.state().0.doi_ten.is_none());
     }
 
     fn cho_kiem_tra(st: &mut TrangThaiKho, ma: &str) -> Result<Option<Vec<String>>, String> {

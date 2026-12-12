@@ -261,6 +261,28 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
     Ok((dong, dai.nguyen_ven && !co_van_ban_xoa, canh_bao, khong_xoa))
 }
 
+/// Mỗi hồ sơ đang tách ước giữ trong RAM chừng này lần dung lượng file (PDF đích + luồng ảnh đọc ra để nén).
+const HE_SO_RAM_HO_SO: u64 = 6;
+/// Phần tối thiểu mỗi hồ sơ xin.
+const RAM_TOI_THIEU_HO_SO: u64 = 32 << 20;
+
+fn byte_uoc_tinh(pdf: &Path) -> u64 {
+    std::fs::metadata(pdf).map_or(0, |m| m.len()).saturating_mul(HE_SO_RAM_HO_SO).max(RAM_TOI_THIEU_HO_SO)
+}
+
+/// Bộ đếm RAM riêng của Tách (khác bộ của Xóa ghim: mỗi luồng chỉ giữ 1 phần của mỗi bộ nên không khoá chéo).
+fn gioi_han_tach() -> &'static crate::chuc_nang::xoa_ghim::core::gioi_han::GioiHan {
+    use crate::chuc_nang::xoa_ghim::core::gioi_han;
+    static GH: std::sync::OnceLock<gioi_han::GioiHan> = std::sync::OnceLock::new();
+    GH.get_or_init(|| gioi_han::GioiHan::moi(gioi_han::ngan_sach()))
+}
+
+/// Pool luồng riêng của Tách: nửa số nhân (tối đa 8) thay cho pool chung = mọi nhân, để đỉnh RAM có giới hạn.
+fn pool_tach() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| rayon::ThreadPoolBuilder::new().num_threads(crate::chuc_nang::xoa_ghim::core::xuat::so_luong()).thread_name(|i| format!("tach-{i}")).build().expect("tạo luồng Tách"))
+}
+
 /// Tách mọi hồ sơ (song song theo hồ sơ). `nguon` = thư mục đầu vào (để giữ cấu trúc thư mục con), `ra` = thư mục ra.
 /// `bao` nhận tiến độ từng văn bản / hồ sơ; `dung` bật → bỏ các hồ sơ chưa bắt đầu.
 pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo) -> Result<KetQuaTach, String> {
@@ -273,7 +295,8 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
         return Err(format!("Cắt nâng cao còn chip lỗi: {e}"));
     }
     kiem_mau_ten(mau)?;
-    let tung: Vec<(usize, Result<KetQuaHoSo, String>)> = ho_so
+    crate::chung::nhat_ky_sap::dang_lam(Some(&format!("Tách {} hồ sơ từ {}", ho_so.len(), nguon.display())));
+    let tung: Vec<(usize, Result<KetQuaHoSo, String>)> = pool_tach().install(|| ho_so
         .par_iter()
         .enumerate()
         .filter(|_| !dung.load(Ordering::Relaxed))
@@ -290,6 +313,9 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
                     return (i, Err("file đã thay đổi so với lúc phân tích — mở lại thư mục / Phân tích lại rồi tách".to_string()));
                 }
             }
+            // Trần RAM chung của Tách: hồ sơ xin phần ước tính theo dung lượng file trước khi dựng PDF đích + nén ảnh,
+            // đợi khi các hồ sơ đang chạy đã dùng hết ngân sách (hồ sơ lớn hơn cả ngân sách vẫn chạy một mình)
+            let _phan = gioi_han_tach().xin(byte_uoc_tinh(&hs.pdf));
             let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, tuy.xoa_ghim_cua(i), &thu_muc_hs, mau, tuy, i, bao)))
                 .unwrap_or_else(|p| Err(format!("lỗi bất ngờ khi tách: {}", chu_panic(&*p))))
                 .map_err(ro_loi);
@@ -297,7 +323,8 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
             bao(SuKienTach::XongHoSo { ho_so: i, so_trang, dung_luong, loi: kq.is_err() });
             (i, kq)
         })
-        .collect();
+        .collect());
+    crate::chung::nhat_ky_sap::dang_lam(None);
     let mut kq = KetQuaTach::default();
     let mut tung = tung;
     tung.sort_by_key(|x| x.0);

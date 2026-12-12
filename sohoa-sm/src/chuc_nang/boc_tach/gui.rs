@@ -10,7 +10,6 @@ use std::time::Duration;
 use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, Stroke};
 
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
-use crate::chuc_nang::boc_tach::core::profile::NguonProfile;
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
@@ -22,6 +21,7 @@ use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 pub mod cau_hinh;
 mod chon_profile;
 mod dau_vao;
+pub(crate) mod nang_cao_nguon;
 mod hop_loai;
 pub(crate) mod ket_qua;
 mod kieu_red_hat;
@@ -82,10 +82,12 @@ pub struct ManBocTach {
     /// Thư mục đang mở từ ngoài (Gần đây, kéo thả, Scan): thay nguồn của profile cho lần này, không sửa profile.
     pub(crate) ghi_de: bool,
     /// Nguồn đang bật của profile lúc nạp: profile đổi nguồn (Sửa profile) thì nạp lại.
-    pub(crate) nguon_da_nap: Vec<NguonProfile>,
+    pub(crate) nguon_da_nap: Vec<crate::chuc_nang::boc_tach::core::profile::ViTriNguon>,
     /// Các nguồn của profile (mỗi nguồn 1 thư mục làm việc) và nguồn đang xem.
     pub(crate) nguon_lam: Vec<chon_profile::NguonLam>,
     pub(crate) i_nguon: usize,
+    /// Trang cần đọc của đầu vào đang xem (chip, trống = cả file), cập nhật mỗi khung hình theo Nâng cao của đầu vào.
+    pub(crate) chon_trang: String,
     pub(crate) nap: Option<chon_profile::NapNguon>,
     /// Việc mở thư mục từ ngoài chờ `ve` xử lý (cần Cấu hình).
     pub(crate) cho_mo: Option<chon_profile::MoNgoai>,
@@ -123,6 +125,15 @@ pub struct ManBocTach {
     /// Khoảng tối thiểu giữa 2 lần ghi lại cả tab Sheet.
     pub(crate) khoang_sheet: std::time::Duration,
     pub(crate) tab_sheet: String,
+    /// Khoá (đường dẫn đầy đủ) các file vừa đọc / sửa trong phiên ghi Sheet này: thay dòng cùng khoá trên Sheet; kết quả
+    /// cũ khác chỉ thêm khi Sheet chưa có (không đè trạng thái người dùng đã sửa trên Sheet).
+    pub(crate) doc_lan_nay: std::collections::HashSet<String>,
+    /// Sheet chọn lúc chạy (ghi vào Sheet có sẵn thay cho cấu hình của profile); `None` = theo profile.
+    pub(crate) sheet_dich: Option<ket_qua::SheetChon>,
+    /// Trạng thái từng file đọc từ Sheet đích có sẵn (để đọc lại file chưa OK).
+    pub(crate) sheet_tt: Option<ket_qua::DocTrangThaiSheet>,
+    /// Hộp dán link Sheet đang mở (chữ đang gõ).
+    pub(crate) dan_link_sheet: Option<String>,
     /// Thời gian lần chạy gần nhất (dòng đáy).
     pub(crate) thoi_gian_chay: Option<Duration>,
     /// Thời gian lượt chạy gần nhất (ms) cho tab Thông tin của bản sao lưu (luồng sao lưu đọc).
@@ -188,6 +199,7 @@ impl Default for ManBocTach {
             nguon_da_nap: Vec::new(),
             nguon_lam: Vec::new(),
             i_nguon: 0,
+            chon_trang: String::new(),
             nap: None,
             cho_mo: None,
             ket_noi: None,
@@ -213,6 +225,10 @@ impl Default for ManBocTach {
             loi_sheet: None,
             khoang_sheet: crate::chuc_nang::boc_tach::core::sheet::KHOANG_GHI,
             tab_sheet: String::new(),
+            doc_lan_nay: Default::default(),
+            sheet_dich: None,
+            sheet_tt: None,
+            dan_link_sheet: None,
             yeu_cau_chay: None,
             da_mac_dinh: false,
             dang_go: false,
@@ -323,7 +339,12 @@ impl ManBocTach {
 
     /// Số trang sẽ gửi đọc theo trang đọc của loại tài liệu.
     pub fn so_trang_doc(&self) -> usize {
-        self.loai_chon().map_or(0, |l| self.files.iter().map(|f| l.trang_doc.cac_trang(f.so_trang).len()).sum())
+        self.loai_chon().map_or(0, |_| self.files.iter().map(|f| self.so_trang_se_doc(f.so_trang)).sum())
+    }
+
+    /// Số trang sẽ gửi đọc của 1 file `n` trang theo trang đã chọn ở Nâng cao của đầu vào (nguồn kho: cả file).
+    pub(crate) fn so_trang_se_doc(&self, n: usize) -> usize {
+        crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(&self.chon_trang, n).len()
     }
 
     /// Dòng Làm tiếp gần đây: số file đã có kết quả của loại đang chọn (+ số lỗi).
@@ -457,6 +478,7 @@ impl ManBocTach {
         if !std::mem::replace(&mut self.da_mac_dinh, true) {
             self.tu_chon_profile(cfg, &ctx);
         }
+        self.chon_trang = if self.nguon_url() { String::new() } else { self.nang_cao_nguon(cfg).trang };
         self.nhan_nen(&ctx);
         self.nhan_dong_bo(&ctx);
         self.tien_nap(cfg, &ctx);
@@ -957,7 +979,7 @@ impl ManBocTach {
             Hop::XacNhanChayLai => {
                 let tong = self.files.len();
                 let da_co = (0..tong).filter(|&i| !matches!(self.tt.get(i), Some(ket_qua::TrangThai::Cho) | None)).count();
-                let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
+                let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), trang: &self.chon_trang, mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
                 match tra_loi {
                     Some(true) => {
                         self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::TatCa), chay_lai_loi: false };
@@ -968,7 +990,7 @@ impl ManBocTach {
                     None => {}
                 }
             }
-            Hop::XacNhanChay(ds, nut) => match ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, ds, *nut, 0) {
+            Hop::XacNhanChay(ds, nut) => match ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), trang: &self.chon_trang, mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, ds, *nut, 0) {
                 Some(true) => {
                     let nut = *nut;
                     self.yeu_cau_chay = Some(std::mem::take(ds));
@@ -1154,20 +1176,20 @@ mod tests {
     }
 
     #[test]
-    fn trang_se_doc_theo_loai() {
+    fn trang_se_doc_theo_nang_cao_dau_vao() {
         let mut m = ManBocTach { ds_loai: loai_tai_lieu::co_san(), ..Default::default() };
         m.files = [1, 4, 2].iter().map(|&n| FilePdf { duong_dan: PathBuf::new(), ten: String::new(), so_trang: n, id: None }).collect();
         let chon_san = m.loai_mac_dinh();
         assert_eq!(m.loai, chon_san, "mặc định chọn sẵn loại");
         assert_eq!(m.loai_chon().map(|l| l.ten.as_str()), Some("Văn bản hành chính"), "mặc định chọn sẵn Văn bản hành chính");
-        assert_eq!(m.so_trang_doc(), 1 + 2 + 2, "chọn sẵn Văn bản hành chính → đọc đầu + cuối");
+        assert_eq!(m.so_trang_doc(), 7, "mặc định đọc cả file");
         m.loai = None;
         assert_eq!(m.so_trang_doc(), 0, "chưa chọn loại");
         assert_eq!(m.du_buoc(), [true, false, false]);
         m.loai = Some(0);
+        m.chon_trang = "đầu, cuối".into();
         assert_eq!(m.so_trang_doc(), 1 + 2 + 2, "đầu + cuối");
-        m.loai = Some(2);
-        assert_eq!(m.so_trang_doc(), 7, "hợp đồng đọc mọi trang");
-        assert_eq!(m.du_buoc(), [true, false, true]);
+        m.chon_trang = "cuối".into();
+        assert_eq!(m.so_trang_doc(), 3);
     }
 }

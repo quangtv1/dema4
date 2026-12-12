@@ -105,9 +105,9 @@ fn agent() -> ureq::Agent {
     ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).http_status_as_error(false).build().into()
 }
 
-/// Trả lời HTTP → JSON; mã lỗi → thông báo của Google / script.
-fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
-    let mut ph = kq.map_err(|e| format!("Không kết nối được Google: {e}"))?;
+/// Trả lời HTTP → JSON; mã lỗi → (mã, thông báo của Google / script).
+fn tra_loi_tho(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, (u16, String)> {
+    let mut ph = kq.map_err(|e| (0, format!("Không kết nối được Google: {e}")))?;
     let ma = ph.status().as_u16();
     let than = ph.body_mut().read_to_string().unwrap_or_default();
     let v: Value = serde_json::from_str(&than).unwrap_or(Value::Null);
@@ -115,11 +115,113 @@ fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<
         return Ok(v);
     }
     let tb = v["error"]["message"].as_str().or(v["error_description"].as_str()).or(v["error"].as_str()).map(str::to_string).unwrap_or_else(|| than.chars().take(160).collect());
-    Err(match ma {
+    Err((ma, tb))
+}
+
+/// Trả lời Sheets API → JSON; mã lỗi → thông báo dễ hiểu.
+fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
+    tra_loi_tho(kq).map_err(|(ma, tb)| match ma {
+        0 => tb,
         403 => format!("Không có quyền ghi Sheet — chia sẻ Sheet cho email service account quyền Biên tập ({tb})"),
         404 => format!("Không tìm thấy Sheet — kiểm tra link ({tb})"),
         _ => format!("Google báo lỗi {ma}: {tb}"),
     })
+}
+
+// ----- Thư mục Drive chứa Sheet do app tạo mới -----
+
+const URL_DRIVE: &str = "https://www.googleapis.com/drive/v3/files";
+const PHAM_VI_DRIVE: &str = "https://www.googleapis.com/auth/drive";
+const MIME_SHEET: &str = "application/vnd.google-apps.spreadsheet";
+
+/// ID thư mục trong link `https://drive.google.com/drive/folders/<id>` (`/u/0/folders/…`, `?id=…`, hoặc dán thẳng ID).
+pub fn id_thu_muc(link: &str) -> Option<String> {
+    let s = link.trim();
+    let id = if let Some((_, sau)) = s.split_once("/folders/") {
+        sau.split(['/', '?', '#']).next().unwrap_or("")
+    } else if let Some((_, sau)) = s.split_once("id=") {
+        sau.split(['&', '#']).next().unwrap_or("")
+    } else if !s.contains('/') {
+        s
+    } else {
+        ""
+    };
+    (id.len() >= 10 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| id.to_string())
+}
+
+/// Lỗi Drive API → thông báo kèm cách sửa (`email` = service account cần được thêm vào thư mục).
+fn loi_drive(ma: u16, tb: &str, email: &str) -> String {
+    if tb.contains("has not been used") || tb.contains("is disabled") || tb.contains("SERVICE_DISABLED") {
+        return format!("Chưa bật Google Drive API cho dự án của service account — bật ở Google Cloud Console › APIs & Services rồi thử lại ({tb})");
+    }
+    match ma {
+        0 => tb.to_string(),
+        403 if tb.contains("storage quota") => format!("Service account không có dung lượng My Drive — chọn thư mục trong Drive dùng chung (Shared drive), thêm {email} làm Người quản lý nội dung"),
+        403 | 404 => format!("Service account chưa vào được thư mục — thêm {email} vào Drive dùng chung / thư mục với vai trò Người quản lý nội dung ({tb})"),
+        _ => format!("Google Drive báo lỗi {ma}: {tb}"),
+    }
+}
+
+/// Kiểm thư mục Drive cho Sheet tạo mới bằng khoá service account: đọc được, nằm trong Drive dùng chung (service account
+/// không có dung lượng My Drive nên không tạo được file ở đó) và được thêm file. Trả tên thư mục.
+pub fn kiem_tra_thu_muc(file_khoa: &str, link: &str) -> Result<String, String> {
+    let id = id_thu_muc(link).ok_or("Link thư mục Drive không đúng — dán link dạng https://drive.google.com/drive/folders/…")?;
+    let (email, _) = doc_khoa_sa(file_khoa)?;
+    let (tk, _) = token_sa(file_khoa, PHAM_VI_DRIVE)?;
+    let url = format!("{URL_DRIVE}/{id}?supportsAllDrives=true&fields={}", ma_url("name,mimeType,driveId,capabilities(canAddChildren)"));
+    let v = tra_loi_tho(agent().get(&url).header("Authorization", &format!("Bearer {tk}")).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+    let ten = v["name"].as_str().unwrap_or_default().to_string();
+    if v["mimeType"].as_str() != Some("application/vnd.google-apps.folder") {
+        return Err(format!("«{ten}» không phải thư mục"));
+    }
+    if v["driveId"].as_str().is_none_or(str::is_empty) {
+        return Err(format!("«{ten}» nằm trong My Drive: service account không tạo được Sheet ở đây (không có dung lượng). Chọn thư mục trong Drive dùng chung, thêm {email} làm Người quản lý nội dung"));
+    }
+    if v["capabilities"]["canAddChildren"].as_bool() != Some(true) {
+        return Err(format!("Đọc được «{ten}» nhưng chưa được thêm file — đặt {email} là Người quản lý nội dung (hoặc Quản lý)"));
+    }
+    Ok(ten)
+}
+
+/// ID Google Sheet tên `ten` trong thư mục: đã có (cùng tên, chưa xoá) → ghi tiếp vào Sheet đó; chưa có → tạo mới.
+pub fn tim_hoac_tao_sheet(file_khoa: &str, link_thu_muc: &str, ten: &str) -> Result<String, String> {
+    let thu_muc = id_thu_muc(link_thu_muc).ok_or("Link thư mục Drive (Cấu hình › Kho đám mây › Google Sheet) không đúng")?;
+    let (email, _) = doc_khoa_sa(file_khoa)?;
+    let (tk, _) = token_sa(file_khoa, PHAM_VI_DRIVE)?;
+    let auth = format!("Bearer {tk}");
+    let a = agent();
+    let q = format!("name = '{}' and '{thu_muc}' in parents and mimeType = '{MIME_SHEET}' and trashed = false", ten.replace('\\', "\\\\").replace('\'', "\\'"));
+    let url = format!("{URL_DRIVE}?supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&pageSize=1&fields=files(id)&q={}", ma_url(&q));
+    let v = tra_loi_tho(a.get(&url).header("Authorization", &auth).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+    if let Some(id) = v["files"][0]["id"].as_str() {
+        return Ok(id.to_string());
+    }
+    let than = json!({ "name": ten, "mimeType": MIME_SHEET, "parents": [thu_muc] });
+    let v = tra_loi_tho(a.post(&format!("{URL_DRIVE}?supportsAllDrives=true&fields=id")).header("Authorization", &auth).header("Content-Type", "application/json").send(than.to_string()))
+        .map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+    v["id"].as_str().map(str::to_string).ok_or_else(|| "Google Drive không trả ID Sheet vừa tạo".to_string())
+}
+
+/// Kiểm 1 Sheet bằng khoá service account: đọc tên + danh sách tab, rồi thử quyền Biên tập (ghi lại đúng tên Sheet —
+/// không đổi gì). Trả (tên Sheet, các tab).
+pub fn kiem_tra_sa(file_khoa: &str, link: &str) -> Result<(String, Vec<String>), String> {
+    let id = id_sheet(link).ok_or("Link Google Sheet không đúng — dán link dạng https://docs.google.com/spreadsheets/d/…")?;
+    let (tk, _) = token_sa(file_khoa, PHAM_VI)?;
+    let auth = format!("Bearer {tk}");
+    let a = agent();
+    let v = tra_loi(a.get(&format!("{URL_SHEETS}/{id}?fields=properties.title,sheets.properties.title")).header("Authorization", &auth).call()).map_err(|e| {
+        if e.contains("Không có quyền") || e.contains("Không tìm thấy") {
+            "Chưa chia sẻ Sheet cho email service account (hoặc link sai)".to_string()
+        } else {
+            e
+        }
+    })?;
+    let ten = v["properties"]["title"].as_str().unwrap_or_default().to_string();
+    let tab = v["sheets"].as_array().into_iter().flatten().filter_map(|s| s["properties"]["title"].as_str().map(str::to_string)).collect();
+    let yc = json!({ "requests": [{ "updateSpreadsheetProperties": { "properties": { "title": ten }, "fields": "title" } }] });
+    tra_loi(a.post(&format!("{URL_SHEETS}/{id}:batchUpdate")).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))
+        .map_err(|_| "Đọc được Sheet nhưng chưa có quyền ghi — chia sẻ cho email service account quyền Biên tập".to_string())?;
+    Ok((ten, tab))
 }
 
 impl DichSheet {
@@ -262,6 +364,33 @@ impl DichSheet {
     }
 }
 
+impl DichSheet {
+    /// Đọc nguyên tab (cả dòng tiêu đề) dạng chữ. Tab chưa có → bảng rỗng.
+    pub fn doc_bang(&self) -> Result<Vec<Vec<String>>, String> {
+        let CachGhi::ServiceAccount { email, khoa_pem } = &self.cach else { return Err("Apps Script không đọc được Sheet".into()) };
+        let tk = self.token(email, khoa_pem)?;
+        let url = format!("{}/{}/values/{}", self.url_sheets, self.sheet_id, ma_url(&format!("'{}'", self.tab.replace('\'', "''"))));
+        let v = match tra_loi_tho(agent().get(&url).header("Authorization", &format!("Bearer {tk}")).call()) {
+            Ok(v) => v,
+            // Chưa có tab: Google trả 400 "Unable to parse range"
+            Err((400, tb)) if tb.contains("Unable to parse range") => return Ok(Vec::new()),
+            Err((ma, tb)) => return Err(format!("Không đọc được Sheet ({ma}): {}", tb.chars().take(200).collect::<String>())),
+        };
+        Ok(v["values"].as_array().into_iter().flatten().map(|d| d.as_array().into_iter().flatten().map(|o| o.as_str().map_or_else(|| o.to_string(), str::to_string)).collect()).collect())
+    }
+
+    /// Ghi lại cả tab = dữ liệu đang có trên tab (đọc ngay trước khi ghi) trộn với `b` theo cột Đường dẫn. Không đọc
+    /// được tab → không ghi (không để bản thiếu đè lên Sheet). Apps Script không đọc được: ghi lại như cũ.
+    pub fn ghi_tron(&self, b: &super::tron_sheet::BangGhi) -> Result<(), String> {
+        if let CachGhi::AppsScript { .. } = &self.cach {
+            return self.ghi_lai(&b.tieu_de, &b.dong);
+        }
+        let goc = self.doc_bang()?;
+        let bang = super::tron_sheet::tron(&goc, b);
+        self.ghi_lai(&bang[0], &bang[1..])
+    }
+}
+
 /// Trạng thái đồng bộ Sheet (bảng đáy, popup xong).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrangThaiGui {
@@ -280,7 +409,11 @@ pub const KHOANG_GHI: Duration = Duration::from_secs(60);
 struct Chung {
     thay_doi: bool,
     xin_bang: bool,
-    bang: Option<(Vec<String>, Vec<Vec<String>>)>,
+    bang: Option<super::tron_sheet::BangGhi>,
+    /// Ghi ngay ở lượt tới, bỏ qua khoảng 1 phút (hết lần chạy).
+    ngay: bool,
+    /// Luồng nền đang gọi API ghi.
+    dang_ghi: bool,
     tt: TrangThaiGui,
 }
 
@@ -293,7 +426,7 @@ pub struct DongBoSheet {
 }
 
 impl DongBoSheet {
-    pub fn moi(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String> + Send + 'static, ctx: Option<eframe::egui::Context>, khoang: Duration) -> Self {
+    pub fn moi(ghi: impl Fn(&super::tron_sheet::BangGhi) -> Result<(), String> + Send + 'static, ctx: Option<eframe::egui::Context>, khoang: Duration) -> Self {
         let chung = Arc::new(Mutex::new(Chung::default()));
         let (dung, nhan_dung) = mpsc::channel::<()>();
         let c2 = chung.clone();
@@ -313,18 +446,59 @@ impl DongBoSheet {
         self.chung.lock().unwrap().xin_bang
     }
 
-    pub fn nop(&self, tieu_de: Vec<String>, dong: Vec<Vec<String>>) {
+    pub fn nop(&self, b: super::tron_sheet::BangGhi) {
         let mut c = self.chung.lock().unwrap();
-        c.bang = Some((tieu_de, dong));
+        c.bang = Some(b);
         c.xin_bang = false;
     }
 
     pub fn trang_thai(&self) -> TrangThaiGui {
         self.chung.lock().unwrap().tt.clone()
     }
+
+    /// Hết lần chạy: lần ghi tới không chờ đủ 1 phút từ lần trước (vẫn giữ nhịp thử lại khi lỗi).
+    pub fn ghi_ngay(&self) {
+        let mut c = self.chung.lock().unwrap();
+        c.thay_doi = true;
+        c.ngay = true;
+        c.tt.con_doi = true;
+    }
+
+    /// Còn thay đổi chưa lên Sheet (đã đánh dấu, đang chờ bảng hoặc đang ghi).
+    pub fn con_cho(&self) -> bool {
+        let c = self.chung.lock().unwrap();
+        c.thay_doi || c.xin_bang || c.bang.is_some() || c.dang_ghi
+    }
+
+    /// Sắp bỏ đồng bộ (đóng app, lần chạy mới): nộp luôn bảng cuối để luồng nền ghi nốt trước khi thoát.
+    pub fn chot(&self, b: super::tron_sheet::BangGhi) {
+        let mut c = self.chung.lock().unwrap();
+        if c.thay_doi || c.xin_bang {
+            c.thay_doi = false;
+            c.xin_bang = false;
+            c.bang = Some(b);
+        }
+    }
+
+    /// Chờ luồng nền ghi xong bảng đã nộp, tối đa `han`. `true` = đã ghi hết.
+    pub fn cho_ghi_xong(&self, han: Duration) -> bool {
+        let het = Instant::now() + han;
+        loop {
+            {
+                let c = self.chung.lock().unwrap();
+                if c.bang.is_none() && !c.dang_ghi {
+                    return true;
+                }
+            }
+            if Instant::now() >= het {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
 }
 
-fn luong_dong_bo(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String>, chung: Arc<Mutex<Chung>>, dung: Receiver<()>, ctx: Option<eframe::egui::Context>, khoang: Duration) {
+fn luong_dong_bo(ghi: impl Fn(&super::tron_sheet::BangGhi) -> Result<(), String>, chung: Arc<Mutex<Chung>>, dung: Receiver<()>, ctx: Option<eframe::egui::Context>, khoang: Duration) {
     let mut lan_ghi: Option<Instant> = None;
     let mut thu_lai_luc: Option<Instant> = None;
     let mut lan_loi = 0u32;
@@ -334,26 +508,30 @@ fn luong_dong_bo(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String>, 
         let bay_gio = Instant::now();
         let bang = {
             let mut c = chung.lock().unwrap();
-            let den_luc = lan_ghi.is_none_or(|t| bay_gio - t >= khoang) && thu_lai_luc.is_none_or(|t| bay_gio >= t);
+            let den_luc = (c.ngay || lan_ghi.is_none_or(|t| bay_gio - t >= khoang)) && thu_lai_luc.is_none_or(|t| bay_gio >= t);
             if c.thay_doi && den_luc && c.bang.is_none() && !c.xin_bang {
                 c.thay_doi = false;
+                c.ngay = false;
                 c.xin_bang = true;
                 // Đánh thức giao diện để nộp bảng (giao diện ngủ khi không có thao tác)
                 if let Some(ctx) = &ctx {
                     ctx.request_repaint();
                 }
             }
-            c.bang.take()
+            let b = c.bang.take();
+            c.dang_ghi = b.is_some();
+            b
         };
-        if let Some((td, dong)) = bang {
+        if let Some(b) = bang {
             lan_ghi = Some(Instant::now());
-            let kq = ghi(&td, &dong);
+            let kq = ghi(&b);
             let mut c = chung.lock().unwrap();
+            c.dang_ghi = false;
             match kq {
                 Ok(()) => {
                     lan_loi = 0;
                     thu_lai_luc = None;
-                    c.tt.so_dong = dong.len();
+                    c.tt.so_dong = b.dong.len();
                     c.tt.lan_ghi = Some(std::time::SystemTime::now());
                     c.tt.loi = None;
                     c.tt.con_doi = c.thay_doi;
@@ -375,11 +553,22 @@ fn luong_dong_bo(ghi: impl Fn(&[String], &[Vec<String>]) -> Result<(), String>, 
 mod tests {
     use super::*;
     use crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia;
+    use crate::chuc_nang::boc_tach::core::tron_sheet::BangGhi;
 
     fn khoa_thu() -> (String, rsa::RsaPublicKey) {
         use rsa::pkcs8::{EncodePrivateKey, LineEnding};
         let k = rsa::RsaPrivateKey::new(&mut rand_core::OsRng, 1024).unwrap();
         (k.to_pkcs8_pem(LineEnding::LF).unwrap().to_string(), k.to_public_key())
+    }
+
+    #[test]
+    fn id_thu_muc_drive_tu_link() {
+        let id = "0AbCdEfGhIjKlMnOpQ";
+        assert_eq!(id_thu_muc(&format!("https://drive.google.com/drive/folders/{id}?usp=sharing")).as_deref(), Some(id));
+        assert_eq!(id_thu_muc(&format!("https://drive.google.com/drive/u/0/folders/{id}")).as_deref(), Some(id));
+        assert_eq!(id_thu_muc(&format!("https://drive.google.com/open?id={id}")).as_deref(), Some(id));
+        assert_eq!(id_thu_muc(id).as_deref(), Some(id));
+        assert_eq!(id_thu_muc("https://example.com/abc"), None);
     }
 
     #[test]
@@ -478,11 +667,11 @@ mod tests {
         let ok = json!({ "ok": true }).to_string();
         let (dc, nhan) = may_chu_gia(vec![(200, vec![], ok.clone()), (200, vec![], ok)]);
         let dich = DichSheet::moi(CachGhi::AppsScript { url: format!("{dc}/exec"), bi_mat: String::new() }, "", "Kq").unwrap();
-        let ds = DongBoSheet::moi(move |td, d| dich.ghi_lai(td, d), None, Duration::from_millis(1500));
+        let ds = DongBoSheet::moi(move |b| dich.ghi_lai(&b.tieu_de, &b.dong), None, Duration::from_millis(1500));
         let nop = |ds: &DongBoSheet, n: usize| {
             for _ in 0..100 {
                 if ds.xin_bang() {
-                    ds.nop(vec!["Tên file".into()], (0..n).map(|i| vec![format!("{i}.pdf")]).collect());
+                    ds.nop(BangGhi::moi(vec!["Tên file".into()], (0..n).map(|i| vec![format!("{i}.pdf")]).collect()));
                     return true;
                 }
                 std::thread::sleep(Duration::from_millis(20));
@@ -515,5 +704,27 @@ mod tests {
         let yc: Vec<String> = nhan.try_iter().collect();
         assert_eq!(yc.len(), 2, "5 lần đánh dấu liên tiếp → 1 lần ghi");
         assert!(yc[1].contains("2.pdf") && !ds.trang_thai().con_doi);
+    }
+
+    #[test]
+    fn bo_dong_bo_van_ghi_not_bang_chot() {
+        let (gui, nhan) = mpsc::channel::<usize>();
+        let ds = DongBoSheet::moi(move |b| { gui.send(b.dong.len()).unwrap(); Ok(()) }, None, Duration::from_secs(3600));
+        ds.danh_dau();
+        // Lần đầu ghi ngay; lần đánh dấu sau phải đợi 1 giờ — bỏ đồng bộ thì `chot` vẫn đẩy được bảng cuối
+        for _ in 0..100 {
+            if ds.xin_bang() {
+                ds.nop(BangGhi::moi(vec!["A".into()], vec![vec!["1".into()]]));
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(nhan.recv_timeout(Duration::from_secs(2)), Ok(1));
+        ds.danh_dau();
+        assert!(ds.con_cho());
+        ds.chot(BangGhi::moi(vec!["A".into()], vec![vec!["1".into()], vec!["2".into()]]));
+        assert!(ds.cho_ghi_xong(Duration::from_secs(2)));
+        drop(ds);
+        assert_eq!(nhan.recv_timeout(Duration::from_secs(2)), Ok(2), "bảng chốt được ghi dù chưa hết khoảng");
     }
 }

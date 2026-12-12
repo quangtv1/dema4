@@ -73,7 +73,39 @@ pub(crate) fn dau_cot(ui: &mut egui::Ui, cot: &[Cot]) {
 
 /// Một dòng bảng: `o(i, ui)` vẽ ô thứ `i` (ô căn giữa: widget nằm giữa ô; ô trái: xếp ngang, căn giữa dọc).
 /// `dau`: dòng đầu (không kẻ trên).
-pub(crate) fn dong(ui: &mut egui::Ui, cot: &[Cot], dau: bool, mut o: impl FnMut(usize, &mut egui::Ui)) {
+pub(crate) fn dong(ui: &mut egui::Ui, cot: &[Cot], dau: bool, o: impl FnMut(usize, &mut egui::Ui)) {
+    dong_nen(ui, cot, dau, None, o);
+}
+
+/// Nền chung của 1 dòng đang mở ô Nâng cao và khung mở rộng bên dưới (liền thành 1 khối).
+pub(crate) const NEN_MO_RONG: Color32 = Color32::from_rgb(0xF2, 0xF7, 0xFD);
+/// Màu icon gửi theo lô.
+const MAU_LO: Color32 = Color32::from_rgb(0xC2, 0x7C, 0x0E);
+/// Chú thích chung của icon gửi theo lô.
+pub(crate) const CHU_LO: &str = "Gửi theo lô (Gemini): rẻ hơn nhưng chậm — kết quả trả sau, không đọc ngay";
+
+/// Vẽ icon gửi theo lô tâm `tam`: đồng hồ nét mảnh (vòng tròn + núm trên), kim phút quay chậm — "chờ, kết quả trả sau".
+pub(crate) fn ve_icon_lo(ve: &egui::Painter, tam: egui::Pos2) {
+    let t = ve.ctx().input(|i| i.time) as f32;
+    let net = Stroke::new(1.4, MAU_LO);
+    let r = 6.5;
+    let o = tam + egui::vec2(0.0, 1.0);
+    ve.circle_stroke(o, r, net);
+    // Núm bấm phía trên
+    ve.line_segment([egui::pos2(o.x - 2.0, o.y - r - 2.2), egui::pos2(o.x + 2.0, o.y - r - 2.2)], net);
+    ve.line_segment([egui::pos2(o.x, o.y - r - 2.2), egui::pos2(o.x, o.y - r)], net);
+    // Kim giờ cố định, kim phút quay 1 vòng / 3 giây
+    ve.line_segment([o, o + egui::vec2(0.0, -3.2)], net);
+    let goc = t * std::f32::consts::TAU / 3.0;
+    ve.line_segment([o, o + egui::vec2(goc.sin(), -goc.cos()) * 4.6], net);
+    ve.circle_filled(o, 1.1, MAU_LO);
+    ve.ctx().request_repaint_after(std::time::Duration::from_millis(60));
+}
+
+/// Như `dong`, tô nền `nen` (nếu có) phía sau cả dòng.
+pub(crate) fn dong_nen(ui: &mut egui::Ui, cot: &[Cot], dau: bool, nen: Option<Color32>, mut o: impl FnMut(usize, &mut egui::Ui)) {
+    let cho_nen = nen.map(|_| ui.painter().add(egui::Shape::Noop));
+    let tren = ui.cursor().top();
     let rong = ui.available_width();
     let w = chia(cot, rong);
     if !dau {
@@ -100,6 +132,26 @@ pub(crate) fn dong(ui: &mut egui::Ui, cot: &[Cot], dau: bool, mut o: impl FnMut(
         }
     });
     ui.add_space(9.0);
+    if let (Some(idx), Some(mau)) = (cho_nen, nen) {
+        let r = egui::Rect::from_min_max(egui::pos2(ui.min_rect().left(), tren + 1.0), egui::pos2(ui.min_rect().left() + rong, ui.cursor().top()));
+        // Bo 2 góc trên: dòng mở rộng nối liền khung bên dưới
+        ui.painter().set(idx, egui::Shape::rect_filled(r, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, mau));
+    }
+}
+
+/// Khung mở rộng dưới 1 dòng bảng (Nâng cao…): cùng nền `NEN_MO_RONG` với dòng (vẽ bằng `dong_nen`), liền ngay dưới,
+/// bo 2 góc dưới — nhìn như 1 khối với dòng đang mở. Nội dung thụt trái `thut` cho thẳng cột tên.
+pub(crate) fn khung_mo_rong<R>(ui: &mut egui::Ui, thut: i8, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(NEN_MO_RONG)
+        .corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: 8, se: 8 })
+        .inner_margin(egui::Margin { left: thut, right: 16, top: 4, bottom: 14 })
+        .outer_margin(egui::Margin { bottom: 6, ..Default::default() })
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            noi_dung(ui)
+        })
+        .inner
 }
 
 /// Ô icon 32 × 32 bo 9, nền `nen`, icon `khoa` màu `mau`.
@@ -107,6 +159,14 @@ pub(crate) fn o_icon(ui: &mut egui::Ui, khoa: &str, nen: Color32, mau: Color32) 
     let (r, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
     ui.painter().rect_filled(r, 9.0, nen);
     icon_svg::ve(ui, Rect::from_center_size(r.center(), egui::vec2(16.0, 16.0)), khoa, Some(mau));
+}
+
+/// Ô icon 32 × 32 của dòng gửi theo lô: đồng hồ động trên nền cam rất nhạt (thay icon loại ở đầu dòng, không đẩy chữ).
+pub(crate) fn o_icon_lo(ui: &mut egui::Ui) -> egui::Response {
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
+    ui.painter().rect_filled(r, 9.0, Color32::from_rgb(0xFD, 0xF3, 0xE3));
+    ve_icon_lo(ui.painter(), r.center() - egui::vec2(0.0, 1.0));
+    ph.on_hover_text(CHU_LO)
 }
 
 /// Ô icon xám mặc định.
@@ -241,6 +301,22 @@ pub(crate) fn link(ui: &mut egui::Ui, s: &str) -> egui::Response {
     rh::link(ui, r.min, id, s, rh::chu(13.5))
 }
 
+/// Link gói trong bề rộng còn lại của ô: chữ dài thì cắt "…" (không tràn đè cột bên), rê chuột xem đủ.
+pub(crate) fn link_gon(ui: &mut egui::Ui, s: &str) -> egui::Response {
+    let rong = ui.available_width().max(40.0);
+    let do_rong = |t: &str| ui.painter().layout_no_wrap(t.into(), rh::chu(13.5), rh::XANH).size().x;
+    if do_rong(s) <= rong {
+        return link(ui, s);
+    }
+    let ky: Vec<char> = s.chars().collect();
+    let mut n = ky.len();
+    while n > 1 && do_rong(&format!("{}…", ky[..n].iter().collect::<String>())) > rong {
+        n -= 1;
+    }
+    let gon = format!("{}…", ky[..n].iter().collect::<String>().trim_end());
+    link(ui, &gon).on_hover_text(s)
+}
+
 /// Trạng thái: chấm 8 + chữ 13 (`Some(true)` xanh, `Some(false)` đỏ, `None` xám).
 pub(crate) fn cham(ui: &mut egui::Ui, s: &str, ok: Option<bool>) -> egui::Response {
     let (dot, mau) = match ok {
@@ -256,21 +332,6 @@ pub(crate) fn cham(ui: &mut egui::Ui, s: &str, ok: Option<bool>) -> egui::Respon
     ui.painter().galley(egui::pos2(r.left() + 14.0, r.center().y - g.size().y / 2.0), g, mau);
     ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, s));
     if cat { ph.on_hover_text(s) } else { ph }
-}
-
-/// Thanh tỉ lệ 110 (thanh xanh + "nn%"); `None` = "—".
-pub(crate) fn ty_le(ui: &mut egui::Ui, pt: Option<u32>) {
-    let (r, _) = ui.allocate_exact_size(egui::vec2(110.0, 20.0), Sense::hover());
-    let p = ui.painter();
-    let thanh = Rect::from_min_size(egui::pos2(r.left(), r.center().y - 3.0), egui::vec2(r.width() - 42.0, 6.0));
-    p.rect_filled(thanh, 3.0, rh::VIEN_NHAT);
-    if let Some(pt) = pt {
-        let mut day = thanh;
-        day.set_width(thanh.width() * pt.min(100) as f32 / 100.0);
-        p.rect_filled(day, 3.0, chu_de::nhan(ui.ctx()).chinh);
-    }
-    let s = pt.map_or("—".to_string(), |x| format!("{x}%"));
-    p.text(egui::pos2(thanh.right() + 6.0, r.center().y), egui::Align2::LEFT_CENTER, s, rh::chu(12.5), rh::CHU_VUA);
 }
 
 /// Nhãn loại bo tròn cao 22 (chữ `m` trên nền `n`).
@@ -290,28 +351,69 @@ pub(crate) fn trong(ui: &mut egui::Ui, s: &str) {
     ui.add_space(6.0);
 }
 
-/// Vòng số bước đen 24.
+/// Vòng số bước (màu chính, giống cột các bước bên trái).
 pub(crate) fn so_buoc(ui: &mut egui::Ui, so: u8) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(24.0, 24.0), Sense::hover());
-    ui.painter().circle_filled(r.center(), 12.0, rh::DEN);
+    ui.painter().circle_filled(r.center(), 12.0, crate::giao_dien::chu_de::nhan(ui.ctx()).chinh);
     ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, so.to_string(), rh::dam(12.5), Color32::WHITE);
+}
+
+/// Nền dải tiêu đề thẻ: xanh xám nhạt, tách tiêu đề khỏi nội dung bên dưới.
+const NEN_TIEU_DE: Color32 = Color32::from_rgb(0xEB, 0xF1, 0xF9);
+
+/// Dải tiêu đề thẻ: nền `NEN_TIEU_DE` tràn gần sát mép tấm, (vòng số) + `giua` + `phai` sát mép phải.
+fn dai_tieu_de(ui: &mut egui::Ui, so: Option<u8>, giua: impl FnOnce(&mut egui::Ui), phai: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new()
+        .fill(NEN_TIEU_DE)
+        .corner_radius(10)
+        .outer_margin(egui::Margin { left: -12, right: -12, top: 0, bottom: 0 })
+        .inner_margin(egui::Margin { left: 12, right: 12, top: 6, bottom: 6 })
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.set_min_height(32.0);
+                ui.spacing_mut().item_spacing.x = 10.0;
+                if let Some(s) = so {
+                    so_buoc(ui, s);
+                }
+                giua(ui);
+                ui.with_layout(Layout::right_to_left(Align::Center), phai);
+            });
+        });
+    ui.add_space(10.0);
 }
 
 /// Tiêu đề thẻ kiểu prototype: (vòng số) + tên 17 + chữ nhỏ xám; `phai` vẽ sát mép phải.
 pub(crate) fn tieu_de_the(ui: &mut egui::Ui, so: Option<u8>, ten: &str, nho: &str, phai: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.set_min_height(32.0);
-        ui.spacing_mut().item_spacing.x = 10.0;
-        if let Some(s) = so {
-            so_buoc(ui, s);
-        }
-        ui.label(egui::RichText::new(ten).font(rh::dam(17.0)).color(rh::CHU));
-        if !nho.is_empty() {
-            ui.label(egui::RichText::new(nho).font(rh::chu(13.0)).color(rh::CHU_PHU));
-        }
-        ui.with_layout(Layout::right_to_left(Align::Center), phai);
-    });
-    ui.add_space(6.0);
+    dai_tieu_de(
+        ui,
+        so,
+        |ui| {
+            ui.label(egui::RichText::new(ten).font(rh::dam(17.0)).color(rh::CHU));
+            if !nho.is_empty() {
+                ui.label(egui::RichText::new(nho).font(rh::chu(13.0)).color(rh::CHU_PHU));
+            }
+        },
+        phai,
+    );
+}
+
+/// Biến vùng `r` vừa vẽ (icon / tên ở dòng bảng) thành chỗ bấm mở sửa: con trỏ tay + gợi ý. `true` = vừa bấm.
+pub(crate) fn bam_sua(ui: &mut egui::Ui, r: Rect, id: impl std::hash::Hash + std::fmt::Debug, tip: &str) -> bool {
+    let id = ui.make_persistent_id(("hang_ds_bam_sua", id));
+    ui.interact(r, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tip).clicked()
+}
+
+/// Như `tieu_de_the` nhưng câu giải thích không hiện sẵn: rê chuột vào tiêu đề mới thấy.
+pub(crate) fn tieu_de_the_goi_y(ui: &mut egui::Ui, so: Option<u8>, ten: &str, goi_y: &str, phai: impl FnOnce(&mut egui::Ui)) {
+    dai_tieu_de(
+        ui,
+        so,
+        |ui| {
+            let r = ui.add(egui::Label::new(egui::RichText::new(ten).font(rh::dam(17.0)).color(rh::CHU)).sense(Sense::hover()));
+            r.on_hover_cursor(egui::CursorIcon::Help).on_hover_text(goi_y);
+        },
+        phai,
+    );
 }
 
 /// Tấm trắng bo 16 (đệm 18 × 24) — thẻ trong popup nền xám.

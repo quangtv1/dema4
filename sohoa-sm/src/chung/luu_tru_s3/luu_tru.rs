@@ -138,6 +138,21 @@ pub struct KhoaTruyCap {
     pub bi_mat: Zeroizing<String>,
 }
 
+/// Google Cloud Storage đăng nhập bằng file khoá JSON service account thay khoá HMAC: lưu cùng chỗ với khoá HMAC,
+/// `access` = `sa:<email>`, `bi_mat` = đường dẫn file khoá (nội dung file không chép vào đâu).
+pub const TIEN_TO_SA: &str = "sa:";
+
+impl KhoaTruyCap {
+    pub fn service_account(email: &str, file_khoa: &str) -> Self {
+        Self { access: format!("{TIEN_TO_SA}{}", email.trim()), bi_mat: Zeroizing::new(file_khoa.trim().to_string()) }
+    }
+
+    /// Đường dẫn file khoá service account nếu khoá này là service account.
+    pub fn file_sa(&self) -> Option<&str> {
+        self.access.trim().starts_with(TIEN_TO_SA).then(|| self.bi_mat.trim())
+    }
+}
+
 impl std::fmt::Debug for KhoaTruyCap {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("KhoaTruyCap").finish_non_exhaustive()

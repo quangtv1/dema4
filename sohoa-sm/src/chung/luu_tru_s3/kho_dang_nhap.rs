@@ -188,6 +188,10 @@ fn may_chu_tu_dia_chi(dia_chi: &str) -> Option<String> {
 
 /// Bốn ký tự cuối của Access key (để hiện "…7XQ2"); không có khoá thì rỗng.
 pub fn goi_y_khoa(access: &str) -> String {
+    // Service account: không có Access key để gợi ý
+    if access.trim().starts_with(super::luu_tru::TIEN_TO_SA) {
+        return String::new();
+    }
     let a: Vec<char> = access.trim().chars().collect();
     a[a.len().saturating_sub(4)..].iter().collect()
 }

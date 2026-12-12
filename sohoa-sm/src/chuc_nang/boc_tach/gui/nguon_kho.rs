@@ -263,7 +263,7 @@ impl ManBocTach {
                 }
                 // Chế độ Mặc định: thư mục trên kho thành nguồn duy nhất (lưu vào Cấu hình, màn tự nạp lại)
                 KetQuaDuyet::Chon(n) if std::mem::take(&mut self.cho_nhanh.kho) => {
-                    cfg.profile_nhanh.nguon = vec![crate::chuc_nang::boc_tach::core::profile::NguonProfile { vi_tri: crate::chuc_nang::boc_tach::core::profile::ViTriNguon::Kho(n), bat: true }];
+                    cfg.profile_nhanh.nguon = vec![crate::chuc_nang::boc_tach::core::profile::NguonProfile::moi(crate::chuc_nang::boc_tach::core::profile::ViTriNguon::Kho(n))];
                     cfg_doi = true;
                     None
                 }

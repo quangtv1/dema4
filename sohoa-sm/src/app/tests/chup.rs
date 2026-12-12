@@ -1048,6 +1048,7 @@ fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
         lo_vung: String::new(),
         lo_file_khoa: String::new(),
         xac_thuc_json: ma == "lo",
+        gui_anh: None,
     };
     b.ds_mo_hinh = vec![
         mh("g1", "GPU-01", LoaiMoHinh::NoiBo, "http://10.20.0.36:8001/v1", "Vintern-1B-v3_5"),
@@ -1059,8 +1060,8 @@ fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
         mh("gp", "GPT · Phòng CNTT", LoaiMoHinh::Gpt, "", "gpt-4.1-mini"),
     ];
     b.ds_sheet = vec![
-        SheetKho { ma: "sh1".into(), ten: "Theo dõi hộ tịch 2026".into(), link: "https://docs.google.com/spreadsheets/d/1AbX/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::AppsScript, file_khoa: String::new() },
-        SheetKho { ma: "sh2".into(), ten: "Tổng hợp đất đai".into(), link: "https://docs.google.com/spreadsheets/d/9QwE/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::ServiceAccount, file_khoa: "/khoa.json".into() },
+        SheetKho { ma: "sh1".into(), ten: "Theo dõi hộ tịch 2026".into(), link: "https://docs.google.com/spreadsheets/d/1AbX/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::AppsScript, file_khoa: String::new(), tab: String::new(), ds_tab: Vec::new() },
+        SheetKho { ma: "sh2".into(), ten: "Tổng hợp đất đai".into(), link: "https://docs.google.com/spreadsheets/d/9QwE/edit".into(), cach: crate::chung::cau_hinh::CachGhiSheet::ServiceAccount, file_khoa: "/khoa.json".into(), tab: String::new(), ds_tab: Vec::new() },
     ];
     let g = b.nang_cao;
     let m = |ma: &str, w: u32, bat: bool| MoHinhProfile { ma: ma.into(), trong_so: w, bat, gioi_han: g };
@@ -1070,16 +1071,16 @@ fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
             ma: "p1".into(),
             ten: "Hộ tịch Đống Đa".into(),
             dung: true,
-            nguon: vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: "D:\\SoHoa\\HoTich".into() }, bat: true }, NguonProfile { vi_tri: kho("ho-tich/2026/"), bat: true }],
+            nguon: vec![NguonProfile::moi(ViTriNguon::May { thu_muc: "D:\\SoHoa\\HoTich".into() }), NguonProfile::moi(kho("ho-tich/2026/"))],
             mo_hinh: vec![m("g1", 3, true), m("g3", 2, true), m("gm", 1, true), m("g2", 1, false)],
-            sheet: vec![SheetProfile { ma: "sh1".into(), tab: String::new(), bat: true }],
+            sheet: vec![SheetProfile::co_san("sh1".into())],
             thu_muc_excel: "D:\\SoHoa\\KetQua\\HoTich".into(),
             noi_ket_qua: None,
             excel: true,
-            lo: false,
+            lo: false, ten_excel: String::new(),
         },
-        ProfileBocTach { ma: "p2".into(), ten: "Đất đai — Gemini lô".into(), dung: true, nguon: vec![NguonProfile { vi_tri: kho("dat-dai/"), bat: true }], mo_hinh: vec![m("lo", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: true },
-        ProfileBocTach { ma: "p3".into(), ten: "Thử Claude".into(), dung: false, nguon: vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: "C:\\Users\\sohoa\\Documents".into() }, bat: true }], mo_hinh: vec![m("cl", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false },
+        ProfileBocTach { ma: "p2".into(), ten: "Đất đai — Gemini lô".into(), dung: true, nguon: vec![NguonProfile::moi(kho("dat-dai/"))], mo_hinh: vec![m("lo", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: true, ten_excel: String::new() },
+        ProfileBocTach { ma: "p3".into(), ten: "Thử Claude".into(), dung: false, nguon: vec![NguonProfile::moi(ViTriNguon::May { thu_muc: "C:\\Users\\sohoa\\Documents".into() })], mo_hinh: vec![m("cl", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false, ten_excel: String::new() },
     ];
     b.profile_mac_dinh = "p1".into();
     c
@@ -1137,9 +1138,9 @@ fn chup_profile_kho() {
             let mut cfg = cau_hinh_mau_profile();
             let b = &mut cfg.boc_tach;
             b.profile_chon = MA_NHANH.into();
-            b.profile_nhanh.nguon = vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: std::env::temp_dir().display().to_string() }, bat: true }];
+            b.profile_nhanh.nguon = vec![NguonProfile::moi(ViTriNguon::May { thu_muc: std::env::temp_dir().display().to_string() })];
             b.profile_nhanh.mo_hinh = vec![MoHinhProfile { ma: "gm".into(), trong_so: 1, bat: true, gioi_han: b.nang_cao }];
-            b.profile_nhanh.sheet = vec![SheetProfile { ma: "sh1".into(), tab: String::new(), bat: true }];
+            b.profile_nhanh.sheet = vec![SheetProfile::co_san("sh1".into())];
             UngDungChinh { man: Man::BocTach, cfg, ..Default::default() }
         });
         for _ in 0..10 {
@@ -1155,4 +1156,40 @@ fn chup_profile_kho() {
     chup("app_pf_mh.png", TabCauHinh::BocTach, 2, None);
     chup("app_pf_mh_menu.png", TabCauHinh::BocTach, 2, Some("Thêm mô hình"));
     chup("app_pf_dr.png", TabCauHinh::BocTach, 3, None);
+}
+
+/// Popup profile xếp dọc + cột các bước, ô Nâng cao đã mở, profile gửi theo lô, thẻ Cấu hình mặc định (1600 × 900).
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_profile_doc
+#[test]
+#[ignore = "cần GPU"]
+fn chup_profile_doc() {
+    use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
+    let ra = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    // `pf` = None: chỉ trang Cấu hình › Bóc tách; Some((profile, bước, mở Nâng cao))
+    let chup = |ten: &str, pf: Option<(usize, u8, bool)>| {
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1600.0, 900.0)).with_pixels_per_point(1.0).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            let cfg = cau_hinh_mau_profile();
+            let mut app = UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() };
+            let mut hop = HopCauHinh::moi(&cfg, TabCauHinh::BocTach);
+            match pf {
+                Some((i, b, true)) => hop.bt.mo_profile_mo_rong(&cfg.boc_tach, i, b),
+                Some((i, b, false)) => hop.bt.mo_profile_thu(&cfg.boc_tach, i, b),
+                None => {}
+            }
+            app.mo_cau_hinh(&cc.egui_ctx, hop);
+            app
+        });
+        for _ in 0..12 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        h.render().unwrap().save(ra.join(ten)).unwrap();
+    };
+    chup("doc_bt.png", None);
+    chup("doc_pf1.png", Some((0, 1, false)));
+    chup("doc_pf1_nc_dv.png", Some((0, 1, true)));
+    chup("doc_pf1_nc_mh.png", Some((0, 2, true)));
+    chup("doc_pf1_dr.png", Some((0, 3, false)));
+    chup("doc_pf2_lo.png", Some((1, 2, true)));
 }

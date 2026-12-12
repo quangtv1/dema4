@@ -78,6 +78,10 @@ pub struct MoHinhKho {
     /// Gemini: xác thực bằng file khoá service account (Vertex theo project) thay khoá API.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub xac_thuc_json: bool,
+    /// Kiểu dữ liệu gửi mô hình: `Some(true)` = chỉ ảnh (1 trang mỗi file), `Some(false)` = PDF; `None` = theo loại
+    /// (Nội bộ → ảnh, dịch vụ đám mây → PDF).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gui_anh: Option<bool>,
 }
 
 /// Một Google Sheet trong Kho. URL Web app + mã bí mật của Apps Script ở `khoa_cache` (`sh:<mã>`, `sh:<mã>:bi_mat`).
@@ -91,6 +95,19 @@ pub struct SheetKho {
     /// Service account: đường dẫn file khoá JSON.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub file_khoa: String,
+    /// Tab ghi mặc định (profile không chọn tab riêng); trống = tên thư mục nguồn / tên profile.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tab: String,
+    /// Các tab đọc được lần Kiểm tra gần nhất (để chọn tab không cần mạng).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ds_tab: Vec<String>,
+}
+
+impl SheetKho {
+    /// Tab ghi: tab riêng của profile → tab mặc định của Sheet → `mac_dinh` (tên thư mục / profile).
+    pub fn tab_ghi(&self, tab_profile: &str, mac_dinh: &str) -> String {
+        [tab_profile.trim(), self.tab.trim()].into_iter().find(|t| !t.is_empty()).unwrap_or(mac_dinh).to_string()
+    }
 }
 
 /// Giới hạn gọi + ảnh gửi đi của 1 mô hình trong 1 profile; thẻ Nâng cao dùng cùng kiểu làm mẫu.
@@ -107,8 +124,6 @@ pub struct GioiHan {
     pub dpi: u32,
     pub canh_toi_da: u32,
     pub jpeg: u32,
-    /// Gemini (Vertex): gửi PDF các trang cần đọc trong 1 yêu cầu thay ảnh JPEG từng trang.
-    pub gui_pdf: bool,
 }
 
 /// Cạnh tối đa của ảnh gửi máy chủ nội bộ: mô hình nhỏ có ngữ cảnh ngắn, ảnh A3 300 DPI vượt ngữ cảnh.
@@ -117,7 +132,7 @@ pub const CANH_NOI_BO: u32 = 2048;
 impl Default for GioiHan {
     /// Mẫu Nâng cao mặc định: ảnh A3 @ 300 DPI (cạnh dài 4961 px), JPEG 90.
     fn default() -> Self {
-        Self { yeu_cau_phut: 60, cho_s: 60, song_song: Some(8), max_tokens: 8192, dpi: 300, canh_toi_da: 4961, jpeg: 90, gui_pdf: false }
+        Self { yeu_cau_phut: 60, cho_s: 60, song_song: Some(8), max_tokens: 8192, dpi: 300, canh_toi_da: 4961, jpeg: 90 }
     }
 }
 
@@ -133,11 +148,11 @@ impl GioiHan {
                 g.cho_s = g.cho_s.max(NhaCungCap::NoiBo.cho_mac_dinh_s() as u32);
                 g.yeu_cau_phut = 0;
             }
-            // Gemini (Vertex: quota chia sẻ, đo được > 1.800 yêu cầu / phút không gặp 429): không giới hạn nhịp — gặp 429
-            // thì tự hạ — và tự tính số luồng
+            // Gemini (Vertex: quota chia sẻ, đo được 1.890 yêu cầu / phút không gặp 429): trần 2.000 yêu cầu / phút — gặp
+            // 429 thì tự hạ — số luồng tự tính theo nhịp
             LoaiMoHinh::Gemini => {
                 g.song_song = None;
-                g.yeu_cau_phut = 0;
+                g.yeu_cau_phut = YEU_CAU_PHUT_GEMINI;
             }
             _ => {}
         }
@@ -170,6 +185,45 @@ pub struct NguonProfile {
     pub vi_tri: ViTriNguon,
     #[serde(default = "co")]
     pub bat: bool,
+    /// Nâng cao của đầu vào (chỉ thư mục trên máy; nguồn kho luôn gửi thẳng cả file PDF qua URL).
+    #[serde(default, skip_serializing_if = "NangCaoNguon::la_mac_dinh")]
+    pub nang_cao: NangCaoNguon,
+}
+
+impl NguonProfile {
+    pub fn moi(vi_tri: ViTriNguon) -> Self {
+        Self { vi_tri, bat: true, nang_cao: NangCaoNguon::default() }
+    }
+}
+
+/// Nâng cao của 1 đầu vào trên máy: gửi PDF hay ảnh, thông số ảnh, trang cần đọc.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NangCaoNguon {
+    /// Gửi ảnh JPEG từng trang thay PDF (mặc định gửi PDF; mô hình không nhận PDF thì luôn gửi ảnh).
+    pub gui_anh: bool,
+    pub dpi: u32,
+    pub canh_toi_da: u32,
+    pub jpeg: u32,
+    /// Trang cần đọc: chip như Cắt nâng cao của Tách văn bản (`đầu, cuối`, `1-3`, `5-cuối`); trống = cả file.
+    pub trang: String,
+}
+
+impl Default for NangCaoNguon {
+    fn default() -> Self {
+        let g = GioiHan::default();
+        Self { gui_anh: false, dpi: g.dpi, canh_toi_da: g.canh_toi_da, jpeg: g.jpeg, trang: String::new() }
+    }
+}
+
+impl NangCaoNguon {
+    pub fn la_mac_dinh(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn anh(&self) -> super::anh::CauHinhAnh {
+        super::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8, gui_pdf: !self.gui_anh, trang: self.trang.trim().to_string() }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -187,13 +241,92 @@ pub struct MoHinhProfile {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SheetProfile {
-    /// Mã Sheet trong Kho.
+    /// Mã Sheet trong Kho (cách cũ: Sheet lưu ở Kho đám mây) — vẫn ghi được, giao diện chỉ còn cho bỏ.
+    #[serde(default)]
     pub ma: String,
     /// Tab; trống = tên thư mục nguồn (1 nguồn) / tên profile (nhiều nguồn).
     #[serde(default)]
     pub tab: String,
     #[serde(default = "co")]
     pub bat: bool,
+    /// Mỗi lần chạy app tạo Sheet mới trong thư mục Drive mặc định (tên theo `ten_moi`); Sheet cùng tên đã có thì
+    /// ghi tiếp vào đó.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tao_moi: bool,
+    /// Tên Sheet tạo mới; trống = `{profile}_{ngaygio}`. Ghép được {profile}, {nguon}, {ngay}, {ngaygio}.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ten_moi: String,
+    /// Sheet chỉ định (link đã chia sẻ cho service account): luôn ghi vào Sheet này thay vì tạo mới.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub link: String,
+}
+
+/// Mẫu tên Sheet tạo mới mặc định.
+pub const MAU_TEN_SHEET: &str = "{profile}_{ngaygio}";
+
+impl SheetProfile {
+    /// Ghi vào Sheet có sẵn trong Kho (cách cũ).
+    pub fn co_san(ma: String) -> Self {
+        Self { ma, tab: String::new(), bat: true, tao_moi: false, ten_moi: String::new(), link: String::new() }
+    }
+
+    /// Mặc định: mỗi lần chạy tạo Sheet mới trong thư mục Drive mặc định.
+    pub fn moi() -> Self {
+        Self { tao_moi: true, ..Self::co_san(String::new()) }
+    }
+
+    /// Sheet theo cách cũ (tham chiếu Sheet trong Kho), không phải tạo mới / chỉ định.
+    pub fn la_cu(&self) -> bool {
+        !self.tao_moi && self.link.trim().is_empty() && !self.ma.trim().is_empty()
+    }
+
+    /// Tên Sheet tạo mới sau khi ghép mẫu theo thời điểm chạy `t`.
+    pub fn ten_sheet_moi(&self, profile: &str, nguon: &str, t: chrono::NaiveDateTime) -> String {
+        let mau = if self.ten_moi.trim().is_empty() { MAU_TEN_SHEET } else { self.ten_moi.trim() };
+        let ten = mau
+            .replace("{profile}", profile.trim())
+            .replace("{nguon}", nguon.trim())
+            .replace("{ngaygio}", &t.format("%Y%m%d_%H%M").to_string())
+            .replace("{ngay}", &t.format("%Y%m%d").to_string())
+            .trim_matches(|c: char| c == '_' || c.is_whitespace())
+            .to_string();
+        if ten.is_empty() { "Bóc tách".into() } else { ten }
+    }
+}
+
+/// Sheet app đã ghi gần đây cho một profile (màn Bóc tách chọn lại để đọc lại file chưa OK).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SheetGanDay {
+    pub profile: String,
+    pub ten: String,
+    pub link: String,
+}
+
+/// Ghi nhớ Sheet vừa ghi của profile (mới nhất lên đầu, mỗi profile tối đa 10). `true` khi danh sách đổi.
+pub fn nho_sheet(ds: &mut Vec<SheetGanDay>, profile: &str, ten: &str, link: &str) -> bool {
+    if ds.first().is_some_and(|s| s.profile == profile && s.link == link) {
+        return false;
+    }
+    ds.retain(|s| !(s.profile == profile && s.link == link));
+    ds.insert(0, SheetGanDay { profile: profile.into(), ten: ten.into(), link: link.into() });
+    let mut dem = 0;
+    ds.retain(|s| s.profile != profile || {
+        dem += 1;
+        dem <= 10
+    });
+    true
+}
+
+/// Thư mục Drive (trong Drive dùng chung) chứa các Google Sheet app tạo mới cho profile; ghi bằng khoá service account.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThuMucDrive {
+    pub link: String,
+    /// Tên thư mục đọc được lần Kiểm tra gần nhất.
+    pub ten: String,
+    /// Đường dẫn file khoá JSON service account.
+    pub file_khoa: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -222,15 +355,23 @@ pub struct ProfileBocTach {
     /// bucket Google Cloud Storage; file lô ghi vào chính bucket đó.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lo: bool,
+    /// Tên file Excel riêng của profile (mẫu, nhận `{nguon}` `{profile}` `{ngay}`); trống = mẫu chung ở Cấu hình.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub ten_excel: String,
 }
 
 /// Mã của profile chế độ "Mặc định" ở màn Bóc tách (1 nguồn + 1 mô hình, chọn ngay trên màn) — không nằm trong danh sách profile.
 pub const MA_NHANH: &str = "__mac_dinh_nhanh";
 
 impl ProfileBocTach {
+    /// Mẫu tên file Excel đang dùng: tên riêng của profile, trống → mẫu chung.
+    pub fn mau_excel<'a>(&'a self, mau_chung: &'a str) -> &'a str {
+        if self.ten_excel.trim().is_empty() { mau_chung } else { &self.ten_excel }
+    }
+
     /// Profile chế độ Mặc định lúc chưa chọn gì.
     pub fn nhanh() -> Self {
-        Self { ma: MA_NHANH.into(), ten: "Mặc định".into(), dung: true, nguon: Vec::new(), mo_hinh: Vec::new(), sheet: Vec::new(), thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false }
+        Self { ma: MA_NHANH.into(), ten: "Mặc định".into(), dung: true, nguon: Vec::new(), mo_hinh: Vec::new(), sheet: Vec::new(), thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false, ten_excel: String::new() }
     }
 }
 
@@ -266,10 +407,16 @@ impl MoHinhKho {
             k.file_khoa = self.lo_file_khoa.trim().into();
             k.vung = self.lo_vung.trim().into();
         }
+        k.chi_anh = self.chi_anh();
         k.cho_toi_da = std::time::Duration::from_secs(g.cho_s as u64);
         k.max_tokens = g.max_tokens;
         k.nhip = std::sync::Arc::new(super::mo_hinh::NhipGoi::moi(g.yeu_cau_phut));
         k
+    }
+
+    /// Mô hình chỉ nhận ảnh: mỗi file gửi ảnh 1 trang (mặc định với máy GPU nội bộ).
+    pub fn chi_anh(&self) -> bool {
+        self.gui_anh.unwrap_or(self.loai == LoaiMoHinh::NoiBo)
     }
 
     /// Gemini gọi Vertex bằng file khoá service account.
@@ -299,7 +446,7 @@ impl MoHinhKho {
 
 impl GioiHan {
     pub fn anh(&self) -> super::anh::CauHinhAnh {
-        super::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8, gui_pdf: self.gui_pdf }
+        super::anh::CauHinhAnh { dpi: self.dpi as f32, canh_toi_da: self.canh_toi_da, chat_luong: self.jpeg as u8, gui_pdf: true, trang: String::new() }
     }
 
     /// Số luồng song song khi chạy: `None` (Gemini gửi luôn) → đủ luồng giữ nhịp yêu cầu / phút khi mỗi yêu cầu ~10 giây.
@@ -311,6 +458,9 @@ impl GioiHan {
         }
     }
 }
+
+/// Nhịp mặc định của Gemini: ~1 yêu cầu mất 7–8 giây → tự tính ra ~256 luồng.
+pub const YEU_CAU_PHUT_GEMINI: u32 = 2000;
 
 /// Số luồng khi không giới hạn nhịp và không đặt số luồng (Gemini gửi luôn).
 pub const SONG_SONG_GUI_LUON: u32 = 32;
@@ -356,10 +506,20 @@ const KHOA_AS_BI_MAT_CU: &str = "apps_script_bi_mat";
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn ten_sheet_tao_moi_ghep_mau() {
+        let mut s = SheetProfile::moi();
+        let t = chrono::NaiveDate::from_ymd_opt(2026, 12, 12).unwrap().and_hms_opt(17, 5, 0).unwrap();
+        assert_eq!(s.ten_sheet_moi("Văn bản", "610", t), "Văn bản_20261212_1705", "trống = mẫu tên mặc định");
+        s.ten_moi = "{profile}_{nguon}_{ngay}".into();
+        assert_eq!(s.ten_sheet_moi("Văn bản", "610", t), "Văn bản_610_20261212");
+    }
+
     use super::*;
 
     fn mh(ma: &str, loai: LoaiMoHinh) -> MoHinhKho {
-        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false }
+        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None }
     }
 
     #[test]
@@ -399,15 +559,15 @@ mod tests {
             ten: "Hộ tịch".into(),
             dung: true,
             nguon: vec![
-                NguonProfile { vi_tri: ViTriNguon::May { thu_muc: "/a".into() }, bat: true },
-                NguonProfile { vi_tri: ViTriNguon::Kho(NguonKho { ma_kho: "k1".into(), bucket: "b".into(), tien_to: "ho-tich/".into(), vung: String::new() }), bat: false },
+                NguonProfile { nang_cao: NangCaoNguon { gui_anh: true, trang: "đầu, cuối".into(), ..Default::default() }, ..NguonProfile::moi(ViTriNguon::May { thu_muc: "/a".into() }) },
+                NguonProfile { bat: false, ..NguonProfile::moi(ViTriNguon::Kho(NguonKho { ma_kho: "k1".into(), bucket: "b".into(), tien_to: "ho-tich/".into(), vung: String::new() })) },
             ],
             mo_hinh: vec![MoHinhProfile { ma: "noi_bo".into(), trong_so: 3, bat: true, gioi_han: GioiHan::default() }],
-            sheet: vec![SheetProfile { ma: "sheet".into(), tab: String::new(), bat: true }],
+            sheet: vec![SheetProfile::co_san("sheet".into())],
             thu_muc_excel: String::new(),
             noi_ket_qua: None,
             excel: true,
-            lo: false,
+            lo: false, ten_excel: String::new(),
         };
         let s = serde_json::to_string(&vec![p.clone()]).unwrap();
         assert_eq!(serde_json::from_str::<Vec<ProfileBocTach>>(&s).unwrap(), vec![p]);

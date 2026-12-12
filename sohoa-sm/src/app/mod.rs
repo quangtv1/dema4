@@ -560,6 +560,7 @@ impl eframe::App for UngDungChinh {
             let _ = crate::chung::cau_hinh::ghi(&self.cfg);
         }
         crate::chung::nhip::bao_tat();
+        crate::chung::nhat_ky_sap::ket_thuc_phien();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
@@ -583,6 +584,7 @@ impl eframe::App for UngDungChinh {
             if self.cho_dong {
                 self.ghi_gan_day();
                 self.tach.ghi_cache();
+                self.boc_tach.chot_sheet(Some(std::time::Duration::from_secs(10)));
             } else if self.co_viec_do_dang() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.hoi_dong_chay = true;
@@ -592,6 +594,7 @@ impl eframe::App for UngDungChinh {
             } else {
                 self.ghi_gan_day();
                 self.tach.ghi_cache();
+                self.boc_tach.chot_sheet(Some(std::time::Duration::from_secs(10)));
             }
         }
         self.hop_hoi_dong(&ctx);

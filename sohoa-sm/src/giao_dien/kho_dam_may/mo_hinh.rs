@@ -78,6 +78,7 @@ impl HopMoHinh {
             lo_vung: String::new(),
             lo_file_khoa: String::new(),
             xac_thuc_json: false,
+            gui_anh: None,
         };
         Self { sua: None, m, khoa: String::new(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now() }
     }
@@ -119,6 +120,15 @@ impl HopMoHinh {
             Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
             Err(TryRecvError::Disconnected) => self.thu = None,
         }
+    }
+
+    /// Kết quả Test kết nối trong hộp để bảng ngoài hiện theo: (mã mô hình, kết quả rút gọn "x s").
+    /// `ma_luu` = mã vừa lưu (mô hình mới chưa có mã trước khi Lưu).
+    pub fn ket_qua_thu(&self, ma_luu: Option<&str>) -> Option<(String, Result<String, String>)> {
+        let ma = ma_luu.or(self.sua.as_deref())?.to_string();
+        // "Kết nối được · 12 model · 1,2 s" → "1,2 s" (bảng chỉ cần thời gian, chấm xanh là đủ biết gọi được)
+        let kq = self.kq_thu.clone()?.map(|c| c.rsplit(" · ").next().unwrap_or(&c).to_string());
+        Some((ma, kq))
     }
 
     fn kiem(&self) -> Option<String> {
@@ -196,6 +206,7 @@ pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach,
                     nut.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Chọn model"));
                 });
             });
+            o_du_lieu_gui(ui, rh, m);
             khung::truong(ui, rh, "", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!dang_thu, egui::Button::new(if dang_thu { "Đang kiểm tra…" } else { "Test kết nối" })).clicked() {
@@ -230,6 +241,20 @@ pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach,
         }
         _ => None,
     }
+}
+
+/// Ô dữ liệu gửi mô hình: PDF (cả file / dải trang, 1 yêu cầu) hay chỉ ảnh 1 trang (máy chủ không nhận PDF, vd Vintern).
+fn o_du_lieu_gui(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
+    khung::truong(ui, rh, "Dữ liệu gửi", |ui| {
+        let mut anh = m.chi_anh();
+        ui.horizontal(|ui| {
+            let a = ui.radio_value(&mut anh, false, "PDF").on_hover_text("Gửi cả file PDF (hoặc dải trang chọn ở Nâng cao của đầu vào) trong 1 yêu cầu");
+            let b = ui.radio_value(&mut anh, true, "Ảnh (1 trang)").on_hover_text("Máy chủ chỉ đọc ảnh: mỗi file gửi ảnh trang đầu (hoặc trang chọn ở Nâng cao của đầu vào)");
+            if a.changed() || b.changed() {
+                m.gui_anh = Some(anh);
+            }
+        });
+    });
 }
 
 /// Ô chọn xác thực của Gemini gửi luôn: khoá API / file JSON service account.
@@ -332,7 +357,7 @@ impl KiemTraMoHinh {
         std::thread::spawn(move || {
             let t = Instant::now();
             let kq = {
-                k.ket_noi(&g, &khoa_api).liet_ke_model().map(|_| format!("Kết nối được · {:.1} s", t.elapsed().as_secs_f32()).replace('.', ",")).map_err(|e| e.to_string())
+                k.ket_noi(&g, &khoa_api).liet_ke_model().map(|_| format!("{:.1} s", t.elapsed().as_secs_f32()).replace('.', ",")).map_err(|e| e.to_string())
             };
             let _ = gui.send(kq);
             ctx.request_repaint();
@@ -340,6 +365,13 @@ impl KiemTraMoHinh {
         self.kq.remove(&ma);
         self.cho.retain(|(m, _)| *m != ma);
         self.cho.push((ma, nhan));
+    }
+
+    /// Ghi kết quả thử từ nơi khác (Test kết nối trong hộp sửa mô hình); đang kiểm tra thì giữ lượt đang chạy.
+    pub fn dat(&mut self, ma: String, kq: Result<String, String>) {
+        if !self.dang(&ma) {
+            self.kq.insert(ma, kq);
+        }
     }
 
     pub fn nhan(&mut self, ctx: &egui::Context) {
@@ -484,7 +516,11 @@ pub fn xoa(ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>, ma: &st
 /// Trạng thái (Kiểm tra, ✎, ⋯ Xoá), ghi chú cuối thẻ.
 pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiMoHinh, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
     if let Some(hop) = &mut st.hop {
-        if ve_hop(ui.ctx(), hop, ch, khoa).is_some() {
+        let kq = ve_hop(ui.ctx(), hop, ch, khoa);
+        if let Some((ma, k)) = hop.ket_qua_thu(kq.clone().flatten().as_deref()) {
+            st.thu.dat(ma, k);
+        }
+        if kq.is_some() {
             st.hop = None;
         }
     }
@@ -503,7 +539,7 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiMoHinh, ch: &mut CauHinhBocTa
     crate::chuc_nang::cau_hinh::gui::the_tuy_bien(
         ui,
         |ui| {
-            ui.label(RichText::new("Mô hình đọc").font(crate::giao_dien::rh::dam(16.0)).color(crate::giao_dien::rh::CHU));
+            ui.label(RichText::new("Kho mô hình OCR").font(crate::giao_dien::rh::dam(16.0)).color(crate::giao_dien::rh::CHU));
             ui.label(RichText::new(format!("({tong})")).font(crate::giao_dien::rh::chu(13.0)).color(crate::giao_dien::rh::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 them = hd::pill(ui, "Thêm mô hình", Some("pf_cong"), false, hd::KieuPill::VienXanh, true, true).clicked();
@@ -529,7 +565,7 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiMoHinh, ch: &mut CauHinhBocTa
                 }
             });
             ui.add_space(8.0);
-            let cot = [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(130.0, false, "Loại"), hd::cot(150.0, false, "Model"), hd::cot_phai(300.0, "Trạng thái")];
+            let cot = [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(110.0, false, "Loại"), hd::cot(150.0, false, "Model"), hd::cot(200.0, false, "Trạng thái"), hd::cot(100.0, false, "Hành động")];
             let ds: Vec<MoHinhKho> = sap_xep(&ch.ds_mo_hinh).into_iter().filter(|m| st.loc.is_none_or(|l| m.loai == l)).collect();
             if ds.is_empty() {
                 hd::trong(ui, "Chưa có mô hình nào — bấm Thêm mô hình.");
@@ -540,9 +576,18 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiMoHinh, ch: &mut CauHinhBocTa
                 let (tt, ok) = st.thu.trang_thai(m, khoa);
                 let dang = st.thu.dang(&m.ma);
                 hd::dong(ui, &cot, i == 0, |c, ui| match c {
-                    0 => o_loai(ui, m.loai),
+                    // Bấm icon / tên = mở sửa
+                    0 => {
+                        o_loai(ui, m.loai);
+                        if hd::bam_sua(ui, ui.min_rect(), ("mh_ic", &m.ma), "Sửa mô hình") {
+                            viec = Some((m.ma.clone(), 0));
+                        }
+                    }
                     1 => {
-                        hd::ten2(ui, &m.ten, &dia_chi_ngan(m), None, false);
+                        let r = hd::ten2(ui, &m.ten, &dia_chi_ngan(m), None, false);
+                        if hd::bam_sua(ui, r.rect, ("mh_ten", &m.ma), "Sửa mô hình") {
+                            viec = Some((m.ma.clone(), 0));
+                        }
                     }
                     2 => {
                         let (mm, n, _) = mau_loai(m.loai);
@@ -551,47 +596,38 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiMoHinh, ch: &mut CauHinhBocTa
                     3 => {
                         hd::chu(ui, &m.model_dung(), crate::giao_dien::rh::CHU_VUA);
                     }
-                    _ => {
-                        let ba = hd::nut_ic(ui, "pf_ba", "Sửa · Xoá", true);
-                        hd::menu(&ba, 200.0).show(|ui| {
-                            if hd::menu_muc(ui, Some(("pf_ten", crate::giao_dien::rh::CHU_VUA)), "Sửa mô hình", "", false, None) {
-                                viec = Some((m.ma.clone(), 0));
-                            }
-                            if hd::menu_muc(ui, Some(("pf_rac", hd::CHU_LOI)), "Xoá mô hình…", "", false, Some(hd::CHU_LOI)) {
-                                viec = Some((m.ma.clone(), 1));
-                            }
-                        });
-                        if hd::nut_ic(ui, "pf_ten", "Sửa", true).clicked() {
-                            viec = Some((m.ma.clone(), 0));
-                        }
-                        let nhan = "Kiểm tra";
-                        if hd::pill(ui, nhan, None, false, hd::KieuPill::Vien, true, !dang).clicked() {
-                            viec = Some((m.ma.clone(), 2));
-                        }
+                    4 => {
                         hd::cham(ui, &tt, ok);
                     }
+                    _ => {
+                        if !dang && hd::link(ui, "Kiểm tra").on_hover_text("Gọi thử mô hình (liệt kê model)").clicked() {
+                            viec = Some((m.ma.clone(), 2));
+                        }
+                        if hd::nut_ic(ui, "pf_rac", "Xoá mô hình", true).clicked() {
+                            viec = Some((m.ma.clone(), 1));
+                        }
+                    }
                 });
-                if st.hoi_xoa.as_deref() == Some(m.ma.as_str()) {
-                    let dung = profile_dung(ch, &m.ma);
-                    ui.horizontal_wrapped(|ui| {
-                        let chu = if dung.is_empty() { format!("Xoá mô hình {}?", m.ten) } else { format!("Xoá mô hình {}? Sẽ gỡ khỏi profile: {}", m.ten, dung.join(", ")) };
-                        ui.label(RichText::new(chu).font(crate::giao_dien::rh::chu(13.0)).color(hd::CHU_LOI));
-                        if hd::pill(ui, "Xoá", Some("pf_rac"), false, hd::KieuPill::Do, true, true).clicked() {
-                            xoa(ch, khoa, &m.ma);
-                            st.hoi_xoa = None;
-                        }
-                        if hd::pill(ui, "Huỷ", None, false, hd::KieuPill::Vien, true, true).clicked() {
-                            st.hoi_xoa = None;
-                        }
-                    });
-                    ui.add_space(6.0);
-                }
             }
             ui.add_space(6.0);
             ui.label(RichText::new("Máy chủ nội bộ và tài khoản API chung một bảng, sắp theo loại (icon + màu). Profile nào cũng chọn lại từ đây.").font(crate::giao_dien::rh::chu(12.5)).color(crate::giao_dien::rh::CHU_PHU));
             ui.add_space(6.0);
         },
     );
+    // Xoá: popup xác nhận (kèm các profile sẽ bị gỡ mô hình)
+    if let Some(ma) = st.hoi_xoa.clone() {
+        let ten = ch.ds_mo_hinh.iter().find(|m| m.ma == ma).map_or_else(|| ma.clone(), |m| m.ten.clone());
+        let dung = profile_dung(ch, &ma);
+        let cau = if dung.is_empty() { format!("Xoá mô hình {ten} khỏi Kho đám mây?") } else { format!("Xoá mô hình {ten}? Sẽ gỡ khỏi profile: {}", dung.join(", ")) };
+        match crate::giao_dien::kho_dam_may::xac_nhan_xoa(ui.ctx(), "Xoá mô hình", &cau) {
+            Some(true) => {
+                xoa(ch, khoa, &ma);
+                st.hoi_xoa = None;
+            }
+            Some(false) => st.hoi_xoa = None,
+            None => {}
+        }
+    }
     if them {
         st.chon_loai = true;
     }

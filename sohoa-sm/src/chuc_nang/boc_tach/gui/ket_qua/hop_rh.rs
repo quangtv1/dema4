@@ -22,6 +22,8 @@ pub(crate) struct ThongTinChay<'a> {
     pub thu_muc: &'a str,
     pub files: &'a [FilePdf],
     pub loai: Option<&'a LoaiTaiLieu>,
+    /// Trang cần đọc theo Nâng cao của đầu vào (chip, trống = cả file).
+    pub trang: &'a str,
     /// Chữ tóm tắt mô hình đang bật của profile.
     pub mo_hinh: String,
     /// Nơi ghi: Excel + số Google Sheet của profile.
@@ -53,8 +55,8 @@ fn bao_xac_nhan(nut: NutChay, tong_file: usize, da_co: usize) -> Option<(KieuBao
 
 /// Bảng khoá – giá trị của hộp xác nhận: nguồn, mô hình, loại tài liệu, nơi ghi.
 fn dong_xac_nhan(t: &ThongTinChay, ds: &[usize]) -> Vec<(&'static str, String)> {
-    // Số trang thật sự gửi đọc theo trang đọc của loại tài liệu
-    let trang: usize = ds.iter().filter_map(|&i| t.files.get(i)).map(|f| t.loai.map_or(f.so_trang, |l| l.trang_doc.cac_trang(f.so_trang).len())).sum();
+    // Số trang thật sự gửi đọc theo trang đã chọn ở Nâng cao của đầu vào
+    let trang: usize = ds.iter().filter_map(|&i| t.files.get(i)).map(|f| crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(t.trang, f.so_trang).len()).sum();
     vec![
         ("Nguồn", format!("{} · {} file · {} trang sẽ đọc", t.thu_muc.trim(), so_nguyen(ds.len()), so_nguyen(trang))),
         ("Mô hình đọc", t.mo_hinh.clone()),
@@ -235,7 +237,7 @@ mod tests {
     use super::*;
 
     fn thong_tin<'a>(files: &'a [FilePdf], loai: Option<&'a LoaiTaiLieu>) -> ThongTinChay<'a> {
-        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, mo_hinh: "GPU-01".into(), ghi_ra: "/d/Van_ban_boc_tach.xlsx".into() }
+        ThongTinChay { thu_muc: "/d/Van_ban", files, loai, trang: if loai.is_some() { "đầu, cuối" } else { "" }, mo_hinh: "GPU-01".into(), ghi_ra: "/d/Van_ban_boc_tach.xlsx".into() }
     }
 
     fn file(ten: &str, so_trang: usize) -> FilePdf {
@@ -256,16 +258,16 @@ mod tests {
     }
 
     #[test]
-    fn bang_xac_nhan_dem_trang_theo_trang_doc_cua_loai() {
+    fn bang_xac_nhan_dem_trang_theo_trang_da_chon() {
         let loai = crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san().remove(0);
         let files = [file("a.pdf", 4), file("b.pdf", 1), file("c.pdf", 3)];
-        // Văn bản hành chính đọc trang đầu + trang cuối: 4 → 2, 1 → 1, 3 → 2
+        // Đọc trang đầu + trang cuối: 4 → 2, 1 → 1, 3 → 2
         let hang = dong_xac_nhan(&thong_tin(&files, Some(&loai)), &[0, 1, 2]);
         assert_eq!(hang[0].1, "/d/Van_ban · 3 file · 5 trang sẽ đọc");
         assert_eq!(hang[2].1, format!("{} · {} trường", loai.ten, loai.truong.len()));
         // Chỉ chạy 1 file
         assert_eq!(dong_xac_nhan(&thong_tin(&files, Some(&loai)), &[0])[0].1, "/d/Van_ban · 1 file · 2 trang sẽ đọc");
-        // Chưa chọn loại: tính mọi trang
+        // Không chọn trang: tính mọi trang
         assert_eq!(dong_xac_nhan(&thong_tin(&files, None), &[0, 1])[0].1, "/d/Van_ban · 2 file · 5 trang sẽ đọc");
         assert!(hang[3].1.ends_with("Van_ban_boc_tach.xlsx"), "{}", hang[3].1);
     }

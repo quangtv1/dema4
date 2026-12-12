@@ -22,6 +22,7 @@ pub(crate) struct ChoNguonNhanh {
     /// Hộp chọn thư mục ghi Excel (Kết quả: Đường dẫn) đang mở.
     ket_qua: Option<Receiver<Option<PathBuf>>>,
     /// Hộp Google Sheet đang mở: (mã Sheet trong Kho, tab).
+    /// Hộp chọn Sheet của chế độ nhanh đang mở: (link, tab).
     hop_sheet: Option<(String, String)>,
 }
 
@@ -46,6 +47,23 @@ impl KieuKetQua {
 }
 
 impl ManBocTach {
+    /// Nút "Nâng cao" của đầu vào trên máy đang xem: popup chọn gửi PDF / ảnh và trang đọc (ghi thẳng vào profile).
+    pub(crate) fn nut_nang_cao_nguon(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach) -> bool {
+        let tom_tat = self.nang_cao_nguon_mut(cfg).map(|nc| super::nang_cao_nguon::tom_tat(nc)).unwrap_or_default();
+        let nut = crate::giao_dien::hang_ds::link(ui, "Nâng cao ▾").on_hover_text(format!("Gửi cho mô hình: {tom_tat}"));
+        let mut doi = false;
+        let khoa = self.dang_chay();
+        egui::Popup::menu(&nut).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
+            ui.set_min_width(560.0);
+            ui.add_enabled_ui(!khoa, |ui| {
+                if let Some(nc) = self.nang_cao_nguon_mut(cfg) {
+                    doi = super::nang_cao_nguon::ve(ui, nc);
+                }
+            });
+        });
+        doi
+    }
+
     /// Profile đang chọn có mô hình Gemini đang bật (mới hiện ô "Theo lô").
     pub(crate) fn co_gemini(&self, cfg: &CauHinhBocTach) -> bool {
         self.profile_hien_tai(cfg).is_some_and(|p| p.mo_hinh.iter().any(|m| m.bat && crate::chuc_nang::boc_tach::core::profile::tim(&cfg.ds_mo_hinh, &m.ma).is_some_and(|k| k.loai == crate::chuc_nang::boc_tach::core::profile::LoaiMoHinh::Gemini)))
@@ -169,7 +187,9 @@ impl ManBocTach {
             Ok(tm) => {
                 self.cho_nhanh.thu_muc = None;
                 let Some(tm) = tm else { return false };
-                cfg.profile_nhanh.nguon = vec![NguonProfile { vi_tri: ViTriNguon::May { thu_muc: tm.display().to_string() }, bat: true }];
+                // Đổi thư mục giữ nguyên Nâng cao của đầu vào trên máy đang dùng
+                let nang_cao = cfg.profile_nhanh.nguon.iter().find(|n| matches!(n.vi_tri, ViTriNguon::May { .. })).map(|n| n.nang_cao.clone()).unwrap_or_default();
+                cfg.profile_nhanh.nguon = vec![NguonProfile { nang_cao, ..NguonProfile::moi(ViTriNguon::May { thu_muc: tm.display().to_string() }) }];
                 true
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => false,
@@ -227,9 +247,8 @@ impl ManBocTach {
             // Chọn lại cùng kiểu cũng mở hộp: đổi thư mục / Sheet khác
             Some(KieuKetQua::DuongDan) => self.cho_nhanh.ket_qua = Some(crate::giao_dien::chon_thu_muc::chon_thu_muc_nen(&cfg.profile_nhanh.thu_muc_excel, ui.ctx())),
             Some(KieuKetQua::Sheet) => {
-                let s = cfg.profile_nhanh.sheet.iter().find(|s| s.bat);
-                let ma = s.map(|s| s.ma.clone()).or_else(|| cfg.ds_sheet.first().map(|k| k.ma.clone())).unwrap_or_default();
-                self.cho_nhanh.hop_sheet = Some((ma, s.map(|s| s.tab.clone()).unwrap_or_default()));
+                let s = cfg.profile_nhanh.sheet.iter().find(|s| s.bat && !s.la_cu());
+                self.cho_nhanh.hop_sheet = Some(s.map_or_else(Default::default, |s| (s.link.clone(), s.tab.clone())));
             }
             None => {}
         }
@@ -241,11 +260,10 @@ impl ManBocTach {
                 }
             }
             KieuKetQua::Sheet => {
-                let k = cfg.profile_nhanh.sheet.iter().find(|s| s.bat).and_then(|s| cfg.ds_sheet.iter().find(|k| k.ma == s.ma).map(|k| (k, s.tab.clone())));
-                if let Some((k, tab)) = k {
-                    let tab = if tab.trim().is_empty() { "tên thư mục nguồn".to_string() } else { tab };
-                    if crate::giao_dien::hang_ds::link(ui, "sheet").on_hover_text(format!("{} · tab: {tab}\nBấm để mở trang tính", k.ten)).clicked() && !k.link.trim().is_empty() {
-                        ui.ctx().open_url(egui::OpenUrl::new_tab(k.link.trim()));
+                if let Some(s) = cfg.profile_nhanh.sheet.iter().find(|s| s.bat && !s.link.trim().is_empty()) {
+                    let tab = if s.tab.trim().is_empty() { "tên thư mục nguồn" } else { s.tab.trim() };
+                    if crate::giao_dien::hang_ds::link(ui, "sheet").on_hover_text(format!("{}\nTab: {tab} · bấm để mở trang tính", s.link.trim())).clicked() {
+                        ui.ctx().open_url(egui::OpenUrl::new_tab(s.link.trim()));
                     }
                 }
             }
@@ -276,34 +294,38 @@ impl ManBocTach {
         }
     }
 
-    /// Hộp "Ghi kết quả ra Google Sheet": chọn Sheet trong Kho + tab. Trả `true` khi Cấu hình đổi.
+    /// Hộp "Ghi kết quả ra Google Sheet": dán link Sheet (đã chia sẻ cho email service account) + tab. Trả `true` khi Cấu hình đổi.
     fn hop_sheet_nhanh(&mut self, ctx: &egui::Context, cfg: &mut CauHinhBocTach) -> bool {
         use crate::giao_dien::khung_hop as kh;
-        let Some((ma, tab)) = &mut self.cho_nhanh.hop_sheet else { return false };
+        let Some((link, tab)) = &mut self.cho_nhanh.hop_sheet else { return false };
         let mut xong: Option<bool> = None;
         let ph = kh::hop(ctx, "bt_hop_sheet_nhanh", 460.0, "Ghi kết quả ra Google Sheet", |ui| {
             egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
-                if cfg.ds_sheet.is_empty() {
-                    ui.label(egui::RichText::new("Chưa có Google Sheet nào. Thêm Sheet (link + cách ghi) ở Cấu hình › Kho đám mây › Google Sheet.").color(crate::giao_dien::rh::CHU_PHU));
-                    return;
-                }
-                ui.label(egui::RichText::new("Google Sheet").color(crate::giao_dien::rh::CHU_PHU));
-                let hien = cfg.ds_sheet.iter().find(|k| k.ma == *ma).map_or("— Chọn Sheet —".to_string(), |k| k.ten.clone());
-                egui::ComboBox::from_id_salt("bt_hop_sheet_chon").icon(crate::giao_dien::widget::mui_ten_chon).width(ui.available_width()).selected_text(hien).show_ui(ui, |ui| {
-                    for k in &cfg.ds_sheet {
-                        ui.selectable_value(ma, k.ma.clone(), &k.ten).on_hover_text(&k.link);
+                let file = Some(cfg.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).unwrap_or_default();
+                match crate::chuc_nang::boc_tach::gui::cau_hinh::email_service_account(&file) {
+                    Some(e) => {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(egui::RichText::new("Chia sẻ Sheet quyền Biên tập cho").color(crate::giao_dien::rh::CHU_PHU));
+                            ui.label(egui::RichText::new(&e).strong());
+                            if ui.small_button("Chép").clicked() {
+                                ui.ctx().copy_text(e.clone());
+                            }
+                        });
                     }
-                });
-                if let Some(k) = cfg.ds_sheet.iter().find(|k| k.ma == *ma) {
-                    ui.label(egui::RichText::new(&k.link).size(crate::giao_dien::chu_de::co(11.5)).color(crate::giao_dien::rh::CHU_MO));
+                    None => {
+                        ui.label(egui::RichText::new("Chưa có khoá service account: chọn ở Cấu hình › Kho đám mây › Tài khoản Google.").color(crate::giao_dien::rh::DO));
+                    }
                 }
+                ui.add_space(8.0);
+                ui.label(egui::RichText::new("Link Google Sheet").color(crate::giao_dien::rh::CHU_PHU));
+                ui.add(kh::o_nhap(link).desired_width(f32::INFINITY).hint_text("https://docs.google.com/spreadsheets/d/…"));
                 ui.add_space(8.0);
                 ui.label(egui::RichText::new("Tab sẽ ghi").color(crate::giao_dien::rh::CHU_PHU));
                 ui.add(kh::o_nhap(tab).desired_width(f32::INFINITY).hint_text("Để trống = tên thư mục nguồn"));
             });
             kh::chan(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let duoc = cfg.ds_sheet.iter().any(|k| k.ma == *ma);
+                    let duoc = crate::chuc_nang::boc_tach::core::sheet::id_sheet(link).is_some();
                     if ui.add_enabled(duoc, kh::nut_chan_mau("Lưu", crate::giao_dien::rh::XANH)).clicked() {
                         xong = Some(true);
                     }
@@ -317,12 +339,12 @@ impl ManBocTach {
             xong = Some(false);
         }
         let Some(luu) = xong else { return false };
-        let (ma, tab) = self.cho_nhanh.hop_sheet.take().unwrap_or_default();
+        let (link, tab) = self.cho_nhanh.hop_sheet.take().unwrap_or_default();
         if !luu {
             return false;
         }
         let p = &mut cfg.profile_nhanh;
-        p.sheet = vec![SheetProfile { ma, tab: tab.trim().to_string(), bat: true }];
+        p.sheet = vec![SheetProfile { tab: tab.trim().to_string(), link: link.trim().to_string(), ..SheetProfile::co_san(String::new()) }];
         p.excel = false;
         p.thu_muc_excel.clear();
         true

@@ -11,11 +11,11 @@ use std::time::{Duration, Instant};
 use eframe::egui::{self, Color32, RichText, Sense};
 
 use crate::chuc_nang::boc_tach::core::profile::{self as pf, GioiHan, LoaiMoHinh, MoHinhProfile, NguonProfile, ProfileBocTach, SheetProfile, ViTriNguon};
-use crate::chung::cau_hinh::{CauHinhBocTach, CANH_KHOANG, CHO_KHOANG, DPI_KHOANG, JPEG_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG, YEU_CAU_PHUT_KHOANG};
+use crate::chung::cau_hinh::{CauHinhBocTach, CHO_KHOANG, SONG_SONG_KHOANG, TOKEN_KHOANG, YEU_CAU_PHUT_KHOANG};
 use crate::chung::luu_tru_s3::bi_mat::KhoBiMat;
 use crate::giao_dien::hang_ds::{self as hd, cot, cot_gian, Cot, KieuPill};
 use crate::giao_dien::kho_dam_may::dang_nhap::{HopDangNhap, KetQuaDangNhap};
-use crate::giao_dien::kho_dam_may::{self as kdm, duyet::{HopDuyet, KetQuaDuyet}, mo_hinh as kmh, sheet as ksh};
+use crate::giao_dien::kho_dam_may::{self as kdm, duyet::{HopDuyet, KetQuaDuyet}, mo_hinh as kmh};
 use crate::giao_dien::rh;
 
 pub enum KetQua {
@@ -24,6 +24,9 @@ pub enum KetQua {
     Luu,
     Huy,
 }
+
+/// Bề rộng cột các bước bên trái hộp profile.
+const RONG_COT_BUOC: f32 = 200.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Buoc {
@@ -39,15 +42,20 @@ pub struct HopProfile {
     buoc: Buoc,
     hop_mh: Option<kmh::HopMoHinh>,
     chon_loai: bool,
-    hop_sheet: Option<ksh::HopSheet>,
     dang_nhap: Option<HopDangNhap>,
     /// Hộp chọn thư mục trên kho: (nguồn đang sửa — `None` = thêm mới, hộp).
     duyet: Option<(Option<usize>, HopDuyet)>,
     bm: Option<Arc<dyn KhoBiMat>>,
     /// Dòng mô hình đang mở phần Giới hạn.
     gioi_han_mo: Option<usize>,
-    /// Dòng Sheet đang sửa tab.
-    sua_tab: Option<usize>,
+    /// Nguồn trên máy đang mở ô Nâng cao (bước 1).
+    nguon_mo: Option<usize>,
+    /// Ô Excel (thư mục + tên file) đang mở ở bước 3.
+    excel_mo: bool,
+    /// Bước cần cuộn tới (lỗi khi Lưu).
+    cuon_toi: Option<Buoc>,
+    /// Mở ô tuỳ chọn Google Sheet (tạo mới / chỉ định) ở bước 3.
+    sheet_mo: bool,
     thu: kmh::KiemTraMoHinh,
     loi: Option<String>,
     mo_luc: Instant,
@@ -74,25 +82,37 @@ pub fn ten_ngan_nguon(ch: &CauHinhBocTach, n: &NguonProfile) -> String {
     }
 }
 
-const COT_MH: [Cot; 9] = [
+// Mọi bảng cùng khuôn: icon | tên (giãn) | thiết lập | thao tác; chỉ bảng mô hình có cột Dùng (tạm không gửi)
+const COT_NGUON: [Cot; 5] = [cot(32.0, true, ""), cot_gian("Nguồn"), cot(250.0, false, "Gửi cho mô hình"), cot(110.0, false, "Thư mục"), cot(32.0, true, "Bỏ")];
+
+const COT_MH: [Cot; 7] = [
+    cot(44.0, true, "Dùng"),
     cot(32.0, true, ""),
-    cot(290.0, false, "Mô hình"),
-    cot(40.0, true, "Dùng"),
-    cot(120.0, false, "Trạng thái"),
-    cot_gian(""),
+    cot_gian("Mô hình"),
+    cot(140.0, false, "Trạng thái"),
     cot(70.0, true, "Trọng số"),
-    cot(130.0, false, "Tỉ lệ"),
-    cot(32.0, true, "Sửa"),
+    cot(190.0, false, "Nâng cao"),
     cot(32.0, true, "Bỏ"),
 ];
 
-fn cot_3(ten: &'static str, o: &'static str) -> [Cot; 6] {
-    [cot(32.0, true, ""), cot(340.0, false, ten), cot(40.0, true, "Dùng"), cot_gian(o), cot(32.0, true, "Sửa"), cot(32.0, true, "Bỏ")]
+const COT_RA: [Cot; 5] = [cot(32.0, true, ""), cot_gian("Nơi ghi"), cot(250.0, false, "Thư mục / tab"), cot(32.0, true, "Sửa"), cot(32.0, true, "Bỏ")];
+
+/// Tóm tắt 1 dòng giới hạn gọi của mô hình trong profile: "2000/phút · ~256 luồng".
+fn tom_tat_gioi_han(g: &GioiHan, lo: bool) -> String {
+    if lo {
+        return format!("Theo lô · {} token", g.max_tokens);
+    }
+    let nhip = if g.yeu_cau_phut == 0 { "không giới hạn".to_string() } else { format!("{}/phút", g.yeu_cau_phut) };
+    let luong = match g.song_song {
+        Some(n) => format!("{n} luồng"),
+        None => format!("~{} luồng", g.song_song_chay()),
+    };
+    format!("{nhip} · {luong}")
 }
 
 impl HopProfile {
     pub fn them() -> Self {
-        let p = ProfileBocTach { ma: String::new(), ten: "Profile mới".into(), dung: true, nguon: Vec::new(), mo_hinh: Vec::new(), sheet: Vec::new(), thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false };
+        let p = ProfileBocTach { ma: String::new(), ten: "Profile mới".into(), dung: true, nguon: Vec::new(), mo_hinh: Vec::new(), sheet: Vec::new(), thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false, ten_excel: String::new() };
         Self::moi(None, p)
     }
 
@@ -100,19 +120,25 @@ impl HopProfile {
         Self::moi(Some(p.ma.clone()), p.clone())
     }
 
-    fn moi(sua: Option<String>, p: ProfileBocTach) -> Self {
+    fn moi(sua: Option<String>, mut p: ProfileBocTach) -> Self {
+        // Nguồn và nơi ghi không còn cột Dùng: mục nào có trong profile là dùng (muốn thôi thì Bỏ)
+        p.nguon.iter_mut().for_each(|n| n.bat = true);
+        p.sheet.iter_mut().for_each(|s| s.bat = true);
+        p.dung = true;
         Self {
             sua,
             p,
             buoc: Buoc::DauVao,
             hop_mh: None,
             chon_loai: false,
-            hop_sheet: None,
             dang_nhap: None,
             duyet: None,
             bm: None,
             gioi_han_mo: None,
-            sua_tab: None,
+            nguon_mo: None,
+            excel_mo: false,
+            cuon_toi: None,
+            sheet_mo: false,
             thu: Default::default(),
             loi: None,
             mo_luc: Instant::now(),
@@ -126,6 +152,14 @@ impl HopProfile {
             2 => Buoc::MoHinh,
             _ => Buoc::DauRa,
         };
+        self.cuon_toi = Some(self.buoc);
+    }
+
+    /// Mở sẵn ô Nâng cao của nguồn đầu tiên và mô hình đầu tiên (chụp ảnh kiểm bố cục).
+    #[cfg(test)]
+    pub fn mo_nang_cao_thu(&mut self) {
+        self.nguon_mo = Some(0);
+        self.gioi_han_mo = Some(0);
     }
 
     fn bm(&mut self) -> Arc<dyn KhoBiMat> {
@@ -133,7 +167,7 @@ impl HopProfile {
     }
 
     fn co_hop_con(&self) -> bool {
-        self.hop_mh.is_some() || self.chon_loai || self.hop_sheet.is_some() || self.duyet.is_some() || self.dang_nhap.is_some()
+        self.hop_mh.is_some() || self.chon_loai || self.duyet.is_some() || self.dang_nhap.is_some()
     }
 
     /// Lỗi chặn Lưu profile (kèm bước cần sửa).
@@ -174,12 +208,6 @@ impl HopProfile {
         }
         let Some(k) = pf::tim(&ch.ds_mo_hinh, ma) else { return };
         self.p.mo_hinh.push(MoHinhProfile { ma: ma.into(), trong_so: 1, bat: true, gioi_han: GioiHan::tu_mau(&ch.nang_cao, k.loai) });
-    }
-
-    fn them_sheet(&mut self, ma: String) {
-        if !self.p.sheet.iter().any(|s| s.ma == ma) {
-            self.p.sheet.push(SheetProfile { ma, tab: String::new(), bat: true });
-        }
     }
 
     fn luu(&mut self, ch: &mut CauHinhBocTach) {
@@ -238,16 +266,45 @@ impl HopProfile {
             egui::Frame::new().fill(rh::NEN).inner_margin(egui::Margin { left: 24, right: 24, top: 16, bottom: 8 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_height(cao_than - 24.0);
-                self.ve_buoc_chon(ui, ch);
-                ui.add_space(8.0);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    match self.buoc {
-                        Buoc::DauVao => self.buoc_dau_vao(ui, ch),
-                        Buoc::MoHinh => self.buoc_mo_hinh(ui, ch, khoa),
-                        Buoc::DauRa => self.buoc_dau_ra(ui, ch, khoa),
-                    }
-                    ui.add_space(8.0);
+                // Cột trái: 3 bước (bấm để cuộn tới, sáng bước đang xem) · bên phải: 3 bước xếp dọc trong một vùng cuộn
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    let cao = ui.available_height();
+                    ui.allocate_ui_with_layout(egui::vec2(RONG_COT_BUOC, cao), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(RONG_COT_BUOC);
+                        self.ve_cot_buoc(ui, ch);
+                    });
+                    let rong_phai = ui.available_width();
+                    ui.allocate_ui_with_layout(egui::vec2(rong_phai, cao), egui::Layout::top_down(egui::Align::Min), |ui| {
+                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let tren = ui.clip_rect().top();
+                        let mut dang_xem = Buoc::DauVao;
+                        for b in [Buoc::DauVao, Buoc::MoHinh, Buoc::DauRa] {
+                            let r = ui
+                                .scope(|ui| match b {
+                                    Buoc::DauVao => self.buoc_dau_vao(ui, ch),
+                                    Buoc::MoHinh => self.buoc_mo_hinh(ui, ch, khoa),
+                                    Buoc::DauRa => self.buoc_dau_ra(ui, ch, khoa),
+                                })
+                                .response
+                                .rect;
+                            if r.top() <= tren + 60.0 {
+                                dang_xem = b;
+                            }
+                            if self.cuon_toi == Some(b) {
+                                ui.scroll_to_rect(r, Some(egui::Align::TOP));
+                                self.cuon_toi = None;
+                            }
+                            ui.add_space(16.0);
+                        }
+                        // Cuộn hết cỡ xuống đáy: bước cuối là bước đang xem dù đầu bước chưa chạm mép trên
+                        if ui.clip_rect().bottom() >= ui.min_rect().bottom() - 4.0 && tren > ui.min_rect().top() {
+                            dang_xem = Buoc::DauRa;
+                        }
+                        self.buoc = dang_xem;
+                    });
+                    });
                 });
             });
             let loi = self.loi.clone();
@@ -266,6 +323,7 @@ impl HopProfile {
                         match self.kiem(ch) {
                             Some((b, l)) => {
                                 self.buoc = b;
+                                self.cuon_toi = Some(b);
                                 self.loi = Some(l);
                             }
                             None => {
@@ -288,32 +346,6 @@ impl HopProfile {
         kq
     }
 
-    /// 3 thẻ chọn bước, nối bằng "→".
-    fn ve_buoc_chon(&mut self, ui: &mut egui::Ui, ch: &CauHinhBocTach) {
-        let p = &self.p;
-        let dv: Vec<String> = p.nguon.iter().filter(|n| n.bat).map(|n| ten_ngan_nguon(ch, n)).collect();
-        let mh: Vec<String> = p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.trong_so.max(1).to_string()).collect();
-        let so_sheet = p.sheet.iter().filter(|s| s.bat).count();
-        let b = [
-            (Buoc::DauVao, "pf_folder", "1. Đầu vào", if dv.is_empty() { "chưa chọn".to_string() } else { format!("{} nguồn · {}", p.nguon.len(), dv.join(", ")) }),
-            (Buoc::MoHinh, "pf_robot", "2. Mô hình đọc", if mh.is_empty() { "Chưa có mô hình".to_string() } else { format!("{} mô hình · {}", mh.len(), mh.join(" : ")) }),
-            (Buoc::DauRa, "pf_bang", "3. Đầu ra", if so_sheet == 0 { "Excel".to_string() } else { format!("Excel + {so_sheet} Google Sheet") }),
-        ];
-        let rong = (ui.available_width() - 2.0 * 28.0) / 3.0;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for (i, (bb, ic, ten, phu)) in b.iter().enumerate() {
-                if i > 0 {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 66.0), Sense::hover());
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, "→", rh::chu(14.0), rh::CHU_MO);
-                }
-                if hd::o_chon(ui, rong, self.buoc == *bb, ic, ten, phu).clicked() {
-                    self.buoc = *bb;
-                }
-            }
-        });
-    }
-
     /// Hộp con: chọn loại / thêm / sửa mô hình, Sheet trong Kho; đăng nhập kho; chọn thư mục trên kho.
     fn ve_hop_con(&mut self, ctx: &egui::Context, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
         if self.chon_loai {
@@ -325,18 +357,15 @@ impl HopProfile {
             }
         }
         if let Some(h) = &mut self.hop_mh {
-            if let Some(kq) = kmh::ve_hop(ctx, h, ch, khoa) {
+            let kq = kmh::ve_hop(ctx, h, ch, khoa);
+            // Test kết nối trong hộp được → bảng mô hình ngoài cập nhật theo
+            if let Some((ma, k)) = h.ket_qua_thu(kq.clone().flatten().as_deref()) {
+                self.thu.dat(ma, k);
+            }
+            if let Some(kq) = kq {
                 self.hop_mh = None;
                 if let Some(ma) = kq {
                     self.them_mo_hinh(ch, &ma);
-                }
-            }
-        }
-        if let Some(h) = &mut self.hop_sheet {
-            if let Some(kq) = ksh::ve_hop(ctx, h, ch, khoa) {
-                self.hop_sheet = None;
-                if let Some(ma) = kq {
-                    self.them_sheet(ma);
                 }
             }
         }
@@ -361,7 +390,7 @@ impl HopProfile {
                     let vt = ViTriNguon::Kho(nk);
                     match i.and_then(|i| self.p.nguon.get_mut(i)) {
                         Some(x) => x.vi_tri = vt,
-                        None => self.p.nguon.push(NguonProfile { vi_tri: vt, bat: true }),
+                        None => self.p.nguon.push(NguonProfile::moi(vt)),
                     }
                     self.dien_excel();
                 }
@@ -385,9 +414,52 @@ impl HopProfile {
             let vt = ViTriNguon::May { thu_muc: p.display().to_string() };
             match i.and_then(|i| self.p.nguon.get_mut(i)) {
                 Some(x) => x.vi_tri = vt,
-                None => self.p.nguon.push(NguonProfile { vi_tri: vt, bat: true }),
+                None => self.p.nguon.push(NguonProfile::moi(vt)),
             }
             self.dien_excel();
+        }
+    }
+
+    /// Cột trái của hộp: 3 bước nối bằng đường dọc; mỗi bước có số, tên và tóm tắt lựa chọn. Bấm → cuộn tới bước.
+    fn ve_cot_buoc(&mut self, ui: &mut egui::Ui, ch: &CauHinhBocTach) {
+        let p = &self.p;
+        let dv: Vec<String> = p.nguon.iter().filter(|n| n.bat).map(|n| ten_ngan_nguon(ch, n)).collect();
+        let mh: Vec<String> = p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.trong_so.max(1).to_string()).collect();
+        let sheet = p.sheet.iter().any(|s| s.bat);
+        let ds = [
+            (Buoc::DauVao, "Đầu vào", if dv.is_empty() { "Chưa chọn nguồn".to_string() } else { format!("{} nguồn · {}", dv.len(), dv.join(", ")) }),
+            (Buoc::MoHinh, "Mô hình đọc", if mh.is_empty() { "Chưa có mô hình".to_string() } else { format!("{} mô hình · {}", mh.len(), mh.join(" : ")) }),
+            (Buoc::DauRa, "Đầu ra", if sheet { "Excel + Google Sheet".to_string() } else { "Excel".to_string() }),
+        ];
+        let mau_chinh = crate::giao_dien::chu_de::nhan(ui.ctx()).chinh;
+        let mut tam_truoc: Option<egui::Pos2> = None;
+        for (i, (b, ten, phu)) in ds.iter().enumerate() {
+            let dang = self.buoc == *b;
+            let (r, ph) = ui.allocate_exact_size(egui::vec2(RONG_COT_BUOC, 64.0), Sense::click());
+            if ph.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+            if ph.clicked() {
+                self.buoc = *b;
+                self.cuon_toi = Some(*b);
+            }
+            let ve = ui.painter();
+            if dang || ph.hovered() {
+                ve.rect_filled(r, 10.0, if dang { Color32::WHITE } else { Color32::from_white_alpha(140) });
+            }
+            let tam = egui::pos2(r.left() + 22.0, r.top() + 22.0);
+            if let Some(t) = tam_truoc {
+                ve.line_segment([egui::pos2(t.x, t.y + 13.0), egui::pos2(tam.x, tam.y - 13.0)], egui::Stroke::new(1.5, rh::VIEN));
+            }
+            tam_truoc = Some(tam);
+            ve.circle_filled(tam, 12.0, if dang { mau_chinh } else { rh::VIEN });
+            ve.text(tam, egui::Align2::CENTER_CENTER, (i + 1).to_string(), rh::dam(13.0), if dang { Color32::WHITE } else { rh::CHU });
+            let x = r.left() + 44.0;
+            ve.text(egui::pos2(x, r.top() + 13.0), egui::Align2::LEFT_TOP, *ten, rh::dam(14.0), if dang { mau_chinh } else { rh::CHU });
+            let g = ui.ctx().fonts_mut(|f| f.layout(phu.clone(), rh::chu(12.0), rh::CHU_PHU, RONG_COT_BUOC - 52.0));
+            let g = if g.rows.len() > 2 { ui.ctx().fonts_mut(|f| f.layout_no_wrap(phu.chars().take(48).collect::<String>() + "…", rh::chu(12.0), rh::CHU_PHU)) } else { g };
+            ve.galley(egui::pos2(x, r.top() + 32.0), g, rh::CHU_PHU);
+            ph.on_hover_text(phu);
         }
     }
 
@@ -419,31 +491,36 @@ impl HopProfile {
                     }
                 });
             });
-            let cot = cot_3("Nguồn", "Thư mục");
+            let cot = COT_NGUON;
             if self.p.nguon.is_empty() {
                 hd::trong(ui, "Chưa có nguồn nào — bấm Thêm nguồn để chọn thư mục trên máy hoặc trên kho.");
                 return;
             }
             hd::dau_cot(ui, &cot);
+            let nguon_mo = self.nguon_mo;
+            let mut mo_nc = None;
             for (i, n) in self.p.nguon.iter_mut().enumerate() {
                 let (ten, phu, ok) = mo_ta_nguon(ch, n);
                 let tat = !n.bat;
                 let la_kho = matches!(n.vi_tri, ViTriNguon::Kho(_));
-                hd::dong(ui, &cot, i == 0, |c, ui| match c {
-                    0 => hd::o_icon_xam(ui, if la_kho { "pf_kho" } else { "pf_folder" }),
-                    1 => {
+                let mo = nguon_mo == Some(i) && !la_kho;
+                hd::dong_nen(ui, &cot, i == 0, mo.then_some(hd::NEN_MO_RONG), |c, ui| match c + 1 {
+                    1 => hd::o_icon_xam(ui, if la_kho { "pf_kho" } else { "pf_folder" }),
+                    2 => {
                         hd::ten2(ui, &ten, &phu, (!ok).then_some(rh::DO), tat);
                     }
-                    2 => {
-                        hd::o_tick(ui, &mut n.bat, false, "Dùng nguồn này");
-                    }
                     3 => {
-                        if hd::link(ui, "Đổi thư mục…").clicked() {
-                            doi = Some(i);
+                        if la_kho {
+                            ui.label(RichText::new("Cả file PDF qua URL").font(rh::chu(13.0)).color(rh::CHU_PHU)).on_hover_text("Nguồn trên kho: mô hình đọc thẳng file, không có tuỳ chọn");
+                        } else {
+                            let chu = format!("{} {}", crate::chuc_nang::boc_tach::gui::nang_cao_nguon::tom_tat(&n.nang_cao), if nguon_mo == Some(i) { "▴" } else { "▾" });
+                            if hd::link_gon(ui, &chu).on_hover_text("Nâng cao: gửi PDF hay ảnh, trang cần đọc").clicked() {
+                                mo_nc = Some(i);
+                            }
                         }
                     }
                     4 => {
-                        if la_kho && hd::nut_ic(ui, "pf_ten", "Chọn lại thư mục trên kho", true).clicked() {
+                        if hd::link(ui, "Đổi thư mục…").clicked() {
                             doi = Some(i);
                         }
                     }
@@ -453,6 +530,14 @@ impl HopProfile {
                         }
                     }
                 });
+                if nguon_mo == Some(i) && !la_kho {
+                    hd::khung_mo_rong(ui, 64, |ui| {
+                        crate::chuc_nang::boc_tach::gui::nang_cao_nguon::ve(ui, &mut n.nang_cao);
+                    });
+                }
+            }
+            if let Some(i) = mo_nc {
+                self.nguon_mo = if self.nguon_mo == Some(i) { None } else { Some(i) };
             }
         });
         match them {
@@ -469,6 +554,7 @@ impl HopProfile {
         }
         if let Some(i) = bo {
             self.p.nguon.remove(i);
+            self.nguon_mo = None;
         }
     }
 
@@ -477,13 +563,12 @@ impl HopProfile {
         let mut them_moi = false;
         let mut thu = false;
         let (mut sua, mut bo, mut mo_gh) = (None, None, None);
-        let tong: u32 = self.p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.trong_so.max(1)).sum();
         let co_lo = self.p.la_lo(&ch.ds_mo_hinh);
         let p_lo = self.p.lo;
         let co_gemini = self.p.mo_hinh.iter().any(|m| m.bat && pf::tim(&ch.ds_mo_hinh, &m.ma).is_some_and(|k| k.loai == LoaiMoHinh::Gemini));
         let gioi_han_mo = self.gioi_han_mo;
         hd::tam(ui, |ui| {
-            hd::tieu_de_the(ui, Some(2), "Mô hình đọc", "chia request theo trọng số · bỏ tick để tạm không gửi", |ui| {
+            hd::tieu_de_the_goi_y(ui, Some(2), "Mô hình đọc", "Chia request theo trọng số · bỏ tick để tạm không gửi", |ui| {
                 let nut = hd::pill(ui, "Thêm mô hình", Some("pf_cong"), true, KieuPill::VienXanh, true, true);
                 hd::menu(&nut, 380.0).show(|ui| {
                     let ds = kmh::sap_xep(&ch.ds_mo_hinh);
@@ -519,50 +604,61 @@ impl HopProfile {
             for (i, m) in self.p.mo_hinh.iter_mut().enumerate() {
                 let k = pf::tim(&ch.ds_mo_hinh, &m.ma).cloned();
                 let tat = !m.bat;
-                let pt = (m.bat && tong > 0).then(|| (m.trong_so.max(1) * 100 + tong / 2) / tong);
                 let dang_mo = gioi_han_mo == Some(i);
                 let ma = m.ma.clone();
-                hd::dong(ui, &COT_MH, i == 0, |c, ui| match (c, &k) {
-                    (0, Some(k)) => kmh::o_loai(ui, k.loai),
-                    (0, None) => hd::o_icon_xam(ui, "pf_robot"),
-                    (1, Some(k)) => {
-                        hd::ten2(ui, &k.ten, &format!("{} · {}", kmh::dia_chi_ngan(k), k.model_dung()), None, tat);
-                    }
-                    (1, None) => {
-                        hd::ten2(ui, "Không còn trong Kho", &ma, Some(rh::DO), tat);
-                    }
-                    (2, _) => {
+                let lo_mh = p_lo && k.as_ref().is_some_and(|k| k.loai == LoaiMoHinh::Gemini);
+                let tom_tat = tom_tat_gioi_han(&m.gioi_han, lo_mh);
+                // Bỏ cột Sửa: chỉ số cột từ 6 trở đi lùi một
+                // Dòng đang mở Nâng cao: cùng nền với khung bên dưới
+                hd::dong_nen(ui, &COT_MH, i == 0, dang_mo.then_some(hd::NEN_MO_RONG), |c, ui| match (if c >= 6 { c + 1 } else { c }, &k) {
+                    (0, _) => {
                         hd::o_tick(ui, &mut m.bat, false, "Dùng mô hình này");
+                    }
+                    // Bấm icon / tên = sửa mô hình trong Kho đám mây
+                    (1, Some(k)) => {
+                        if lo_mh {
+                            hd::o_icon_lo(ui);
+                        } else {
+                            kmh::o_loai(ui, k.loai);
+                        }
+                        if hd::bam_sua(ui, ui.min_rect(), ("pf_mh_ic", &ma), "Sửa mô hình") {
+                            sua = Some(ma.clone());
+                        }
+                    }
+                    (1, None) => hd::o_icon_xam(ui, "pf_robot"),
+                    (2, Some(k)) => {
+                        // Mô hình chỉ đọc ảnh: mỗi file 1 trang → các trường ở trang khác (vd người ký ở trang cuối) để trống
+                        let phu = format!("{}{} · {}", if k.chi_anh() { "Ảnh 1 trang · " } else { "" }, kmh::dia_chi_ngan(k), k.model_dung());
+                        let r = hd::ten2(ui, &k.ten, &phu, None, tat);
+                        if k.chi_anh() {
+                            r.clone().on_hover_text("Chỉ đọc ảnh 1 trang mỗi file (trang đầu, hoặc trang chọn ở Nâng cao của đầu vào)");
+                        }
+                        if hd::bam_sua(ui, r.rect, ("pf_mh_ten", &ma), "Sửa mô hình") {
+                            sua = Some(ma.clone());
+                        }
+                    }
+                    (2, None) => {
+                        hd::ten2(ui, "Không còn trong Kho", &ma, Some(rh::DO), tat);
                     }
                     (3, Some(k)) => {
                         let (tt, ok) = thu_ref.trang_thai(k, khoa);
                         hd::cham(ui, &tt, ok);
                     }
                     (4, _) => {
-                        // Giới hạn riêng của profile: nút nhỏ sát phải cột trống, chỉ hiện rõ khi đang mở
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let tip = "Giới hạn gọi + ảnh gửi đi của mô hình này trong profile (mặc định lấy theo Nâng cao)";
-                            if hd::nut_ic(ui, if dang_mo { "pf_xuong" } else { "rh_cau_hinh" }, tip, true).clicked() {
-                                mo_gh = Some(i);
-                            }
-                        });
-                    }
-                    (5, k) => {
                         ui.set_max_width(46.0);
-                        let lo = p_lo && k.as_ref().is_some_and(|k| k.loai == LoaiMoHinh::Gemini);
-                        let r = ui.add_enabled(!lo, egui::DragValue::new(&mut m.trong_so).range(1..=20).speed(0.1));
+                        let r = ui.add_enabled(!lo_mh, egui::DragValue::new(&mut m.trong_so).range(1..=20).speed(0.1));
                         hd::dat_ten(&r, "Trọng số");
-                        if lo {
+                        if lo_mh {
                             r.on_disabled_hover_text("Theo lô không chia tỉ lệ");
                         }
                     }
-                    (6, _) => hd::ty_le(ui, pt),
-                    (7, k) => {
-                        if hd::nut_ic(ui, "pf_ten", "Sửa trong Kho đám mây", k.is_some()).clicked() {
-                            sua = Some(ma.clone());
+                    (5, _) => {
+                        let chu = format!("{tom_tat} {}", if dang_mo { "▴" } else { "▾" });
+                        if hd::link_gon(ui, &chu).on_hover_text("Nâng cao: nhịp gửi, số luồng, chờ tối đa, token của mô hình này trong profile").clicked() {
+                            mo_gh = Some(i);
                         }
                     }
-                    (8, _) => {
+                    (7, _) => {
                         if hd::nut_ic(ui, "pf_x", "Bỏ khỏi profile", true).clicked() {
                             bo = Some(i);
                         }
@@ -571,22 +667,15 @@ impl HopProfile {
                 });
                 if dang_mo {
                     let loai = k.as_ref().map(|k| k.loai);
-                    egui::Frame::new().fill(rh::XAM_NEN).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new("Giới hạn trong profile này").font(rh::dam(13.0)).color(rh::CHU));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if let Some(l) = loai {
-                                    if hd::link(ui, "Lấy lại theo Nâng cao").clicked() {
-                                        m.gioi_han = GioiHan::tu_mau(&ch.nang_cao, l);
-                                    }
-                                }
-                            });
-                        });
-                        ui.add_space(6.0);
-                        o_gioi_han(ui, &mut m.gioi_han, loai == Some(LoaiMoHinh::Gemini));
+                    hd::khung_mo_rong(ui, 64, |ui| {
+                        o_gioi_han(ui, &mut m.gioi_han, loai == Some(LoaiMoHinh::Gemini), lo_mh);
+                        if let Some(l) = loai {
+                            ui.add_space(4.0);
+                            if hd::link(ui, "Đặt lại mặc định").on_hover_text("Lấy lại theo Cấu hình mặc định").clicked() {
+                                m.gioi_han = GioiHan::tu_mau(&ch.nang_cao, l);
+                            }
+                        }
                     });
-                    ui.add_space(6.0);
                 }
             }
             let bat: Vec<String> = self.p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.ma.clone()).collect();
@@ -607,15 +696,18 @@ impl HopProfile {
             });
             ui.add_space(6.0);
             if co_gemini {
-                crate::giao_dien::khung_hop::o_tick(ui, &mut self.p.lo, "Gửi theo lô — Gemini, rẻ khoảng 50%, trả kết quả sau; chỉ nhận thư mục PDF trên bucket Google Cloud Storage");
+                // Gửi theo lô: rẻ hơn nhưng chậm (kết quả trả sau); mô hình theo lô hiện đồng hồ thay icon ở đầu dòng
+                crate::giao_dien::khung_hop::o_tick(ui, &mut self.p.lo, "Gửi theo lô (Gemini) — rẻ ~50%, kết quả trả sau")
+                    .on_hover_text("Chỉ nhận thư mục PDF trên bucket Google Cloud Storage; profile chỉ dùng 1 mô hình Gemini");
                 ui.add_space(4.0);
             }
-            let (chu, mau) = if co_lo {
-                ("Đang gửi theo lô: profile chỉ gửi lô Gemini, các mô hình khác tạm không dùng.", hd::CHU_VANG)
+            // Mô tả dài chỉ hiện khi rê chuột; dòng gọn để bảng đỡ rối
+            let (ngan, chu, mau) = if co_lo {
+                ("Đang gửi theo lô", "Profile chỉ gửi lô Gemini, các mô hình khác tạm không dùng.", hd::CHU_VANG)
             } else {
-                ("Mô hình lỗi bị bỏ khỏi lần chạy, file chuyển sang mô hình khác; mỗi file đọc tối đa 2 lần, còn lỗi thì vào danh sách chạy lại.", rh::CHU_PHU)
+                ("Mô hình lỗi tự chuyển file sang mô hình khác", "Mô hình lỗi bị bỏ khỏi lần chạy, file chuyển sang mô hình khác; mỗi file đọc tối đa 2 lần, còn lỗi thì vào danh sách chạy lại.", rh::CHU_PHU)
             };
-            ui.add(egui::Label::new(RichText::new(chu).font(rh::chu(12.5)).color(mau)).wrap());
+            ui.add(egui::Label::new(RichText::new(ngan).font(rh::chu(12.5)).color(mau)).sense(Sense::hover())).on_hover_cursor(egui::CursorIcon::Help).on_hover_text(chu);
             ui.add_space(6.0);
         });
         if let Some(ma) = them {
@@ -645,180 +737,269 @@ impl HopProfile {
         }
     }
 
-    fn buoc_dau_ra(&mut self, ui: &mut egui::Ui, ch: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
+    fn buoc_dau_ra(&mut self, ui: &mut egui::Ui, ch: &CauHinhBocTach, _khoa: &BTreeMap<String, String>) {
         let nhieu = self.p.so_nguon_bat() >= 2;
-        let mut them = None::<String>;
-        let mut them_moi = false;
-        let (mut doi_excel, mut sua, mut bo, mut doi_tab) = (false, None, None, None);
+        let (mut doi_excel, mut bo) = (false, None);
         let ten_profile = self.p.ten.clone();
-        let sua_tab = self.sua_tab;
+        let excel_mo = self.excel_mo;
+        let mau_chung = if ch.mau_ten_excel.trim().is_empty() { crate::chung::cau_hinh::MAU_TEN_EXCEL_MAC_DINH.to_string() } else { ch.mau_ten_excel.trim().to_string() };
+        let mut mo_excel = false;
         hd::tam(ui, |ui| {
-            hd::tieu_de_the(ui, Some(3), "Ghi kết quả", "Excel luôn ghi, thêm Google Sheet nếu cần", |ui| {
-                let nut = hd::pill(ui, "Thêm Google Sheet", Some("pf_cong"), true, KieuPill::VienXanh, true, true);
-                hd::menu(&nut, 340.0).show(|ui| {
-                    hd::menu_nhom(ui, "Trong Kho đám mây", rh::CHU_PHU);
-                    for s in &ch.ds_sheet {
-                        let da = self.p.sheet.iter().any(|x| x.ma == s.ma);
-                        if hd::menu_muc(ui, Some(("pf_sheet", rh::CHU_VUA)), &s.ten, "", da, None) {
-                            them = Some(s.ma.clone());
-                        }
-                    }
-                    hd::menu_vach(ui);
-                    if hd::menu_muc(ui, Some(("pf_cong", rh::XANH)), "Thêm Sheet mới… (thêm vào Kho đám mây)", "", false, Some(rh::XANH)) {
-                        them_moi = true;
-                    }
-                });
-            });
-            let cot = cot_3("Nơi ghi", "Thư mục / tab");
+            hd::tieu_de_the(ui, Some(3), "Ghi kết quả", "Excel luôn ghi trên máy, tick thêm Google Sheet nếu cần", |_| {});
+            let cot = COT_RA;
             hd::dau_cot(ui, &cot);
+            // Tên file sẽ ghi (ví dụ): tên riêng của profile hoặc mẫu chung
+            let ten_file = if nhieu && self.p.ten_excel.trim().is_empty() {
+                format!("{}_<ngày giờ>.xlsx", self.p.ten.trim())
+            } else {
+                format!("{}.xlsx", self.p.mau_excel(&mau_chung).trim().trim_end_matches(".xlsx"))
+            };
             let (phu_excel, mau_excel) = match (self.p.thu_muc_excel.trim(), nhieu) {
                 ("", true) => ("Bắt buộc chọn thư mục khi profile có nhiều nguồn".to_string(), Some(rh::DO)),
-                ("", false) => ("Luôn tạo · cạnh thư mục nguồn".to_string(), None),
-                (t, true) => (format!("Luôn tạo · 1 file gộp <tên profile>_<ngày giờ>.xlsx trong {t}"), None),
-                (t, false) => (format!("Luôn tạo · {t}"), None),
+                ("", false) => (format!("Luôn tạo · cạnh thư mục nguồn / {ten_file}"), None),
+                (t, _) => (format!("Luôn tạo · {t} / {ten_file}"), None),
             };
-            hd::dong(ui, &cot, true, |c, ui| match c {
-                0 => hd::o_icon_xam(ui, "pf_bang"),
-                1 => {
+            hd::dong(ui, &cot, true, |c, ui| match c + 1 {
+                1 => hd::o_icon_xam(ui, "pf_bang"),
+                2 => {
                     hd::ten2(ui, "File Excel", &phu_excel, mau_excel, false);
                 }
-                2 => {
-                    hd::o_tick(ui, &mut true, true, "File Excel luôn tạo");
-                }
                 3 => {
-                    if hd::link(ui, "Đổi thư mục…").clicked() {
-                        doi_excel = true;
+                    let ten = if self.p.ten_excel.trim().is_empty() { "tên mặc định" } else { "tên riêng" };
+                    if hd::link_gon(ui, &format!("Thư mục · {ten} {}", if excel_mo { "▴" } else { "▾" })).on_hover_text("Chọn thư mục ghi và đặt tên file Excel").clicked() {
+                        mo_excel = true;
                     }
                 }
                 4 => {
-                    hd::nut_ic(ui, "pf_ten", "File Excel luôn tạo — không sửa / bỏ được", false);
+                    if hd::nut_ic(ui, "pf_ten", "Thư mục + tên file Excel", true).clicked() {
+                        mo_excel = true;
+                    }
                 }
                 _ => {
                     hd::nut_ic(ui, "pf_x", "File Excel luôn tạo — không sửa / bỏ được", false);
                 }
             });
-            for (i, s) in self.p.sheet.iter_mut().enumerate() {
-                let k = ch.ds_sheet.iter().find(|x| x.ma == s.ma);
-                let tat = !s.bat;
-                let tab = if !s.tab.trim().is_empty() {
-                    s.tab.trim().to_string()
-                } else if nhieu {
-                    format!("{ten_profile} (tên profile)")
-                } else {
-                    "tên thư mục nguồn".to_string()
-                };
-                let ma = s.ma.clone();
-                hd::dong(ui, &cot, false, |c, ui| match c {
-                    0 => hd::o_icon_xam(ui, "pf_sheet"),
-                    1 => match k {
-                        Some(k) => {
-                            hd::ten2(ui, &k.ten, &format!("Google Sheet · tab: {tab}{}", if nhieu { " · cột đầu là Nguồn" } else { "" }), None, tat);
-                        }
-                        None => {
-                            hd::ten2(ui, "Không còn trong Kho", &ma, Some(rh::DO), tat);
-                        }
-                    },
-                    2 => {
-                        hd::o_tick(ui, &mut s.bat, false, "Ghi vào Sheet này");
-                    }
-                    3 => {
-                        if sua_tab == Some(i) {
-                            let r = ui.add_sized(egui::vec2(200.0, 30.0), hd::o_nhap(&mut s.tab).hint_text(if nhieu { "trống = tên profile" } else { "trống = tên thư mục" }));
-                            if r.lost_focus() || hd::link(ui, "Xong").clicked() {
-                                doi_tab = Some(None);
+            if excel_mo {
+                egui::Frame::new().fill(rh::XAM_NEN).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).outer_margin(egui::Margin { left: 76, ..Default::default() }).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+                    ui.label(RichText::new("File Excel").font(rh::dam(13.0)).color(rh::CHU));
+                    egui::Grid::new("pf_excel_o").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                        let xam = |ui: &mut egui::Ui, s: &str| {
+                            ui.label(RichText::new(s).font(rh::chu(12.5)).color(rh::CHU_PHU));
+                        };
+                        xam(ui, "Thư mục");
+                        ui.horizontal(|ui| {
+                            let tm = self.p.thu_muc_excel.trim();
+                            ui.label(if tm.is_empty() { if nhieu { "chưa chọn" } else { "cạnh thư mục nguồn" } } else { tm });
+                            if ui.button("Chọn…").clicked() {
+                                doi_excel = true;
                             }
-                        } else if hd::link(ui, "Đổi tab…").clicked() {
-                            doi_tab = Some(Some(i));
-                        }
+                            if !tm.is_empty() && !nhieu && ui.button("Về cạnh thư mục nguồn").clicked() {
+                                self.p.thu_muc_excel.clear();
+                            }
+                        });
+                        ui.end_row();
+                        xam(ui, "Tên file");
+                        ui.vertical(|ui| {
+                            let rieng = !self.p.ten_excel.trim().is_empty();
+                            let mac = if nhieu { format!("Mặc định ({}_<ngày giờ>)", self.p.ten.trim()) } else { format!("Mặc định ({mau_chung})") };
+                            if ui.radio(!rieng, mac).clicked() {
+                                self.p.ten_excel.clear();
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.radio(rieng, "Tên riêng").clicked() && !rieng {
+                                    self.p.ten_excel = if nhieu { "{profile}_{ngay}".into() } else { mau_chung.clone() };
+                                }
+                                if rieng {
+                                    ui.add(egui::TextEdit::singleline(&mut self.p.ten_excel).desired_width(260.0).hint_text("Ví dụ: Ho_tich_{ngay}"));
+                                    ui.label(".xlsx");
+                                }
+                            });
+                            xam(ui, "Ghép được {nguon} = tên thư mục nguồn, {profile} = tên profile, {ngay} = ngày chạy. Trùng tên file đã có thì ghi đè — thêm {ngay} để mỗi ngày một file.");
+                        });
+                        ui.end_row();
+                    });
+                });
+                ui.add_space(6.0);
+            }
+            // Google Sheet: tick = ghi thêm; mặc định mỗi lần chạy tạo Sheet mới trong thư mục Drive mặc định, hoặc
+            // ghi vào Sheet chỉ định (link)
+            let dr = &ch.drive_sheet;
+            let mut bat = self.p.sheet.iter().any(|s| !s.la_cu());
+            let tab_mac = if nhieu { format!("{} (tên profile)", ten_profile.trim()) } else { "tên thư mục nguồn".to_string() };
+            let (phu, mau) = match self.p.sheet.iter().find(|s| !s.la_cu()) {
+                None => ("Không ghi — tick để ghi thêm kết quả lên Google Sheet".to_string(), None),
+                Some(s) if !s.tao_moi => {
+                    let tab = if s.tab.trim().is_empty() { tab_mac.clone() } else { s.tab.trim().to_string() };
+                    if s.link.trim().is_empty() { ("Sheet chỉ định: chưa dán link".to_string(), Some(rh::DO)) } else { (format!("Sheet chỉ định · tab: {tab}"), None) }
+                }
+                Some(_) if dr.link.trim().is_empty() => ("Chưa đặt thư mục Drive mặc định — Cấu hình › Kho đám mây › Tài khoản Google".to_string(), Some(rh::DO)),
+                Some(s) => {
+                    let ten = s.ten_sheet_moi(&ten_profile, if nhieu { "" } else { "<nguồn>" }, chrono::Local::now().naive_local());
+                    let tm = if dr.ten.trim().is_empty() { "thư mục Drive" } else { dr.ten.trim() };
+                    (format!("Mỗi lần chạy tạo Sheet mới «{ten}» trong Drive/{tm}/"), None)
+                }
+            };
+            let sheet_mo = self.sheet_mo && bat;
+            let mut mo_sheet = false;
+            hd::dong(ui, &cot, false, |c, ui| match c + 1 {
+                1 => hd::o_icon_xam(ui, "pf_sheet"),
+                2 => {
+                    ui.horizontal(|ui| {
+                        hd::o_tick(ui, &mut bat, false, "Ghi lên Google Sheet");
+                        hd::ten2(ui, "Google Sheet", &phu, mau, !bat);
+                    });
+                }
+                3 => {
+                    if bat && hd::link_gon(ui, &format!("Tạo mới / chỉ định Sheet {}", if sheet_mo { "▴" } else { "▾" })).on_hover_text("Chọn tạo Sheet mới mỗi lần chạy (mặc định) hay ghi vào một Sheet có sẵn").clicked() {
+                        mo_sheet = true;
                     }
-                    4 => {
-                        if hd::nut_ic(ui, "pf_ten", "Sửa trong Kho đám mây", k.is_some()).clicked() {
-                            sua = Some(ma.clone());
-                        }
+                }
+                4 => {
+                    if bat && hd::nut_ic(ui, "pf_ten", "Tuỳ chọn Google Sheet", true).clicked() {
+                        mo_sheet = true;
                     }
-                    _ => {
+                }
+                _ => {}
+            });
+            if bat != self.p.sheet.iter().any(|s| !s.la_cu()) {
+                if bat {
+                    self.p.sheet.insert(0, SheetProfile::moi());
+                    self.sheet_mo = true;
+                } else {
+                    self.p.sheet.retain(|s| s.la_cu());
+                }
+            }
+            if mo_sheet {
+                self.sheet_mo = !self.sheet_mo;
+            }
+            if let Some(s) = self.p.sheet.iter_mut().find(|s| !s.la_cu()).filter(|_| sheet_mo) {
+                egui::Frame::new().fill(rh::XAM_NEN).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).outer_margin(egui::Margin { left: 76, ..Default::default() }).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
+                    let xam = |ui: &mut egui::Ui, t: &str| {
+                        ui.add(egui::Label::new(RichText::new(t).font(rh::chu(12.5)).color(rh::CHU_PHU)).wrap());
+                    };
+                    if ui.radio(s.tao_moi, "Tạo Sheet mới mỗi lần chạy (mặc định)").clicked() {
+                        s.tao_moi = true;
+                    }
+                    if s.tao_moi {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            ui.label("Tên");
+                            ui.add(egui::TextEdit::singleline(&mut s.ten_moi).desired_width(280.0).hint_text(pf::MAU_TEN_SHEET));
+                        });
+                        xam(ui, "Ghép được {profile}, {nguon}, {ngay}, {ngaygio}. Sheet nằm trong thư mục Drive mặc định (Cấu hình › Kho đám mây › Tài khoản Google). Muốn đọc lại file lỗi của lần trước: ở màn Bóc tách chọn ghi vào Sheet lần trước.");
+                    }
+                    if ui.radio(!s.tao_moi, "Ghi vào Sheet chỉ định").clicked() {
+                        s.tao_moi = false;
+                    }
+                    if !s.tao_moi {
+                        ui.horizontal(|ui| {
+                            ui.add_space(24.0);
+                            ui.label("Link");
+                            ui.add(egui::TextEdit::singleline(&mut s.link).desired_width(420.0).hint_text("https://docs.google.com/spreadsheets/d/…"));
+                        });
+                        xam(ui, "Chia sẻ Sheet cho email service account quyền Biên tập. Mỗi lần chạy app trộn kết quả vào Sheet theo cột Đường dẫn: dòng đã OK giữ nguyên, file chưa có thêm cuối.");
+                    }
+                    ui.horizontal(|ui| {
+                        ui.add_space(24.0);
+                        ui.label("Tab");
+                        ui.add(egui::TextEdit::singleline(&mut s.tab).desired_width(220.0).hint_text(format!("trống = {tab_mac}")));
+                    });
+                });
+                ui.add_space(6.0);
+            }
+            // Sheet cũ (cấu hình trước: Sheet lưu ở Kho đám mây) — vẫn ghi, chỉ còn cho bỏ
+            for (i, s) in self.p.sheet.iter().enumerate().filter(|(_, s)| s.la_cu()) {
+                let k = ch.ds_sheet.iter().find(|x| x.ma == s.ma);
+                let ten = k.map_or_else(|| "Không còn trong Kho".to_string(), |k| k.ten.clone());
+                hd::dong(ui, &cot, false, |c, ui| match c + 1 {
+                    1 => hd::o_icon_xam(ui, "pf_sheet"),
+                    2 => {
+                        hd::ten2(ui, &ten, "Sheet theo cấu hình cũ (Kho đám mây) · vẫn ghi", k.is_none().then_some(rh::DO), false);
+                    }
+                    5 => {
                         if hd::nut_ic(ui, "pf_x", "Bỏ khỏi profile", true).clicked() {
                             bo = Some(i);
                         }
                     }
+                    _ => {}
                 });
             }
             ui.add_space(4.0);
         });
+        if mo_excel {
+            self.excel_mo = !self.excel_mo;
+        }
         if doi_excel {
             if let Some(p) = rfd::FileDialog::new().pick_folder() {
                 self.p.thu_muc_excel = p.display().to_string();
             }
         }
-        if let Some(ma) = them {
-            self.them_sheet(ma);
-        }
-        if them_moi {
-            self.hop_sheet = Some(ksh::HopSheet::them());
-        }
-        if let Some(t) = doi_tab {
-            self.sua_tab = t;
-        }
-        if let Some(ma) = sua {
-            if let Some(s) = ch.ds_sheet.iter().find(|s| s.ma == ma) {
-                self.hop_sheet = Some(ksh::HopSheet::sua(s, khoa));
-            }
-        }
         if let Some(i) = bo {
             self.p.sheet.remove(i);
-            self.sua_tab = None;
         }
     }
 }
 
-/// Các ô giới hạn gọi + ảnh gửi đi của 1 mô hình trong profile. `tu_tinh`: Gemini gửi luôn — song song tự tính được.
-pub fn o_gioi_han(ui: &mut egui::Ui, g: &mut GioiHan, tu_tinh: bool) {
+/// Ô sửa giới hạn gọi của 1 mô hình trong profile, mỗi thông số một dòng (nhãn trái · ô số · đơn vị ngắn).
+/// `tu_tinh`: Gemini gửi luôn — song song tự tính được. `lo`: gửi theo lô — Google tự xử lý nhịp / luồng / chờ (làm mờ).
+pub fn o_gioi_han(ui: &mut egui::Ui, g: &mut GioiHan, tu_tinh: bool, lo: bool) {
     let so = |ui: &mut egui::Ui, v: &mut u32, (a, b): (u32, u32), ten: &str| {
-        let r = ui.add(egui::DragValue::new(v).range(a..=b).speed(1.0));
+        let r = ui.add_sized(egui::vec2(72.0, 26.0), egui::DragValue::new(v).range(a..=b).speed(1.0));
         hd::dat_ten(&r, ten);
     };
-    let xam = |ui: &mut egui::Ui, s: &str| {
-        ui.label(RichText::new(s).font(rh::chu(13.0)).color(rh::CHU_PHU));
+    let nhan = |ui: &mut egui::Ui, s: &str| {
+        ui.label(RichText::new(s).font(rh::chu(13.0)).color(rh::CHU));
     };
-    egui::Grid::new(ui.next_auto_id()).num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-        xam(ui, "Gọi API");
-        ui.horizontal(|ui| {
-            so(ui, &mut g.yeu_cau_phut, YEU_CAU_PHUT_KHOANG, "Yêu cầu / phút");
-            xam(ui, "yêu cầu / phút (0 = không giới hạn) ·");
-            if tu_tinh {
-                let mut tu = g.song_song.is_none();
-                if ui.checkbox(&mut tu, "song song tự tính").changed() {
-                    g.song_song = if tu { None } else { Some(8) };
+    let don_vi = |ui: &mut egui::Ui, s: &str| {
+        ui.label(RichText::new(s).font(rh::chu(12.5)).color(rh::CHU_PHU));
+    };
+    let tat_lo = "Gửi theo lô: Google tự xử lý";
+    egui::Grid::new(ui.next_auto_id()).num_columns(2).min_col_width(110.0).spacing([12.0, 8.0]).show(ui, |ui| {
+        nhan(ui, "Yêu cầu / phút");
+        ui.add_enabled_ui(!lo, |ui| {
+            ui.horizontal(|ui| {
+                so(ui, &mut g.yeu_cau_phut, YEU_CAU_PHUT_KHOANG, "Yêu cầu / phút");
+                don_vi(ui, "0 = không giới hạn");
+            });
+        })
+        .response
+        .on_disabled_hover_text(tat_lo);
+        ui.end_row();
+        nhan(ui, "Song song");
+        ui.add_enabled_ui(!lo, |ui| {
+            ui.horizontal(|ui| {
+                if tu_tinh {
+                    let mut tu = g.song_song.is_none();
+                    if ui.checkbox(&mut tu, "Tự tính").changed() {
+                        g.song_song = if tu { None } else { Some(8) };
+                    }
                 }
-            }
-            if let Some(s) = &mut g.song_song {
-                so(ui, s, SONG_SONG_KHOANG, "Song song");
-                xam(ui, "song song ·");
-            }
-            so(ui, &mut g.cho_s, CHO_KHOANG, "Chờ tối đa (giây)");
-            xam(ui, "giây chờ tối đa");
-        });
+                match &mut g.song_song {
+                    Some(s) => so(ui, s, SONG_SONG_KHOANG, "Song song"),
+                    None => don_vi(ui, &format!("~{} luồng", g.song_song_chay())),
+                }
+            });
+        })
+        .response
+        .on_disabled_hover_text(tat_lo);
         ui.end_row();
-        xam(ui, "Token tối đa");
-        ui.horizontal(|ui| {
-            so(ui, &mut g.max_tokens, TOKEN_KHOANG, "Token tối đa");
-            xam(ui, "mỗi câu trả lời");
-        });
+        nhan(ui, "Chờ tối đa");
+        ui.add_enabled_ui(!lo, |ui| {
+            ui.horizontal(|ui| {
+                so(ui, &mut g.cho_s, CHO_KHOANG, "Chờ tối đa (giây)");
+                don_vi(ui, "giây");
+            });
+        })
+        .response
+        .on_disabled_hover_text(tat_lo);
         ui.end_row();
-        xam(ui, "Ảnh gửi đi");
-        ui.horizontal(|ui| {
-            so(ui, &mut g.dpi, DPI_KHOANG, "DPI");
-            xam(ui, "DPI · cạnh tối đa");
-            so(ui, &mut g.canh_toi_da, CANH_KHOANG, "Cạnh tối đa (px)");
-            xam(ui, "px · JPEG");
-            so(ui, &mut g.jpeg, JPEG_KHOANG, "Chất lượng JPEG");
-        });
-        ui.end_row();
-        xam(ui, "Gửi PDF");
-        ui.horizontal(|ui| {
-            crate::giao_dien::khung_hop::o_tick(ui, &mut g.gui_pdf, "Gửi PDF các trang cần đọc thay ảnh");
-            xam(ui, "chỉ Gemini · 1 yêu cầu mỗi file, ít token hơn");
-        });
+        nhan(ui, "Token tối đa");
+        so(ui, &mut g.max_tokens, TOKEN_KHOANG, "Token tối đa");
         ui.end_row();
     });
 }
+

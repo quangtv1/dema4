@@ -254,6 +254,10 @@ impl ManBocTach {
         ui.horizontal(|ui| {
             nhan(ui, "Thư mục PDF:", rong_nhan, rh::CHU);
             let mut chon = None;
+            // Đầu vào trên máy: chừa chỗ nút Nâng cao (gửi PDF / ảnh, trang đọc) cuối cột
+            let co_nc = self.nang_cao_nguon_mut(cfg).is_some();
+            let rong_nc = if co_nc { 92.0 } else { 0.0 };
+            let rong_o = rong_o - rong_nc;
             let o_ng = ui.scope(|ui| {
                 kieu_o(ui, cao);
                 if nhanh {
@@ -265,6 +269,11 @@ impl ManBocTach {
             let co_nguon = if nhanh { !cfg.profile_nhanh.nguon.is_empty() } else { !self.nguon_lam.is_empty() };
             if co_nguon && !self.dang_chay() && nut_x(ui, o_ng.response.rect.right_center() - egui::vec2(36.0, 0.0), "Bỏ nguồn để chọn lại") {
                 cfg_doi |= self.bo_nguon(cfg, ui.ctx());
+            }
+            if co_nc {
+                ui.allocate_ui_with_layout(egui::vec2(rong_nc - khe_x, cao), Layout::left_to_right(Align::Center), |ui| {
+                    cfg_doi |= self.nut_nang_cao_nguon(ui, cfg);
+                });
             }
             let (chu, bat) = if self.dang_nap() { ("Dừng", self.dang_dong_bo()) } else { ("Nạp lại", self.profile.is_some() && !self.dang_chay()) };
             if nut_rong(ui, chu, Some("rh_dong_bo"), KieuNut::Vien, bat, rong_cot_nut).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: tải PDF mới / đã đổi về máy)").clicked() {
@@ -283,7 +292,7 @@ impl ManBocTach {
                     kieu_o(ui, cao);
                     cfg_doi |= self.khoi_ket_qua_nhanh(ui, cfg);
                 } else {
-                    self.khoi_ghi_ra_rh(ui, cfg);
+                    cfg_doi |= self.khoi_ghi_ra_rh(ui, cfg, khoa);
                 }
             });
         });
@@ -341,16 +350,90 @@ impl ManBocTach {
         }
     }
 
-    /// Khối "Ghi ra" (chỉ xem — nơi ghi do profile quy định): Excel · số Google Sheet · Mở Sheet.
-    fn khoi_ghi_ra_rh(&self, ui: &mut egui::Ui, cfg: &CauHinhBocTach) {
+    /// Khối "Kết quả": Excel (luôn) · Google Sheet ghi vào đâu lần chạy này (theo profile: tạo mới / chỉ định; hoặc chọn
+    /// Sheet lần trước / dán link) · Sheet có sẵn: số file chưa OK + "Đọc lại" · Mở Sheet. Trả `true` khi Cấu hình đổi.
+    fn khoi_ghi_ra_rh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
+        let mut doi = false;
         nhan(ui, "Kết quả", RONG_NHAN_PHAI, rh::CHU_PHU);
-        let n_sheet = self.profile_hien_tai(cfg).map_or(0, |p| p.sheet.iter().filter(|s| s.bat).count());
+        let ma_p = self.profile_hien_tai(cfg).map(|p| p.ma.clone()).unwrap_or_default();
+        // Nhớ Sheet vừa ghi (link có sau lần ghi đầu) để chọn lại lần sau
+        for s in &self.sheet {
+            let l = s.link.lock().unwrap().clone();
+            if !l.is_empty() && !ma_p.is_empty() {
+                let ten = if s.ten.trim().is_empty() { format!("Sheet › {}", s.tab) } else { s.ten.clone() };
+                doi |= crate::chuc_nang::boc_tach::core::profile::nho_sheet(&mut cfg.sheet_gan_day, &ma_p, &ten, &l);
+            }
+        }
+        self.theo_doi_sheet_tt(cfg, ui.ctx());
         let mut excel = true;
         ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut excel, "Excel")).response.on_disabled_hover_text(self.tom_tat_ghi_ra(cfg));
         ui.add_space(4.0);
-        let mut co_sheet = n_sheet > 0;
-        let chu = if n_sheet > 1 { format!("Google Sheet ({n_sheet})") } else { "Google Sheet".to_string() };
-        ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut co_sheet, &chu)).response.on_disabled_hover_text("Đổi nơi ghi ở Cấu hình › Bóc tách (Sửa profile)");
+        let chinh = self.profile_hien_tai(cfg).and_then(|p| p.sheet.iter().find(|s| s.bat && !s.la_cu()).cloned());
+        let co_sheet = chinh.is_some() || self.sheet_dich.is_some();
+        if co_sheet {
+            let mac_dinh = match &chinh {
+                Some(s) if !s.tao_moi => "Sheet chỉ định",
+                _ => "Tạo Sheet mới",
+            };
+            let hien = self.sheet_dich.as_ref().map_or(mac_dinh.to_string(), |c| c.ten.clone());
+            let gan_day: Vec<crate::chuc_nang::boc_tach::core::profile::SheetGanDay> = cfg.sheet_gan_day.iter().filter(|s| s.profile == ma_p).cloned().collect();
+            let mut chon: Option<Option<ket_qua::SheetChon>> = None;
+            let khoa_doi = self.dang_chay();
+            ui.add_enabled_ui(!khoa_doi, |ui| {
+                egui::ComboBox::from_id_salt("bt_sheet_dich").truncate().width(170.0).selected_text(format!("Sheet: {hien}")).show_ui(ui, |ui| {
+                    if ui.selectable_label(self.sheet_dich.is_none(), format!("{mac_dinh} (theo profile)")).clicked() {
+                        chon = Some(None);
+                    }
+                    if !gan_day.is_empty() {
+                        ui.separator();
+                        ui.label(RichText::new("Ghi tiếp vào Sheet lần trước").font(rh::chu(12.0)).color(rh::CHU_PHU));
+                        for g in &gan_day {
+                            let dang = self.sheet_dich.as_ref().is_some_and(|c| c.link == g.link);
+                            if ui.selectable_label(dang, &g.ten).on_hover_text(&g.link).clicked() {
+                                chon = Some(Some(ket_qua::SheetChon { ten: g.ten.clone(), link: g.link.clone() }));
+                            }
+                        }
+                    }
+                    ui.separator();
+                    if ui.selectable_label(false, "Dán link Sheet khác…").clicked() {
+                        self.dan_link_sheet = Some(String::new());
+                    }
+                });
+            })
+            .response
+            .on_disabled_hover_text("Đang chạy: đổi Sheet sau khi chạy xong");
+            if let Some(c) = chon {
+                self.chot_sheet(None);
+                self.sheet_dich = c;
+                self.sheet.clear();
+            }
+            // Sheet có sẵn: đếm file chưa OK theo cột Trạng thái, cho đọc lại ngay
+            if let Some(d) = &self.sheet_tt {
+                if d.dang() {
+                    ui.label(RichText::new("Đang đọc Sheet…").font(rh::chu(12.5)).color(rh::CHU_PHU));
+                } else {
+                    match d.kq.clone() {
+                        Some(Ok(ok)) => {
+                            let can = self.chi_so_theo_sheet(&ok, false).len();
+                            let n_ok = ok.values().filter(|v| **v).count();
+                            let tip = format!("Trên Sheet: {} dòng · {n_ok} OK · {} chưa OK (trống, Lỗi, Kém…). Nguồn đang xem: {can} file cần đọc (chưa OK hoặc chưa có trên Sheet). Dòng đã OK giữ nguyên.", ok.len(), ok.len() - n_ok);
+                            if can == 0 {
+                                ui.label(RichText::new("Sheet đã OK hết").font(rh::chu(12.5)).color(crate::giao_dien::hang_ds::CHU_OK)).on_hover_text(tip);
+                            } else if !self.dang_chay() && crate::giao_dien::hang_ds::link(ui, &format!("Đọc {can} file chưa OK")).on_hover_text(tip).clicked() {
+                                self.chay_theo_sheet(false, cfg, khoa, ui.ctx());
+                            }
+                        }
+                        Some(Err(e)) => {
+                            ui.label(RichText::new("Không đọc được Sheet").font(rh::chu(12.5)).color(rh::DO)).on_hover_text(e);
+                        }
+                        None => {}
+                    }
+                }
+            }
+        } else {
+            let mut tat = false;
+            ui.add_enabled_ui(false, |ui| crate::giao_dien::khung_hop::o_tick(ui, &mut tat, "Google Sheet")).response.on_disabled_hover_text("Bật ghi Google Sheet ở Cấu hình › Bóc tách (Sửa profile, bước 3)");
+        }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let link = self.link_sheet(cfg);
             let co_link = !link.is_empty();
@@ -359,10 +442,44 @@ impl ManBocTach {
             if co_link && l.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            if l.on_disabled_hover_text("Profile chưa ghi ra Google Sheet nào có link").clicked() {
+            if l.on_disabled_hover_text("Chưa có Sheet nào có link").clicked() {
                 ui.ctx().open_url(egui::OpenUrl::new_tab(link));
             }
         });
+        self.hop_dan_link_sheet(ui.ctx());
+        doi
+    }
+
+    /// Hộp nhỏ dán link Google Sheet có sẵn để ghi lần chạy này.
+    fn hop_dan_link_sheet(&mut self, ctx: &egui::Context) {
+        let Some(mut link) = self.dan_link_sheet.take() else { return };
+        let mut mo = true;
+        let mut xong = false;
+        egui::Window::new("Ghi vào Google Sheet có sẵn").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).open(&mut mo).show(ctx, |ui| {
+            ui.label("Link Google Sheet (đã chia sẻ cho email service account quyền Biên tập):");
+            ui.add(egui::TextEdit::singleline(&mut link).desired_width(460.0).hint_text("https://docs.google.com/spreadsheets/d/…"));
+            ui.add_space(6.0);
+            ui.horizontal(|ui| {
+                let dung = crate::chuc_nang::boc_tach::core::sheet::id_sheet(&link).is_some();
+                if ui.add_enabled(dung, egui::Button::new("Dùng Sheet này")).clicked() {
+                    xong = true;
+                }
+                if ui.button("Huỷ").clicked() {
+                    link.clear();
+                    xong = true;
+                    self.dan_link_sheet = None;
+                }
+            });
+        });
+        if xong {
+            if !link.trim().is_empty() {
+                self.chot_sheet(None);
+                self.sheet_dich = Some(ket_qua::SheetChon { ten: "Sheet đã dán link".into(), link: link.trim().to_string() });
+                self.sheet.clear();
+            }
+        } else if mo {
+            self.dan_link_sheet = Some(link);
+        }
     }
 
     /// Hàng tab: Trường dữ liệu (n) | Kết quả bóc (n), gạch chân màu chức năng ở tab đang chọn; bên phải cảnh báo và nút

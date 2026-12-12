@@ -59,11 +59,13 @@ pub(crate) struct HopDangNhap {
     sua: Option<KhoDangNhap>,
     /// Access key của khoá đã lưu cho kho `sua` (có thì để trống Secret key = dùng khoá đã lưu).
     khoa_luu: Option<String>,
+    /// Google Cloud: đăng nhập bằng file khoá JSON service account thay khoá HMAC.
+    sa_gcs: bool,
 }
 
 impl HopDangNhap {
     pub fn moi() -> Self {
-        Self { loai: LoaiLuuTru::MinIo, dia_chi: DIA_CHI_RUSTFS_MAC_DINH.into(), access: String::new(), bi_mat: Zeroizing::new(String::new()), ten: String::new(), ten_tuy_chinh: false, dang: None, loi: None, da_nhan: None, ket_noi: None, nho: true, sua: None, khoa_luu: None }
+        Self { loai: LoaiLuuTru::MinIo, dia_chi: DIA_CHI_RUSTFS_MAC_DINH.into(), access: String::new(), bi_mat: Zeroizing::new(String::new()), ten: String::new(), ten_tuy_chinh: false, dang: None, loi: None, da_nhan: None, ket_noi: None, nho: true, sua: None, khoa_luu: None, sa_gcs: false }
     }
 
     /// Hộp "Kết nối" cho kho `k` đã có: điền sẵn loại, địa chỉ, tên và Access key (nếu kho còn khoá đã lưu hoặc trong phiên).
@@ -76,6 +78,7 @@ impl HopDangNhap {
             ten: k.ten.clone(),
             ten_tuy_chinh: true,
             sua: Some(k.clone()),
+            sa_gcs: khoa_luu.as_deref().is_some_and(|a| a.starts_with(crate::chung::luu_tru_s3::luu_tru::TIEN_TO_SA)),
             khoa_luu,
             ..Self::moi()
         }
@@ -117,6 +120,11 @@ impl HopDangNhap {
         kdn::ten_khong_trung(&self.ten_goi_y(), da_co, self.ma_sua())
     }
 
+    /// Google Cloud đăng nhập bằng service account.
+    fn la_sa(&self) -> bool {
+        self.loai == LoaiLuuTru::Gcs && self.sa_gcs
+    }
+
     /// Câu báo khi chưa đủ điều kiện bấm Đăng nhập; `None` = đủ.
     fn thieu(&self) -> Option<&'static str> {
         if self.loai == LoaiLuuTru::MinIo {
@@ -126,6 +134,9 @@ impl HopDangNhap {
             if url_endpoint(&self.dia_chi_chuan()).is_none() {
                 return Some("Địa chỉ máy chủ phải có dạng http://máy:cổng hoặc https://máy:cổng.");
             }
+        }
+        if self.la_sa() && (self.access.trim().is_empty() || (self.bi_mat.trim().is_empty() && !self.dung_khoa_luu())) {
+            return Some("Chọn file khoá JSON service account.");
         }
         if self.access.trim().is_empty() || (self.bi_mat.trim().is_empty() && !self.dung_khoa_luu()) {
             return Some("Nhập cả Access key và Secret key.");
@@ -248,7 +259,7 @@ impl HopDangNhap {
                     kk::ghi_chu(ui, la_rh, l, kk::mau_loi(la_rh));
                 }
             },
-            "Khoá nhớ lại được mã hoá trong thư mục dữ liệu của app, không nằm trong cấu hình",
+            "",
             &[NutKho::phu("Huỷ"), NutKho::chinh(nhan_dn, !dang)],
         );
         if ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !dang {
@@ -280,7 +291,7 @@ impl HopDangNhap {
                 ui.add_enabled_ui(false, |ui| self.than(ui, la_rh, &goi_y_ten, &khac));
                 kk::ghi_chu(ui, la_rh, &chu, kk::mau_ok(la_rh));
             },
-            "Khoá nhớ lại được mã hoá trong thư mục dữ liệu của app, không nằm trong cấu hình",
+            "",
             &[NutKho::phu("Duyệt kho…"), NutKho::chinh("Xong", true)],
         );
         match viec {
@@ -309,8 +320,67 @@ impl HopDangNhap {
                 });
             }
             LoaiLuuTru::S3 => kk::truong(ui, la_rh, "", |ui| kk::ghi_chu(ui, la_rh, "Chỉ cần khoá truy cập; vùng của từng bucket tự dò.", kk::mau_phu(la_rh))),
-            _ => kk::truong(ui, la_rh, "", |ui| kk::ghi_chu(ui, la_rh, "Dùng khoá HMAC của Cloud Storage (Cài đặt › Khả năng tương tác).", kk::mau_phu(la_rh))),
+            _ => {
+                kk::truong(ui, la_rh, "Đăng nhập bằng", |ui| {
+                    ui.horizontal(|ui| {
+                        let truoc = self.sa_gcs;
+                        ui.radio_value(&mut self.sa_gcs, false, "Khoá HMAC");
+                        ui.radio_value(&mut self.sa_gcs, true, "Service account (file JSON)");
+                        if self.sa_gcs != truoc {
+                            self.access.clear();
+                            self.bi_mat.clear();
+                            self.loi = None;
+                        }
+                    });
+                    let ghi = if self.sa_gcs {
+                        "Cùng file khoá với Gemini (Vertex AI) / Google Sheet. Cấp cho service account vai trò Storage Object Admin trên bucket (hoặc Storage Admin để liệt kê bucket)."
+                    } else {
+                        "Khoá HMAC của Cloud Storage (Cài đặt › Khả năng tương tác)."
+                    };
+                    kk::ghi_chu(ui, la_rh, ghi, kk::mau_phu(la_rh));
+                });
+            }
         }
+        if self.la_sa() {
+            self.o_file_sa(ui, la_rh);
+        } else {
+            self.o_hmac(ui, la_rh, cao);
+        }
+        self.o_nho_va_ten(ui, la_rh, cao, goi_y_ten, da_co);
+    }
+
+    /// Ô chọn file khoá JSON service account (Google Cloud): `access` = `sa:<email>`, `bi_mat` = đường dẫn file.
+    fn o_file_sa(&mut self, ui: &mut egui::Ui, la_rh: bool) {
+        use crate::chung::luu_tru_s3::luu_tru::TIEN_TO_SA;
+        kk::truong(ui, la_rh, "File khoá JSON", |ui| {
+            ui.horizontal(|ui| {
+                let email = self.access.trim().strip_prefix(TIEN_TO_SA).unwrap_or_default().to_string();
+                let chu = if email.is_empty() { "chưa chọn".to_string() } else { email };
+                ui.label(egui::RichText::new(chu).strong());
+                let nhan = if self.access.trim().is_empty() { "Chọn file khoá…" } else { "Đổi…" };
+                if ui.button(nhan).clicked() {
+                    if let Some(p) = rfd::FileDialog::new().add_filter("Khoá JSON", &["json"]).pick_file() {
+                        let duong_dan = p.display().to_string();
+                        match crate::chuc_nang::boc_tach::core::sheet::doc_khoa_sa(&duong_dan) {
+                            Ok((email, _)) => {
+                                let k = KhoaTruyCap::service_account(&email, &duong_dan);
+                                self.access = k.access.clone();
+                                self.bi_mat = Zeroizing::new(k.bi_mat.to_string());
+                                self.loi = None;
+                            }
+                            Err(e) => self.loi = Some(e),
+                        }
+                    }
+                }
+            });
+            if self.dung_khoa_luu() && self.bi_mat.trim().is_empty() {
+                kk::ghi_chu(ui, la_rh, "Đang dùng file khoá đã lưu.", kk::mau_phu(la_rh));
+            }
+        });
+    }
+
+    /// Hai ô Access key + Secret key (khoá HMAC / S3).
+    fn o_hmac(&mut self, ui: &mut egui::Ui, la_rh: bool, cao: f32) {
         kk::truong(ui, la_rh, "Access key", |ui| {
             let r = ui.add_sized([ui.available_width(), cao], kk::o_nhap(la_rh, &mut self.access));
             r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Access key"));
@@ -324,6 +394,10 @@ impl HopDangNhap {
                 kk::ghi_chu(ui, la_rh, "Để trống nếu muốn dùng khoá đã lưu.", kk::mau_phu(la_rh));
             }
         });
+    }
+
+    /// Ô nhớ khoá + tên kho.
+    fn o_nho_va_ten(&mut self, ui: &mut egui::Ui, la_rh: bool, cao: f32, goi_y_ten: &str, da_co: &[KhoDangNhap]) {
         kk::truong(ui, la_rh, "", |ui| {
             kh::o_tick(ui, &mut self.nho, "Nhớ khoá truy cập trên máy này");
             let ghi = if self.nho { "Khoá lưu mã hoá trong thư mục dữ liệu của app; lần sau không phải nhập lại." } else { "Chỉ dùng trong phiên này; đóng ứng dụng là phải nhập lại khoá." };

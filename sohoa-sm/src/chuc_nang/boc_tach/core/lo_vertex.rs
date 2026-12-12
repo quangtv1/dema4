@@ -2,9 +2,9 @@
 //! 24 giờ. Cần file khoá JSON service account (vai trò Vertex AI User + Storage Object Admin trên bucket) và 1 bucket
 //! Cloud Storage — khoá express `AQ.…` không tạo được lệnh batch.
 //!
-//! Gửi: ảnh mỗi trang lên bucket theo băm nội dung (`sohoa-sm/anh/<băm>.jpg`; đã có thì bỏ qua — chạy lại không tải lại),
-//! mỗi trang cần đọc thành 1 dòng JSONL `{key, request}` (`key` = băm câu lệnh + ảnh, ảnh trỏ `gs://…`) → bucket → tạo
-//! job. File trên bucket giữ lại sau khi nhận (chạy lại dùng tiếp ảnh, xem lại kết quả).
+//! Gửi: file trên kho → dòng JSONL trỏ thẳng `gs://…pdf` (không tải gì); file trên máy → PDF các trang cần đọc (hoặc
+//! ảnh 1 trang) lên bucket theo băm nội dung (`sohoa-sm/anh/<băm>.pdf|.jpg`; đã có thì bỏ qua — chạy lại không tải
+//! lại), mỗi file 1 dòng JSONL `{key, request}` (`key` = băm câu lệnh + dữ liệu, trỏ `gs://…`) → bucket → tạo job. File trên bucket giữ lại sau khi nhận (chạy lại dùng tiếp ảnh, xem lại kết quả).
 //! Nhận: tải `predictions.jsonl` (Google giữ nguyên `key`) → [`TraSan`] trả lời đúng trang theo `key` → chạy hàng đợi
 //! như gọi trực tiếp (gộp trang, chuẩn hoá, ghi kết quả, đếm token).
 
@@ -155,10 +155,11 @@ pub fn khoa(cau_lenh: &str, jpeg: &[u8]) -> String {
 /// Thư mục ảnh trang dùng chung mọi lô trong bucket (tên = băm nội dung ảnh).
 const THU_MUC_ANH: &str = "sohoa-sm/anh/";
 
-/// Tên ảnh trang trên bucket: băm nội dung JPEG (cùng ảnh → cùng tên, tải 1 lần).
-fn ten_anh(jpeg: &[u8]) -> String {
-    let h = Sha256::digest(jpeg);
-    format!("{THU_MUC_ANH}{}.jpg", h[..16].iter().map(|b| format!("{b:02x}")).collect::<String>())
+/// Tên file trên bucket: băm nội dung (cùng nội dung → cùng tên, tải 1 lần); `duoi` = `jpg` (ảnh trang) / `pdf`
+/// (PDF các trang cần đọc của file trên máy).
+fn ten_anh(du_lieu: &[u8], duoi: &str) -> String {
+    let h = Sha256::digest(du_lieu);
+    format!("{THU_MUC_ANH}{}.{duoi}", h[..16].iter().map(|b| format!("{b:02x}")).collect::<String>())
 }
 
 /// Nơi để ảnh trang của lô: tải lên bucket (bỏ qua ảnh đã có).
@@ -172,11 +173,11 @@ struct NoiAnh<'a> {
 }
 
 impl NoiAnh<'_> {
-    /// `gs://` của ảnh, tải lên nếu bucket chưa có.
-    fn dat(&self, jpeg: &[u8]) -> Result<String, String> {
-        let ten = ten_anh(jpeg);
+    /// `gs://` của file (`mime` = image/jpeg | application/pdf), tải lên nếu bucket chưa có.
+    fn dat(&self, du_lieu: &[u8], mime: &str) -> Result<String, String> {
+        let ten = ten_anh(du_lieu, if mime == MIME_PDF { "pdf" } else { "jpg" });
         if !self.da_co.lock().unwrap_or_else(|e| e.into_inner()).contains(&ten) {
-            json(agent(300).post(&format!("{GCS}/upload/storage/v1/b/{}/o?uploadType=media&name={}", ma_url(self.bucket), ma_url(&ten))).header("Authorization", bearer(self.token)).header("Content-Type", "image/jpeg").send(jpeg))?;
+            json(agent(300).post(&format!("{GCS}/upload/storage/v1/b/{}/o?uploadType=media&name={}", ma_url(self.bucket), ma_url(&ten))).header("Authorization", bearer(self.token)).header("Content-Type", mime).send(du_lieu))?;
             self.da_co.lock().unwrap_or_else(|e| e.into_inner()).insert(ten.clone());
             self.tai_moi.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -184,10 +185,12 @@ impl NoiAnh<'_> {
     }
 }
 
-/// Thân yêu cầu của lô: như gọi trực tiếp, ảnh trỏ file trên bucket thay vì nhúng base64.
-fn than_lo(kn: &KetNoi, cau_lenh: &str, uri: &str) -> Value {
+const MIME_PDF: &str = "application/pdf";
+
+/// Thân yêu cầu của lô: như gọi trực tiếp, ảnh / PDF trỏ file trên bucket thay vì nhúng base64.
+fn than_lo(kn: &KetNoi, cau_lenh: &str, uri: &str, mime: &str) -> Value {
     let mut v = kn.than_vertex(cau_lenh, &[]);
-    v["contents"][0]["parts"][1] = json!({ "fileData": { "mimeType": "image/jpeg", "fileUri": uri } });
+    v["contents"][0]["parts"][1] = json!({ "fileData": { "mimeType": mime, "fileUri": uri } });
     v
 }
 
@@ -207,7 +210,7 @@ impl MoHinhDoc for ThuThap<'_> {
         }
         // Tải ảnh ngoài khoá ghi: các luồng tải song song
         let than = match self.anh {
-            Some(a) => than_lo(self.kn, cau_lenh, &a.dat(jpeg).map_err(|e| LoiDoc::Mang(format!("Tải ảnh trang lên bucket lỗi: {e}")))?),
+            Some(a) => than_lo(self.kn, cau_lenh, &a.dat(jpeg, "image/jpeg").map_err(|e| LoiDoc::Mang(format!("Tải ảnh trang lên bucket lỗi: {e}")))?, "image/jpeg"),
             None => self.kn.than_vertex(cau_lenh, jpeg),
         };
         let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
@@ -223,6 +226,27 @@ impl MoHinhDoc for ThuThap<'_> {
         let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
         if g.1.insert(k.clone()) {
             let than = self.kn.than_vertex_url(cau_lenh, url);
+            writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
+        }
+        Ok("{}".into())
+    }
+
+    /// File trên máy: PDF các trang cần đọc tải lên bucket (theo băm, đã có thì bỏ qua), dòng lô trỏ `gs://…pdf`.
+    fn nhan_pdf(&self) -> bool {
+        true
+    }
+
+    fn doc_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
+        let k = khoa(cau_lenh, pdf);
+        if self.ra.lock().unwrap_or_else(|e| e.into_inner()).1.contains(&k) {
+            return Ok("{}".into());
+        }
+        let than = match self.anh {
+            Some(a) => than_lo(self.kn, cau_lenh, &a.dat(pdf, MIME_PDF).map_err(|e| LoiDoc::Mang(format!("Tải PDF lên bucket lỗi: {e}")))?, MIME_PDF),
+            None => self.kn.than_vertex_pdf(cau_lenh, pdf),
+        };
+        let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
+        if g.1.insert(k.clone()) {
             writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
         }
         Ok("{}".into())
@@ -255,6 +279,14 @@ impl MoHinhDoc for TraSan {
 
     fn doc_url(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
         self.doc(cau_lenh, url.as_bytes())
+    }
+
+    fn nhan_pdf(&self) -> bool {
+        true
+    }
+
+    fn doc_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
+        self.doc(cau_lenh, pdf)
     }
 }
 
@@ -544,12 +576,13 @@ mod tests {
     #[test]
     fn than_lo_tro_anh_tren_bucket() {
         let kn = KetNoi::moi(NhaCungCap::Gemini, "", "", "gemini-3.7-flash").vertex();
-        let v = than_lo(&kn, "c", "gs://b/sohoa-sm/anh/x.jpg");
+        let v = than_lo(&kn, "c", "gs://b/sohoa-sm/anh/x.jpg", "image/jpeg");
         assert_eq!(v["contents"][0]["parts"][0]["text"], "c");
         assert_eq!(v["contents"][0]["parts"][1]["fileData"]["fileUri"], "gs://b/sohoa-sm/anh/x.jpg");
         assert!(v["contents"][0]["parts"][1].get("inline_data").is_none());
-        assert_eq!(ten_anh(b"a"), ten_anh(b"a"));
-        assert!(ten_anh(b"a").starts_with(THU_MUC_ANH) && ten_anh(b"a") != ten_anh(b"b"));
+        assert_eq!(ten_anh(b"a", "jpg"), ten_anh(b"a", "jpg"));
+        assert!(ten_anh(b"a", "jpg").starts_with(THU_MUC_ANH) && ten_anh(b"a", "jpg") != ten_anh(b"b", "jpg"));
+        assert!(ten_anh(b"a", "pdf").ends_with(".pdf"));
     }
 
     #[test]

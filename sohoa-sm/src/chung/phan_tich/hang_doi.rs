@@ -121,7 +121,11 @@ fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<
             }
         }
         let doc = &dang_mo[&viec.file];
-        let kq = doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| phan_tich_trang(&t, ch, mo_hinh.as_mut()));
+        let kq = doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| {
+            // Xin RAM theo cỡ ảnh render trước khi vẽ: trang khổ lớn (A1/A0) xếp hàng chờ thay vì cùng lúc làm tràn RAM
+            let _phan = gioi_han_phan_tich().xin(t.bounds().map_or(0, |b| byte_render(b.x1 - b.x0, b.y1 - b.y0, ch.dpi)));
+            phan_tich_trang(&t, ch, mo_hinh.as_mut())
+        });
         let su_kien = match kq {
             Ok((kq, anh_nho)) => SuKienPhanTich::Trang { viec, kq, anh_nho },
             Err(loi) => SuKienPhanTich::Loi { viec, loi },
@@ -130,6 +134,23 @@ fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<
             break; // phía nhận đã đóng
         }
     }
+}
+
+/// Số bản ảnh cỡ trang giữ cùng lúc khi phân tích 1 trang (pixmap mupdf + bản RGB chép ra + bản xám / thu nhỏ).
+const SO_BAN_ANH_PHAN_TICH: u64 = 3;
+
+/// RAM ước tính để render + phân tích 1 trang `rong_pt × cao_pt` điểm PDF ở `dpi`.
+fn byte_render(rong_pt: f32, cao_pt: f32, dpi: f32) -> u64 {
+    let s = dpi.max(1.0) / 72.0;
+    let px = (rong_pt.abs() * s).ceil() as u64 * (cao_pt.abs() * s).ceil() as u64;
+    px.saturating_mul(3).saturating_mul(SO_BAN_ANH_PHAN_TICH)
+}
+
+/// Bộ đếm RAM riêng của Phân tích (ngân sách 1/3 RAM như Tách / Xóa ghim; mỗi luồng chỉ giữ 1 phần nên không khoá chéo).
+fn gioi_han_phan_tich() -> &'static crate::chuc_nang::xoa_ghim::core::gioi_han::GioiHan {
+    use crate::chuc_nang::xoa_ghim::core::gioi_han;
+    static GH: std::sync::OnceLock<gioi_han::GioiHan> = std::sync::OnceLock::new();
+    GH.get_or_init(|| gioi_han::GioiHan::moi(gioi_han::ngan_sach()))
 }
 
 /// Sắp lại kết quả về từ nhiều luồng theo đúng thứ tự hàng đợi (hồ sơ, trang): kết quả về sớm được giữ lại tới
@@ -184,6 +205,16 @@ pub fn viec_ca_thu_muc(so_trang: &[usize]) -> Vec<ViecTrang> {
 mod tests {
     use super::*;
     use super::super::chi_so_trang::{phan_loai, LoaiTrang};
+
+    #[test]
+    fn byte_render_theo_kho_trang_va_dpi() {
+        // A4 (595 × 842 pt) ở 150 dpi ≈ 1240 × 1755 px → ~19,6 MB cho 3 bản RGB
+        let a4 = byte_render(595.0, 842.0, 150.0);
+        assert!((19_000_000..20_500_000).contains(&a4), "{a4}");
+        // A0 lớn gấp 16 lần A4; hạ xuống 72 dpi giảm ~4,3 lần
+        assert!(byte_render(2384.0, 3370.0, 150.0) > a4 * 15);
+        assert!(byte_render(595.0, 842.0, 72.0) * 4 < a4);
+    }
     use std::sync::mpsc;
 
     fn v(file: usize, trang: usize) -> ViecTrang {

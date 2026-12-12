@@ -29,7 +29,7 @@ use super::kieu_red_hat::mau_noi;
 mod bang_day;
 mod bo_cuc_rh;
 mod chay;
-pub(crate) use chay::{DsChay, KeHoach, LanChayProfile, SheetLam};
+pub(crate) use chay::{DocTrangThaiSheet, DsChay, KeHoach, LanChayProfile, SheetChon, SheetLam};
 mod hop_rh;
 pub(crate) mod lo;
 
@@ -287,7 +287,7 @@ pub(crate) fn khop_loc(ten: &str, tt: &TrangThai, loc: &str, n_truong: usize) ->
 
 /// Số liệu như tin Telegram (văn bản đọc được / lỗi, trang đã đọc, trường có / tổng) tính từ bảng `dong_chu`
 /// (Tên file, Hồ sơ, Số trang, các trường, Lỗi bóc tách).
-fn so_lieu_tu_bang(loai: &LoaiTaiLieu, dong: &[Vec<String>], thoi_gian: Duration) -> crate::chung::tram::SoLieuSaoLuu {
+fn so_lieu_tu_bang(loai: &LoaiTaiLieu, chon_trang: &str, dong: &[Vec<String>], thoi_gian: Duration) -> crate::chung::tram::SoLieuSaoLuu {
     let n = loai.truong.len();
     let mut sl = crate::chung::tram::SoLieuSaoLuu { van_ban: dong.len(), thoi_gian, ..Default::default() };
     for d in dong {
@@ -296,7 +296,7 @@ fn so_lieu_tu_bang(loai: &LoaiTaiLieu, dong: &[Vec<String>], thoi_gian: Duration
             continue;
         }
         sl.ok += 1;
-        sl.trang += loai.trang_doc.cac_trang(d.get(2).and_then(|s| s.parse().ok()).unwrap_or(0)).len();
+        sl.trang += crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(chon_trang, d.get(2).and_then(|s| s.parse().ok()).unwrap_or(0)).len();
         sl.truong_co += d.iter().skip(3).take(n).filter(|g| !g.is_empty()).count();
         sl.truong_tong += n;
     }
@@ -426,7 +426,7 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
                 // Vạch tiến độ mảnh dưới tên file đang bóc (ước theo thời gian đọc trung bình)
                 if tt == TrangThai::Dang {
                     if let Some(t0) = m.chay.as_ref().and_then(|c| c.bat_dau_file.get(&i)) {
-                        let uoc = m.truong.giay_moi_trang().unwrap_or(3.0) * loai.trang_doc.cac_trang(fp.so_trang).len().max(1) as f32;
+                        let uoc = m.truong.giay_moi_trang().unwrap_or(3.0) * m.so_trang_se_doc(fp.so_trang).max(1) as f32;
                         let tl = (t0.elapsed().as_secs_f32() / uoc).min(0.95);
                         let y = r.bottom() - 4.0;
                         let x0 = r.left() + rong_so();
@@ -607,7 +607,7 @@ fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg
         luu_sua(m, loai, i, &fp.ten, fp.so_trang);
         // Lưu: ghi lại Excel ngay; Sheet bật cờ, ghi lại cả tab trong ≤ 1 phút
         m.ghi_excel(cfg);
-        m.sua_sheet(cfg, khoa, ctx);
+        m.sua_sheet(i, cfg, khoa, ctx);
     }
     if viec.ocr_lai {
         m.doc_lai(i, cfg, khoa, ctx);

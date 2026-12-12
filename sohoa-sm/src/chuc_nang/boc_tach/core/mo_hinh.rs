@@ -342,6 +342,8 @@ pub struct KetNoi {
     pub file_khoa: String,
     /// Vùng Vertex khi dùng service account; trống = global.
     pub vung: String,
+    /// Mô hình chỉ đọc ảnh (máy chủ không nhận PDF, vd Vintern): mỗi file chỉ gửi ảnh 1 trang.
+    pub chi_anh: bool,
 }
 
 /// Không in khoá API khi debug / log.
@@ -354,7 +356,7 @@ impl std::fmt::Debug for KetNoi {
 impl KetNoi {
     pub fn moi(ncc: NhaCungCap, dia_chi: &str, khoa: &str, model: &str) -> Self {
         let dia_chi = if dia_chi.trim().is_empty() { ncc.dia_chi_mac_dinh() } else { dia_chi.trim() };
-        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new() }
+        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new(), chi_anh: false }
     }
 
     /// Gemini qua Vertex AI express mode (địa chỉ mặc định AI Studio → địa chỉ Vertex; địa chỉ tự nhập giữ nguyên).
@@ -393,7 +395,7 @@ impl KetNoi {
 
     /// Thân `generateContent` đọc cả file PDF ở `url` (Vertex đọc thẳng `gs://`; lô dùng chung).
     /// Thân yêu cầu Vertex đọc 1 PDF gửi kèm (các trang cần đọc của file trên máy).
-    fn than_vertex_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Value {
+    pub(crate) fn than_vertex_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Value {
         let mut v = self.than_vertex(cau_lenh, &[]);
         v["contents"][0]["parts"][1] = json!({ "inline_data": { "mime_type": "application/pdf", "data": super::anh::base64(pdf) } });
         v
@@ -452,6 +454,16 @@ impl KetNoi {
             return Ok(None);
         }
         super::sheet::token_sa(&self.file_khoa, PHAM_VI_CLOUD).map(Some).map_err(LoiDoc::Khoa)
+    }
+
+    /// Gemini khoá AI Studio đi qua cổng kiểu OpenAI (`…/v1beta/openai`): trả gốc API `…/v1beta` để gửi PDF qua
+    /// `generateContent`. Địa chỉ tự nhập khác (proxy) / Vertex / chưa có khoá → `None` (gửi ảnh từng trang như cũ).
+    fn cong_goc_ai_studio(&self) -> Option<String> {
+        if self.ncc != NhaCungCap::Gemini || self.vertex || self.khoa.is_empty() {
+            return None;
+        }
+        let d = self.dia_chi.trim().trim_end_matches('/');
+        d.strip_suffix("/openai").filter(|g| g.contains("generativelanguage.googleapis.com")).map(str::to_string)
     }
 
     fn url(&self, duoi: &str) -> String {
@@ -517,8 +529,12 @@ pub trait MoHinhDoc: Send + Sync {
     fn doc_url(&self, _cau_lenh: &str, _url: &str) -> Result<String, LoiDoc> {
         Err(LoiDoc::TraLoi("Mô hình này không đọc thẳng file qua URL".into()))
     }
-    /// Nhận PDF gửi kèm (thay ảnh từng trang) — hiện có Gemini qua Vertex.
+    /// Nhận PDF gửi kèm (thay ảnh trang).
     fn nhan_pdf(&self) -> bool {
+        false
+    }
+    /// Chỉ đọc ảnh: file trên kho cũng phải tải về, gửi ảnh 1 trang (không gửi URL / PDF).
+    fn chi_anh(&self) -> bool {
         false
     }
     /// Đọc 1 PDF gửi kèm (các trang cần đọc) trong 1 yêu cầu.
@@ -579,18 +595,23 @@ impl MoHinhDoc for KetNoi {
         kq
     }
 
+    /// Mọi dịch vụ nhận PDF gửi kèm; Gemini qua địa chỉ riêng (proxy kiểu OpenAI) thì không chắc → gửi ảnh.
     fn nhan_pdf(&self) -> bool {
-        self.vertex
+        !self.chi_anh && (self.ncc != NhaCungCap::Gemini || self.vertex || self.cong_goc_ai_studio().is_some())
+    }
+
+    fn chi_anh(&self) -> bool {
+        self.chi_anh
     }
 
     fn doc_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
-        if !self.vertex {
+        if !self.nhan_pdf() {
             return Err(LoiDoc::TraLoi("Mô hình này không nhận PDF gửi kèm".into()));
         }
         if !self.nhip.cho_luot() {
             return Err(LoiDoc::QuaTai { cho: None });
         }
-        let kq = self.post(&format!("{}:generateContent", self.model), &self.than_vertex_pdf(cau_lenh, pdf)).and_then(|v| noi_dung_vertex(&v));
+        let kq = self.doc_pdf_ngay(cau_lenh, pdf);
         if matches!(kq, Err(LoiDoc::QuaTai { .. })) {
             self.nhip.giam();
         }
@@ -614,12 +635,43 @@ impl KetNoi {
             });
             return noi_dung_anthropic(&self.post("messages", &than)?);
         }
+        self.post_chat(cau_lenh, json!({ "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{b64}") } }))
+    }
+
+    /// Gửi 1 PDF gửi kèm theo kiểu của từng nhà cung cấp (đã kiểm `nhan_pdf`).
+    fn doc_pdf_ngay(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
+        let than_g = || self.than_vertex_pdf(cau_lenh, pdf);
+        if self.vertex {
+            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &than_g())?);
+        }
+        // Khoá AI Studio: cổng kiểu OpenAI chỉ nhận ảnh → PDF đi cổng gốc `generateContent` (cùng thân như Vertex)
+        if let Some(goc) = self.cong_goc_ai_studio() {
+            let url = format!("{goc}/models/{}:generateContent", self.model.trim_start_matches("models/"));
+            let rq = self.agent().post(&url).header("Content-Type", "application/json").header("x-goog-api-key", &self.khoa);
+            let v = tra_loi(rq.send(than_g().to_string()))?;
+            self.dem.cong(&v);
+            return noi_dung_vertex(&v);
+        }
+        let b64 = super::anh::base64(pdf);
+        if self.ncc == NhaCungCap::Claude {
+            let than = json!({
+                "model": self.model, "max_tokens": self.max_tokens, "temperature": 0,
+                "messages": [{ "role": "user", "content": [
+                    { "type": "document", "source": { "type": "base64", "media_type": "application/pdf", "data": b64 } },
+                    { "type": "text", "text": cau_lenh },
+                ]}],
+            });
+            return noi_dung_anthropic(&self.post("messages", &than)?);
+        }
+        // OpenAI / OpenRouter / máy chủ tương thích: phần `file` kèm dữ liệu base64
+        self.post_chat(cau_lenh, json!({ "type": "file", "file": { "filename": "van_ban.pdf", "file_data": format!("data:application/pdf;base64,{b64}") } }))
+    }
+
+    /// `chat/completions` kiểu OpenAI: câu lệnh + 1 phần dữ liệu (ảnh / file).
+    fn post_chat(&self, cau_lenh: &str, phan: Value) -> Result<String, LoiDoc> {
         let mut than = json!({
             "model": self.model, "temperature": 0,
-            "messages": [{ "role": "user", "content": [
-                { "type": "text", "text": cau_lenh },
-                { "type": "image_url", "image_url": { "url": format!("data:image/jpeg;base64,{b64}") } },
-            ]}],
+            "messages": [{ "role": "user", "content": [{ "type": "text", "text": cau_lenh }, phan] }],
         });
         // Model OpenAI đời mới chỉ nhận max_completion_tokens; các máy chủ tương thích khác dùng max_tokens
         let khoa_token = if self.ncc == NhaCungCap::ChatGpt { "max_completion_tokens" } else { "max_tokens" };
@@ -1069,6 +1121,17 @@ pub(crate) mod tests {
     #[test]
     fn dia_chi_mac_dinh_dich_vu_dam_may() {
         assert_eq!(KetNoi::moi(NhaCungCap::Gemini, "", "k", "m").dia_chi, "https://generativelanguage.googleapis.com/v1beta/openai");
+        // Khoá AI Studio qua địa chỉ mặc định: gửi được PDF (cổng gốc); chưa có khoá / nhà cung cấp khác thì không
+        let ai = KetNoi::moi(NhaCungCap::Gemini, "", "AIzaX", "gemini-2.5-flash");
+        assert!(ai.nhan_pdf());
+        assert_eq!(ai.cong_goc_ai_studio().as_deref(), Some("https://generativelanguage.googleapis.com/v1beta"));
+        assert!(!KetNoi::moi(NhaCungCap::Gemini, "https://proxy.local/v1", "k", "m").nhan_pdf(), "proxy Gemini: gửi ảnh");
+        for n in [NhaCungCap::Claude, NhaCungCap::ChatGpt, NhaCungCap::OpenRouter, NhaCungCap::NoiBo] {
+            assert!(KetNoi::moi(n, "", "k", "m").nhan_pdf(), "{n:?} nhận PDF");
+        }
+        let mut gpu = KetNoi::moi(NhaCungCap::NoiBo, "http://10.0.0.1:8000/v1", "", "5CD-AI/Vintern-1B-v3_5");
+        gpu.chi_anh = true;
+        assert!(!gpu.nhan_pdf() && gpu.chi_anh(), "mô hình chỉ đọc ảnh");
         assert_eq!(KetNoi::moi(NhaCungCap::NoiBo, " http://may:8001/v1/ ", "", "m").url("models"), "http://may:8001/v1/models");
     }
 }

@@ -1,31 +1,9 @@
-//! Loại tài liệu: bộ trường cần trích, mô tả gửi mô hình đọc, chuẩn hoá, trang đọc. 3 loại có sẵn; người dùng
+//! Loại tài liệu: bộ trường cần trích, mô tả gửi mô hình đọc, chuẩn hoá (trang đọc chọn ở Nâng cao của đầu vào). 3 loại có sẵn; người dùng
 //! sửa / thêm / xoá, lưu JSON trong `<thư mục dữ liệu app>/boc_tach/loai_tai_lieu.json`.
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-
-/// Trang nào của văn bản được gửi cho mô hình đọc (mỗi trang 1 yêu cầu).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TrangDoc {
-    Dau,
-    #[default]
-    DauCuoi,
-    TatCa,
-}
-
-impl TrangDoc {
-    /// Các trang (đánh số từ 1) cần đọc của văn bản `n` trang.
-    pub fn cac_trang(self, n: usize) -> Vec<usize> {
-        match (self, n) {
-            (_, 0) => vec![],
-            (TrangDoc::Dau, _) | (TrangDoc::DauCuoi, 1) => vec![1],
-            (TrangDoc::DauCuoi, _) => vec![1, n],
-            (TrangDoc::TatCa, _) => (1..=n).collect(),
-        }
-    }
-}
 
 /// Cách làm sạch giá trị mô hình trả về (thứ tự = thứ tự trong ô chọn của popup Chỉnh sửa loại).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -96,8 +74,6 @@ impl Truong {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LoaiTaiLieu {
     pub ten: String,
-    #[serde(default)]
-    pub trang_doc: TrangDoc,
     /// Đoạn mở đầu câu lệnh: bố cục chung của loại tài liệu.
     #[serde(default)]
     pub huong_dan: String,
@@ -122,7 +98,6 @@ pub fn co_san() -> Vec<LoaiTaiLieu> {
     vec![
         LoaiTaiLieu {
             ten: "Văn bản hành chính".into(),
-            trang_doc: TrangDoc::DauCuoi,
             huong_dan: "Văn bản hành chính Việt Nam theo Nghị định 30/2020/NĐ-CP: quốc hiệu góc trên phải, cơ quan ban hành góc trên trái, khối chữ ký cuối văn bản.".into(),
             truong: vec![
                 loai_vb,
@@ -135,7 +110,6 @@ pub fn co_san() -> Vec<LoaiTaiLieu> {
         },
         LoaiTaiLieu {
             ten: "Hồ sơ đất đai".into(),
-            trang_doc: TrangDoc::DauCuoi,
             huong_dan: "Giấy tờ đất đai Việt Nam (giấy chứng nhận quyền sử dụng đất, đơn đăng ký, biên bản): thông tin thửa đất và người sử dụng đất.".into(),
             truong: vec![
                 Truong::moi("Số thửa", "Số thửa đất ở trang đầu", GiuNguyen, true),
@@ -148,7 +122,6 @@ pub fn co_san() -> Vec<LoaiTaiLieu> {
         },
         LoaiTaiLieu {
             ten: "Hợp đồng".into(),
-            trang_doc: TrangDoc::TatCa,
             huong_dan: "Hợp đồng (kinh tế, dân sự, lao động) bằng tiếng Việt: số hợp đồng và các bên ở trang đầu, chữ ký các bên ở trang cuối.".into(),
             truong: vec![
                 Truong::moi("Số hợp đồng", "Số hợp đồng ở trang đầu (vd 12/2015/HĐKT)", GiuNguyen, true),
@@ -227,15 +200,6 @@ mod tests {
         assert_eq!(vb.truong[0].danh_sach.len(), 8);
         assert_eq!(vb.truong[5].lay_trang(), LayTrang::Cuoi);
         assert_eq!(vb.truong[1].lay_trang(), LayTrang::Dau);
-    }
-
-    #[test]
-    fn trang_doc_theo_so_trang() {
-        assert_eq!(TrangDoc::DauCuoi.cac_trang(1), [1]);
-        assert_eq!(TrangDoc::DauCuoi.cac_trang(5), [1, 5]);
-        assert_eq!(TrangDoc::Dau.cac_trang(5), [1]);
-        assert_eq!(TrangDoc::TatCa.cac_trang(3), [1, 2, 3]);
-        assert!(TrangDoc::TatCa.cac_trang(0).is_empty());
     }
 
     #[test]

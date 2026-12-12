@@ -17,4 +17,5 @@ pub(crate) mod telegram;
 #[cfg(test)]
 pub(crate) mod thu_nghiem;
 pub(crate) mod nhip;
+pub(crate) mod nhat_ky_sap;
 pub(crate) mod tram;

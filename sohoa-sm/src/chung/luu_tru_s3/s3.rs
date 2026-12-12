@@ -264,6 +264,8 @@ fn doc_trang_danh_sach(xml: &str) -> Result<TrangDanhSach, LoiS3> {
 pub struct KhachS3 {
     bucket: Bucket,
     cred: Credentials,
+    /// Google Cloud Storage bằng service account: file khoá JSON → token OAuth gửi ở header (URL không ký HMAC).
+    sa: Option<String>,
     /// Đã chuẩn hoá: rỗng hoặc "a/b/".
     tien_to: String,
     agent: ureq::Agent,
@@ -278,7 +280,7 @@ impl KhachS3 {
     /// Dựng trực tiếp từ URL gốc, kiểu URL, bucket, vùng (dùng cho test và cho `tu_cau_hinh`).
     pub fn moi(endpoint: Url, kieu: UrlStyle, bucket: &str, vung: &str, cred: Credentials, tien_to: &str, han: Duration) -> Result<Self, LoiS3> {
         let b = Bucket::new(endpoint, kieu, bucket.to_string(), vung.to_string()).map_err(|_| LoiS3::CauHinh("Địa chỉ máy chủ không hợp lệ.".into()))?;
-        Ok(Self { bucket: b, cred, tien_to: chuan_hoa_tien_to(tien_to), agent: tao_agent(han) })
+        Ok(Self { bucket: b, cred, sa: None, tien_to: chuan_hoa_tien_to(tien_to), agent: tao_agent(han) })
     }
 
     /// Theo đích đã chọn: MinIO dùng endpoint tự nhập (URL kiểu đường dẫn), Amazon S3 dùng endpoint theo vùng,
@@ -298,7 +300,24 @@ impl KhachS3 {
             LoaiLuuTru::OCung => return Err(LoiS3::CauHinh("Ổ cứng không dùng máy khách S3.".into())),
         };
         let vung = if vung.is_empty() { "us-east-1".to_string() } else { vung };
-        Self::moi(endpoint, kieu, bucket, &vung, Credentials::new(k.access.trim(), k.bi_mat.trim()), &d.tien_to, if kiem_tra { HAN_KIEM_TRA } else { HAN_TAI })
+        let mut kh = Self::moi(endpoint, kieu, bucket, &vung, Credentials::new(k.access.trim(), k.bi_mat.trim()), &d.tien_to, if kiem_tra { HAN_KIEM_TRA } else { HAN_TAI })?;
+        if loai == LoaiLuuTru::Gcs {
+            kh.sa = k.file_sa().map(str::to_string);
+        }
+        Ok(kh)
+    }
+
+    /// Khoá ký URL: HMAC; service account thì để URL trần (xác thực bằng header).
+    fn cr(&self) -> Option<&Credentials> {
+        if self.sa.is_some() { None } else { Some(&self.cred) }
+    }
+
+    /// Thêm header `Authorization: Bearer` khi dùng service account.
+    fn ky<B>(&self, rb: ureq::RequestBuilder<B>) -> Result<ureq::RequestBuilder<B>, LoiS3> {
+        match &self.sa {
+            Some(f) => Ok(rb.header("authorization", &format!("Bearer {}", token_gcs(f)?.0))),
+            None => Ok(rb),
+        }
     }
 
     /// Khoá đối tượng của file `ten` (tên file đơn, không có dấu `/`).
@@ -322,7 +341,7 @@ impl KhachS3 {
     /// Như `lay_trang` nhưng với tiền tố tuỳ ý; `chia_thu_muc` bật thì gom khoá theo dấu `/` (thư mục con ở `thu_muc`).
     fn lay_trang_voi(&self, tien_to: &str, chia_thu_muc: bool, token: Option<&str>) -> Result<TrangDanhSach, LoiS3> {
         // Khoá rỗng: URL gốc của bucket. Các tham số truy vấn của ListObjectsV2 gắn vào bản ký chung của rusty-s3
-        let mut hanh_dong = self.bucket.get_object(Some(&self.cred), "");
+        let mut hanh_dong = self.bucket.get_object(self.cr(), "");
         {
             let q = hanh_dong.query_mut();
             q.insert("list-type", "2");
@@ -338,7 +357,7 @@ impl KhachS3 {
             }
         }
         let url = hanh_dong.sign(HAN_URL);
-        match self.agent.get(url.as_str()).call() {
+        match self.ky(self.agent.get(url.as_str()))?.call() {
             Ok(mut r) => {
                 let trang_thai = r.status().as_u16();
                 if !(200..300).contains(&trang_thai) {
@@ -388,8 +407,8 @@ impl KhachS3 {
         let mut ten_tam = dich.as_os_str().to_owned();
         ten_tam.push(".tai");
         let tam = std::path::PathBuf::from(ten_tam);
-        let url = self.bucket.get_object(Some(&self.cred), khoa).sign(HAN_URL);
-        let mut r = self.agent.get(url.as_str()).call().map_err(|e| tu_ureq(&e))?;
+        let url = self.bucket.get_object(self.cr(), khoa).sign(HAN_URL);
+        let mut r = self.ky(self.agent.get(url.as_str()))?.call().map_err(|e| tu_ureq(&e))?;
         let trang_thai = r.status().as_u16();
         if !(200..300).contains(&trang_thai) {
             let than = r.body_mut().read_to_string().unwrap_or_default();
@@ -437,10 +456,10 @@ impl KhachS3 {
     /// Một lần tải `tep` lên khoá `khoa` (không thử lại).
     fn gui_tep(&self, tep: &Path, khoa: &str, loai: &str) -> Result<(), LoiS3> {
         let file = std::fs::File::open(tep).map_err(|e| LoiS3::Tep(format!("{}: {}", tep.display(), e)))?;
-        let mut hanh_dong = self.bucket.put_object(Some(&self.cred), khoa);
+        let mut hanh_dong = self.bucket.put_object(self.cr(), khoa);
         hanh_dong.headers_mut().insert("content-type", loai.to_string());
         let url = hanh_dong.sign(HAN_URL);
-        self.doc_phan_hoi(self.agent.put(url.as_str()).header("content-type", loai).send(file))
+        self.doc_phan_hoi(self.ky(self.agent.put(url.as_str()).header("content-type", loai))?.send(file))
     }
 
     /// Tải `tep` lên `{tiền tố}{tên file}`, thử lại lỗi tạm thời.
@@ -461,15 +480,15 @@ impl KhachS3 {
     }
 
     fn gui_nho_loai(&self, khoa: &str, than: &[u8], loai: &str) -> Result<(), LoiS3> {
-        let mut hanh_dong = self.bucket.put_object(Some(&self.cred), khoa);
+        let mut hanh_dong = self.bucket.put_object(self.cr(), khoa);
         hanh_dong.headers_mut().insert("content-type", loai.to_string());
         let url = hanh_dong.sign(HAN_URL);
-        self.doc_phan_hoi(self.agent.put(url.as_str()).header("content-type", loai).send(than))
+        self.doc_phan_hoi(self.ky(self.agent.put(url.as_str()).header("content-type", loai))?.send(than))
     }
 
     fn xoa_khoa(&self, khoa: &str) -> Result<(), LoiS3> {
-        let url = self.bucket.delete_object(Some(&self.cred), khoa).sign(HAN_URL);
-        self.doc_phan_hoi(self.agent.delete(url.as_str()).call())
+        let url = self.bucket.delete_object(self.cr(), khoa).sign(HAN_URL);
+        self.doc_phan_hoi(self.ky(self.agent.delete(url.as_str()))?.call())
     }
 
     /// Kiểm tra kết nối: ghi một file thử rất nhỏ dưới tiền tố rồi xoá. Ghi được là đủ (xoá không được vẫn coi là ổn:
@@ -503,6 +522,11 @@ impl KhachS3 {
         let _ = self.xoa_khoa(&khoa);
         Ok(())
     }
+}
+
+/// Token OAuth (quyền đọc + ghi Cloud Storage) và mã dự án từ file khoá service account; token nhớ ~50 phút.
+fn token_gcs(file_khoa: &str) -> Result<(String, String), LoiS3> {
+    crate::chuc_nang::boc_tach::core::sheet::token_sa(file_khoa, "https://www.googleapis.com/auth/devstorage.read_write").map_err(LoiS3::CauHinh)
 }
 
 /// Tên đối tượng thử khi kiểm quyền ghi vào nơi lưu.
@@ -553,6 +577,15 @@ fn doc_ds_bucket(xml: &str) -> Result<Vec<String>, LoiS3> {
 
 /// Liệt kê bucket của tài khoản (`ListBuckets`) ở máy chủ `endpoint`, ký theo `vung`.
 pub fn liet_ke_bucket(endpoint: &Url, vung: &str, k: &KhoaTruyCap) -> Result<Vec<String>, LoiS3> {
+    // Service account (Google Cloud): XML API nhận token OAuth + mã dự án trong header thay chữ ký HMAC
+    if let Some(f) = k.file_sa() {
+        let (tk, du_an) = token_gcs(f)?;
+        let mut r = tao_agent(HAN_KIEM_TRA).get(endpoint.as_str()).header("authorization", &format!("Bearer {tk}")).header("x-goog-project-id", &du_an).call().map_err(|e| tu_ureq(&e))?;
+        let trang_thai = r.status().as_u16();
+        let than = r.body_mut().read_to_string().map_err(|e| LoiS3::Mang(format!("đọc danh sách bucket bị ngắt ({e})")))?;
+        phan_loai(trang_thai, &than.chars().take(65536).collect::<String>())?;
+        return doc_ds_bucket(&than);
+    }
     // ListBuckets là GET vào gốc máy chủ. Khoá ".." của bucket kiểu đường dẫn được url gộp thành chính gốc đó
     // (xem tài liệu `rusty_s3::Bucket`), nhờ vậy dùng bộ ký sẵn có mà không cần thêm phụ thuộc.
     let b = Bucket::new(endpoint.clone(), UrlStyle::Path, "goc".to_string(), vung.to_string()).map_err(|_| LoiS3::CauHinh("Địa chỉ máy chủ không hợp lệ.".into()))?;

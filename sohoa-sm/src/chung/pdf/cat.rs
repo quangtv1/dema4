@@ -116,7 +116,8 @@ fn ghep_trang_khung(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &
     let mut moi = dst.new_dict().map_err(loi)?;
     for cap in trang_nguon.dict_iter().map_err(loi)? {
         let (khoa, gia_tri) = cap.map_err(loi)?;
-        if khoa.as_name().map_err(loi)? == b"Parent" {
+        // Annots ghép riêng (`ghep_chu_thich`): ghép thẳng kéo theo cả tài liệu nguồn qua `/P`
+        if matches!(khoa.as_name().map_err(loi)?.as_slice(), b"Parent" | b"Annots") {
             continue;
         }
         moi.dict_put(khoa, ghep.graft_object(&gia_tri).map_err(loi)?).map_err(loi)?;
@@ -132,8 +133,74 @@ fn ghep_trang_khung(src: &PdfDocument, so: usize, dst: &mut PdfDocument, ghep: &
         dat_khung(&trang_nguon, dst, &mut moi, goc, k)?;
     }
     dat_goc(dst, &mut moi, goc)?;
-    let obj = dst.add_object(&moi).map_err(loi)?;
+    let mut obj = dst.add_object(&moi).map_err(loi)?;
+    if let Some(ds) = trang_nguon.get_dict("Annots").map_err(loi)? {
+        let mang = ghep_chu_thich(&ds, dst, ghep, &obj)?;
+        obj.dict_put("Annots", mang).map_err(loi)?;
+    }
     dst.insert_page(thu_tu as i32, &obj).map_err(loi)
+}
+
+/// Khoá của chú thích trỏ sang đối tượng khác trong tài liệu nguồn: `P` (trang chứa → `Parent` → cây trang → mọi trang
+/// và ảnh của file gốc), `Popup` / `Parent` / `IRT` (chú thích khác — cũng mang `P`). Ghép thẳng các khoá này làm mỗi
+/// file tách chứa lại toàn bộ file gốc (ẩn nhưng vẫn chiếm dung lượng), nên không ghép mà nối lại trong trang mới.
+const KHOA_CHU_THICH_TRO: [&[u8]; 4] = [b"P", b"Popup", b"Parent", b"IRT"];
+
+/// Liên kết nhảy trang trong tài liệu (`/Dest`, hay `/A` kiểu GoTo): trỏ thẳng tới trang nguồn khác → ghép sẽ kéo cả
+/// file gốc. Bỏ (trang đích thường không nằm trong văn bản tách; khung liên kết vẫn còn, chỉ không bấm nhảy được).
+fn la_lien_ket_trang(ten: &[u8], gia_tri: &PdfObject) -> Result<bool, String> {
+    Ok(match ten {
+        b"Dest" => true,
+        b"A" => gia_tri.get_dict("S").map_err(loi)?.and_then(|s| s.as_name().ok()).as_deref() == Some(b"GoTo".as_slice()),
+        _ => false,
+    })
+}
+
+/// Ghép danh sách chú thích `ds` của 1 trang nguồn sang trang mới `trang` (tham chiếu gián tiếp trong `dst`): mỗi chú
+/// thích chép mọi khoá trừ `KHOA_CHU_THICH_TRO`, `P` trỏ về `trang`; `Popup` / `Parent` / `IRT` nối lại nếu đích nằm
+/// cùng trang, khác thì bỏ (chỉ mất liên kết trả lời, hình chú thích giữ nguyên).
+fn ghep_chu_thich(ds: &PdfObject, dst: &mut PdfDocument, ghep: &mut mupdf::pdf::PdfGraftMap, trang: &PdfObject) -> Result<PdfObject, String> {
+    let ds = ds.resolve().map_err(loi)?.unwrap_or(ds.try_clone().map_err(loi)?);
+    // (số đối tượng nguồn, chú thích nguồn, tham chiếu chú thích mới)
+    let mut moi: Vec<(Option<i32>, PdfObject, PdfObject)> = Vec::new();
+    for x in ds.array_iter().map_err(loi)? {
+        let x = x.map_err(loi)?;
+        let so = if x.is_indirect().map_err(loi)? { Some(x.as_indirect().map_err(loi)?) } else { None };
+        let a = x.resolve().map_err(loi)?.unwrap_or(x);
+        if !a.is_dict().map_err(loi)? {
+            continue;
+        }
+        let mut d = dst.new_dict().map_err(loi)?;
+        for cap in a.dict_iter().map_err(loi)? {
+            let (khoa, gia_tri) = cap.map_err(loi)?;
+            let ten = khoa.as_name().map_err(loi)?;
+            if KHOA_CHU_THICH_TRO.contains(&ten.as_slice()) || la_lien_ket_trang(&ten, &gia_tri)? {
+                continue;
+            }
+            d.dict_put(khoa, ghep.graft_object(&gia_tri).map_err(loi)?).map_err(loi)?;
+        }
+        d.dict_put("P", trang.try_clone().map_err(loi)?).map_err(loi)?;
+        let r = dst.add_object(&d).map_err(loi)?;
+        moi.push((so, a, r));
+    }
+    for i in 0..moi.len() {
+        for khoa in ["Popup", "Parent", "IRT"] {
+            let Some(dich) = moi[i].1.get_dict(khoa).map_err(loi)? else { continue };
+            if !dich.is_indirect().map_err(loi)? {
+                continue;
+            }
+            let so = dich.as_indirect().map_err(loi)?;
+            if let Some(m) = moi.iter().find(|m| m.0 == Some(so)) {
+                let tro = m.2.try_clone().map_err(loi)?;
+                moi[i].2.try_clone().map_err(loi)?.dict_put(khoa, tro).map_err(loi)?;
+            }
+        }
+    }
+    let mut mang = dst.new_array().map_err(loi)?;
+    for m in &moi {
+        mang.array_push(m.2.try_clone().map_err(loi)?).map_err(loi)?;
+    }
+    Ok(mang)
 }
 
 /// Hộp trang `[x0, y0, x1, y1]` (đơn vị người dùng, y hướng lên), chuẩn hoá x0 < x1, y0 < y1; sai dạng → `None`.
@@ -273,6 +340,79 @@ pub(crate) fn hash_anh_trang(pdf: &Path, so: usize) -> Vec<u64> {
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    /// PDF `n` trang, mỗi trang 1 ảnh giả 100 KB riêng; trang 1 có chú thích Ink (+ Popup) trỏ `/P` về trang như các
+    /// trình sửa PDF ghi (tô trắng che ghim).
+    fn pdf_co_chu_thich(f: &Path, n: usize) {
+        let mut obj: Vec<Vec<u8>> = vec![b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(), Vec::new()];
+        let mut kids = Vec::new();
+        for i in 0..n {
+            let du_lieu: Vec<u8> = (0..100_000u32).map(|k| (k.wrapping_mul(2654435761).wrapping_add(i as u32 * 7919) >> 13) as u8 | 1).collect();
+            let mut anh = format!("<< /Type /XObject /Subtype /Image /Width 100 /Height 1000 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length {} >>\nstream\n", du_lieu.len()).into_bytes();
+            anh.extend(&du_lieu);
+            anh.extend(b"\nendstream");
+            obj.push(anh);
+            let so_anh = obj.len();
+            let nd = b"q 100 0 0 1000 0 0 cm /Im0 Do Q".to_vec();
+            obj.push([format!("<< /Length {} >>\nstream\n", nd.len()).into_bytes(), nd, b"\nendstream".to_vec()].concat());
+            let so_nd = obj.len();
+            let so_trang = obj.len() + 1;
+            let annots = if i == 0 { format!(" /Annots [{} 0 R {} 0 R {} 0 R]", so_trang + 1, so_trang + 2, so_trang + 3) } else { String::new() };
+            obj.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 {so_anh} 0 R >> >> /Contents {so_nd} 0 R{annots} >>").into_bytes());
+            kids.push(format!("{so_trang} 0 R"));
+            if i == 0 {
+                obj.push(format!("<< /Type /Annot /Subtype /Ink /Rect [10 10 60 60] /P {so_trang} 0 R /Popup {} 0 R /InkList [[20 20 40 40]] /C [1 1 1] >>", so_trang + 2).into_bytes());
+                obj.push(format!("<< /Type /Annot /Subtype /Popup /Rect [300 700 400 800] /P {so_trang} 0 R /Parent {} 0 R >>", so_trang + 1).into_bytes());
+                // Liên kết nhảy tới trang cuối: trang 1 chiếm 6 đối tượng (ảnh, nội dung, trang, 3 chú thích), trang sau 3 → trang cuối = 3n + 5
+                obj.push(format!("<< /Type /Annot /Subtype /Link /Rect [0 0 50 50] /A << /S /GoTo /D [{} 0 R /Fit] >> >>", 3 * n + 5).into_bytes());
+            }
+        }
+        obj[1] = format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).into_bytes();
+        let mut ra = b"%PDF-1.4\n".to_vec();
+        let mut vi_tri = Vec::new();
+        for (i, o) in obj.iter().enumerate() {
+            vi_tri.push(ra.len());
+            ra.extend(format!("{} 0 obj\n", i + 1).bytes());
+            ra.extend(o);
+            ra.extend(b"\nendobj\n");
+        }
+        let xref = ra.len();
+        ra.extend(format!("xref\n0 {}\n0000000000 65535 f \n", obj.len() + 1).bytes());
+        for v in vi_tri {
+            ra.extend(format!("{v:010} 00000 n \n").bytes());
+        }
+        ra.extend(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", obj.len() + 1).bytes());
+        std::fs::write(f, ra).unwrap();
+    }
+
+    /// Chú thích trỏ `/P` về trang nguồn không được kéo cả file gốc (mọi trang + ảnh) vào file tách; chú thích vẫn còn,
+    /// `/P` và Popup trỏ về trang mới.
+    #[test]
+    fn cat_trang_co_chu_thich_khong_keo_ca_file_goc() {
+        let d = std::env::temp_dir().join(format!("dema4_cat_chu_thich_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (nguon, ra) = (d.join("goc.pdf"), d.join("ra.pdf"));
+        pdf_co_chu_thich(&nguon, 20);
+        let goc = std::fs::metadata(&nguon).unwrap().len();
+        cat_bang_ghep(&nguon, &[(1, 0)], &ra).unwrap();
+        let co = std::fs::metadata(&ra).unwrap().len();
+        assert!(co * 5 < goc, "1/20 trang mà file ra {co} B so với gốc {goc} B");
+        let doc = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+        assert_eq!(doc.page_count().unwrap(), 1);
+        let trang = doc.find_page(0).unwrap();
+        let ds = trang.get_dict("Annots").unwrap().unwrap();
+        assert_eq!(ds.len().unwrap(), 3, "giữ Ink, Popup và Link");
+        assert!(ds.get_array(2).unwrap().unwrap().get_dict("A").unwrap().is_none(), "bỏ hành động nhảy trang nguồn");
+        let ink = ds.get_array(0).unwrap().unwrap();
+        let p = ink.get_dict("P").unwrap().unwrap();
+        assert!(p.is_indirect().unwrap(), "/P là tham chiếu tới trang");
+        assert_eq!(p.get_dict("Type").unwrap().unwrap().as_name().unwrap(), b"Page");
+        assert!(p.get_dict("Annots").unwrap().is_some(), "/P trỏ trang mới (trang có Annots đã ghép)");
+        let popup = ink.get_dict("Popup").unwrap().unwrap();
+        assert_eq!(popup.get_dict("Parent").unwrap().unwrap().as_indirect().unwrap(), ds.get_array(0).unwrap().unwrap().as_indirect().unwrap(), "Popup nối lại với Ink");
+        let _ = trang;
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn goc_moi_cong_don_theo_vong() {

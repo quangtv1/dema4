@@ -14,6 +14,8 @@ const CHU_KY: Duration = Duration::from_secs(300);
 const CHO_NHIP: Duration = Duration::from_secs(15);
 /// Tin "đã tắt" gửi lúc đóng cửa sổ: chờ ngắn để không giữ app lại khi mất mạng.
 const CHO_TAT: Duration = Duration::from_secs(3);
+/// Lúc đóng app chờ báo tắt tối đa chừng này.
+const CHO_DONG: Duration = Duration::from_millis(500);
 
 static MAY: OnceLock<(String, String)> = OnceLock::new();
 
@@ -29,10 +31,16 @@ pub fn bat_dau(ma: &str, ten: &str) {
     });
 }
 
-/// Báo trạm app đang tắt (gọi lúc đóng cửa sổ; app bị tắt ngang thì trạm tự coi là tắt sau 2 nhịp im).
+/// Báo trạm app đang tắt (gọi lúc đóng cửa sổ; app bị tắt ngang thì trạm tự coi là tắt sau 2 nhịp im). Gửi ở luồng
+/// riêng, chỉ chờ tối đa `CHO_DONG`: trạm trả lời chậm thì đóng app luôn (không treo cửa sổ lúc tắt).
 pub fn bao_tat() {
     if MAY.get().is_some() {
-        gui(true, CHO_TAT);
+        let (xong, cho) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || {
+            gui(true, CHO_TAT);
+            let _ = xong.send(());
+        });
+        let _ = cho.recv_timeout(CHO_DONG);
     }
 }
 

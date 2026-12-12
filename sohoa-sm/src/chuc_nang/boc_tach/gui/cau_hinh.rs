@@ -16,6 +16,7 @@ use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 use crate::giao_dien::khung_hop as kh;
 
 mod hop_profile;
+mod kiem_tra_profile;
 mod nguon;
 mod profile;
 
@@ -42,6 +43,8 @@ type DsBucket = Vec<(String, Result<Vec<String>, String>)>;
 
 pub struct TabBocTach {
     pub muc: Muc,
+    /// Hộp đặt thư mục Drive mặc định (thẻ Cấu hình mặc định).
+    hop_drive: Option<crate::giao_dien::kho_dam_may::thu_muc_drive::HopDrive>,
     /// Nhà cung cấp đang sửa ở bước 1.
     pub ncc: NhaCungCap,
     /// Đang sửa ô "Gemini theo lô" (cùng `ncc` = Gemini).
@@ -119,6 +122,7 @@ impl TabBocTach {
     pub fn moi(ch: &CauHinhBocTach) -> Self {
         Self {
             muc: Muc::MoHinh,
+            hop_drive: None,
             ncc: ch.mac_dinh.unwrap_or(NhaCungCap::NoiBo),
             lo: ch.mac_dinh == Some(NhaCungCap::Gemini) && ch.mac_dinh_lo,
             nang_cao: false,
@@ -152,6 +156,15 @@ impl TabBocTach {
         self.hop_profile = Some(h);
     }
 
+    /// Như `mo_profile_thu`, mở sẵn cả ô Nâng cao của nguồn / mô hình đầu tiên.
+    #[cfg(test)]
+    pub fn mo_profile_mo_rong(&mut self, ch: &CauHinhBocTach, i: usize, buoc: u8) {
+        let mut h = hop_profile::HopProfile::sua(&ch.ds_profile[i]);
+        h.dat_buoc(buoc);
+        h.mo_nang_cao_thu();
+        self.hop_profile = Some(h);
+    }
+
     #[cfg(test)]
     pub fn mo_nang_cao(&mut self) {
         self.nang_cao = true;
@@ -161,7 +174,7 @@ impl TabBocTach {
     pub fn ve(&mut self, ui: &mut egui::Ui, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) {
         profile::ve(ui, &mut self.ds_profile, &mut self.hop_profile, ch, khoa);
         ui.add_space(gc::KHE_THE);
-        profile::ve_nang_cao(ui, ch);
+        profile::ve_nang_cao(ui, ch, &mut self.hop_drive);
     }
 
     /// 3 nút bước rộng đều nối mũi tên; nút là chuyển mục, dòng phụ tóm tắt lựa chọn.

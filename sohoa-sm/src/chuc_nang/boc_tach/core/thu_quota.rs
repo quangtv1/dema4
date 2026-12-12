@@ -43,17 +43,15 @@ impl DemGoi {
 }
 
 impl MoHinhDoc for DemGoi {
+    // Nhịp gửi như app: trần `DEMA4_NHIP` yêu cầu / phút, gặp 429 thì kết nối tự hạ
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
         let kq = self.kn.doc(cau_lenh, jpeg);
-        // `doc` tự hạ nhịp khi gặp 429: bỏ giới hạn đó để đo đúng sức chứa
-        self.kn.nhip.dat(0);
         self.ghi(&kq);
         kq
     }
 
     fn doc_url(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
         let kq = self.kn.doc_url(cau_lenh, url);
-        self.kn.nhip.dat(0);
         self.ghi(&kq);
         kq
     }
@@ -62,9 +60,12 @@ impl MoHinhDoc for DemGoi {
         self.kn.nhan_pdf()
     }
 
+    fn chi_anh(&self) -> bool {
+        self.kn.chi_anh()
+    }
+
     fn doc_pdf(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
         let kq = self.kn.doc_pdf(cau_lenh, pdf);
-        self.kn.nhip.dat(0);
         self.ghi(&kq);
         kq
     }
@@ -113,6 +114,7 @@ fn ket_noi(sa: &str, model: &str, vung: &str) -> KetNoi {
     kn.vung = if vung == "global" { String::new() } else { vung.to_string() };
     kn.cho_toi_da = Duration::from_secs(180);
     kn.max_tokens = 4096;
+    kn.nhip = Arc::new(super::mo_hinh::NhipGoi::moi(bien("DEMA4_NHIP", "2000").parse().unwrap()));
     kn
 }
 
@@ -145,6 +147,55 @@ fn liet_ke_gcs(sa: &str, gs: &str) -> Vec<PathBuf> {
     ra
 }
 
+/// Gửi lô Vertex cho các file trên bucket, hỏi trạng thái mỗi 30 giây tới khi xong, nhận kết quả, ghi Excel.
+fn chay_lo(sa: &str, model: &str, vung: &str, nguon: &str, ds: &[PathBuf], loai: &super::loai_tai_lieu::LoaiTaiLieu, anh: &super::anh::CauHinhAnh) {
+    let bucket = nguon.trim_start_matches("gs://").split('/').next().unwrap().to_string();
+    let cfg = super::lo_vertex::CauHinhLo { file_khoa: sa.into(), bucket, vung: if vung == "global" { String::new() } else { vung.into() } };
+    let kn = ket_noi(sa, model, vung);
+    let files: Vec<(usize, PathBuf)> = ds.iter().cloned().enumerate().collect();
+    let bat_dau = Instant::now();
+    let mut lo = super::lo_vertex::gui(&cfg, &kn, &files, loai, anh, 8, &AtomicBool::new(false), &|_| {}).expect("gửi lô lỗi");
+    println!("  đã gửi lô: {} yêu cầu sau {:.1} s · job {}", lo.so_yeu_cau, bat_dau.elapsed().as_secs_f64(), lo.job.rsplit('/').next().unwrap_or_default());
+    loop {
+        std::thread::sleep(Duration::from_secs(30));
+        match super::lo_vertex::trang_thai(sa, &lo) {
+            Ok((t, loi)) => {
+                if t != lo.trang_thai {
+                    println!("  {:>6.0} s: {t}{}", bat_dau.elapsed().as_secs_f64(), loi.map(|e| format!(" ({e})")).unwrap_or_default());
+                }
+                lo.trang_thai = t;
+            }
+            Err(e) => println!("  hỏi trạng thái lỗi: {e}"),
+        }
+        if lo.xong() || lo.hong() || bat_dau.elapsed() > Duration::from_secs(6 * 3600) {
+            break;
+        }
+    }
+    let tong_s = bat_dau.elapsed().as_secs_f64();
+    assert!(lo.xong(), "lô không xong: {}", lo.trang_thai);
+    let kq = super::lo_vertex::nhan(sa, &lo).expect("nhận lô lỗi");
+    let ts = super::lo_vertex::TraSan::moi(kq, Arc::new(super::mo_hinh::DemToken::default()));
+    let mut token = (0u64, 0u64);
+    let dong: Vec<DongExcel> = ds
+        .iter()
+        .map(|p| {
+            let ten_file = p.to_string_lossy().rsplit('/').next().unwrap_or_default().to_string();
+            match doc_file(p, loai, anh, &ts, &AtomicBool::new(false)) {
+                Ok(k) => {
+                    token.0 += k.token.0;
+                    token.1 += k.token.1;
+                    DongExcel { ten_file, ho_so: String::new(), so_trang: k.so_trang, gia_tri: k.gia_tri, loi: None }
+                }
+                Err(e) => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(format!("{e:?}")) },
+            }
+        })
+        .collect();
+    let so_ok = dong.iter().filter(|d| d.loi.is_none()).count();
+    let f = excel::ghi(&PathBuf::from(bien("DEMA4_RA", "/tmp/ket_qua_lo.xlsx")), loai, &dong).expect("không ghi được Excel");
+    println!("== Lô ==\n  thời gian: {tong_s:.1} s (gửi → nhận) · file đọc được: {so_ok}/{} · token vào {} · ra {}", dong.len(), token.0, token.1);
+    println!("  Excel: {}", f.display());
+}
+
 #[test]
 #[ignore]
 fn thu_quota() {
@@ -159,7 +210,10 @@ fn thu_quota() {
     let luong: usize = bien("DEMA4_LUONG", "16").parse().unwrap();
     let do_luong: usize = bien("DEMA4_DO", "0").parse().unwrap();
     let loai = super::loai_tai_lieu::co_san().into_iter().find(|l| l.ten == ten_loai).expect("không có loại tài liệu này");
-    let anh = super::anh::CauHinhAnh { gui_pdf: che_do == "pdf", ..Default::default() };
+    // Ảnh / PDF như Nâng cao của đầu vào trong app (ảnh mặc định 300 DPI, cạnh 4961, JPEG 90); `DEMA4_TRANG` = chip trang
+    let nc = super::profile::NangCaoNguon { gui_anh: che_do == "anh", trang: bien("DEMA4_TRANG", ""), ..Default::default() };
+    let anh = nc.anh();
+    let lo = bien("DEMA4_LO", "0") == "1";
     let mut ds: Vec<PathBuf> = if nguon.starts_with("gs://") {
         liet_ke_gcs(&sa, &nguon)
     } else {
@@ -170,8 +224,12 @@ fn thu_quota() {
         let t = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         (t.rsplit('.').next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(u64::MAX), t)
     });
-    let che_do = if nguon.starts_with("gs://") { "đọc thẳng GCS (gs://, cả file 1 yêu cầu)" } else if che_do == "pdf" { "PDF gửi kèm" } else { "ảnh JPEG từng trang" };
-    println!("model {model} · vùng {vung} · loại {ten_loai} · {} file · {luong} luồng · {che_do}", ds.len());
+    let che_do = if lo { "theo lô (Vertex batch, gs://)" } else if nguon.starts_with("gs://") { "đọc thẳng GCS (gs://, cả file 1 yêu cầu)" } else if che_do == "pdf" { "PDF gửi kèm" } else { "ảnh JPEG từng trang" };
+    println!("model {model} · vùng {vung} · loại {ten_loai} · {} file · {luong} luồng · {che_do} · trang \"{}\"", ds.len(), anh.trang);
+    if lo {
+        chay_lo(&sa, &model, &vung, &nguon, &ds, &loai, &anh);
+        return;
+    }
 
     // ----- Phần chạy thật -----
     let dem = Arc::new(DemGoi { kn: ket_noi(&sa, &model, &vung), goc: Instant::now(), nhat_ky: Mutex::new(Vec::new()) });
@@ -182,7 +240,7 @@ fn thu_quota() {
     let bat_dau = Instant::now();
     let tay: Vec<_> = (0..luong)
         .map(|_| {
-            let (dem, ket_qua, ke_tiep, ds, dung, loai, anh) = (dem.clone(), ket_qua.clone(), ke_tiep.clone(), ds.clone(), dung.clone(), loai.clone(), anh);
+            let (dem, ket_qua, ke_tiep, ds, dung, loai, anh) = (dem.clone(), ket_qua.clone(), ke_tiep.clone(), ds.clone(), dung.clone(), loai.clone(), anh.clone());
             std::thread::spawn(move || loop {
                 let i = ke_tiep.fetch_add(1, Ordering::Relaxed);
                 if i >= ds.len() {

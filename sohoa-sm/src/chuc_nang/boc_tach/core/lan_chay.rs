@@ -42,8 +42,13 @@ pub fn duong_dan_mot_nguon(thu_muc_nguon: &Path, ten_nguon: &str, thu_muc_excel:
     thu_muc_ghi(thu_muc_excel, thu_muc_nguon).join(format!("{ten}.xlsx"))
 }
 
-/// Excel của lần chạy nhiều nguồn: `<thư mục Excel>/<tên profile>_<yyyymmdd_HHMM lúc bắt đầu>.xlsx`.
-pub fn duong_dan_nhieu_nguon(thu_muc_excel: &Path, ten_profile: &str, bat_dau: &DateTime<Local>) -> PathBuf {
+/// Excel của lần chạy nhiều nguồn: `<thư mục Excel>/<tên profile>_<yyyymmdd_HHMM lúc bắt đầu>.xlsx`; profile đặt tên riêng
+/// (`ten_rieng`, mẫu `{profile}` `{ngay}`, `{nguon}` = tên profile) → `<tên riêng>.xlsx`.
+pub fn duong_dan_nhieu_nguon(thu_muc_excel: &Path, ten_profile: &str, ten_rieng: &str, bat_dau: &DateTime<Local>) -> PathBuf {
+    if !ten_rieng.trim().is_empty() {
+        let p = ten_tep_an_toan(ten_profile);
+        return thu_muc_excel.join(format!("{}.xlsx", ten_excel_mot_nguon(ten_rieng, &p, &p, &bat_dau.format("%Y%m%d").to_string())));
+    }
     let ten = match ten_tep_an_toan(ten_profile) {
         t if t.is_empty() => "profile".to_string(),
         t => t,
@@ -167,7 +172,7 @@ mod tests {
 
     #[test]
     fn excel_nhieu_nguon_chot_theo_luc_bat_dau() {
-        assert_eq!(duong_dan_nhieu_nguon(Path::new("/tmp/Ra"), "Hộ tịch/2026", &luc()), Path::new("/tmp/Ra/Hộ tịch_2026_20261211_1530.xlsx"));
+        assert_eq!(duong_dan_nhieu_nguon(Path::new("/tmp/Ra"), "Hộ tịch/2026", "", &luc()), Path::new("/tmp/Ra/Hộ tịch_2026_20261211_1530.xlsx"));
     }
 
     #[test]

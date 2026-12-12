@@ -23,6 +23,7 @@ mod kiem_thu_lo_lon;
 mod kiem_thu_tai;
 
 fn main() {
+    chung::nhat_ky_sap::cai_dat();
     match std::env::args().nth(1) {
         // Tiến trình con của Scan Canon: không giữ khoá ứng dụng, không mở kho / license / giao diện
         Some(co) if co == chuc_nang::scan_canon::core::twain::CO_QUET_TWAIN => {
@@ -47,6 +48,7 @@ fn chay_giao_dien() {
         rfd::MessageDialog::new().set_title("Sao Mai").set_description("Ứng dụng đang mở ở cửa sổ khác.").set_level(rfd::MessageLevel::Info).show();
         return;
     }
+    chung::nhat_ky_sap::bat_dau_phien();
     // Dọn kho (bỏ bản ghi cũ đã bị thay) khi cần — ở luồng nền, không chậm lúc mở
     std::thread::spawn(|| {
         for kho in [chung::kho::chung(), chuc_nang::xoa_ghim::core::kho::chung()] {

@@ -24,11 +24,13 @@ pub struct CauHinhPhanTich {
     pub tin_cay_xoay: f32,
     /// Loại mã index đọc khi `quet_ma` bật (Code 128 hoặc QR).
     pub loai_ma: LoaiMa,
+    /// Độ phân giải render khi đọc mã / hướng (dò trắng dùng tối đa 100).
+    pub dpi: f32,
 }
 
 impl Default for CauHinhPhanTich {
     fn default() -> Self {
-        Self { quet_trang: true, quet_ma: true, quet_xoay: true, ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8, loai_ma: LoaiMa::Code128 }
+        Self { quet_trang: true, quet_ma: true, quet_xoay: true, ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8, loai_ma: LoaiMa::Code128, dpi: 150.0 }
     }
 }
 
@@ -90,14 +92,14 @@ pub fn anh_nho(rgb: &Anh) -> Anh {
     if ty_le >= 1.0 { xam } else { xam.thu_nho(ty_le) }
 }
 
-/// Phân tích 1 trang. Đọc mã + hướng cần 150 dpi; chỉ dò trắng thì render 100 dpi (nhanh ~3 lần).
+/// Phân tích 1 trang. Đọc mã + hướng render ở `ch.dpi` (mặc định 150); chỉ dò trắng thì tối đa 100 dpi (nhanh ~3 lần).
 /// Hướng chỉ chạy cho trang nội dung (theo Cấu hình lúc phân tích); `mo_hinh = None` → bỏ hướng.
 pub fn phan_tich_trang(trang: &mupdf::Page, ch: &CauHinhPhanTich, mo_hinh: Option<&mut MoHinhHuong>) -> Result<(KetQuaTrang, Option<Anh>), String> {
     let mut kq = KetQuaTrang::default();
     if !ch.quet_trang && !ch.quet_ma && !ch.quet_xoay {
         return Ok((kq, None));
     }
-    let dpi = if ch.quet_ma || ch.quet_xoay { 150.0 } else { 100.0 };
+    let dpi = if ch.quet_ma || ch.quet_xoay { ch.dpi } else { ch.dpi.min(100.0) };
     let rgb = render_rgb(trang, dpi)?;
     if ch.quet_ma {
         let xam = rgb.sang_xam();

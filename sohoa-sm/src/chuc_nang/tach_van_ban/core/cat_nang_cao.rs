@@ -202,6 +202,22 @@ pub fn khoa_chip(raw: &str) -> String {
     doc_chip(raw).map_or_else(|_| chuan_hoa(raw), |c| c.khoa())
 }
 
+/// Tách chuỗi nhiều chip gõ một dòng (`đầu, 3-4; cuối` / `đầu + cuối`): ngăn bởi `,` `;` `+`, bỏ mục rỗng.
+pub fn tach_chuoi_chip(s: &str) -> Vec<String> {
+    s.split([',', ';', '+']).map(str::trim).filter(|c| !c.is_empty()).map(str::to_string).collect()
+}
+
+/// Các trang (đánh số từ 1, tăng dần, không trùng) của văn bản `n` trang theo chuỗi chip `s` (cú pháp như ô chip,
+/// ngăn bởi `,` `;` `+`). Chuỗi trống → mọi trang; chip lỗi bỏ qua.
+pub fn trang_theo_chuoi(s: &str, n: usize) -> Vec<usize> {
+    let chip = tach_chuoi_chip(s);
+    if chip.is_empty() {
+        return (1..=n).collect();
+    }
+    let cat = CatNangCao::moi(chip);
+    cat.chip_lay(n).iter().enumerate().filter(|(_, k)| k.is_some()).map(|(i, _)| i + 1).collect()
+}
+
 /// Thêm 1 chip vào danh sách. Chip rỗng → bỏ qua (`Ok(false)`); trùng chip cũ → `Err(chỉ số chip cũ)` (để nháy);
 /// thêm được → `Ok(true)`.
 pub fn them_chip(ds: &mut Vec<String>, raw: &str) -> Result<bool, usize> {
@@ -355,6 +371,17 @@ pub fn gon_trang(ps: &[usize], n: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trang_theo_chuoi_chip() {
+        assert_eq!(trang_theo_chuoi("", 3), [1, 2, 3], "trống = mọi trang");
+        assert_eq!(trang_theo_chuoi("đầu, cuối", 5), [1, 5]);
+        assert_eq!(trang_theo_chuoi("đầu + cuối", 1), [1]);
+        assert_eq!(trang_theo_chuoi("cuối", 4), [4]);
+        assert_eq!(trang_theo_chuoi("2-cuối; 1", 4), [1, 2, 3, 4]);
+        assert_eq!(trang_theo_chuoi("3-9", 4), [3, 4], "dải vượt số trang bị kẹp");
+        assert!(trang_theo_chuoi("7", 4).is_empty());
+    }
     use crate::chuc_nang::tach_van_ban::core::nhan::{tinh_dai_theo_thu_tu, Nhan};
     use std::collections::BTreeMap;
 

@@ -4,7 +4,7 @@
 use eframe::egui::{self, Color32, Margin, RichText, Sense, Stroke};
 
 use crate::chuc_nang::boc_tach::core::cau_lenh::cau_lenh;
-use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, TrangDoc, Truong};
+use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{bien_tu_ten, ChuanHoa, LoaiTaiLieu, Truong};
 use crate::giao_dien::chu_de;
 use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, VIEN, VIEN_NHAT, XANH_LA};
 use crate::giao_dien::khung_hop as kh;
@@ -28,7 +28,7 @@ impl BanSua {
 
     /// Bản trống để tạo loại tài liệu mới (1 trường sẵn); `da_co` = tên các loại đang có (chặn trùng tên).
     pub fn tao(da_co: Vec<String>) -> Self {
-        let mut b = Self { loai: LoaiTaiLieu { ten: String::new(), trang_doc: TrangDoc::default(), huong_dan: String::new(), truong: Vec::new() }, chi_so: usize::MAX, ds_chu: Vec::new(), keo: None, tao_moi: Some(da_co) };
+        let mut b = Self { loai: LoaiTaiLieu { ten: String::new(), huong_dan: String::new(), truong: Vec::new() }, chi_so: usize::MAX, ds_chu: Vec::new(), keo: None, tao_moi: Some(da_co) };
         b.them();
         b
     }
@@ -84,14 +84,6 @@ pub enum HanhDong {
     LuuMoi,
 }
 
-fn ten_trang_doc(t: TrangDoc) -> &'static str {
-    match t {
-        TrangDoc::Dau => "Trang đầu",
-        TrangDoc::DauCuoi => "Trang đầu + trang cuối",
-        TrangDoc::TatCa => "Mọi trang",
-    }
-}
-
 /// Popup Câu lệnh: toàn văn câu lệnh trang đầu; `true` = đóng.
 pub fn ve_cau_lenh(ctx: &egui::Context, loai: &LoaiTaiLieu, so_trang: usize, da_chep: &mut bool) -> bool {
     let mut dong = false;
@@ -127,20 +119,10 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
     let ph = kh::hop(ctx, "bt_sua_loai", rong, if tao { "Tạo loại tài liệu mới" } else { "Chỉnh sửa loại tài liệu" }, |ui| {
         kh::than(ui, "bt_than_sua_loai", 520.0, Margin::same(14), |ui| {
             ui.horizontal(|ui| {
-                let w = ui.available_width() - 230.0;
+                let w = ui.available_width();
                 ui.vertical(|ui| {
                     ui.label(RichText::new("Tên loại").color(CHU_PHU));
                     ui.add(kh::o_nhap(&mut b.loai.ten).desired_width(w).hint_text("Tên loại tài liệu"));
-                });
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.label(RichText::new("Trang đọc mặc định").color(CHU_PHU));
-                    crate::giao_dien::widget::kieu_o_chon(ui, Color32::WHITE, VIEN);
-                    egui::ComboBox::from_id_salt("bt_trang_doc").icon(crate::giao_dien::widget::mui_ten_chon).width(ui.available_width()).selected_text(ten_trang_doc(b.loai.trang_doc)).show_ui(ui, |ui| {
-                        for t in [TrangDoc::Dau, TrangDoc::DauCuoi, TrangDoc::TatCa] {
-                            ui.selectable_value(&mut b.loai.trang_doc, t, ten_trang_doc(t));
-                        }
-                    });
                 });
             });
             ui.horizontal(|ui| {

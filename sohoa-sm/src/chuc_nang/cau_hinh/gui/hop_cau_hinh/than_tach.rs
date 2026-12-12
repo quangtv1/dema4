@@ -135,6 +135,24 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::TinCay) {
                 goi_y(ui, &format!("Nhập từ {} đến {}", so_o(TIN_CAY_KHOANG.0), so_o(TIN_CAY_KHOANG.1)), Some(DO));
             }
+            // Độ phân giải Phân tích: thấp hơn → nhanh hơn, ít RAM hơn (mã nhỏ / mờ có thể không đọc được)
+            dong(
+                ui,
+                false,
+                |ui| {
+                    ui.label("Độ phân giải");
+                    thong_tin(ui, "Độ phân giải render trang khi Phân tích. Thấp hơn: nhanh hơn, ít RAM hơn, nhưng mã vạch nhỏ hoặc mờ có thể không đọc được. Áp cho trang phân tích sau khi đổi. Mặc định 150.");
+                },
+                |ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for d in crate::chung::cau_hinh::DPI_PHAN_TICH {
+                        let chu = if d == crate::chung::cau_hinh::DPI_PHAN_TICH_MAC_DINH { format!("{d} dpi (mặc định)") } else { format!("{d} dpi") };
+                        if ui.selectable_label(self.nhap.dpi_phan_tich == d, chu).clicked() {
+                            self.nhap.dpi_phan_tich = d;
+                        }
+                    }
+                },
+            );
             let (toc_do, thieu) = uoc_toc_do(&self.nhap);
             goi_y(ui, &toc_do, Some(if thieu { VANG_CHU } else { CHU_PHU }));
         });

@@ -2,20 +2,24 @@
 
 use base64::Engine;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// Cách gửi 1 file PDF trên máy cho mô hình: trang nào, gửi PDF hay ảnh (DPI, cạnh dài tối đa, chất lượng JPEG). File
+/// trên kho (URL) luôn gửi thẳng cả file, không dùng các thông số này.
+#[derive(Debug, Clone, PartialEq)]
 pub struct CauHinhAnh {
     pub dpi: f32,
     /// Cạnh dài tối đa (px): trang khổ lớn bị thu lại để không tốn token / vượt giới hạn ảnh của dịch vụ.
     pub canh_toi_da: u32,
     /// Chất lượng JPEG 1..100.
     pub chat_luong: u8,
-    /// Mô hình nhận PDF (Gemini Vertex): gửi PDF các trang cần đọc thay ảnh JPEG từng trang.
+    /// Gửi PDF chỉ gồm các trang cần đọc (1 yêu cầu); mô hình không nhận PDF thì vẫn gửi ảnh từng trang.
     pub gui_pdf: bool,
+    /// Trang cần đọc: chuỗi chip như Cắt nâng cao của Tách văn bản (`đầu, cuối`, `1-3`, `5-cuối`); trống = mọi trang.
+    pub trang: String,
 }
 
 impl Default for CauHinhAnh {
     fn default() -> Self {
-        Self { dpi: 200.0, canh_toi_da: 2048, chat_luong: 90, gui_pdf: false }
+        Self { dpi: 200.0, canh_toi_da: 2048, chat_luong: 90, gui_pdf: false, trang: String::new() }
     }
 }
 

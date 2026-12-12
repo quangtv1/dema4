@@ -64,9 +64,9 @@ pub fn byte_trang_nghieng(rong: usize, cao: usize) -> u64 {
     (rong as u64).saturating_mul(cao as u64).saturating_mul(3).saturating_mul(SO_ANH_MOI_TRANG)
 }
 
-/// Ngân sách theo RAM: 1/3 RAM còn dùng được (Linux: `MemAvailable`; macOS: tổng RAM), kẹp trong khoảng
+/// Ngân sách theo RAM: 1/3 RAM còn dùng được (Linux: `MemAvailable`; Windows: RAM trống; macOS: tổng RAM), kẹp trong khoảng
 /// [`NGAN_SACH_TOI_THIEU`, `NGAN_SACH_TOI_DA`]; không đọc được thì `NGAN_SACH_MAC_DINH`.
-fn ngan_sach() -> u64 {
+pub fn ngan_sach() -> u64 {
     ram_kha_dung().map_or(NGAN_SACH_MAC_DINH, |b| (b / 3).clamp(NGAN_SACH_TOI_THIEU, NGAN_SACH_TOI_DA))
 }
 
@@ -83,7 +83,19 @@ fn ram_kha_dung() -> Option<u64> {
     String::from_utf8(ra.stdout).ok()?.trim().parse().ok()
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+/// Windows: RAM vật lý còn trống lúc gọi (`GlobalMemoryStatusEx`).
+#[cfg(windows)]
+fn ram_kha_dung() -> Option<u64> {
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    // SAFETY: cấu trúc khởi tạo 0 với dwLength đúng cỡ, sống tới hết lời gọi
+    unsafe {
+        let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+        m.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        (GlobalMemoryStatusEx(&mut m) != 0).then_some(m.ullAvailPhys)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn ram_kha_dung() -> Option<u64> {
     None
 }

@@ -12,6 +12,7 @@ pub(crate) mod duyet;
 mod khung;
 pub(crate) mod mo_hinh;
 pub(crate) mod sheet;
+pub(crate) mod thu_muc_drive;
 
 /// Việc người dùng chọn trong menu nơi lưu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -246,4 +247,12 @@ pub(crate) fn lua_chon_tu_khoa(khoa: &str) -> Option<LuaChonNoi> {
         KHOA_DANG_NHAP => Some(LuaChonNoi::DangNhap),
         k => k.strip_prefix(KHOA_KHO).map(|ma| LuaChonNoi::Kho(ma.to_string())),
     }
+}
+
+/// Popup xác nhận xoá dùng chung các bảng Kho đám mây (kho, mô hình, Google Sheet). `Some(true)` = Xoá,
+/// `Some(false)` = Huỷ / đóng, `None` = còn mở.
+pub(crate) fn xac_nhan_xoa(ctx: &eframe::egui::Context, tieu_de: &str, cau: &str) -> Option<bool> {
+    use khung::{NutKho, Viec};
+    let viec = khung::hop(ctx, "kho_xac_nhan_xoa", tieu_de, |ui, rh| khung::ghi_chu(ui, rh, cau, khung::mau_loi(rh)), "", &[NutKho::phu("Huỷ"), NutKho::chinh("Xoá", true)])?;
+    Some(matches!(viec, Viec::Nut(1)))
 }
