@@ -26,6 +26,12 @@ pub enum KetQua {
 }
 
 /// Bề rộng cột các bước bên trái hộp profile.
+/// Cảnh báo / lỗi chặn Lưu khi gửi theo lô mà có nguồn không nằm trên Google Cloud Storage.
+const CANH_BAO_LO_GCS: &str = "Gửi theo lô chỉ đọc thư mục PDF trên Google Cloud Storage (gs://): bỏ các nguồn ổ cứng / kho khác hoặc bỏ gửi theo lô";
+
+/// Nền chân bảng Mô hình đọc (dòng gửi theo lô + Test kết nối), khác nền các dòng mô hình.
+const NEN_CHAN_BANG: egui::Color32 = egui::Color32::from_rgb(0xF6, 0xF7, 0xF9);
+
 const RONG_COT_BUOC: f32 = 200.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -189,10 +195,26 @@ impl HopProfile {
         if p.la_lo(&ch.ds_mo_hinh) && bat.len() > 1 {
             return Some((Buoc::MoHinh, "Gửi theo lô chạy riêng 1 mô hình Gemini: tắt các mô hình khác hoặc bỏ gửi theo lô".into()));
         }
+        if p.la_lo(&ch.ds_mo_hinh) && self.so_nguon_khong_gcs(ch) > 0 {
+            return Some((Buoc::DauVao, CANH_BAO_LO_GCS.into()));
+        }
         if p.so_nguon_bat() >= 2 && p.thu_muc_excel.trim().is_empty() {
             return Some((Buoc::DauRa, "Profile nhiều nguồn: chọn thư mục ghi file Excel gộp".into()));
         }
         None
+    }
+
+    /// Số nguồn đang bật không nằm trên Google Cloud Storage (`gs://`) — gửi theo lô chỉ nhận nguồn gs://.
+    fn so_nguon_khong_gcs(&self, ch: &CauHinhBocTach) -> usize {
+        self.p
+            .nguon
+            .iter()
+            .filter(|n| n.bat)
+            .filter(|n| match &n.vi_tri {
+                ViTriNguon::Kho(nk) => ch.kho.iter().find(|k| k.ma == nk.ma_kho).is_none_or(|k| k.loai != crate::chung::luu_tru_s3::luu_tru::LoaiLuuTru::Gcs),
+                ViTriNguon::May { .. } => true,
+            })
+            .count()
     }
 
     /// Nhiều nguồn mà chưa có thư mục Excel → điền sẵn Desktop.
@@ -472,7 +494,7 @@ impl HopProfile {
         let mut them = None;
         let (mut doi, mut bo) = (None, None);
         hd::tam(ui, |ui| {
-            hd::tieu_de_the(ui, Some(1), "Nguồn văn bản", "chọn nhiều — kết quả gộp chung", |ui| {
+            hd::tieu_de_the(ui, None, "Nguồn văn bản", "chọn nhiều — kết quả gộp chung", |ui| {
                 let nut = hd::pill(ui, "Thêm nguồn", Some("pf_cong"), true, KieuPill::VienXanh, true, true);
                 hd::menu(&nut, 340.0).show(|ui| {
                     hd::menu_nhom(ui, "Trên máy này", rh::CHU_PHU);
@@ -563,12 +585,11 @@ impl HopProfile {
         let mut them_moi = false;
         let mut thu = false;
         let (mut sua, mut bo, mut mo_gh) = (None, None, None);
-        let co_lo = self.p.la_lo(&ch.ds_mo_hinh);
         let p_lo = self.p.lo;
         let co_gemini = self.p.mo_hinh.iter().any(|m| m.bat && pf::tim(&ch.ds_mo_hinh, &m.ma).is_some_and(|k| k.loai == LoaiMoHinh::Gemini));
         let gioi_han_mo = self.gioi_han_mo;
         hd::tam(ui, |ui| {
-            hd::tieu_de_the_goi_y(ui, Some(2), "Mô hình đọc", "Chia request theo trọng số · bỏ tick để tạm không gửi", |ui| {
+            hd::tieu_de_the_goi_y(ui, None, "Mô hình đọc", "Chia request theo trọng số · bỏ tick để tạm không gửi", |ui| {
                 let nut = hd::pill(ui, "Thêm mô hình", Some("pf_cong"), true, KieuPill::VienXanh, true, true);
                 hd::menu(&nut, 380.0).show(|ui| {
                     let ds = kmh::sap_xep(&ch.ds_mo_hinh);
@@ -612,7 +633,7 @@ impl HopProfile {
                 // Dòng đang mở Nâng cao: cùng nền với khung bên dưới
                 hd::dong_nen(ui, &COT_MH, i == 0, dang_mo.then_some(hd::NEN_MO_RONG), |c, ui| match (if c >= 6 { c + 1 } else { c }, &k) {
                     (0, _) => {
-                        hd::o_tick(ui, &mut m.bat, false, "Dùng mô hình này");
+                        hd::o_tick_mau(ui, &mut m.bat, false, "Dùng mô hình này", hd::MAU_TICK_PROFILE);
                     }
                     // Bấm icon / tên = sửa mô hình trong Kho đám mây
                     (1, Some(k)) => {
@@ -646,6 +667,11 @@ impl HopProfile {
                     }
                     (4, _) => {
                         ui.set_max_width(46.0);
+                        // Như chữ thường: không khung / nền cho tới khi bấm vào sửa
+                        let w = &mut ui.visuals_mut().widgets;
+                        for t in [&mut w.inactive, &mut w.hovered] {
+                            (t.bg_fill, t.weak_bg_fill, t.bg_stroke) = (egui::Color32::TRANSPARENT, egui::Color32::TRANSPARENT, egui::Stroke::NONE);
+                        }
                         let r = ui.add_enabled(!lo_mh, egui::DragValue::new(&mut m.trong_so).range(1..=20).speed(0.1));
                         hd::dat_ten(&r, "Trọng số");
                         if lo_mh {
@@ -679,36 +705,48 @@ impl HopProfile {
                 }
             }
             let bat: Vec<String> = self.p.mo_hinh.iter().filter(|m| m.bat).map(|m| m.ma.clone()).collect();
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let dang = self.thu.dang_bat_ky();
-                    if hd::pill(ui, if dang { "Đang kiểm tra…" } else { "Test kết nối tất cả" }, None, false, KieuPill::VienXanh, true, !dang && !bat.is_empty()).clicked() {
-                        thu = true;
-                    }
-                    let xong: Vec<_> = bat.iter().filter_map(|m| self.thu.kq.get(m)).collect();
-                    if !xong.is_empty() {
-                        let ok = xong.iter().filter(|k| k.is_ok()).count();
-                        hd::cham(ui, &format!("{ok}/{} mô hình đang dùng gọi được", bat.len()), Some(ok == bat.len()));
-                    }
+            let so_khong_gcs = self.so_nguon_khong_gcs(ch);
+            // Chân bảng: vạch ngăn + nền xám nhạt — gửi theo lô bên trái, "Test kết nối tất cả" (chữ link) bên phải
+            ui.add_space(6.0);
+            let tren = ui.cursor().top();
+            let (trai, phai) = (ui.max_rect().left() - 12.0, ui.max_rect().right() + 12.0);
+            ui.painter().hline(trai..=phai, tren, egui::Stroke::new(1.0, rh::VIEN));
+            egui::Frame::new()
+                .fill(NEN_CHAN_BANG)
+                .corner_radius(egui::CornerRadius { nw: 0, ne: 0, sw: 10, se: 10 })
+                .outer_margin(egui::Margin { left: -12, right: -12, top: 1, bottom: 0 })
+                .inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 8 })
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    ui.horizontal(|ui| {
+                        ui.set_min_height(26.0);
+                        ui.spacing_mut().item_spacing.x = 10.0;
+                        if co_gemini {
+                            // Gửi theo lô: rẻ hơn nhưng chậm (kết quả trả sau); mô hình theo lô hiện đồng hồ thay icon ở đầu dòng
+                            let goi_y = "Chỉ nhận thư mục PDF trên bucket Google Cloud Storage; profile chỉ dùng 1 mô hình Gemini";
+                            hd::o_tick_mau(ui, &mut self.p.lo, false, "Gửi theo lô (Gemini)", hd::MAU_TICK_PROFILE).on_hover_text(goi_y);
+                            ui.label(RichText::new("Gửi theo lô (Gemini) — rẻ ~50%, kết quả trả sau").font(rh::chu(13.5)).color(rh::CHU)).on_hover_text(goi_y);
+                            if self.p.lo && so_khong_gcs > 0 {
+                                ui.label(RichText::new(format!("⚠ {so_khong_gcs} nguồn không phải gs://")).font(rh::chu(12.5)).color(rh::DO)).on_hover_text(CANH_BAO_LO_GCS);
+                            }
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let dang = self.thu.dang_bat_ky();
+                            if dang || bat.is_empty() {
+                                ui.label(RichText::new(if dang { "Đang kiểm tra…" } else { "Test kết nối tất cả" }).font(rh::chu(13.5)).color(rh::CHU_PHU));
+                            } else if hd::link(ui, "Test kết nối tất cả").on_hover_text("Gọi thử mọi mô hình đang dùng").clicked() {
+                                thu = true;
+                            }
+                            let xong: Vec<_> = bat.iter().filter_map(|m| self.thu.kq.get(m)).collect();
+                            if !xong.is_empty() {
+                                let ok = xong.iter().filter(|k| k.is_ok()).count();
+                                hd::cham(ui, &format!("{ok}/{} mô hình đang dùng gọi được", bat.len()), Some(ok == bat.len()));
+                            }
+                        });
+                    });
                 });
-            });
-            ui.add_space(6.0);
-            if co_gemini {
-                // Gửi theo lô: rẻ hơn nhưng chậm (kết quả trả sau); mô hình theo lô hiện đồng hồ thay icon ở đầu dòng
-                crate::giao_dien::khung_hop::o_tick(ui, &mut self.p.lo, "Gửi theo lô (Gemini) — rẻ ~50%, kết quả trả sau")
-                    .on_hover_text("Chỉ nhận thư mục PDF trên bucket Google Cloud Storage; profile chỉ dùng 1 mô hình Gemini");
-                ui.add_space(4.0);
-            }
-            // Mô tả dài chỉ hiện khi rê chuột; dòng gọn để bảng đỡ rối
-            let (ngan, chu, mau) = if co_lo {
-                ("Đang gửi theo lô", "Profile chỉ gửi lô Gemini, các mô hình khác tạm không dùng.", hd::CHU_VANG)
-            } else {
-                ("Mô hình lỗi tự chuyển file sang mô hình khác", "Mô hình lỗi bị bỏ khỏi lần chạy, file chuyển sang mô hình khác; mỗi file đọc tối đa 2 lần, còn lỗi thì vào danh sách chạy lại.", rh::CHU_PHU)
-            };
-            ui.add(egui::Label::new(RichText::new(ngan).font(rh::chu(12.5)).color(mau)).sense(Sense::hover())).on_hover_cursor(egui::CursorIcon::Help).on_hover_text(chu);
-            ui.add_space(6.0);
+            ui.add_space(4.0);
         });
         if let Some(ma) = them {
             self.them_mo_hinh(ch, &ma);
@@ -745,7 +783,7 @@ impl HopProfile {
         let mau_chung = if ch.mau_ten_excel.trim().is_empty() { crate::chung::cau_hinh::MAU_TEN_EXCEL_MAC_DINH.to_string() } else { ch.mau_ten_excel.trim().to_string() };
         let mut mo_excel = false;
         hd::tam(ui, |ui| {
-            hd::tieu_de_the(ui, Some(3), "Ghi kết quả", "Excel luôn ghi trên máy, tick thêm Google Sheet nếu cần", |_| {});
+            hd::tieu_de_the(ui, None, "Ghi kết quả", "Excel luôn ghi trên máy, tick thêm Google Sheet nếu cần", |_| {});
             let cot = COT_RA;
             hd::dau_cot(ui, &cot);
             // Tên file sẽ ghi (ví dụ): tên riêng của profile hoặc mẫu chung
@@ -759,8 +797,11 @@ impl HopProfile {
                 ("", false) => (format!("Luôn tạo · cạnh thư mục nguồn / {ten_file}"), None),
                 (t, _) => (format!("Luôn tạo · {t} / {ten_file}"), None),
             };
-            hd::dong(ui, &cot, true, |c, ui| match c + 1 {
-                1 => hd::o_icon_xam(ui, "pf_bang"),
+            hd::dong_nen(ui, &cot, true, excel_mo.then_some(hd::NEN_MO_RONG), |c, ui| match c + 1 {
+                // Excel luôn ghi: ô tick khoá ở trạng thái đã chọn
+                1 => {
+                    hd::o_tick_mau(ui, &mut true, true, "Ghi file Excel (luôn bật)", hd::MAU_TICK_PROFILE).on_hover_text("File Excel luôn ghi trên máy");
+                }
                 2 => {
                     hd::ten2(ui, "File Excel", &phu_excel, mau_excel, false);
                 }
@@ -780,8 +821,7 @@ impl HopProfile {
                 }
             });
             if excel_mo {
-                egui::Frame::new().fill(rh::XAM_NEN).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).outer_margin(egui::Margin { left: 76, ..Default::default() }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+                hd::khung_mo_rong(ui, 64, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
                     ui.label(RichText::new("File Excel").font(rh::dam(13.0)).color(rh::CHU));
                     egui::Grid::new("pf_excel_o").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
@@ -821,7 +861,6 @@ impl HopProfile {
                         ui.end_row();
                     });
                 });
-                ui.add_space(6.0);
             }
             // Google Sheet: tick = ghi thêm; mặc định mỗi lần chạy tạo Sheet mới trong thư mục Drive mặc định, hoặc
             // ghi vào Sheet chỉ định (link)
@@ -843,13 +882,12 @@ impl HopProfile {
             };
             let sheet_mo = self.sheet_mo && bat;
             let mut mo_sheet = false;
-            hd::dong(ui, &cot, false, |c, ui| match c + 1 {
-                1 => hd::o_icon_xam(ui, "pf_sheet"),
+            hd::dong_nen(ui, &cot, false, sheet_mo.then_some(hd::NEN_MO_RONG), |c, ui| match c + 1 {
+                1 => {
+                    hd::o_tick_mau(ui, &mut bat, false, "Ghi lên Google Sheet", hd::MAU_TICK_PROFILE);
+                }
                 2 => {
-                    ui.horizontal(|ui| {
-                        hd::o_tick(ui, &mut bat, false, "Ghi lên Google Sheet");
-                        hd::ten2(ui, "Google Sheet", &phu, mau, !bat);
-                    });
+                    hd::ten2(ui, "Google Sheet", &phu, mau, !bat);
                 }
                 3 => {
                     if bat && hd::link_gon(ui, &format!("Tạo mới / chỉ định Sheet {}", if sheet_mo { "▴" } else { "▾" })).on_hover_text("Chọn tạo Sheet mới mỗi lần chạy (mặc định) hay ghi vào một Sheet có sẵn").clicked() {
@@ -875,8 +913,7 @@ impl HopProfile {
                 self.sheet_mo = !self.sheet_mo;
             }
             if let Some(s) = self.p.sheet.iter_mut().find(|s| !s.la_cu()).filter(|_| sheet_mo) {
-                egui::Frame::new().fill(rh::XAM_NEN).corner_radius(10).inner_margin(egui::Margin::symmetric(14, 10)).outer_margin(egui::Margin { left: 76, ..Default::default() }).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
+                hd::khung_mo_rong(ui, 64, |ui| {
                     ui.spacing_mut().item_spacing = egui::vec2(10.0, 8.0);
                     let xam = |ui: &mut egui::Ui, t: &str| {
                         ui.add(egui::Label::new(RichText::new(t).font(rh::chu(12.5)).color(rh::CHU_PHU)).wrap());

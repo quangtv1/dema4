@@ -209,6 +209,15 @@ pub(crate) fn chu(ui: &mut egui::Ui, s: &str, mau: Color32) -> egui::Response {
 
 /// Ô tick vuông 18 bo 4 (xanh + dấu ✓ khi bật). `khoa`: không bấm được, mờ.
 pub(crate) fn o_tick(ui: &mut egui::Ui, bat: &mut bool, khoa: bool, ten: &str) -> egui::Response {
+    let mau = chu_de::nhan(ui.ctx()).chinh;
+    o_tick_mau(ui, bat, khoa, ten, mau)
+}
+
+/// Màu ô tick trong hộp Profile: xám than đậm, tách khỏi màu xanh của tiêu đề / link.
+pub(crate) const MAU_TICK_PROFILE: Color32 = Color32::from_rgb(0x33, 0x41, 0x55);
+
+/// Như `o_tick` nhưng nền ô đã tick màu `mau`.
+pub(crate) fn o_tick_mau(ui: &mut egui::Ui, bat: &mut bool, khoa: bool, ten: &str, mau: Color32) -> egui::Response {
     let (r, mut ph) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), if khoa { Sense::hover() } else { Sense::click() });
     if !khoa && ph.clicked() {
         *bat = !*bat;
@@ -216,11 +225,10 @@ pub(crate) fn o_tick(ui: &mut egui::Ui, bat: &mut bool, khoa: bool, ten: &str) -
     }
     let gt = *bat;
     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, !khoa, gt, ten));
-    let xanh = chu_de::nhan(ui.ctx()).chinh;
     let mo = |c: Color32| if khoa { rh::tron(c, Color32::WHITE, 0.5) } else { c };
     let p = ui.painter();
     if gt {
-        p.rect_filled(r, 4.0, mo(xanh));
+        p.rect_filled(r, 4.0, mo(mau));
         icon_svg::ve(ui, Rect::from_center_size(r.center(), egui::vec2(12.0, 12.0)), "pf_tick", Some(Color32::WHITE));
     } else {
         p.rect(r, 4.0, Color32::WHITE, Stroke::new(1.0, mo(rh::CHU_MO)), StrokeKind::Inside);

@@ -442,12 +442,10 @@ impl HopDuyet {
         };
         let chon = self.nguon();
         let ranh = self.dang_ghi.is_none() && self.tao.as_ref().is_none_or(|t| t.dang.is_none());
-        let nut_xem = [NutKho::chinh("Đóng", true)];
-        let nut_chon = [NutKho::phu("Huỷ"), NutKho::chinh(&nhan_chon, chon.is_some() && ranh)];
-        let mut viec = kk::hop(ctx, "bt_duyet_kho", &ten_hop, |ui, la_rh| self.than(ui, la_rh), "", if che_do == CheDo::Xem { &nut_xem } else { &nut_chon });
-        if che_do == CheDo::Xem {
-            return if viec.is_some() { KetQuaDuyet::Huy } else { KetQuaDuyet::Mo };
-        }
+        // Xem kho: Lưu = nhớ thư mục đang mở làm thư mục của kho; Huỷ = bỏ, giữ thư mục cũ
+        let nhan_nut = if che_do == CheDo::Xem { "Lưu".to_string() } else { nhan_chon };
+        let nut_chon = [NutKho::phu("Huỷ"), NutKho::chinh(&nhan_nut, chon.is_some() && ranh)];
+        let mut viec = kk::hop(ctx, "bt_duyet_kho", &ten_hop, |ui, la_rh| self.than(ui, la_rh), "", &nut_chon);
         // Chọn nơi lưu có ô gõ (tên bucket, tên thư mục mới): Enter ở đó không được coi là xác nhận cả hộp
         let co_o_go = che_do == CheDo::NoiLuu && (self.tao.is_some() || matches!(self.buckets, TrangBucket::GoTay(_)));
         if viec.is_none() && chon.is_some() && ranh && !co_o_go && ctx.input(|i| i.key_pressed(egui::Key::Enter)) && !ctx.text_edit_focused() {

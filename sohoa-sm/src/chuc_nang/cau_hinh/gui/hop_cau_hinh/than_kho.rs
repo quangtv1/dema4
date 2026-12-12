@@ -203,8 +203,16 @@ impl TrangThaiKho {
             }
         }
         if let Some(mut h) = self.duyet.take() {
-            if matches!(h.ve(ctx), KetQuaDuyet::Mo) {
-                self.duyet = Some(h);
+            match h.ve(ctx) {
+                KetQuaDuyet::Mo => self.duyet = Some(h),
+                // Lưu: thư mục vừa mở thành thư mục của kho (lần mở sau vào thẳng đây)
+                KetQuaDuyet::Chon(nk) => {
+                    if let Some(x) = ds.iter_mut().find(|x| x.ma == nk.ma_kho) {
+                        x.lan_cuoi = Some(nk.vi_tri());
+                        self.doi = true;
+                    }
+                }
+                _ => {}
             }
         }
     }

@@ -97,7 +97,7 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
             ui.label(RichText::new("Profile bóc tách").font(rh::dam(16.0)).color(rh::CHU));
             ui.label(RichText::new("mỗi profile: Đầu vào → Mô hình đọc → Đầu ra").font(rh::chu(13.0)).color(rh::CHU_PHU));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                them = hd::pill(ui, "Thêm profile", Some("pf_cong"), false, KieuPill::Xanh, true, hop.is_none()).clicked();
+                them = hd::pill(ui, "Thêm profile", Some("pf_cong"), false, KieuPill::VienXanh, true, hop.is_none()).clicked();
             });
         },
         |ui| {
