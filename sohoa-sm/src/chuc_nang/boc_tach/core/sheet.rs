@@ -1,6 +1,8 @@
 //! Ghi kết quả bóc lên Google Sheet, 2 cách:
 //! - khoá service account: ký JWT RS256 (`rsa` + `sha2`) → token OAuth → Sheets API (tạo tab + dòng tiêu đề nếu chưa có,
 //!   `values:append` thêm dòng, ghi đè dòng theo Tên file khi sửa tay);
+//! - tài khoản Google đăng nhập qua trình duyệt (`chung::google_oauth`): như service account nhưng token của người dùng,
+//!   Sheet tạo được cả trong My Drive;
 //! - Apps Script: POST JSON tới URL web app của đơn vị (script mẫu `apps-script/boc_tach.gs`).
 //!
 //! Hàng đợi chạy nền: mất mạng không chặn bóc tách, dòng chưa gửi được thử lại sau.
@@ -20,6 +22,8 @@ const PHAM_VI: &str = "https://www.googleapis.com/auth/spreadsheets";
 pub enum CachGhi {
     /// email + khoá riêng PEM đọc từ file JSON service account (không chép vào cấu hình / log).
     ServiceAccount { email: String, khoa_pem: String },
+    /// Tài khoản Google đã đăng nhập trên máy (refresh token trong kho bí mật).
+    Google { email: String },
     /// `bi_mat`: mã chung với hằng `BI_MAT` trong script (rỗng = script không kiểm tra).
     AppsScript { url: String, bi_mat: String },
 }
@@ -149,69 +153,107 @@ pub fn id_thu_muc(link: &str) -> Option<String> {
     (id.len() >= 10 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| id.to_string())
 }
 
-/// Lỗi Drive API → thông báo kèm cách sửa (`email` = service account cần được thêm vào thư mục).
-fn loi_drive(ma: u16, tb: &str, email: &str) -> String {
+/// Lỗi Drive API → thông báo kèm cách sửa. Service account (`email`) cần được thêm vào thư mục; tài khoản Google thì
+/// chính người dùng phải có quyền.
+fn loi_drive(ma: u16, tb: &str, cach: &CachGhi) -> String {
     if tb.contains("has not been used") || tb.contains("is disabled") || tb.contains("SERVICE_DISABLED") {
-        return format!("Chưa bật Google Drive API cho dự án của service account — bật ở Google Cloud Console › APIs & Services rồi thử lại ({tb})");
+        return format!("Chưa bật Google Drive API cho dự án Google Cloud — bật ở Google Cloud Console › APIs & Services rồi thử lại ({tb})");
     }
-    match ma {
-        0 => tb.to_string(),
-        403 if tb.contains("storage quota") => format!("Service account không có dung lượng My Drive — chọn thư mục trong Drive dùng chung (Shared drive), thêm {email} làm Người quản lý nội dung"),
-        403 | 404 => format!("Service account chưa vào được thư mục — thêm {email} vào Drive dùng chung / thư mục với vai trò Người quản lý nội dung ({tb})"),
+    match (ma, cach) {
+        (0, _) => tb.to_string(),
+        (403 | 404, CachGhi::Google { email }) => format!("Tài khoản {email} không mở được / không được thêm file vào thư mục này — chọn thư mục khác ({tb})"),
+        (403, CachGhi::ServiceAccount { email, .. }) if tb.contains("storage quota") => format!("Service account không có dung lượng My Drive — chọn thư mục trong Drive dùng chung (Shared drive), thêm {email} làm Người quản lý nội dung"),
+        (403 | 404, CachGhi::ServiceAccount { email, .. }) => format!("Service account chưa vào được thư mục — thêm {email} vào Drive dùng chung / thư mục với vai trò Người quản lý nội dung ({tb})"),
         _ => format!("Google Drive báo lỗi {ma}: {tb}"),
     }
 }
 
-/// Kiểm thư mục Drive cho Sheet tạo mới bằng khoá service account: đọc được, nằm trong Drive dùng chung (service account
-/// không có dung lượng My Drive nên không tạo được file ở đó) và được thêm file. Trả tên thư mục.
+/// Cách ghi bằng file khoá service account.
+pub fn cach_sa(file_khoa: &str) -> Result<CachGhi, String> {
+    let (email, khoa_pem) = doc_khoa_sa(file_khoa)?;
+    Ok(CachGhi::ServiceAccount { email, khoa_pem })
+}
+
+/// Access token Google của cách ghi (`pham_vi` chỉ áp cho service account; tài khoản Google đã xin quyền Drive).
+pub fn token_cach(cach: &CachGhi, pham_vi: &str) -> Result<String, String> {
+    match cach {
+        CachGhi::Google { email } => crate::chung::google_oauth::token_email(email),
+        CachGhi::ServiceAccount { email, khoa_pem } => {
+            let bay_gio = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            let j = jwt_pham_vi(email, khoa_pem, URL_TOKEN, pham_vi, bay_gio)?;
+            let than = format!("grant_type={}&assertion={j}", ma_url("urn:ietf:params:oauth:grant-type:jwt-bearer"));
+            let v = tra_loi(agent().post(URL_TOKEN).header("Content-Type", "application/x-www-form-urlencoded").send(than))?;
+            v["access_token"].as_str().map(str::to_string).ok_or_else(|| "Google không trả token".to_string())
+        }
+        CachGhi::AppsScript { .. } => Err("Apps Script không dùng token Google".into()),
+    }
+}
+
+/// Kiểm thư mục Drive cho Sheet tạo mới bằng khoá service account (xem `kiem_tra_thu_muc_cach`). Trả tên thư mục.
 pub fn kiem_tra_thu_muc(file_khoa: &str, link: &str) -> Result<String, String> {
+    kiem_tra_thu_muc_cach(&cach_sa(file_khoa)?, link)
+}
+
+/// Kiểm thư mục Drive cho Sheet tạo mới: đọc được, là thư mục, được thêm file. Service account còn phải là thư mục trong
+/// Drive dùng chung (không có dung lượng My Drive). Trả tên thư mục.
+pub fn kiem_tra_thu_muc_cach(cach: &CachGhi, link: &str) -> Result<String, String> {
     let id = id_thu_muc(link).ok_or("Link thư mục Drive không đúng — dán link dạng https://drive.google.com/drive/folders/…")?;
-    let (email, _) = doc_khoa_sa(file_khoa)?;
-    let (tk, _) = token_sa(file_khoa, PHAM_VI_DRIVE)?;
+    let tk = token_cach(cach, PHAM_VI_DRIVE)?;
     let url = format!("{URL_DRIVE}/{id}?supportsAllDrives=true&fields={}", ma_url("name,mimeType,driveId,capabilities(canAddChildren)"));
-    let v = tra_loi_tho(agent().get(&url).header("Authorization", &format!("Bearer {tk}")).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+    let v = tra_loi_tho(agent().get(&url).header("Authorization", &format!("Bearer {tk}")).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, cach))?;
     let ten = v["name"].as_str().unwrap_or_default().to_string();
     if v["mimeType"].as_str() != Some("application/vnd.google-apps.folder") {
         return Err(format!("«{ten}» không phải thư mục"));
     }
-    if v["driveId"].as_str().is_none_or(str::is_empty) {
-        return Err(format!("«{ten}» nằm trong My Drive: service account không tạo được Sheet ở đây (không có dung lượng). Chọn thư mục trong Drive dùng chung, thêm {email} làm Người quản lý nội dung"));
-    }
-    if v["capabilities"]["canAddChildren"].as_bool() != Some(true) {
-        return Err(format!("Đọc được «{ten}» nhưng chưa được thêm file — đặt {email} là Người quản lý nội dung (hoặc Quản lý)"));
+    match cach {
+        CachGhi::ServiceAccount { email, .. } => {
+            if v["driveId"].as_str().is_none_or(str::is_empty) {
+                return Err(format!("«{ten}» nằm trong My Drive: service account không tạo được Sheet ở đây (không có dung lượng). Chọn thư mục trong Drive dùng chung, thêm {email} làm Người quản lý nội dung"));
+            }
+            if v["capabilities"]["canAddChildren"].as_bool() != Some(true) {
+                return Err(format!("Đọc được «{ten}» nhưng chưa được thêm file — đặt {email} là Người quản lý nội dung (hoặc Quản lý)"));
+            }
+        }
+        _ if v["capabilities"]["canAddChildren"].as_bool() != Some(true) => return Err(format!("Đọc được «{ten}» nhưng tài khoản không được thêm file vào đây — chọn thư mục khác")),
+        _ => {}
     }
     Ok(ten)
 }
 
 /// ID Google Sheet tên `ten` trong thư mục: đã có (cùng tên, chưa xoá) → ghi tiếp vào Sheet đó; chưa có → tạo mới.
-pub fn tim_hoac_tao_sheet(file_khoa: &str, link_thu_muc: &str, ten: &str) -> Result<String, String> {
-    let thu_muc = id_thu_muc(link_thu_muc).ok_or("Link thư mục Drive (Cấu hình › Kho đám mây › Google Sheet) không đúng")?;
-    let (email, _) = doc_khoa_sa(file_khoa)?;
-    let (tk, _) = token_sa(file_khoa, PHAM_VI_DRIVE)?;
+pub fn tim_hoac_tao_sheet(cach: &CachGhi, link_thu_muc: &str, ten: &str) -> Result<String, String> {
+    let thu_muc = id_thu_muc(link_thu_muc).ok_or("Thư mục Drive (Cấu hình › Kho đám mây › Tài khoản Google) không đúng")?;
+    let tk = token_cach(cach, PHAM_VI_DRIVE)?;
     let auth = format!("Bearer {tk}");
     let a = agent();
     let q = format!("name = '{}' and '{thu_muc}' in parents and mimeType = '{MIME_SHEET}' and trashed = false", ten.replace('\\', "\\\\").replace('\'', "\\'"));
     let url = format!("{URL_DRIVE}?supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&pageSize=1&fields=files(id)&q={}", ma_url(&q));
-    let v = tra_loi_tho(a.get(&url).header("Authorization", &auth).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+    let v = tra_loi_tho(a.get(&url).header("Authorization", &auth).call()).map_err(|(ma, tb)| loi_drive(ma, &tb, cach))?;
     if let Some(id) = v["files"][0]["id"].as_str() {
         return Ok(id.to_string());
     }
     let than = json!({ "name": ten, "mimeType": MIME_SHEET, "parents": [thu_muc] });
     let v = tra_loi_tho(a.post(&format!("{URL_DRIVE}?supportsAllDrives=true&fields=id")).header("Authorization", &auth).header("Content-Type", "application/json").send(than.to_string()))
-        .map_err(|(ma, tb)| loi_drive(ma, &tb, &email))?;
+        .map_err(|(ma, tb)| loi_drive(ma, &tb, cach))?;
     v["id"].as_str().map(str::to_string).ok_or_else(|| "Google Drive không trả ID Sheet vừa tạo".to_string())
 }
 
 /// Kiểm 1 Sheet bằng khoá service account: đọc tên + danh sách tab, rồi thử quyền Biên tập (ghi lại đúng tên Sheet —
 /// không đổi gì). Trả (tên Sheet, các tab).
 pub fn kiem_tra_sa(file_khoa: &str, link: &str) -> Result<(String, Vec<String>), String> {
+    kiem_tra_sheet(&cach_sa(file_khoa)?, link)
+}
+
+/// Kiểm 1 Sheet (service account / tài khoản Google) như `kiem_tra_sa`.
+pub fn kiem_tra_sheet(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>), String> {
     let id = id_sheet(link).ok_or("Link Google Sheet không đúng — dán link dạng https://docs.google.com/spreadsheets/d/…")?;
-    let (tk, _) = token_sa(file_khoa, PHAM_VI)?;
+    let tk = token_cach(cach, PHAM_VI)?;
+    let google = matches!(cach, CachGhi::Google { .. });
     let auth = format!("Bearer {tk}");
     let a = agent();
     let v = tra_loi(a.get(&format!("{URL_SHEETS}/{id}?fields=properties.title,sheets.properties.title")).header("Authorization", &auth).call()).map_err(|e| {
         if e.contains("Không có quyền") || e.contains("Không tìm thấy") {
-            "Chưa chia sẻ Sheet cho email service account (hoặc link sai)".to_string()
+            if google { "Tài khoản Google không mở được Sheet này (chưa được chia sẻ hoặc link sai)".to_string() } else { "Chưa chia sẻ Sheet cho email service account (hoặc link sai)".to_string() }
         } else {
             e
         }
@@ -220,14 +262,14 @@ pub fn kiem_tra_sa(file_khoa: &str, link: &str) -> Result<(String, Vec<String>),
     let tab = v["sheets"].as_array().into_iter().flatten().filter_map(|s| s["properties"]["title"].as_str().map(str::to_string)).collect();
     let yc = json!({ "requests": [{ "updateSpreadsheetProperties": { "properties": { "title": ten }, "fields": "title" } }] });
     tra_loi(a.post(&format!("{URL_SHEETS}/{id}:batchUpdate")).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))
-        .map_err(|_| "Đọc được Sheet nhưng chưa có quyền ghi — chia sẻ cho email service account quyền Biên tập".to_string())?;
+        .map_err(|_| if google { "Đọc được Sheet nhưng tài khoản chỉ có quyền xem — cần quyền Biên tập".to_string() } else { "Đọc được Sheet nhưng chưa có quyền ghi — chia sẻ cho email service account quyền Biên tập".to_string() })?;
     Ok((ten, tab))
 }
 
 impl DichSheet {
     pub fn moi(cach: CachGhi, link: &str, tab: &str) -> Result<Self, String> {
         let sheet_id = match &cach {
-            CachGhi::ServiceAccount { .. } => id_sheet(link).ok_or("Link Google Sheet không đúng")?,
+            CachGhi::ServiceAccount { .. } | CachGhi::Google { .. } => id_sheet(link).ok_or("Link Google Sheet không đúng")?,
             CachGhi::AppsScript { url, .. } if !url.trim().starts_with("https://") && !url.trim().starts_with("http://") => return Err("URL Web app không đúng".into()),
             CachGhi::AppsScript { .. } => String::new(),
         };
@@ -241,6 +283,15 @@ impl DichSheet {
         self.url_token = format!("{url}/token");
         self.url_sheets = format!("{url}/sheets");
         self
+    }
+
+    /// Token Google của đích (service account: nhớ 50 phút; tài khoản Google: `google_oauth` tự nhớ / làm mới).
+    fn tk(&self) -> Result<String, String> {
+        match &self.cach {
+            CachGhi::ServiceAccount { email, khoa_pem } => self.token(email, khoa_pem),
+            CachGhi::Google { email } => crate::chung::google_oauth::token_email(email),
+            CachGhi::AppsScript { .. } => Err("Apps Script không dùng token Google".into()),
+        }
     }
 
     fn token(&self, email: &str, khoa_pem: &str) -> Result<String, String> {
@@ -333,8 +384,8 @@ impl DichSheet {
     /// Thêm dòng cuối tab (chỉ dùng cho "Ghi thử 1 dòng" — không đụng dữ liệu đang có).
     pub fn them(&self, tieu_de: &[String], dong: &[Vec<String>]) -> Result<(), String> {
         match &self.cach {
-            CachGhi::ServiceAccount { email, khoa_pem } => {
-                let tk = self.token(email, khoa_pem)?;
+            CachGhi::ServiceAccount { .. } | CachGhi::Google { .. } => {
+                let tk = self.tk()?;
                 self.chuan_bi(&tk, tieu_de)?;
                 self.them_sa(&tk, dong)
             }
@@ -346,8 +397,8 @@ impl DichSheet {
     /// Service account: 2 lần gọi mỗi lần ghi, dù đổi 1 dòng hay 1.000 dòng; định dạng / bộ lọc của tab giữ nguyên.
     pub fn ghi_lai(&self, tieu_de: &[String], dong: &[Vec<String>]) -> Result<(), String> {
         match &self.cach {
-            CachGhi::ServiceAccount { email, khoa_pem } => {
-                let tk = self.token(email, khoa_pem)?;
+            CachGhi::ServiceAccount { .. } | CachGhi::Google { .. } => {
+                let tk = self.tk()?;
                 self.chuan_bi(&tk, tieu_de)?;
                 let auth = format!("Bearer {tk}");
                 let mut bang = vec![tieu_de.to_vec()];
@@ -367,8 +418,10 @@ impl DichSheet {
 impl DichSheet {
     /// Đọc nguyên tab (cả dòng tiêu đề) dạng chữ. Tab chưa có → bảng rỗng.
     pub fn doc_bang(&self) -> Result<Vec<Vec<String>>, String> {
-        let CachGhi::ServiceAccount { email, khoa_pem } = &self.cach else { return Err("Apps Script không đọc được Sheet".into()) };
-        let tk = self.token(email, khoa_pem)?;
+        if let CachGhi::AppsScript { .. } = &self.cach {
+            return Err("Apps Script không đọc được Sheet".into());
+        }
+        let tk = self.tk()?;
         let url = format!("{}/{}/values/{}", self.url_sheets, self.sheet_id, ma_url(&format!("'{}'", self.tab.replace('\'', "''"))));
         let v = match tra_loi_tho(agent().get(&url).header("Authorization", &format!("Bearer {tk}")).call()) {
             Ok(v) => v,

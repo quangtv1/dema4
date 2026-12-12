@@ -6,6 +6,8 @@ pub(crate) mod du_lieu_an;
 pub(crate) mod duong_dan;
 pub(crate) mod duyet_thu_muc;
 pub(crate) mod ghi_file;
+pub(crate) mod google_drive;
+pub(crate) mod google_oauth;
 pub(crate) mod kho;
 pub(crate) mod license;
 pub(crate) mod luu_tru_s3;

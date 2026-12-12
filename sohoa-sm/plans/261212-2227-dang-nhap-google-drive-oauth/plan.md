@@ -1,6 +1,10 @@
 # Đăng nhập Google Drive qua trình duyệt (kiểu Cyberduck)
 
-Trạng thái: **kế hoạch** — chờ Client ID / secret OAuth (Desktop app) để bắt đầu giai đoạn 1.
+Trạng thái: **đã code giai đoạn 1, 2, 4** (test máy chủ giả qua) — chờ Client ID / secret trên trạm để thử thật.
+
+Điều chỉnh khi làm (KISS): **không** thêm loại kho `GoogleDrive` vào Kho lưu trữ (giai đoạn 3 thu gọn). Đăng nhập +
+duyệt thư mục Drive (Huỷ / Lưu) nằm ngay trong hộp "Thư mục Drive mặc định" của thẻ Tài khoản Google; tài khoản lưu ở
+`ThuMucDrive.email`, refresh token trong kho bí mật (`google_oauth:<email>`). Đọc PDF nguồn từ Drive: chưa làm.
 
 ## Mục tiêu
 - Kho lưu trữ thêm loại **Google Drive**: Đăng nhập qua trình duyệt → hộp duyệt kho sẵn có (My Drive / Drive dùng chung / thư mục con) → Huỷ / Lưu.

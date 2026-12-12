@@ -165,6 +165,12 @@ fn lam_tiep_gan_day_ghi_khi_roi_man_va_mo_lai_dung_cho() {
     h.state_mut().mo_gan_day(0, &ctx);
     assert_eq!(h.state().man, Man::TrangChu, "thư mục không còn → không chuyển màn");
     h.state_mut().mo_gan_day(1, &ctx);
+    // Bóc tách mở thư mục ở khung hình kế (qua hàng chờ mở từ ngoài)
+    let t = Instant::now();
+    while h.state().boc_tach.thu_muc.is_empty() {
+        assert!(t.elapsed() < Duration::from_secs(5), "Bóc tách chưa mở thư mục từ Gần đây");
+        h.run_steps(1);
+    }
     let s = h.state();
     assert_eq!((s.man, s.boc_tach.thu_muc.as_str(), s.boc_tach.loai_chon().map(|l| l.ten.clone()), s.boc_tach.tab == crate::chuc_nang::boc_tach::gui::Tab::KetQua), (Man::BocTach, goc.to_str().unwrap(), Some(loai), true));
     assert_eq!(s.gan_day.ds[0].cn, ChucNang::BocTach, "dòng vừa mở lên đầu");
@@ -493,13 +499,16 @@ fn boc_tach_thu(ten: &str, phan_hoi: Vec<Result<&str, u16>>) -> (PathBuf, crate:
         .collect();
     let (dc, _n) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(ph);
     let mut cfg = crate::chung::cau_hinh::CauHinh::default();
-    (cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi, cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).model) = (dc, "5CD-AI/Vintern-1B-v3_5".into());
+    // Màn chạy theo profile "Mặc định" + mô hình trong Kho: đặt máy chủ giả vào mô hình Nội bộ của Kho
+    let kho = cfg.boc_tach.ds_mo_hinh.iter_mut().find(|m| m.ma == NhaCungCap::NoiBo.ma()).expect("Kho có mô hình Nội bộ");
+    (kho.dia_chi, kho.model) = (dc, "5CD-AI/Vintern-1B-v3_5".into());
+    // Mỗi file 1 yêu cầu, chạy lần lượt (1 luồng) để máy giả trả đúng thứ tự: file thứ k nhận phản hồi thứ k
+    cfg.boc_tach.ds_profile[0].mo_hinh[0].gioi_han.song_song = Some(1);
     (d, cfg)
 }
 
-const BT_DAU: &str = r#"{"loai_van_ban": "Tờ trình", "so_ky_hieu": "15/TTr-TCKH", "ngay_thang": "20/01/2015", "tac_gia": "Phòng A", "trich_yeu": "Dự toán", "nguoi_ky": ""}"#;
-
-const BT_CUOI: &str = r#"{"nguoi_ky": "Trần Thị B"}"#;
+/// Kết quả 1 yêu cầu đọc 1 file (mỗi file 1 yêu cầu: PDF cả file hoặc ảnh 1 trang, đủ mọi trường).
+const BT_FILE: &str = r#"{"loai_van_ban": "Tờ trình", "so_ky_hieu": "15/TTr-TCKH", "ngay_thang": "20/01/2015", "tac_gia": "Phòng A", "trich_yeu": "Dự toán", "nguoi_ky": "Trần Thị B"}"#;
 
 /// Chờ tối đa ~15 s (chạy cả bộ test song song thì máy giả mô hình trả chậm hơn nhiều so với chạy lẻ).
 fn cho_boc_tach(h: &mut egui_kittest::Harness<'_, UngDungChinh>, xong: impl Fn(&UngDungChinh) -> bool) {
@@ -573,8 +582,8 @@ fn dau_vao_tam(ten: &str) -> (PathBuf, PathBuf) {
     (goc, csv)
 }
 
-/// Nhãn chỉ có ở màn làm việc của từng chức năng có màn đầu: ô đường dẫn (Đếm, Tách, Mục lục), nút Bắt đầu (Bóc tách, ô nhập không có nhãn),
-/// nút thu gọn thanh công cụ (Xóa ghim, không có ô đường dẫn).
+/// Nhãn chỉ có ở màn làm việc của từng chức năng có màn đầu: ô đường dẫn (Đếm, Tách, Mục lục), nút thu gọn thanh công cụ
+/// (Xóa ghim, không có ô đường dẫn). Bóc tách không có màn đầu (luôn là màn làm việc): nút Bắt đầu có ở cả hai trạng thái.
 const O_DUONG_DAN: [(Man, &str); 5] = [
     (Man::Dem, "Thư mục PDF:"),
     (Man::Tach, "Thư mục hồ sơ PDF:"),
@@ -603,7 +612,7 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
     use egui::accesskit::Role;
     use egui_kittest::kittest::Queryable;
     let (goc, csv) = dau_vao_tam("roi");
-    for (man, o) in O_DUONG_DAN {
+    for (man, o) in O_DUONG_DAN.into_iter().filter(|(m, _)| *m != Man::BocTach) {
         let mut h = harness_chinh(man);
         h.run();
         h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
@@ -627,6 +636,18 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
         assert!(h.query_all_by_label(o).next().is_some(), "{man:?}: màn làm việc có {o}");
     }
+    // Bóc tách luôn ở màn làm việc: không có "Gần đây"; mở sai loại (file) thì không mở, mở thư mục thì nạp file
+    let mut h = harness_chinh(Man::BocTach);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none(), "BocTach: không có màn đầu");
+    assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none(), "BocTach: không có liên kết của màn đầu");
+    let ctx = h.ctx.clone();
+    assert!(!h.state_mut().boc_tach.mo_duong_dan(csv.clone(), &ctx), "BocTach: sai loại không mở");
+    mo_dau_vao(&mut h, Man::BocTach, &goc, &csv);
+    man_dau_boc_tach_xoa_ghim::cho_quet(&mut h);
+    h.run_steps(3);
+    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none());
+    assert_eq!(h.state().boc_tach.files.len(), 1, "BocTach: mở thư mục thì nạp file");
     let _ = std::fs::remove_dir_all(&goc);
 }
 

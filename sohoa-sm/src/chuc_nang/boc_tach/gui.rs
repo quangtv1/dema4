@@ -679,7 +679,7 @@ impl ManBocTach {
                 chon = self.o_nguon(ui, w, &kieu);
             });
             let (chu, bat) = if self.dang_nap() { ("Dừng", self.dang_dong_bo()) } else { ("Nạp lại", self.profile.is_some() && !self.dang_chay()) };
-            if ui.add_enabled(bat, nut(chu)).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: tải PDF mới / đã đổi về máy)").clicked() {
+            if ui.add_enabled(bat, nut(chu)).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: liệt kê lại file, mô hình đọc thẳng từ kho)").clicked() {
                 if self.dang_nap() {
                     self.bam_dong_bo(cfg, ui.ctx());
                 } else {
@@ -1073,7 +1073,8 @@ mod tests {
 
     fn mo_cho(man: &mut ManBocTach, tm: &Path) {
         let ctx = egui::Context::default();
-        man.chon_thu_muc(tm.display().to_string(), &ctx);
+        // Quét ngay thư mục (không qua hàng chờ mở từ ngoài, vì không có khung hình để nhận)
+        man.quet_thu_muc(tm.display().to_string(), &ctx);
         let t = std::time::Instant::now();
         while man.quet.is_some() {
             assert!(t.elapsed() < Duration::from_secs(10));

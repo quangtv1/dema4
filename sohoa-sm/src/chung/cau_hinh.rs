@@ -553,6 +553,17 @@ impl Default for CauHinhBocTach {
 }
 
 impl CauHinhBocTach {
+    /// Cách ghi Google Sheet chung (Tài khoản Google): tài khoản đã đăng nhập, không thì khoá service account.
+    pub fn cach_ghi_drive(&self) -> Result<crate::chuc_nang::boc_tach::core::sheet::CachGhi, String> {
+        use crate::chuc_nang::boc_tach::core::sheet;
+        let d = &self.drive_sheet;
+        if !d.email.trim().is_empty() {
+            return Ok(sheet::CachGhi::Google { email: d.email.trim().to_string() });
+        }
+        let f = Some(d.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| self.khoa_sa_co_san()).ok_or("Chưa đăng nhập Google (Cấu hình › Kho đám mây › Tài khoản Google)")?;
+        sheet::cach_sa(&f)
+    }
+
     /// File khoá service account đã khai ở đâu đó (Sheet, mô hình Gemini JSON, lô cũ) và còn trên máy — dùng lại cho Sheet mới.
     pub fn khoa_sa_co_san(&self) -> Option<String> {
         let sheet = self.ds_sheet.iter().map(|s| s.file_khoa.as_str());
@@ -933,7 +944,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     if !b.sheet_gan_day.is_empty() {
         s += &format!("bt_sheet_gan_day={}\n", json_mot_dong(&b.sheet_gan_day));
     }
-    if !b.drive_sheet.link.trim().is_empty() {
+    if !b.drive_sheet.link.trim().is_empty() || !b.drive_sheet.email.trim().is_empty() {
         s += &format!("bt_drive_sheet={}\n", json_mot_dong(&b.drive_sheet));
     }
     s

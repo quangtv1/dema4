@@ -32,39 +32,46 @@ fn bam_chay(h: &mut egui_kittest::Harness<'_, UngDungChinh>, nhan: &str) {
     assert!(!cho_xn(h) && (bt.dang_chay() || bt.tong_ket.is_some() || bt.hop_license.is_some()), "bấm xác nhận {xac_nhan} phải chạy (không phải huỷ)");
 }
 
+/// Cấu hình › Kho đám mây › sửa mô hình Nội bộ: "Test kết nối" gọi máy chủ giả, máy chủ chỉ có 1 model nên model cũ (không
+/// còn trên máy chủ) được thay bằng model đó; Lưu hộp rồi Lưu cấu hình thì Kho mô hình dùng ngay.
 #[test]
-fn cau_hinh_boc_tach_chon_ncc_mac_dinh_va_kiem_tra_ket_noi() {
+fn cau_hinh_kho_mo_hinh_test_ket_noi_tu_dien_model_va_luu() {
     use egui_kittest::kittest::Queryable;
-    let ds = serde_json::json!({ "object": "list", "data": [{ "id": "5CD-AI/Vintern-1B-v3_5" }] }).to_string();
+    const MODEL_MOI: &str = "5CD-AI/Vintern-1B-v3_5";
+    let ds = serde_json::json!({ "object": "list", "data": [{ "id": MODEL_MOI }] }).to_string();
     let (dc, _nhan) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(vec![(200, vec![], ds)]);
+    let ma = NhaCungCap::NoiBo.ma();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1100.0, 720.0)).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         let mut cfg = crate::chung::cau_hinh::CauHinh::default();
-        cfg.boc_tach.mo_hinh_mut(NhaCungCap::NoiBo).dia_chi = dc.clone();
+        let kho = cfg.boc_tach.ds_mo_hinh.iter_mut().find(|m| m.ma == ma).expect("Kho có mô hình Nội bộ");
+        (kho.dia_chi, kho.model) = (dc.clone(), "model-cu-da-ngung".into());
         let mut app = UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() };
-        app.hop_cau_hinh = Some(crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::BocTach));
+        app.hop_cau_hinh = Some(crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::KhoDamMay));
         app
     });
     h.run();
-    h.get_by_label("Kiểm tra kết nối").click();
-    for _ in 0..50 {
+    h.get_all_by_label("Sửa mô hình").next().expect("dòng mô hình Nội bộ").click();
+    h.run_steps(4);
+    h.get_by_label("Test kết nối").click();
+    for _ in 0..100 {
         h.run_steps(1);
-        if h.state().hop_cau_hinh.as_ref().unwrap().nhap.boc_tach.mo_hinh(NhaCungCap::NoiBo).model == "5CD-AI/Vintern-1B-v3_5" {
+        if h.query_all_by_value(MODEL_MOI).next().is_some() {
             break;
         }
         std::thread::sleep(Duration::from_millis(20));
     }
+    assert!(h.query_all_by_value(MODEL_MOI).next().is_some(), "máy chủ 1 model → tự điền model vào ô Model");
+    assert!(h.query_all_by_label_contains("Kết nối được · 1 model").next().is_some(), "hiện kết quả test");
+    // Nút Lưu của hộp vẽ sau nút Lưu ở đầu trang
+    h.get_all_by_label("Lưu").last().expect("nút Lưu của hộp").click();
+    h.run_steps(4);
     let hop = h.state().hop_cau_hinh.as_ref().unwrap();
-    assert_eq!(hop.nhap.boc_tach.mo_hinh(NhaCungCap::NoiBo).model, "5CD-AI/Vintern-1B-v3_5", "máy chủ 1 model → tự điền model");
-    h.get_by_label("Gemini").click();
+    assert_eq!(hop.nhap.boc_tach.ds_mo_hinh.iter().find(|m| m.ma == ma).map(|m| m.model.as_str()), Some(MODEL_MOI), "bản nháp đã nhận model mới");
+    assert!(!hop.ds_doi().is_empty(), "có thay đổi chưa lưu");
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Lưu").click();
     h.run();
-    assert_eq!(h.state().hop_cau_hinh.as_ref().unwrap().bt.ncc, NhaCungCap::Gemini);
-    h.get_by_label("Đặt làm mặc định").click();
-    h.run();
-    assert_eq!(h.state().hop_cau_hinh.as_ref().unwrap().nhap.boc_tach.mac_dinh, Some(NhaCungCap::Gemini));
-    h.get_by_label("Lưu").click();
-    h.run();
-    assert_eq!(h.state().cfg.boc_tach.mac_dinh, Some(NhaCungCap::Gemini));
+    assert_eq!(h.state().cfg.boc_tach.ds_mo_hinh.iter().find(|m| m.ma == ma).map(|m| m.model.as_str()), Some(MODEL_MOI), "Kho mô hình dùng model mới sau khi Lưu");
     assert!(h.state().hop_cau_hinh.as_ref().is_some_and(|x| x.ds_doi().is_empty()), "Lưu ở lại trang, hết thay đổi");
 }
 
@@ -73,7 +80,7 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
     // VB01: 2 trang đọc; VB02: lỗi 500 ở trang đầu; VB03: 2 trang đọc
-    let (d, cfg) = boc_tach_thu("hang_loat", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, cfg) = boc_tach_thu("hang_loat", vec![Ok(BT_FILE), Err(500), Ok(BT_FILE)]);
     let goc = d.display().to_string();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).build_eframe({
         let cfg = cfg.clone();
@@ -117,10 +124,13 @@ fn boc_tach_chay_hang_loat_loi_loc_chay_lai_va_mo_lai() {
 #[test]
 fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
-    let (d, mut cfg) = boc_tach_thu("excel_sheet", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, mut cfg) = boc_tach_thu("excel_sheet", vec![Ok(BT_FILE), Err(500), Ok(BT_FILE)]);
     let ok = serde_json::json!({ "ok": true }).to_string();
     let (dc_as, nhan_as) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia((0..6).map(|_| (200, vec![], ok.clone())).collect());
-    (cfg.boc_tach.ghi_sheet, cfg.boc_tach.sheet_cach) = (true, crate::chung::cau_hinh::CachGhiSheet::AppsScript);
+    // Profile Mặc định ghi vào Sheet Apps Script có sẵn trong Kho (URL Web app ở kho khoá, mã `sheet`)
+    let ma_sheet = crate::chuc_nang::boc_tach::core::profile::MA_SHEET_CU;
+    cfg.boc_tach.ds_sheet.push(crate::chuc_nang::boc_tach::core::profile::SheetKho { ma: ma_sheet.into(), ten: "Google Sheet".into(), link: String::new(), cach: crate::chung::cau_hinh::CachGhiSheet::AppsScript, file_khoa: String::new(), tab: String::new(), ds_tab: Vec::new() });
+    cfg.boc_tach.ds_profile[0].sheet = vec![crate::chuc_nang::boc_tach::core::profile::SheetProfile::co_san(ma_sheet.into())];
     let khoa: std::collections::BTreeMap<String, String> = [("apps_script".to_string(), format!("{dc_as}/exec"))].into();
     let goc = d.display().to_string();
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).build_eframe(move |cc| {
@@ -239,7 +249,7 @@ fn boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
     // Lần 1: có file đọc được → trừ 1 lượt, gửi thống kê
-    let (d, mut h, kt) = boc_tach_license("tru_luot", 5, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Err(500), Err(500), Err(500), Err(500)]);
+    let (d, mut h, kt) = boc_tach_license("tru_luot", 5, vec![Ok(BT_FILE), Err(500), Err(500), Err(500), Err(500), Err(500)]);
     let truoc = kt.luot().unwrap().0;
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
@@ -265,7 +275,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
     // Lần 1 đọc cả 3 file; lần 2 (Tiếp tục) chỉ được đọc VB03
-    let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_FILE), Err(500), Ok(BT_FILE), Ok(BT_FILE)]);
     let dem_dong = || std::fs::read_to_string(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d)).map_or(0, |s| s.lines().count());
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
@@ -301,7 +311,7 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
 #[test]
 fn dong_app_luc_dang_boc_tach_thi_hoi_khong_dong_ngay() {
     use egui_kittest::kittest::Queryable;
-    let (d, mut h, _) = boc_tach_license("dong_app", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, mut h, _) = boc_tach_license("dong_app", 10, vec![Ok(BT_FILE), Ok(BT_FILE), Ok(BT_FILE)]);
     bam_chay(&mut h, "Bắt đầu");
     h.run_steps(1);
     assert!(h.state().boc_tach.dang_chay(), "đã bắt đầu chạy");
@@ -324,7 +334,7 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
     // Chạy: VB01 đọc được, VB02 lỗi 500, VB03 đọc được; ReOCR VB02 (2 trang) đọc được
-    let (d, mut h, _) = boc_tach_license("reocr", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, mut h, _) = boc_tach_license("reocr", 10, vec![Ok(BT_FILE), Err(500), Ok(BT_FILE), Ok(BT_FILE)]);
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.state_mut().boc_tach.tong_ket = None;
@@ -345,7 +355,7 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
 #[test]
 fn boc_tach_xoa_hoac_sua_loai_giua_chung_khong_treo_khong_lech_cot() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
-    let (d, mut h, _) = boc_tach_license("doi_loai", 10, vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, mut h, _) = boc_tach_license("doi_loai", 10, vec![Ok(BT_FILE), Ok(BT_FILE), Ok(BT_FILE)]);
     bam_chay(&mut h, "Bắt đầu");
     h.run_steps(1);
     // Giữa lúc chạy: đảo thứ tự trường của loại đang dùng rồi bỏ chọn loại (như xoá loại)
@@ -357,4 +367,54 @@ fn boc_tach_xoa_hoac_sua_loai_giua_chung_khong_treo_khong_lech_cot() {
     assert!(bt.tt.iter().all(|t| matches!(t, TrangThai::Xong(b) if b.gia_tri["so_ky_hieu"] == "15/TTr-TCKH" && b.gia_tri["nguoi_ky"] == "Trần Thị B")), "đúng cột theo loại lúc bấm Bắt đầu");
     let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
     let _ = std::fs::remove_dir_all(d.parent().unwrap());
+}
+
+/// Đổi qua lại hai profile (một profile tên dài, ghi Google Sheet) ở cửa sổ hẹp: khối đầu vào dài hơn cửa sổ chỉ bị cắt ở
+/// mép, không kéo giãn cả màn — nút thu phóng của khung PDF và nút Bắt đầu vẫn nằm trong cửa sổ.
+#[test]
+fn doi_profile_cua_so_hep_khung_pdf_khong_tran_phai() {
+    use crate::chuc_nang::boc_tach::core::profile::{NguonProfile, ProfileBocTach, SheetProfile, ViTriNguon};
+    use egui_kittest::kittest::Queryable;
+    let d = std::env::temp_dir().join(format!("dema4_doi_pf_hep_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let (a, b) = (d.join("HS-A"), d.join("Ho_so_luu_tru_phong_tai_chinh_ke_hoach_nam_2015"));
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&a.join("A01.pdf"), 2);
+    crate::chung::thu_nghiem::tao_pdf(&b.join("To_trinh_so_15_TTr_TCKH_phe_duyet_du_toan_kinh_phi_hoat_dong_nam_2015_ban_chinh_thuc.pdf"), 3);
+    let nguon = |p: &std::path::Path| vec![NguonProfile::moi(ViTriNguon::May { thu_muc: p.display().to_string() })];
+    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "pa".into(), ten: "Hồ sơ A".into(), dung: true, nguon: nguon(&a), ..ProfileBocTach::nhanh() });
+    let sheet = SheetProfile { ma: String::new(), tab: String::new(), bat: true, tao_moi: true, ten_moi: String::new(), link: String::new() };
+    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "pb".into(), ten: "Văn bản hành chính phòng Tài chính - Kế hoạch".into(), dung: true, nguon: nguon(&b), sheet: vec![sheet], ..ProfileBocTach::nhanh() });
+    cfg.boc_tach.profile_chon = "pa".into();
+    let rong = 900.0;
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 700.0)).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() }
+    });
+    let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>| {
+        let t = std::time::Instant::now();
+        loop {
+            h.run_steps(1);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if (!h.state().boc_tach.files.is_empty() && t.elapsed() > std::time::Duration::from_millis(600)) || t.elapsed() > std::time::Duration::from_secs(10) {
+                break;
+            }
+        }
+        h.run_steps(3);
+    };
+    cho(&mut h);
+    for ma in ["pb", "pa", "pb"] {
+        let ctx = h.ctx.clone();
+        let s = h.state_mut();
+        s.boc_tach.chon_profile(ma, &mut s.cfg.boc_tach, &ctx);
+        cho(&mut h);
+        assert!(!h.state().boc_tach.files.is_empty(), "{ma}: đã nạp PDF nguồn");
+        for nhan in ["Phóng to", "Bắt đầu"] {
+            let r = h.get_by_label(nhan).rect();
+            assert!(r.right() <= rong + 0.5, "{ma}: «{nhan}» tràn khỏi cửa sổ: {r:?}");
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
 }

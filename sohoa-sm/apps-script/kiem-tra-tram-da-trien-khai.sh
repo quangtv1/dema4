@@ -32,6 +32,13 @@ case "$tl" in
   *'"model"'*) echo "ok     danh_muc_model" ;;
   *) echo "THIẾU  danh_muc_model  (trạm đang chạy chưa có danh_muc_model.gs)"; thieu=1 ;;
 esac
+# Đăng nhập Google (google_oauth.gs): trạm mới trả client_id, hoặc "chua_cau_hinh" khi chưa điền Script Properties
+tl=$(curl -sL -m 30 -H "Content-Type: application/json" -d '{"hanh_dong":"google_oauth"}' "$url" || true)
+case "$tl" in
+  *'"client_id"'*) echo "ok     google_oauth" ;;
+  *'"chua_cau_hinh"'*) echo "THIẾU  google_oauth  (trạm có google_oauth.gs nhưng chưa điền GOOGLE_OAUTH_CLIENT_ID / SECRET)"; thieu=1 ;;
+  *) echo "THIẾU  google_oauth  (trạm đang chạy chưa có google_oauth.gs)"; thieu=1 ;;
+esac
 if [ "$thieu" -ne 0 ]; then
   echo "=> Trạm đang chạy là bản cũ. Triển khai lại loi.js / license.gs (New version) TRƯỚC khi phát hành app." >&2
   exit 1

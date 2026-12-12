@@ -322,23 +322,28 @@ fn ma_url(s: &str) -> String {
 mod tests {
     use super::*;
 
+    /// Thông báo chung ở cả hai mẫu giao diện: Hiện đại (mặc định) ghi tiêu đề trơn, Cổ điển thêm dấu chấm.
     #[test]
     fn may_chua_kich_hoat_popup_hien_thong_bao_chung() {
+        use crate::chung::cau_hinh::{CauHinhGiaoDien, MauGiaoDien};
         use egui_kittest::kittest::Queryable;
-        let kt = KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10)));
-        let mut hop = HopLicense::moi(QuyetDinh::CanMangLanDau(ChucNang::Dem));
-        let mut da_cai = false;
-        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(700.0, 600.0)).build_ui(move |ui| {
-            if !da_cai {
-                crate::giao_dien::chu_de::cai_giao_dien(ui.ctx()); // phông tiếng Việt như app thật
-                da_cai = true;
-            }
-            hop.ve(ui.ctx(), &kt);
-        });
-        h.run_steps(2);
-        h.get_by_label(&format!("{TIEU_DE_CHAN}."));
-        h.get_by_label(HUONG_DAN);
-        h.get_by_label("Kiểm tra lại");
+        for (mau, tieu_de) in [(MauGiaoDien::RedHat, TIEU_DE_CHAN.to_string()), (MauGiaoDien::CoDien, format!("{TIEU_DE_CHAN}."))] {
+            let kt = KiemTra::gia(std::sync::Arc::new(crate::chung::tram::KhoGia::moi(10)));
+            let mut hop = HopLicense::moi(QuyetDinh::CanMangLanDau(ChucNang::Dem));
+            let mut da_cai = false;
+            let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(700.0, 600.0)).build_ui(move |ui| {
+                if !da_cai {
+                    crate::giao_dien::chu_de::dat(ui.ctx(), crate::giao_dien::chu_de::ChuDe::tu_cau_hinh(&CauHinhGiaoDien { mau, ..Default::default() }));
+                    crate::giao_dien::chu_de::cai_giao_dien(ui.ctx()); // phông tiếng Việt như app thật
+                    da_cai = true;
+                }
+                hop.ve(ui.ctx(), &kt);
+            });
+            h.run_steps(2);
+            h.get_by_label(&tieu_de);
+            h.get_by_label(HUONG_DAN);
+            h.get_by_label("Kiểm tra lại");
+        }
     }
 
     #[test]

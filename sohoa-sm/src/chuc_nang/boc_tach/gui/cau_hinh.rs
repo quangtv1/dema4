@@ -977,7 +977,7 @@ fn hai_dong(ui: &egui::Ui, goc: egui::Pos2, rong: f32, ten: &str, phu: &str, mo:
 }
 
 /// Ngôi sao 5 cánh (font giao diện không có ký tự ★).
-fn sao(p: &egui::Painter, r: Rect, mau: Color32) {
+pub(crate) fn sao(p: &egui::Painter, r: Rect, mau: Color32) {
     let (c, ngoai) = (r.center(), r.width() / 2.0);
     let dinh: Vec<egui::Pos2> = (0..10)
         .map(|i| {

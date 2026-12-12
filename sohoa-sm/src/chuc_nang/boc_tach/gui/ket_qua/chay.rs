@@ -137,12 +137,9 @@ impl DocTrangThaiSheet {
     }
 }
 
-/// Đích Sheet ghi bằng khoá service account chung (Cấu hình › Kho đám mây › Tài khoản Google).
+/// Đích Sheet ghi bằng tài khoản Google / khoá service account chung (Cấu hình › Kho đám mây › Tài khoản Google).
 pub(crate) fn dich_sa(cfg: &CauHinhBocTach, link: &str, tab: &str) -> Result<crate::chuc_nang::boc_tach::core::sheet::DichSheet, String> {
-    use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
-    let file_khoa = Some(cfg.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).ok_or("chưa chọn khoá service account (Cấu hình › Kho đám mây › Tài khoản Google)")?;
-    let (email, khoa_pem) = sheet::doc_khoa_sa(&file_khoa)?;
-    DichSheet::moi(CachGhi::ServiceAccount { email, khoa_pem }, link, tab)
+    crate::chuc_nang::boc_tach::core::sheet::DichSheet::moi(cfg.cach_ghi_drive()?, link, tab)
 }
 
 /// Dòng Excel / Sheet của 1 file (đã đọc xong hoặc lỗi); `goc` = thư mục nguồn chứa file.
@@ -1067,21 +1064,20 @@ pub(crate) fn toc_do_va_con_lai(xong: usize, tong: usize, da_chay: Duration) -> 
 /// chưa có → tạo) ở luồng nền, không chặn giao diện; lỗi (mạng, quyền) → đồng bộ thử lại sau. Trả kèm ô link để hiện nút mở.
 #[allow(clippy::type_complexity)]
 fn sheet_tao_moi(cfg: &CauHinhBocTach, ten: &str, tab: &str) -> Result<(Box<dyn Fn(&BangGhi) -> Result<(), String> + Send>, Arc<std::sync::Mutex<String>>), String> {
-    use crate::chuc_nang::boc_tach::core::sheet::{self, CachGhi, DichSheet};
+    use crate::chuc_nang::boc_tach::core::sheet::{self, DichSheet};
     let dr = &cfg.drive_sheet;
     if dr.link.trim().is_empty() {
-        return Err("chưa đặt thư mục Drive (Cấu hình › Kho đám mây › Google Sheet)".into());
+        return Err("chưa chọn thư mục Drive (Cấu hình › Kho đám mây › Tài khoản Google)".into());
     }
-    let file_khoa = Some(dr.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).ok_or("chưa chọn khoá service account cho thư mục Drive")?;
-    let (email, khoa_pem) = sheet::doc_khoa_sa(&file_khoa)?;
+    let cach = cfg.cach_ghi_drive()?;
     let (thu_muc, ten, tab) = (dr.link.trim().to_string(), ten.to_string(), tab.to_string());
     let link = Arc::new(std::sync::Mutex::new(String::new()));
     let o_link = link.clone();
     let dich: std::sync::OnceLock<DichSheet> = std::sync::OnceLock::new();
     let ghi = move |b: &BangGhi| {
         if dich.get().is_none() {
-            let id = sheet::tim_hoac_tao_sheet(&file_khoa, &thu_muc, &ten)?;
-            let d = DichSheet::moi(CachGhi::ServiceAccount { email: email.clone(), khoa_pem: khoa_pem.clone() }, &id, &tab)?;
+            let id = sheet::tim_hoac_tao_sheet(&cach, &thu_muc, &ten)?;
+            let d = DichSheet::moi(cach.clone(), &id, &tab)?;
             *o_link.lock().unwrap() = format!("https://docs.google.com/spreadsheets/d/{id}/edit");
             let _ = dich.set(d);
         }

@@ -550,62 +550,65 @@ mod tests {
     }
 
     #[test]
-    fn dong_bo_xong_mo_bo_dem_nhu_thu_muc_va_hien_duong_dan_s3() {
+    fn liet_ke_xong_mo_bo_dem_nhu_thu_muc_va_file_la_url_khong_tai_ve() {
         let m = may_chu(kho_hai_pdf());
         let cfg = cau_hinh(&m);
         let ctx = egui::Context::default();
         let mut man = man_nguon_kho("boc");
         assert_eq!(man.duong_dan_kho(&cfg), "s3://kho/boc");
         assert_eq!(man.ten_nguon(&cfg), "RustFS thu");
+        // Bấm Đồng bộ chỉ liệt kê PDF trong kho (luồng nền), không còn tiến trình tải về
         man.bam_dong_bo(&cfg, &ctx);
-        assert!(man.dang_dong_bo());
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo() && !m.dang_quet() && !m.files.is_empty());
+        assert!(man.dang_quet() && !man.dang_dong_bo());
+        cho(&mut man, &ctx, |m| !m.dang_quet() && !m.files.is_empty());
         let bo_dem = bo_dem(&cfg, &nguon("boc"));
-        assert_eq!(Path::new(&man.thu_muc), bo_dem);
+        assert_eq!(Path::new(&man.thu_muc), bo_dem, "bộ đệm chỉ giữ kết quả đọc");
         let ten: Vec<&str> = man.files.iter().map(|f| f.ten.as_str()).collect();
         assert_eq!(ten, ["a.pdf", "con/b.pdf"], "tên file bỏ tiền tố");
-        match &man.ket_qua_kho {
-            Some(KetQuaKho::Xong(kq)) => assert_eq!((kq.tong_pdf, kq.da_tai, kq.chua_tai()), (2, 2, 0)),
-            _ => panic!("phải có kết quả đồng bộ"),
-        }
-        // Chạy lại: không tải lại file không đổi
-        let truoc = m.so_yeu_cau();
+        // Mỗi file là URL công khai của đối tượng để mô hình đọc thẳng; PDF không nằm trên máy
+        let url: Vec<String> = man.files.iter().map(|f| f.duong_dan.display().to_string()).collect();
+        assert!(url[0].starts_with(&m.dia_chi()) && url[0].ends_with("/kho/boc/a.pdf") && url[1].ends_with("/kho/boc/con/b.pdf"), "{url:?}");
+        assert!(man.nguon_url() && !bo_dem.join("a.pdf").exists() && !bo_dem.join("con/b.pdf").exists());
+        assert!(man.ket_qua_kho.is_none() && man.loi_quet.is_none());
+        // Bấm lại: vẫn chỉ 1 lượt liệt kê
+        let dem_liet_ke = || m.yeu_cau.lock().unwrap().iter().filter(|y| y.truy_van.contains("list-type=2")).count();
+        let truoc = dem_liet_ke();
         man.bam_dong_bo(&cfg, &ctx);
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo() && !m.dang_quet());
-        assert_eq!(m.so_yeu_cau() - truoc, 1, "chỉ liệt kê");
+        cho(&mut man, &ctx, |m| !m.dang_quet());
+        assert_eq!(dem_liet_ke() - truoc, 1, "chỉ liệt kê");
         assert!(m.yeu_cau.lock().unwrap().iter().all(|y| !y.truy_van.contains("SECRET-KHONG-DUOC-LO")));
         don_bo_dem(&bo_dem);
     }
 
     #[test]
-    fn chon_thu_muc_tren_kho_nho_lan_cuoi_roi_dong_bo_ngay() {
+    fn chon_thu_muc_tren_kho_nho_lan_cuoi_roi_liet_ke_ngay() {
         let m = may_chu(kho_hai_pdf());
         let mut cfg = cau_hinh(&m);
         let ctx = egui::Context::default();
         let mut man = ManBocTach::default();
         man.dat_kho_bi_mat(kho_co_khoa());
         man.chon_nguon_kho(nguon("boc/con"), &mut cfg, &ctx);
-        assert!(man.dang_dong_bo() && man.la_kho);
+        assert!(man.dang_quet() && man.la_kho);
         assert_eq!(cfg.kho[0].lan_cuoi.as_ref().map(|v| v.tien_to.as_str()), Some("boc/con/"), "mở lại hộp duyệt sẽ vào đúng thư mục này");
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo() && !m.dang_quet() && !m.files.is_empty());
+        cho(&mut man, &ctx, |m| !m.dang_quet() && !m.files.is_empty());
         assert_eq!(man.files.iter().map(|f| f.ten.as_str()).collect::<Vec<_>>(), ["b.pdf"]);
         don_bo_dem(&bo_dem(&cfg, &nguon("boc/con")));
     }
 
     #[test]
-    fn chua_co_khoa_hoac_chua_chon_thu_muc_thi_khong_dong_bo() {
+    fn chua_co_khoa_hoac_chua_chon_thu_muc_thi_khong_liet_ke() {
         let m = may_chu(kho_hai_pdf());
         let cfg = cau_hinh(&m);
         let ctx = egui::Context::default();
         let mut man = man_nguon_kho("boc");
         man.dat_kho_bi_mat(Arc::new(crate::chung::luu_tru_s3::bi_mat::KhoBoNho::default()));
         man.bam_dong_bo(&cfg, &ctx);
-        assert!(!man.dang_dong_bo() && man.mo_cau_hinh && man.ghi_chu.is_some());
-        man.mo_cau_hinh = false;
+        // Thiếu khoá: báo ở thanh đáy (chỉ về Cấu hình › Kho đám mây), không liệt kê
+        assert!(!man.dang_quet() && matches!(&man.ket_qua_kho, Some(KetQuaKho::Loi(e)) if e.contains("chưa có khoá truy cập") && e.contains("Kho đám mây")));
         let mut man = man_nguon_kho("");
         man.nguon.as_mut().unwrap().bucket.clear();
         man.bam_dong_bo(&cfg, &ctx);
-        assert!(!man.dang_dong_bo());
+        assert!(!man.dang_quet() && matches!(&man.ket_qua_kho, Some(KetQuaKho::Loi(e)) if e.contains("chưa có thư mục")));
         assert_eq!(m.so_yeu_cau(), 0, "không gọi mạng khi thiếu");
         assert_eq!(man.duong_dan_kho(&cfg), "");
         // Kho đã đăng xuất khỏi cấu hình: coi như nguồn Máy tính
@@ -621,12 +624,13 @@ mod tests {
         let ctx = egui::Context::default();
         let mut man = man_nguon_kho("boc");
         man.bam_dong_bo(&cfg, &ctx);
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo());
-        match &man.ket_qua_kho {
-            Some(KetQuaKho::Loi(e)) => assert!(e.contains("Sai khoá") && !e.contains("SECRET-KHONG-DUOC-LO") && !e.contains("AKIAEXAMPLE"), "{e}"),
-            _ => panic!("phải báo lỗi"),
+        cho(&mut man, &ctx, |m| !m.dang_quet());
+        // Lỗi liệt kê nằm ở `loi_quet` (màn nạp nguồn đọc ra để báo nguồn lỗi)
+        match &man.loi_quet {
+            Some(e) => assert!(e.contains("Sai khoá") && !e.contains("SECRET-KHONG-DUOC-LO") && !e.contains("AKIAEXAMPLE"), "{e}"),
+            None => panic!("phải báo lỗi"),
         }
-        assert!(man.thu_muc.is_empty() && man.files.is_empty());
+        assert!(man.files.is_empty());
     }
 
     fn may_chu_sai_khoa() -> crate::chung::luu_tru_s3::s3::may_chu_gia::MayChuGia {
@@ -634,36 +638,37 @@ mod tests {
     }
 
     #[test]
-    fn mat_mang_khi_liet_ke_van_mo_duoc_ban_da_tai_truoc_do() {
+    fn mat_mang_khi_liet_ke_thi_bao_loi_mang_va_khong_giu_danh_sach_cu() {
         let kho = kho_hai_pdf();
         let m = may_chu(kho);
         let cfg = cau_hinh(&m);
         let ctx = egui::Context::default();
         let mut man = man_nguon_kho("boc");
         man.bam_dong_bo(&cfg, &ctx);
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo() && !m.dang_quet() && !m.files.is_empty());
+        cho(&mut man, &ctx, |m| !m.dang_quet() && !m.files.is_empty());
+        assert_eq!(man.files.len(), 2);
         drop(m);
         std::thread::sleep(std::time::Duration::from_millis(100));
-        // Máy chủ đã tắt: đồng bộ lỗi mạng nhưng bộ đệm cũ vẫn mở được
+        // Máy chủ đã tắt: không còn bản tải về để mở, báo lỗi mạng và danh sách trống (không giữ danh sách cũ)
         man.bam_dong_bo(&cfg, &ctx);
-        cho(&mut man, &ctx, |m| !m.dang_dong_bo() && !m.dang_quet());
-        match &man.ket_qua_kho {
-            Some(KetQuaKho::Loi(e)) => assert!(e.contains("mạng") && e.contains("bản đã tải"), "{e}"),
-            _ => panic!("phải báo lỗi mạng"),
+        cho(&mut man, &ctx, |m| !m.dang_quet());
+        match &man.loi_quet {
+            Some(e) => assert!(e.contains("mạng"), "{e}"),
+            None => panic!("phải báo lỗi mạng"),
         }
-        assert_eq!(man.files.len(), 2);
+        assert!(man.files.is_empty());
         don_bo_dem(&bo_dem(&cfg, &nguon("boc")));
     }
 
     #[test]
-    fn doi_nguon_bo_thu_muc_cu_va_man_dau_nhuong_cho_man_lam_viec() {
+    fn doi_nguon_bo_thu_muc_cu_va_ve_nguon_may_tinh() {
         let ctx = egui::Context::default();
         let mut man = ManBocTach { thu_muc: "/tmp/mot_thu_muc".into(), ..Default::default() };
         assert!(!man.man_dau());
         man.doi_nguon(&ctx);
         assert!(man.thu_muc.is_empty() && man.man_dau());
+        // Màn Bóc tách luôn là màn làm việc (có ô Nguồn, nút Đồng bộ): chọn kho không cần thoát "màn đầu"
         man.la_kho = true;
-        assert!(!man.man_dau(), "nguồn kho: vào màn làm việc để có nút Đồng bộ");
         man.doi_nguon(&ctx);
         assert!(!man.la_kho && man.nguon.is_none());
     }

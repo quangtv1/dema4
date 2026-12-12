@@ -313,7 +313,9 @@ fn khung_pdf(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, file: Op
         m.truong.i_file -= 1;
     }
     let ten = file.map_or(String::new(), |f| f.ten.clone());
-    let rong_ten = (con.available_width() - 24.0 - 6.0 - chu_de::khung(76.0) - 3.0 * 24.0 - chu_de::khung(44.0) - 16.0).max(40.0);
+    // Chỗ cho tên file = phần còn lại sau nút ›, nút Thử đọc (đo theo chữ dài nhất của nút ở mẫu đang dùng) và cụm thu phóng
+    let rong_nut_thu = if la_rh { rh::rong_nut(con.painter(), "Đang đọc…", &rh::dam(13.0), Some(15.0), 14.0) } else { chu_de::khung(76.0) };
+    let rong_ten = (con.available_width() - 24.0 - 6.0 - rong_nut_thu - 3.0 * 24.0 - chu_de::khung(44.0) - 24.0).max(40.0);
     let mut job = egui::text::LayoutJob::single_section(ten.clone(), egui::TextFormat { font_id: egui::FontId::proportional(chu_de::co(12.5)), color: CHU, ..Default::default() });
     job.wrap = egui::text::TextWrapping::truncate_at_width(rong_ten);
     let g = con.fonts_mut(|fo| fo.layout_job(job));

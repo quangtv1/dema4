@@ -143,3 +143,14 @@ pub(super) fn ghi_chu(ui: &mut egui::Ui, la_rh: bool, s: &str, mau: Color32) {
 pub(super) fn font_hang(la_rh: bool) -> egui::FontId {
     if la_rh { rh::chu(13.5) } else { egui::FontId::proportional(chu_de::co(12.0)) }
 }
+
+/// Nút nhỏ trong thân hộp: mẫu Red Hat là nút viên thuốc viền xám (icon nét tuỳ chọn), Cổ điển là nút thường.
+pub(super) fn nut(ui: &mut egui::Ui, la_rh: bool, nhan: &str, icon: Option<&str>, bat: bool) -> egui::Response {
+    if !la_rh {
+        return ui.add_enabled(bat, egui::Button::new(nhan));
+    }
+    let f = rh::dam(13.0);
+    let rong = rh::rong_nut(ui.painter(), nhan, &f, icon.map(|_| 14.0), 12.0);
+    let (r, _) = ui.allocate_exact_size(egui::vec2(rong, rh::cao(ui.ctx(), 30.0)), egui::Sense::hover());
+    rh::nut(ui, r, ui.next_auto_id().with(("kho_nut", nhan)), nhan, icon.map(|k| (k, 14.0)), f, rh::KieuNut::Vien, bat)
+}

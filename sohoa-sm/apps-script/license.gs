@@ -291,6 +291,8 @@ function doPost(e) {
     if (yc.hanh_dong === 'nhip') return traJson(nhipXuLy(yc));
     // Danh mục model cho Bóc tách: chỉ đọc, không cần mã máy (danh_muc_model.gs)
     if (yc.hanh_dong === 'danh_muc_model') return traJson(dmmXuLy());
+    // Mã ứng dụng OAuth Desktop cho Đăng nhập Google trong app (google_oauth.gs)
+    if (yc.hanh_dong === 'google_oauth') return traJson(oauthXuLy());
     var khoa = LockService.getScriptLock();
     if (!khoa.tryLock(2500)) return traJson({ ok: false, loi: 'ban' });
     try {

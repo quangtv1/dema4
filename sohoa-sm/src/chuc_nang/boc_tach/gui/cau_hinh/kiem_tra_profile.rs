@@ -126,16 +126,16 @@ fn kiem_tra(ch: &CauHinhBocTach, p: &ProfileBocTach, khoa: &BTreeMap<String, Str
             if dr.link.trim().is_empty() {
                 return Err("Lưu: Sheet tạo mới chưa có thư mục Drive (Kho đám mây › Google Sheet)".into());
             }
-            let f = Some(dr.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| ch.khoa_sa_co_san()).ok_or("Lưu: chưa có khoá service account cho thư mục Drive")?;
-            crate::chuc_nang::boc_tach::core::sheet::kiem_tra_thu_muc(&f, &dr.link).map_err(|e| format!("Lưu (Drive): {e}"))?;
+            let cach = ch.cach_ghi_drive().map_err(|e| format!("Lưu: {e}"))?;
+            crate::chuc_nang::boc_tach::core::sheet::kiem_tra_thu_muc_cach(&cach, &dr.link).map_err(|e| format!("Lưu (Drive): {e}"))?;
             continue;
         }
         if !s.la_cu() {
-            let f = Some(ch.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| ch.khoa_sa_co_san()).ok_or("Lưu: chưa có khoá service account (Kho đám mây › Tài khoản Google)")?;
+            let cach = ch.cach_ghi_drive().map_err(|e| format!("Lưu: {e}"))?;
             if s.link.trim().is_empty() {
                 return Err("Lưu: Sheet chỉ định chưa có link".into());
             }
-            crate::chuc_nang::boc_tach::core::sheet::kiem_tra_sa(&f, &s.link).map_err(|e| format!("Lưu (Sheet chỉ định): {e}"))?;
+            crate::chuc_nang::boc_tach::core::sheet::kiem_tra_sheet(&cach, &s.link).map_err(|e| format!("Lưu (Sheet chỉ định): {e}"))?;
             continue;
         }
         let k = ch.ds_sheet.iter().find(|x| x.ma == s.ma).ok_or("Lưu: Google Sheet không còn trong Kho đám mây")?;

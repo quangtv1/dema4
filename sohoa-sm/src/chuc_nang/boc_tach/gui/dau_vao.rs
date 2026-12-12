@@ -143,6 +143,8 @@ impl ManBocTach {
         let Some((ma, loai)) = chon else { return false };
         self.ket_noi = None;
         cfg.profile_nhanh.mo_hinh = vec![MoHinhProfile { ma, trong_so: 1, bat: true, gioi_han: GioiHan::tu_mau(&cfg.nang_cao, loai) }];
+        // Đổi mô hình ở chế độ Mặc định: chạy từng file (1-1); muốn gửi theo lô thì tick lại "Theo lô"
+        cfg.profile_nhanh.lo = false;
         true
     }
 
@@ -203,7 +205,7 @@ impl ManBocTach {
     /// Ô "Kết quả" (chế độ Mặc định), cách làm như ô Ghi ra của Ký số: Cạnh gốc (Excel cạnh thư mục PDF trên máy) ·
     /// Đường dẫn… (chọn thư mục ghi Excel, bên phải hiện "path" mở thư mục) · Google Sheet… (hộp chọn Sheet + tab, bên phải
     /// hiện "sheet" mở trang tính). Trả `true` khi Cấu hình đổi.
-    pub(crate) fn khoi_ket_qua_nhanh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach) -> bool {
+    pub(crate) fn khoi_ket_qua_nhanh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, rong: f32) -> bool {
         let mut doi = self.nhan_thu_muc_ket_qua(cfg);
         let nguon_may = cfg.profile_nhanh.nguon.iter().all(|n| matches!(n.vi_tri, ViTriNguon::May { .. }));
         let kieu = KieuKetQua::cua(&cfg.profile_nhanh);
@@ -212,17 +214,10 @@ impl ManBocTach {
             KieuKetQua::DuongDan => "Đường dẫn",
             KieuKetQua::Sheet => "Google Sheet",
         };
-        let chu_link = match kieu {
-            KieuKetQua::CanhGoc => None,
-            KieuKetQua::DuongDan => Some("path"),
-            KieuKetQua::Sheet => Some("sheet"),
-        };
-        let rong_link = chu_link.map_or(0.0, |c| ui.painter().layout_no_wrap(c.to_string(), crate::giao_dien::rh::chu(13.5), crate::giao_dien::rh::XANH).size().x + 10.0);
         let mut chon: Option<KieuKetQua> = None;
         let khoa = self.dang_chay();
-        let rong = (ui.available_width() - rong_link - 4.0).clamp(90.0, 170.0);
         ui.add_enabled_ui(!khoa, |ui| {
-            let ph = egui::ComboBox::from_id_salt("bt_ket_qua_nhanh").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong).selected_text(ten(kieu)).show_ui(ui, |ui| {
+            let ph = egui::ComboBox::from_id_salt("bt_ket_qua_nhanh").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong).selected_text(egui::RichText::new(ten(kieu)).font(crate::giao_dien::rh::chu(13.5))).show_ui(ui, |ui| {
                 let r = ui.add_enabled(nguon_may, egui::Button::selectable(kieu == KieuKetQua::CanhGoc, ten(KieuKetQua::CanhGoc)));
                 if r.on_hover_text("File Excel ghi cạnh thư mục PDF").on_disabled_hover_text("Nguồn trên kho không có thư mục trên máy: chọn Đường dẫn hoặc Google Sheet").clicked() {
                     chon = Some(KieuKetQua::CanhGoc);
@@ -302,7 +297,11 @@ impl ManBocTach {
         let ph = kh::hop(ctx, "bt_hop_sheet_nhanh", 460.0, "Ghi kết quả ra Google Sheet", |ui| {
             egui::Frame::new().inner_margin(egui::Margin::same(14)).show(ui, |ui| {
                 let file = Some(cfg.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| cfg.khoa_sa_co_san()).unwrap_or_default();
+                let gg = cfg.drive_sheet.email.trim();
                 match crate::chuc_nang::boc_tach::gui::cau_hinh::email_service_account(&file) {
+                    _ if !gg.is_empty() => {
+                        ui.label(egui::RichText::new(format!("Ghi bằng tài khoản Google {gg}: Sheet phải mở được bằng tài khoản này với quyền Biên tập.")).color(crate::giao_dien::rh::CHU_PHU));
+                    }
                     Some(e) => {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(egui::RichText::new("Chia sẻ Sheet quyền Biên tập cho").color(crate::giao_dien::rh::CHU_PHU));
@@ -313,7 +312,7 @@ impl ManBocTach {
                         });
                     }
                     None => {
-                        ui.label(egui::RichText::new("Chưa có khoá service account: chọn ở Cấu hình › Kho đám mây › Tài khoản Google.").color(crate::giao_dien::rh::DO));
+                        ui.label(egui::RichText::new("Chưa đăng nhập Google: Cấu hình › Kho đám mây › Tài khoản Google › Đăng nhập.").color(crate::giao_dien::rh::DO));
                     }
                 }
                 ui.add_space(8.0);

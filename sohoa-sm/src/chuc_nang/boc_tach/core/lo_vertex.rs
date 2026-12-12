@@ -597,4 +597,107 @@ mod tests {
         let s = serde_json::to_string(&[lo.clone()]).unwrap();
         assert_eq!(serde_json::from_str::<Vec<Lo>>(&s).unwrap(), vec![lo]);
     }
+
+    /// Chạy thật mọi cách gửi với Gemini xác thực JSON: trực tiếp (ảnh / PDF / PDF trang chọn / URL `gs://`) và theo lô
+    /// (ảnh / PDF trên máy tải lên bucket, PDF trên bucket trỏ thẳng `gs://`). Mỗi trường hợp ghi 1 file Excel vào
+    /// `DEMA4_E2E_RA`. Tốn tiền Gemini thật (vài file) và chờ lô tới `DEMA4_E2E_CHO` phút (mặc định 90).
+    /// Chạy: DEMA4_E2E_KHOA=<file JSON> DEMA4_E2E_MAY=<thư mục PDF> DEMA4_E2E_GCS=gs://<bucket>/<thư mục> DEMA4_E2E_FILE=a.pdf,b.pdf
+    ///       DEMA4_E2E_RA=<thư mục ghi Excel> [DEMA4_E2E_MODEL=gemini-2.5-flash] cargo test --release -- --ignored that_moi_cach_gui
+    #[test]
+    #[ignore = "gọi Gemini / Vertex thật, tốn tiền"]
+    fn that_moi_cach_gui_truc_tiep_va_theo_lo() {
+        use super::super::chay::KetQua;
+        use super::super::excel::{self, DongExcel};
+        use super::super::profile::{GioiHan, LoaiMoHinh, MoHinhKho};
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("thiếu {k}"));
+        let (khoa_json, may, gcs, ra) = (env("DEMA4_E2E_KHOA"), PathBuf::from(env("DEMA4_E2E_MAY")), env("DEMA4_E2E_GCS"), PathBuf::from(env("DEMA4_E2E_RA")));
+        let ten_file: Vec<String> = env("DEMA4_E2E_FILE").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        let model = std::env::var("DEMA4_E2E_MODEL").unwrap_or_else(|_| "gemini-2.5-flash".into());
+        let cho_phut: u64 = std::env::var("DEMA4_E2E_CHO").ok().and_then(|s| s.parse().ok()).unwrap_or(90);
+        let (bucket, tien_to) = gcs.trim_start_matches("gs://").trim_end_matches('/').split_once('/').map(|(b, t)| (b.to_string(), format!("{t}/"))).expect("gs://bucket/thư mục");
+        // File trên bucket phải có thật (cùng tên với file trên máy)
+        let (token, _) = token_sa(&khoa_json, PHAM_VI).expect("khoá JSON đọc được");
+        let tren_bucket: HashSet<String> = liet_ke(&token, &bucket, &tien_to).expect("liệt kê bucket").into_iter().collect();
+        for t in &ten_file {
+            assert!(tren_bucket.contains(&format!("{tien_to}{t}")), "gs://{bucket}/{tien_to}{t} không có trên bucket");
+        }
+        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None };
+        let g = GioiHan::default();
+        let kn = kho.ket_noi(&g, "");
+        let loai = super::super::loai_tai_lieu::co_san().remove(0);
+        let f_may: Vec<(usize, PathBuf)> = ten_file.iter().enumerate().map(|(i, t)| (i, may.join(t))).collect();
+        let f_gcs: Vec<(usize, PathBuf)> = ten_file.iter().enumerate().map(|(i, t)| (i, PathBuf::from(format!("{GCS}/{bucket}/{tien_to}{}", ma_url(t))))).collect();
+        let anh = |gui_pdf: bool, trang: &str| CauHinhAnh { gui_pdf, trang: trang.into(), ..g.anh() };
+        let chay = |files: &[(usize, PathBuf)], a: &CauHinhAnh, mh: &dyn MoHinhDoc| -> Vec<Result<KetQua, String>> {
+            let (tx, rx) = mpsc::channel();
+            let mut kq: Vec<Result<KetQua, String>> = files.iter().map(|_| Err("chưa đọc".to_string())).collect();
+            std::thread::scope(|s| {
+                s.spawn(|| chay_hang(files, &loai, a, mh, 4, &AtomicBool::new(false), &tx));
+                for sk in rx.iter() {
+                    match sk {
+                        SuKien::Xong(i, k) => kq[i] = Ok(k),
+                        SuKien::Loi(i, e) => kq[i] = Err(e),
+                        SuKien::DungSom(e) => panic!("dừng sớm: {e}"),
+                        SuKien::HetHang => break,
+                        _ => {}
+                    }
+                }
+            });
+            kq
+        };
+        let mut loi = Vec::new();
+        let mut bao = |ten: &str, files: &[(usize, PathBuf)], kq: Vec<Result<KetQua, String>>| {
+            let dong: Vec<DongExcel> = files.iter().zip(&kq).map(|((_, p), k)| {
+                let ten_file = p.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
+                match k {
+                    Ok(k) => DongExcel { ten_file, ho_so: ten.into(), so_trang: k.so_trang, gia_tri: k.gia_tri.clone(), loi: None },
+                    Err(e) => DongExcel { ten_file, ho_so: ten.into(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(e.clone()) },
+                }
+            }).collect();
+            let f = excel::ghi(&ra.join(format!("e2e_{ten}_boc_tach.xlsx")), &loai, &dong).expect("ghi Excel");
+            for (d, k) in dong.iter().zip(&kq) {
+                match k {
+                    Ok(k) => eprintln!("[{ten}] {} · {} trang · token {}/{} · {}/{} trường · {:?}", d.ten_file, k.so_trang, k.token.0, k.token.1, k.so_co(), k.gia_tri.len(), &k.gia_tri[..2.min(k.gia_tri.len())]),
+                    Err(e) => eprintln!("[{ten}] {} · LỖI {e}", d.ten_file),
+                }
+                if !k.as_ref().is_ok_and(|k| k.so_co() >= 3) {
+                    loi.push(format!("{ten}/{}", d.ten_file));
+                }
+            }
+            eprintln!("[{ten}] Excel: {}", f.display());
+        };
+        // Theo lô: gửi cả 3 trước (Google xử lý song song), rồi đọc trực tiếp trong lúc chờ
+        let cfg_lo = CauHinhLo { file_khoa: khoa_json.clone(), bucket: bucket.clone(), vung: String::new() };
+        let ca_lo: Vec<(&str, &Vec<(usize, PathBuf)>, CauHinhAnh)> = vec![("lo_may_anh", &f_may, anh(false, "")), ("lo_may_pdf", &f_may, anh(true, "")), ("lo_gcs_pdf", &f_gcs, anh(true, ""))];
+        let mut lo_gui = Vec::new();
+        for (ten, files, a) in &ca_lo {
+            let lo = gui(&cfg_lo, &kn, files, &loai, a, 4, &AtomicBool::new(false), &|_| {}).unwrap_or_else(|e| panic!("{ten}: gửi lô lỗi: {e}"));
+            eprintln!("[{ten}] đã gửi lô: {} yêu cầu, {} file mới lên bucket, {}", lo.so_yeu_cau, lo.anh_moi, lo.trang_thai);
+            lo_gui.push(lo);
+        }
+        // Trực tiếp
+        for (ten, files, a) in [("tt_may_anh", &f_may, anh(false, "")), ("tt_may_pdf", &f_may, anh(true, "")), ("tt_may_pdf_dau_cuoi", &f_may, anh(true, "đầu, cuối")), ("tt_gcs_pdf", &f_gcs, anh(true, ""))] {
+            let kq = chay(files, &a, &kn);
+            bao(ten, files, kq);
+        }
+        // Chờ lô
+        let het = std::time::Instant::now() + Duration::from_secs(cho_phut * 60);
+        for ((ten, files, a), mut lo) in ca_lo.into_iter().zip(lo_gui) {
+            loop {
+                let (tt, l) = trang_thai(&khoa_json, &lo).unwrap_or_else(|e| panic!("{ten}: trạng thái lô lỗi: {e}"));
+                lo.trang_thai = tt;
+                if lo.xong() || lo.hong() {
+                    assert!(lo.xong(), "{ten}: lô kết thúc {}: {l:?}", lo.trang_thai);
+                    break;
+                }
+                assert!(std::time::Instant::now() < het, "{ten}: quá {cho_phut} phút lô vẫn {}", lo.trang_thai);
+                std::thread::sleep(Duration::from_secs(30));
+            }
+            let kq = nhan(&khoa_json, &lo).unwrap_or_else(|e| panic!("{ten}: nhận lô lỗi: {e}"));
+            let tra = TraSan::moi(kq, kn.dem.clone());
+            let kq = chay(files, &a, &tra);
+            bao(ten, files, kq);
+        }
+        assert!(loi.is_empty(), "trường hợp lỗi / thiếu trường: {loi:?}");
+    }
 }

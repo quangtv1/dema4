@@ -9,6 +9,7 @@ xếp và gửi tin Telegram (token ở Script Properties), ghi tab `2_nguong_tr
 | `license.gs` | Lớp nối Sheet / Drive / Cache / Lock / UrlFetch; `doPost`, `guiHangDoi`, `caiTrigger`, `caiSaoLuu`, `tuKiemKhoa`. |
 | `nhip.gs` | Nhịp "app đang mở": hành động `nhip`, tab `nhip`, hàm cài `nhipCaiDat`. Dán thành file `nhip`. Xem `docs/tram-nhip.md`. |
 | `danh_muc_model.gs` | Danh mục model cho Bóc tách: hành động `danh_muc_model` (chỉ đọc, không cần mã máy), tab `4_danh_muc_model` (quản trị sửa tay), tab tự tạo ở lần gọi đầu. Dán thành file `danh_muc_model`. |
+| `google_oauth.gs` | Hành động `google_oauth` (chỉ đọc, không cần mã máy): trả client_id / client_secret OAuth Desktop cho nút Đăng nhập Google, đọc từ Script Properties `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`. Dán thành file `google_oauth`. |
 | `appsscript.json` | Múi giờ, quyền, web app Anyone. |
 | `test/` | Test Node: `node --test sohoa-sm/apps-script/test/loi.test.js`. |
 

@@ -97,6 +97,38 @@ impl KhoLicense for KhoTram {
     }
 }
 
+/// Mã ứng dụng OAuth (Desktop app) cho Đăng nhập Google, lấy từ Script Properties của trạm (`google_oauth.gs`).
+/// Google coi secret của client Desktop không bí mật nhưng vẫn không để trong mã nguồn công khai. Nhớ 1 giờ.
+pub fn cau_hinh_oauth() -> Result<crate::chung::google_oauth::CauHinhOAuth, String> {
+    use std::sync::Mutex;
+    use std::time::Instant;
+    static NHO: Mutex<Option<(Instant, crate::chung::google_oauth::CauHinhOAuth)>> = Mutex::new(None);
+    if URL_TRAM.is_empty() {
+        return Err("Bản app này không có trạm license — không đăng nhập Google được".into());
+    }
+    let mut nho = NHO.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((luc, ch)) = nho.as_ref() {
+        if luc.elapsed() < Duration::from_secs(3600) {
+            return Ok(ch.clone());
+        }
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(20))).http_status_as_error(false).build().into();
+    let v: Value = agent
+        .post(URL_TRAM)
+        .header("Content-Type", "application/json")
+        .send(json!({ "hanh_dong": "google_oauth" }).to_string())
+        .and_then(|mut ph| ph.body_mut().read_to_string())
+        .map_err(|e| format!("Không kết nối được trạm license: {e}"))
+        .and_then(|s| serde_json::from_str(&s).map_err(|_| "Trạm license trả lời lạ".to_string()))?;
+    let (id, bm) = (v["client_id"].as_str().unwrap_or_default(), v["client_secret"].as_str().unwrap_or_default());
+    if v["ok"] != true || id.is_empty() || bm.is_empty() {
+        return Err("Trạm license chưa cấu hình Đăng nhập Google (GOOGLE_OAUTH_CLIENT_ID / SECRET)".into());
+    }
+    let ch = crate::chung::google_oauth::CauHinhOAuth { client_id: id.into(), client_secret: zeroize::Zeroizing::new(bm.into()) };
+    *nho = Some((Instant::now(), ch.clone()));
+    Ok(ch)
+}
+
 /// Danh mục model gợi ý (tab `4_danh_muc_model` của trạm) của nhà cung cấp mã `ma` (`gemini`, `chat_gpt`…), thứ tự ưu
 /// tiên. Nhớ 10 phút trong phiên; không gọi được trạm / chưa có danh mục → rỗng (app dùng danh sách có sẵn).
 pub fn danh_muc_model(ma: &str) -> Vec<String> {

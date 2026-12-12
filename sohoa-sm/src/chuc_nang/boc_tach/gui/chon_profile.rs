@@ -525,20 +525,20 @@ impl ManBocTach {
 
     // ----- Giao diện dùng chung 2 mẫu -----
 
-    /// Ô chọn Profile (★ đứng đầu) + trạng thái kiểm tra kết nối nằm trong ô. Trả mã profile vừa chọn.
+    /// Ô chọn Profile (mặc định đứng đầu) + trạng thái kiểm tra kết nối nằm trong ô. Trả mã profile vừa chọn.
     pub(crate) fn o_profile(&mut self, ui: &mut egui::Ui, cfg: &CauHinhBocTach, rong: f32, kieu: &KieuO) -> Option<String> {
         let ds = Self::ds_profile_dung(cfg);
         let mut chon = None;
         let mut mo_ch = false;
-        let hien = self.profile_hien_tai(cfg).map_or_else(|| kieu.chu("— Chọn đầu vào: Mặc định hoặc profile —").color(kieu.mo), |p| kieu.chu(format!("{}{}", if p.ma == cfg.profile_mac_dinh { "★ " } else { "" }, p.ten)));
+        let hien = self.profile_hien_tai(cfg).map_or_else(|| kieu.chu("— Chọn đầu vào: Mặc định hoặc profile —").color(kieu.mo), |p| kieu.chu(ten_profile(p, cfg)));
         ui.set_max_width(rong + 1.0);
-        let ph = egui::ComboBox::from_id_salt("bt_profile").icon(|_, _, _, _| {}).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
+        let ph = egui::ComboBox::from_id_salt("bt_profile").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
             if ui.selectable_label(self.che_do_nhanh(), "Mặc định — chọn 1 nguồn + 1 mô hình").clicked() {
                 chon = Some(MA_NHANH.to_string());
             }
             ui.separator();
             for p in &ds {
-                let ten = format!("{}{}", if p.ma == cfg.profile_mac_dinh { "★ " } else { "" }, p.ten);
+                let ten = ten_profile(p, cfg);
                 let mut r = ui.selectable_label(self.profile.as_deref() == Some(p.ma.as_str()), ten);
                 if p.la_lo(&cfg.ds_mo_hinh) {
                     crate::giao_dien::hang_ds::ve_icon_lo(ui.painter(), egui::pos2(r.rect.right() - 12.0, r.rect.center().y));
@@ -558,13 +558,7 @@ impl ManBocTach {
         });
         ph.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Profile"));
         let o = ph.response.rect;
-        // Profile gửi theo lô: icon động ngay sau tên trong ô
-        if let Some(p) = self.profile_hien_tai(cfg).filter(|p| p.la_lo(&cfg.ds_mo_hinh)) {
-            let ten = format!("{}{}", if p.ma == cfg.profile_mac_dinh { "★ " } else { "" }, p.ten);
-            let rong_chu = ui.painter().layout_no_wrap(ten, egui::TextStyle::Button.resolve(ui.style()), egui::Color32::WHITE).size().x;
-            let x = (o.left() + ui.spacing().button_padding.x + rong_chu + 14.0).min(o.right() - 40.0);
-            crate::giao_dien::hang_ds::ve_icon_lo(ui.painter(), egui::pos2(x, o.center().y));
-        }
+        // Gửi theo lô hiện bằng ô tick "Theo lô" cạnh ô mô hình: không vẽ thêm đồng hồ trong ô
         self.ve_trang_thai_ket_noi(ui, o, kieu);
         if mo_ch {
             self.mo_cau_hinh = true;
@@ -578,7 +572,8 @@ impl ManBocTach {
         let loi = kq.iter().filter(|(_, r)| r.is_err()).count();
         let (chu, mau) = if loi == 0 { ("Đã kết nối".to_string(), kieu.xanh) } else { (format!("Lỗi kết nối ({loi}/{})", kq.len()), kieu.do_) };
         let g = ui.painter().layout_no_wrap(chu, kieu.font.clone().unwrap_or_else(|| egui::FontId::proportional(12.0)), mau);
-        let x = o.right() - 12.0 - g.size().x;
+        // Chừa chỗ cho ✕ và mũi tên ở cuối ô
+        let x = o.right() - 56.0 - g.size().x;
         ui.painter().circle_filled(egui::pos2(x - 8.0, o.center().y), 3.5, mau);
         let r = Rect::from_min_size(egui::pos2(x, o.center().y - g.size().y / 2.0), g.size());
         ui.painter().galley(r.min, g, mau);
@@ -622,7 +617,7 @@ impl ManBocTach {
         let hien = if loi { kieu.chu(chu).color(kieu.do_) } else { kieu.chu(chu) };
         ui.set_max_width(rong + 1.0);
         let ph = ui.add_enabled_ui(!khoa, |ui| {
-            egui::ComboBox::from_id_salt("bt_nguon_lam").truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("bt_nguon_lam").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
                 for j in 0..self.nguon_lam.len() {
                     let ok = self.nguon_lam[j].tinh_trang == TinhTrangNguon::San;
                     if ui.add_enabled(ok, egui::Button::selectable(j == self.i_nguon, self.chu_nguon(j))).on_disabled_hover_text("Nguồn này chưa nạp được").clicked() {
@@ -668,4 +663,9 @@ impl ManBocTach {
         });
         Some(loi.unwrap_or_else(|| "Chưa nạp được nguồn nào của profile".to_string()))
     }
+}
+
+/// Tên profile trong ô chọn; profile mặc định ghi chữ (font giao diện không có ký tự ★).
+fn ten_profile(p: &crate::chuc_nang::boc_tach::core::profile::ProfileBocTach, cfg: &CauHinhBocTach) -> String {
+    if p.ma == cfg.profile_mac_dinh { format!("{} (mặc định)", p.ten) } else { p.ten.clone() }
 }

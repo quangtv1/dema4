@@ -318,10 +318,14 @@ pub fn nho_sheet(ds: &mut Vec<SheetGanDay>, profile: &str, ten: &str, link: &str
     true
 }
 
-/// Thư mục Drive (trong Drive dùng chung) chứa các Google Sheet app tạo mới cho profile; ghi bằng khoá service account.
+/// Thư mục Drive chứa các Google Sheet app tạo mới cho profile. Ghi bằng tài khoản Google đã đăng nhập (`email`) hoặc,
+/// cấu hình cũ, khoá service account (thư mục phải trong Drive dùng chung).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ThuMucDrive {
+    /// Tài khoản Google đăng nhập qua trình duyệt; trống = dùng khoá service account.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub email: String,
     pub link: String,
     /// Tên thư mục đọc được lần Kiểm tra gần nhất.
     pub ten: String,

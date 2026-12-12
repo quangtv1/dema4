@@ -275,7 +275,10 @@ impl HopProfile {
                     ui.label(RichText::new("Profile bóc tách").font(rh::dam(20.0)).color(rh::CHU));
                     ui.add_sized(egui::vec2(280.0, 32.0), hd::o_nhap(&mut self.p.ten).hint_text("Tên profile"));
                     if mac_dinh {
-                        ui.label(RichText::new("★ Mặc định").font(rh::chu(13.0)).color(hd::MAU_SAO));
+                        let (o, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), egui::Sense::hover());
+                        super::sao(ui.painter(), o, hd::MAU_SAO);
+                        ui.add_space(-8.0);
+                        ui.label(RichText::new("Mặc định").font(rh::chu(13.0)).color(hd::MAU_SAO));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if hd::nut_ic(ui, "rh_x", "Đóng (Esc)", true).clicked() {

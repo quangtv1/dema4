@@ -1250,7 +1250,8 @@ fn kiem_chon_noi_luu(mau: crate::chung::cau_hinh::MauGiaoDien) {
     assert!(h.query_all_by_label("Lưu vào thư mục này").count() >= 1, "hộp Chọn nơi lưu có nút xác nhận");
     assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung, "chưa xác nhận thì chưa đổi");
     bam_nut(&mut h, "Huỷ");
-    h.step();
+    // Hộp đóng ở khung hình sau cú bấm (một bước đôi khi chưa kịp xử lý): chờ đóng rồi mới khẳng định
+    cho(&mut h, |t| t.man.ten_hop_kho().is_empty());
     assert_eq!(h.state().man.ten_hop_kho(), "");
     assert_eq!(h.state().man.luu_tru.loai, LoaiLuuTru::OCung);
     // Chọn lại, vào thư mục, xác nhận: ghi thử được thì lưu vào cấu hình

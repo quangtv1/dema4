@@ -667,7 +667,7 @@ fn chup_ket_qua_boc_tach() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
-    let (d, cfg) = boc_tach_thu("chup_kq", vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+    let (d, cfg) = boc_tach_thu("chup_kq", vec![Ok(BT_FILE), Err(500), Ok(BT_FILE)]);
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).with_pixels_per_point(1.5).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), khoa_bt: Default::default(), ..Default::default() }
@@ -1192,4 +1192,85 @@ fn chup_profile_doc() {
     chup("doc_pf1_nc_mh.png", Some((0, 2, true)));
     chup("doc_pf1_dr.png", Some((0, 3, false)));
     chup("doc_pf2_lo.png", Some((1, 2, true)));
+}
+
+/// Hai dòng đầu vào màn Bóc tách (chế độ Mặc định 1-1 và profile, hai bề rộng cửa sổ) + thẻ Tài khoản Google ở Cấu hình ›
+/// Kho đám mây. Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_dau_vao_boc_tach
+#[test]
+#[ignore = "cần GPU"]
+fn chup_dau_vao_boc_tach() {
+    use crate::chuc_nang::boc_tach::core::profile::{ProfileBocTach, MA_NHANH};
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "p1".into(), ten: "Văn bản hành chính".into(), dung: true, ..ProfileBocTach::nhanh() });
+    for (ten, rong, profile) in [("bt_dau_1_1_1440.png", 1440.0, MA_NHANH), ("bt_dau_1_1_1200.png", 1200.0, MA_NHANH), ("bt_dau_profile_1440.png", 1440.0, "p1"), ("bt_dau_profile_1200.png", 1200.0, "p1")] {
+        let mut cfg = cfg.clone();
+        cfg.boc_tach.profile_chon = profile.into();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 360.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() }
+        });
+        for _ in 0..8 {
+            h.run_steps(1);
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
+    }
+    let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 700.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
+        cai_giao_dien(&cc.egui_ctx);
+        let cfg = crate::chung::cau_hinh::CauHinh::default();
+        let mut app = UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() };
+        app.mo_cau_hinh(&cc.egui_ctx, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::HopCauHinh::moi(&cfg, crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::TabCauHinh::KhoDamMay));
+        app
+    });
+    for _ in 0..6 {
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    h.render().unwrap().save(thu_muc_anh.join("ch_kho_google.png")).unwrap();
+}
+
+/// Đổi qua lại hai profile có nguồn PDF thật (B: tên file rất dài + ghi Google Sheet) rồi chụp cả màn: khung PDF và hai
+/// dòng đầu vào không được tràn khỏi cửa sổ. Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_doi_profile_boc_tach
+#[test]
+#[ignore = "cần GPU"]
+fn chup_doi_profile_boc_tach() {
+    use crate::chuc_nang::boc_tach::core::profile::{NguonProfile, ProfileBocTach, SheetProfile, ViTriNguon};
+    let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
+    let d = std::env::temp_dir().join(format!("dema4_chup_doi_pf_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let (a, b) = (d.join("HS-A"), d.join("Ho_so_luu_tru_phong_tai_chinh_ke_hoach_nam_2015"));
+    std::fs::create_dir_all(&a).unwrap();
+    std::fs::create_dir_all(&b).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&a.join("A01.pdf"), 2);
+    crate::chung::thu_nghiem::tao_pdf(&b.join("To_trinh_so_15_TTr_TCKH_phe_duyet_du_toan_kinh_phi_hoat_dong_nam_2015_ban_chinh_thuc_da_ky.pdf"), 3);
+    let nguon = |p: &std::path::Path| vec![NguonProfile::moi(ViTriNguon::May { thu_muc: p.display().to_string() })];
+    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
+    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "pa".into(), ten: "Hồ sơ A".into(), dung: true, nguon: nguon(&a), ..ProfileBocTach::nhanh() });
+    let sheet = SheetProfile { ma: String::new(), tab: String::new(), bat: true, tao_moi: true, ten_moi: String::new(), link: String::new() };
+    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "pb".into(), ten: "Văn bản hành chính phòng Tài chính - Kế hoạch".into(), dung: true, nguon: nguon(&b), sheet: vec![sheet], ..ProfileBocTach::nhanh() });
+    cfg.boc_tach.profile_chon = "pa".into();
+    for (rong, hau_to) in [(1440.0, "1440"), (1200.0, "1200"), (1000.0, "1000")] {
+        let cfg = cfg.clone();
+        let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 760.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
+            cai_giao_dien(&cc.egui_ctx);
+            UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() }
+        });
+        let cho = |h: &mut egui_kittest::Harness<'_, UngDungChinh>| {
+            for _ in 0..60 {
+                h.run_steps(1);
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        };
+        cho(&mut h);
+        h.render().unwrap().save(thu_muc_anh.join(format!("doi_pf_a_{hau_to}.png"))).unwrap();
+        for (ma, ten) in [("pb", "b"), ("pa", "a2"), ("pb", "b2")] {
+            let ctx = h.ctx.clone();
+            let s = h.state_mut();
+            s.boc_tach.chon_profile(ma, &mut s.cfg.boc_tach, &ctx);
+            cho(&mut h);
+            h.render().unwrap().save(thu_muc_anh.join(format!("doi_pf_{ten}_{hau_to}.png"))).unwrap();
+        }
+    }
+    let _ = std::fs::remove_dir_all(&d);
 }

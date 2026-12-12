@@ -83,10 +83,11 @@ fn dong_hop(h: &mut H) {
 /// Rê chuột rồi bấm; khi `xong` chưa đúng thì bấm lại (egui đôi khi bỏ lần bấm vừa vẽ lại khung), tối đa 4 lần.
 /// Không thay đổi điều kiện khẳng định: `xong` là trạng thái app thật.
 fn bam_den(h: &mut H, vai: Role, ten: &str, xong: impl Fn(&H) -> bool) {
+    // Nhiều nút trùng nhãn (cỡ chữ và bo góc đều có "Vừa"): bấm nút đầu tiên theo thứ tự vẽ
     for _ in 0..4 {
-        h.get_by_role_and_label(vai, ten).hover();
+        h.get_all_by_role_and_label(vai, ten).next().expect("có nút").hover();
         h.run_steps(2);
-        h.get_by_role_and_label(vai, ten).click();
+        h.get_all_by_role_and_label(vai, ten).next().expect("có nút").click();
         h.run_steps(4);
         if xong(h) {
             return;
@@ -563,7 +564,7 @@ fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
     use crate::chuc_nang::boc_tach::gui::{ket_qua::TrangThai, Hop};
     for km in HAI_MAU {
         let ctx = km.ten;
-        let (d, mut cfg) = boc_tach_thu(&format!("hai_mau_{}", km.ma), vec![Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI), Ok(BT_DAU), Ok(BT_CUOI)]);
+        let (d, mut cfg) = boc_tach_thu(&format!("hai_mau_{}", km.ma), vec![Ok(BT_FILE), Ok(BT_FILE), Ok(BT_FILE)]);
         cfg.giao_dien = CauHinhGiaoDien { mau: km.mau, ..Default::default() };
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1240.0, 820.0)).build_eframe(move |cc| {
             cai_giao_dien(&cc.egui_ctx);
@@ -641,122 +642,140 @@ fn harness_boc_tach(cfg: crate::chung::cau_hinh::CauHinh) -> H {
     })
 }
 
-/// Màn đầu Bóc tách ở hai mẫu: nút "Nguồn khác…" mở menu có kho đã đăng nhập, "+ Đăng nhập kho…" và Google Drive (sắp có);
-/// chọn kho mở hộp duyệt, "+ Đăng nhập kho…" mở hộp đăng nhập; Huỷ đóng hộp.
+/// Giá trị hiện của ô (combobox, ô nhập) theo vai và nhãn truy cập.
+fn gia_tri(h: &H, vai: Role, ten: &str) -> String {
+    h.get_by_role_and_label(vai, ten).accesskit_node().value().unwrap_or_default().to_string()
+}
+
+/// Màn Bóc tách luôn là màn làm việc (không còn màn đầu). Red Hat: chế độ Mặc định có ô Nguồn với "Thư mục trên máy
+/// này…" và mỗi kho đã đăng nhập; chọn kho mở hộp duyệt, Huỷ đóng. Cổ điển: hàng Profile / Nguồn / Ghi ra, không có ô
+/// chọn nguồn theo kho (kho thuộc về profile, thêm ở Cấu hình).
 #[test]
-fn boc_tach_hai_mau_man_dau_co_menu_nguon_kho_va_hai_hop() {
+fn boc_tach_hai_mau_nguon_kho_o_che_do_mac_dinh_mo_hop_duyet() {
+    use crate::chuc_nang::boc_tach::core::profile::MA_NHANH;
     for km in HAI_MAU {
         let ctx = km.ten;
-        let mut h = harness_boc_tach(cfg_co_kho(km.mau));
-        h.run_steps(4);
-        assert!(h.state().boc_tach.man_dau(), "{ctx}: chưa có thư mục: màn đầu");
-        assert!(co_nhan(&h, "Nguồn khác…"), "{ctx}: màn đầu thiếu ô nguồn");
+        let mut cfg = cfg_co_kho(km.mau);
+        cfg.boc_tach.profile_chon = MA_NHANH.into();
+        let mut h = harness_boc_tach(cfg);
+        h.run_steps(5);
+        assert!(co_nhan(&h, "Sửa profile"), "{ctx}: chưa có nguồn vẫn ở màn làm việc, nhắc sửa profile");
+        assert!(h.state().boc_tach.thu_muc.is_empty(), "{ctx}: chưa chọn thư mục");
+        if km.mau == MauGiaoDien::CoDien {
+            for nhan in ["Profile:", "Nguồn:", "Ghi ra", "Nạp lại"] {
+                assert!(co_nhan(&h, nhan), "{ctx}: hàng đầu thiếu {nhan}");
+            }
+            assert!(h.query_by_role_and_label(Role::ComboBox, "Mô hình đọc").is_none(), "{ctx}: Cổ điển không có ô chọn nguồn / mô hình của chế độ Mặc định");
+            continue;
+        }
+        for nhan in ["Chọn mô hình", "Thư mục PDF", "Kết quả"] {
+            assert!(co_nhan(&h, nhan), "{ctx}: hàng đầu thiếu {nhan}");
+        }
         let mo_menu_nguon = |h: &mut H| {
             for _ in 0..4 {
-                h.get_by_label("Nguồn khác…").hover();
+                h.get_by_role_and_label(Role::ComboBox, "Nguồn").hover();
                 h.run_steps(2);
-                h.get_by_label("Nguồn khác…").click();
+                h.get_by_role_and_label(Role::ComboBox, "Nguồn").click();
                 h.run_steps(4);
-                if co_nhan(h, "+ Đăng nhập kho…") {
+                if co_nhan(h, "Thư mục trên máy này…") {
                     return;
                 }
             }
             panic!("{ctx}: menu nguồn không mở");
         };
         mo_menu_nguon(&mut h);
-        for nhan in ["RustFS 10.20.0.36", "+ Đăng nhập kho…", "Google Drive (Sắp có)"] {
+        for nhan in ["Thư mục trên máy này…", "Thư mục trên RustFS 10.20.0.36…"] {
             assert!(co_nhan(&h, nhan), "{ctx}: menu nguồn thiếu {nhan}");
         }
         // Chọn kho: hộp duyệt (khoá không có trong kho bí mật thử nên chỉ báo cần đăng nhập lại)
-        h.get_by_label("RustFS 10.20.0.36").click();
+        h.get_by_label("Thư mục trên RustFS 10.20.0.36…").click();
         h.run_steps(4);
         assert_eq!(h.state().boc_tach.ten_hop_kho(), "duyet", "{ctx}: chọn kho phải mở hộp duyệt");
         assert!(co_nhan(&h, "Chọn thư mục này (0 PDF)"), "{ctx}: hộp duyệt thiếu nút chọn");
         h.get_by_label("Huỷ").click();
         h.run_steps(4);
         assert_eq!(h.state().boc_tach.ten_hop_kho(), "", "{ctx}: Huỷ đóng hộp");
-        // Đăng nhập kho
-        mo_menu_nguon(&mut h);
-        h.get_by_label("+ Đăng nhập kho…").click();
-        h.run_steps(4);
-        assert_eq!(h.state().boc_tach.ten_hop_kho(), "dang_nhap", "{ctx}: phải mở hộp đăng nhập");
-        for nhan in ["Địa chỉ máy chủ", "Access key", "Secret key", "Tên kho", "Đăng nhập"] {
-            assert!(co_nhan(&h, nhan), "{ctx}: hộp đăng nhập thiếu {nhan}");
-        }
-        h.get_by_label("Huỷ").click();
-        h.run_steps(4);
-        assert_eq!(h.state().boc_tach.ten_hop_kho(), "", "{ctx}: Huỷ đóng hộp đăng nhập");
-        assert!(h.state().boc_tach.man_dau(), "{ctx}: chưa chọn thư mục thì vẫn ở màn đầu");
+        assert!(h.state().boc_tach.thu_muc.is_empty(), "{ctx}: Huỷ thì chưa có thư mục");
     }
 }
 
-/// Nguồn là thư mục trên kho ở hai mẫu: vào thẳng màn làm việc (không nhường cho màn đầu), ô Nguồn hiện tên kho, ô đường
-/// dẫn hiện `s3://…` và có nút Đồng bộ thay cho nút Chọn; mất kho khỏi cấu hình thì về Máy tính (màn đầu).
+/// Profile có nguồn là thư mục trên kho: màn vào thẳng làm việc, ô Nguồn hiện tên thư mục của nguồn kèm trạng thái
+/// (kho không với tới được thì báo lỗi, không treo), có nút Nạp lại; không còn nút Đồng bộ hay ô đường dẫn `s3://`
+/// (file trên kho chỉ liệt kê, mô hình đọc qua URL). Hai mẫu.
 #[test]
-fn boc_tach_hai_mau_nguon_kho_co_duong_dan_s3_va_nut_dong_bo() {
+fn boc_tach_hai_mau_nguon_kho_cua_profile_hien_o_nguon_va_nut_nap_lai() {
+    use crate::chuc_nang::boc_tach::core::profile::{NguonProfile, ViTriNguon};
     use crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho;
     for km in HAI_MAU {
         let ctx = km.ten;
-        let mut h = harness_boc_tach(cfg_co_kho(km.mau));
-        h.state_mut().boc_tach.thu_dat_nguon(NguonKho { ma_kho: "k1".into(), bucket: "kho".into(), tien_to: "boc/2026/".into(), vung: "us-east-1".into() });
-        h.run_steps(4);
-        assert!(!h.state().boc_tach.man_dau(), "{ctx}: nguồn kho vào màn làm việc để có nút Đồng bộ");
-        assert!(co_nhan(&h, "Đồng bộ"), "{ctx}: thiếu nút Đồng bộ");
-        assert!(h.query_all_by_value("s3://kho/boc/2026").next().is_some(), "{ctx}: ô đường dẫn phải hiện s3://kho/boc/2026");
-        assert!(h.query_all_by_value("RustFS 10.20.0.36").next().is_some() || co_nhan(&h, "RustFS 10.20.0.36"), "{ctx}: ô Nguồn phải hiện tên kho");
-        // Đăng xuất kho ở Cấu hình: về Máy tính, chưa có thư mục → màn đầu
-        h.state_mut().cfg.boc_tach.kho.clear();
-        h.run_steps(4);
-        assert!(h.state().boc_tach.man_dau(), "{ctx}: kho đã đăng xuất, chưa có thư mục: màn đầu");
-    }
-}
-
-/// Nguồn là kho và thư mục đang mở là bộ đệm của nó: thanh đáy có nút "Đổi…" nơi đẩy kết quả; menu có Mặc định, kho đã đăng
-/// nhập, "+ Đăng nhập kho…"; chọn kho mở hộp "Chọn nơi lưu", Huỷ đóng. Hai mẫu giao diện.
-#[test]
-fn boc_tach_hai_mau_thanh_day_co_nut_doi_noi_day_ket_qua() {
-    use crate::chuc_nang::boc_tach::core::nguon_s3;
-    use crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho;
-    for km in HAI_MAU {
-        let ctx = km.ten;
-        let cfg = cfg_co_kho(km.mau);
+        let mut cfg = cfg_co_kho(km.mau);
         let nguon = NguonKho { ma_kho: "k1".into(), bucket: "kho".into(), tien_to: "boc/2026/".into(), vung: "us-east-1".into() };
-        let bo_dem = nguon_s3::thu_muc_bo_dem(crate::chung::du_lieu_an::goc_du_lieu(), cfg.boc_tach.kho[0].loai, &cfg.boc_tach.kho[0].dich_nguon(&nguon));
-        std::fs::create_dir_all(&bo_dem).unwrap();
+        cfg.boc_tach.ds_profile[0].nguon = vec![NguonProfile::moi(ViTriNguon::Kho(nguon))];
         let mut h = harness_boc_tach(cfg);
-        h.state_mut().boc_tach.thu_dat_nguon(nguon);
-        h.state_mut().boc_tach.thu_muc = bo_dem.display().to_string();
-        h.run_steps(6);
-        assert!(co_nhan(&h, "Đổi…"), "{ctx}: thanh đáy thiếu nút Đổi… nơi đẩy kết quả");
-        for _ in 0..4 {
-            h.get_by_label("Đổi…").hover();
+        let t0 = Instant::now();
+        // Máy chủ kho giả không có thật: chờ nạp xong (kết nối bị từ chối) rồi mới xét ô Nguồn
+        while h.state().boc_tach.dang_nap() && t0.elapsed() < Duration::from_secs(20) {
             h.run_steps(2);
-            h.get_by_label("Đổi…").click();
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        h.run_steps(4);
+        assert!(co_nhan(&h, "Nạp lại"), "{ctx}: thiếu nút Nạp lại");
+        for nhan in ["Đồng bộ", "Nguồn khác…"] {
+            assert!(!co_nhan(&h, nhan), "{ctx}: còn {nhan} của màn đầu cũ");
+        }
+        assert!(h.query_all_by_value("s3://kho/boc/2026").next().is_none(), "{ctx}: không còn ô đường dẫn s3://");
+        let o = gia_tri(&h, Role::ComboBox, "Nguồn");
+        assert!(o.starts_with("2026"), "{ctx}: ô Nguồn phải hiện tên thư mục nguồn kho (2026), đang là {o:?}");
+        assert!(h.state().boc_tach.files.is_empty(), "{ctx}: kho không với tới thì không có file");
+    }
+}
+
+/// Ô Kết quả của chế độ Mặc định (Red Hat) thay cho nút "Đổi…" ở thanh đáy: mặc định "Cạnh gốc", menu có Đường dẫn… và
+/// Google Sheet…; chọn Google Sheet… mở hộp ghi Sheet (Lưu chỉ bật khi link đúng), Huỷ đóng và không đổi Cấu hình. Cổ điển:
+/// hàng "Ghi ra" có hai ô Excel và Google Sheet.
+#[test]
+fn boc_tach_hai_mau_ket_qua_chon_noi_ghi_excel_hoac_sheet() {
+    use crate::chuc_nang::boc_tach::core::profile::MA_NHANH;
+    for km in HAI_MAU {
+        let ctx = km.ten;
+        let mut cfg = cfg_co_kho(km.mau);
+        cfg.boc_tach.profile_chon = MA_NHANH.into();
+        let mut h = harness_boc_tach(cfg);
+        h.run_steps(5);
+        if km.mau == MauGiaoDien::CoDien {
+            assert!(co_nhan(&h, "Ghi ra") && co_nhan(&h, "Excel") && co_nhan(&h, "Google Sheet"), "{ctx}: thiếu hàng Ghi ra");
+            continue;
+        }
+        assert_eq!(gia_tri(&h, Role::ComboBox, "Kết quả"), "Cạnh gốc", "{ctx}: mặc định ghi Excel cạnh thư mục PDF");
+        for _ in 0..4 {
+            h.get_by_role_and_label(Role::ComboBox, "Kết quả").hover();
+            h.run_steps(2);
+            h.get_by_role_and_label(Role::ComboBox, "Kết quả").click();
             h.run_steps(4);
-            if co_nhan(&h, "+ Đăng nhập kho…") {
+            if co_nhan(&h, "Google Sheet…") {
                 break;
             }
         }
-        for nhan in ["Mặc định (cạnh thư mục nguồn)", "RustFS 10.20.0.36", "+ Đăng nhập kho…"] {
-            assert!(co_nhan(&h, nhan), "{ctx}: menu Đổi… thiếu {nhan}");
+        for nhan in ["Cạnh gốc", "Đường dẫn…", "Google Sheet…"] {
+            assert!(co_nhan(&h, nhan), "{ctx}: menu Kết quả thiếu {nhan}");
         }
-        h.get_by_label("RustFS 10.20.0.36").click();
-        h.run_steps(6);
-        assert_eq!(h.state().boc_tach.ten_hop_kho(), "noi_ket_qua", "{ctx}: chọn kho mở hộp chọn nơi lưu");
-        assert!(co_nhan(&h, "Lưu vào thư mục này"), "{ctx}: hộp thiếu nút Lưu vào thư mục này");
+        h.get_by_label("Google Sheet…").click();
+        h.run_steps(5);
+        assert!(co_nhan(&h, "Ghi kết quả ra Google Sheet") && co_nhan(&h, "Link Google Sheet") && co_nhan(&h, "Tab sẽ ghi"), "{ctx}: hộp ghi Sheet");
+        assert!(h.get_by_role_and_label(Role::Button, "Lưu").accesskit_node().is_disabled(), "{ctx}: chưa có link thì chưa Lưu được");
         h.get_by_label("Huỷ").click();
         h.run_steps(4);
-        assert_eq!(h.state().boc_tach.ten_hop_kho(), "", "{ctx}: Huỷ đóng hộp");
-        assert!(h.state().cfg.boc_tach.noi_ket_qua.is_none(), "{ctx}: Huỷ không đổi nơi đẩy");
-        let _ = std::fs::remove_dir_all(&bo_dem);
+        assert!(!co_nhan(&h, "Link Google Sheet"), "{ctx}: Huỷ đóng hộp");
+        assert!(h.state().cfg.boc_tach.profile_nhanh.sheet.is_empty(), "{ctx}: Huỷ không đổi nơi ghi");
+        assert!(h.state().cfg.boc_tach.profile_nhanh.excel, "{ctx}: vẫn ghi Excel");
     }
 }
 
-/// Cấu hình › Kho đám mây: danh sách kho đã đăng nhập dùng chung (Đổi tên / Đăng xuất) và "+ Đăng nhập kho…" mở hộp đăng
-/// nhập; không còn ô nhập vùng, bucket hay thư mục con. Cấu hình › Bóc tách › Nguồn văn bản trỏ sang mục này. Hai mẫu.
+/// Cấu hình › Kho đám mây: bảng kho đã đăng nhập dùng chung (Sửa / Kết nối / Xoá) cạnh bảng Kho mô hình OCR; "Đăng nhập
+/// kho" mở hộp đăng nhập; Cấu hình › Bóc tách không còn tự quản lý kho. Xoá kho hỏi lại, xác nhận rồi bỏ kho khỏi cấu hình
+/// ngay (không chờ nút Lưu). Hai mẫu.
 #[test]
 fn cau_hinh_hai_mau_kho_dam_may_liet_ke_kho_chung_va_mo_hop_dang_nhap() {
-    use crate::chuc_nang::boc_tach::gui::cau_hinh::Muc;
     for km in HAI_MAU {
         let ctx = km.ten;
         let mut h = harness(Man::Dem, km.mau, 14);
@@ -764,87 +783,42 @@ fn cau_hinh_hai_mau_kho_dam_may_liet_ke_kho_chung_va_mo_hop_dang_nhap() {
         h.run_steps(4);
         h.get_by_label("Cấu hình").click();
         h.run_steps(4);
-        // Mục Bóc tách › Nguồn văn bản chỉ trỏ sang Kho đám mây
+        // Mục Bóc tách chỉ có bảng profile, không có đăng nhập / đổi tên / đăng xuất kho
         bam_den(&mut h, Role::Tab, TabCauHinh::BocTach.ten(), |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::BocTach));
-        h.state_mut().hop_cau_hinh.as_mut().unwrap().bt.muc = Muc::Nguon;
-        h.run_steps(4);
-        assert!(co_nhan(&h, "Quản lý kho đám mây…"), "{ctx}: Nguồn văn bản thiếu nút sang Kho đám mây");
-        for nhan in ["Đổi tên", "Đăng xuất", "Kiểm tra"] {
+        for nhan in ["Thêm profile", "Cấu hình mặc định"] {
+            assert!(co_nhan(&h, nhan), "{ctx}: mục Bóc tách thiếu {nhan}");
+        }
+        for nhan in ["Đăng nhập kho", "Đổi tên", "Đăng xuất", "Quản lý kho đám mây…"] {
             assert!(!co_nhan(&h, nhan), "{ctx}: Bóc tách không còn tự quản lý kho: {nhan}");
         }
-        h.get_by_label("Quản lý kho đám mây…").click();
-        h.run_steps(4);
-        assert_eq!(h.state().hop_cau_hinh.as_ref().map(|x| x.tab), Some(TabCauHinh::KhoDamMay), "{ctx}: sang mục Kho đám mây");
-        // Kho chưa có khoá trong kho khoá thử: nhóm theo loại, thẻ hiện "Chưa lưu khoá", nút chính Kết nối và nút ⋯
-        for nhan in ["RustFS / MinIO (1)", "RustFS 10.20.0.36", "Chưa lưu khoá", "Kết nối", "Thao tác khác", "+ Đăng nhập kho…"] {
+        bam_den(&mut h, Role::Tab, TabCauHinh::KhoDamMay.ten(), |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::KhoDamMay));
+        // Kho chưa có khoá trong kho khoá thử: dòng kho có "Chưa có khoá", link Kết nối và icon Xoá kho
+        for nhan in ["Kho lưu trữ", "RustFS 10.20.0.36", "Chưa có khoá", "Kết nối", "Xoá kho", "Đăng nhập kho", "Kho mô hình OCR", "Tài khoản Google"] {
             assert!(co_nhan(&h, nhan), "{ctx}: thiếu {nhan}");
         }
         for nhan in ["Bucket", "Thư mục con", "Vùng (region)", "Lưu khoá", "Loại máy chủ"] {
             assert!(!co_nhan(&h, nhan), "{ctx}: form cũ còn {nhan}");
         }
-        h.get_by_label("+ Đăng nhập kho…").click();
+        h.get_by_role_and_label(Role::Button, "Đăng nhập kho").click();
         h.run_steps(4);
-        for nhan in ["Access key", "Secret key", "Tên kho"] {
+        for nhan in ["Loại kho", "Địa chỉ máy chủ", "Access key", "Secret key", "Tên kho"] {
             assert!(co_nhan(&h, nhan), "{ctx}: hộp đăng nhập thiếu {nhan}");
         }
-        // Xoá kho: kho rời khỏi cấu hình ngay (không chờ nút Lưu), không còn mục nào báo chưa lưu
         h.get_by_label("Huỷ").click();
         h.run_steps(4);
+        assert!(co_nhan(&h, "Kho lưu trữ") && !co_nhan(&h, "Địa chỉ máy chủ"), "{ctx}: Huỷ đóng hộp đăng nhập");
+        // Xoá kho: hỏi lại; kho rời khỏi cấu hình ngay, không còn mục nào báo chưa lưu
         assert!(!h.state().hop_cau_hinh.as_ref().unwrap().doi(TabCauHinh::KhoDamMay));
-        h.get_by_label("Thao tác khác").click();
-        h.run_steps(4);
-        for nhan in ["Kiểm tra", "Đổi tên", "Xoá kho"] {
-            assert!(co_nhan(&h, nhan), "{ctx}: menu ⋯ thiếu {nhan}");
-        }
         h.get_by_label("Xoá kho").click();
         h.run_steps(4);
         assert_eq!(h.state().hop_cau_hinh.as_ref().unwrap().nhap.boc_tach.kho.len(), 1, "{ctx}: Xoá kho phải hỏi lại trước");
+        assert!(co_nhan(&h, "Xoá kho RustFS 10.20.0.36 và khoá đã lưu?"), "{ctx}: thiếu câu hỏi xác nhận");
         h.get_by_label("Xoá").click();
         h.run_steps(4);
         let hop = h.state().hop_cau_hinh.as_ref().unwrap();
         assert!(hop.nhap.boc_tach.kho.is_empty(), "{ctx}: Xoá kho bỏ kho khỏi cấu hình");
         assert!(!hop.doi(TabCauHinh::KhoDamMay) && !hop.doi(TabCauHinh::BocTach), "{ctx}: xoá kho lưu ngay");
         assert!(h.state().cfg.boc_tach.kho.is_empty(), "{ctx}: cấu hình đang dùng đã bỏ kho");
-    }
-}
-
-/// Cấu hình › Bóc tách › Ghi kết quả có thẻ "Kho đám mây": nơi đẩy kết quả, nút Đổi… mở menu có mặc định + kho đã đăng nhập.
-#[test]
-fn cau_hinh_hai_mau_ghi_ket_qua_co_the_kho_dam_may_voi_nut_doi() {
-    use crate::chuc_nang::boc_tach::gui::cau_hinh::Muc;
-    for km in HAI_MAU {
-        let ctx = km.ten;
-        let mut h = harness(Man::Dem, km.mau, 14);
-        h.state_mut().cfg.boc_tach.kho = cfg_co_kho(km.mau).boc_tach.kho;
-        h.run_steps(4);
-        h.get_by_label("Cấu hình").click();
-        h.run_steps(4);
-        bam_den(&mut h, Role::Tab, TabCauHinh::BocTach.ten(), |h| h.state().hop_cau_hinh.as_ref().map(|x| x.tab) == Some(TabCauHinh::BocTach));
-        let bm = kho_bm_co_khoa(&h.state().cfg);
-        let hop = h.state_mut().hop_cau_hinh.as_mut().unwrap();
-        hop.bt.dat_kho_bi_mat(bm);
-        hop.bt.muc = Muc::Ghi;
-        h.run_steps(4);
-        assert!(co_nhan(&h, "Đẩy kết quả lên") && co_nhan(&h, "Đổi…"), "{ctx}: thiếu hàng nơi đẩy kết quả");
-        for _ in 0..4 {
-            h.get_by_label("Đổi…").hover();
-            h.run_steps(2);
-            h.get_by_label("Đổi…").click();
-            h.run_steps(4);
-            if co_nhan(&h, "+ Đăng nhập kho…") {
-                break;
-            }
-        }
-        for nhan in ["Mặc định (cạnh thư mục nguồn)", "RustFS 10.20.0.36", "+ Đăng nhập kho…"] {
-            assert!(co_nhan(&h, nhan), "{ctx}: menu Đổi… thiếu {nhan}");
-        }
-        h.get_by_label("RustFS 10.20.0.36").click();
-        h.run_steps(4);
-        assert!(co_nhan(&h, "Lưu vào thư mục này") && co_nhan(&h, "+ Thư mục mới"), "{ctx}: hộp Chọn nơi lưu");
-        h.get_by_label("Huỷ").click();
-        h.run_steps(4);
-        assert!(!co_nhan(&h, "Lưu vào thư mục này"), "{ctx}: Huỷ đóng hộp");
-        assert!(h.state().hop_cau_hinh.as_ref().unwrap().nhap.boc_tach.noi_ket_qua.is_none(), "{ctx}: Huỷ không đổi nơi đẩy");
     }
 }
 
@@ -856,7 +830,7 @@ fn chup_boc_tach_hai_mau() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     let Some(anh) = anh_dir() else { return };
     for km in HAI_MAU {
-        let (d, mut cfg) = boc_tach_thu(&format!("chup_hai_mau_{}", km.ma), vec![Ok(BT_DAU), Ok(BT_CUOI), Err(500), Ok(BT_DAU), Ok(BT_CUOI)]);
+        let (d, mut cfg) = boc_tach_thu(&format!("chup_hai_mau_{}", km.ma), vec![Ok(BT_FILE), Err(500), Ok(BT_FILE)]);
         cfg.giao_dien = CauHinhGiaoDien { mau: km.mau, ..Default::default() };
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 900.0)).build_eframe(move |cc| {
             cai_giao_dien(&cc.egui_ctx);

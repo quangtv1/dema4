@@ -1,6 +1,6 @@
-//! Cấu hình › Kho đám mây › Tài khoản Google: khoá service account (đọc email để chia sẻ Sheet / thư mục) và thư mục
-//! Drive mặc định nơi tạo Sheet mới mỗi lần chạy. Kho không giữ danh sách Sheet: Sheet ghi vào đâu chọn ở bước 3 của
-//! profile hoặc ở màn Bóc tách lúc chạy (Sheet cũ trong Kho tự chuyển vào profile khi nạp cấu hình).
+//! Cấu hình › Kho đám mây › Tài khoản Google: một dòng — tài khoản Google đăng nhập qua trình duyệt và thư mục Drive nơi
+//! tạo Sheet mới mỗi lần chạy (chọn / đổi / đăng xuất trong hộp chọn thư mục). Kho không giữ danh sách Sheet: Sheet ghi vào
+//! đâu chọn ở bước 3 của profile hoặc ở màn Bóc tách lúc chạy.
 
 use std::collections::BTreeMap;
 
@@ -11,77 +11,81 @@ use crate::chung::cau_hinh::CauHinhBocTach;
 /// Cột bảng Tài khoản Google: icon · tên · trạng thái · hành động.
 pub(super) const COT_SHEET: [crate::giao_dien::hang_ds::Cot; 4] = {
     use crate::giao_dien::hang_ds as hd;
-    [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(200.0, false, "Trạng thái"), hd::cot(100.0, false, "Hành động")]
+    [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(200.0, false, "Trạng thái"), hd::cot(120.0, false, "Hành động")]
 };
 
 #[derive(Default)]
 pub struct TrangThaiSheet {
     /// Hộp đặt thư mục Drive mặc định.
     drive: Option<super::thu_muc_drive::HopDrive>,
+    /// (email, còn phiên trên máy) — nhớ để không đọc kho bí mật mỗi khung hình.
+    phien: Option<(String, bool)>,
 }
 
-/// Thẻ "Tài khoản Google" trong Cấu hình › Kho đám mây: khoá service account (email, Chép email, Đổi khoá) và thư mục Drive
-/// mặc định. Không có danh sách Sheet: Sheet ghi vào đâu chọn ở bước 3 của profile / màn Bóc tách lúc chạy.
+/// Thẻ "Tài khoản Google" trong Cấu hình › Kho đám mây: 1 dòng tài khoản + thư mục lưu Sheet; hành động Đăng nhập /
+/// Chọn thư mục / Đổi thư mục mở hộp duyệt Drive (Đăng xuất ở trong hộp).
 pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiSheet, ch: &mut CauHinhBocTach, _khoa: &mut BTreeMap<String, String>) {
     use crate::giao_dien::hang_ds as hd;
     use crate::giao_dien::rh;
     if let Some(hop) = &mut st.drive {
         if super::thu_muc_drive::ve_hop(ui.ctx(), hop, ch) {
             st.drive = None;
+            st.phien = None;
         }
     }
     let mut mo_drive = false;
+    let email_gg = ch.drive_sheet.email.trim().to_string();
+    if st.phien.as_ref().is_none_or(|(e, _)| *e != email_gg) {
+        let co = crate::chung::google_oauth::phien_da_luu(&email_gg).is_some();
+        st.phien = Some((email_gg.clone(), co));
+    }
+    let con_phien = st.phien.as_ref().is_some_and(|(_, c)| *c);
     crate::chuc_nang::cau_hinh::gui::the_tuy_bien(
         ui,
         |ui| {
             ui.label(RichText::new("Tài khoản Google").font(rh::dam(16.0)).color(rh::CHU));
-            ui.label(RichText::new("ghi kết quả lên Google Sheet bằng service account").font(rh::chu(13.0)).color(rh::CHU_PHU));
+            ui.label(RichText::new("đăng nhập để ghi kết quả lên Google Sheet trong Drive của bạn").font(rh::chu(13.0)).color(rh::CHU_PHU));
         },
         |ui| {
             let cot = COT_SHEET;
             hd::dau_cot(ui, &cot);
-            // Khoá service account dùng chung cho mọi lần ghi Sheet (tạo mới / chỉ định)
-            // Chưa chọn riêng thì lúc ghi app dùng khoá service account đang có ở chỗ khác (mô hình JSON…) — hiện đúng khoá đó
-            let file = Some(ch.drive_sheet.file_khoa.trim().to_string()).filter(|f| !f.is_empty()).or_else(|| ch.khoa_sa_co_san()).unwrap_or_default();
-            let email = crate::chuc_nang::boc_tach::gui::cau_hinh::email_service_account(&file);
-            let mut chon_khoa = false;
+            // Một dòng: tài khoản + thư mục Drive đang lưu Sheet; Đăng xuất nằm trong hộp chọn thư mục
+            let d = &ch.drive_sheet;
+            let thu_muc = (!d.link.trim().is_empty() && !d.email.trim().is_empty()).then(|| if d.ten.trim().is_empty() { "Thư mục Drive".to_string() } else { d.ten.trim().to_string() });
             hd::dong(ui, &cot, false, |c, ui| match c {
-                0 => hd::o_icon_xam(ui, "pf_kho"),
+                0 => hd::o_icon_xam(ui, "pf_sheet"),
                 1 => {
-                    let ten = std::path::Path::new(&file).file_name().map_or_else(|| "chưa chọn file khoá".to_string(), |t| t.to_string_lossy().into_owned());
-                    let r = hd::ten2(ui, &format!("Khoá service account: {ten}"), email.as_deref().unwrap_or("Chọn file khoá JSON để ghi Google Sheet"), None, false);
-                    if hd::bam_sua(ui, r.rect, "tk_google_khoa", "Chọn / đổi file khoá") {
-                        chon_khoa = true;
+                    let ten = if email_gg.is_empty() { "Tài khoản Google: chưa đăng nhập".to_string() } else { format!("Tài khoản Google: {email_gg}") };
+                    let phu = match (&thu_muc, email_gg.is_empty(), con_phien) {
+                        (_, true, _) => "Đăng nhập qua trình duyệt rồi chọn thư mục lưu Google Sheet kết quả".to_string(),
+                        (_, false, false) => "Đã đăng xuất hoặc phiên hết hạn — đăng nhập lại".to_string(),
+                        (Some(t), false, true) => format!("Lưu Sheet tại: {t}"),
+                        (None, false, true) => "Chưa chọn thư mục lưu Sheet".to_string(),
+                    };
+                    let r = hd::ten2(ui, &ten, &phu, None, false);
+                    if let Some(t) = &thu_muc {
+                        r.on_hover_text(format!("Lưu Sheet tại: {t}\n{}", d.link.trim()));
                     }
                 }
                 2 => {
-                    match (&email, file.is_empty()) {
-                        (Some(_), _) => hd::cham(ui, "Sẵn sàng", Some(true)),
-                        (None, true) => hd::cham(ui, "Chưa có khoá", None),
-                        (None, false) => hd::cham(ui, "Khoá không đọc được", Some(false)),
+                    match (email_gg.is_empty(), con_phien, thu_muc.is_some()) {
+                        (true, _, _) => hd::cham(ui, "Chưa đăng nhập", None),
+                        (false, false, _) => hd::cham(ui, "Cần đăng nhập lại", Some(false)),
+                        (false, true, true) => hd::cham(ui, "Sẵn sàng", Some(true)),
+                        (false, true, false) => hd::cham(ui, "Chưa chọn thư mục", None),
                     };
                 }
                 _ => {
-                    if let Some(e) = &email {
-                        if hd::link(ui, "Chép email").on_hover_text(format!("{e}\nChia sẻ Sheet / thư mục Drive cho email này")).clicked() {
-                            ui.ctx().copy_text(e.clone());
-                        }
-                    } else if hd::link(ui, "Chọn khoá").clicked() {
-                        chon_khoa = true;
+                    let chu = if !con_phien { "Đăng nhập" } else if thu_muc.is_some() { "Đổi thư mục" } else { "Chọn thư mục" };
+                    if hd::link(ui, chu).clicked() {
+                        mo_drive = true;
                     }
                 }
             });
-            if chon_khoa {
-                if let Some(p) = rfd::FileDialog::new().add_filter("Khoá JSON", &["json"]).pick_file() {
-                    ch.drive_sheet.file_khoa = p.display().to_string();
-                }
-            }
-            // Thư mục Drive mặc định của máy này: Sheet tạo mới mỗi lần chạy nằm ở đây
-            mo_drive = super::thu_muc_drive::dong_the(ui, ch);
             ui.add_space(4.0);
         },
     );
     if mo_drive {
-        st.drive = Some(super::thu_muc_drive::HopDrive::moi(ch));
+        st.drive = Some(super::thu_muc_drive::HopDrive::moi(ui.ctx(), ch));
     }
 }

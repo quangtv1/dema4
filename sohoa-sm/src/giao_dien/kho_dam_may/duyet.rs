@@ -657,7 +657,7 @@ impl HopDuyet {
 
 /// Một hàng của danh sách: icon, tên, kích thước bên phải. Thư mục bấm được (`bam`), PDF chỉ để xem; `mo` = chữ mờ (file
 /// không phải PDF).
-fn hang(ui: &mut egui::Ui, la_rh: bool, icon: &str, ten: &str, phu: &str, bam: bool, mo: bool) -> egui::Response {
+pub(super) fn hang(ui: &mut egui::Ui, la_rh: bool, icon: &str, ten: &str, phu: &str, bam: bool, mo: bool) -> egui::Response {
     let cao = khung(if la_rh { 32.0 } else { 24.0 });
     let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), cao), if bam { Sense::click() } else { Sense::hover() });
     let p = ui.painter();

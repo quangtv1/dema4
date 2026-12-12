@@ -123,7 +123,8 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
                     // ★ vàng = mặc định; xám = bấm để đặt làm mặc định (có hỏi lại)
                     0 => {
                         let mau = if mac_dinh { hd::MAU_SAO } else { rh::CHU_MO };
-                        let r = ui.add(egui::Label::new(RichText::new("★").font(rh::chu(15.0)).color(mau)).sense(egui::Sense::click()));
+                        let (o, r) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
+                        super::sao(ui.painter(), o.shrink(1.0), mau);
                         if mac_dinh {
                             r.on_hover_text("Profile mặc định");
                         } else if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Đặt làm profile mặc định").clicked() {
@@ -341,7 +342,7 @@ pub fn ve_nang_cao(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, drive: &mut Optio
                 });
                 ui.end_row();
 
-                nhan(ui, "Thư mục Drive", "Google Sheet tạo mới mỗi lần chạy nằm trong thư mục này (Drive dùng chung, email service account là Người quản lý nội dung)");
+                nhan(ui, "Thư mục Drive", "Google Sheet tạo mới mỗi lần chạy nằm trong thư mục này (chọn sau khi Đăng nhập Google)");
                 ui.horizontal(|ui| {
                     let d = &ch.drive_sheet;
                     if d.link.trim().is_empty() {
@@ -381,7 +382,7 @@ pub fn ve_nang_cao(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, drive: &mut Optio
         },
     );
     if mo_drive {
-        *drive = Some(tmd::HopDrive::moi(ch));
+        *drive = Some(tmd::HopDrive::moi(ui.ctx(), ch));
     }
 }
 
