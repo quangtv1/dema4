@@ -78,9 +78,13 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
     super::mo_hinh::DemToken::lay_cua_luong();
     if let Some(url) = la_url(pdf) {
         if !mo_hinh.chi_anh() {
-            return doc_url(url, loai, mo_hinh, dung, bat_dau);
+            match doc_url(url, loai, mo_hinh, dung, bat_dau) {
+                // Mô hình không tự tải được file quá lớn (Vertex: tối đa 15 MB qua URL ngoài GCS): tải về máy, gửi các trang cần đọc
+                Err(LoiDoc::May(400, m)) if url_qua_lon(url, &m) => {}
+                kq => return kq,
+            }
         }
-        // Mô hình chỉ đọc ảnh không tự tải được PDF: tải về máy rồi gửi ảnh trang đầu
+        // Mô hình chỉ đọc ảnh không tự tải được PDF (hoặc file quá lớn để đọc qua URL): tải về máy rồi đọc như file máy
         let tam = TepTam::tai(url).map_err(LoiDoc::Mang)?;
         let mut kq = doc_file(&tam.0, loai, anh, mo_hinh, dung)?;
         kq.thoi_gian = bat_dau.elapsed();
@@ -139,6 +143,13 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
         })
         .collect();
     Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
+}
+
+/// Lỗi 400 khi mô hình tự tải file ở `url` vì file vượt giới hạn dung lượng (Vertex báo "exceeded the size limit"; file rất
+/// lớn chỉ báo "invalid argument"). URL Google Cloud Storage đọc thẳng bucket, không thuộc trường hợp này.
+fn url_qua_lon(url: &str, loi: &str) -> bool {
+    let l = loi.to_lowercase();
+    !url.starts_with("https://storage.googleapis.com/") && (l.contains("size limit") || l.contains("invalid argument"))
 }
 
 /// Đọc cả file PDF ở `url` trong 1 yêu cầu: mô hình tự tải file; số trang lấy theo mô hình đếm (không có thì 0).
@@ -387,6 +398,15 @@ mod tests {
         assert_eq!(kq.tho.iter().map(|t| t.0).collect::<Vec<_>>(), [3]);
         assert_eq!(m.trang_pdf.lock().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn url_qua_lon_thi_tai_ve_may() {
+        let u = "https://data.vd.com/a/1.pdf";
+        assert!(url_qua_lon(u, "File content exceeded the size limit. max_bytes_fetched: 15728640"));
+        assert!(url_qua_lon(u, "Request contains an invalid argument."));
+        assert!(!url_qua_lon(u, "Model not found"));
+        assert!(!url_qua_lon("https://storage.googleapis.com/b/1.pdf", "exceeded the size limit"), "GCS đọc thẳng bucket");
     }
 
     #[test]

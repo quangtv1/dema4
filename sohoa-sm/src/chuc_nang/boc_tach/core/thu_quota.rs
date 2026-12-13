@@ -113,7 +113,8 @@ fn ket_noi(sa: &str, model: &str, vung: &str) -> KetNoi {
     kn.file_khoa = sa.to_string();
     kn.vung = if vung == "global" { String::new() } else { vung.to_string() };
     kn.cho_toi_da = Duration::from_secs(180);
-    kn.max_tokens = 4096;
+    // Như mặc định Nâng cao của app (8192); Gemini 2.5 tính cả token suy nghĩ vào giới hạn này
+    kn.max_tokens = bien("DEMA4_MAX_TOKENS", "8192").parse().unwrap();
     kn.nhip = Arc::new(super::mo_hinh::NhipGoi::moi(bien("DEMA4_NHIP", "2000").parse().unwrap()));
     kn
 }
@@ -209,17 +210,29 @@ fn thu_quota() {
     let ten_loai = bien("DEMA4_LOAI", "Văn bản hành chính");
     let luong: usize = bien("DEMA4_LUONG", "16").parse().unwrap();
     let do_luong: usize = bien("DEMA4_DO", "0").parse().unwrap();
-    let loai = super::loai_tai_lieu::co_san().into_iter().find(|l| l.ten == ten_loai).expect("không có loại tài liệu này");
+    // `DEMA4_FILE_LOAI` = file loại tài liệu (cùng dạng `loai_tai_lieu.json` của app); không có → loại có sẵn
+    let ds_loai = match std::env::var("DEMA4_FILE_LOAI") {
+        Ok(f) => super::loai_tai_lieu::doc(std::path::Path::new(&f)),
+        Err(_) => super::loai_tai_lieu::co_san(),
+    };
+    let loai = ds_loai.into_iter().find(|l| l.ten == ten_loai).expect("không có loại tài liệu này");
     // Ảnh / PDF như Nâng cao của đầu vào trong app (ảnh mặc định 300 DPI, cạnh 4961, JPEG 90); `DEMA4_TRANG` = chip trang
     let nc = super::profile::NangCaoNguon { gui_anh: che_do == "anh", trang: bien("DEMA4_TRANG", ""), ..Default::default() };
     let anh = nc.anh();
     let lo = bien("DEMA4_LO", "0") == "1";
     let mut ds: Vec<PathBuf> = if nguon.starts_with("gs://") {
         liet_ke_gcs(&sa, &nguon)
+    } else if nguon.ends_with(".txt") {
+        // File liệt kê URL PDF public (mỗi dòng 1 URL), giữ thứ tự trong file
+        std::fs::read_to_string(&nguon).unwrap().lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect()
     } else {
         std::fs::read_dir(&nguon).unwrap().filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))).collect()
     };
+    // Danh sách URL giữ thứ tự trong file
     ds.sort_by_key(|p| {
+        if nguon.ends_with(".txt") {
+            return (0, String::new());
+        }
         // 610.2 trước 610.10
         let t = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         (t.rsplit('.').next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(u64::MAX), t)
@@ -264,7 +277,11 @@ fn thu_quota() {
         .iter()
         .zip(kq)
         .map(|(p, k)| {
-            let ten_file = p.to_string_lossy().rsplit('/').next().unwrap_or_default().to_string();
+            // Nguồn URL: giữ cả URL (cột "Đường dẫn" của bảng mẫu) vì tên file trùng nhau giữa các thư mục
+            let ten_file = match super::chay::la_url(p) {
+                Some(u) => u.to_string(),
+                None => p.to_string_lossy().rsplit('/').next().unwrap_or_default().to_string(),
+            };
             match k {
                 Some(Ok(k)) => {
                     token.0 += k.token.0;

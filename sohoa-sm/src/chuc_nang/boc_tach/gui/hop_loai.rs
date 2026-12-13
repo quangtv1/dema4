@@ -22,7 +22,8 @@ pub struct BanSua {
 
 impl BanSua {
     pub fn moi(loai: &LoaiTaiLieu, chi_so: usize) -> Self {
-        let ds_chu = loai.truong.iter().map(|t| t.danh_sach.join(", ")).collect();
+        // "Viết hoa theo danh sách": mỗi cụm một dòng (cụm có thể chứa dấu phẩy); Danh sách: cách nhau dấu phẩy
+        let ds_chu = loai.truong.iter().map(|t| t.danh_sach.join(if t.chuan_hoa == ChuanHoa::VietHoaTheoDanhSach { "\n" } else { ", " })).collect();
         Self { loai: loai.clone(), chi_so, ds_chu, keo: None, tao_moi: None }
     }
 
@@ -37,7 +38,8 @@ impl BanSua {
     pub fn ket_qua(&self) -> LoaiTaiLieu {
         let mut l = self.loai.clone();
         for (t, ds) in l.truong.iter_mut().zip(&self.ds_chu) {
-            t.danh_sach = ds.split([',', '\n', ';']).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+            let tach: &[char] = if t.chuan_hoa == ChuanHoa::VietHoaTheoDanhSach { &['\n'] } else { &[',', '\n', ';'] };
+            t.danh_sach = ds.split(tach).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
         }
         l.ten = l.ten.trim().to_string();
         l
@@ -232,8 +234,9 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                             }
                         });
                     });
-                    if t.chuan_hoa == ChuanHoa::DanhSach {
-                        ui.add(egui::TextEdit::multiline(&mut b.ds_chu[i]).desired_rows(2).desired_width(rong[5]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Giá trị cách nhau dấu phẩy"));
+                    if matches!(t.chuan_hoa, ChuanHoa::DanhSach | ChuanHoa::VietHoaTheoDanhSach) {
+                        let goi_y = if t.chuan_hoa == ChuanHoa::DanhSach { "Giá trị cách nhau dấu phẩy" } else { "Mỗi dòng một cụm viết chuẩn, hoặc UBND => Ủy ban nhân dân" };
+                        ui.add(egui::TextEdit::multiline(&mut b.ds_chu[i]).desired_rows(2).desired_width(rong[5]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text(goi_y));
                     } else {
                         let (o, _) = ui.allocate_exact_size(egui::vec2(rong[5], chu_de::khung(26.0)), Sense::hover());
                         ui.painter().text(o.left_center(), egui::Align2::LEFT_CENTER, "—", egui::FontId::proportional(chu_de::co(12.0)), CHU_MO);

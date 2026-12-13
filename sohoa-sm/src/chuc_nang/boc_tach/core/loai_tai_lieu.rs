@@ -15,10 +15,13 @@ pub enum ChuanHoa {
     Ngay,
     HoaChuDau,
     InHoa,
+    /// Viết hoa thống nhất theo danh sách cụm từ của trường (`danh_sach`): mỗi dòng là cách viết chuẩn của 1 cụm
+    /// ("khu vực", "Ủy ban nhân dân") hoặc `biến thể => chuẩn` ("UBND => Ủy ban nhân dân"); chữ đầu giá trị viết hoa.
+    VietHoaTheoDanhSach,
 }
 
 impl ChuanHoa {
-    pub const TAT_CA: [ChuanHoa; 5] = [ChuanHoa::GiuNguyen, ChuanHoa::DanhSach, ChuanHoa::Ngay, ChuanHoa::HoaChuDau, ChuanHoa::InHoa];
+    pub const TAT_CA: [ChuanHoa; 6] = [ChuanHoa::GiuNguyen, ChuanHoa::DanhSach, ChuanHoa::Ngay, ChuanHoa::HoaChuDau, ChuanHoa::InHoa, ChuanHoa::VietHoaTheoDanhSach];
 
     pub fn ten(self) -> &'static str {
         match self {
@@ -27,6 +30,7 @@ impl ChuanHoa {
             ChuanHoa::Ngay => "Ngày dd/mm/yyyy",
             ChuanHoa::HoaChuDau => "Viết hoa chữ đầu",
             ChuanHoa::InHoa => "Chữ in hoa",
+            ChuanHoa::VietHoaTheoDanhSach => "Viết hoa theo danh sách",
         }
     }
 }
