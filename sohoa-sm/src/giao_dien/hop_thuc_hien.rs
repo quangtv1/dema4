@@ -63,9 +63,19 @@ const fn rgb(c: u32) -> Color32 {
 
 /// Vẽ hộp: `than` là phần thân; `ghi_chu` (có thể rỗng) là chữ nhỏ bên trái chân hộp; `nut` liệt kê từ trái sang phải.
 pub(crate) fn hop(ctx: &egui::Context, id: &'static str, tieu_de: &str, than: impl FnOnce(&mut egui::Ui), ghi_chu: &str, nut: &[NutHop]) -> Option<KetQuaHop> {
+    hop_chung(ctx, id, tieu_de, than, ghi_chu, nut, true)
+}
+
+/// Như `hop` nhưng không chặn app: bấm ra ngoài (menu, chức năng khác…) thì hộp đóng và cú bấm vẫn có tác dụng.
+/// Dùng cho hộp chỉ để xem (kết quả sau khi chạy xong), không dùng cho hộp cần trả lời.
+pub(crate) fn hop_noi(ctx: &egui::Context, id: &'static str, tieu_de: &str, than: impl FnOnce(&mut egui::Ui), ghi_chu: &str, nut: &[NutHop]) -> Option<KetQuaHop> {
+    hop_chung(ctx, id, tieu_de, than, ghi_chu, nut, false)
+}
+
+fn hop_chung(ctx: &egui::Context, id: &'static str, tieu_de: &str, than: impl FnOnce(&mut egui::Ui), ghi_chu: &str, nut: &[NutHop], chan: bool) -> Option<KetQuaHop> {
     let mut dong = false;
     let mut bam = None;
-    let ph = rh::hop(ctx, id, egui::vec2(RONG_HOP, 0.0), tieu_de, &mut dong, |ui| {
+    let ve = |ui: &mut egui::Ui| {
         egui::Frame::new().inner_margin(Margin { left: 24, right: 24, top: 0, bottom: 18 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 12.0;
@@ -92,11 +102,12 @@ pub(crate) fn hop(ctx: &egui::Context, id: &'static str, tieu_de: &str, than: im
                 }
             },
         );
-    });
+    };
+    let ngoai = if chan { rh::hop(ctx, id, egui::vec2(RONG_HOP, 0.0), tieu_de, &mut dong, ve).should_close() } else { rh::hop_noi(ctx, id, egui::vec2(RONG_HOP, 0.0), tieu_de, &mut dong, ve).1 };
     if let Some(i) = bam {
         return Some(KetQuaHop::Nut(i));
     }
-    (dong || ph.should_close()).then_some(KetQuaHop::Dong)
+    (dong || ngoai).then_some(KetQuaHop::Dong)
 }
 
 /// Nút viên thuốc viền đỏ chữ đỏ (rê chuột: nền đỏ nhạt), tự cấp chỗ trong bố cục.

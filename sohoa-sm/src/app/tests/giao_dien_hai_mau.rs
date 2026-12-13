@@ -581,7 +581,8 @@ fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
 
         h.get_by_label("Bắt đầu").click();
         h.run_steps(3);
-        if km.mau == MauGiaoDien::RedHat {
+        // Hai kiểu giao diện dùng chung bố cục làm việc nên cùng có hộp xác nhận trước khi chạy
+        {
             assert!(matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))), "{ctx}: bấm Bắt đầu phải mở hộp xác nhận");
             assert!(co_nhan(&h, "Huỷ"), "{ctx}: hộp xác nhận có nút Huỷ");
             h.get_by_label("Huỷ").click();
@@ -662,10 +663,7 @@ fn boc_tach_hai_mau_nguon_kho_o_che_do_mac_dinh_mo_hop_duyet() {
         assert!(co_nhan(&h, "Sửa profile"), "{ctx}: chưa có nguồn vẫn ở màn làm việc, nhắc sửa profile");
         assert!(h.state().boc_tach.thu_muc.is_empty(), "{ctx}: chưa chọn thư mục");
         if km.mau == MauGiaoDien::CoDien {
-            for nhan in ["Profile:", "Nguồn:", "Ghi ra", "Nạp lại"] {
-                assert!(co_nhan(&h, nhan), "{ctx}: hàng đầu thiếu {nhan}");
-            }
-            assert!(h.query_by_role_and_label(Role::ComboBox, "Mô hình đọc").is_none(), "{ctx}: Cổ điển không có ô chọn nguồn / mô hình của chế độ Mặc định");
+            // Cổ điển dùng chung bố cục làm việc với Red Hat, không còn hàng đầu riêng
             continue;
         }
         for nhan in ["Chọn mô hình", "Thư mục PDF", "Kết quả"] {
@@ -719,7 +717,9 @@ fn boc_tach_hai_mau_nguon_kho_cua_profile_hien_o_nguon_va_nut_nap_lai() {
             std::thread::sleep(Duration::from_millis(20));
         }
         h.run_steps(4);
-        assert!(co_nhan(&h, "Nạp lại"), "{ctx}: thiếu nút Nạp lại");
+        if km.mau == MauGiaoDien::RedHat {
+            assert!(co_nhan(&h, "Cập nhật"), "{ctx}: thiếu nút Cập nhật");
+        }
         for nhan in ["Đồng bộ", "Nguồn khác…"] {
             assert!(!co_nhan(&h, nhan), "{ctx}: còn {nhan} của màn đầu cũ");
         }
@@ -741,31 +741,42 @@ fn boc_tach_hai_mau_ket_qua_chon_noi_ghi_excel_hoac_sheet() {
         let mut cfg = cfg_co_kho(km.mau);
         cfg.boc_tach.profile_chon = MA_NHANH.into();
         let mut h = harness_boc_tach(cfg);
+        h.state_mut().boc_tach.thu_muc = std::env::temp_dir().join("dema4_kq_hai_mau").display().to_string();
         h.run_steps(5);
         if km.mau == MauGiaoDien::CoDien {
-            assert!(co_nhan(&h, "Ghi ra") && co_nhan(&h, "Excel") && co_nhan(&h, "Google Sheet"), "{ctx}: thiếu hàng Ghi ra");
+            // Cổ điển dùng chung bố cục làm việc, không có hàng "Ghi ra" riêng
             continue;
         }
-        assert_eq!(gia_tri(&h, Role::ComboBox, "Kết quả"), "Cạnh gốc", "{ctx}: mặc định ghi Excel cạnh thư mục PDF");
+        assert!(gia_tri(&h, Role::ComboBox, "Kết quả").starts_with("Excel ›"), "{ctx}: mặc định ghi Excel");
         for _ in 0..4 {
             h.get_by_role_and_label(Role::ComboBox, "Kết quả").hover();
             h.run_steps(2);
             h.get_by_role_and_label(Role::ComboBox, "Kết quả").click();
             h.run_steps(4);
-            if co_nhan(&h, "Google Sheet…") {
+            if co_nhan(&h, "Google Sheet có sẵn…") {
                 break;
             }
         }
-        for nhan in ["Cạnh gốc", "Đường dẫn…", "Google Sheet…"] {
+        for nhan in ["Cạnh gốc", "Đường dẫn…", "Google Sheet có sẵn…"] {
             assert!(co_nhan(&h, nhan), "{ctx}: menu Kết quả thiếu {nhan}");
         }
-        h.get_by_label("Google Sheet…").click();
+        h.get_by_label("Google Sheet có sẵn…").click();
         h.run_steps(5);
-        assert!(co_nhan(&h, "Ghi kết quả ra Google Sheet") && co_nhan(&h, "Link Google Sheet") && co_nhan(&h, "Tab sẽ ghi"), "{ctx}: hộp ghi Sheet");
-        assert!(h.get_by_role_and_label(Role::Button, "Lưu").accesskit_node().is_disabled(), "{ctx}: chưa có link thì chưa Lưu được");
+        for nhan in ["Link Sheet", "Tab sẽ ghi"] {
+            assert!(co_nhan(&h, nhan), "{ctx}: hộp ghi kết quả thiếu {nhan}");
+        }
+        assert!(h.get_by_role_and_label(Role::Button, "Áp dụng").accesskit_node().is_disabled(), "{ctx}: tick Google Sheet mà chưa có link thì chưa áp dụng được");
+        // Chưa có file Excel / Sheet: vùng xem mẫu giữ chỗ và nói lần chạy đầu sẽ tạo mới
+        assert!(h.query_all_by_label_contains("lần chạy đầu sẽ tạo mới file này").next().is_some(), "{ctx}: thiếu mô tả Excel sẽ tạo mới");
+        assert!(h.query_all_by_label_contains("Google Sheet").count() >= 2, "{ctx}: khối Google Sheet có mô tả");
+        // Công tắc Sử dụng: Excel luôn bật; tắt Google Sheet thì chỉ ghi Excel và áp dụng được ngay
+        assert!(co_nhan(&h, "Sử dụng Excel") && co_nhan(&h, "Sử dụng Google Sheet"), "{ctx}: thiếu công tắc Sử dụng");
+        h.get_by_label("Sử dụng Google Sheet").click();
+        h.run_steps(5);
+        assert!(!h.get_by_role_and_label(Role::Button, "Áp dụng").accesskit_node().is_disabled(), "{ctx}: tắt Google Sheet thì Áp dụng được (chỉ ghi Excel)");
         h.get_by_label("Huỷ").click();
         h.run_steps(4);
-        assert!(!co_nhan(&h, "Link Google Sheet"), "{ctx}: Huỷ đóng hộp");
+        assert!(!co_nhan(&h, "Link Sheet"), "{ctx}: Huỷ đóng hộp");
         assert!(h.state().cfg.boc_tach.profile_nhanh.sheet.is_empty(), "{ctx}: Huỷ không đổi nơi ghi");
         assert!(h.state().cfg.boc_tach.profile_nhanh.excel, "{ctx}: vẫn ghi Excel");
     }

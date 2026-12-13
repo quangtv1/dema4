@@ -636,17 +636,15 @@ fn man_dau_moi_chuc_nang_roi_vao_man_lam_viec_khi_co_dau_vao() {
         assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "{man:?}: có đầu vào → bỏ màn đầu");
         assert!(h.query_all_by_label(o).next().is_some(), "{man:?}: màn làm việc có {o}");
     }
-    // Bóc tách luôn ở màn làm việc: không có "Gần đây"; mở sai loại (file) thì không mở, mở thư mục thì nạp file
+    // Bóc tách luôn ở màn làm việc (Gần đây nằm ở cột trái, không có màn đầu riêng); mở sai loại (file) thì không mở, mở thư mục thì nạp file
     let mut h = harness_chinh(Man::BocTach);
     h.run();
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none(), "BocTach: không có màn đầu");
     assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none(), "BocTach: không có liên kết của màn đầu");
     let ctx = h.ctx.clone();
     assert!(!h.state_mut().boc_tach.mo_duong_dan(csv.clone(), &ctx), "BocTach: sai loại không mở");
     mo_dau_vao(&mut h, Man::BocTach, &goc, &csv);
     man_dau_boc_tach_xoa_ghim::cho_quet(&mut h);
     h.run_steps(3);
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none());
     assert_eq!(h.state().boc_tach.files.len(), 1, "BocTach: mở thư mục thì nạp file");
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -724,6 +722,35 @@ fn gan_day_o_man_dau_mo_dung_thu_muc() {
     h.run_steps(3);
     assert_eq!(Path::new(h.state().dem.thu_muc.trim()), goc);
     assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none());
+    h.state_mut().gan_day.xoa_het();
+    let _ = std::fs::remove_dir_all(&goc);
+}
+
+/// Bóc tách vào thẳng màn làm việc: "Gần đây" nằm ở cột trái (tên + đường dẫn), bấm một dòng mở lại nguồn đó, thu gọn cột
+/// trái thì ẩn.
+#[test]
+fn gan_day_o_cot_trai_boc_tach_mo_dung_thu_muc_va_an_khi_thu_gon() {
+    use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
+    use egui_kittest::kittest::Queryable;
+    let (goc, _csv) = dau_vao_tam("gan_day_boc_tach");
+    let mut h = harness_chinh(Man::BocTach);
+    h.state_mut().gan_day.xoa_het();
+    h.state_mut().gan_day.them(MucGanDay::moi(ChucNang::BocTach, goc.display().to_string(), TinhTrang::default()));
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Link, "Trang chủ").is_none(), "Bóc tách không còn màn đầu riêng");
+    h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
+    let ten = goc.file_name().unwrap().to_string_lossy().to_string();
+    h.get_by_role_and_label(egui::accesskit::Role::Button, &ten).click();
+    h.run_steps(4);
+    assert_eq!(Path::new(h.state().boc_tach.thu_muc.trim()), goc, "bấm dòng Gần đây mở lại đúng nguồn");
+    // Cột trái thu gọn: ẩn danh sách
+    let mut h = harness_chinh(Man::BocTach);
+    h.state_mut().gan_day.xoa_het();
+    h.state_mut().gan_day.them(MucGanDay::moi(ChucNang::BocTach, goc.display().to_string(), TinhTrang::default()));
+    h.run_steps(4);
+    h.get_by_label("Thu gọn cột trái — mở rộng vùng xem").click();
+    h.run_steps(4);
+    assert!(h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "thu gọn cột trái thì ẩn Gần đây");
     h.state_mut().gan_day.xoa_het();
     let _ = std::fs::remove_dir_all(&goc);
 }

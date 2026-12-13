@@ -8,11 +8,31 @@ use eframe::egui::{self, RichText};
 
 use crate::chung::cau_hinh::CauHinhBocTach;
 
-/// Cột bảng Tài khoản Google: icon · tên · trạng thái · hành động.
-pub(super) const COT_SHEET: [crate::giao_dien::hang_ds::Cot; 4] = {
+/// Cột bảng Tài khoản Google: icon · tên · thư mục mặc định · trạng thái · hành động.
+pub(super) const COT_SHEET: [crate::giao_dien::hang_ds::Cot; 5] = {
     use crate::giao_dien::hang_ds as hd;
-    [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot(200.0, false, "Trạng thái"), hd::cot(120.0, false, "Hành động")]
+    [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot_gian("Mặc định"), hd::cot(160.0, false, "Trạng thái"), hd::cot(120.0, false, "Hành động")]
 };
+
+/// Đường dẫn thư mục Drive kiểu ổ đĩa: `My Drive\A\B` hoặc `Shared Drive\<tên Drive>\A\B`. Nhận cả tên lưu kiểu cũ
+/// (`My Drive / A / B`) để cấu hình cũ hiện cùng một dạng.
+pub fn duong_drive(phan: &[&str]) -> String {
+    let phan: Vec<&str> = phan.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+    match phan.first() {
+        None => String::new(),
+        Some(&"My Drive") => phan.join("\\"),
+        Some(_) => format!("Shared Drive\\{}", phan.join("\\")),
+    }
+}
+
+/// Tên đã lưu (mới hoặc kiểu cũ ` / `) → đường dẫn kiểu ổ đĩa; đã đúng dạng thì giữ nguyên.
+pub fn duong_drive_tu_ten(ten: &str) -> String {
+    let ten = ten.trim();
+    if ten.starts_with("My Drive\\") || ten.starts_with("Shared Drive\\") || ten == "My Drive" {
+        return ten.to_string();
+    }
+    duong_drive(&ten.split(" / ").collect::<Vec<_>>())
+}
 
 #[derive(Default)]
 pub struct TrangThaiSheet {
@@ -20,6 +40,8 @@ pub struct TrangThaiSheet {
     drive: Option<super::thu_muc_drive::HopDrive>,
     /// (email, còn phiên trên máy) — nhớ để không đọc kho bí mật mỗi khung hình.
     phien: Option<(String, bool)>,
+    /// Đọc đủ thư mục cha cho tên thư mục kiểu cũ.
+    lam_day: super::thu_muc_drive::LamDayDuong,
 }
 
 /// Thẻ "Tài khoản Google" trong Cấu hình › Kho đám mây: 1 dòng tài khoản + thư mục lưu Sheet; hành động Đăng nhập /
@@ -40,6 +62,9 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiSheet, ch: &mut CauHinhBocTac
         st.phien = Some((email_gg.clone(), co));
     }
     let con_phien = st.phien.as_ref().is_some_and(|(_, c)| *c);
+    if con_phien {
+        st.lam_day.ve(ui.ctx(), &mut ch.drive_sheet);
+    }
     crate::chuc_nang::cau_hinh::gui::the_tuy_bien(
         ui,
         |ui| {
@@ -51,7 +76,7 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiSheet, ch: &mut CauHinhBocTac
             hd::dau_cot(ui, &cot);
             // Một dòng: tài khoản + thư mục Drive đang lưu Sheet; Đăng xuất nằm trong hộp chọn thư mục
             let d = &ch.drive_sheet;
-            let thu_muc = (!d.link.trim().is_empty() && !d.email.trim().is_empty()).then(|| if d.ten.trim().is_empty() { "Thư mục Drive".to_string() } else { d.ten.trim().to_string() });
+            let thu_muc = (!d.link.trim().is_empty() && !d.email.trim().is_empty()).then(|| if d.ten.trim().is_empty() { "Thư mục Drive".to_string() } else { duong_drive_tu_ten(&d.ten) });
             hd::dong(ui, &cot, false, |c, ui| match c {
                 0 => hd::o_icon_xam(ui, "pf_sheet"),
                 1 => {
@@ -59,15 +84,21 @@ pub fn ve_the(ui: &mut egui::Ui, st: &mut TrangThaiSheet, ch: &mut CauHinhBocTac
                     let phu = match (&thu_muc, email_gg.is_empty(), con_phien) {
                         (_, true, _) => "Đăng nhập qua trình duyệt rồi chọn thư mục lưu Google Sheet kết quả".to_string(),
                         (_, false, false) => "Đã đăng xuất hoặc phiên hết hạn — đăng nhập lại".to_string(),
-                        (Some(t), false, true) => format!("Lưu Sheet tại: {t}"),
+                        (Some(_), false, true) => "Google Sheet tạo mới lưu ở thư mục cột Mặc định".to_string(),
                         (None, false, true) => "Chưa chọn thư mục lưu Sheet".to_string(),
                     };
-                    let r = hd::ten2(ui, &ten, &phu, None, false);
-                    if let Some(t) = &thu_muc {
-                        r.on_hover_text(format!("Lưu Sheet tại: {t}\n{}", d.link.trim()));
-                    }
+                    hd::ten2(ui, &ten, &phu, None, false);
                 }
-                2 => {
+                // Thư mục Drive mặc định: đủ đường dẫn, chữ canh trái; dài thì cắt, rê chuột xem đủ kèm link
+                2 => match &thu_muc {
+                    Some(t) => {
+                        ui.add(egui::Label::new(RichText::new(t).font(rh::chu(13.5)).color(rh::CHU)).truncate()).on_hover_text(format!("{t}\n{}", d.link.trim()));
+                    }
+                    None => {
+                        ui.label(RichText::new("Chưa chọn").font(rh::chu(13.5)).color(rh::CHU_PHU));
+                    }
+                },
+                3 => {
                     match (email_gg.is_empty(), con_phien, thu_muc.is_some()) {
                         (true, _, _) => hd::cham(ui, "Chưa đăng nhập", None),
                         (false, false, _) => hd::cham(ui, "Cần đăng nhập lại", Some(false)),

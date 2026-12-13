@@ -153,8 +153,10 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     assert!(matches!(&h.state().boc_tach.excel, Some(Ok(p)) if *p == f));
     let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&f, None, 1).unwrap();
     assert_eq!(bang.dong.len(), 3);
-    assert_eq!((bang.dong[0][0].as_str(), bang.dong[0][5].as_str(), bang.dong[0][8].as_str()), ("VB01.pdf", "20/01/2015", "Trần Thị B"));
-    assert!(bang.dong[1][9].contains("500"));
+    // Excel cùng cột với Google Sheet: Đường dẫn, Trạng thái đứng đầu
+    assert!(bang.dong[0][0].ends_with("VB01.pdf") && bang.dong[0][1] == "OK" && bang.dong[1][1] == "Lỗi");
+    assert_eq!((bang.dong[0][2].as_str(), bang.dong[0][7].as_str(), bang.dong[0][10].as_str()), ("VB01.pdf", "20/01/2015", "Trần Thị B"));
+    assert!(bang.dong[1][11].contains("500"));
     // Ghi lại cả tab (tab trống ở Cấu hình = tên thư mục nguồn); lần ghi cuối chứa đủ 3 file
     let yc: Vec<String> = nhan_as.try_iter().collect();
     assert!(yc.len() < 6, "gom theo cờ, không gọi API mỗi file");
@@ -347,7 +349,7 @@ fn boc_tach_reocr_doc_lai_1_file_cap_nhat_bang_va_excel() {
     let ds = crate::chuc_nang::boc_tach::core::luu::doc(&crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d), "Văn bản hành chính");
     assert!(ds["VB02.pdf"].loi.is_none(), "jsonl ghi bản đọc lại");
     let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&crate::chuc_nang::boc_tach::core::excel::duong_dan(&d, ""), None, 1).unwrap();
-    assert_eq!(bang.dong[1][4], "15/TTr-TCKH", "Excel cập nhật dòng VB02");
+    assert_eq!(bang.dong[1][6], "15/TTr-TCKH", "Excel cập nhật dòng VB02");
     let _ = std::fs::remove_dir_all(crate::chung::du_lieu_an::thu_muc_an(&d));
     let _ = std::fs::remove_dir_all(d.parent().unwrap());
 }

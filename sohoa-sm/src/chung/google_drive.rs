@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 
 const GOC: &str = "https://www.googleapis.com/drive/v3";
 pub const MIME_THU_MUC: &str = "application/vnd.google-apps.folder";
+pub const MIME_SHEET: &str = "application/vnd.google-apps.spreadsheet";
 
 /// Một thư mục / Drive: `id` dùng gọi API, `ten` để hiện.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,7 +77,16 @@ pub fn ds_thu_muc(tk: &str, cha: &str) -> Result<Vec<MucDrive>, String> {
 }
 
 fn ds_thu_muc_tai(goc: &str, tk: &str, cha: &str) -> Result<Vec<MucDrive>, String> {
-    let q = format!("'{}' in parents and mimeType = '{MIME_THU_MUC}' and trashed = false", cha.replace('\'', ""));
+    ds_theo_mime(goc, tk, cha, MIME_THU_MUC)
+}
+
+/// Google Sheet nằm trực tiếp trong `cha`, xếp theo tên.
+pub fn ds_sheet(tk: &str, cha: &str) -> Result<Vec<MucDrive>, String> {
+    ds_theo_mime(GOC, tk, cha, MIME_SHEET)
+}
+
+fn ds_theo_mime(goc: &str, tk: &str, cha: &str, mime: &str) -> Result<Vec<MucDrive>, String> {
+    let q = format!("'{}' in parents and mimeType = '{mime}' and trashed = false", cha.replace('\'', ""));
     let url = format!(
         "{goc}/files?supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&pageSize=1000&orderBy=name_natural&fields={}&q={}",
         ma("nextPageToken,files(id,name)"),
@@ -102,6 +112,45 @@ fn tao_thu_muc_tai(goc: &str, tk: &str, cha: &str, ten: &str) -> Result<MucDrive
         .header("Content-Type", "application/json")
         .send(than.to_string()))?;
     Ok(MucDrive { id: v["id"].as_str().ok_or("Google Drive không trả ID thư mục")?.to_string(), ten: v["name"].as_str().unwrap_or(ten).to_string() })
+}
+
+/// Đủ chuỗi thư mục từ gốc tới `id`: `["My Drive", "A", "B"]` hoặc `[<tên Drive dùng chung>, "A", "B"]` — đi ngược
+/// theo thư mục cha. Dùng để hiện đường dẫn đầy đủ của thư mục đã lưu khi cấu hình chỉ nhớ tên thư mục cuối.
+pub fn duong_thu_muc(tk: &str, id: &str) -> Result<Vec<String>, String> {
+    duong_thu_muc_tai(GOC, tk, id)
+}
+
+fn duong_thu_muc_tai(goc: &str, tk: &str, id: &str) -> Result<Vec<String>, String> {
+    let lay = |u: String| doc(agent().get(&u).header("Authorization", &format!("Bearer {tk}")).call());
+    let mut ten = Vec::new();
+    let mut cur = id.to_string();
+    let mut drive_id: Option<String> = None;
+    for _ in 0..64 {
+        // Gốc Drive dùng chung: tên lấy từ danh sách Drive (files.get trên id Drive không trả tên Drive)
+        if drive_id.as_deref() == Some(cur.as_str()) {
+            let v = lay(format!("{goc}/drives/{}?fields=name", ma(&cur)))?;
+            ten.push(v["name"].as_str().unwrap_or("Drive dùng chung").to_string());
+            break;
+        }
+        let v = lay(format!("{goc}/files/{}?supportsAllDrives=true&fields={}", ma(&cur), ma("id,name,parents,driveId")))?;
+        if drive_id.is_none() {
+            drive_id = v["driveId"].as_str().map(str::to_string);
+        }
+        match v["parents"].as_array().and_then(|p| p.first()).and_then(|p| p.as_str()) {
+            Some(cha) => {
+                ten.push(v["name"].as_str().unwrap_or_default().to_string());
+                cur = cha.to_string();
+            }
+            // Hết cha: gốc My Drive (hoặc thư mục được chia sẻ không xem được cha — giữ tên của nó làm gốc)
+            None => {
+                let goc_ten = if drive_id.is_none() && v["name"].as_str() == Some("My Drive") { "My Drive" } else { v["name"].as_str().unwrap_or_default() };
+                ten.push(goc_ten.to_string());
+                break;
+            }
+        }
+    }
+    ten.reverse();
+    Ok(ten)
 }
 
 /// Link mở thư mục trên trình duyệt (cũng là dạng `sheet::id_thu_muc` đọc được).

@@ -49,6 +49,44 @@ fn nhan_nen<T>(cho: &mut Cho<T>, ctx: &egui::Context) -> Option<Result<T, String
     }
 }
 
+/// Cấu hình cũ chỉ nhớ tên thư mục cuối (vd "sohoa-sm"): hỏi Drive đủ thư mục cha một lần rồi ghi lại tên dạng
+/// `My Drive\…` / `Shared Drive\<Drive>\…`. Gọi mỗi khung hình ở nơi hiện thư mục; tự bỏ qua khi tên đã đủ.
+#[derive(Default)]
+pub struct LamDayDuong {
+    cho: Cho<String>,
+    /// Link đã hỏi (thành công hay lỗi) — không hỏi lại mỗi khung hình.
+    da_hoi: String,
+}
+
+impl LamDayDuong {
+    /// Trả `true` khi vừa cập nhật `d.ten` (nơi gọi lưu cấu hình nếu cần).
+    pub fn ve(&mut self, ctx: &egui::Context, d: &mut ThuMucDrive) -> bool {
+        if let Some(kq) = nhan_nen(&mut self.cho, ctx) {
+            if let Ok(t) = kq {
+                if !t.is_empty() && d.link.trim() == self.da_hoi {
+                    d.ten = t;
+                    return true;
+                }
+            }
+            return false;
+        }
+        let link = d.link.trim();
+        let du = d.ten.starts_with("My Drive\\") || d.ten.starts_with("Shared Drive\\") || d.ten.trim() == "My Drive";
+        if du || link.is_empty() || d.email.trim().is_empty() || self.cho.is_some() || self.da_hoi == link {
+            return false;
+        }
+        let Some(id) = crate::chuc_nang::boc_tach::core::sheet::id_thu_muc(link) else { return false };
+        self.da_hoi = link.to_string();
+        let email = d.email.clone();
+        self.cho = Some(chay_nen(ctx, move || {
+            let tk = crate::chung::google_oauth::token_email(&email)?;
+            let phan = gd::duong_thu_muc(&tk, &id)?;
+            Ok(super::sheet::duong_drive(&phan.iter().map(String::as_str).collect::<Vec<_>>()))
+        }));
+        false
+    }
+}
+
 /// Duyệt Drive của tài khoản đã đăng nhập: `duong` = [Drive, thư mục, thư mục con…] đang mở (rỗng = danh sách Drive).
 struct DuyetDrive {
     email: String,
@@ -495,7 +533,7 @@ fn ve_duyet(ctx: &egui::Context, hop: &mut HopDrive, ch: &mut CauHinhBocTach) ->
             let Some(m) = dv.duong.last() else { return false };
             ch.drive_sheet.email = dv.email.clone();
             ch.drive_sheet.link = gd::link_thu_muc(&m.id);
-            ch.drive_sheet.ten = dv.ten_duong();
+            ch.drive_sheet.ten = super::sheet::duong_drive(&dv.duong.iter().map(|m| m.ten.as_str()).collect::<Vec<_>>());
             true
         }
         _ => false,

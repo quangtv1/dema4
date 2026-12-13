@@ -29,7 +29,7 @@ use super::kieu_red_hat::mau_noi;
 mod bang_day;
 mod bo_cuc_rh;
 mod chay;
-pub(crate) use chay::{DocTrangThaiSheet, DsChay, KeHoach, LanChayProfile, SheetChon, SheetLam};
+pub(crate) use chay::{dich_sa, DocTrangThaiSheet, DsChay, KeHoach, LanChayProfile, SheetChon, SheetLam};
 mod hop_rh;
 pub(crate) mod lo;
 
@@ -208,12 +208,35 @@ pub(crate) const COT_THOI_GIAN: &str = "_thoi_gian";
 pub(crate) const COT_TOKEN_VAO: &str = "_token_vao";
 pub(crate) const COT_TOKEN_RA: &str = "_token_ra";
 
+/// Cỡ bảng "Kết quả bóc": giữa (kéo cao / thấp được), đầy (chiếm cả vùng Kết quả), gọn (chỉ hàng tiêu đề).
+#[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum CoBang {
+    #[default]
+    Giua,
+    Day,
+    Gon,
+}
+
+impl CoBang {
+    /// Bấm nút: Giữa → Đầy → Gọn → Giữa.
+    pub(crate) fn tiep(self) -> Self {
+        match self {
+            Self::Giua => Self::Day,
+            Self::Day => Self::Gon,
+            Self::Gon => Self::Giua,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct TabKetQua {
     pub i_xem: usize,
     pub loc: String,
     pub gon_trai: bool,
-    pub gon_bang: bool,
+    /// Cỡ bảng "Kết quả bóc" ở đáy; nút ở góc phải tiêu đề đổi vòng Giữa → Đầy → Gọn → Giữa.
+    pub co_bang: CoBang,
+    /// Vừa chuyển về Giữa: khung hình tới đặt lại bảng cao nửa vùng (sau đó kéo mép trên để đổi cao / thấp).
+    pub ve_giua: bool,
     /// Bảng đáy: chữ dài xuống dòng trong ô (dòng cao theo nội dung) thay vì cắt "…".
     pub xuong_dong: bool,
     pub xem: XemPdf,
@@ -350,14 +373,20 @@ pub(crate) fn ve(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach, kh
     if m.kq.i_xem >= m.files.len() {
         m.kq.i_xem = 0;
     }
-    if m.nguon_url() {
+    // Nguồn URL (không có PDF trên máy) hoặc bảng mở đầy: chỉ bảng, chiếm cả vùng
+    if m.nguon_url() || m.kq.co_bang == CoBang::Day {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| bang_day(m, ui, &loai, &hien, cfg));
         return;
     }
-    let cao = if m.kq.gon_bang { cao_dong_bang() } else { 150.0 };
-    let mut p = egui::Panel::bottom("bt_kq_bang").frame(egui::Frame::new().fill(Color32::WHITE)).resizable(!m.kq.gon_bang).size_range(60.0..=400.0).default_size(cao);
-    if m.kq.gon_bang {
+    let gon = m.kq.co_bang == CoBang::Gon;
+    // Giữa: mặc định chia đôi vùng Kết quả; kéo mép trên để mở rộng / thu hẹp (chừa tối thiểu 120 cho PDF và trường)
+    let tong = ui.available_height();
+    let nua = (tong / 2.0).max(60.0);
+    let mut p = egui::Panel::bottom("bt_kq_bang_doi").frame(egui::Frame::new().fill(Color32::WHITE)).resizable(!gon).size_range(60.0..=(tong - 120.0).max(60.0)).default_size(nua);
+    if gon {
         p = p.exact_size(cao_dong_bang() + 1.0);
+    } else if std::mem::take(&mut m.kq.ve_giua) {
+        p = p.exact_size(nua);
     }
     p.show(ui, |ui| bang_day(m, ui, &loai, &hien, cfg));
     let mut trai = egui::Panel::left("bt_kq_trai").frame(egui::Frame::new().fill(Color32::WHITE));

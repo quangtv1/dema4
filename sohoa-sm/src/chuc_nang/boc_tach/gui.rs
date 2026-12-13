@@ -12,7 +12,7 @@ use eframe::egui::{self, Align, Color32, Layout, Margin, Rect, RichText, Sense, 
 use crate::chuc_nang::boc_tach::core::loai_tai_lieu::{self, LoaiTaiLieu};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::chu_de;
-use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
+use crate::giao_dien::chu_de::{CHU, CHU_MO, CHU_PHU, DO, NEN_TIEU_DE, VIEN, VIEN_NHAT, VIEN_TAB_CHON, XANH_LA};
 use crate::giao_dien::dinh_dang::so_nguyen;
 use crate::giao_dien::widget::{nut, nut_mau};
 use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
@@ -22,6 +22,7 @@ pub mod cau_hinh;
 mod chon_profile;
 mod dau_vao;
 pub(crate) mod nang_cao_nguon;
+mod hop_chon_sheet;
 mod hop_loai;
 pub(crate) mod ket_qua;
 mod kieu_red_hat;
@@ -85,6 +86,8 @@ pub struct ManBocTach {
     pub(crate) nguon_da_nap: Vec<crate::chuc_nang::boc_tach::core::profile::ViTriNguon>,
     /// Các nguồn của profile (mỗi nguồn 1 thư mục làm việc) và nguồn đang xem.
     pub(crate) nguon_lam: Vec<chon_profile::NguonLam>,
+    /// Cửa sổ app có đang được chọn ở khung hình trước (`None` = chưa biết): quay lại app thì quét lại nguồn.
+    focus_truoc: Option<bool>,
     pub(crate) i_nguon: usize,
     /// Trang cần đọc của đầu vào đang xem (chip, trống = cả file), cập nhật mỗi khung hình theo Nâng cao của đầu vào.
     pub(crate) chon_trang: String,
@@ -102,7 +105,7 @@ pub struct ManBocTach {
     pub tab: Tab,
     /// Thu gọn khối đầu vào (nút góc phải hàng tab).
     pub gon: bool,
-    /// Màn giới thiệu (chưa đủ Nguồn + Mô hình + Loại): cột trái co lại; bấm nút ở chân dải để mở tay.
+    /// Màn giới thiệu (chưa đủ Nguồn + Mô hình + Loại): cột trái mở sẵn với "Gần đây"; nút ở chân dải thu gọn / mở lại.
     mo_trai_gt: bool,
     pub(crate) truong: truong::TabTruong,
     pub(crate) hop: Option<Hop>,
@@ -132,8 +135,14 @@ pub struct ManBocTach {
     pub(crate) sheet_dich: Option<ket_qua::SheetChon>,
     /// Trạng thái từng file đọc từ Sheet đích có sẵn (để đọc lại file chưa OK).
     pub(crate) sheet_tt: Option<ket_qua::DocTrangThaiSheet>,
-    /// Hộp dán link Sheet đang mở (chữ đang gõ).
-    pub(crate) dan_link_sheet: Option<String>,
+    /// Tab Excel ghi lần chạy này (`None` = tab mặc định, tự tạo nếu chưa có).
+    pub(crate) tab_excel: Option<String>,
+    /// File Excel chọn lại trong hộp Kết quả (None = file mặc định theo profile).
+    pub(crate) excel_chon: Option<std::path::PathBuf>,
+    /// Lần chạy này không ghi Google Sheet (người dùng bỏ tick Sheet ở hộp Kết quả), kể cả khi profile có Sheet.
+    pub(crate) khong_sheet: bool,
+    /// Hộp chọn Google Sheet + tab (xem trước dữ liệu) đang mở.
+    pub(crate) hop_chon_sheet: Option<hop_chon_sheet::HopChonSheet>,
     /// Thời gian lần chạy gần nhất (dòng đáy).
     pub(crate) thoi_gian_chay: Option<Duration>,
     /// Thời gian lượt chạy gần nhất (ms) cho tab Thông tin của bản sao lưu (luồng sao lưu đọc).
@@ -198,6 +207,7 @@ impl Default for ManBocTach {
             ghi_de: false,
             nguon_da_nap: Vec::new(),
             nguon_lam: Vec::new(),
+            focus_truoc: None,
             i_nguon: 0,
             chon_trang: String::new(),
             nap: None,
@@ -208,7 +218,7 @@ impl Default for ManBocTach {
             ke_hoach: Default::default(),
             tab: Tab::Truong,
             gon: false,
-            mo_trai_gt: false,
+            mo_trai_gt: true,
             truong: Default::default(),
             hop: None,
             mo_cau_hinh: false,
@@ -228,7 +238,10 @@ impl Default for ManBocTach {
             doc_lan_nay: Default::default(),
             sheet_dich: None,
             sheet_tt: None,
-            dan_link_sheet: None,
+            tab_excel: None,
+            excel_chon: None,
+            khong_sheet: false,
+            hop_chon_sheet: None,
             yeu_cau_chay: None,
             da_mac_dinh: false,
             dang_go: false,
@@ -482,6 +495,7 @@ impl ManBocTach {
         self.nhan_nen(&ctx);
         self.nhan_dong_bo(&ctx);
         self.tien_nap(cfg, &ctx);
+        self.tu_nap_lai(cfg, &ctx);
         self.theo_doi_profile(cfg, &ctx);
         self.nhan_ket_noi(&ctx);
         self.mo_hinh_ok = self.co_mo_hinh(cfg, khoa);
@@ -492,13 +506,10 @@ impl ManBocTach {
         self.nop_sheet();
         let mut cfg_doi = false;
         let bk = crate::giao_dien::bang_kieu::bang(&ctx);
-        if bk.la_red_hat {
-            let khung = egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8));
-            egui::CentralPanel::default().frame(khung).show(ui, |ui| cfg_doi = self.ve_lam_viec_rh(ui, cfg, khoa));
-        } else {
-            let margin = Margin { left: 12, right: 12, top: 8, bottom: 0 };
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(NEN).inner_margin(margin)).show(ui, |ui| cfg_doi = self.ve_lam_viec(ui, cfg, khoa));
-        }
+        // Hai kiểu giao diện dùng chung một bố cục (đủ chế độ Mặc định 1-1 lẫn profile), chỉ khác màu / phông theo bảng kiểu;
+        // vào thẳng màn làm việc, "Gần đây" nằm ở cột trái khi chưa có nguồn
+        let khung = egui::Frame::new().fill(bk.nen).inner_margin(Margin::same(bk.khe as i8));
+        egui::CentralPanel::default().frame(khung).show(ui, |ui| cfg_doi = self.ve_lam_viec_rh(ui, cfg, khoa));
         // Đang nạp nguồn: chờ nạp xong mới chạy (danh sách file chỉ có nghĩa sau khi nạp)
         if !self.dang_nap() {
             if let Some(ds) = self.yeu_cau_chay.take() {
@@ -507,6 +518,7 @@ impl ManBocTach {
         }
         self.cac_hop(&ctx, cfg);
         cfg_doi |= self.xu_ly_noi_ket_qua(cfg);
+        cfg_doi |= self.ve_hop_chon_sheet(&ctx, cfg);
         cfg_doi |= self.ve_hop_kho(&ctx, cfg);
         self.ve_ghi_chu(&ctx);
         if let Some(h) = &mut self.hop_license {
@@ -548,45 +560,24 @@ impl ManBocTach {
         true
     }
 
-    /// Khung làm việc: 2 dòng đầu vào, tab Trường / Kết quả, dòng đáy. Trả `true` khi đổi tuỳ chọn cần ghi Cấu hình.
-    fn ve_lam_viec(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinhBocTach, khoa: &BTreeMap<String, String>) -> bool {
-        let mut cfg_doi = false;
-        if !self.gon {
-            // Đang chạy: khoá khối đầu vào (đổi nguồn / loại / mô hình giữa chừng làm sai kết quả)
-            let khoa_vao = self.dang_chay();
-            ui.add_enabled_ui(!khoa_vao, |ui| cfg_doi |= self.hai_dong_dau_vao(ui, cfg, khoa));
-            ui.add_space(8.0);
-        }
-        egui::Panel::bottom("bt_day").frame(egui::Frame::new().fill(NEN).inner_margin(Margin { left: 0, right: 0, top: 8, bottom: 8 })).show(ui, |ui| self.dong_day(ui, cfg));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE).stroke(Stroke::new(1.0, VIEN)).inner_margin(1)).show(ui, |ui| {
-            self.thanh_tab(ui);
-            ui.add_space(-ui.spacing().item_spacing.y);
-            if let Some(thieu) = self.thieu_nguon(cfg) {
-                self.ve_thieu_nguon(ui, &thieu);
-                return;
-            }
-            if !self.san_sang() {
-                self.gioi_thieu(ui);
-                return;
-            }
-            match self.tab {
-                Tab::Truong => truong::ve(self, ui, cfg, khoa),
-                Tab::KetQua => ket_qua::ve(self, ui, cfg, khoa),
-            }
-        });
-        cfg_doi
-    }
-
-    /// Màn giới thiệu khi chưa chọn đủ: cột trái trống như prototype, 3 bước (bước xong có dấu ✓).
-    pub(super) fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
+    /// Cột trái của màn chưa có nguồn: danh sách "Gần đây" (mở lại nguồn đã làm) và dải đáy thu gọn; thu gọn thì ẩn danh sách.
+    fn cot_trai_gan_day(&mut self, ui: &mut egui::Ui) {
         let mut gon = !self.mo_trai_gt;
         let rong = if gon { crate::giao_dien::cot_trai::RONG_GON } else { 300.0 };
         egui::Panel::left(if gon { "bt_trai_gt_gon" } else { "bt_trai_gt" }).exact_size(rong).resizable(false).frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
-            crate::giao_dien::cot_trai::day(ui, "bt_day_gt", &mut String::new(), "", &mut gon);
+            crate::giao_dien::cot_trai::day_chi_thu_gon(ui, "bt_day_gt", &mut gon);
+            if !gon {
+                crate::giao_dien::lich_su_mo::ve_cot_trai(ui, crate::giao_dien::gan_day::ChucNang::BocTach);
+            }
         });
         self.mo_trai_gt = !gon;
         let r = ui.available_rect_before_wrap();
         ui.painter().vline(r.left() - 0.5, r.y_range(), Stroke::new(1.0, VIEN_NHAT));
+    }
+
+    /// Màn giới thiệu khi chưa chọn đủ: cột trái "Gần đây", 3 bước (bước xong có dấu ✓).
+    pub(super) fn gioi_thieu(&mut self, ui: &mut egui::Ui) {
+        self.cot_trai_gan_day(ui);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::WHITE)).show(ui, |ui| {
             match crate::giao_dien::gioi_thieu::ve_trang_thai(ui, &crate::giao_dien::gioi_thieu::BOC_TACH, None, self.du_buoc()) {
                 // Nguồn và mô hình do profile quy định: sửa ở Cấu hình
@@ -607,6 +598,7 @@ impl ManBocTach {
 
     /// Màn khi profile chưa có thư mục làm việc nào dùng được: nói rõ lý do và nút mở Cấu hình để sửa profile.
     pub(super) fn ve_thieu_nguon(&mut self, ui: &mut egui::Ui, thieu: &str) {
+        self.cot_trai_gan_day(ui);
         ui.vertical_centered(|ui| {
             ui.add_space(chu_de::khung(80.0));
             let chu = if thieu == "Profile chưa có thư mục" { "Profile chưa có thư mục — Sửa profile".to_string() } else { thieu.to_string() };
@@ -678,14 +670,6 @@ impl ManBocTach {
                 kieu_o_chon(ui, Color32::WHITE, VIEN);
                 chon = self.o_nguon(ui, w, &kieu);
             });
-            let (chu, bat) = if self.dang_nap() { ("Dừng", self.dang_dong_bo()) } else { ("Nạp lại", self.profile.is_some() && !self.dang_chay()) };
-            if ui.add_enabled(bat, nut(chu)).on_hover_text("Nạp lại các nguồn của profile (nguồn trên kho: liệt kê lại file, mô hình đọc thẳng từ kho)").clicked() {
-                if self.dang_nap() {
-                    self.bam_dong_bo(cfg, ui.ctx());
-                } else {
-                    self.nap_lai_nguon(cfg, ui.ctx());
-                }
-            }
             if let Some(j) = chon {
                 self.chuyen_nguon(j);
             }
@@ -897,6 +881,16 @@ impl ManBocTach {
                 // Còn file chưa đọc: "Chạy lại tất cả" là nút phụ, vẫn phải xác nhận
                 if bat && matches!(nut, ket_qua::NutChay::TiepTuc(_)) && ui.add(egui::Button::new("Chạy lại tất cả").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(28.0)))).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
                     self.hop = Some(Hop::XacNhanChayLai);
+                }
+                // Xem lại kết quả khi chưa tắt app: ưu tiên Google Sheet, không có thì mở file Excel
+                if let Some(noi) = self.noi_xem_ket_qua(cfg) {
+                    let goi_y = match &noi {
+                        chon_profile::NoiXem::Sheet(_) => "Mở Google Sheet kết quả trên trình duyệt".to_string(),
+                        chon_profile::NoiXem::Excel(p) => format!("Mở file Excel kết quả: {}", p.display()),
+                    };
+                    if ui.add(egui::Button::new("Xem kết quả").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(28.0)))).on_hover_text(goi_y).clicked() {
+                        Self::mo_noi_xem(ui.ctx(), &noi);
+                    }
                 }
             });
         });

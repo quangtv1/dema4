@@ -53,7 +53,7 @@ fn man_dau_boc_tach_va_xoa_ghim_roi_vao_man_lam_viec_khi_co_dau_vao() {
     // Bóc tách: không có màn đầu, chưa có thư mục thì nhắc sửa profile
     let mut h = harness_chinh(Man::BocTach);
     h.run();
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none(), "BocTach: không còn màn đầu");
+    assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none(), "BocTach: không có màn đầu riêng");
     for nhan in ["Chọn mô hình", "Thư mục PDF", "Sửa profile"] {
         assert!(h.query_all_by_label(nhan).next().is_some(), "BocTach: thiếu {nhan}");
     }
@@ -62,7 +62,7 @@ fn man_dau_boc_tach_va_xoa_ghim_roi_vao_man_lam_viec_khi_co_dau_vao() {
     cho_quet(&mut h);
     h.run_steps(2);
     assert_eq!(h.state().boc_tach.files.len(), 1, "BocTach: mở thư mục thì nạp file");
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none());
+    assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none());
     assert!(h.query_by_role_and_label(Role::Button, "Sửa profile").is_none(), "có nguồn thì hết nhắc sửa profile");
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -79,12 +79,12 @@ fn bo_nguon_o_man_lam_viec_boc_tach_khong_ve_man_dau_va_mo_lai_duoc() {
     h.state_mut().boc_tach.mo_duong_dan(d.clone(), &ctx);
     cho_quet(&mut h);
     h.run_steps(2);
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none());
+    assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none());
     assert_eq!(h.state().boc_tach.thu_muc, d.display().to_string(), "thư mục đã mở");
     h.get_by_role_and_label(Role::Button, "Bỏ nguồn để chọn lại").click();
     h.run_steps(4);
     assert!(h.state().boc_tach.thu_muc.is_empty(), "bỏ nguồn thì không còn thư mục");
-    assert!(h.query_by_role_and_label(Role::Label, "Gần đây").is_none(), "bỏ nguồn không về màn đầu");
+    assert!(h.query_by_role_and_label(Role::Link, "Trang chủ").is_none(), "bỏ nguồn không về màn đầu");
     assert!(h.query_by_role_and_label(Role::Button, "Sửa profile").is_some(), "chưa có nguồn thì nhắc sửa profile");
     // Mở thư mục khác → mở thư mục mới
     let moi = thu_muc_co_pdf("xoa_o_moi");

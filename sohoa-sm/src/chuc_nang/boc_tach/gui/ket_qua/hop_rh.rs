@@ -146,11 +146,10 @@ enum Viec {
     MoSheet,
     XemLoi,
     ChayLaiLoi,
-    ChepThongTin,
     Dong,
 }
 
-/// Hộp "Đã bóc tách xong": kết quả, token, cảnh báo / lỗi, Mở Excel, Mở GSheet, Chép thông tin, Chạy lại / Xem file lỗi,
+/// Hộp "Đã bóc tách xong": kết quả, token, cảnh báo / lỗi, Mở Excel, Mở GSheet, Chạy lại / Xem file lỗi,
 /// Đóng.
 pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str) -> Option<ViecTongKet> {
     let tb = if t.so_file_chay > 0 { format!(" · TB {} s / file", super::giay(t.thoi_gian / t.so_file_chay as u32)) } else { String::new() };
@@ -179,7 +178,6 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
     if !link_sheet.trim().is_empty() {
         ds.push((NutHop::moi("Mở GSheet", KieuNutHop::VienXanh), Viec::MoSheet));
     }
-    ds.push((NutHop::moi("Chép thông tin", KieuNutHop::VienXanh), Viec::ChepThongTin));
     if t.loi > 0 {
         ds.push((NutHop::moi("Xem file lỗi", KieuNutHop::VienXanh), Viec::XemLoi));
         ds.push((NutHop::moi("Chạy lại file lỗi", KieuNutHop::VienXanh), Viec::ChayLaiLoi));
@@ -187,7 +185,8 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
     ds.push((NutHop::moi("Đóng", KieuNutHop::Chinh), Viec::Dong));
     let nut: Vec<NutHop> = ds.iter().map(|d| d.0).collect();
     let tieu_de = format!("{} {}", if t.dung_som.is_some() { "Đã dừng bóc tách" } else { "Đã bóc tách xong" }, t.ten_nguon);
-    let kq = ht::hop(
+    // Hộp chỉ để xem: không chặn app — bấm sang chức năng khác thì hộp tự đóng
+    let kq = ht::hop_noi(
         ctx,
         "bt_tong_ket_rh",
         &tieu_de,
@@ -217,10 +216,6 @@ pub(super) fn ve_tong_ket_rh(ctx: &egui::Context, t: &TongKet, link_sheet: &str)
             }
             Viec::MoSheet => {
                 ctx.open_url(egui::OpenUrl::new_tab(link_sheet.trim()));
-                None
-            }
-            Viec::ChepThongTin => {
-                ctx.copy_text(t.chu_chep());
                 None
             }
             Viec::XemLoi => Some(ViecTongKet::XemLoi),

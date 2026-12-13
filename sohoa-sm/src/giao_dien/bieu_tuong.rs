@@ -60,6 +60,8 @@ pub enum BieuTuong {
     KinhLup,
     AnDong,
     HienDong,
+    /// Hai mũi tên lên: mở đầy (bảng chiếm cả vùng).
+    PhongTo,
     /// Menu chuột phải: bỏ nhãn (dấu cấm), chọn tất cả / bỏ chọn, khôi phục
     BoNhan,
     ChonTat,
@@ -129,6 +131,7 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
         KinhLup => (r#"<circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/>"#, 16, 1.4),
         AnDong => (r#"<path d="M3 3.5h10"/><path d="M5 10l3-3 3 3"/>"#, 16, 1.4),
         HienDong => (r#"<path d="M3 3.5h10"/><path d="M5 7l3 3 3-3"/>"#, 16, 1.4),
+        PhongTo => (r#"<path d="M3 3.5h10"/><path d="M5 9l3-3 3 3"/><path d="M5 13l3-3 3 3"/>"#, 16, 1.4),
         BoNhan => (r#"<circle cx="8" cy="8" r="5.5"/><path d="M4.1 11.9l7.8-7.8"/>"#, 16, 1.3),
         ChonTat => (r#"<rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 8.2 7 10.2 11 5.8"/>"#, 16, 1.3),
         BoChon => (r#"<rect x="2" y="2" width="12" height="12" rx="2"/>"#, 16, 1.3),
@@ -155,11 +158,11 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
     })
 }
 
-const TAT_CA: [BieuTuong; 64] = {
+const TAT_CA: [BieuTuong; 65] = {
     use BieuTuong::*;
     [
         Dau, MuiTenXuong, HoanTac, LamLai, XoayPhai, Xoay180, ThongTin, CapNhat, HoiDap, TaiLieu, Keo, But, BocTach, ChuanTen, GoiAip, TraiChevron, PhaiChevron, Luoi, MotTrang, HaiTrang, BoKhoi, Dong, ChevronXuong, KinhTru, KinhCong, VuaCao, SapXep, MenuLuoi,
-        BanhRang, ChongTrang, MaVach, TrangTrong, TrangHoi, XoayMenu, DanhSachSo, TangDan, GiamDan, ThungRac, TrangGach, ThuGon, MoRong, KinhLup, AnDong, HienDong, BoNhan, ChonTat, BoChon, KhoiPhuc,
+        BanhRang, ChongTrang, MaVach, TrangTrong, TrangHoi, XoayMenu, DanhSachSo, TangDan, GiamDan, ThungRac, TrangGach, ThuGon, MoRong, KinhLup, AnDong, HienDong, PhongTo, BoNhan, ChonTat, BoChon, KhoiPhuc,
         TrangChu, ManHinh, Khien, DongHo, DongLenh, ThuMuc, MoHinhDoc, BangKetQua, MayChu, NccOpenAi, NccGemini, NccClaude, NccOpenRouter, GgDrive, DamMay, KhoS3,
     ]
 };

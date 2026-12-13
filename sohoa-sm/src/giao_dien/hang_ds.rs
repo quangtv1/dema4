@@ -519,6 +519,11 @@ pub(crate) fn o_nhap(s: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(s).font(rh::chu(13.5)).margin(egui::Margin::symmetric(10, 7)).vertical_align(Align::Center)
 }
 
+/// Ô chỉ đọc cùng kiểu `o_nhap`: hiện đủ chữ canh trái, chọn và chép được nhưng không sửa.
+pub(crate) fn o_nhap_chi_doc<'t>(s: &'t mut &str) -> egui::TextEdit<'t> {
+    egui::TextEdit::singleline(s).font(rh::chu(13.5)).margin(egui::Margin::symmetric(10, 7)).vertical_align(Align::Center)
+}
+
 /// Ô số căn phải rộng `rong`.
 pub(crate) fn o_so(ui: &mut egui::Ui, v: &mut u32, (a, b): (u32, u32), rong: f32, ten: &str) -> egui::Response {
     let r = ui.add_sized(egui::vec2(rong, 32.0), egui::DragValue::new(v).range(a..=b).speed(1.0));

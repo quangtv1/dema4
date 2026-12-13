@@ -11,7 +11,7 @@ use crate::giao_dien::chu_de::khung;
 use crate::giao_dien::{icon_svg, rh};
 use crate::giao_dien::gan_day::{self, dem_loai, dong_cua, loc_loai, ChucNang, DongGan, Loai, MucGanDay, TinhTrang};
 
-const CAO_DONG: f32 = 51.0;
+const CAO_DONG: f32 = 43.0;
 const RONG_X: f32 = 26.0;
 
 /// Việc người dùng bấm ở khối "Gần đây" (chỉ số trong danh sách chung).
@@ -161,6 +161,61 @@ pub fn ve(ui: &mut egui::Ui, cn: ChucNang, ten_cn: &str, tieu: Option<(&'static 
             }
         }
     });
+}
+
+/// Danh sách "Gần đây" gọn cho cột trái của màn làm việc (chưa có nguồn): mỗi dòng tên + đường dẫn rút gọn (rê chuột xem đủ),
+/// bấm mở lại nguồn đó. Không có bộ lọc và nút bỏ; cột trái thu gọn thì không gọi.
+pub fn ve_cot_trai(ui: &mut egui::Ui, cn: ChucNang) {
+    let c = Chon::moi(ui.ctx(), cn);
+    egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 8, top: 12, bottom: 0 }).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Gần đây").font(rh::dam(14.0)).color(rh::CHU));
+            if !c.dong.is_empty() {
+                ui.label(RichText::new(gan_day::so(c.dong.len())).font(rh::chu(12.0)).color(rh::CHU_PHU));
+            }
+        });
+        ui.add_space(6.0);
+        if c.dong.is_empty() {
+            ui.label(RichText::new("Chưa mở thư mục nào").font(rh::chu(12.5)).color(rh::CHU_PHU));
+            return;
+        }
+        egui::ScrollArea::vertical().id_salt(("lich_su_mo_cot_trai", cn as u8)).auto_shrink([false, false]).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for d in &c.dong {
+                if let Some(v) = ve_dong_gon(ui, &c.dl.ds[d.i], *d) {
+                    dat_viec(ui.ctx(), v);
+                }
+            }
+        });
+    });
+}
+
+/// Một dòng của `ve_cot_trai`: tên (đậm) trên, đường dẫn rút gọn bên dưới; dòng không còn trên máy thì mờ, không bấm được.
+fn ve_dong_gon(ui: &mut egui::Ui, m: &MucGanDay, d: DongGan) -> Option<Viec> {
+    let (r, ph) = ui.allocate_exact_size(egui::vec2(ui.available_width(), khung(46.0)), Sense::click());
+    let ten = m.ten();
+    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, !d.mat, if d.mat { format!("{ten} — Không còn trên máy") } else { ten.clone() }));
+    let p = ui.painter().clone();
+    if ph.hovered() && !d.mat {
+        p.rect_filled(r, 8.0, rh::XAM);
+    }
+    let mo = |c: Color32| if d.mat { rh::tron(c, Color32::WHITE, 0.5) } else { c };
+    let rong = (r.width() - 16.0).max(40.0);
+    let g_ten = rh::cat(&p, &ten, rh::dam(13.5), mo(rh::CHU), rong, false);
+    let g_duong = rh::cat(&p, &m.duong_dan, rh::chu(12.0), mo(rh::CHU_PHU), rong, true);
+    let tong = g_ten.size().y + 1.0 + g_duong.size().y;
+    let y = r.center().y - tong / 2.0;
+    let cao_ten = g_ten.size().y;
+    p.galley(egui::pos2(r.left() + 8.0, y), g_ten, Color32::PLACEHOLDER);
+    p.galley(egui::pos2(r.left() + 8.0, y + cao_ten + 1.0), g_duong, Color32::PLACEHOLDER);
+    if d.mat {
+        ph.on_hover_text(format!("{} — không còn trên máy", m.duong_dan));
+        None
+    } else if ph.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(&m.duong_dan).clicked() {
+        Some(Viec::Mo(d.i))
+    } else {
+        None
+    }
 }
 
 /// Tiêu đề (cỡ 16) + số mục trong viên xám + bộ lọc dạng viên ở bên phải (khi `bo_loc = Some((số thư mục, số file))`).

@@ -306,11 +306,16 @@ pub fn ve_nang_cao(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, drive: &mut Optio
     let nhan = |ui: &mut egui::Ui, s: &str, tip: &str| {
         ui.label(RichText::new(s).font(rh::chu(13.5)).color(rh::CHU)).on_hover_text(tip);
     };
-    // Đường dẫn dài: cắt bớt, rê chuột xem đủ
-    let duong = |ui: &mut egui::Ui, s: &str, rong: f32| {
-        ui.add_sized(egui::vec2(rong, 32.0), egui::Label::new(RichText::new(s).font(rh::chu(13.5))).truncate()).on_hover_text(s);
-    };
     let mut mo_drive = false;
+    // Tên thư mục Drive kiểu cũ (chỉ thư mục cuối) → hỏi Drive đủ thư mục cha; trạng thái giữ trong bộ nhớ egui
+    {
+        type O = std::sync::Arc<std::sync::Mutex<crate::giao_dien::kho_dam_may::thu_muc_drive::LamDayDuong>>;
+        let id = egui::Id::new("bt_lam_day_duong_drive");
+        let o: O = ui.ctx().data_mut(|m| m.get_temp_mut_or_default::<O>(id).clone());
+        if let Ok(mut l) = o.lock() {
+            l.ve(ui.ctx(), &mut ch.drive_sheet);
+        };
+    }
     gc::the_tuy_bien(
         ui,
         |ui| {
@@ -325,12 +330,9 @@ pub fn ve_nang_cao(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, drive: &mut Optio
             egui::Grid::new("bt_cau_hinh_mac_dinh").num_columns(2).min_col_width(RONG_NHAN_MAC_DINH).spacing([20.0, 14.0]).show(ui, |ui| {
                 nhan(ui, "Thư mục mặc định", "Nơi ghi file Excel khi profile không chọn thư mục riêng");
                 ui.horizontal(|ui| {
+                    // Ô nhập đủ đường dẫn, chữ canh trái; trống = ghi cạnh thư mục nguồn
+                    ui.add_sized(egui::vec2(rong_duong, 32.0), hd::o_nhap(&mut ch.thu_muc_mac_dinh).hint_text("Cạnh thư mục nguồn"));
                     let tm = ch.thu_muc_mac_dinh.trim().to_string();
-                    if tm.is_empty() {
-                        phu(ui, "Cạnh thư mục nguồn");
-                    } else {
-                        duong(ui, &tm, rong_duong);
-                    }
                     if nut(ui, "Chọn…") {
                         if let Some(p) = rfd::FileDialog::new().pick_folder() {
                             ch.thu_muc_mac_dinh = p.display().to_string();
@@ -345,11 +347,19 @@ pub fn ve_nang_cao(ui: &mut egui::Ui, ch: &mut CauHinhBocTach, drive: &mut Optio
                 nhan(ui, "Thư mục Drive", "Google Sheet tạo mới mỗi lần chạy nằm trong thư mục này (chọn sau khi Đăng nhập Google)");
                 ui.horizontal(|ui| {
                     let d = &ch.drive_sheet;
-                    if d.link.trim().is_empty() {
-                        phu(ui, "Chưa đặt");
+                    // Ô chỉ đọc hiện đủ đường dẫn (My Drive\… / Shared Drive\…), chữ canh trái, chép được; đổi qua nút Đặt / Sửa vì
+                    // cần chọn kèm tài khoản. Chưa có tên đọc được thì hiện link.
+                    let duong = if d.link.trim().is_empty() {
+                        String::new()
+                    } else if d.ten.trim().is_empty() {
+                        d.link.trim().to_string()
                     } else {
-                        let ten = if d.ten.trim().is_empty() { d.link.trim() } else { d.ten.trim() };
-                        duong(ui, ten, rong_duong);
+                        crate::giao_dien::kho_dam_may::sheet::duong_drive_tu_ten(&d.ten)
+                    };
+                    let mut chu = duong.as_str();
+                    let o = ui.add_sized(egui::vec2(rong_duong, 32.0), hd::o_nhap_chi_doc(&mut chu).hint_text("Chưa đặt"));
+                    if !d.link.trim().is_empty() {
+                        o.on_hover_text(d.link.trim());
                     }
                     if nut(ui, if d.link.trim().is_empty() { "Đặt…" } else { "Sửa…" }) {
                         mo_drive = true;

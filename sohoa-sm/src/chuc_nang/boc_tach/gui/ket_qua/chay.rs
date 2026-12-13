@@ -119,6 +119,8 @@ pub(crate) struct SheetLam {
 pub(crate) struct SheetChon {
     pub ten: String,
     pub link: String,
+    /// Tab chọn trong hộp chọn Sheet; trống = tab của profile / tab mặc định.
+    pub tab: String,
 }
 
 /// Đọc trạng thái từng file trên Sheet đích (nền): khoá đường dẫn → OK hay chưa.
@@ -127,7 +129,9 @@ pub(crate) struct DocTrangThaiSheet {
     pub tab: String,
     /// Lúc bắt đầu đọc: Sheet ghi xong sau mốc này thì đọc lại.
     luc: std::time::SystemTime,
-    nhan: Option<mpsc::Receiver<Result<HashMap<String, bool>, String>>>,
+    nhan: Option<mpsc::Receiver<(Result<HashMap<String, bool>, String>, bool)>>,
+    /// Trạng thái lấy từ Excel (không dùng Sheet: không tick, hoặc không đọc được Sheet).
+    pub tu_excel: bool,
     pub kq: Option<Result<Arc<HashMap<String, bool>>, String>>,
 }
 
@@ -556,21 +560,35 @@ impl ManBocTach {
     /// Sheet có sẵn sẽ ghi lần chạy này (chọn lúc chạy, hoặc Sheet chỉ định của profile) kèm tab; `None` = tạo Sheet
     /// mới / không ghi Sheet.
     pub(crate) fn sheet_co_san(&self, cfg: &CauHinhBocTach) -> Option<(String, String)> {
+        if self.khong_sheet {
+            return None;
+        }
         let p = self.profile_hien_tai(cfg)?;
         let chinh = p.sheet.iter().find(|s| s.bat && !s.la_cu());
         let link = match &self.sheet_dich {
             Some(c) => c.link.clone(),
             None => chinh.filter(|s| !s.tao_moi).map(|s| s.link.trim().to_string())?,
         };
-        let tab = chinh.map(|s| s.tab.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| {
-            if self.nhieu_nguon() { p.ten.trim().to_string() } else { self.nguon_lam.get(self.i_nguon).map_or_else(|| Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone()) }
-        });
+        let tab = self.sheet_dich.as_ref().map(|c| c.tab.trim().to_string()).filter(|t| !t.is_empty()).or_else(|| chinh.map(|s| s.tab.trim().to_string()).filter(|t| !t.is_empty())).unwrap_or_else(|| self.tab_mac_dinh(cfg));
         Some((link, tab))
+    }
+
+    /// Tab ghi khi không đặt tên: tên thư mục nguồn (1 nguồn) / tên profile (nhiều nguồn).
+    pub(crate) fn tab_mac_dinh(&self, cfg: &CauHinhBocTach) -> String {
+        if self.nhieu_nguon() {
+            return self.profile_hien_tai(cfg).map_or_else(String::new, |p| p.ten.trim().to_string());
+        }
+        self.nguon_lam.get(self.i_nguon).map_or_else(|| Path::new(self.thu_muc.trim()).file_name().map_or_else(|| excel::TAB.to_string(), |s| s.to_string_lossy().into_owned()), |n| n.nhan.clone())
+    }
+
+    /// Nơi đọc trạng thái hàng đợi: Sheet đích (link, tab); không có Sheet mà Excel đã có → ("", tab Excel).
+    fn dich_trang_thai(&self, cfg: &CauHinhBocTach) -> Option<(String, String)> {
+        self.sheet_co_san(cfg).or_else(|| self.duong_dan_excel(cfg).filter(|f| f.exists()).map(|_| (String::new(), self.tab_excel_ghi())))
     }
 
     /// Mỗi khung hình: Sheet đích có sẵn đổi → đọc lại trạng thái từng file ở luồng nền; nhận kết quả khi xong.
     pub(crate) fn theo_doi_sheet_tt(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
-        let dich = self.sheet_co_san(cfg);
+        let dich = self.dich_trang_thai(cfg);
         match (&dich, &self.sheet_tt) {
             (None, _) => self.sheet_tt = None,
             // Cùng Sheet: đọc lại khi app vừa ghi xong lên Sheet (sau lần đọc trước)
@@ -585,7 +603,8 @@ impl ManBocTach {
         if let Some(d) = &mut self.sheet_tt {
             if let Some(n) = &d.nhan {
                 match n.try_recv() {
-                    Ok(kq) => {
+                    Ok((kq, tu_excel)) => {
+                        d.tu_excel = tu_excel;
                         d.kq = Some(kq.map(Arc::new));
                         d.nhan = None;
                     }
@@ -599,15 +618,33 @@ impl ManBocTach {
     /// Đọc (lại) trạng thái từng file trên Sheet `link` › `tab` ở luồng nền.
     pub(crate) fn doc_sheet_tt(&mut self, cfg: &CauHinhBocTach, link: String, tab: String, ctx: &egui::Context) {
         let (gui, nhan) = mpsc::channel();
-        let d = dich_sa(cfg, &link, &tab);
+        // Có Sheet: đọc Sheet; Sheet không đọc được (mất mạng, lỗi quyền…) hoặc không tick Sheet → đọc Excel
+        let d = if link.is_empty() { Err(String::new()) } else { dich_sa(cfg, &link, &tab) };
+        let excel_f = self.duong_dan_excel(cfg).filter(|f| f.exists());
+        let tab_excel = self.tab_excel_ghi();
         let ctx2 = ctx.clone();
         std::thread::spawn(move || {
-            let kq = d.and_then(|d| d.doc_bang()).map(|b| tron_sheet::trang_thai_theo_khoa(&b));
+            let tu_sheet = d.and_then(|d| d.doc_bang()).map(|b| tron_sheet::trang_thai_theo_khoa(&b));
+            let kq = match (tu_sheet, excel_f) {
+                (Ok(m), _) => (Ok(m), false),
+                (Err(_), Some(f)) => (excel::doc_bang_tab(&f, &tab_excel).map(|b| tron_sheet::trang_thai_theo_khoa(&b)), true),
+                (Err(e), None) => (Err(e), false),
+            };
             let _ = gui.send(kq);
             ctx2.request_repaint();
         });
         let kq = self.sheet_tt.as_ref().filter(|d| d.link == link && d.tab == tab).and_then(|d| d.kq.clone());
-        self.sheet_tt = Some(DocTrangThaiSheet { link, tab, luc: std::time::SystemTime::now(), nhan: Some(nhan), kq });
+        self.sheet_tt = Some(DocTrangThaiSheet { link, tab, luc: std::time::SystemTime::now(), nhan: Some(nhan), tu_excel: false, kq });
+    }
+
+    /// Đọc lại trạng thái trên Sheet đích (người duyệt vừa sửa cột Trạng thái / xoá dòng ngoài app), trừ khi đang đọc.
+    pub(crate) fn doc_lai_sheet_tt(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        if self.sheet_tt.as_ref().is_some_and(DocTrangThaiSheet::dang) {
+            return;
+        }
+        if let Some((link, tab)) = self.dich_trang_thai(cfg) {
+            self.doc_sheet_tt(cfg, link, tab, ctx);
+        }
     }
 
     /// Chạy theo trạng thái trên Sheet đích: file chưa OK (hoặc chỉ file chưa có trên Sheet) ở mọi nguồn của profile.
@@ -858,26 +895,35 @@ impl ManBocTach {
     /// 1 file 1 sheet gộp mọi nguồn (cột đầu "Nguồn"), đúng file đã chốt lúc bắt đầu chạy.
     pub(crate) fn ghi_excel(&mut self, cfg: &CauHinhBocTach) {
         let Some(loai) = self.loai_chon().cloned() else { return };
-        let Some(p) = self.profile_hien_tai(cfg) else { return };
-        // Chế độ Mặc định bỏ tick Excel (chỉ ghi Google Sheet)
-        if !p.excel {
+        let Some(f) = self.duong_dan_excel(cfg) else { return };
+        let b = self.bang_sheet(&loai);
+        if b.dong.is_empty() {
             return;
         }
-        if self.nhieu_nguon() {
-            let dong = self.tat_ca_dong(&loai);
-            if dong.is_empty() {
-                return;
-            }
-            let f = self.excel_nhieu(cfg, p);
-            self.excel = Some(excel::ghi_nhieu_nguon(&f, &loai, &dong));
-        } else {
-            let dong: Vec<DongExcel> = (0..self.files.len()).filter_map(|i| self.dong_excel(i, &loai)).collect();
-            if dong.is_empty() {
-                return;
-            }
-            let Some(f) = self.duong_dan_excel_mot_nguon(cfg) else { return };
-            self.excel = Some(excel::ghi(&f, &loai, &dong));
+        self.excel = Some(excel::ghi_tron_tab(&f, &self.tab_excel_ghi(), &b));
+    }
+
+    /// Tab Excel ghi lần chạy này: tab người dùng chọn ở hộp Kết quả, mặc định `Boc_tach` (chưa có thì tự tạo).
+    pub(crate) fn tab_excel_ghi(&self) -> String {
+        self.tab_excel.as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or(excel::TAB).to_string()
+    }
+
+    /// File Excel của lần chạy: nhiều nguồn → file gộp đã chốt; 1 nguồn → file theo mẫu tên.
+    pub(crate) fn duong_dan_excel(&self, cfg: &CauHinhBocTach) -> Option<PathBuf> {
+        if let Some(f) = &self.excel_chon {
+            return Some(f.clone());
         }
+        let p = self.profile_hien_tai(cfg)?;
+        if self.nhieu_nguon() { Some(self.excel_nhieu(cfg, p)) } else { self.duong_dan_excel_mot_nguon(cfg) }
+    }
+
+    /// File Excel để hiện ở hộp chọn nơi ghi: như `duong_dan_excel`; chưa có nguồn thì đường dẫn dự kiến (thư mục ghi + tên theo
+    /// mẫu của profile) để người dùng thấy file sẽ được tạo ở đâu.
+    pub(crate) fn duong_dan_excel_hien(&self, cfg: &CauHinhBocTach) -> Option<PathBuf> {
+        self.duong_dan_excel(cfg).or_else(|| {
+            let p = self.profile_hien_tai(cfg)?;
+            Some(lan_chay::duong_dan_nhieu_nguon(&self.thu_muc_excel(cfg), &p.ten, &p.ten_excel, &chrono::Local::now()))
+        })
     }
 
     // ----- Google Sheet / sao lưu -----
@@ -902,8 +948,11 @@ impl ManBocTach {
         let tab_cua = |s: &crate::chuc_nang::boc_tach::core::profile::SheetProfile| if s.tab.trim().is_empty() { tab_mac_dinh.clone() } else { s.tab.trim().to_string() };
         // Sheet chọn lúc chạy thay cho Sheet tạo mới / chỉ định của profile (Sheet cũ trong Kho vẫn ghi)
         let mut ds_ghi: Vec<crate::chuc_nang::boc_tach::core::profile::SheetProfile> = p.sheet.iter().filter(|s| s.bat).cloned().collect();
-        if let Some(c) = &self.sheet_dich {
-            let tab = ds_ghi.iter().find(|s| !s.la_cu()).map(|s| s.tab.clone()).unwrap_or_default();
+        if self.khong_sheet {
+            ds_ghi.clear();
+        }
+        if let (Some(c), false) = (&self.sheet_dich, self.khong_sheet) {
+            let tab = Some(c.tab.clone()).filter(|t| !t.trim().is_empty()).or_else(|| ds_ghi.iter().find(|s| !s.la_cu()).map(|s| s.tab.clone())).unwrap_or_default();
             ds_ghi.retain(|s| s.la_cu());
             ds_ghi.insert(0, crate::chuc_nang::boc_tach::core::profile::SheetProfile { link: c.link.clone(), tab, ..crate::chuc_nang::boc_tach::core::profile::SheetProfile::co_san(String::new()) });
         }

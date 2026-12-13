@@ -249,8 +249,25 @@ pub(crate) fn nut_xep(ui: &mut egui::Ui, nhan: &str, icon: Option<&str>, kieu: K
 /// Hộp modal kiểu Red Hat: tấm trắng bo 20, tiêu đề đậm 20 + nút ✕, rồi `noi_dung` (thân và chân do nơi gọi vẽ).
 /// `dong` được đặt true khi bấm ✕.
 pub(crate) fn hop<R>(ctx: &egui::Context, id: &'static str, kich: egui::Vec2, tieu_de: &str, dong: &mut bool, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> egui::ModalResponse<R> {
-    let khung = egui::Frame::new().fill(Color32::WHITE).corner_radius(20).shadow(egui::Shadow { offset: [0, 24], blur: 70, spread: 0, color: Color32::from_black_alpha(102) });
-    egui::Modal::new(egui::Id::unique(id)).frame(khung).backdrop_color(Color32::from_rgba_unmultiplied(21, 21, 21, 128)).show(ctx, |ui| {
+    egui::Modal::new(egui::Id::unique(id)).frame(khung_hop()).backdrop_color(Color32::from_rgba_unmultiplied(21, 21, 21, 128)).show(ctx, |ui| than_hop(ui, kich, tieu_de, dong, noi_dung))
+}
+
+/// Như `hop` nhưng không chặn app (không nền mờ): nổi giữa cửa sổ, phần còn lại vẫn bấm được. Trả `true` ở phần tử
+/// thứ hai khi người dùng bấm ra ngoài hộp hoặc nhấn Esc (nơi gọi đóng hộp).
+pub(crate) fn hop_noi<R>(ctx: &egui::Context, id: &'static str, kich: egui::Vec2, tieu_de: &str, dong: &mut bool, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> (R, bool) {
+    let ph = egui::Area::new(egui::Id::unique(id)).order(egui::Order::Foreground).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| khung_hop().show(ui, |ui| than_hop(ui, kich, tieu_de, dong, noi_dung)).inner);
+    let o = ph.response.rect;
+    let ngoai = ctx.input(|i| i.key_pressed(egui::Key::Escape) || (i.pointer.any_pressed() && i.pointer.press_origin().is_some_and(|p| !o.contains(p))));
+    (ph.inner, ngoai)
+}
+
+fn khung_hop() -> egui::Frame {
+    egui::Frame::new().fill(Color32::WHITE).corner_radius(20).shadow(egui::Shadow { offset: [0, 24], blur: 70, spread: 0, color: Color32::from_black_alpha(102) })
+}
+
+/// Thân chung của `hop` / `hop_noi`: tiêu đề + nút ✕ rồi `noi_dung`.
+fn than_hop<R>(ui: &mut egui::Ui, kich: egui::Vec2, tieu_de: &str, dong: &mut bool, noi_dung: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    {
         let man = ui.ctx().content_rect();
         ui.set_width(kich.x.min(man.width() - 40.0));
         if kich.y > 0.0 {
@@ -271,7 +288,7 @@ pub(crate) fn hop<R>(ctx: &egui::Context, id: &'static str, kich: egui::Vec2, ti
             *dong = true;
         }
         noi_dung(ui)
-    })
+    }
 }
 
 /// Chân hộp `hop`: kẻ trên, đệm 14 × 24; `trai` vẽ phía trái, `phai` vẽ từ mép phải vào (nút đầu tiên nằm sát phải).

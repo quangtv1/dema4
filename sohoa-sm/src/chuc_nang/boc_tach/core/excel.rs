@@ -137,6 +137,83 @@ fn ghi_vao(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel], nguon: Opti
     wb.save(duong_dan).map_err(|e| format!("Không ghi được {}: {e}", duong_dan.display()))
 }
 
+/// Bảng chữ của mọi tab trong file xlsx, theo thứ tự tab.
+fn doc_het(duong_dan: &Path) -> Result<Vec<(String, Vec<Vec<String>>)>, String> {
+    use calamine::{open_workbook_auto, Reader};
+    let mut wb = open_workbook_auto(duong_dan).map_err(|e| format!("Không đọc được {}: {e}", duong_dan.display()))?;
+    let ten: Vec<String> = wb.sheet_names().to_vec();
+    ten.into_iter()
+        .map(|t| {
+            let r = wb.worksheet_range(&t).map_err(|e| format!("Không đọc được tab {t}: {e}"))?;
+            let mut bang: Vec<Vec<String>> = r.rows().map(|d| d.iter().map(ToString::to_string).collect()).collect();
+            while bang.last().is_some_and(|d| d.iter().all(|c| c.trim().is_empty())) {
+                bang.pop();
+            }
+            Ok((t, bang))
+        })
+        .collect()
+}
+
+/// Tên các tab của file xlsx (theo thứ tự gốc); file chưa có → rỗng.
+pub fn doc_cac_tab(duong_dan: &Path) -> Result<Vec<String>, String> {
+    if !duong_dan.exists() {
+        return Ok(Vec::new());
+    }
+    Ok(doc_het(duong_dan)?.into_iter().map(|(t, _)| t).collect())
+}
+
+/// Bảng (cả dòng tiêu đề) của 1 tab; file hoặc tab chưa có → rỗng.
+pub fn doc_bang_tab(duong_dan: &Path, tab: &str) -> Result<Vec<Vec<String>>, String> {
+    if !duong_dan.exists() {
+        return Ok(Vec::new());
+    }
+    Ok(doc_het(duong_dan)?.into_iter().find(|(t, _)| t == tab).map(|(_, b)| b).unwrap_or_default())
+}
+
+/// Ghi `b` vào tab `tab` của file xlsx, giống ghi lên Google Sheet: dòng cùng khoá "Đường dẫn" thay tại chỗ, dòng khác
+/// giữ nguyên, file chưa có thì thêm cuối. File chưa có thì tạo; tab chưa có thì thêm. Các tab khác giữ giá trị (mất
+/// định dạng). File đang mở (khoá ghi) → ghi bản có hậu tố thời gian bên cạnh. File hỏng → báo lỗi, không ghi đè.
+pub fn ghi_tron_tab(duong_dan: &Path, tab: &str, b: &super::tron_sheet::BangGhi) -> Result<PathBuf, String> {
+    let mut cac_tab = if duong_dan.exists() { doc_het(duong_dan)? } else { Vec::new() };
+    let goc = cac_tab.iter().find(|(t, _)| t == tab).map(|(_, g)| g.clone()).unwrap_or_default();
+    let moi = super::tron_sheet::tron(&goc, b);
+    match cac_tab.iter_mut().find(|(t, _)| t == tab) {
+        Some(x) => x.1 = moi,
+        None => cac_tab.push((tab.to_string(), moi)),
+    }
+    ghi_hoac_ban_khac(duong_dan, |p| ghi_cac_tab(p, &cac_tab, tab))
+}
+
+fn ghi_cac_tab(duong_dan: &Path, cac_tab: &[(String, Vec<Vec<String>>)], tab_chinh: &str) -> Result<(), String> {
+    let mut wb = Workbook::new();
+    let dam = Format::new().set_bold().set_background_color(0xF3F3F3).set_text_wrap().set_align(FormatAlign::VerticalCenter);
+    let chu = Format::new().set_num_format("@").set_text_wrap().set_align(FormatAlign::VerticalCenter);
+    for (ten, bang) in cac_tab {
+        let ws = wb.add_worksheet();
+        ws.set_name(ten).map_err(|e| e.to_string())?;
+        for (r, d) in bang.iter().enumerate() {
+            for (c, v) in d.iter().enumerate() {
+                let f = if r == 0 && ten == tab_chinh { &dam } else { &chu };
+                ws.write_string_with_format(r as u32, c as u16, v, f).map_err(|e| e.to_string())?;
+            }
+        }
+        if ten == tab_chinh {
+            let rong = bang.first().map_or(0, Vec::len);
+            for (c, t) in bang.first().into_iter().flatten().enumerate() {
+                ws.set_column_width(c as u16, rong_cot(t).0).map_err(|e| e.to_string())?;
+            }
+            ws.set_freeze_panes(1, 0).map_err(|e| e.to_string())?;
+            if rong > 0 {
+                ws.autofilter(0, 0, bang.len().saturating_sub(1) as u32, (rong - 1) as u16).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    if let Some(cha) = duong_dan.parent() {
+        std::fs::create_dir_all(cha).map_err(|e| format!("Không tạo được thư mục {}: {e}", cha.display()))?;
+    }
+    wb.save(duong_dan).map_err(|e| format!("Không ghi được {}: {e}", duong_dan.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::loai_tai_lieu::co_san;
@@ -195,6 +272,31 @@ mod tests {
         assert!(["Tên file", "Hồ sơ", "Số trang", "Loại văn bản", "Ngày tháng", "Người ký"].iter().all(|t| rong_cot(t).0 < rong_cot("Trích yếu").0), "Trích yếu rộng nhất");
         let khop: Vec<_> = ["so_ky_hieu", "ngay_thang", "tac_gia", "trich_yeu"].iter().map(|b| bang.tieu_de.iter().any(|t| crate::chuc_nang::muc_luc::core::khop::chuan_hoa(t) == crate::chuc_nang::muc_luc::core::khop::chuan_hoa(b))).collect();
         assert_eq!(khop, [true; 4]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ghi_tron_tab_tao_file_them_tab_va_giu_tab_khac() {
+        use super::super::tron_sheet::BangGhi;
+        let d = std::env::temp_dir().join(format!("dema4_bt_excel_tab_{}", std::process::id()));
+        let f = d.join("x.xlsx");
+        let td = vec!["Đường dẫn".to_string(), "Trạng thái".to_string(), "Ghi chú".to_string()];
+        let b1 = BangGhi::moi(td.clone(), vec![vec!["a".into(), "Lỗi".into(), "".into()], vec!["b".into(), "OK".into(), "".into()]]);
+        assert!(doc_cac_tab(&f).unwrap().is_empty());
+        ghi_tron_tab(&f, "T1", &b1).unwrap();
+        // Tab khác: file có sẵn được giữ giá trị, tab T1 trộn (a đổi, c thêm)
+        ghi_tron_tab(&f, "T2", &BangGhi::moi(td.clone(), vec![vec!["z".into(), "OK".into(), "".into()]])).unwrap();
+        let b2 = BangGhi { tieu_de: td, dong: vec![vec!["a".into(), "OK".into(), "".into()], vec!["c".into(), "OK".into(), "".into()]], so_thay: 1 };
+        ghi_tron_tab(&f, "T1", &b2).unwrap();
+        assert_eq!(doc_cac_tab(&f).unwrap(), ["T1", "T2"]);
+        let t1 = doc_bang_tab(&f, "T1").unwrap();
+        assert_eq!(t1.iter().map(|r| (r[0].as_str(), r[1].as_str())).collect::<Vec<_>>(), [("Đường dẫn", "Trạng thái"), ("a", "OK"), ("b", "OK"), ("c", "OK")]);
+        assert_eq!(doc_bang_tab(&f, "T2").unwrap()[1][0], "z");
+        assert!(doc_bang_tab(&f, "khong_co").unwrap().is_empty());
+        // File hỏng: báo lỗi, không ghi đè
+        std::fs::write(&f, b"khong phai xlsx").unwrap();
+        assert!(ghi_tron_tab(&f, "T1", &b2).is_err());
+        assert_eq!(std::fs::read(&f).unwrap(), b"khong phai xlsx");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

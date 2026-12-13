@@ -47,10 +47,18 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     // Phải: Mở Excel (xám khi chưa có) · Mở GSheet · thu / mở
     let o_dong = Rect::from_center_size(egui::pos2(dau.right() - 18.0, dau.center().y), egui::vec2(22.0, 22.0));
     let ph_dong = ui.interact(o_dong, ui.scope_id().with("bt_kq_gon"), Sense::click());
-    bt::ve(&p, o_dong.shrink(4.0), if m.kq.gon_bang { BieuTuong::HienDong } else { BieuTuong::AnDong }, CHU);
+    // Icon báo việc của lần bấm tới: Giữa → mở đầy, Đầy → thu gọn, Gọn → mở giữa
+    let (icon, goi) = match m.kq.co_bang {
+        super::CoBang::Giua => (BieuTuong::PhongTo, "Mở đầy bảng Kết quả bóc"),
+        super::CoBang::Day => (BieuTuong::AnDong, "Thu gọn bảng Kết quả bóc"),
+        super::CoBang::Gon => (BieuTuong::HienDong, "Mở bảng Kết quả bóc ở giữa"),
+    };
+    bt::ve(&p, o_dong.shrink(4.0), icon, CHU);
+    let ph_dong = ph_dong.on_hover_text(goi);
     ph_dong.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Thu / mở bảng Kết quả bóc"));
     if ph_dong.clicked() || ph_dau.clicked() {
-        m.kq.gon_bang = !m.kq.gon_bang;
+        m.kq.co_bang = m.kq.co_bang.tiep();
+        m.kq.ve_giua = m.kq.co_bang == super::CoBang::Giua;
     }
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(dau.right() - 440.0, dau.top()), egui::pos2(o_dong.left() - 8.0, dau.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     con.spacing_mut().item_spacing.x = 4.0;
@@ -88,7 +96,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     }
     con.add_space(10.0);
     crate::giao_dien::khung_hop::o_tick(&mut con, &mut m.kq.xuong_dong, "Xuống dòng").on_hover_text("Chữ dài xuống dòng trong ô, dòng cao theo nội dung (tắt: cắt \"…\", rê chuột xem đủ)");
-    if m.kq.gon_bang {
+    if m.kq.co_bang == super::CoBang::Gon {
         ui.allocate_rect(khung, Sense::hover());
         return;
     }

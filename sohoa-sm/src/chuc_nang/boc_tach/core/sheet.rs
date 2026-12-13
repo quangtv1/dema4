@@ -246,12 +246,24 @@ pub fn kiem_tra_sa(file_khoa: &str, link: &str) -> Result<(String, Vec<String>),
 
 /// Kiểm 1 Sheet (service account / tài khoản Google) như `kiem_tra_sa`.
 pub fn kiem_tra_sheet(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>), String> {
-    let id = id_sheet(link).ok_or("Link Google Sheet không đúng — dán link dạng https://docs.google.com/spreadsheets/d/…")?;
+    let (ten, tab) = doc_ten_va_tab(cach, link)?;
+    let id = id_sheet(link).unwrap_or_default();
     let tk = token_cach(cach, PHAM_VI)?;
     let google = matches!(cach, CachGhi::Google { .. });
     let auth = format!("Bearer {tk}");
     let a = agent();
-    let v = tra_loi(a.get(&format!("{URL_SHEETS}/{id}?fields=properties.title,sheets.properties.title")).header("Authorization", &auth).call()).map_err(|e| {
+    let yc = json!({ "requests": [{ "updateSpreadsheetProperties": { "properties": { "title": ten }, "fields": "title" } }] });
+    tra_loi(a.post(&format!("{URL_SHEETS}/{id}:batchUpdate")).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))
+        .map_err(|_| if google { "Đọc được Sheet nhưng tài khoản chỉ có quyền xem — cần quyền Biên tập".to_string() } else { "Đọc được Sheet nhưng chưa có quyền ghi — chia sẻ cho email service account quyền Biên tập".to_string() })?;
+    Ok((ten, tab))
+}
+
+/// Tên file Google Sheet + tên các tab (chỉ đọc, không thử ghi).
+pub fn doc_ten_va_tab(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>), String> {
+    let id = id_sheet(link).ok_or("Link Google Sheet không đúng — dán link dạng https://docs.google.com/spreadsheets/d/…")?;
+    let tk = token_cach(cach, PHAM_VI)?;
+    let google = matches!(cach, CachGhi::Google { .. });
+    let v = tra_loi(agent().get(&format!("{URL_SHEETS}/{id}?fields=properties.title,sheets.properties.title")).header("Authorization", &format!("Bearer {tk}")).call()).map_err(|e| {
         if e.contains("Không có quyền") || e.contains("Không tìm thấy") {
             if google { "Tài khoản Google không mở được Sheet này (chưa được chia sẻ hoặc link sai)".to_string() } else { "Chưa chia sẻ Sheet cho email service account (hoặc link sai)".to_string() }
         } else {
@@ -260,9 +272,6 @@ pub fn kiem_tra_sheet(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>
     })?;
     let ten = v["properties"]["title"].as_str().unwrap_or_default().to_string();
     let tab = v["sheets"].as_array().into_iter().flatten().filter_map(|s| s["properties"]["title"].as_str().map(str::to_string)).collect();
-    let yc = json!({ "requests": [{ "updateSpreadsheetProperties": { "properties": { "title": ten }, "fields": "title" } }] });
-    tra_loi(a.post(&format!("{URL_SHEETS}/{id}:batchUpdate")).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))
-        .map_err(|_| if google { "Đọc được Sheet nhưng tài khoản chỉ có quyền xem — cần quyền Biên tập".to_string() } else { "Đọc được Sheet nhưng chưa có quyền ghi — chia sẻ cho email service account quyền Biên tập".to_string() })?;
     Ok((ten, tab))
 }
 

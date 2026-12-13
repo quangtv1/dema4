@@ -112,6 +112,11 @@ pub fn day(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str, gon: &mut
     day_tuy_chon(ui, id, Some((tim, goi_y)), Some(gon));
 }
 
+/// Dải đáy chỉ có nút thu gọn / mở rộng (cột trái không có gì để tìm, vd. danh sách "Gần đây").
+pub fn day_chi_thu_gon(ui: &mut egui::Ui, id: &str, gon: &mut bool) {
+    day_tuy_chon(ui, id, None, Some(gon));
+}
+
 /// Dải đáy chỉ có ô tìm (nút thu gọn / mở rộng nằm nơi khác, vd. hàng tab).
 pub fn day_tim(ui: &mut egui::Ui, id: &str, tim: &mut String, goi_y: &str) {
     day_tuy_chon(ui, id, Some((tim, goi_y)), None);

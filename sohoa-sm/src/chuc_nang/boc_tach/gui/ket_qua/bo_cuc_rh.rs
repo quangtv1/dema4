@@ -25,7 +25,7 @@ pub(crate) fn ve_rh(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach,
     }
     let khe = bk.khe;
     // Nguồn đọc thẳng qua URL: không có PDF trên máy để xem — chỉ bảng kết quả, chiếm cả vùng
-    if m.nguon_url() {
+    if m.nguon_url() || m.kq.co_bang == super::CoBang::Day {
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
             the(ui, bk, Margin::ZERO, true, |ui| {
                 ui.spacing_mut().item_spacing = sp;
@@ -36,10 +36,15 @@ pub(crate) fn ve_rh(m: &mut ManBocTach, ui: &mut egui::Ui, cfg: &CauHinhBocTach,
         return;
     }
     // `khe` nằm trong panel nên mép kéo rơi đúng vào khe giữa hai khối
+    // Giữa: mặc định chia đôi vùng Kết quả; kéo mép trên để mở rộng / thu hẹp (chừa tối thiểu 120 cho PDF và trường)
+    let tong = ui.available_height();
+    let nua = (tong / 2.0).max(60.0 + khe);
     let khung_duoi = egui::Frame::new().inner_margin(Margin { top: khe as i8, ..Margin::ZERO });
-    let mut p = egui::Panel::bottom("bt_kq_bang_rh").show_separator_line(false).frame(khung_duoi).resizable(!m.kq.gon_bang).size_range(60.0 + khe..=400.0 + khe).default_size(150.0 + khe);
-    if m.kq.gon_bang {
+    let mut p = egui::Panel::bottom("bt_kq_bang_rh_doi").show_separator_line(false).frame(khung_duoi).resizable(m.kq.co_bang != super::CoBang::Gon).size_range(60.0 + khe..=(tong - 120.0).max(60.0 + khe)).default_size(nua);
+    if m.kq.co_bang == super::CoBang::Gon {
         p = p.exact_size(cao_dong_bang() + 1.0 + khe);
+    } else if std::mem::take(&mut m.kq.ve_giua) {
+        p = p.exact_size(nua);
     }
     p.show(ui, |ui| {
         the(ui, bk, Margin::ZERO, true, |ui| {

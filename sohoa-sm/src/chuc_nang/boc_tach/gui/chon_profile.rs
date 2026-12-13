@@ -3,7 +3,7 @@
 //! đồng bộ về bộ đệm (dùng lại `nguon_kho`), các nguồn nạp lần lượt. Kết quả đọc, sao lưu, "Gần đây" vẫn theo từng thư mục;
 //! chỉ lúc chạy cả profile mới gộp (`ket_qua/chay.rs`).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::time::Duration;
 
@@ -11,6 +11,13 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense};
 
 use super::nguon_kho::KetQuaKho;
 use super::{FilePdf, ManBocTach};
+
+/// Nơi mở khi bấm "Xem kết quả".
+pub(crate) enum NoiXem {
+    Sheet(String),
+    Excel(PathBuf),
+}
+
 use crate::chuc_nang::boc_tach::core::lan_chay;
 use crate::chuc_nang::boc_tach::core::profile::{khoa_mo_hinh, tim, GioiHan, LoaiMoHinh, MoHinhKho, ProfileBocTach, ViTriNguon, MA_NHANH};
 use crate::chung::cau_hinh::CauHinhBocTach;
@@ -176,6 +183,17 @@ impl ManBocTach {
 
     fn dat_profile(&mut self, ma: &str, cfg: &CauHinhBocTach, ctx: &egui::Context) {
         let Some(p) = tim_profile(cfg, ma) else { return };
+        // Sang profile khác: Sheet chọn lúc chạy và Sheet đang đồng bộ là của profile cũ — ghi nốt rồi bỏ, để không ghi
+        // nhầm sang Sheet đó và không nhớ nó vào "Sheet lần trước" của profile mới
+        if self.profile.as_deref() != Some(ma) {
+            self.chot_sheet(None);
+            self.sheet.clear();
+            self.sheet_dich = None;
+            self.khong_sheet = false;
+            self.tab_excel = None;
+            self.excel_chon = None;
+            self.sheet_tt = None;
+        }
         self.bo_chon = false;
         self.profile = Some(ma.to_string());
         self.ghi_de = false;
@@ -198,6 +216,30 @@ impl ManBocTach {
         } else if let Some(p) = self.profile_hien_tai(cfg) {
             let nguon = nguon_tu_profile(p);
             self.nap_nguon(nguon, cfg, ctx);
+        }
+        self.doc_lai_sheet_tt(cfg, ctx);
+    }
+
+    /// Thay nút "Nạp lại": F5 quét lại mọi nguồn; quay lại cửa sổ app (vừa chép thêm PDF ở Finder / Explorer) thì tự quét
+    /// lại khi mọi nguồn nằm trên máy và chỉ có 1 nguồn (nguồn kho phải gọi mạng, nhiều nguồn thì nạp lại làm mất nguồn
+    /// đang xem — hai trường hợp này dùng F5). Không quét khi đang chạy / đang nạp.
+    pub(crate) fn tu_nap_lai(&mut self, cfg: &CauHinhBocTach, ctx: &egui::Context) {
+        let focus = ctx.input(|i| i.viewport().focused);
+        let quay_lai = focus == Some(true) && self.focus_truoc == Some(false);
+        if focus.is_some() {
+            self.focus_truoc = focus;
+        }
+        if self.dang_chay() || self.dang_nap() || self.profile.is_none() || self.nguon_lam.is_empty() {
+            return;
+        }
+        // Quay lại app (thường là vừa sửa Sheet trên trình duyệt): đếm lại file chưa OK theo Sheet
+        if quay_lai {
+            self.doc_lai_sheet_tt(cfg, ctx);
+        }
+        let f5 = !ctx.text_edit_focused() && ctx.input(|i| i.key_pressed(egui::Key::F5));
+        let mot_nguon_may = self.nguon_lam.len() == 1 && matches!(self.nguon_lam[0].vi_tri, ViTriNguon::May { .. });
+        if f5 || (quay_lai && mot_nguon_may) {
+            self.nap_lai_nguon(cfg, ctx);
         }
     }
 
@@ -500,6 +542,64 @@ impl ManBocTach {
         if n_sheet > 0 { format!("{excel} · {n_sheet} Google Sheet") } else { excel }
     }
 
+    /// Chữ hiện trong ô Kết quả (cả chế độ Mặc định lẫn profile): có Google Sheet → url Sheet (Sheet tạo mới chưa có url →
+    /// "Google Sheet mới"); chọn Đường dẫn → thư mục ghi Excel; Cạnh gốc → thư mục cạnh nguồn + quy luật đặt tên file.
+    pub(crate) fn noi_ghi_hien(&self, cfg: &CauHinhBocTach) -> String {
+        let excel = self.noi_ghi_excel(cfg);
+        // Giống prototype: "Google Sheet › tên › tab" khi ghi Sheet (Excel vẫn ghi kèm), không thì "Excel › file › tab"
+        let Some((link, tab)) = self.sheet_co_san(cfg) else {
+            return format!("Excel › {} › {}", Self::ten_file_cuoi(&excel), self.tab_excel_ghi());
+        };
+        let ten = match &self.sheet_dich {
+            Some(c) if !c.ten.trim().is_empty() => c.ten.trim().to_string(),
+            _ if link.trim().is_empty() => "Google Sheet mới".to_string(),
+            _ => link.trim().to_string(),
+        };
+        format!("Google Sheet › {ten} › {tab} + Excel")
+    }
+
+    /// Phần tên file cuối của chữ đường dẫn Excel.
+    fn ten_file_cuoi(duong_dan: &str) -> String {
+        if !duong_dan.ends_with(".xlsx") {
+            return duong_dan.to_string();
+        }
+        duong_dan.rsplit(['/', '\\']).next().unwrap_or(duong_dan).to_string()
+    }
+
+    /// Nơi ghi Excel dạng chữ: thư mục Đường dẫn của profile, hoặc Cạnh gốc theo mẫu tên.
+    fn noi_ghi_excel(&self, cfg: &CauHinhBocTach) -> String {
+        let Some(p) = self.profile_hien_tai(cfg) else { return "—".into() };
+        if !p.thu_muc_excel.trim().is_empty() {
+            return p.thu_muc_excel.trim().to_string();
+        }
+        let tach = std::path::MAIN_SEPARATOR;
+        if self.nhieu_nguon() {
+            let ten = if p.ten_excel.trim().is_empty() { format!("{}_<ngày giờ>", p.ten.trim()) } else { p.ten_excel.trim().to_string() };
+            return format!("{}{tach}{ten}.xlsx", self.thu_muc_excel(cfg).display());
+        }
+        let mau = p.mau_excel(&cfg.mau_ten_excel);
+        let cha = if self.thu_muc.trim().is_empty() {
+            "Cạnh thư mục PDF".to_string()
+        } else if self.nguon.is_some() || !cfg.thu_muc_mac_dinh.trim().is_empty() {
+            self.thu_muc_excel(cfg).display().to_string()
+        } else {
+            Path::new(self.thu_muc.trim()).parent().map_or_else(|| self.thu_muc.trim().to_string(), |c| c.display().to_string())
+        };
+        format!("{cha}{tach}{mau}.xlsx")
+    }
+
+    /// Thư mục chứa file Excel sẽ ghi (lệnh "Mở thư mục Excel" trong ô Kết quả); chưa biết → `None`.
+    pub(crate) fn thu_muc_ghi_excel(&self, cfg: &CauHinhBocTach) -> Option<PathBuf> {
+        let p = self.profile_hien_tai(cfg)?;
+        if !p.thu_muc_excel.trim().is_empty() {
+            return Some(PathBuf::from(p.thu_muc_excel.trim()));
+        }
+        if self.nhieu_nguon() {
+            return Some(self.thu_muc_excel(cfg));
+        }
+        self.duong_dan_excel_mot_nguon(cfg).and_then(|f| f.parent().map(Path::to_path_buf))
+    }
+
     /// (Tên mô hình, nơi ghi) cho hộp xác nhận chạy.
     pub(crate) fn mo_hinh_va_ghi_ra(&self, cfg: &CauHinhBocTach) -> (String, String) {
         (self.ten_mo_hinh_profile(cfg), self.tom_tat_ghi_ra(cfg))
@@ -507,6 +607,9 @@ impl ManBocTach {
 
     /// Link của Google Sheet đầu tiên đang bật trong profile (nút "Mở GSheet"); trống khi không có.
     pub(crate) fn link_sheet(&self, cfg: &CauHinhBocTach) -> String {
+        if self.khong_sheet {
+            return String::new();
+        }
         // Đang / vừa ghi: link thật của lần chạy (gồm Sheet tạo mới trong thư mục Drive)
         if let Some(l) = self.sheet.iter().map(|s| s.link.lock().unwrap().clone()).find(|l| !l.is_empty()) {
             return l;
@@ -521,6 +624,30 @@ impl ManBocTach {
             .map(|s| if s.la_cu() { cfg.ds_sheet.iter().find(|k| k.ma == s.ma).map_or_else(String::new, |k| k.link.trim().to_string()) } else { s.link.trim().to_string() })
             .find(|l| !l.is_empty())
             .unwrap_or_default()
+    }
+
+    /// Nơi xem lại kết quả khi chưa tắt app: Google Sheet nếu có link, không thì file Excel đã ghi. `None` khi chưa có kết quả
+    /// nào hoặc chưa có nơi nào để mở.
+    pub(crate) fn noi_xem_ket_qua(&self, cfg: &CauHinhBocTach) -> Option<NoiXem> {
+        if !self.tt.iter().any(|t| matches!(t, super::ket_qua::TrangThai::Xong(_))) {
+            return None;
+        }
+        let link = self.link_sheet(cfg);
+        if !link.is_empty() {
+            return Some(NoiXem::Sheet(link));
+        }
+        match &self.excel {
+            Some(Ok(p)) if p.exists() => Some(NoiXem::Excel(p.clone())),
+            _ => None,
+        }
+    }
+
+    /// Mở nơi xem kết quả: Sheet trên trình duyệt, Excel bằng app mặc định của máy.
+    pub(crate) fn mo_noi_xem(ctx: &egui::Context, noi: &NoiXem) {
+        match noi {
+            NoiXem::Sheet(link) => ctx.open_url(egui::OpenUrl::new_tab(link)),
+            NoiXem::Excel(p) => crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(p),
+        }
     }
 
     // ----- Giao diện dùng chung 2 mẫu -----
@@ -604,7 +731,7 @@ impl ManBocTach {
         let n = &self.nguon_lam[j];
         let so = if j == self.i_nguon && n.tinh_trang == TinhTrangNguon::San { self.files.len() } else { n.files.len() };
         match &n.tinh_trang {
-            TinhTrangNguon::San => format!("{} · {} file", n.nhan, crate::giao_dien::dinh_dang::so_nguyen(so)),
+            TinhTrangNguon::San => format!("{} ({} file)", n.nhan, crate::giao_dien::dinh_dang::so_nguyen(so)),
             t => format!("{} — {}", n.nhan, chu_tinh_trang(t)),
         }
     }

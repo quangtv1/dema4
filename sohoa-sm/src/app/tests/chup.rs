@@ -1194,28 +1194,63 @@ fn chup_profile_doc() {
     chup("doc_pf2_lo.png", Some((1, 2, true)));
 }
 
-/// Hai dòng đầu vào màn Bóc tách (chế độ Mặc định 1-1 và profile, hai bề rộng cửa sổ) + thẻ Tài khoản Google ở Cấu hình ›
-/// Kho đám mây. Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_dau_vao_boc_tach
+/// Hai dòng đầu vào màn Bóc tách: chế độ Mặc định 1-1 và profile, ba kiểu nơi ghi (Cạnh gốc / Đường dẫn / Google Sheet),
+/// ba bề rộng cửa sổ + thẻ Tài khoản Google ở Cấu hình › Kho đám mây.
+/// Chạy: DEMA4_ANH=<thư mục ảnh> cargo test --release -- --ignored chup_dau_vao_boc_tach
 #[test]
 #[ignore = "cần GPU"]
 fn chup_dau_vao_boc_tach() {
-    use crate::chuc_nang::boc_tach::core::profile::{ProfileBocTach, MA_NHANH};
+    use crate::chuc_nang::boc_tach::core::profile::{NguonProfile, ProfileBocTach, SheetProfile, ViTriNguon, MA_NHANH};
     let thu_muc_anh = PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
-    let mut cfg = crate::chung::cau_hinh::CauHinh::default();
-    cfg.boc_tach.ds_profile.push(ProfileBocTach { ma: "p1".into(), ten: "Văn bản hành chính".into(), dung: true, ..ProfileBocTach::nhanh() });
-    for (ten, rong, profile) in [("bt_dau_1_1_1440.png", 1440.0, MA_NHANH), ("bt_dau_1_1_1200.png", 1200.0, MA_NHANH), ("bt_dau_profile_1440.png", 1440.0, "p1"), ("bt_dau_profile_1200.png", 1200.0, "p1")] {
-        let mut cfg = cfg.clone();
+    let d = std::env::temp_dir().join(format!("dema4_chup_dau_vao_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    let nguon_tm = d.join("Ho_so_610");
+    std::fs::create_dir_all(&nguon_tm).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&nguon_tm.join("610.1.pdf"), 2);
+    let nguon = vec![NguonProfile::moi(ViTriNguon::May { thu_muc: nguon_tm.display().to_string() })];
+    let sheet = |link: &str| vec![SheetProfile { ma: String::new(), tab: String::new(), bat: true, tao_moi: link.is_empty(), ten_moi: String::new(), link: link.into() }];
+    let link = "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit";
+    let mut goc = crate::chung::cau_hinh::CauHinh::default();
+    goc.boc_tach.ds_profile.push(ProfileBocTach { ma: "p1".into(), ten: "Văn bản hành chính".into(), dung: true, nguon: nguon.clone(), ..ProfileBocTach::nhanh() });
+    goc.boc_tach.ds_profile.push(ProfileBocTach { ma: "p2".into(), ten: "Hồ sơ ghi Sheet".into(), dung: true, nguon: nguon.clone(), sheet: sheet(link), ..ProfileBocTach::nhanh() });
+    // (tên ảnh, rộng, profile, kiểu nơi ghi của chế độ Mặc định: "goc" | "dd" | "sheet")
+    let ca = [
+        ("bt_dau_1_1_goc_1920.png", 1920.0, MA_NHANH, "goc"),
+        ("bt_dau_1_1_goc_1440.png", 1440.0, MA_NHANH, "goc"),
+        ("bt_dau_1_1_goc_1200.png", 1200.0, MA_NHANH, "goc"),
+        ("bt_dau_1_1_dd_1440.png", 1440.0, MA_NHANH, "dd"),
+        ("bt_dau_1_1_sheet_1440.png", 1440.0, MA_NHANH, "sheet"),
+        ("bt_dau_profile_goc_1920.png", 1920.0, "p1", ""),
+        ("bt_dau_profile_goc_1440.png", 1440.0, "p1", ""),
+        ("bt_dau_profile_goc_1200.png", 1200.0, "p1", ""),
+        ("bt_dau_profile_sheet_1440.png", 1440.0, "p2", ""),
+        ("bt_dau_1_1_sheet_1000.png", 1000.0, MA_NHANH, "sheet"),
+        ("bt_dau_profile_sheet_1000.png", 1000.0, "p2", ""),
+    ];
+    for (ten, rong, profile, kieu) in ca {
+        let mut cfg = goc.clone();
         cfg.boc_tach.profile_chon = profile.into();
+        let pn = &mut cfg.boc_tach.profile_nhanh;
+        pn.nguon = nguon.clone();
+        match kieu {
+            "dd" => pn.thu_muc_excel = d.join("Ket_qua_boc_tach").display().to_string(),
+            "sheet" => {
+                pn.excel = false;
+                pn.sheet = sheet(link);
+            }
+            _ => {}
+        }
         let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(rong, 360.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
             cai_giao_dien(&cc.egui_ctx);
             UngDungChinh { man: Man::BocTach, cfg: cfg.clone(), ..Default::default() }
         });
-        for _ in 0..8 {
+        for _ in 0..40 {
             h.run_steps(1);
             std::thread::sleep(Duration::from_millis(30));
         }
         h.render().unwrap().save(thu_muc_anh.join(ten)).unwrap();
     }
+    let _ = std::fs::remove_dir_all(&d);
     let mut h = egui_kittest::Harness::builder().with_size(egui::vec2(1440.0, 700.0)).with_pixels_per_point(1.25).build_eframe(move |cc| {
         cai_giao_dien(&cc.egui_ctx);
         let cfg = crate::chung::cau_hinh::CauHinh::default();
