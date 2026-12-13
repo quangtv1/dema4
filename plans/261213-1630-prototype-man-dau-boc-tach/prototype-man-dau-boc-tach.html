@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype · Màn đầu Bóc tách dữ liệu (Red Hat)</title>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* Bố cục theo giao_dien/man_dau/red_hat.rs: tấm trái (icon, tên, mô tả, nhãn, đầu vào, Gần đây) + cột phải 380 */
+  :root{--nen:#f0f0f0;--chu:#151515;--chu-vua:#4d4d4d;--chu-phu:#6a6e73;--chu-mo:#8a8d90;--vien:#d2d2d2;--vien-nhat:#e0e0e0;
+    --xam:#f5f5f5;--xam-nen:#fafafa;--xanh:#0066cc;--xanh-dam:#004d99;--xanh-nhat:#e0f0ff;--la:#3e8635;--do:#c9190b;
+    --cam-nen:#fdf7e7;--vang:#96640f;--den:#151515;--den-re:#292929;--cn:#ca6c0f;--cn-nen:#ffe8cc}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--nen);color:var(--chu);font:13.5px/1.4 "Red Hat Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+  button{font:inherit;color:inherit}
+  svg{display:block}
+  .proto{background:#fff8e1;border-bottom:1px solid #f0d98a;padding:6px 14px;display:flex;gap:14px;align-items:center;font-size:12.5px;color:#6b5200;flex:none}
+  .proto button{border:1px solid #d9c27a;background:#fff;border-radius:12px;padding:2px 12px;cursor:pointer}
+  .proto button.on{background:#6b5200;color:#fff}
+  .menu{height:40px;background:var(--den);display:flex;padding:0 8px;flex:none}
+  .menu span{display:flex;align-items:center;padding:0 14px;color:#fff;position:relative}
+  .menu span:hover{background:var(--den-re)}
+  .menu span.on:after{content:"";position:absolute;left:14px;right:14px;bottom:0;height:3px;background:var(--cn);border-radius:3px 3px 0 0}
+  .menu .logo{font-family:"Red Hat Display";font-weight:700}
+  .than{flex:1;display:flex;gap:8px;padding:8px;min-height:0}
+  .tam{background:#fff;border-radius:16px;min-height:0}
+  .trai{flex:1;min-width:0;padding:24px 36px 18px;display:flex;flex-direction:column;gap:16px;overflow:auto}
+  .phai{width:380px;flex:none;display:flex;flex-direction:column;gap:8px}
+  /* đầu tấm */
+  .dau{display:flex;gap:18px}
+  .ic{width:60px;height:60px;border-radius:16px;background:var(--cn-nen);color:var(--cn);display:flex;align-items:center;justify-content:center;flex:none}
+  h1{font:700 30px/1.15 "Red Hat Display",sans-serif;margin:0 0 6px}
+  .mota{color:var(--chu-vua);max-width:860px}
+  .the{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .the span{height:26px;border-radius:13px;background:var(--xam);padding:0 12px;display:flex;align-items:center;color:var(--chu-vua);font-size:12.5px}
+  /* khối đầu vào */
+  .vao{border:1px solid var(--vien-nhat);border-radius:16px;padding:14px 18px;display:flex;flex-direction:column;gap:10px;background:#fff}
+  .hang{display:flex;align-items:center;gap:10px}
+  .nhan{width:76px;flex:none}
+  .o{height:32px;border:1px solid var(--vien);border-radius:16px;background:#fff;display:flex;align-items:center;padding:0 12px 0 14px;gap:8px;white-space:nowrap;cursor:pointer;flex:1;min-width:0;position:relative}
+  .o:hover{border-color:var(--chu-mo)}
+  .o .mui{margin-left:auto;color:var(--chu-phu)}
+  .o.mo{color:var(--chu-mo)}
+  .o ul{display:none;position:absolute;left:0;top:36px;min-width:100%;background:#fff;border:1px solid var(--vien);border-radius:12px;box-shadow:0 6px 18px #0002;list-style:none;margin:0;padding:6px;z-index:5}
+  .o.mo-menu ul{display:block}
+  .o li{padding:7px 12px;border-radius:8px;display:flex;gap:10px;align-items:center}
+  .o li:hover{background:var(--xam)}
+  .o li small{color:var(--chu-phu);margin-left:auto}
+  .o li.sep{height:1px;padding:0;margin:4px 0;background:var(--vien-nhat)}
+  .nut{height:32px;border-radius:16px;border:1px solid var(--vien);background:#fff;padding:0 16px;cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .nut:hover{background:var(--xam)}
+  .nut.chinh{background:var(--xanh);border-color:var(--xanh);color:#fff;font-weight:700}
+  .nut.vien{border-color:var(--xanh);color:var(--xanh)}
+  .nut.vien:hover{background:var(--xanh-nhat)}
+  .tom{display:flex;flex-wrap:wrap;gap:6px 22px;color:var(--chu-phu);padding-left:86px;font-size:13px}
+  .tom b{color:var(--chu);font-weight:500}
+  .tom .ok{color:var(--la)}
+  /* vùng kéo thả */
+  .tha{border:2px dashed var(--vien);border-radius:16px;background:var(--xam-nen);height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+  .tha:hover{border-color:var(--cn);background:#fffaf3}
+  .tha b{font:500 17px "Red Hat Display"}
+  .tha small{color:var(--chu-phu)}
+  .tha .nuts{display:flex;gap:10px;margin-top:6px}
+  /* gần đây + cột phụ */
+  .duoi{display:flex;gap:0;min-height:120px;flex:1}
+  .gd{flex:1;min-width:0}
+  .phu{width:calc(50% - 12px);margin-left:24px;border-left:1px solid var(--vien-nhat);padding-left:24px;min-width:0}
+  .tk{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .tk b{font:700 16px "Red Hat Display"}
+  .tk .sl{background:var(--xam);border-radius:10px;padding:0 8px;font-size:12px;color:var(--chu-phu)}
+  .tk .nutnho{margin-left:auto;height:26px;font-size:12.5px;padding:0 12px}
+  .dong{display:flex;align-items:center;gap:10px;padding:8px 4px;border-bottom:1px solid var(--vien-nhat);cursor:pointer}
+  .dong:hover{background:var(--xam-nen)}
+  .dong .cham{width:9px;height:9px;border-radius:50%;flex:none;background:var(--chu-mo)}
+  .dong .cham.xong{background:var(--la)} .dong .cham.dang{background:var(--cn)} .dong .cham.loi{background:var(--do)}
+  .dong .t{flex:1;min-width:0}
+  .dong .t b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dong .t small{color:var(--chu-phu);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dong .tt{color:var(--chu-phu);font-size:12.5px;text-align:right;white-space:nowrap}
+  .dong .tt i{display:block;height:4px;width:110px;background:var(--vien-nhat);border-radius:2px;margin-top:4px;overflow:hidden}
+  .dong .tt i s{display:block;height:100%;background:var(--cn)}
+  .dong .tt i s.loi{background:var(--do)}
+  .dong.mat{opacity:.6}
+  .pf .ten{font-weight:500}
+  .pf.chon .cham{background:var(--xanh)}
+  /* cột phải */
+  .hd,.kt{padding:20px 24px}
+  .hd{flex:1;overflow:auto}
+  .hd h2{font:700 16px "Red Hat Display";margin:0 0 14px;display:flex;align-items:center}
+  .hd h2 a{margin-left:auto;font:400 13px "Red Hat Text";color:var(--xanh);text-decoration:none}
+  .hd ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+  .hd li{display:flex;gap:12px}
+  .hd li em{width:24px;height:24px;border-radius:50%;background:var(--cn);color:#fff;font-style:normal;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none;font-size:12.5px}
+  .hd li b{display:block;font-weight:500}
+  .hd li span{color:var(--chu-phu)}
+  .phim{margin-top:16px;border-top:1px solid var(--vien-nhat);padding-top:12px;display:flex;flex-direction:column;gap:8px;color:var(--chu-vua)}
+  kbd{border:1px solid var(--vien);border-bottom-width:2px;border-radius:5px;padding:0 6px;background:#fff;font:12px "Red Hat Text";margin-right:3px}
+  .kt{display:flex;gap:14px;align-items:center}
+  .kt .ic2{width:44px;height:44px;border-radius:12px;background:#e9f7df;color:#3e8635;display:flex;align-items:center;justify-content:center;flex:none}
+  .kt div b{display:block;font-weight:500} .kt div span{color:var(--chu-phu);font-size:12.5px}
+  .kt .nut{margin-left:auto}
+  /* thanh đáy */
+  .day{height:30px;background:#fff;border-top:1px solid var(--vien-nhat);display:flex;align-items:center;gap:14px;padding:0 16px;color:var(--chu-phu);font-size:12.5px;flex:none}
+  .day .g{flex:1}
+  .toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:var(--den);color:#fff;border-radius:16px;padding:8px 18px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="proto">Prototype màn đầu Bóc tách · trạng thái:
+  <button data-t="mac" class="on">Mặc định (chưa có profile)</button>
+  <button data-t="pf">Đã chọn profile</button>
+  <button data-t="trong">Chưa có gì gần đây</button>
+  <span style="margin-left:auto">Bấm Profile để xổ danh sách · bấm một dòng Gần đây để làm tiếp</span></div>
+<div class="menu"><span class="logo">DEMA4</span><span>Trang chủ</span><span>Đếm</span><span>Tách</span><span>Mục lục</span><span class="on">Bóc tách</span><span>Xóa ghim</span><span>Cấu hình</span></div>
+<div class="than">
+  <section class="tam trai" id="trai"></section>
+  <aside class="phai">
+    <div class="tam hd">
+      <h2>Hướng dẫn<a href="#" data-toast="Mở Hướng dẫn sử dụng — Bóc tách">Xem đầy đủ (F1)</a></h2>
+      <ol>
+        <li><em>1</em><div><b>Chọn Profile</b><span>Mặc định đọc nhanh bằng một mô hình; profile lưu sẵn mô hình, nơi ghi và Metadata.</span></div></li>
+        <li><em>2</em><div><b>Chọn nguồn văn bản</b><span>Thư mục trên máy, hoặc thư mục trên kho đám mây (Nguồn khác).</span></div></li>
+        <li><em>3</em><div><b>Thử đọc, rồi Bắt đầu</b><span>Thử vài văn bản ở tab Trường dữ liệu trước khi chạy cả lô; kết quả ghi Excel và Google Sheet.</span></div></li>
+      </ol>
+      <div class="phim"><div><kbd>F5</kbd> cập nhật nguồn</div><div><kbd>F1</kbd> hướng dẫn</div></div>
+    </div>
+    <div class="tam kt"><div class="ic2" id="icKt"></div><div><b>Bước kế tiếp: Sinh mục lục</b><span>Dùng file Excel kết quả làm file biên mục.</span></div><button class="nut vien" data-toast="Mở Sinh mục lục">Mở</button></div>
+  </aside>
+</div>
+<div class="day"><span>Website: <b>saomaiso.com</b></span><span>Email: <b>hotro@saomaiso.com</b></span><span class="g"></span><span>Phiên bản: <b>2.15.10</b></span></div>
+<div class="toast" id="toast"></div>
+<script>
+const I = {
+  boc:'<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/><path d="M9 9h2"/></svg>',
+  mui:'<svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  tm:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
+  may:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1-.5-7.97A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9z"/></svg>',
+  sua:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.4 3.6a2 2 0 0 1 3 3L7.4 18.6 3 20l1.4-4.4z"/></svg>',
+  ml:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 14h6M9 17h6"/></svg>'
+};
+document.getElementById('icKt').innerHTML = I.ml;
+const GD = [
+  {t:'Lo_03_VanBan_DaTach', d:'D:\\SoHoa\\Lo_03\\Lo_03_PhongTN', tt:'60/100 file · 2 lỗi', l:'12 phút trước', x:62, n:100, loi:1, pf:'Văn bản hành chính · Gemini'},
+  {t:'Lo_01_HuyenUy', d:'D:\\SoHoa\\Lo_01_HuyenUy', tt:'1.318/1.318 file · đã ghi Excel + Sheet', l:'hôm qua', x:1318, n:1318, xong:1, pf:'Văn bản hành chính · Gemini'},
+  {t:'2026/boc/', d:'Kho RustFS 10.20.0.36 › kho › boc/2026/', tt:'240 file · chưa đọc', l:'2 ngày trước', pf:'Kho nội bộ'},
+  {t:'Thu_nghiem_Gemini', d:'C:\\Users\\SoHoa\\Desktop\\Thu_nghiem_Gemini', tt:'Không tìm thấy thư mục', l:'4 ngày trước', mat:1},
+  {t:'Lo_02_So_XayDung', d:'D:\\SoHoa\\Lo_02_So_XayDung', tt:'12/40 file', l:'09/11/2026', x:12, n:40, pf:'Mặc định'}
+];
+const PF = [['Mặc định','1 mô hình · Excel cạnh thư mục nguồn'],['Văn bản hành chính','Gemini 2.5 + GPU nội bộ · Excel + Google Sheet'],['Kho nội bộ','GPU-01 ×3 · Excel']];
+let T = 'mac', menu = null;
+function dongGD(g){
+  const p = g.n ? Math.round(100*g.x/g.n) : 0;
+  const cls = g.mat ? '' : g.xong ? 'xong' : g.loi ? 'loi' : g.n ? 'dang' : '';
+  return `<div class="dong ${g.mat?'mat':''}" title="${g.d}" data-toast="${g.mat?'Chọn lại thư mục…':'Làm tiếp '+g.t}"><span class="cham ${cls}"></span>
+    <div class="t"><b>${g.t}</b><small>${g.d}</small></div>
+    <div class="tt">${g.tt}${g.n&&!g.xong&&!g.mat?`<i><s class="${g.loi?'loi':''}" style="width:${p}%"></s></i>`:''}<br><small>${g.l}</small></div></div>`;
+}
+function ve(){
+  const pf = T==='pf' ? 1 : 0;
+  const ten = pf ? PF[1][0] : PF[0][0];
+  const tom = pf
+    ? `<span>Mô hình: <b>Gemini 2.5 Flash ×1 · GPU-01 ×3</b></span><span>Metadata: <b>Văn bản hành chính</b></span><span>Kết quả: <b>Excel + Google Sheet</b></span><span class="ok">Kết nối mô hình: đã kiểm tra</span>`
+    : `<span>Mô hình: <b>chưa chọn</b> (chọn ở màn làm việc)</span><span>Kết quả: <b>Excel cạnh thư mục nguồn</b></span>`;
+  const gd = T==='trong' ? [] : GD;
+  const dsGD = gd.length ? gd.map(dongGD).join('') : `<div style="color:var(--chu-phu);padding:18px 0">Chưa có thư mục nào. Thư mục bạn mở ở Bóc tách sẽ hiện ở đây (tối đa 10 mục gần nhất).</div>`;
+  const dsPF = PF.map((p,i)=>`<div class="dong pf ${(i===1&&pf)||(i===0&&!pf)?'chon':''}" data-pf="${i}"><span class="cham"></span><div class="t"><b class="ten">${p[0]}</b><small>${p[1]}</small></div></div>`).join('');
+  document.getElementById('trai').innerHTML = `
+    <div class="dau"><div class="ic">${I.boc}</div><div>
+      <h1>Bóc tách dữ liệu</h1>
+      <div class="mota">Đọc văn bản PDF bằng AI để lấy số ký hiệu, ngày tháng, trích yếu, cơ quan ban hành, người ký…; ghi ra Excel / Google Sheet, dùng làm file biên mục cho Sinh mục lục.</div>
+      <div class="the"><span>Số ký hiệu · ngày · trích yếu</span><span>Excel / Google Sheet</span><span>Nhiều mô hình, chạy theo lô</span><span>Làm file biên mục</span></div></div></div>
+    <div class="vao">
+      <div class="hang"><span class="nhan">Profile</span>
+        <div class="o ${menu==='pf'?'mo-menu':''}" data-menu="pf">${ten}<span class="mui">${I.mui}</span>
+          <ul>${PF.map((p,i)=>`<li data-pf="${i}">${p[0]}<small>${p[1].split(' · ')[0]}</small></li>`).join('')}<li class="sep"></li><li data-toast="Mở Cấu hình › Bóc tách › Profile">＋ Tạo profile…</li></ul></div>
+        <button class="nut" data-toast="Mở Cấu hình › Bóc tách › Sửa profile">${I.sua}Sửa profile</button></div>
+      <div class="tom">${tom}</div>
+      <div class="tha"><b>Kéo thả thư mục văn bản vào đây</b><small>Thử đọc vài văn bản ở tab Trường dữ liệu trước khi chạy cả lô</small>
+        <div class="nuts"><button class="nut chinh" data-toast="Chọn thư mục…">${I.tm}Chọn thư mục</button>
+          <span style="position:relative"><button class="nut vien" data-menu="kho">${I.may}Nguồn khác ${I.mui}</button>
+            ${menu==='kho'?`<ul style="display:block;position:absolute;left:0;top:36px;min-width:260px;background:#fff;border:1px solid var(--vien);border-radius:12px;box-shadow:0 6px 18px #0002;list-style:none;margin:0;padding:6px;z-index:5"><li class="m" data-toast="Duyệt kho RustFS 10.20.0.36" style="padding:7px 12px;border-radius:8px">RustFS 10.20.0.36</li><li class="m" data-toast="Đăng nhập kho…" style="padding:7px 12px;border-radius:8px;border-top:1px solid var(--vien-nhat)">＋ Đăng nhập kho…</li></ul>`:''}</span></div></div>
+    </div>
+    <div class="duoi">
+      <div class="gd"><div class="tk"><b>Gần đây</b><span class="sl">${gd.length}</span></div>${dsGD}</div>
+      <div class="phu"><div class="tk"><b>Profile</b><span class="sl">${PF.length}</span><button class="nut nutnho" data-toast="Mở Cấu hình › Bóc tách">Quản lý</button></div>${dsPF}</div>
+    </div>`;
+}
+let tT;
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(tT);tT=setTimeout(()=>e.classList.remove('on'),1500)}
+document.addEventListener('click',e=>{
+  const tb=e.target.closest('.proto [data-t]'); if(tb){T=tb.dataset.t;document.querySelectorAll('.proto button').forEach(b=>b.classList.toggle('on',b===tb));menu=null;ve();return}
+  const p=e.target.closest('[data-pf]'); if(p){T=p.dataset.pf==='0'?'mac':'pf';document.querySelectorAll('.proto button').forEach(b=>b.classList.toggle('on',b.dataset.t===T));menu=null;ve();return}
+  const m=e.target.closest('[data-menu]'); if(m){menu=menu===m.dataset.menu?null:m.dataset.menu;ve();return}
+  const t=e.target.closest('[data-toast]'); if(t){e.preventDefault();toast(t.dataset.toast);menu=null;ve();return}
+  if(menu){menu=null;ve()}
+});
+ve();
+</script>
+</body>
+</html>

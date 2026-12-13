@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype · Bóc tách › hộp chọn nơi ghi kết quả (Excel / Google Sheet)</title>
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@400;500;700&family=Red+Hat+Text:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* Màu và cỡ lấy từ giao_dien/rh.rs và kieu_red_hat.rs của app */
+  :root{--nen:#f0f0f0;--chu:#151515;--chu-vua:#4d4d4d;--chu-phu:#6a6e73;--chu-mo:#8a8d90;--vien:#d2d2d2;--vien-nhat:#e0e0e0;
+    --xam:#f5f5f5;--xam-nen:#fafafa;--xanh:#0066cc;--xanh-dam:#004d99;--xanh-nhat:#e0f0ff;--la:#3e8635;--la-nen:#f3faf2;
+    --do:#c9190b;--cam-nen:#fdf7e7;--vang:#96640f;--den:#151515;--den-re:#292929;--m-boc:#0066cc}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--nen);color:var(--chu);font:13.5px/1.4 "Red Hat Text","Segoe UI",system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+  button,input{font:inherit;color:inherit}
+  svg{display:block}
+  /* thanh menu */
+  .menu{height:40px;background:var(--den);display:flex;align-items:stretch;padding:0 8px;flex:none}
+  .menu span{display:flex;align-items:center;padding:0 14px;color:#fff;font-size:13.5px;position:relative}
+  .menu span:hover{background:var(--den-re)}
+  .menu span:hover:after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:#ee0000}
+  .menu .logo{font-family:"Red Hat Display";font-weight:700;margin-right:6px}
+  /* tấm trắng bo 16, khe 8 */
+  .thân{flex:1;display:flex;flex-direction:column;gap:8px;padding:8px;min-height:0}
+  .tam{background:#fff;border-radius:16px;min-height:0}
+  .dau{padding:14px 18px 12px;display:flex;flex-direction:column;gap:10px}
+  .hang{display:flex;align-items:center;gap:10px}
+  .nhan{width:92px;flex:none;color:var(--chu);font-size:13.5px}
+  .nhan.p{width:68px}
+  /* ô chọn kiểu viên thuốc */
+  .o{height:32px;border:1px solid var(--vien);border-radius:16px;background:#fff;display:flex;align-items:center;padding:0 12px 0 14px;gap:8px;white-space:nowrap;overflow:hidden;position:relative;cursor:pointer}
+  .o:hover{border-color:var(--chu-mo)}
+  .o .mui{margin-left:auto;color:var(--chu-phu);flex:none}
+  .o .x{color:var(--chu-mo);margin-left:auto;margin-right:18px;flex:none}
+  .o.mo{color:var(--chu-mo)}
+  .o.tat{background:var(--xam-nen);color:var(--chu-phu);cursor:default}
+  .o.sheet{border-color:var(--xanh)}
+  .o .bang-ic{color:var(--xanh);margin-left:auto;margin-right:6px;flex:none;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .o .bang-ic:hover{background:var(--xanh-nhat)}
+  .nut{height:32px;border-radius:16px;border:1px solid var(--vien);background:#fff;padding:0 16px;cursor:pointer;color:var(--chu);white-space:nowrap}
+  .nut:hover{background:var(--xam)}
+  .nut.chinh{background:var(--xanh);border-color:var(--xanh);color:#fff;font-weight:700}
+  .nut.chinh:hover{background:var(--xanh-dam)}
+  #ghi{font-weight:400}
+  .nut:disabled{opacity:.45;cursor:default}
+  .tick{display:flex;align-items:center;gap:6px;color:var(--chu-mo)}
+  .tick i{width:15px;height:15px;border:1px solid var(--vien);border-radius:3px;display:block}
+  .muc{color:var(--chu-mo)}
+  .khoang{width:16px;flex:none}
+  /* tab Trường dữ liệu / Kết quả bóc */
+  .tabs-ch{display:flex;height:44px;border-bottom:1px solid var(--vien-nhat);padding:0 12px}
+  .tabs-ch div{display:flex;align-items:center;padding:0 18px;color:var(--chu-vua);border-bottom:3px solid transparent}
+  .tabs-ch .on{color:var(--chu);font-weight:700;border-bottom-color:var(--m-boc)}
+  .nd{flex:1;min-height:0;display:flex;flex-direction:column}
+  .nd .thanh{padding:12px 18px;color:var(--chu-phu)}
+  .nd table{margin:0 18px;border-collapse:collapse;width:calc(100% - 36px);font-size:13px}
+  .nd th,.nd td{border-bottom:1px solid var(--vien-nhat);padding:8px 10px;text-align:left}
+  .nd th{color:var(--chu-vua);font-weight:700;background:#fff}
+  .day{height:60px;display:flex;align-items:center;gap:18px;padding:0 18px;flex:none}
+  .day .tt{flex:1;color:var(--chu-vua)} .day .tt b{color:var(--xanh);font-weight:500}
+  .day .nut{height:34px;padding:0 24px;font-size:14.5px}
+
+  /* ===== hộp (rh::hop): bo 20, đổ bóng lớn, tiêu đề 20 đậm + ✕ ===== */
+  .nen-mo{position:fixed;inset:0;background:rgba(21,21,21,.5);display:none;align-items:center;justify-content:center;z-index:50}
+  .nen-mo.on{display:flex}
+  .hop{width:760px;height:620px;max-width:calc(100vw - 40px);max-height:calc(100vh - 40px);flex:none;background:#fff;border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden;animation:len .16s ease-out}
+  @keyframes len{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .hop-dau{display:flex;align-items:center;padding:20px 24px 12px}
+  .hop-dau h2{margin:0;font:700 20px/1.2 "Red Hat Display","Red Hat Text",sans-serif;flex:1}
+  .dong-hop{width:32px;height:32px;border-radius:50%;border:0;background:transparent;cursor:pointer;color:var(--chu-vua);font-size:18px}
+  .dong-hop:hover{background:var(--xam)}
+  .hop-than{padding:4px 24px 18px;overflow:hidden;display:flex;flex-direction:column;gap:12px;flex:1;min-height:0}
+  .hop-chan{border-top:1px solid var(--vien-nhat);padding:14px 24px;display:flex;align-items:center;gap:8px}
+  .tt-chan{flex:1;min-width:0;color:var(--chu-phu);font-size:12.5px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tt-chan.loi{color:var(--do)}
+  /* ô tên tab mới giãn tới mép phải, thẳng với nút Cập nhật ở hàng trên */
+  .hang-tab .in{flex:1;width:auto;min-width:120px}
+  .phu{color:var(--chu-phu)} .phu b{color:var(--chu);font-weight:700}
+  .radio{display:flex;gap:22px}
+  .radio label{display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--chu-vua)}
+  .radio i{width:16px;height:16px;border:1.5px solid var(--chu-mo);border-radius:50%;display:block;position:relative;transition:border-color .15s}
+  .radio i:after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--xanh);transform:scale(0);transition:transform .15s}
+  .radio label.on{color:var(--chu);font-weight:700}
+  .radio label.on i{border-color:var(--xanh)}.radio label.on i:after{transform:scale(1)}
+  .seg{display:inline-flex}
+  .seg button{height:32px;padding:0 20px;border:1px solid var(--vien);background:#fff;color:var(--chu-vua);cursor:pointer}
+  .seg button:first-child{border-radius:16px 0 0 16px}.seg button:last-child{border-radius:0 16px 16px 0;border-left:0}
+  .seg button.on{background:var(--xanh);border-color:var(--xanh);color:#fff;font-weight:700}
+  .truong{display:flex;align-items:center;gap:8px}
+  .in{flex:1;height:32px;border:1px solid var(--vien);border-radius:16px;padding:0 14px;background:#fff;min-width:0}
+  .in:focus{outline:0;border-color:var(--xanh);box-shadow:0 0 0 3px var(--xanh-nhat)}
+  .trang-thai{min-height:18px;font-size:12.5px;display:flex;align-items:center;gap:8px}
+  .quay{width:14px;height:14px;border:2px solid var(--vien);border-top-color:var(--xanh);border-radius:50%;animation:q .7s linear infinite}
+  @keyframes q{to{transform:rotate(360deg)}}
+  .tab.moi-them{animation:hien .5s ease-out}
+  @keyframes hien{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
+  .goi-y{font-size:12px;color:var(--chu-phu)}
+  .gan-day{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+  .gan-day .c{height:24px;padding:0 10px;border-radius:12px;background:var(--xam);color:var(--chu-vua);display:flex;align-items:center;cursor:pointer;font-size:12.5px}
+  .gan-day .c:hover{background:var(--vien-nhat)} .gan-day .c.on{background:var(--xanh-nhat);color:var(--xanh-dam)}
+  .ghi-chu{padding:8px 12px;border-radius:10px;background:var(--cam-nen);color:var(--vang);border:1px solid #f5e0a8;font-size:12.5px}
+  /* tab sẽ ghi: ô chọn thả xuống, tab nạp sẵn đúng thứ tự file gốc, cuối menu là "Tạo tab mới" */
+  .hang-tab{display:flex;align-items:center;gap:10px}
+  .chon-tab{position:relative;width:300px;flex:none}
+  .chon-tab .o{width:100%}
+  .chon-tab .o.mo-menu{border-color:var(--xanh);box-shadow:0 0 0 3px var(--xanh-nhat)}
+  .ds-tab{position:absolute;left:0;right:0;top:36px;z-index:5;background:#fff;border-radius:12px;box-shadow:0 4px 8px rgba(3,3,3,.12),0 0 4px rgba(3,3,3,.06);padding:6px;display:none;max-height:240px;overflow:auto}
+  .ds-tab.on{display:block;animation:len .12s ease-out}
+  .tab{height:32px;padding:0 12px;border-radius:8px;color:var(--chu-vua);cursor:pointer;display:flex;align-items:center;gap:8px;border-left:3px solid transparent;
+    transition:background .2s,color .2s,border-color .2s,padding-left .2s}
+  .tab:hover{background:var(--xam)}
+  .tab.on{background:var(--xanh-nhat);color:var(--xanh-dam);font-weight:700;border-left-color:var(--xanh);padding-left:14px}
+  .tab small{margin-left:auto;color:var(--chu-mo);font-weight:400}
+  .tab.on small{color:var(--xanh)}
+  .tab.moi{color:var(--xanh)}
+  .ds-tab hr{border:0;height:1px;background:var(--vien-nhat);margin:4px 2px}
+  .in.an{display:none}
+  .thong-ke{display:flex;align-items:center;gap:14px;white-space:nowrap;font-size:13px;color:var(--chu-phu)}
+  .thong-ke b{color:var(--chu);font-weight:700}
+  .thong-ke .ok b{color:var(--la)} .thong-ke .chua b{color:var(--do)} .thong-ke .chua.zero b{color:var(--chu-mo)}
+  .thong-ke .moi{color:var(--xanh)}
+  .xem{border:1px solid var(--vien);border-radius:8px;padding:6px;overflow:auto;flex:1;min-height:120px}
+  .xem table{border-collapse:collapse;font-size:12px;width:100%}
+  .xem th,.xem td{padding:5px 12px;text-align:left;white-space:nowrap}
+  .xem th{font-weight:700;border-bottom:1px solid var(--vien-nhat);position:sticky;top:0;background:#fff}
+  .xem tbody tr:nth-child(even){background:var(--xam-nen)}
+  .xem tr.moi td{background:var(--la-nen);color:var(--la);font-weight:500}
+  .xem tr.moi td:first-child:before{content:"＋ "}
+  .xem.doi{animation:nhap .22s ease-out}
+  @keyframes nhap{from{opacity:.3}to{opacity:1}}
+  .ghi{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);background:var(--den);color:#fff;border-radius:18px;padding:6px 16px;font-size:12.5px;z-index:60;opacity:.92}
+
+  /* ===== Phương án B: Excel và Google Sheet xếp trên dưới, thấy cả hai cùng lúc ===== */
+  .pa-bar{position:fixed;top:10px;right:14px;z-index:70;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--vien);border-radius:20px;padding:4px 6px 4px 14px;box-shadow:0 2px 8px rgba(0,0,0,.12);font-size:12.5px}
+  .pa-bar button{height:28px;padding:0 14px;border:0;border-radius:14px;background:transparent;cursor:pointer;color:var(--chu-vua)}
+  .pa-bar button.on{background:var(--xanh);color:#fff;font-weight:700}
+  .khoiB{border:1px solid var(--vien);border-radius:10px;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+  .khoiB.bat{border-color:var(--xanh)}
+  .khoiB .dau-k{display:flex;align-items:center;gap:10px;font:700 14.5px "Red Hat Display","Red Hat Text",sans-serif}
+  .khoiB .dau-k small{font:400 12.5px "Red Hat Text",sans-serif;color:var(--chu-phu)}
+  .tickB{width:18px;height:18px;border-radius:4px;border:1.5px solid #8a9299;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:#fff;font-size:12px;flex:none}
+  .tickB.on{background:var(--xanh);border-color:var(--xanh)}
+  .tickB.khoa{cursor:default}
+  .khoiB .xem{min-height:0;max-height:104px;flex:none}
+  .khoiB select.in{flex:none;width:300px;appearance:auto;padding:0 10px}
+  .khoiB .tat{opacity:.45;pointer-events:none;filter:grayscale(.6)}
+
+  /* ===== Phương án C: popup gần full cửa sổ, Excel (trên) và Google Sheet (dưới) xếp dọc, bảng xem mẫu cao ===== */
+  .hop.lon{width:calc(100vw - 220px);height:calc(100vh - 150px);max-width:none;max-height:none}
+  .hop.lon #thanB{flex-direction:column;gap:14px}
+  .hop.lon .khoiB{min-width:0}
+  .hop.lon .khoiB:has(.xem){flex:1;min-height:0}
+  .hop.lon .khoiB .xem{flex:1;max-height:none;min-height:160px}
+  .hop.lon .khoiB select.in{width:300px}
+
+  .huy-hieu{height:20px;padding:0 10px;border-radius:10px;font:700 11px "Red Hat Text",sans-serif;display:inline-flex;align-items:center}
+  .huy-hieu.md{background:var(--xanh-nhat);color:var(--xanh-dam)} .huy-hieu.tc{background:var(--xam);color:var(--chu-phu)}
+  .mo-ta-k{font-size:12.5px;color:var(--chu-phu);line-height:1.45;margin-top:-2px}
+  .mo-ta-k b{color:var(--chu);font-weight:700}
+
+  .sd{margin-left:auto;display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border:1px solid var(--vien);border-radius:15px;cursor:pointer;font:500 13px "Red Hat Text",sans-serif;color:var(--chu);user-select:none}
+  .sd:hover{background:var(--xam)} .sd.khoa{cursor:not-allowed;color:var(--chu-phu);background:var(--xam-nen)}
+
+  /* nền theo từng nơi ghi: Excel xanh lá nhạt, Google Sheet xanh dương nhạt; tắt thì xám */
+  .khoiB{padding:0 14px 12px;overflow:hidden}
+  .khoiB .dau-k{margin:0 -14px;padding:10px 14px;border-bottom:1px solid transparent}
+  .khoiB.ex{background:#f6fbf7;border-color:#9fd3ae}
+  .khoiB.ex .dau-k{background:#e3f3e8;border-bottom-color:#c5e4cd;color:#1d6b35}
+  .khoiB.sh{background:#f5f9fe;border-color:#9ec2ee}
+  .khoiB.sh .dau-k{background:#e1edfb;border-bottom-color:#c3d9f3;color:#0b4f9e}
+  .khoiB.sh.off{background:var(--xam-nen);border-color:var(--vien)}
+  .khoiB.sh.off .dau-k{background:var(--xam);border-bottom-color:var(--vien-nhat);color:var(--chu-phu)}
+  .khoiB .dau-k small{color:var(--chu-phu)}
+  .khoiB.ex .xem,.khoiB.sh .xem{background:#fff}
+  .khoiB.ex .tickB.on{background:#1d8a3f;border-color:#1d8a3f}
+  .khoiB .noi-dung{padding-top:2px}
+
+  /* ô chọn tab: nền trắng như các ô nhập khác, mũi tên tự vẽ */
+  .khoiB select.in{appearance:none;-webkit-appearance:none;background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M1 1l4 4 4-4' fill='none' stroke='%23666' stroke-width='1.5'/></svg>") no-repeat right 12px center;padding:0 30px 0 14px;cursor:pointer;color:var(--chu)}
+  .khoiB select.in:hover{border-color:var(--xanh)}
+  .khoiB .in{background-color:#fff}
+  .khoiB .tat{filter:none}
+
+  /* ===== 3 kiểu nút "Sử dụng" ===== */
+  .sw-bar{position:fixed;top:48px;right:14px;z-index:70;display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--vien);border-radius:20px;padding:4px 6px 4px 14px;box-shadow:0 2px 8px rgba(0,0,0,.12);font-size:12.5px}
+  .sw-bar button{height:28px;padding:0 14px;border:0;border-radius:14px;background:transparent;cursor:pointer;color:var(--chu-vua)}
+  .sw-bar button.on{background:var(--xanh);color:#fff;font-weight:700}
+  .sd2{margin-left:auto;display:inline-flex;align-items:center;gap:10px;font:500 13px "Red Hat Text",sans-serif;color:var(--chu);user-select:none;cursor:pointer}
+  .sd2.khoa{opacity:.5;cursor:not-allowed}
+  /* 1 · công tắc gạt */
+  .cong-tac{width:36px;height:20px;border-radius:10px;background:#b8bec4;position:relative;transition:background .2s;flex:none}
+  .cong-tac:after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+  .cong-tac.on{background:#0066cc}.cong-tac.on:after{transform:translateX(16px)}
+  /* 2 · nút liền Bật | Tắt */
+  .bat-tat{display:inline-flex}
+  .bat-tat span{height:28px;padding:0 16px;display:flex;align-items:center;border:1px solid var(--vien);background:#fff;color:var(--chu-vua)}
+  .bat-tat span:first-child{border-radius:14px 0 0 14px}.bat-tat span:last-child{border-radius:0 14px 14px 0;border-left:0}
+  .bat-tat span.on{background:#0066cc;border-color:#0066cc;color:#fff;font-weight:700}
+  /* 3 · viên thuốc đổi chữ */
+  .vien-thuoc{height:28px;padding:0 16px;border-radius:14px;display:inline-flex;align-items:center;border:1px solid var(--vien);background:#fff;color:var(--chu-phu);transition:background .15s}
+  .vien-thuoc.on{background:#0066cc;border-color:#0066cc;color:#fff;font-weight:700}
+</style>
+</head>
+<body>
+<div class="menu"><span class="logo">Sao Mai</span><span>Trang chủ</span><span>Tệp tin</span><span>Chức năng</span><span>Cấu hình</span><span>Trợ giúp</span></div>
+
+<div class="thân">
+  <div class="tam">
+    <div class="dau">
+      <div class="hang">
+        <div class="nhan">Chọn mô hình</div>
+        <div class="o" style="width:190px">Mặc định (mặc định)<span class="x">✕</span><span class="mui">▾</span></div>
+        <div class="o tat" style="width:300px">Nội bộ · 5CD-AI/Vintern-1B-v3_5<span class="mui">▾</span></div>
+        <div class="tick" style="width:84px"><i></i>Theo lô</div>
+        <button class="nut" style="width:96px;padding:0">Kiểm tra</button>
+        <div class="khoang"></div>
+        <div class="nhan p">Metadata</div>
+        <div class="o" style="flex:1">Văn bản hành chính<span class="mui">▾</span></div>
+      </div>
+      <div class="hang">
+        <div class="nhan">Thư mục PDF</div>
+        <div class="o" style="width:498px">VanBan_2026 · 42 file<span class="x">✕</span><span class="mui">▾</span></div>
+        <div class="muc" style="width:84px">Nâng cao ▾</div>
+        <button class="nut" style="width:96px;padding:0">Cập nhật</button>
+        <div class="khoang"></div>
+        <div class="nhan p">Kết quả</div>
+        <div class="o sheet" id="oKq" style="flex:1"><span id="kqChu"></span>
+          <span class="bang-ic" id="mo" title="Chọn nơi ghi kết quả, xem trước dữ liệu"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1.5" y="1.5" width="11" height="11" rx="1.5"/><path d="M1.5 5.5h11M1.5 9h11M5.5 1.5v11"/></svg></span><span class="mui" style="margin-left:0">▾</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="tam nd">
+    <div class="tabs-ch"><div>Trường dữ liệu</div><div class="on">Kết quả bóc</div></div>
+    <div class="thanh">Chưa chạy: bấm Bắt đầu để bóc 42 file.</div>
+    <table><tr><th>File</th><th>Trạng thái</th><th>Số, ký hiệu</th><th>Ngày tháng</th><th>Trích yếu</th></tr>
+      <tr><td>VB01.pdf</td><td style="color:var(--chu-mo)">Chờ</td><td></td><td></td><td></td></tr>
+      <tr><td>VB02.pdf</td><td style="color:var(--chu-mo)">Chờ</td><td></td><td></td><td></td></tr></table>
+    <div style="flex:1"></div>
+    <div class="day"><span class="tt">File PDF: <b>42</b> · Trang sẽ đọc: <b>42</b> · Ước tính <b>~00:06:10</b></span><button class="nut chinh">Bắt đầu</button></div>
+  </div>
+</div>
+
+<!-- Hộp chọn nơi ghi: Excel và Google Sheet cùng một bố cục -->
+<div class="pa-bar">Phương án hộp Kết quả:<button id="paA">A · chọn 1 trong 2</button><button id="paB">B · Excel / Sheet trên dưới</button><button id="paC" class="on">C · popup gần full màn, trên dưới</button></div>
+<div class="sw-bar">Nút Sử dụng:<button id="swK1" class="on">1 · Công tắc</button><button id="swK2">2 · Bật/Tắt</button><button id="swK3">3 · Viên thuốc</button></div>
+<div class="nen-mo" id="nen">
+  <div class="hop" role="dialog" aria-label="Chọn nơi ghi kết quả">
+    <div class="hop-dau"><h2>Chọn nơi ghi kết quả</h2><button class="dong-hop" id="dong" title="Đóng (Esc)">✕</button></div>
+    <div class="hop-than" id="thanA">
+      <div class="radio" id="seg"><label data-k="excel"><i></i>Excel</label><label data-k="sheet"><i></i>Google Sheet</label></div>
+
+      <div class="truong"><span class="phu" id="lbNguon" style="width:74px;flex:none"></span>
+        <input class="in" id="nguon"><button class="nut" id="capNhat" title="Đọc lại danh sách tab và dữ liệu (Sheet mới thêm tab thì hiện ngay)">Cập nhật</button></div>
+
+      <div class="hang-tab"><span class="phu" style="width:74px;flex:none">Tab sẽ ghi</span>
+        <div class="chon-tab"><div class="o" id="oTab"><span id="oTabChu"></span><span class="mui">▾</span></div><div class="ds-tab" id="dsTab"></div></div>
+        <div class="thong-ke" id="thongKe"></div>
+        <input class="in" id="tenTab" placeholder="Tên tab mới" title="Để mặc định hoặc nhập tên mong muốn">
+      </div>
+      <div class="xem" id="xem"></div>
+    </div>
+    <div class="hop-than" id="thanB" style="display:none"></div>
+    <div class="hop-chan"><div class="tt-chan" id="ttChan"></div><button class="nut" id="huy">Huỷ</button><button class="nut chinh" id="ghi">Ghi vào tab này</button></div>
+  </div>
+</div>
+<div class="ghi" id="ghiNho">Bấm ▦ ở ô Kết quả để mở hộp</div>
+
+<script>
+const COT=["Loại văn bản","Số, ký hiệu","Ngày tháng","Trích yếu","Người ký","Trạng thái"];
+const DU={ // dữ liệu giả: tab -> dòng cũ (theo thứ tự file gốc)
+ "Tổng hợp":[["Công văn","12/UBND-VP","03/11/2026","V/v tổ chức hội nghị","Nguyễn Văn A","OK"],["Quyết định","88/QĐ-SGD","05/11/2026","Phê duyệt kế hoạch","Trần Thị B","OK"]],
+ "2026":[["Công văn","41/UBND-VP","02/10/2026","V/v báo cáo quý III","Lê Văn C","OK"],["Tờ trình","09/TTr-TCKH","08/10/2026","Đề nghị bổ sung kinh phí","Trần Thị B","Lỗi"],["Công văn","44/UBND-VP","12/10/2026","V/v kiểm tra hồ sơ","Nguyễn Văn A","OK"]],
+ "2025":[["Quyết định","120/QĐ-SGD","20/12/2025","Phê duyệt dự toán","Phạm D","OK"]],
+ "Lưu trữ":[],
+ "Bóc tách":[["Công văn","12/UBND-VP","03/11/2026","V/v tổ chức hội nghị","Nguyễn Văn A","OK"]],
+ "Sheet1":[]
+};
+const MOI=[["Tờ trình","15/TTr-TCKH","10/11/2026","Đề nghị bố trí kinh phí","Trần Thị B","sẽ ghi"],["Công văn","31/UBND-VP","11/11/2026","V/v báo cáo tiến độ","Lê Văn C","sẽ ghi"]];
+const NGUON={
+ excel:{lb:"File Excel",ph:"D:\\HoSo\\VanBan_2026\\VanBan_2026_boc_tach.xlsx",nut:"Chọn…",ten:"File",tabs:["Bóc tách","Tổng hợp","Lưu trữ"],tab:"Bóc tách",
+        ghiChu:"File .xlsx cạnh thư mục PDF. Tab có sẵn: dòng cùng file được thay, dòng khác giữ nguyên.",tong:"VanBan_2026_boc_tach.xlsx"},
+ sheet:{lb:"Link Google Sheet",ph:"https://docs.google.com/spreadsheets/d/1AbC…/edit",nut:"Đọc lại",ten:"Sheet",tabs:["Tổng hợp","2026","2025","Lưu trữ"],tab:"2026",
+        ghiChu:"Ghi bằng tài khoản Google tran.van@gmail.com: Sheet phải mở được bằng tài khoản này với quyền Biên tập.",tong:"Báo cáo văn bản 2026"}
+};
+const THEM={excel:"Quý IV",sheet:"Quý IV"};let daThem={excel:false,sheet:false},dangNap=false,moiVua=null;
+let goiY="",tomTat="";const ttCuoi={excel:"",sheet:""};
+const MOI_TAB="__moi";let kieu="sheet",chon={excel:"Bóc tách",sheet:"2026"},tenTab={excel:mac0(),sheet:mac0()},daLuu={kieu:"sheet",tab:"2026"};
+const $=s=>document.querySelector(s),mac="VanBan_2026";
+function mac0(){return "VanBan_2026"}
+const tabGhi=()=>chon[kieu]===MOI_TAB?(tenTab[kieu].trim()||mac):chon[kieu];
+function chuKq(){const c=NGUON[daLuu.kieu];
+  $("#kqChu").innerHTML=daLuu.kieu==="sheet"?`Google Sheet › <b style="font-weight:500">${c.tong}</b> › ${daLuu.tab}`:`Excel › ${c.tong} › ${daLuu.tab}`}
+function ve(){
+  const c=NGUON[kieu];
+  document.querySelectorAll("#seg label").forEach(b=>b.classList.toggle("on",b.dataset.k===kieu));
+  $("#nguon").title=c.ghiChu;
+  $("#lbNguon").textContent=c.lb.split(" ").slice(-2).join(" ")==="Google Sheet"?"Link Sheet":"File Excel";
+  $("#nguon").value=c.ph;
+  const t=tabGhi();
+  // thứ tự tab đúng như file gốc; chỉ đổi class khi chọn để hiệu ứng chạy
+  const la_moi=chon[kieu]===MOI_TAB;
+  $("#dsTab").innerHTML=c.tabs.map(x=>`<div class="tab ${!la_moi&&x===t?"on":""} ${x===moiVua?"moi-them":""}" data-t="${x}">${x}<small>${(DU[x]||[]).length} dòng</small></div>`).join("")+`<hr><div class="tab moi ${la_moi?"on":""}" data-t="${MOI_TAB}">＋ Tạo tab mới…</div>`;
+  moiVua=null;
+  $("#oTabChu").textContent=la_moi?"＋ Tạo tab mới":t;
+  $("#tenTab").classList.toggle("an",!la_moi);
+  $("#tenTab").value=tenTab[kieu];
+  capNhatXem();
+}
+function capNhatXem(){
+  const c=NGUON[kieu],t=tabGhi(),co=c.tabs.includes(t),du=co?(DU[t]||[]):[];
+  goiY=co?"Tab có sẵn: dòng cùng file được thay, dòng khác giữ nguyên, file mới thêm cuối":"Tab mới “"+t+"”: app tạo khi chạy, ghi từ dòng 2";
+  const ok=du.filter(r=>r[5]==="OK").length;
+  tomTat="";
+  $("#thongKe").innerHTML=co?`<span><b>${du.length}</b> dòng</span><span class="ok"><b>${ok}</b> dòng OK</span><span class="chua ${du.length-ok?"":"zero"}"><b>${du.length-ok}</b> chưa OK</span>`:`<span class="moi">Tên tab mới</span>`;
+  veChan();
+  const h=`<table><thead><tr>${COT.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>`+du.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")+MOI.map(r=>`<tr class="moi">${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")+"</tbody></table>";
+  const x=$("#xem");x.innerHTML=h;x.classList.remove("doi");void x.offsetWidth;x.classList.add("doi");
+}
+function mo(){kieu=daLuu.kieu;if(NGUON[kieu].tabs.includes(daLuu.tab))chon[kieu]=daLuu.tab;else{chon[kieu]=MOI_TAB;tenTab[kieu]=daLuu.tab}menuTab(false);ve();$("#nen").classList.add("on")}
+function dong(){$("#nen").classList.remove("on")}
+$("#mo").onclick=e=>{e.stopPropagation();mo()};
+$("#oKq").onclick=mo;
+$("#dong").onclick=$("#huy").onclick=dong;
+$("#nen").onclick=e=>{if(e.target.id==="nen")dong()};
+document.addEventListener("keydown",e=>{if(e.key==="Escape")dong()});
+$("#seg").onclick=e=>{const k=e.target.closest("label")?.dataset.k;if(k){kieu=k;menuTab(false);ve()}};
+const menuTab=(m)=>{$("#dsTab").classList.toggle("on",m);$("#oTab").classList.toggle("mo-menu",m)};
+$("#oTab").onclick=e=>{e.stopPropagation();menuTab(!$("#dsTab").classList.contains("on"))};
+$("#dsTab").onclick=e=>{const el=e.target.closest(".tab");if(!el)return;
+  chon[kieu]=el.dataset.t;menuTab(false);
+  if(el.dataset.t===MOI_TAB){tenTab[kieu]=tenTab[kieu]||mac}
+  ve();
+  if(el.dataset.t===MOI_TAB){const i=$("#tenTab");i.focus();i.select()}};
+document.querySelector(".hop").addEventListener("click",e=>{if(!e.target.closest(".chon-tab"))menuTab(false)});
+$("#tenTab").oninput=e=>{tenTab[kieu]=e.target.value;capNhatXem()};
+DU["Quý IV"]=[];
+function veChan(){const e=$("#ttChan");
+  e.title=[goiY,ttCuoi[kieu]].filter(Boolean).join("\n");
+  e.innerHTML=dangNap?'<span class="quay"></span>Đang đọc '+(kieu==="sheet"?"Sheet":"file")+'…':[tomTat,ttCuoi[kieu]].filter(Boolean).join(" · ")}
+function ttHien(){const b=$("#capNhat");b.disabled=dangNap;b.textContent=dangNap?"Đang đọc…":"Cập nhật";veChan()}
+
+$("#capNhat").onclick=()=>{
+  if(dangNap)return;dangNap=true;const k=kieu;ttHien();
+  setTimeout(()=>{ // giả lập: lần đọc lại thấy tab mới người dùng vừa thêm trên Sheet / file, xếp đúng chỗ như gốc (cuối)
+    const c=NGUON[k];
+    if(!daThem[k]){c.tabs.push(THEM[k]);daThem[k]=true;moiVua=THEM[k];ttCuoi[k]="Đã cập nhật: thêm tab mới “"+THEM[k]+"”.";}
+    else ttCuoi[k]="Đã cập nhật: không có tab mới.";
+    dangNap=false;if(kieu===k){ve();ttHien()}
+  },900)};
+const veCu=ve;ve=function(){veCu();ttHien()};
+$("#ghi").onclick=()=>{daLuu={kieu,tab:tabGhi()};chuKq();dong()};
+chuKq();
+
+/* ===== Phương án B ===== */
+let pa="C";const B={sheetOn:true,tab:{excel:"Bóc tách",sheet:"2026"},ten:{excel:"VanBan_2026",sheet:"VanBan_2026"}};
+function khoiB(k){
+  const c=NGUON[k],la_moi=B.tab[k]===MOI_TAB,t=la_moi?(B.ten[k].trim()||mac):B.tab[k],co=c.tabs.includes(t),du=co?(DU[t]||[]):[],ok=du.filter(r=>r[5]==="OK").length;
+  const bat=k==="excel"||B.sheetOn;
+  const opt=c.tabs.map(x=>`<option value="${x}" ${!la_moi&&x===t?"selected":""}>${x}</option>`).join("")+`<option value="${MOI_TAB}" ${la_moi?"selected":""}>＋ Tạo tab mới…</option>`;
+  const dau=k==="excel"?`Excel<small title="Chưa có file thì app tự tạo; chỉ ghi đè đúng tab chọn, tab khác giữ nguyên">(Luôn được ghi)</small>${nutSD(true,true)}`:`Google Sheet<small title="Tick để ghi thêm vào Sheet. Trạng thái file đọc từ Sheet; mất mạng hoặc không tick thì đọc và ghi bằng Excel">(Tuỳ chọn · mất mạng dùng Excel)</small>${nutSD(B.sheetOn,false)}`;
+  const than=`<div class="noi-dung ${bat?"":"tat"}" style="display:flex;flex-direction:column;gap:8px;${k==="sheet"?"flex:1;min-height:0":"flex:1;min-height:0"}">
+   <div class="truong"><span class="phu" style="width:74px;flex:none">${k==="excel"?"File Excel":"Link Sheet"}</span><input class="in" ${k==="excel"?"readonly":""} value="${c.ph}"><button class="nut">Chọn</button><button class="nut" data-cn="${k}">Cập nhật</button></div>
+   <div class="hang-tab"><span class="phu" style="width:74px;flex:none">Tab sẽ ghi</span>
+     <select class="in" data-tab="${k}">${opt}</select>
+     ${la_moi?`<input class="in" data-ten="${k}" placeholder="Tên tab mới" value="${B.ten[k]}">`:(co?`<div class="thong-ke"><span><b>${du.length}</b> dòng</span><span class="ok"><b>${ok}</b> OK</span><span class="chua ${du.length-ok?"":"zero"}"><b>${du.length-ok}</b> chưa OK</span></div>`:"")}
+   </div>
+   <div class="xem"><table><thead><tr>${COT.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${du.slice(0,10).map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}${MOI.map(r=>`<tr class="moi">${r.map(x=>`<td>${x}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+  return `<div class="khoiB ${k==="excel"?"ex":"sh"} ${bat?"":"off"}"><div class="dau-k">${dau}</div>${than}</div>`;
+}
+function veB(){
+  const t=$("#thanB");t.innerHTML=khoiB("excel")+khoiB("sheet");
+  t.querySelector("[data-sw]")?.addEventListener("click",()=>{B.sheetOn=!B.sheetOn;
+    const ct=t.querySelector(".cong-tac");if(ct){ct.classList.toggle("on",B.sheetOn);setTimeout(veB,220)}else veB()});
+  t.querySelectorAll("[data-tab]").forEach(e=>e.onchange=()=>{B.tab[e.dataset.tab]=e.value;veB()});
+  t.querySelectorAll("[data-ten]").forEach(e=>e.oninput=()=>{B.ten[e.dataset.ten]=e.value});
+  const tk=$("#thanB .xem");
+  $("#ttChan").textContent=B.sheetOn?"Ghi vào Excel và Google Sheet; mỗi nơi 10 dòng đầu để xem mẫu":"Ghi vào Excel; Google Sheet không bật";
+}
+function datPA(x){pa=x;["A","B","C"].forEach(k=>$("#pa"+k).classList.toggle("on",x===k));
+  $("#thanA").style.display=x==="A"?"":"none";$("#thanB").style.display=x==="A"?"none":"flex";
+  document.querySelector(".hop").classList.toggle("lon",x==="C");
+  $("#ghi").textContent=x==="A"?"Ghi vào tab này":"Áp dụng";if(x!=="A")veB();else ve()}
+$("#paA").onclick=()=>datPA("A");$("#paB").onclick=()=>datPA("B");$("#paC").onclick=()=>datPA("C");
+const moCu=mo;mo=function(){moCu();datPA(pa)};
+$("#oKq").onclick=mo;$("#mo").onclick=e=>{e.stopPropagation();mo()};
+const chuKqCu=chuKq;
+chuKq=function(){const c=NGUON[daLuu.kieu];
+  $("#kqChu").innerHTML=daLuu.kieu==="sheet"?`Google Sheet › <b style="font-weight:500">${c.tong}</b> › ${daLuu.tab} + Excel`:`Excel › ${c.tong} › ${daLuu.tab}`};
+$("#ghi").onclick=()=>{
+  if(pa!=="A"){const k=B.sheetOn?"sheet":"excel",la=B.tab[k]===MOI_TAB;daLuu={kieu:k,tab:la?(B.ten[k].trim()||mac):B.tab[k]}}
+  else daLuu={kieu,tab:tabGhi()};
+  chuKq();dong()};
+chuKq();
+
+/* ===== 3 kiểu nút Sử dụng ===== */
+let kSD=1;
+function nutSD(on,khoa){
+  const tip=khoa?"Excel luôn được dùng, không tắt được":"Bấm để bật / tắt ghi Google Sheet";
+  const a=`class="sd2 ${khoa?"khoa":""}" ${khoa?"":'data-sw="1"'} title="${tip}"`;
+  if(kSD===1)return `<span ${a}>Sử dụng<span class="cong-tac ${on?"on":""}"></span></span>`;
+  if(kSD===2)return `<span ${a}>Sử dụng<span class="bat-tat"><span class="${on?"on":""}">Bật</span><span class="${on?"":"on"}">Tắt</span></span></span>`;
+  return `<span ${a}><span class="vien-thuoc ${on?"on":""}">${on?"✓ Đang dùng":"Không dùng"}</span></span>`;
+}
+function datSD(k){kSD=k;[1,2,3].forEach(i=>$("#swK"+i).classList.toggle("on",i===k));if(pa!=="A")veB()}
+[1,2,3].forEach(i=>$("#swK"+i).onclick=()=>datSD(i));
+</script>
+</body>
+</html>
