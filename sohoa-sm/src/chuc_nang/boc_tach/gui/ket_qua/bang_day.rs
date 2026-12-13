@@ -113,7 +113,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     }
     let khung = ui.max_rect();
     let dau = Rect::from_min_size(khung.min, egui::vec2(khung.width(), cao_dong_bang()));
-    let ph_dau = ui.interact(Rect::from_min_max(dau.min, egui::pos2(dau.right() - 440.0, dau.bottom())), ui.scope_id().with("bt_kq_dau"), Sense::click());
+    let ph_dau = ui.interact(Rect::from_min_max(dau.min, egui::pos2(dau.right() - 640.0, dau.bottom())), ui.scope_id().with("bt_kq_dau"), Sense::click());
     let p = ui.painter().clone();
     let mau = crate::chuc_nang::boc_tach::gui::kieu_red_hat::mau_noi(ui.ctx());
     let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
@@ -157,7 +157,7 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
         m.kq.co_bang = m.kq.co_bang.tiep();
         m.kq.ve_giua = m.kq.co_bang == super::CoBang::Giua;
     }
-    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(dau.right() - 440.0, dau.top()), egui::pos2(o_dong.left() - 8.0, dau.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+    let mut con = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(egui::pos2(dau.right() - 640.0, dau.top()), egui::pos2(o_dong.left() - 8.0, dau.bottom()))).layout(egui::Layout::right_to_left(egui::Align::Center)));
     con.spacing_mut().item_spacing.x = 4.0;
     let link_sheet = m.link_sheet(cfg);
     let co_sheet = !link_sheet.is_empty();
@@ -172,24 +172,62 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
         }
         _ => "Mở Google Sheet trên trình duyệt".into(),
     };
-    let mau_sheet = if m.loi_sheet.is_some() || tt_sheet.as_ref().is_some_and(|t| t.loi.is_some()) { DO } else { CHU };
-    if lien_ket(&mut con, "Mở GSheet", co_sheet, mau_sheet).on_hover_text(&goi_sheet).on_disabled_hover_text("Chưa khai link Google Sheet ở Cấu hình › Bóc tách").clicked() {
+    // Mở GSheet: xanh khi Sheet còn dùng được; xám khi mất kết nối (vẫn bấm mở được); đã xoá → không bấm được
+    let song = m.kq.sheet_song.as_ref().filter(|(l, _, _)| *l == link_sheet).map(|(_, kq, _)| kq.clone());
+    let da_xoa = matches!(song, Some(Ok(false)));
+    let mat_ket_noi = matches!(song, Some(Err(_)));
+    let mau_sheet = if m.loi_sheet.is_some() || tt_sheet.as_ref().is_some_and(|t| t.loi.is_some()) { DO } else if mat_ket_noi { CHU_MO } else { XANH_DOC };
+    let goi_sheet = match &song {
+        Some(Err(e)) => format!("{goi_sheet}\nMất kết nối: {e}"),
+        _ => goi_sheet,
+    };
+    if lien_ket(&mut con, "Mở GSheet", co_sheet && !da_xoa, mau_sheet).on_hover_text(&goi_sheet).on_disabled_hover_text(if da_xoa { "Google Sheet đã bị xoá (hoặc nằm trong Thùng rác)" } else { "Chưa có Google Sheet" }).clicked() {
         con.ctx().open_url(egui::OpenUrl::new_tab(link_sheet.clone()));
     }
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
-    match &m.excel {
-        Some(Ok(p)) => {
-            let ten = p.file_name().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-            if lien_ket(&mut con, &format!("Mở Excel: {ten}"), p.exists(), CHU).on_hover_text(p.display().to_string()).clicked() {
-                crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(p);
-            }
-        }
-        Some(Err(e)) => {
+    // Mở Excel: file đã ghi (cả khi mở lại từ Gần đây); xanh khi file còn, xám khi đã đổi tên / xoá
+    match (&m.excel, m.excel_da_ghi()) {
+        (Some(Err(e)), _) => {
             lien_ket(&mut con, "Mở Excel", false, DO).on_disabled_hover_text(format!("Không ghi được Excel: {e}"));
         }
-        None => {
+        (_, Some(p)) => {
+            let con_file = p.exists();
+            if lien_ket(&mut con, "Mở Excel", con_file, XANH_DOC).on_hover_text(p.display().to_string()).on_disabled_hover_text(format!("Không thấy file (đã đổi tên hoặc xoá): {}", p.display())).clicked() {
+                crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&p);
+            }
+        }
+        _ => {
             lien_ket(&mut con, "Mở Excel", false, CHU).on_disabled_hover_text("File Excel tạo khi bóc xong");
         }
+    }
+    // Đồng bộ tay: Kéo về (Sheet → app + Excel) luôn bấm được · Đẩy lên chỉ hiện khi có trường đã sửa chờ đẩy
+    con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
+    let dang_so = m.kq.doc_sheet.is_some();
+    if lien_ket(&mut con, if dang_so { "Đang so sánh…" } else { "Kéo về" }, !dang_so, XANH_DOC)
+        .on_hover_text("So với Google Sheet rồi lấy dữ liệu mới nhất về app và Excel (hỏi lại trước khi làm)")
+        .on_disabled_hover_text("Đang đọc Google Sheet")
+        .clicked()
+    {
+        m.kq.yc_keo = true;
+    }
+    mui_ten(&mut con, false, if dang_so { CHU_MO } else { XANH_DOC });
+    let n_day = m.so_chua_day();
+    if n_day > 0 {
+        con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
+        let ranh = m.chay.is_none();
+        if lien_ket(&mut con, &format!("Đẩy lên ({n_day})"), ranh && !dang_so, XANH_DOC)
+            .on_hover_text("Ghi các file đã Lưu sửa tay vào Excel và Google Sheet ngay")
+            .on_disabled_hover_text("Đang chạy bóc tách")
+            .clicked()
+        {
+            m.kq.yc_day = true;
+        }
+        mui_ten(&mut con, true, if ranh && !dang_so { XANH_DOC } else { CHU_MO });
+    }
+    if let Some((tin, loi)) = &m.kq.tin_dong_bo {
+        let ngan: String = tin.chars().take(48).collect();
+        let ngan = if ngan.len() < tin.len() { format!("{ngan}…") } else { ngan };
+        con.label(RichText::new(ngan).size(chu_de::co(11.5)).color(if *loi { DO } else { CHU_PHU })).on_hover_text(tin.as_str());
     }
     con.add_space(10.0);
     crate::giao_dien::khung_hop::o_tick(&mut con, &mut m.kq.xuong_dong, "Xuống dòng").on_hover_text("Chữ dài xuống dòng trong ô, dòng cao theo nội dung (tắt: cắt \"…\", rê chuột xem đủ)");
@@ -383,6 +421,18 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
 }
 
 /// Link chữ ở tiêu đề bảng: rê → gạch chân, con trỏ tay; tắt → chữ mờ.
+/// Mũi tên nhỏ vẽ tay trước chữ Đẩy lên (lên) / Kéo về (xuống).
+fn mui_ten(ui: &mut egui::Ui, len: bool, mau: Color32) {
+    let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 14.0), Sense::hover());
+    let (x, net) = (r.center().x, Stroke::new(1.5, mau));
+    let (dau, cuoi) = if len { (r.top() + 2.0, r.bottom() - 2.0) } else { (r.bottom() - 2.0, r.top() + 2.0) };
+    let p = ui.painter();
+    p.line_segment([egui::pos2(x, dau), egui::pos2(x, cuoi)], net);
+    let h = if len { 4.0 } else { -4.0 };
+    p.line_segment([egui::pos2(x, dau), egui::pos2(x - 4.0, dau + h)], net);
+    p.line_segment([egui::pos2(x, dau), egui::pos2(x + 4.0, dau + h)], net);
+}
+
 fn lien_ket(ui: &mut egui::Ui, chu: &str, bat: bool, mau: Color32) -> egui::Response {
     let ph = ui.add_enabled(bat, egui::Label::new(RichText::new(chu).size(chu_de::co(12.0)).color(if bat { mau } else { CHU_MO })).sense(Sense::click()));
     if bat && ph.hovered() {

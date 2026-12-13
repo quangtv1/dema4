@@ -251,7 +251,7 @@ mod tests {
     }
 
     fn ghi_ket_qua(goc: &Path, file: &str) {
-        let b = BanGhi { file: file.into(), loai: "Văn bản hành chính".into(), so_trang: 1, gia_tri: Default::default(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id: None, diem: Default::default(), vung: Default::default() };
+        let b = BanGhi { file: file.into(), loai: "Văn bản hành chính".into(), so_trang: 1, gia_tri: Default::default(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id: None, diem: Default::default(), vung: Default::default(), chua_day: false };
         ghi_them(&luu::file_jsonl(goc), &b).unwrap();
     }
 

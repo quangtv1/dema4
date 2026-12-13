@@ -262,6 +262,18 @@ pub fn kiem_tra_sheet(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>
     Ok((ten, tab))
 }
 
+/// Google Sheet còn dùng được: mở được và không nằm trong Thùng rác Drive. `Ok(false)` = đã xoá / không còn; lỗi mạng,
+/// token… → `Err` (mất kết nối).
+pub fn sheet_con_dung(cach: &CachGhi, link: &str) -> Result<bool, String> {
+    let id = id_sheet(link).ok_or("Link Google Sheet không đúng")?;
+    let tk = token_cach(cach, PHAM_VI_DRIVE)?;
+    match tra_loi_tho(agent().get(&format!("{URL_DRIVE}/{id}?supportsAllDrives=true&fields=trashed")).header("Authorization", &format!("Bearer {tk}")).call()) {
+        Ok(v) => Ok(!v["trashed"].as_bool().unwrap_or(false)),
+        Err((404, _)) => Ok(false),
+        Err((ma, tb)) => Err(format!("Không kiểm được Google Sheet ({ma}): {}", tb.chars().take(160).collect::<String>())),
+    }
+}
+
 /// Tên file Google Sheet + tên các tab (chỉ đọc, không thử ghi).
 pub fn doc_ten_va_tab(cach: &CachGhi, link: &str) -> Result<(String, Vec<String>), String> {
     let id = id_sheet(link).ok_or("Link Google Sheet không đúng — dán link dạng https://docs.google.com/spreadsheets/d/…")?;

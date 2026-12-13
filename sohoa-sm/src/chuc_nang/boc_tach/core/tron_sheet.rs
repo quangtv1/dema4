@@ -97,7 +97,7 @@ fn chuan(s: &str) -> String {
     s.trim().to_lowercase()
 }
 
-fn vi_tri_cot(tieu_de: &[String], ten: &str) -> Option<usize> {
+pub(crate) fn vi_tri_cot(tieu_de: &[String], ten: &str) -> Option<usize> {
     let t = chuan(ten);
     tieu_de.iter().position(|c| chuan(c) == t)
 }

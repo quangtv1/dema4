@@ -67,6 +67,12 @@ pub struct MucGanDay {
     /// Bóc tách mở từ kho đám mây: kho + bucket + thư mục (không có khoá; `duong_dan` là bộ đệm trên máy).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kho: Option<crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>,
+    /// Bóc tách: file Excel kết quả đã ghi (mở lại thì ghi tiếp vào đúng file này).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub excel: Option<String>,
+    /// Bóc tách: Google Sheet đã ghi (link, tab) — mở lại thì ghi tiếp / Kéo về đúng Sheet này.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_sheet: Option<(String, String)>,
     pub tinh: TinhTrang,
     /// Lúc ghi (unix ms).
     pub luc: u64,
@@ -74,7 +80,7 @@ pub struct MucGanDay {
 
 impl MucGanDay {
     pub fn moi(cn: ChucNang, duong_dan: impl Into<String>, tinh: TinhTrang) -> Self {
-        MucGanDay { cn, duong_dan: duong_dan.into(), loai: None, mau: None, sheet: None, dong_tieu_de: None, kho: None, tinh, luc: bay_gio_ms() }
+        MucGanDay { cn, duong_dan: duong_dan.into(), loai: None, mau: None, sheet: None, dong_tieu_de: None, kho: None, excel: None, link_sheet: None, tinh, luc: bay_gio_ms() }
     }
 
     /// Cùng chức năng + cùng thư mục / file → cùng 1 dòng. So theo khoá thư mục dữ liệu (chuẩn hoá đường dẫn, NFC,

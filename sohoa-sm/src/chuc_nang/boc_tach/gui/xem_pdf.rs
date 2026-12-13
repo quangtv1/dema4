@@ -21,8 +21,10 @@ const NEN_KHUNG: Color32 = Color32::from_rgb(0xE9, 0xE9, 0xE9);
 /// Nền vùng giá trị đang tô (vàng trong, không viền).
 const NEN_VUNG: Color32 = Color32::from_rgba_unmultiplied_const(255, 226, 92, 110);
 /// Phủ tối phần trang ngoài vùng đang tô, để vùng giá trị nổi lên.
-const PHU_TOI: Color32 = Color32::from_black_alpha(90);
-const CHU_NHAN: Color32 = Color32::from_rgb(0x22, 0x22, 0x22);
+const PHU_TOI: Color32 = Color32::from_black_alpha(50);
+/// Nền nhãn tên trường dưới vùng tô (xám, góc vuông) và chữ phụ trên nền đó.
+const NEN_NHAN: Color32 = Color32::from_rgb(0x5F, 0x63, 0x68);
+const CHU_NHAN_PHU: Color32 = Color32::from_rgb(0xDD, 0xDD, 0xDD);
 /// Lời báo khi ô không có vùng.
 pub const GOI_Y_KHONG_VUNG: &str = "Không xác định được vùng (OCR không thấy giá trị / chỉ đối chiếu trang 1)";
 
@@ -325,7 +327,7 @@ impl XemPdf {
                 p.text(o.right_top() + egui::vec2(-8.0, 6.0), egui::Align2::RIGHT_TOP, format!("{}/{so}", i + 1), egui::FontId::proportional(chu_de::co(10.5)), CHU_PHU);
                 if let Some(v) = self.to.as_ref().filter(|v| v.trang == i) {
                     // 1 vùng bao mọi dòng / mảnh khớp, tô nền vàng (không viền); tên trường ngay dưới
-                    let dong: Vec<Rect> = bao(&v.khung).map(|k| khung_sang_rect(o, k).expand(3.0)).into_iter().collect();
+                    let dong: Vec<Rect> = bao(&v.khung).map(|k| khung_sang_rect(o, k).expand(6.0)).into_iter().collect();
                     if let Some(&b) = dong.first() {
                         // Làm tối cả trang trừ vùng: 4 dải quanh vùng
                         let o2 = o.intersect(ui.clip_rect());
@@ -343,23 +345,23 @@ impl XemPdf {
                         // Vùng giá trị: nền trắng sáng rồi phủ vàng nhạt (không viền)
                         p.rect_filled(b, 2.0, Color32::from_white_alpha(60));
                         p.rect_filled(b, 2.0, NEN_VUNG);
-                        let f = egui::FontId::proportional(chu_de::co(11.5));
-                        let g = p.layout_no_wrap(v.tieu_de.clone(), f, CHU_NHAN);
-                        let g2 = (!v.nhan.is_empty()).then(|| p.layout_no_wrap(v.nhan.clone(), egui::FontId::proportional(chu_de::co(10.5)), CHU_PHU));
-                        let rong_nhan = g.size().x.max(g2.as_ref().map_or(0.0, |g| g.size().x)) + 20.0;
-                        let cao_nhan = g.size().y + g2.as_ref().map_or(0.0, |g| g.size().y + 2.0) + 12.0;
+                        // Nhãn tên trường: chữ nhỏ trắng trên nền xám, góc vuông
+                        let f = egui::FontId::proportional(chu_de::co(10.0));
+                        let g = p.layout_no_wrap(v.tieu_de.clone(), f, Color32::WHITE);
+                        let g2 = (!v.nhan.is_empty()).then(|| p.layout_no_wrap(v.nhan.clone(), egui::FontId::proportional(chu_de::co(9.5)), CHU_NHAN_PHU));
+                        let rong_nhan = g.size().x.max(g2.as_ref().map_or(0.0, |g| g.size().x)) + 12.0;
+                        let cao_nhan = g.size().y + g2.as_ref().map_or(0.0, |g| g.size().y + 1.0) + 6.0;
                         let duoi = b.bottom() + 6.0 + cao_nhan <= o.bottom();
                         let y0 = if duoi { b.bottom() + 6.0 } else { b.top() - 6.0 - cao_nhan };
                         let x0 = b.center().x - rong_nhan / 2.0;
                         let x0 = x0.clamp(o.left() + 2.0, (o.right() - rong_nhan - 2.0).max(o.left() + 2.0));
                         let the = Rect::from_min_size(egui::pos2(x0, y0), egui::vec2(rong_nhan, cao_nhan));
-                        p.rect_filled(the.translate(egui::vec2(0.0, 2.0)), 6.0, Color32::from_black_alpha(28));
-                        p.rect(the, 6.0, Color32::WHITE, Stroke::new(1.0, VIEN_NHAT), egui::StrokeKind::Inside);
-                        let mut y = the.top() + 6.0;
-                        p.galley(egui::pos2(the.center().x - g.size().x / 2.0, y), g.clone(), CHU_NHAN);
-                        y += g.size().y + 2.0;
+                        p.rect_filled(the, 0.0, NEN_NHAN);
+                        let mut y = the.top() + 3.0;
+                        p.galley(egui::pos2(the.center().x - g.size().x / 2.0, y), g.clone(), Color32::WHITE);
+                        y += g.size().y + 1.0;
                         if let Some(g2) = g2 {
-                            p.galley(egui::pos2(the.center().x - g2.size().x / 2.0, y), g2, CHU_PHU);
+                            p.galley(egui::pos2(the.center().x - g2.size().x / 2.0, y), g2, CHU_NHAN_PHU);
                         }
                     }
                     // Bấm ra ngoài vùng tô → bỏ tô

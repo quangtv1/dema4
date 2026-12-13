@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use eframe::egui::{self, Color32, Margin, Rect, RichText, Sense, Stroke};
 
+use super::GOI_Y_LUU;
 use super::{ap_dung_viec, bang_day, chu_trang_thai, chuan_bi_sua, cao_dong_bang, form, sidebar, VietThanh, RONG_GON};
 use crate::chuc_nang::boc_tach::gui::kieu_red_hat::{kieu_o, the};
 use crate::chuc_nang::boc_tach::gui::ManBocTach;
@@ -107,7 +108,7 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
                 ui.painter().text(egui::pos2(dau.left() + 16.0, dau.center().y), egui::Align2::LEFT_CENTER, "Kết quả của file", rh::dam(14.5), rh::CHU);
                 let mut con = ui.new_child(egui::UiBuilder::new().max_rect(dau.shrink2(egui::vec2(12.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
                 con.spacing_mut().item_spacing.x = 8.0;
-                viec.luu = rh::nut_xep(&mut con, "Lưu", Some("luu"), KieuNut::Vien, doi, 32.0).on_hover_text("Lưu giá trị sửa tay (ghi lại kết quả của file này)").clicked();
+                viec.luu = rh::nut_xep(&mut con, "Lưu", Some("luu"), if doi { KieuNut::Chinh } else { KieuNut::Vien }, doi, 32.0).on_hover_text(GOI_Y_LUU).clicked();
                 let goi_y_ocr = if dang_lai {
                     "Đang đọc lại file này"
                 } else if !co_mo_hinh {

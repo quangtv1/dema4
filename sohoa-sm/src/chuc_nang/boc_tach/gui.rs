@@ -94,6 +94,8 @@ pub struct ManBocTach {
     pub(crate) nap: Option<chon_profile::NapNguon>,
     /// Việc mở thư mục từ ngoài chờ `ve` xử lý (cần Cấu hình).
     pub(crate) cho_mo: Option<chon_profile::MoNgoai>,
+    /// Mở lại từ Gần đây: (file Excel, (link, tab) Google Sheet) đã ghi lần trước — áp sau khi mở thư mục.
+    pub(crate) cho_noi_ghi: Option<(Option<std::path::PathBuf>, Option<(String, String)>)>,
     /// Kết quả Kiểm tra kết nối các mô hình của profile.
     pub(crate) ket_noi: Option<chon_profile::KetNoi>,
     /// Profile có mô hình dùng được (cập nhật mỗi khung hình).
@@ -212,6 +214,7 @@ impl Default for ManBocTach {
             chon_trang: String::new(),
             nap: None,
             cho_mo: None,
+            cho_noi_ghi: None,
             ket_noi: None,
             mo_hinh_ok: false,
             lan: None,
@@ -379,6 +382,9 @@ impl ManBocTach {
                 let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu, xong: (xong + loi) as u32, tong: tong as u32, loi: loi > 0 });
                 m.loai = Some(l.ten.clone());
                 m.kho = self.nguon.clone();
+                // Nơi đã ghi kết quả: mở lại từ Gần đây thì ghi tiếp / mở đúng file Excel và Google Sheet này
+                m.excel = self.excel_da_ghi().map(|p| p.display().to_string());
+                m.link_sheet = self.sheet_da_ghi();
                 m
             }
             None => {
@@ -391,12 +397,35 @@ impl ManBocTach {
 
     /// Mở từ Làm tiếp gần đây: thư mục + loại tài liệu (còn trong danh sách) + tab Kết quả; kết quả cũ nạp khi quét xong.
     /// `kho` = thư mục trên kho đám mây mà `thu_muc` (bộ đệm) là bản tải về: mở lại đúng nguồn kho đó.
-    pub fn mo_tu_gan_day(&mut self, thu_muc: &str, loai: Option<&str>, kho: Option<&crate::chung::luu_tru_s3::kho_dang_nhap::NguonKho>, _cfg: &CauHinhBocTach, _ctx: &egui::Context) {
-        self.loai = loai.and_then(|t| self.ds_loai.iter().position(|l| l.ten == t)).or_else(|| self.loai_mac_dinh());
+    pub fn mo_tu_gan_day(&mut self, m: &crate::giao_dien::gan_day::MucGanDay, _cfg: &CauHinhBocTach, _ctx: &egui::Context) {
+        self.loai = m.loai.as_deref().and_then(|t| self.ds_loai.iter().position(|l| l.ten == t)).or_else(|| self.loai_mac_dinh());
         if self.loai.is_some() {
             self.tab = Tab::KetQua;
         }
-        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc: thu_muc.to_string(), kho: kho.cloned() });
+        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc: m.duong_dan.clone(), kho: m.kho.clone() });
+        self.cho_noi_ghi = Some((m.excel.as_ref().map(std::path::PathBuf::from), m.link_sheet.clone()));
+    }
+
+    /// File Excel kết quả đã ghi / sẽ ghi tiếp (đã ghi trong phiên, hoặc file chọn / mở lại từ Gần đây).
+    pub(crate) fn excel_da_ghi(&self) -> Option<std::path::PathBuf> {
+        match &self.excel {
+            Some(Ok(p)) => Some(p.clone()),
+            _ => self.excel_chon.clone(),
+        }
+    }
+
+    /// Google Sheet đã ghi (link, tab): Sheet đang đồng bộ có link, không thì Sheet chọn riêng (mở lại từ Gần đây).
+    pub(crate) fn sheet_da_ghi(&self) -> Option<(String, String)> {
+        if self.khong_sheet {
+            return None;
+        }
+        self.sheet
+            .iter()
+            .find_map(|s| {
+                let l = s.link.lock().ok()?.trim().to_string();
+                (!l.is_empty()).then(|| (l, s.tab.clone()))
+            })
+            .or_else(|| self.sheet_dich.as_ref().map(|c| (c.link.clone(), c.tab.clone())))
     }
 
     /// Mở một thư mục từ ngoài (menu, kéo thả, Scan Canon): chạy bằng profile mặc định, thư mục đó là nguồn của lần này.
@@ -487,6 +516,15 @@ impl ManBocTach {
         // Thư mục mở từ ngoài (đang chạy thì bỏ: không đổi danh sách file giữa chừng)
         if let Some(m) = self.cho_mo.take().filter(|_| !self.dang_chay()) {
             self.mo_ngoai(m, cfg, &ctx);
+            // Mở lại từ Gần đây: ghi tiếp đúng file Excel / Google Sheet của lần trước
+            if let Some((excel, sheet)) = self.cho_noi_ghi.take() {
+                if let Some(f) = excel {
+                    self.excel_chon = Some(f);
+                }
+                if let Some((link, tab)) = sheet {
+                    self.sheet_dich = Some(ket_qua::SheetChon { ten: String::new(), link, tab });
+                }
+            }
         }
         if !std::mem::replace(&mut self.da_mac_dinh, true) {
             self.tu_chon_profile(cfg, &ctx);
@@ -504,6 +542,28 @@ impl ManBocTach {
         self.nhan_lo(&ctx, cfg, khoa);
         self.nhan_doc_lai(&ctx, cfg, khoa);
         self.nop_sheet();
+        // Đồng bộ tay (bảng Kết quả bóc): Đẩy lên / Kéo về
+        if std::mem::take(&mut self.kq.yc_day) {
+            self.so_sanh_sheet(ket_qua::HuongDongBo::Day, cfg, &ctx);
+        }
+        if std::mem::take(&mut self.kq.yc_keo) {
+            self.so_sanh_sheet(ket_qua::HuongDongBo::Keo, cfg, &ctx);
+        }
+        self.nhan_doc_sheet();
+        self.kiem_sheet_con(cfg, &ctx);
+        if let Some(x) = &self.kq.xac_nhan {
+            match ket_qua::ve_xac_nhan_dong_bo(&ctx, x) {
+                Some(true) => {
+                    let x = self.kq.xac_nhan.take().unwrap();
+                    match x.huong {
+                        ket_qua::HuongDongBo::Day => self.day_len(cfg, khoa, &ctx),
+                        ket_qua::HuongDongBo::Keo => self.keo_ve(&x.bang, cfg),
+                    }
+                }
+                Some(false) => self.kq.xac_nhan = None,
+                None => {}
+            }
+        }
         let mut cfg_doi = false;
         let bk = crate::giao_dien::bang_kieu::bang(&ctx);
         // Hai kiểu giao diện dùng chung một bố cục (đủ chế độ Mặc định 1-1 lẫn profile), chỉ khác màu / phông theo bảng kiểu;
@@ -1093,7 +1153,7 @@ mod tests {
         let bg = |file: &str, id| {
             let mut gia_tri = std::collections::BTreeMap::new();
             gia_tri.insert("so".to_string(), "15/TTr".to_string());
-            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id, diem: Default::default(), vung: Default::default() }
+            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id, diem: Default::default(), vung: Default::default(), chua_day: false }
         };
         // Con: kết quả mới (có id); Cu: kết quả bản cũ (không id)
         let id_a = crate::chung::kho::ids_cua(&[con.join("a.pdf")])[0];

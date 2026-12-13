@@ -166,7 +166,7 @@ struct UngDungChinh {
     /// Tự vẽ dải tiêu đề (macOS, cửa sổ thật — test không bật).
     tieu_de_rieng: bool,
     /// (màn, đường dẫn) vừa ghi vào "Gần đây" lúc mở đầu vào, và lần kiểm gần nhất.
-    da_ghi_khi_mo: Option<(Man, String, Option<String>)>,
+    da_ghi_khi_mo: Option<(Man, String, String)>,
     lan_kiem_ghi: std::time::Instant,
     /// Vị trí + kích thước cửa sổ ở khung hình gần nhất (không tính lúc thu nhỏ / phóng to / toàn màn hình): ghi khi đóng app.
     cua_so_cuoi: Option<CuaSoNho>,
@@ -390,7 +390,7 @@ impl UngDungChinh {
     }
 
     /// Mở đầu vào (thư mục / file) ở màn đang làm → ghi ngay vào "Gần đây", không đợi tới lúc rời màn. Kiểm ≤ 1 lần / giây;
-    /// chỉ ghi khi đường dẫn (hoặc loại tài liệu) đổi (rời màn vẫn ghi lại tình trạng cuối như cũ).
+    /// chỉ ghi khi đường dẫn (hoặc loại tài liệu, file Excel / Google Sheet đã ghi) đổi (rời màn vẫn ghi lại tình trạng cuối như cũ).
     fn ghi_khi_mo(&mut self) {
         if self.lan_kiem_ghi.elapsed() < std::time::Duration::from_secs(1) {
             return;
@@ -412,7 +412,7 @@ impl UngDungChinh {
             return;
         };
         // Kèm loại tài liệu (Bóc tách): đổi loại sau khi mở cũng ghi lại, để mở lại từ "Gần đây" đúng loại đã dùng
-        let khoa = (self.man, m.duong_dan.clone(), m.loai.clone());
+        let khoa = (self.man, m.duong_dan.clone(), format!("{:?}|{:?}|{:?}", m.loai, m.excel, m.link_sheet));
         if self.da_ghi_khi_mo.as_ref() != Some(&khoa) {
             self.da_ghi_khi_mo = Some(khoa);
             self.gan_day.them(m);
@@ -460,7 +460,7 @@ impl UngDungChinh {
                     return; // nhãn thư mục đang mở chưa lưu được — giữ nguyên, lỗi hiện ở dòng trạng thái màn Tách
                 }
             }
-            ChucNang::BocTach => self.boc_tach.mo_tu_gan_day(&m.duong_dan, m.loai.as_deref(), m.kho.as_ref(), &self.cfg.boc_tach, ctx),
+            ChucNang::BocTach => self.boc_tach.mo_tu_gan_day(&m, &self.cfg.boc_tach, ctx),
             ChucNang::MucLuc => self.muc_luc.mo_tu_gan_day(&m.duong_dan, m.sheet.clone(), m.dong_tieu_de, m.mau.as_deref(), ctx),
             ChucNang::XoaGhim => {
                 self.xoa_ghim.mo_tu_gan_day(&m.duong_dan);

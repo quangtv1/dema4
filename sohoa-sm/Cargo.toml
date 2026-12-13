@@ -105,6 +105,15 @@ lto = true
 codegen-units = 1
 strip = true
 
+# Bản build thử trên máy (cargo build --profile thu): chạy nhanh gần bằng release nhưng build lại nhanh hơn nhiều —
+# không LTO, biên dịch song song, giữ phần đã biên dịch giữa các lần. Bản phát hành vẫn dùng release.
+[profile.thu]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
+strip = false
+
 [dev-dependencies]
 # Tạo cặp khoá RSA trong test chữ ký trạm license
 rand_core = { version = "0.6", features = ["getrandom"] }
