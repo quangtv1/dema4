@@ -505,6 +505,8 @@ pub struct CauHinhBocTach {
     pub da_chuyen: bool,
     /// Bộ đếm cấp mã mới cho mô hình / Sheet / profile (không tái dùng mã đã xoá).
     pub ma_tiep: u32,
+    /// Model Pro để đọc lại các dòng chưa OK (cùng kết nối Gemini của profile); trống = `MODEL_PRO_MAC_DINH`.
+    pub model_pro: String,
 }
 
 /// Mẫu tên Excel mặc định (giữ như bản trước: `<nguồn>_boc_tach.xlsx`).
@@ -545,6 +547,7 @@ impl Default for CauHinhBocTach {
             thu_muc_mac_dinh: String::new(),
             da_chuyen: false,
             ma_tiep: 0,
+            model_pro: String::new(),
         };
         // Máy cài mới: 1 profile "Mặc định" (ổ cứng + máy chủ nội bộ)
         b.chuyen_cau_hinh_cu(false);
@@ -553,6 +556,11 @@ impl Default for CauHinhBocTach {
 }
 
 impl CauHinhBocTach {
+    /// Model Pro dùng để đọc lại dòng chưa OK: người dùng ghi ở menu Kết quả, trống = mặc định.
+    pub fn model_pro_dung(&self) -> String {
+        Some(self.model_pro.trim()).filter(|m| !m.is_empty()).unwrap_or(crate::chuc_nang::boc_tach::core::mo_hinh::MODEL_PRO_MAC_DINH).to_string()
+    }
+
     /// Cách ghi Google Sheet chung (Tài khoản Google): tài khoản đã đăng nhập, không thì khoá service account.
     pub fn cach_ghi_drive(&self) -> Result<crate::chuc_nang::boc_tach::core::sheet::CachGhi, String> {
         use crate::chuc_nang::boc_tach::core::sheet;
@@ -608,13 +616,13 @@ impl CauHinhBocTach {
         let mut ds_mh = Vec::new();
         for n in NhaCungCap::TAT_CA.into_iter().filter(|n| *n == NhaCungCap::NoiBo || co_cu) {
             let m = self.mo_hinh(n);
-            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None });
+            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default() });
         }
         let co_lo = co_cu && self.da_cai_lo();
         if co_lo {
             // File khoá lô trống ở bản cũ = dùng file khoá của Google Sheet → chép đường dẫn thật vào mô hình lô
             let c = self.cau_hinh_lo();
-            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini (JSON)".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_vung: c.vung, lo_file_khoa: c.file_khoa, xac_thuc_json: true, gui_anh: None });
+            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini (JSON)".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_vung: c.vung, lo_file_khoa: c.file_khoa, xac_thuc_json: true, gui_anh: None, ocr: Default::default() });
         }
         let mut ds_sheet = Vec::new();
         if co_cu && (!self.sheet_link.trim().is_empty() || self.sheet_cach == CachGhiSheet::AppsScript) {
@@ -841,6 +849,7 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         // Bản cũ: ô tick "gửi theo lô" của Gemini → nay là ô "Gemini theo lô" làm mặc định
         "lo_bat" | "mac_dinh_lo" => b.mac_dinh_lo = bool_().unwrap_or(b.mac_dinh_lo),
         "lo_model" => b.lo_model = v.trim().into(),
+        "model_pro" => b.model_pro = v.trim().into(),
         "lo_file_khoa" => b.lo_file_khoa = v.into(),
         "lo_bucket" => b.lo_bucket = v.into(),
         "lo_vung" => b.lo_vung = v.into(),
@@ -930,6 +939,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     s += &format!("bt_thu_muc_excel={}\nbt_sheet_link={}\nbt_sheet_tab={}\nbt_sheet_cach={cach}\nbt_sheet_file_khoa={}\n", b.thu_muc_excel, b.sheet_link, b.sheet_tab, b.sheet_file_khoa);
     s += &format!("bt_ghi_sheet={}\n", bool_(b.ghi_sheet));
     s += &format!("bt_lo_model={}\nbt_lo_file_khoa={}\nbt_lo_bucket={}\nbt_lo_vung={}\n", b.lo_model, b.lo_file_khoa, b.lo_bucket, b.lo_vung);
+    s += &format!("bt_model_pro={}\n", b.model_pro.replace(['\r', '\n'], ""));
     s += &format!("bt_kho={}\n", crate::chung::luu_tru_s3::kho_dang_nhap::ghi_ds_json(&b.kho).replace(['\r', '\n'], ""));
     if let Some(n) = &b.noi_ket_qua {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));

@@ -131,7 +131,13 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
                 ui.label(RichText::new("Hướng dẫn chung").color(CHU_PHU));
                 crate::giao_dien::bieu_tuong::thong_tin(ui, "Đoạn mở đầu câu lệnh: bố cục chung của loại tài liệu, giúp mô hình đọc tìm đúng chỗ");
             });
-            ui.add(egui::TextEdit::multiline(&mut b.loai.huong_dan).desired_rows(2).desired_width(f32::INFINITY).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Hướng dẫn chung"));
+            // Hướng dẫn dài (vd Mẫu TT05): cuộn trong ô cao cố định, không đẩy bảng trường xuống dưới đáy hộp
+            let cao_hd = chu_de::khung(150.0);
+            egui::Frame::new().stroke(egui::Stroke::new(1.0, crate::giao_dien::chu_de::VIEN)).corner_radius(3.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("bt_sua_loai_huong_dan").max_height(cao_hd).min_scrolled_height(cao_hd).auto_shrink([false, true]).show(ui, |ui| {
+                    ui.add(egui::TextEdit::multiline(&mut b.loai.huong_dan).frame(egui::Frame::NONE).desired_rows(6).desired_width(f32::INFINITY).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Hướng dẫn chung"));
+                });
+            });
             ui.add_space(6.0);
             bang_truong(ui, b);
             ui.horizontal(|ui| {
@@ -174,6 +180,20 @@ pub fn ve_sua(ctx: &egui::Context, b: &mut BanSua) -> HanhDong {
     } else {
         hd
     }
+}
+
+/// Ô chữ nhiều dòng trong bảng trường: rộng `w`, cao tối đa ~4 dòng, nội dung dài thì cuộn trong ô (danh sách cụm
+/// của Mẫu TT05 dài hàng chục dòng không kéo dòng bảng cao quá khung).
+fn o_dai(ui: &mut egui::Ui, id: (&str, usize), s: &mut String, w: f32, goi_y: &str) {
+    let cao = chu_de::khung(78.0);
+    ui.allocate_ui(egui::vec2(w, cao), |ui| {
+        egui::Frame::new().stroke(Stroke::new(1.0, VIEN)).corner_radius(3.0).show(ui, |ui| {
+            ui.set_width(w - 2.0);
+            egui::ScrollArea::vertical().id_salt(id).max_height(cao - 2.0).auto_shrink([false, true]).show(ui, |ui| {
+                ui.add(egui::TextEdit::multiline(s).frame(egui::Frame::NONE).desired_rows(2).desired_width(f32::INFINITY).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text(goi_y));
+            });
+        });
+    });
 }
 
 /// Bảng trường trong popup: ⋮⋮ | Tên cột | Biến | Mô tả | Chuẩn hoá | Danh sách giá trị | Bắt buộc | ×.
@@ -225,7 +245,7 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                         t.bien = bien_tu_ten(&t.ten_cot);
                     }
                     ui.add(kh::o_nhap(&mut t.bien).desired_width(rong[2]).font(egui::FontId::monospace(chu_de::co(11.5))).hint_text("bien"));
-                    ui.add(egui::TextEdit::multiline(&mut t.mo_ta).desired_rows(2).desired_width(rong[3]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text("Mô tả: ở trang nào, trông như thế nào, ví dụ"));
+                    o_dai(ui, ("bt_mo_ta", i), &mut t.mo_ta, rong[3], "Mô tả: ở trang nào, trông như thế nào, ví dụ");
                     ui.scope(|ui| {
                         crate::giao_dien::widget::kieu_o_chon(ui, Color32::WHITE, VIEN);
                         egui::ComboBox::from_id_salt(("bt_chuan_hoa", i)).icon(crate::giao_dien::widget::mui_ten_chon).width(rong[4]).selected_text(t.chuan_hoa.ten()).show_ui(ui, |ui| {
@@ -236,7 +256,7 @@ fn bang_truong(ui: &mut egui::Ui, b: &mut BanSua) {
                     });
                     if matches!(t.chuan_hoa, ChuanHoa::DanhSach | ChuanHoa::VietHoaTheoDanhSach) {
                         let goi_y = if t.chuan_hoa == ChuanHoa::DanhSach { "Giá trị cách nhau dấu phẩy" } else { "Mỗi dòng một cụm viết chuẩn, hoặc UBND => Ủy ban nhân dân" };
-                        ui.add(egui::TextEdit::multiline(&mut b.ds_chu[i]).desired_rows(2).desired_width(rong[5]).font(egui::FontId::proportional(chu_de::co(12.0))).hint_text(goi_y));
+                        o_dai(ui, ("bt_ds_chu", i), &mut b.ds_chu[i], rong[5], goi_y);
                     } else {
                         let (o, _) = ui.allocate_exact_size(egui::vec2(rong[5], chu_de::khung(26.0)), Sense::hover());
                         ui.painter().text(o.left_center(), egui::Align2::LEFT_CENTER, "—", egui::FontId::proportional(chu_de::co(12.0)), CHU_MO);

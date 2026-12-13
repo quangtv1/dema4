@@ -29,7 +29,7 @@ use super::kieu_red_hat::mau_noi;
 mod bang_day;
 mod bo_cuc_rh;
 mod chay;
-pub(crate) use chay::{dich_sa, DocTrangThaiSheet, DsChay, KeHoach, LanChayProfile, SheetChon, SheetLam};
+pub(crate) use chay::{dich_sa, ChonSheet, DocTrangThaiSheet, DsChay, KeHoach, LanChayProfile, SheetChon, SheetLam};
 mod hop_rh;
 pub(crate) mod lo;
 
@@ -207,6 +207,8 @@ pub(crate) fn chi_so_loi(tt: &[TrangThai]) -> Vec<usize> {
 pub(crate) const COT_THOI_GIAN: &str = "_thoi_gian";
 pub(crate) const COT_TOKEN_VAO: &str = "_token_vao";
 pub(crate) const COT_TOKEN_RA: &str = "_token_ra";
+/// Khoá cột Độ tin cậy (điểm ô thấp nhất của dòng) của bảng đáy.
+pub(crate) const COT_DO_TIN_CAY: &str = "_do_tin_cay";
 
 /// Cỡ bảng "Kết quả bóc": giữa (kéo cao / thấp được), đầy (chiếm cả vùng Kết quả), gọn (chỉ hàng tiêu đề).
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]
@@ -240,6 +242,8 @@ pub(crate) struct TabKetQua {
     /// Bảng đáy: chữ dài xuống dòng trong ô (dòng cao theo nội dung) thay vì cắt "…".
     pub xuong_dong: bool,
     pub xem: XemPdf,
+    /// Ô đang chọn ở bảng Kết quả bóc (file, biến) — vùng của ô đang tô trên khung xem PDF.
+    pub o_chon: Option<(usize, String)>,
     /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu = bỏ.
     sua: Option<(usize, Vec<String>, Vec<String>)>,
     cuon_toi: bool,
@@ -654,6 +658,12 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
         return;
     }
     let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+    // Điểm tin cậy từng trường của file đang xem (hiện % bên phải ô, bấm ô → tô vùng trên PDF)
+    let diem = match tt {
+        TrangThai::Xong(b) => b.diem.clone(),
+        _ => Default::default(),
+    };
+    let mut chon: Option<(String, String)> = None;
     egui::ScrollArea::vertical().id_salt("bt_kq_form_cuon").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
         for (k, tr) in loai.truong.iter().enumerate() {
@@ -662,7 +672,8 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
                 let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan_form(), chu_de::khung(26.0)), Sense::hover());
                 let (f_nhan, mau_nhan) = if la_rh { (crate::giao_dien::rh::chu(13.0), crate::giao_dien::rh::CHU_VUA) } else { (egui::FontId::proportional(chu_de::co(12.5)), CHU) };
                 ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, f_nhan, mau_nhan);
-                let w = ui.available_width();
+                let rong_diem = chu_de::khung(46.0);
+                let w = (ui.available_width() - rong_diem - 6.0).max(60.0);
                 if *tt == TrangThai::Dang {
                     let cao = if nhieu_dong { chu_de::khung(56.0) } else { chu_de::khung(26.0) };
                     let (o, _) = ui.allocate_exact_size(egui::vec2(w, cao), Sense::hover());
@@ -671,14 +682,49 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
                     c.spacing_mut().item_spacing.x = 6.0;
                     c.add(egui::Spinner::new().size(12.0).color(CHU_MO));
                     c.label(RichText::new("Đang bóc").size(chu_de::co(12.0)).color(CHU_MO));
-                } else if nhieu_dong {
-                    ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(chu_de::co(12.5))).hint_text(&tr.ten_cot));
                 } else {
-                    ui.add(kh::o_nhap(&mut ban[k]).desired_width(w).hint_text(&tr.ten_cot));
+                    // Ô đang tô vùng trên PDF: chính viền ô nhập đổi sang màu nút chính (không vẽ thêm khung)
+                    let dang_to = m.kq.o_chon.as_ref().is_some_and(|(j, b)| *j == m.kq.i_xem && *b == tr.bien);
+                    let ph = ui
+                        .scope(|ui| {
+                            if dang_to {
+                                let net = Stroke::new(1.5, crate::giao_dien::bang_kieu::bang(ui.ctx()).nut_chinh);
+                                let v = ui.visuals_mut();
+                                v.widgets.inactive.bg_stroke = net;
+                                v.widgets.hovered.bg_stroke = net;
+                                v.selection.stroke = net;
+                            }
+                            if nhieu_dong {
+                                ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(chu_de::co(12.5))).hint_text(&tr.ten_cot))
+                            } else {
+                                ui.add(kh::o_nhap(&mut ban[k]).desired_width(w).hint_text(&tr.ten_cot))
+                            }
+                        })
+                        .inner;
+                    let d = diem.get(&tr.bien);
+                    if ph.gained_focus() || ph.clicked() {
+                        chon = Some((tr.bien.clone(), tr.ten_cot.clone()));
+                    }
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(rong_diem, chu_de::khung(26.0)), Sense::hover());
+                    if let Some(d) = d {
+                        let mau = match crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::cua(Some(d.diem)) {
+                            crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::Trang => crate::giao_dien::chu_de::XANH_LA,
+                            crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::Cam => DO,
+                            _ => CAM_CB,
+                        };
+                        ui.painter().text(r.right_center(), egui::Align2::RIGHT_CENTER, format!("{}%", d.diem), egui::FontId::proportional(chu_de::co(11.5)), mau);
+                        if !d.ly_do.is_empty() {
+                            ui.interact(r, ui.scope_id().with(("bt_kq_diem", k)), Sense::hover()).on_hover_text(&d.ly_do);
+                        }
+                    }
                 }
             });
         }
     });
+    if let Some((bien, ten)) = chon {
+        let i = m.kq.i_xem;
+        bang_day::chon_o(m, i, &bien, &ten);
+    }
 }
 
 /// Lưu bản sửa tay của file `i`: ghi jsonl (biến đã sửa cộng dồn), cập nhật bảng.
@@ -686,7 +732,7 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
     let Some((_, goc, ban)) = m.kq.sua.clone() else { return };
     let mut b = match m.tt.get(i) {
         Some(TrangThai::Xong(b)) => b.clone(),
-        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None },
+        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default() },
     };
     // Chỉ ghi các trường người dùng đã sửa (trường khác giữ giá trị hiện có)
     for (k, tr) in loai.truong.iter().enumerate() {
@@ -698,6 +744,8 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
             b.sua.push(tr.bien.clone());
         }
         b.gia_tri.insert(tr.bien.clone(), moi);
+        // Người đã sửa tay ô này: bỏ điểm tin cậy của mô hình (không tô nữa)
+        b.diem.remove(&tr.bien);
     }
     b.loi = None;
     b.luc = crate::chung::moc_sua::bay_gio_ms(); // sửa tay = lần sửa mới nhất của file này
@@ -808,7 +856,7 @@ mod tests {
 
     fn xong(n: usize) -> TrangThai {
         let gia_tri = (0..6).map(|k| (format!("b{k}"), if k < n { "x".to_string() } else { String::new() })).collect();
-        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None })
+        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default() })
     }
 
     #[test]

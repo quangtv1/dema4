@@ -11,6 +11,7 @@ use eframe::egui::{self, RichText};
 
 use super::khung::{self, NutKho, Viec};
 use crate::chuc_nang::boc_tach::core::mo_hinh::model_thay_the;
+use crate::chuc_nang::boc_tach::core::ocr_document_ai::{self as ocr, BoDocCo};
 use crate::chuc_nang::boc_tach::core::profile::{self as pf, LoaiMoHinh, MoHinhKho};
 use crate::chung::cau_hinh::CauHinhBocTach;
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
@@ -47,8 +48,11 @@ pub fn mo_ta(m: &MoHinhKho) -> String {
         _ if m.dia_chi.trim().is_empty() => "địa chỉ mặc định".into(),
         _ => m.dia_chi.trim().into(),
     };
-    format!("{dia_chi} · {}", m.model_dung())
+    let ocr = if m.ocr.bat && m.ly_do_khong_ocr().is_none() { " · đối chiếu OCR" } else { "" };
+    format!("{dia_chi} · {}{ocr}", m.model_dung())
 }
+
+type KetQuaTimOcr = Result<Vec<BoDocCo>, String>;
 
 type KetQuaThu = Result<(String, Vec<String>), String>;
 
@@ -63,6 +67,9 @@ pub struct HopMoHinh {
     kq_thu: Option<Result<String, String>>,
     loi: Option<String>,
     mo_luc: Instant,
+    /// Đang tìm bộ đọc OCR trên project của khoá / kết quả tìm.
+    tim_ocr: Option<Receiver<KetQuaTimOcr>>,
+    ds_ocr: Option<KetQuaTimOcr>,
 }
 
 impl HopMoHinh {
@@ -79,12 +86,13 @@ impl HopMoHinh {
             lo_file_khoa: String::new(),
             xac_thuc_json: false,
             gui_anh: None,
+            ocr: Default::default(),
         };
-        Self { sua: None, m, khoa: String::new(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now() }
+        Self { sua: None, m, khoa: String::new(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now(), tim_ocr: None, ds_ocr: None }
     }
 
     pub fn sua(m: &MoHinhKho, khoa: &BTreeMap<String, String>) -> Self {
-        Self { sua: Some(m.ma.clone()), m: m.clone(), khoa: pf::khoa_mo_hinh(khoa, m).to_string(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now() }
+        Self { sua: Some(m.ma.clone()), m: m.clone(), khoa: pf::khoa_mo_hinh(khoa, m).to_string(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now(), tim_ocr: None, ds_ocr: None }
     }
 
     fn thu_ket_noi(&mut self, ctx: &egui::Context) {
@@ -100,6 +108,37 @@ impl HopMoHinh {
         });
         self.kq_thu = None;
         self.thu = Some(nhan);
+    }
+
+    /// Liệt kê bộ đọc OCR có sẵn trên project của file khoá (không tạo mới).
+    fn tim_bo_doc(&mut self, ctx: &egui::Context) {
+        let (khoa, ctx) = (self.m.lo_file_khoa.clone(), ctx.clone());
+        let (gui, nhan) = mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = gui.send(ocr::BoDocOcr::moi(&khoa, "").liet_ke());
+            ctx.request_repaint();
+        });
+        self.ds_ocr = None;
+        self.tim_ocr = Some(nhan);
+    }
+
+    fn nhan_tim_ocr(&mut self, ctx: &egui::Context) {
+        let Some(n) = &self.tim_ocr else { return };
+        match n.try_recv() {
+            Ok(kq) => {
+                self.tim_ocr = None;
+                // Chưa nhập và chỉ có 1 bộ đọc đang bật → chọn luôn
+                if let Ok(ds) = &kq {
+                    let bat: Vec<&BoDocCo> = ds.iter().filter(|b| b.bat).collect();
+                    if self.m.ocr.bo_doc.trim().is_empty() && bat.len() == 1 {
+                        self.m.ocr.bo_doc = bat[0].gia_tri();
+                    }
+                }
+                self.ds_ocr = Some(kq);
+            }
+            Err(TryRecvError::Empty) => ctx.request_repaint_after(Duration::from_millis(100)),
+            Err(TryRecvError::Disconnected) => self.tim_ocr = None,
+        }
     }
 
     fn nhan_thu(&mut self, ctx: &egui::Context) {
@@ -138,6 +177,8 @@ impl HopMoHinh {
         match self.m.loai {
             LoaiMoHinh::NoiBo if self.m.dia_chi.trim().is_empty() => Some("Nhập địa chỉ máy chủ".into()),
             LoaiMoHinh::Gemini if self.m.xac_thuc_json && self.m.lo_file_khoa.trim().is_empty() => Some("Chọn file khoá JSON (service account)".into()),
+            LoaiMoHinh::Gemini if self.m.dung_json() && self.m.ocr.bat && self.m.ocr.bo_doc.trim().is_empty() => Some("Nhập Bộ đọc OCR hoặc bấm Tìm bộ đọc".into()),
+            LoaiMoHinh::Gemini if self.m.dung_json() && self.m.ocr.bat => ocr::ten_bo_doc(&self.m.ocr.bo_doc, "du-an").err(),
             l if l != LoaiMoHinh::NoiBo && !self.m.xac_thuc_json && !self.m.dia_chi.trim().is_empty() && !self.m.dia_chi.trim().starts_with("https://") => Some("Địa chỉ riêng của dịch vụ đám mây phải bắt đầu bằng https://".into()),
             _ => None,
         }
@@ -147,9 +188,12 @@ impl HopMoHinh {
 /// Vẽ hộp; trả mã mô hình vừa lưu (thêm hoặc sửa). `Some(None)` = đóng không lưu.
 pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) -> Option<Option<String>> {
     hop.nhan_thu(ctx);
+    hop.nhan_tim_ocr(ctx);
     let tieu_de = if hop.sua.is_some() { format!("Sửa mô hình · {}", ten_loai(hop.m.loai)) } else { format!("Thêm mô hình · {}", ten_loai(hop.m.loai)) };
     let dang_thu = hop.thu.is_some();
+    let dang_tim = hop.tim_ocr.is_some();
     let mut thu = false;
+    let mut tim = false;
     let viec = khung::hop(
         ctx,
         "kho_mo_hinh_hop",
@@ -207,6 +251,10 @@ pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach,
                 });
             });
             o_du_lieu_gui(ui, rh, m);
+            if m.loai == LoaiMoHinh::Gemini {
+                o_lay_vung(ui, rh, m);
+                tim = o_doi_chieu_ocr(ui, rh, m, hop.ds_ocr.as_ref(), dang_tim);
+            }
             khung::truong(ui, rh, "", |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!dang_thu, egui::Button::new(if dang_thu { "Đang kiểm tra…" } else { "Test kết nối" })).clicked() {
@@ -228,6 +276,9 @@ pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach,
     );
     if thu {
         hop.thu_ket_noi(ctx);
+    }
+    if tim {
+        hop.tim_bo_doc(ctx);
     }
     // Esc / ✕ ngay khi vừa mở (cú bấm mở hộp) không tính
     match viec {
@@ -255,6 +306,77 @@ fn o_du_lieu_gui(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
             }
         });
     });
+}
+
+/// Đối chiếu OCR (Document AI): công tắc (khoá khi không phải service account, kèm lý do), ô Bộ đọc OCR + nút Tìm bộ đọc
+/// (chỉ liệt kê bộ đọc có sẵn trên project của khoá), chi phí / thời gian. Trả `true` khi bấm Tìm bộ đọc.
+/// Tuỳ chọn "Lấy vùng giá trị để tô khi rà soát" (mặc định bật; chỉ Gemini đời 3 trở lên).
+fn o_lay_vung(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
+    let ly_do = m.ly_do_khong_khung();
+    khung::truong(ui, rh, "Vùng giá trị", |ui| {
+        ui.vertical(|ui| {
+            let mut bat = !m.ocr.tat_khung;
+            ui.add_enabled_ui(ly_do.is_none(), |ui| {
+                if crate::giao_dien::khung_hop::o_tick(ui, &mut bat, "Lấy vùng giá trị để tô khi rà soát")
+                    .on_hover_text("Mô hình trả thêm khung (và số trang) chứa giá trị từng trường; bấm 1 ô trong bảng Kết quả bóc thì tô vùng đó trên PDF. Khung chỉ dùng để tô, không ghi vào Excel / Sheet.")
+                    .changed()
+                {
+                    m.ocr.tat_khung = !bat;
+                }
+            });
+            match ly_do {
+                Some(l) => khung::ghi_chu(ui, rh, l, khung::mau_phu(rh)),
+                None => khung::ghi_chu(ui, rh, "Thêm khoảng 200 token trả lời mỗi file · có đối chiếu OCR thì ưu tiên vùng theo OCR", khung::mau_phu(rh)),
+            }
+        });
+    });
+}
+
+fn o_doi_chieu_ocr(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho, ds: Option<&KetQuaTimOcr>, dang_tim: bool) -> bool {
+    let mut tim = false;
+    let ly_do = m.ly_do_khong_ocr();
+    khung::truong(ui, rh, "Đối chiếu OCR", |ui| {
+        ui.vertical(|ui| {
+            ui.add_enabled_ui(ly_do.is_none(), |ui| {
+                crate::giao_dien::khung_hop::o_tick(ui, &mut m.ocr.bat, "Đối chiếu OCR (Document AI)")
+                    .on_hover_text("Sau khi đọc mỗi file, OCR đúng các trang đã gửi mô hình rồi so từng ô với chữ OCR: chấm điểm tin cậy, ghi gợi ý sửa vào ghi chú ô (\"OCR đọc: …\")");
+            });
+            match ly_do {
+                Some(l) => khung::ghi_chu(ui, rh, l, khung::mau_phu(rh)),
+                None => khung::ghi_chu(ui, rh, &format!("{} · không tính lượt riêng · gửi theo lô: OCR lúc nhận kết quả lô", ocr::CHI_PHI), khung::mau_phu(rh)),
+            }
+        });
+    });
+    if ly_do.is_some() || !m.ocr.bat {
+        return false;
+    }
+    khung::truong(ui, rh, "Bộ đọc OCR", |ui| {
+        ui.horizontal(|ui| {
+            ui.add(khung::o_nhap(rh, &mut m.ocr.bo_doc).desired_width(ui.available_width() - kh_co(96.0)).hint_text("us/<mã bộ đọc> hoặc projects/…/locations/us/processors/…"));
+            let co_khoa = !m.lo_file_khoa.trim().is_empty();
+            if ui.add_enabled(co_khoa && !dang_tim, egui::Button::new(if dang_tim { "Đang tìm…" } else { "Tìm bộ đọc" })).on_hover_text("Liệt kê bộ đọc OCR có sẵn trên project của file khoá (vùng us, eu). App không tự tạo bộ đọc.").clicked() {
+                tim = true;
+            }
+        });
+    });
+    match ds {
+        Some(Ok(ds)) if ds.is_empty() => khung::truong(ui, rh, "", |ui| {
+            khung::ghi_chu(ui, rh, "Project của khoá chưa có bộ đọc OCR nào — tạo trong Google Cloud (Document AI › Enterprise Document OCR) rồi bấm Tìm lại", khung::mau_loi(rh));
+        }),
+        Some(Ok(ds)) => khung::truong(ui, rh, "", |ui| {
+            ui.vertical(|ui| {
+                for b in ds {
+                    let chu = format!("{} · {}{}", b.ten_hien, b.vung, if b.bat { "" } else { " (đang tắt)" });
+                    if ui.selectable_label(m.ocr.bo_doc.trim() == b.gia_tri(), chu).clicked() {
+                        m.ocr.bo_doc = b.gia_tri();
+                    }
+                }
+            });
+        }),
+        Some(Err(e)) => khung::truong(ui, rh, "", |ui| khung::ghi_chu(ui, rh, &format!("Không tìm được bộ đọc: {e}"), khung::mau_loi(rh))),
+        None => {}
+    }
+    tim
 }
 
 /// Ô chọn xác thực của Gemini gửi luôn: khoá API / file JSON service account.

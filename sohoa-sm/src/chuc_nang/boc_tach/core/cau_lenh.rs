@@ -54,6 +54,30 @@ pub fn cau_lenh_ca_file(loai: &LoaiTaiLieu) -> String {
     s
 }
 
+/// Thêm vào câu lệnh `cl` (mẫu JSON kết thúc bằng `}`) khoá khung vùng giá trị `<biến>_box_2d` cho mỗi trường và câu
+/// hướng dẫn; `xin = false` → giữ nguyên. `anh`: câu lệnh gửi ảnh 1 trang (khung trên ảnh đó) thay vì PDF (khung trên
+/// trang 1).
+pub fn them_khung(mut cl: String, loai: &LoaiTaiLieu, xin: bool, anh: bool) -> String {
+    use super::doi_chieu_ocr::{HAU_TO_KHUNG, HAU_TO_TRANG_KHUNG};
+    if !xin || !cl.ends_with("\n}") {
+        return cl;
+    }
+    cl.truncate(cl.len() - 2);
+    for t in &loai.truong {
+        cl += &format!(",\n  \"{}{HAU_TO_KHUNG}\": []", t.bien);
+        if !anh {
+            cl += &format!(",\n  \"{}{HAU_TO_TRANG_KHUNG}\": 1", t.bien);
+        }
+    }
+    cl += "\n}\n";
+    cl += &if anh {
+        format!("Với mỗi trường, khoá `<tên trường>{HAU_TO_KHUNG}` là khung chữ nhật bao sát vùng chữ chứa giá trị trên ảnh trang này, dạng [ymin, xmin, ymax, xmax] theo thang 0–1000 (góc trên trái là 0). Trường trống thì để [].")
+    } else {
+        format!("Với mỗi trường, khoá `<tên trường>{HAU_TO_KHUNG}` là khung chữ nhật bao sát vùng chữ chứa giá trị trên trang có giá trị đó, dạng [ymin, xmin, ymax, xmax] theo thang 0–1000 (góc trên trái của trang là 0); khoá `<tên trường>{HAU_TO_TRANG_KHUNG}` là số thứ tự trang đó trong file (trang đầu = 1). Trường trống thì để [] và 1.")
+    };
+    cl
+}
+
 /// Trường phụ trong câu trả lời cả file: tổng số trang mô hình đếm được.
 pub const TRUONG_SO_TRANG: &str = "so_trang_pdf";
 
@@ -66,6 +90,25 @@ fn mo_ta_json(mo_ta: &str) -> String {
 mod tests {
     use super::super::loai_tai_lieu::co_san;
     use super::*;
+
+    #[test]
+    fn them_khung_vao_mau_json_khi_xin() {
+        let l = &co_san()[0];
+        let cl = cau_lenh_ca_file(l);
+        assert_eq!(them_khung(cl.clone(), l, false, false), cl, "không xin: giữ nguyên");
+        let k = them_khung(cl.clone(), l, true, false);
+        let mau = &k[k.find('{').unwrap()..=k.rfind('}').unwrap()];
+        let v: serde_json::Value = serde_json::from_str(mau).expect("mẫu vẫn là JSON hợp lệ");
+        for t in &l.truong {
+            assert_eq!(v[format!("{}_box_2d", t.bien)], serde_json::json!([]));
+        }
+        assert!(k.contains("dạng [ymin, xmin, ymax, xmax] theo thang 0–1000"));
+        for t in &l.truong {
+            assert_eq!(v[format!("{}_box_2d_trang", t.bien)], serde_json::json!(1));
+        }
+        assert!(!them_khung(cau_lenh(l, 1, 3), l, true, true).contains("_box_2d_trang"), "ảnh 1 trang: không cần số trang");
+        assert!(them_khung(cau_lenh(l, 1, 3), l, true, true).contains("trên ảnh trang này"));
+    }
 
     #[test]
     fn trang_dau_khop_prototype() {

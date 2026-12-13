@@ -46,6 +46,12 @@ pub struct BanGhi {
     /// Id nội dung PDF (kho Tách) — đổi tên / di chuyển / mở thư mục cha-con vẫn tìm lại kết quả. Bản ghi cũ không có.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<(u64, u64)>,
+    /// Điểm tin cậy theo biến (chỉ ô có điểm). Bản ghi cũ không có = không tô; ô sửa tay bỏ điểm.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub diem: BTreeMap<String, super::diem_tin_cay::DiemO>,
+    /// Vùng giá trị theo biến trên trang PDF (đối chiếu OCR) để tô trong khung xem. Bản ghi cũ không có = không tô.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub vung: BTreeMap<String, super::doi_chieu_ocr::VungOcr>,
 }
 
 impl BanGhi {
@@ -57,18 +63,29 @@ impl BanGhi {
             gia_tri: loai.truong.iter().zip(&kq.gia_tri).map(|(t, g)| (t.bien.clone(), g.clone())).collect(),
             loi: None,
             sua: vec![],
-            canh_bao: (!kq.loi_trang.is_empty()).then(|| format!("Trang {} không trả JSON", kq.loi_trang.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", "))),
+            canh_bao: {
+                let trang = (!kq.loi_trang.is_empty()).then(|| format!("Trang {} không trả JSON", kq.loi_trang.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(", ")));
+                let cb: Vec<String> = trang.into_iter().chain(kq.canh_bao_ocr.clone()).collect();
+                (!cb.is_empty()).then(|| cb.join("; "))
+            },
             giay: kq.thoi_gian.as_secs_f32(),
             token_vao: kq.token.0,
             token_ra: kq.token.1,
             tho: kq.tho.clone(),
             luc: crate::chung::moc_sua::bay_gio_ms(),
             id: None,
+            diem: super::diem_tin_cay::theo_bien(loai, &kq.diem),
+            vung: super::doi_chieu_ocr::vung_theo_bien(loai, &kq.vung),
         }
     }
 
     pub fn loi(file: &str, loai: &LoaiTaiLieu, so_trang: usize, loi: &str) -> Self {
-        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None }
+        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None, diem: BTreeMap::new(), vung: BTreeMap::new() }
+    }
+
+    /// Điểm tin cậy theo thứ tự trường của loại.
+    pub fn diem_theo_truong(&self, loai: &LoaiTaiLieu) -> Vec<Option<super::diem_tin_cay::DiemO>> {
+        loai.truong.iter().map(|t| self.diem.get(&t.bien).cloned()).collect()
     }
 
     /// Giá trị theo thứ tự trường của loại (biến thiếu → rỗng).
@@ -154,7 +171,7 @@ mod tests {
         let d = std::env::temp_dir().join(format!("dema4_bt_luu_{}", std::process::id()));
         let f = d.join("boc_tach.jsonl");
         let l = &co_san()[0];
-        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![], token: (0, 0), mo_hinh: String::new() };
+        let kq = KetQua { so_trang: 3, gia_tri: ["Tờ trình", "15/TTr", "20/01/2015", "Phòng A", "Dự toán", ""].map(String::from).to_vec(), tho: vec![(1, "{}".into())], thoi_gian: std::time::Duration::from_millis(2100), loi_trang: vec![], token: (0, 0), mo_hinh: String::new(), diem: vec![None, Some(super::super::diem_tin_cay::DiemO { diem: 41, ly_do: "chữ '5' không chắc".into() }), None, None, None, None], canh_bao_ocr: None, vung: vec![] };
         ghi_them(&f, &BanGhi::tu_ket_qua("HS01/a.pdf", l, &kq)).unwrap();
         ghi_them(&f, &BanGhi::loi("HS01/b.pdf", l, 2, "Mô hình không trả JSON ở trang 1")).unwrap();
         std::fs::OpenOptions::new().append(true).open(&f).unwrap().write_all(b"{\"file\": \"ghi d").unwrap();
@@ -165,6 +182,9 @@ mod tests {
         let ds = doc(&f, &l.ten);
         assert_eq!(ds.len(), 2);
         assert_eq!(ds["HS01/a.pdf"].theo_truong(l)[5], "Trần Thị B", "bản sửa tay ghi sau thắng");
+        assert_eq!(ds["HS01/a.pdf"].diem_theo_truong(l)[1].as_ref().map(|d| d.diem), Some(41), "điểm tin cậy lưu cùng bản ghi");
+        let cu: BanGhi = serde_json::from_str(r#"{"file":"a.pdf","loai":"x"}"#).unwrap();
+        assert!(cu.diem.is_empty(), "bản ghi cũ không có điểm");
         assert_eq!(ds["HS01/a.pdf"].sua, ["nguoi_ky"]);
         assert_eq!(ds["HS01/b.pdf"].loi.as_deref(), Some("Mô hình không trả JSON ở trang 1"));
         assert!(doc(&f, "Hợp đồng").is_empty(), "loại khác không dùng lại");

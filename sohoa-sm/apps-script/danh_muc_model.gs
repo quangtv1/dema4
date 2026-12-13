@@ -17,7 +17,7 @@ var DMM = {
     ['gemini', 'gemini-4-argon', ''],
     ['gemini', 'gemini-3.5-flash-lite', 'Bản lite: rẻ hơn'],
     ['gemini', 'gemini-3.1-flash-lite', 'Bản lite: rẻ hơn'],
-    ['gemini', 'gemini-2.5-flash-lite', 'Có thể đã ngừng với project mới (404): app tự bỏ nếu không gọi được']
+    ['gemini', 'gemini-3.1-pro-preview', 'Pro: đọc lại các dòng Cần kiểm; bản preview, giá cao hơn Flash']
   ],
   DEM: 'dmm_v1',
   GIAY_DEM: 600

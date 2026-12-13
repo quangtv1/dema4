@@ -28,6 +28,12 @@ pub struct KetQua {
     pub token: (u64, u64),
     /// Tên mô hình đã đọc file này (chạy nhiều mô hình); trống = mô hình duy nhất của lần chạy.
     pub mo_hinh: String,
+    /// Điểm tin cậy từng ô, cùng thứ tự `gia_tri` (`None` = không có điểm).
+    pub diem: Vec<Option<super::diem_tin_cay::DiemO>>,
+    /// Bật đối chiếu OCR mà không đối chiếu được: "Không đối chiếu được OCR: …" (giá trị / điểm khác vẫn dùng được).
+    pub canh_bao_ocr: Option<String>,
+    /// Vùng giá trị từng ô trên trang PDF theo đối chiếu OCR (cùng thứ tự `gia_tri`; trống = không có).
+    pub vung: Vec<Option<super::doi_chieu_ocr::VungOcr>>,
 }
 
 impl KetQua {
@@ -70,9 +76,64 @@ pub fn la_url(pdf: &Path) -> Option<&str> {
     pdf.to_str().filter(|s| s.starts_with("https://") || s.starts_with("http://"))
 }
 
+/// Các trang gửi mô hình đọc cho 1 file máy (`so_trang` trang) và PDF các trang đó (`None` = gửi ảnh 1 trang). Dùng
+/// chung cho mô hình đọc và đối chiếu OCR (OCR đúng các trang đã gửi mô hình).
+pub(crate) struct TrangGui {
+    pub trang: Vec<usize>,
+    pub pdf: Option<Vec<u8>>,
+}
+
+/// Chọn trang gửi mô hình đọc theo lựa chọn trang (`anh.trang`, trống = cả file): mô hình nhận PDF + đầu vào gửi PDF →
+/// PDF các trang chọn; quá giới hạn dung lượng → 4 trang đầu + trang cuối; vẫn quá / gửi ảnh → ảnh trang đầu của lựa
+/// chọn (`cuối` = trang cuối, `3-5` = trang 3; trống = trang 1).
+pub(crate) fn chon_trang_gui(pdf: &Path, so_trang: usize, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc) -> Result<TrangGui, LoiDoc> {
+    let chon = crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(&anh.trang, so_trang);
+    if chon.is_empty() {
+        return Err(LoiDoc::File(if so_trang == 0 { "PDF không có trang nào".into() } else { format!("Không có trang nào theo \"{}\" (PDF {so_trang} trang)", anh.trang.trim()) }));
+    }
+    if anh.gui_pdf && !mo_hinh.chi_anh() && mo_hinh.nhan_pdf() {
+        for trang in [chon.clone(), dau_4_cuoi_1(so_trang)] {
+            if let Some(b) = pdf_cac_trang(pdf, &trang, so_trang) {
+                return Ok(TrangGui { trang, pdf: Some(b) });
+            }
+        }
+    }
+    Ok(TrangGui { trang: vec![chon[0]], pdf: None })
+}
+
+/// Trang mô hình đọc của file `pdf` (`ban_may`: bản trên máy, URL thì là bản đã tải về, `so_trang` trang): URL mà mô
+/// hình đọc thẳng (không chỉ đọc ảnh) = cả file; còn lại như `chon_trang_gui`.
+pub(crate) fn trang_mo_hinh_doc(pdf: &Path, ban_may: &Path, so_trang: usize, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc) -> Result<Vec<usize>, LoiDoc> {
+    if la_url(pdf).is_some() && !mo_hinh.chi_anh() {
+        return Ok((1..=so_trang).collect());
+    }
+    Ok(chon_trang_gui(ban_may, so_trang, anh, mo_hinh)?.trang)
+}
+
+/// Đọc 1 file (xem `doc_file_mo_hinh`); mô hình bật đối chiếu OCR thì OCR đúng các trang đã gửi mô hình, song song trên
+/// luồng riêng, rồi gộp điểm. OCR lỗi không làm hỏng kết quả đọc (chỉ ghi "Không đối chiếu được OCR: …"); mô hình đọc
+/// lỗi thì bỏ OCR.
+pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
+    let Some(ocr) = mo_hinh.bo_doc_ocr() else {
+        return doc_file_mo_hinh(pdf, loai, anh, mo_hinh, dung);
+    };
+    let bat_dau = Instant::now();
+    let mo_hinh_loi = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        let viec = s.spawn(|| ocr.ocr_file(pdf, &|ban_may, so_trang| trang_mo_hinh_doc(pdf, ban_may, so_trang, anh, mo_hinh).map_err(|e| e.to_string()), &|| mo_hinh_loi.load(Ordering::Relaxed)));
+        let kq = doc_file_mo_hinh(pdf, loai, anh, mo_hinh, dung);
+        mo_hinh_loi.store(kq.is_err(), Ordering::Relaxed);
+        let van_ban = viec.join().unwrap_or_else(|_| Err("luồng OCR dừng bất thường".into()));
+        let mut kq = kq?;
+        super::doi_chieu_ocr::ap_dung(&mut kq, loai, van_ban);
+        kq.thoi_gian = bat_dau.elapsed();
+        Ok(kq)
+    })
+}
+
 /// Đọc 1 file trong 1 yêu cầu: mô hình nhận PDF + đầu vào gửi PDF → PDF các trang chọn (trống = cả file); còn lại gửi
 /// ảnh 1 trang (trang đầu của lựa chọn, trống = trang 1). Chuẩn hoá giá trị theo trường của loại tài liệu.
-pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
+fn doc_file_mo_hinh(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
     let bat_dau = Instant::now();
     // Bỏ phần token luồng này còn lại từ file trước (lần đọc trước lỗi giữa chừng)
     super::mo_hinh::DemToken::lay_cua_luong();
@@ -86,36 +147,35 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
         }
         // Mô hình chỉ đọc ảnh không tự tải được PDF (hoặc file quá lớn để đọc qua URL): tải về máy rồi đọc như file máy
         let tam = TepTam::tai(url).map_err(LoiDoc::Mang)?;
-        let mut kq = doc_file(&tam.0, loai, anh, mo_hinh, dung)?;
+        let mut kq = doc_file_mo_hinh(&tam.0, loai, anh, mo_hinh, dung)?;
         kq.thoi_gian = bat_dau.elapsed();
         return Ok(kq);
     }
     let doc = mupdf::pdf::PdfDocument::open(pdf.to_string_lossy().as_ref()).map_err(|e| LoiDoc::File(format!("Không mở được PDF: {e}")))?;
     let so_trang = doc.page_count().map_err(|e| LoiDoc::File(format!("Không đọc được số trang: {e}")))? as usize;
     crate::chung::pdf::kiem_tra::trang_hong(&doc, so_trang).map_err(LoiDoc::File)?;
-    let chon = crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(&anh.trang, so_trang);
-    if chon.is_empty() {
-        return Err(LoiDoc::File(if so_trang == 0 { "PDF không có trang nào".into() } else { format!("Không có trang nào theo \"{}\" (PDF {so_trang} trang)", anh.trang.trim()) }));
+    let gui = chon_trang_gui(pdf, so_trang, anh, mo_hinh)?;
+    // Gửi PDF các trang đã chọn trong 1 yêu cầu
+    if let Some(pdf_con) = gui.pdf {
+        let cl = super::cau_lenh::them_khung(super::cau_lenh::cau_lenh_ca_file(loai), loai, mo_hinh.xin_khung(), false);
+        let mut kq = doc_ca_file(|| mo_hinh.doc_pdf(&cl, &pdf_con), loai, dung, bat_dau, &gui.trang)?;
+        kq.so_trang = so_trang;
+        return Ok(kq);
     }
-    // Gửi PDF các trang đã chọn (trống = cả file) trong 1 yêu cầu; quá giới hạn dung lượng → chỉ 4 trang đầu + trang cuối;
-    // vẫn quá → gửi ảnh trang đầu như mô hình chỉ đọc ảnh
-    if anh.gui_pdf && !mo_hinh.chi_anh() && mo_hinh.nhan_pdf() {
-        if let Some(pdf_con) = pdf_cac_trang(pdf, &chon, so_trang).or_else(|| pdf_cac_trang(pdf, &dau_4_cuoi_1(so_trang), so_trang)) {
-            let cl = super::cau_lenh::cau_lenh_ca_file(loai);
-            let mut kq = doc_ca_file(|| mo_hinh.doc_pdf(&cl, &pdf_con), loai, dung, bat_dau)?;
-            kq.so_trang = so_trang;
-            return Ok(kq);
-        }
-    }
-    // Gửi ảnh: chỉ 1 trang — trang đầu của lựa chọn (`cuối` = trang cuối, `3-5` = trang 3; trống = trang 1)
-    let trang = [chon[0]];
+    // Gửi ảnh: chỉ 1 trang
+    let trang = [gui.trang[0]];
     let mut tho = Vec::new();
     let mut theo_trang = Vec::new();
     let mut loi_trang = Vec::new();
     let bien: Vec<&str> = loai.truong.iter().map(|t| t.bien.as_str()).collect();
+    let mut logprobs = None;
     for &t in &trang {
         let jpeg = jpeg_trang(&doc, t, anh).map_err(LoiDoc::File)?;
-        let tl = goi(mo_hinh, &cau_lenh(loai, t, so_trang), &jpeg, dung)?;
+        super::mo_hinh::lay_logprobs_luong();
+        let tl = goi(mo_hinh, &super::cau_lenh::them_khung(cau_lenh(loai, t, so_trang), loai, mo_hinh.xin_khung(), true), &jpeg, dung)?;
+        if logprobs.is_none() {
+            logprobs = super::mo_hinh::lay_logprobs_luong();
+        }
         // 1 trang không trả JSON: giữ kết quả các trang khác (đã tốn lượt gọi), đánh dấu cần Kiểm tra
         match doc_json::doc_khop(&tl, &bien) {
             Some(m) => theo_trang.push(m),
@@ -141,8 +201,12 @@ pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn 
             }
             (0..theo_trang.len()).filter(|&i| i != uu_tien).map(lay).find(|g| !g.is_empty()).unwrap_or_default()
         })
-        .collect();
-    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
+        .collect::<Vec<String>>();
+    // Điểm tin cậy chấm theo câu trả lời trang đầu (mỗi file hiện chỉ gửi 1 trang ảnh)
+    let diem = super::diem_tin_cay::cham(loai, tho.first().map_or("", |t| t.1.as_str()), logprobs.as_deref(), &gia_tri);
+    // Khung mô hình tự ước lượng (nếu đã xin): theo câu trả lời trang đã gửi; chỉ dùng để tô, không vào giá trị
+    let vung = super::doi_chieu_ocr::vung_mo_hinh(loai, &theo_trang[0], &gia_tri, &trang);
+    Ok(KetQua { so_trang, gia_tri, tho, thoi_gian: bat_dau.elapsed(), loi_trang, token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new(), diem, canh_bao_ocr: None, vung })
 }
 
 /// Lỗi 400 khi mô hình tự tải file ở `url` vì file vượt giới hạn dung lượng (Vertex báo "exceeded the size limit"; file rất
@@ -154,8 +218,8 @@ fn url_qua_lon(url: &str, loi: &str) -> bool {
 
 /// Đọc cả file PDF ở `url` trong 1 yêu cầu: mô hình tự tải file; số trang lấy theo mô hình đếm (không có thì 0).
 fn doc_url(url: &str, loai: &LoaiTaiLieu, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool, bat_dau: Instant) -> Result<KetQua, LoiDoc> {
-    let cl = super::cau_lenh::cau_lenh_ca_file(loai);
-    doc_ca_file(|| mo_hinh.doc_url(&cl, url), loai, dung, bat_dau)
+    let cl = super::cau_lenh::them_khung(super::cau_lenh::cau_lenh_ca_file(loai), loai, mo_hinh.xin_khung(), false);
+    doc_ca_file(|| mo_hinh.doc_url(&cl, url), loai, dung, bat_dau, &[])
 }
 
 /// 4 trang đầu + trang cuối (PDF cả file quá lớn để gửi kèm).
@@ -168,10 +232,10 @@ fn dau_4_cuoi_1(so_trang: usize) -> Vec<usize> {
 }
 
 /// File PDF tải tạm từ URL (mô hình chỉ đọc ảnh); tự xoá khi xong.
-struct TepTam(PathBuf);
+pub(crate) struct TepTam(pub(crate) PathBuf);
 
 impl TepTam {
-    fn tai(url: &str) -> Result<Self, String> {
+    pub(crate) fn tai(url: &str) -> Result<Self, String> {
         static DEM: AtomicUsize = AtomicUsize::new(0);
         let duong = std::env::temp_dir().join(format!("sohoa_bt_{}_{}.pdf", std::process::id(), DEM.fetch_add(1, Ordering::Relaxed)));
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(600))).http_status_as_error(false).build().into();
@@ -193,10 +257,14 @@ impl Drop for TepTam {
 
 /// PDF chỉ gồm các trang `trang` (đánh số từ 1) của file `pdf`; đủ mọi trang thì lấy nguyên file. `None` khi không tách
 /// được hoặc quá 15 MB (giới hạn dữ liệu gửi kèm của Vertex).
-fn pdf_cac_trang(pdf: &Path, trang: &[usize], so_trang: usize) -> Option<Vec<u8>> {
-    const TOI_DA: usize = 15 << 20;
+pub(crate) fn pdf_cac_trang(pdf: &Path, trang: &[usize], so_trang: usize) -> Option<Vec<u8>> {
+    pdf_cac_trang_toi_da(pdf, trang, so_trang, 15 << 20)
+}
+
+/// Như `pdf_cac_trang` với giới hạn dung lượng `toi_da` byte.
+pub(crate) fn pdf_cac_trang_toi_da(pdf: &Path, trang: &[usize], so_trang: usize, toi_da: usize) -> Option<Vec<u8>> {
     if trang.len() == so_trang {
-        return std::fs::read(pdf).ok().filter(|b| b.len() <= TOI_DA);
+        return std::fs::read(pdf).ok().filter(|b| b.len() <= toi_da);
     }
     let mut d = lopdf::Document::load(pdf).ok()?;
     let bo: Vec<u32> = (1..=so_trang as u32).filter(|t| !trang.contains(&(*t as usize))).collect();
@@ -204,12 +272,14 @@ fn pdf_cac_trang(pdf: &Path, trang: &[usize], so_trang: usize) -> Option<Vec<u8>
     d.prune_objects();
     let mut ra = Vec::new();
     d.save_to(&mut ra).ok()?;
-    Some(ra).filter(|b| b.len() <= TOI_DA)
+    Some(ra).filter(|b| b.len() <= toi_da)
 }
 
 /// 1 yêu cầu đọc cả file (URL hoặc PDF gửi kèm), có thử lại khi quá tải / lỗi mạng; bóc JSON theo câu lệnh cả file.
-fn doc_ca_file(goi: impl Fn() -> Result<String, LoiDoc>, loai: &LoaiTaiLieu, dung: &AtomicBool, bat_dau: Instant) -> Result<KetQua, LoiDoc> {
+/// `trang_gui`: các trang của file gốc đã gửi theo thứ tự (trống = cả file) — quy số trang khung mô hình ước lượng.
+fn doc_ca_file(goi: impl Fn() -> Result<String, LoiDoc>, loai: &LoaiTaiLieu, dung: &AtomicBool, bat_dau: Instant, trang_gui: &[usize]) -> Result<KetQua, LoiDoc> {
     let (mut qua_tai, mut mang) = (0, 0);
+    super::mo_hinh::lay_logprobs_luong();
     let tl = loop {
         match goi() {
             Err(LoiDoc::QuaTai { cho }) if qua_tai < THU_LAI_QUA_TAI => {
@@ -234,8 +304,10 @@ fn doc_ca_file(goi: impl Fn() -> Result<String, LoiDoc>, loai: &LoaiTaiLieu, dun
         return Err(LoiDoc::TraLoi("Mô hình không trả JSON cho file này".into()));
     };
     let so_trang = doc_json::chuoi(&m, super::cau_lenh::TRUONG_SO_TRANG).chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap_or(0);
-    let gia_tri = loai.truong.iter().map(|tr| chuan_hoa(&doc_json::chuoi(&m, &tr.bien), tr)).collect();
-    Ok(KetQua { so_trang, gia_tri, tho: vec![(0, tl)], thoi_gian: bat_dau.elapsed(), loi_trang: vec![], token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new() })
+    let gia_tri: Vec<String> = loai.truong.iter().map(|tr| chuan_hoa(&doc_json::chuoi(&m, &tr.bien), tr)).collect();
+    let diem = super::diem_tin_cay::cham(loai, &tl, super::mo_hinh::lay_logprobs_luong().as_deref(), &gia_tri);
+    let vung = super::doi_chieu_ocr::vung_mo_hinh(loai, &m, &gia_tri, trang_gui);
+    Ok(KetQua { so_trang, gia_tri, tho: vec![(0, tl)], thoi_gian: bat_dau.elapsed(), loi_trang: vec![], token: super::mo_hinh::DemToken::lay_cua_luong(), mo_hinh: String::new(), diem, canh_bao_ocr: None, vung })
 }
 
 /// Chờ `cho` (thôi chờ khi bấm Dừng); `false` = đã dừng.
@@ -324,6 +396,9 @@ mod tests {
         anh: bool,
         /// Số trang của từng PDF đã nhận.
         trang_pdf: Mutex<Vec<usize>>,
+        /// Đối chiếu OCR / xin khung vùng giá trị.
+        ocr: Option<super::super::ocr_document_ai::BoDocOcr>,
+        khung: bool,
     }
     impl<F: Fn(&str) -> Result<String, LoiDoc> + Send + Sync> MoHinhDoc for Gia<F> {
         fn doc(&self, cl: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
@@ -342,9 +417,15 @@ mod tests {
             self.trang_pdf.lock().unwrap().push(lopdf::Document::load_mem(pdf).unwrap().get_pages().len());
             (self.f)(cl)
         }
+        fn bo_doc_ocr(&self) -> Option<&super::super::ocr_document_ai::BoDocOcr> {
+            self.ocr.as_ref()
+        }
+        fn xin_khung(&self) -> bool {
+            self.khung
+        }
     }
     fn gia<F: Fn(&str) -> Result<String, LoiDoc> + Send + Sync>(f: F) -> Gia<F> {
-        Gia { f, so_lan: Mutex::new(0), pdf: false, anh: false, trang_pdf: Mutex::new(vec![]) }
+        Gia { f, so_lan: Mutex::new(0), pdf: false, anh: false, trang_pdf: Mutex::new(vec![]), ocr: None, khung: false }
     }
 
     fn thu_muc(ten: &str, files: &[(&str, usize)]) -> PathBuf {
@@ -358,6 +439,31 @@ mod tests {
 
     const TRANG_DAU: &str = r#"{"loai_van_ban": "Loại văn bản: Báo cáo", "so_ky_hieu": "Số 36/BC-NTTS", "ngay_thang": "6 tháng 4 năm 2015", "tac_gia": "Chi cục A", "trich_yeu": "Kết quả thực hiện", "nguoi_ky": ""}"#;
     const TRANG_CUOI: &str = r#"{"loai_van_ban": "", "so_ky_hieu": "", "ngay_thang": "", "tac_gia": "", "trich_yeu": "", "nguoi_ky": "NGUYỄN VĂN A"}"#;
+
+    #[test]
+    fn khung_mo_hinh_va_ocr_loi_khong_hong_ket_qua() {
+        let d = thu_muc("khung", &[("a.pdf", 2)]);
+        let co_khung = TRANG_DAU.replace(r#""nguoi_ky": """#, r#""nguoi_ky": "", "so_ky_hieu_box_2d": [100, 200, 150, 600], "tac_gia_box_2d": [5, 5]"#);
+        let mut m = gia(move |cl| Ok(if cl.contains("_box_2d") { co_khung.clone() } else { TRANG_DAU.into() }));
+        let anh = CauHinhAnh { canh_toi_da: 300, ..Default::default() };
+        let doc = |m: &dyn MoHinhDoc| doc_file(&d.join("a.pdf"), &co_san()[0], &anh, m, &AtomicBool::new(false)).unwrap();
+        // Tắt OCR, không xin khung: không gọi gì thêm, không vùng
+        let goc = doc(&m);
+        assert!(goc.vung.iter().all(Option::is_none) && goc.canh_bao_ocr.is_none());
+        // Xin khung: giá trị không đổi, ô có khung đúng dạng mới có vùng (đánh dấu ước lượng)
+        m.khung = true;
+        let kq = doc(&m);
+        assert_eq!(kq.gia_tri, goc.gia_tri, "khung không lẫn vào giá trị");
+        assert!(kq.vung[1].as_ref().is_some_and(|v| v.uoc_luong && v.trang == 1));
+        assert_eq!(kq.vung[3], None, "khung sai dạng bỏ qua");
+        // Bật OCR nhưng Document AI không gọi được: dòng vẫn có giá trị / điểm / khung, chỉ thêm cảnh báo
+        m.ocr = Some(super::super::ocr_document_ai::BoDocOcr { goc: "http://127.0.0.1:9".into(), token_san: Some(("tk".into(), "du-an".into())), ..super::super::ocr_document_ai::BoDocOcr::moi("", "us/1") });
+        let kq = doc(&m);
+        assert_eq!(kq.gia_tri, goc.gia_tri);
+        assert!(kq.canh_bao_ocr.as_deref().is_some_and(|c| c.starts_with("Không đối chiếu được OCR: ")), "{:?}", kq.canh_bao_ocr);
+        assert!(kq.vung[1].as_ref().is_some_and(|v| v.uoc_luong));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn gui_anh_chi_1_trang_theo_lua_chon() {

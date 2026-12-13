@@ -40,9 +40,19 @@ pub(crate) enum DsChay {
     TatCa,
     /// File đang lỗi.
     Loi,
-    /// Theo trạng thái trên Google Sheet đích (khoá = đường dẫn đầy đủ, `true` = OK): file chưa OK hoặc chưa có trên
-    /// Sheet; `chi_moi` = chỉ file chưa có trên Sheet.
-    TheoSheet { ok: Arc<HashMap<String, bool>>, chi_moi: bool },
+    /// Theo trạng thái trên Google Sheet đích (khoá = đường dẫn đầy đủ, `true` = OK), chọn theo `chon`.
+    TheoSheet { ok: Arc<HashMap<String, bool>>, chon: ChonSheet },
+}
+
+/// Chọn file theo trạng thái trên Sheet / Excel đích.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChonSheet {
+    /// Chưa OK (trống, Lỗi, Cần kiểm…) hoặc chưa có dòng.
+    ChuaOkHoacMoi,
+    /// Chỉ file chưa có dòng.
+    ChiMoi,
+    /// Chỉ dòng đã có mà chưa OK (đọc lại bằng Pro: không đọc file mới bằng mô hình đắt).
+    ChiChuaOk,
 }
 
 /// Điều người dùng chọn lúc bấm chạy, ngoài danh sách file của nguồn đang xem.
@@ -52,6 +62,8 @@ pub(crate) struct KeHoach {
     pub nguon_khac: Option<DsChay>,
     /// Chạy lại file lỗi của lần trước: không trừ thêm lượt license, ghi vào cùng file Excel.
     pub chay_lai_loi: bool,
+    /// Đọc bằng mô hình Pro (cùng kết nối Gemini của profile), không theo lô.
+    pub pro: bool,
 }
 
 struct ViecNguon {
@@ -95,6 +107,8 @@ pub(crate) struct LanChayProfile {
     n_nguon: usize,
     da_xong: usize,
     thu_muc_dau: String,
+    /// Lần đọc bằng mô hình Pro: tên model (báo lỗi 404 rõ ràng).
+    model_pro: Option<String>,
 }
 
 impl LanChayProfile {
@@ -150,12 +164,12 @@ pub(crate) fn dich_sa(cfg: &CauHinhBocTach, link: &str, tab: &str) -> Result<cra
 fn dong_tu_trang_thai(f: &FilePdf, goc: &Path, loai: &LoaiTaiLieu, tt: &TrangThai) -> Option<DongExcel> {
     // Hồ sơ = thư mục chứa file (file ở ngay thư mục nguồn → tên thư mục nguồn)
     let ho_so = Path::new(&f.ten).parent().and_then(|p| p.file_name()).or_else(|| goc.file_name()).map_or_else(String::new, |s| s.to_string_lossy().into_owned());
-    let (gia_tri, loi) = match tt {
-        TrangThai::Xong(b) => (b.theo_truong(loai), None),
-        TrangThai::Loi(e) => (vec![String::new(); loai.truong.len()], Some(e.clone())),
+    let (gia_tri, loi, diem) = match tt {
+        TrangThai::Xong(b) => (b.theo_truong(loai), None, b.diem_theo_truong(loai)),
+        TrangThai::Loi(e) => (vec![String::new(); loai.truong.len()], Some(e.clone()), Vec::new()),
         _ => return None,
     };
-    Some(DongExcel { ten_file: f.ten.clone(), ho_so, so_trang: f.so_trang, gia_tri, loi })
+    Some(DongExcel { ten_file: f.ten.clone(), ho_so, so_trang: f.so_trang, gia_tri, loi, diem })
 }
 
 impl ManBocTach {
@@ -196,7 +210,12 @@ impl ManBocTach {
 
     /// Mô hình dùng cho lần chạy: nhận kết quả lô → mô hình "trả sẵn" theo mô hình lô trong Kho; không thì các mô hình đang
     /// bật của profile. Trả (các thành viên, tên hiển thị) hoặc câu báo lỗi.
-    fn mau_thanh_vien(&self, p: &ProfileBocTach, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, nhan_lo: bool) -> Result<(Vec<MauThanhVien>, String), String> {
+    fn mau_thanh_vien(&self, p: &ProfileBocTach, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, nhan_lo: bool, pro: bool) -> Result<(Vec<MauThanhVien>, String), String> {
+        if pro {
+            let m = self.mo_hinh_pro(cfg, khoa)?;
+            let ten = m.ten.clone();
+            return Ok((vec![m], ten));
+        }
         if nhan_lo {
             let job = self.lo.nhap.as_ref().map(|(j, _)| j.clone()).unwrap_or_default();
             let (k, gh) = self.mo_hinh_lo(cfg).ok_or("Không còn mô hình Gemini theo lô trong Kho để nhận kết quả")?;
@@ -213,6 +232,25 @@ impl ManBocTach {
         Ok((ds.iter().map(MauThanhVien::tu_profile).collect(), ten))
     }
 
+    /// Mô hình Pro để đọc lại dòng chưa OK: kết nối Gemini (gọi trực tiếp) đầu tiên của profile — profile chỉ có lô thì
+    /// mô hình Gemini đầu tiên trong Kho — với model đổi thành model Pro trong cấu hình. Không có → lý do.
+    pub(crate) fn mo_hinh_pro(&self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) -> Result<MauThanhVien, String> {
+        use crate::chuc_nang::boc_tach::core::profile::{khoa_mo_hinh, GioiHan, LoaiMoHinh};
+        let p = self.profile_hien_tai(cfg).ok_or("Chưa chọn profile")?;
+        let (kho, gh, k) = match lan_chay::mo_hinh_chay(p, &cfg.ds_mo_hinh, khoa).into_iter().find(|m| m.kho.loai == LoaiMoHinh::Gemini) {
+            Some(m) => (m.kho, m.ct.gioi_han, m.khoa),
+            None => {
+                let k = cfg.ds_mo_hinh.iter().find(|k| k.loai == LoaiMoHinh::Gemini && p.mo_hinh.iter().any(|m| m.bat && m.ma == k.ma) && k.da_cai(khoa_mo_hinh(khoa, k))).ok_or("Profile chưa có mô hình Gemini dùng được — đọc bằng Pro cần kết nối Gemini (khoá API hoặc file khoá JSON) trong profile")?;
+                (k, GioiHan::tu_mau(&cfg.nang_cao, LoaiMoHinh::Gemini), khoa_mo_hinh(khoa, k))
+            }
+        };
+        let mut kn = kho.ket_noi(&gh, k);
+        kn.model = cfg.model_pro_dung();
+        // Pro luôn suy nghĩ: token suy nghĩ tính vào giới hạn trả lời
+        kn.max_tokens = kn.max_tokens.max(16384);
+        Ok(MauThanhVien { ten: format!("{} · {}", kho.ten, kn.model), ket_noi: kn, gioi_han: gh, trong_so: 1 })
+    }
+
     /// Bắt đầu / Chạy lại các file `ds` của nguồn đang xem; các nguồn còn lại của profile chạy theo `ke_hoach`.
     pub(crate) fn bat_dau(&mut self, mut ds: Vec<usize>, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
         let Some(loai) = self.loai_chon().cloned() else { return };
@@ -223,13 +261,14 @@ impl ManBocTach {
         if (ds.is_empty() && kh.nguon_khac.is_none()) || self.dang_chay() || self.dang_nap() {
             return;
         }
-        let nhan_lo = self.lo.nhap.is_some();
+        // Đọc bằng Pro: gọi trực tiếp, không gửi / nhận lô
+        let nhan_lo = self.lo.nhap.is_some() && !kh.pro;
         // Profile có Gemini theo lô: gửi lô thay vì đọc ngay (lượt license trừ khi nhận kết quả)
-        if !nhan_lo && self.lo_bat(cfg) {
+        if !nhan_lo && !kh.pro && self.lo_bat(cfg) {
             self.gui_lo(ds, cfg, khoa, ctx);
             return;
         }
-        let (mau, ten_mo_hinh) = match self.mau_thanh_vien(&p, cfg, khoa, nhan_lo) {
+        let (mau, ten_mo_hinh) = match self.mau_thanh_vien(&p, cfg, khoa, nhan_lo, kh.pro) {
             Ok(m) => m,
             Err(e) => {
                 self.thong_bao_ngan(&e);
@@ -277,6 +316,7 @@ impl ManBocTach {
             n_nguon,
             da_xong: 0,
             thu_muc_dau: self.thu_muc.trim().to_string(),
+            model_pro: kh.pro.then(|| cfg.model_pro_dung()),
         });
         self.tao_sheet(cfg, khoa, ctx);
         self.tong_ket = None;
@@ -302,7 +342,7 @@ impl ManBocTach {
                 DsChay::ChuaDoc => super::chi_so_chua_doc(&self.tt),
                 DsChay::TatCa => (0..self.files.len()).collect(),
                 DsChay::Loi => super::chi_so_loi(&self.tt),
-                DsChay::TheoSheet { ok, chi_moi } => self.chi_so_theo_sheet(&ok, chi_moi),
+                DsChay::TheoSheet { ok, chon } => self.chi_so_theo_sheet(&ok, chon),
             };
             if !ds.is_empty() {
                 self.chay_nguon(ds, cfg, ctx);
@@ -318,9 +358,15 @@ impl ManBocTach {
         let Some(lan) = &mut self.lan else { return };
         let tv: Vec<ThanhVien> = match lan.lo.take() {
             // Chỉ render lại ảnh + tra kết quả: chạy nhiều luồng hơn
-            Some((_, kq)) => {
+            Some((job, kq)) => {
                 let m = &lan.mau[0];
-                vec![ThanhVien { ten: m.ten.clone(), mo_hinh: Box::new(crate::chuc_nang::boc_tach::core::lo_vertex::TraSan::moi(kq, m.ket_noi.dem.clone())), anh: m.gioi_han.anh(), song_song: m.gioi_han.song_song_chay().max(4), trong_so: 1 }]
+                // Câu lệnh dựng lại đúng như lúc gửi (có / không xin khung); đối chiếu OCR theo cấu hình mô hình hiện tại
+                let xin_khung = self.lo.ds.iter().find(|l| l.job == job).is_some_and(|l| l.xin_khung);
+                let ts = crate::chuc_nang::boc_tach::core::lo_vertex::TraSan::moi(kq, m.ket_noi.dem.clone()).voi(xin_khung, m.ket_noi.ocr.clone());
+                if m.ket_noi.ocr.is_some() {
+                    lan.ten_mo_hinh = format!("{} · kèm đối chiếu OCR", lan.ten_mo_hinh);
+                }
+                vec![ThanhVien { ten: m.ten.clone(), mo_hinh: Box::new(ts), anh: m.gioi_han.anh(), song_song: m.gioi_han.song_song_chay().max(4), trong_so: 1 }]
             }
             None => lan.mau.iter().map(MauThanhVien::thanh_vien).collect(),
         };
@@ -377,6 +423,12 @@ impl ManBocTach {
                     self.danh_dau_sheet();
                 }
                 SuKien::Loi(i, e) => {
+                    // Model Pro không có trên dự án / khoá này: nói rõ chỗ đổi tên model
+                    let e = match self.lan.as_ref().and_then(|l| l.model_pro.as_ref()) {
+                        Some(m) if e.contains("lỗi 404") => format!("Model Pro «{m}» không gọi được (404: không có trên dự án hoặc khoá này) — ghi tên model Pro khác ở menu Kết quả › Đọc bằng Pro"),
+                        _ => e,
+                    };
+                    let Some(c) = &mut self.chay else { return };
                     let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
@@ -524,23 +576,31 @@ impl ManBocTach {
     /// đứng trước (thay dòng trên Sheet), kết quả cũ trên máy sau (chỉ thêm nếu Sheet chưa có).
     fn bang_sheet(&self, loai: &LoaiTaiLieu) -> BangGhi {
         let nhieu = self.nhieu_nguon();
-        let mut tieu_de = vec![tron_sheet::COT_DUONG_DAN.to_string(), tron_sheet::COT_TRANG_THAI.to_string()];
+        use crate::chuc_nang::boc_tach::core::diem_tin_cay;
+        // Đường dẫn (khoá) · Trạng thái · Độ tin cậy · Ô cần kiểm · các cột như Excel
+        let mut tieu_de = [tron_sheet::COT_DUONG_DAN, tron_sheet::COT_TRANG_THAI, tron_sheet::COT_DO_TIN_CAY, tron_sheet::COT_O_CAN_KIEM].map(String::from).to_vec();
         tieu_de.extend(if nhieu { excel::tieu_de_nhieu_nguon(loai, true) } else { excel::tieu_de(loai, true) });
         let nguon: Vec<usize> = if nhieu { (0..self.nguon_lam.len()).collect() } else { vec![self.i_nguon] };
         let (mut thay, mut them) = (Vec::new(), Vec::new());
+        let mut to_o = HashMap::new();
         for j in nguon {
             let nhan = self.nguon_lam.get(j).map_or_else(String::new, |n| n.nhan.clone());
             for d in self.dong_cua_nguon(j, loai) {
                 let khoa = self.khoa_file(j, &d.ten_file);
-                let tt = if d.loi.is_some() { tron_sheet::TT_LOI } else { tron_sheet::TT_OK }.to_string();
-                let mut dong = vec![khoa.clone(), tt];
+                let dtc = d.do_tin_cay().filter(|_| d.loi.is_none());
+                let tt = diem_tin_cay::trang_thai(d.loi.is_some(), dtc).to_string();
+                let mut dong = vec![khoa.clone(), tt, dtc.map_or_else(String::new, |x| x.to_string()), diem_tin_cay::o_can_kiem(loai, &d.diem)];
                 dong.extend(if nhieu { excel::dong_chu_nhieu_nguon(&nhan, &d, true) } else { excel::dong_chu(&d, true) });
+                let o: Vec<tron_sheet::ToO> = loai.truong.iter().zip(&d.gia_tri).zip(&d.diem).filter_map(|((t, g), x)| x.clone().map(|diem| tron_sheet::ToO { cot: t.ten_cot.clone(), gia_tri: g.clone(), diem })).collect();
+                if !o.is_empty() {
+                    to_o.insert(khoa.clone(), o);
+                }
                 if self.doc_lan_nay.contains(&khoa) { thay.push(dong) } else { them.push(dong) }
             }
         }
         let so_thay = thay.len();
         thay.extend(them);
-        BangGhi { tieu_de, dong: thay, so_thay }
+        BangGhi { tieu_de, dong: thay, so_thay, to_o }
     }
 
     /// Đường dẫn đầy đủ của file `ten` (tương đối trong nguồn `j`): thư mục máy → đường dẫn trên máy; kho →
@@ -647,22 +707,29 @@ impl ManBocTach {
         }
     }
 
-    /// Chạy theo trạng thái trên Sheet đích: file chưa OK (hoặc chỉ file chưa có trên Sheet) ở mọi nguồn của profile.
-    pub(crate) fn chay_theo_sheet(&mut self, chi_moi: bool, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
+    /// Chạy theo trạng thái trên Sheet đích ở mọi nguồn của profile; `pro` = đọc bằng mô hình Pro (kết quả thay cả dòng,
+    /// chấm lại điểm).
+    pub(crate) fn chay_theo_sheet(&mut self, chon: ChonSheet, pro: bool, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
         let Some(Ok(ok)) = self.sheet_tt.as_ref().and_then(|d| d.kq.clone()) else { return };
-        let ds = self.chi_so_theo_sheet(&ok, chi_moi);
-        self.ke_hoach.nguon_khac = self.nhieu_nguon().then(|| DsChay::TheoSheet { ok: ok.clone(), chi_moi });
+        let ds = self.chi_so_theo_sheet(&ok, chon);
+        self.ke_hoach.nguon_khac = self.nhieu_nguon().then(|| DsChay::TheoSheet { ok: ok.clone(), chon });
         self.ke_hoach.chay_lai_loi = false;
+        self.ke_hoach.pro = pro;
         self.bat_dau(ds, cfg, khoa, ctx);
+        // Không bắt đầu được (hết lượt, lỗi…): lần bấm chạy thường sau không bị dính Pro
+        if self.lan.is_none() && self.cho_chay.is_none() {
+            self.ke_hoach.pro = false;
+        }
     }
 
-    /// File của nguồn đang xem cần đọc theo trạng thái trên Sheet: chưa OK (trống, Lỗi, Kém…) hoặc chưa có dòng;
-    /// `chi_moi` = chỉ file chưa có dòng.
-    pub(crate) fn chi_so_theo_sheet(&self, ok: &HashMap<String, bool>, chi_moi: bool) -> Vec<usize> {
+    /// File của nguồn đang xem cần đọc theo trạng thái trên Sheet.
+    pub(crate) fn chi_so_theo_sheet(&self, ok: &HashMap<String, bool>, chon: ChonSheet) -> Vec<usize> {
         (0..self.files.len())
-            .filter(|&i| match ok.get(&self.khoa_file(self.i_nguon, &self.files[i].ten)) {
-                None => true,
-                Some(da_ok) => !chi_moi && !da_ok,
+            .filter(|&i| match (ok.get(&self.khoa_file(self.i_nguon, &self.files[i].ten)), chon) {
+                (None, ChonSheet::ChiChuaOk) => false,
+                (None, _) => true,
+                (Some(da_ok), ChonSheet::ChuaOkHoacMoi | ChonSheet::ChiChuaOk) => !da_ok,
+                (Some(_), ChonSheet::ChiMoi) => false,
             })
             .collect()
     }

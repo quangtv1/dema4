@@ -185,9 +185,9 @@ fn chay_lo(sa: &str, model: &str, vung: &str, nguon: &str, ds: &[PathBuf], loai:
                 Ok(k) => {
                     token.0 += k.token.0;
                     token.1 += k.token.1;
-                    DongExcel { ten_file, ho_so: String::new(), so_trang: k.so_trang, gia_tri: k.gia_tri, loi: None }
+                    DongExcel { ten_file, ho_so: String::new(), so_trang: k.so_trang, gia_tri: k.gia_tri, loi: None, diem: vec![] }
                 }
-                Err(e) => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(format!("{e:?}")) },
+                Err(e) => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(format!("{e:?}")), diem: vec![] },
             }
         })
         .collect();
@@ -286,10 +286,10 @@ fn thu_quota() {
                 Some(Ok(k)) => {
                     token.0 += k.token.0;
                     token.1 += k.token.1;
-                    DongExcel { ten_file, ho_so: String::new(), so_trang: k.so_trang, gia_tri: k.gia_tri, loi: None }
+                    DongExcel { ten_file, ho_so: String::new(), so_trang: k.so_trang, gia_tri: k.gia_tri, loi: None, diem: vec![] }
                 }
-                Some(Err(e)) => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(format!("{e:?}")) },
-                None => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some("chưa chạy".into()) },
+                Some(Err(e)) => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(format!("{e:?}")), diem: vec![] },
+                None => DongExcel { ten_file, ho_so: String::new(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some("chưa chạy".into()), diem: vec![] },
             }
         })
         .collect();

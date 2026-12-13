@@ -44,7 +44,7 @@ fn rong_mac_dinh(bien: &str) -> f32 {
 pub(crate) fn rong_mac_dinh_kq(bien: &str) -> f32 {
     match bien {
         "stt" => 44.0,
-        super::ket_qua::COT_THOI_GIAN | super::ket_qua::COT_TOKEN_VAO | super::ket_qua::COT_TOKEN_RA => 92.0,
+        super::ket_qua::COT_THOI_GIAN | super::ket_qua::COT_TOKEN_VAO | super::ket_qua::COT_TOKEN_RA | super::ket_qua::COT_DO_TIN_CAY => 92.0,
         _ => rong_mac_dinh(bien),
     }
 }

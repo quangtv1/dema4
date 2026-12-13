@@ -80,7 +80,7 @@ impl NhaCungCap {
         match self {
             NhaCungCap::NoiBo => &[MODEL_NOI_BO],
             // Đã chạy thật trên Vertex AI (express); 3.7-flash nhanh nhất, đủ trường → mặc định
-            NhaCungCap::Gemini => &["gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-argon"],
+            NhaCungCap::Gemini => &["gemini-3.7-flash", "gemini-3.5-flash", "gemini-2.5-flash", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3-flash-preview", "gemini-4-carbon", "gemini-4-hydrogen", "gemini-4-neon"],
             NhaCungCap::Claude => &["claude-haiku-4-5", "claude-sonnet-4-5", "claude-sonnet-5-5", "claude-haiku-5-5"],
             NhaCungCap::ChatGpt => &["gpt-4.1-mini", "gpt-4.1", "gpt-4o", "gpt-5-mini"],
             NhaCungCap::OpenRouter => &["google/gemini-2.5-flash", "qwen/qwen2.5-vl-72b-instruct", "openai/gpt-4.1-mini", "anthropic/claude-haiku-4.5"],
@@ -168,13 +168,43 @@ const TAT_LOC_AN_TOAN: [&str; 4] = ["HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_
 
 /// Địa chỉ Gemini qua Vertex AI express mode (khoá API, không cần service account).
 /// Phạm vi OAuth của service account khi gọi Vertex AI.
-const PHAM_VI_CLOUD: &str = "https://www.googleapis.com/auth/cloud-platform";
+pub(crate) const PHAM_VI_CLOUD: &str = "https://www.googleapis.com/auth/cloud-platform";
 
 pub const DIA_CHI_VERTEX: &str = "https://aiplatform.googleapis.com/v1/publishers/google/models";
+
+/// Mô hình Pro mặc định để đọc lại các dòng chưa OK (cùng kết nối Gemini); người dùng đổi được ở menu Kết quả.
+pub const MODEL_PRO_MAC_DINH: &str = "gemini-3.1-pro-preview";
 
 thread_local! {
     /// Token (vào, ra) của luồng đang đọc 1 file (xem `DemToken::lay_cua_luong`).
     static TOKEN_LUONG: std::cell::Cell<(u64, u64)> = const { std::cell::Cell::new((0, 0)) };
+    /// Logprobs của câu trả lời `generateContent` gần nhất trên luồng này (xem `lay_logprobs_luong`).
+    static LOGPROBS_LUONG: std::cell::RefCell<Option<Vec<super::diem_tin_cay::TokenLp>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Lấy (và xoá) logprobs của câu trả lời Gemini gần nhất trên luồng này: mỗi file đọc trọn trên 1 luồng nên gọi ngay sau
+/// lần gọi mô hình ra đúng logprobs của câu trả lời đó. Nhà cung cấp khác / không có → `None`.
+pub fn lay_logprobs_luong() -> Option<Vec<super::diem_tin_cay::TokenLp>> {
+    LOGPROBS_LUONG.with(|l| l.borrow_mut().take())
+}
+
+/// Cờ dùng chung giữa các bản sao kết nối (vd model không nhận logprobs → thôi xin).
+#[derive(Debug, Default)]
+pub struct Co(AtomicBool);
+
+impl Co {
+    pub fn bat(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+    pub fn dang_bat(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+impl PartialEq for Co {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
 }
 
 /// Bộ đếm token của một lượt chạy (cộng dồn qua mọi luồng song song): số liệu để tính tiền dịch vụ đám mây.
@@ -344,6 +374,12 @@ pub struct KetNoi {
     pub vung: String,
     /// Mô hình chỉ đọc ảnh (máy chủ không nhận PDF, vd Vintern): mỗi file chỉ gửi ảnh 1 trang.
     pub chi_anh: bool,
+    /// Model báo không nhận logprobs: các lần gọi sau không xin nữa (bản sao kết nối dùng chung).
+    pub khong_logprobs: Arc<Co>,
+    /// Đối chiếu OCR (Document AI) sau khi đọc mỗi file; `None` = tắt.
+    pub ocr: Option<super::ocr_document_ai::BoDocOcr>,
+    /// Xin mô hình trả thêm khung vùng giá trị từng trường (`<biến>_box_2d`) để tô khi rà soát.
+    pub xin_khung: bool,
 }
 
 /// Không in khoá API khi debug / log.
@@ -356,7 +392,7 @@ impl std::fmt::Debug for KetNoi {
 impl KetNoi {
     pub fn moi(ncc: NhaCungCap, dia_chi: &str, khoa: &str, model: &str) -> Self {
         let dia_chi = if dia_chi.trim().is_empty() { ncc.dia_chi_mac_dinh() } else { dia_chi.trim() };
-        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new(), chi_anh: false }
+        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new(), chi_anh: false, khong_logprobs: Arc::default(), ocr: None, xin_khung: false }
     }
 
     /// Gemini qua Vertex AI express mode (địa chỉ mặc định AI Studio → địa chỉ Vertex; địa chỉ tự nhập giữ nguyên).
@@ -368,13 +404,23 @@ impl KetNoi {
         self
     }
 
+    /// Thế hệ Gemini theo tên model ("gemini-2.5-flash" → 2); tên khác → `None`.
+    fn the_he(&self) -> Option<u32> {
+        self.model.trim_start_matches("models/").strip_prefix("gemini-").and_then(|s| s.split(['.', '-']).next()).and_then(|s| s.parse::<u32>().ok())
+    }
+
+    /// Model trả logprobs: đã đo trên Vertex chỉ Gemini 2.x (gemini-2.5-flash); 3.x / 4.x báo 400 "Logprobs is not
+    /// supported" → không xin, khỏi tốn 1 lượt lỗi mỗi file.
+    pub fn co_logprobs(&self) -> bool {
+        self.ncc == NhaCungCap::Gemini && self.the_he().is_some_and(|t| t <= 2) && !self.khong_logprobs.dang_bat()
+    }
+
     /// generationConfig Vertex: Gemini từ thế hệ 3 suy luận mức MEDIUM như mẫu Vertex AI Studio (1.x / 2.x không nhận
     /// `thinkingLevel`).
     fn cau_hinh_vertex(&self) -> Value {
         // Ép trả JSON: bớt câu trả lời lẫn chữ / khối ```json làm hỏng bóc tách
         let mut c = json!({ "temperature": 0, "maxOutputTokens": self.max_tokens, "responseMimeType": "application/json" });
-        let the_he = self.model.strip_prefix("gemini-").and_then(|s| s.split(['.', '-']).next()).and_then(|s| s.parse::<u32>().ok());
-        if the_he.is_some_and(|t| t >= 3) {
+        if self.the_he().is_some_and(|t| t >= 3) {
             c["thinkingConfig"] = json!({ "thinkingLevel": "MEDIUM" });
         }
         c
@@ -407,10 +453,36 @@ impl KetNoi {
         v
     }
 
+    /// Gọi `generateContent` (Vertex / cổng gốc AI Studio) kèm xin logprobs để chấm điểm tin cậy từng ô: phải đặt cả
+    /// `responseLogprobs` và `logprobs` (thiếu 1 cái thì API im lặng không trả). Model báo lỗi vì logprobs → gọi lại không
+    /// xin, nhớ để lần sau khỏi thử. Lô (batch) không đi đường này.
+    fn goi_generate(&self, mut than: Value, gui: impl Fn(&Value) -> Result<Value, LoiDoc>) -> Result<String, LoiDoc> {
+        if self.co_logprobs() {
+            than["generationConfig"]["responseLogprobs"] = json!(true);
+            than["generationConfig"]["logprobs"] = json!(super::diem_tin_cay::SO_PHUONG_AN);
+            match gui(&than) {
+                Err(LoiDoc::May(400, m) | LoiDoc::AnhKhongNhan(m)) if m.to_lowercase().contains("logprob") => {
+                    self.khong_logprobs.bat();
+                    if let Some(c) = than["generationConfig"].as_object_mut() {
+                        c.remove("responseLogprobs");
+                        c.remove("logprobs");
+                    }
+                }
+                kq => return noi_dung_vertex(&kq?),
+            }
+        }
+        noi_dung_vertex(&gui(&than)?)
+    }
+
+    fn post_generate(&self, than: Value) -> Result<String, LoiDoc> {
+        let duoi = format!("{}:generateContent", self.model);
+        self.goi_generate(than, |t| self.post(&duoi, t))
+    }
+
     /// Gửi 1 yêu cầu đọc cả file PDF ở `url`, theo đúng kiểu của từng nhà cung cấp.
     fn doc_url_ngay(&self, cau_lenh: &str, url: &str) -> Result<String, LoiDoc> {
         if self.vertex {
-            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &self.than_vertex_url(cau_lenh, url))?);
+            return self.post_generate(self.than_vertex_url(cau_lenh, url));
         }
         match self.ncc {
             NhaCungCap::Claude => {
@@ -541,6 +613,14 @@ pub trait MoHinhDoc: Send + Sync {
     fn doc_pdf(&self, _cau_lenh: &str, _pdf: &[u8]) -> Result<String, LoiDoc> {
         Err(LoiDoc::TraLoi("Mô hình này không nhận PDF gửi kèm".into()))
     }
+    /// Bộ đọc OCR để đối chiếu kết quả từng file; `None` = không đối chiếu.
+    fn bo_doc_ocr(&self) -> Option<&super::ocr_document_ai::BoDocOcr> {
+        None
+    }
+    /// Xin thêm khung vùng giá trị từng trường trong câu trả lời (chỉ để tô khi rà soát).
+    fn xin_khung(&self) -> bool {
+        false
+    }
 }
 
 /// `gs://bucket/khoá` của URL public Google Cloud Storage (Vertex đọc thẳng bucket); URL khác giữ nguyên.
@@ -572,6 +652,14 @@ fn giai_ma_url(s: &str) -> String {
 }
 
 impl MoHinhDoc for KetNoi {
+    fn bo_doc_ocr(&self) -> Option<&super::ocr_document_ai::BoDocOcr> {
+        self.ocr.as_ref()
+    }
+
+    fn xin_khung(&self) -> bool {
+        self.xin_khung
+    }
+
     /// Chờ tới lượt theo nhịp gửi rồi mới gọi; bị 429 thì tự giảm nhịp.
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
         if !self.nhip.cho_luot() {
@@ -622,7 +710,7 @@ impl MoHinhDoc for KetNoi {
 impl KetNoi {
     fn doc_ngay(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
         if self.vertex {
-            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &self.than_vertex(cau_lenh, jpeg))?);
+            return self.post_generate(self.than_vertex(cau_lenh, jpeg));
         }
         let b64 = super::anh::base64(jpeg);
         if self.ncc == NhaCungCap::Claude {
@@ -642,15 +730,17 @@ impl KetNoi {
     fn doc_pdf_ngay(&self, cau_lenh: &str, pdf: &[u8]) -> Result<String, LoiDoc> {
         let than_g = || self.than_vertex_pdf(cau_lenh, pdf);
         if self.vertex {
-            return noi_dung_vertex(&self.post(&format!("{}:generateContent", self.model), &than_g())?);
+            return self.post_generate(than_g());
         }
         // Khoá AI Studio: cổng kiểu OpenAI chỉ nhận ảnh → PDF đi cổng gốc `generateContent` (cùng thân như Vertex)
         if let Some(goc) = self.cong_goc_ai_studio() {
             let url = format!("{goc}/models/{}:generateContent", self.model.trim_start_matches("models/"));
-            let rq = self.agent().post(&url).header("Content-Type", "application/json").header("x-goog-api-key", &self.khoa);
-            let v = tra_loi(rq.send(than_g().to_string()))?;
-            self.dem.cong(&v);
-            return noi_dung_vertex(&v);
+            return self.goi_generate(than_g(), |t| {
+                let rq = self.agent().post(&url).header("Content-Type", "application/json").header("x-goog-api-key", &self.khoa);
+                let v = tra_loi(rq.send(t.to_string()))?;
+                self.dem.cong(&v);
+                Ok(v)
+            });
         }
         let b64 = super::anh::base64(pdf);
         if self.ncc == NhaCungCap::Claude {
@@ -815,7 +905,7 @@ pub fn model_thay_the(hien: &str, ds: &[String]) -> Option<String> {
 }
 
 /// Mã HTTP → lỗi / JSON trả về.
-fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, LoiDoc> {
+pub(crate) fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, LoiDoc> {
     let mut ph = kq.map_err(|e| LoiDoc::Mang(e.to_string()))?;
     let ma = ph.status().as_u16();
     let cho = ph.headers().get("retry-after").and_then(|h| h.to_str().ok()).and_then(|s| s.trim().parse::<u64>().ok()).map(Duration::from_secs);
@@ -855,9 +945,11 @@ fn noi_dung_responses(v: &Value) -> Result<String, LoiDoc> {
     het_token(s, v["incomplete_details"]["reason"].as_str() == Some("max_output_tokens"))
 }
 
+/// Chữ trả lời của `generateContent`; logprobs (nếu có) để lại cho luồng này lấy bằng `lay_logprobs_luong`.
 pub(crate) fn noi_dung_vertex(v: &Value) -> Result<String, LoiDoc> {
     let c = &v["candidates"][0];
     let s = c["content"]["parts"].as_array().map(|a| a.iter().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("")).unwrap_or_default();
+    LOGPROBS_LUONG.with(|l| *l.borrow_mut() = super::diem_tin_cay::doc_logprobs(v));
     het_token(s, c["finishReason"].as_str() == Some("MAX_TOKENS"))
 }
 
@@ -1006,6 +1098,40 @@ pub(crate) mod tests {
         assert_eq!(kn4.dia_chi, DIA_CHI_VERTEX);
         assert_eq!(KetNoi::moi(NhaCungCap::Gemini, "https://proxy.example/m", "k", "x").vertex().dia_chi, "https://proxy.example/m", "địa chỉ tự nhập giữ nguyên");
         assert_eq!(NhaCungCap::Gemini.ds_model()[0], "gemini-3.7-flash", "model mặc định");
+    }
+
+    #[test]
+    fn gemini_xin_logprobs_va_goi_lai_khong_xin_khi_model_khong_nhan() {
+        let tl = json!({ "candidates": [{ "content": { "parts": [{ "text": "{}" }] }, "finishReason": "STOP",
+            "logprobsResult": { "chosenCandidates": [{ "token": "{}", "logProbability": -0.01 }], "topCandidates": [] } }] }).to_string();
+        let loi = json!({ "error": { "message": "Logprobs is not supported for this model" } }).to_string();
+        let (dc, nhan) = may_chu_gia(vec![(200, vec![], tl.clone()), (400, vec![], loi), (200, vec![], tl.clone()), (200, vec![], tl)]);
+        let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "k", "gemini-2.5-flash").vertex();
+        kn.dia_chi = format!("{dc}/publishers/google/models");
+        assert_eq!(kn.doc("CL", &[1]).unwrap(), "{}");
+        let lp = lay_logprobs_luong().unwrap();
+        assert_eq!(lp[0].token, "{}");
+        assert!(lay_logprobs_luong().is_none(), "lấy 1 lần");
+        let y1 = nhan.recv().unwrap();
+        assert!(y1.contains("\"responseLogprobs\":true") && y1.contains("\"logprobs\":5"), "phải có cả hai");
+        // Model không nhận logprobs: gọi lại không xin, lần sau không xin nữa (bản sao dùng chung cờ)
+        assert_eq!(kn.doc("CL", &[1]).unwrap(), "{}");
+        let (_, y3) = (nhan.recv().unwrap(), nhan.recv().unwrap());
+        assert!(!y3.contains("responseLogprobs"));
+        assert_eq!(kn.clone().doc("CL", &[1]).unwrap(), "{}");
+        assert!(!nhan.recv().unwrap().contains("logprobs"));
+        // Gemini 3.x / 4.x không hỗ trợ logprobs: không xin
+        let (dc, nhan) = may_chu_gia(vec![(200, vec![], json!({ "candidates": [{ "content": { "parts": [{ "text": "x" }] } }] }).to_string())]);
+        let mut k3 = KetNoi::moi(NhaCungCap::Gemini, "", "k", "gemini-3.7-flash").vertex();
+        k3.dia_chi = format!("{dc}/publishers/google/models");
+        assert!(!k3.co_logprobs() && !kn.co_logprobs() && KetNoi::moi(NhaCungCap::Gemini, "", "k", "gemini-2.5-flash").co_logprobs());
+        k3.doc("CL", &[1]).unwrap();
+        assert!(!nhan.recv().unwrap().contains("logprobs"));
+        // Nhà cung cấp kiểu OpenAI: không có logprobs
+        lay_logprobs_luong();
+        let (dc, _n) = may_chu_gia(vec![(200, vec![], openai_ok("x"))]);
+        KetNoi::moi(NhaCungCap::NoiBo, &dc, "", "m").doc("", &[1]).unwrap();
+        assert!(lay_logprobs_luong().is_none());
     }
 
     #[test]

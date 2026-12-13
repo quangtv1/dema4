@@ -4,8 +4,10 @@
 pub mod anh;
 pub mod cau_lenh;
 pub mod chay;
+pub mod diem_tin_cay;
 pub mod chuan_hoa;
 pub mod doc_json;
+pub mod doi_chieu_ocr;
 pub mod excel;
 pub mod ket_qua_s3;
 pub mod khoa_cache;
@@ -18,6 +20,7 @@ pub mod mo_hinh;
 pub mod nhom_mo_hinh;
 pub mod profile;
 pub mod nguon_s3;
+pub mod ocr_document_ai;
 pub mod sheet;
 pub mod tron_sheet;
 #[cfg(test)]

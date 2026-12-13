@@ -471,15 +471,23 @@ impl ManBocTach {
         self.theo_doi_sheet_tt(cfg, ui.ctx());
         // Sheet có sẵn: đếm file chưa OK theo cột Trạng thái (lệnh "Đọc … file chưa OK" trong menu)
         let mut tt_sheet: Option<(String, Option<String>, Option<usize>)> = None; // (chữ, gợi ý, số file đọc lại được)
+        // Đọc lại bằng Pro: chỉ các dòng đã có mà chưa OK (Lỗi, Cần kiểm…) — (chữ, gợi ý, bấm được)
+        let mut tt_pro: Option<(String, String, bool)> = None;
         if let Some(d) = &self.sheet_tt {
             if d.dang() {
                 tt_sheet = Some(("Đang đọc trạng thái…".into(), None, None));
             } else {
                 match d.kq.clone() {
                     Some(Ok(ok)) => {
-                        let can = self.chi_so_theo_sheet(&ok, false).len();
+                        let can = self.chi_so_theo_sheet(&ok, super::ket_qua::ChonSheet::ChuaOkHoacMoi).len();
                         let n_ok = ok.values().filter(|v| **v).count();
-                        let tip = format!("Trên Sheet: {} dòng · {n_ok} OK · {} chưa OK (trống, Lỗi, Kém…). Nguồn đang xem: {can} file cần đọc (chưa OK hoặc chưa có trên Sheet). Dòng đã OK giữ nguyên.", ok.len(), ok.len() - n_ok);
+                        let tip = format!("Trên Sheet: {} dòng · {n_ok} OK · {} chưa OK (trống, Lỗi, Cần kiểm…). Nguồn đang xem: {can} file cần đọc (chưa OK hoặc chưa có trên Sheet). Dòng đã OK giữ nguyên.", ok.len(), ok.len() - n_ok);
+                        let n_pro = self.chi_so_theo_sheet(&ok, super::ket_qua::ChonSheet::ChiChuaOk).len();
+                        let noi = if d.tu_excel { "Excel" } else { "Sheet" };
+                        tt_pro = Some(match self.mo_hinh_pro(cfg, khoa) {
+                            Ok(m) => (format!("Đọc lại {n_pro} dòng chưa OK bằng Pro"), format!("Đọc lại bằng {} các dòng chưa OK trên {noi} (Lỗi, Cần kiểm…) của nguồn đang xem; kết quả Pro thay cả dòng và chấm lại độ tin cậy. File chưa có dòng không đọc. Pro chậm và đắt hơn nhiều.", m.ten), n_pro > 0),
+                            Err(e) => (format!("Đọc lại {n_pro} dòng chưa OK bằng Pro"), e, false),
+                        });
                         tt_sheet = Some(if can == 0 { (format!("{} đã OK hết", if d.tu_excel { "Excel" } else { "Sheet" }), Some(tip), None) } else { (format!("Đọc {can} file chưa OK trên {}", if d.tu_excel { "Excel" } else { "Sheet" }), Some(tip), Some(can)) });
                     }
                     Some(Err(e)) => tt_sheet = Some(("Không đọc được Sheet".into(), Some(e), None)),
@@ -493,6 +501,8 @@ impl ManBocTach {
         let tom_tat = self.tom_tat_ghi_ra(cfg);
         let mut chon_kieu: Option<super::dau_vao::ChonKetQua> = None;
         let mut doc_lai = false;
+        let mut doc_pro = false;
+        let mut doi_pro = false;
         let mut mo_menu = false;
         let mut mo_chon = false;
         let khoa_doi = self.dang_chay();
@@ -515,6 +525,17 @@ impl ManBocTach {
                         doc_lai = true;
                     }
                 }
+                if let Some((chu, tip, bat)) = &tt_pro {
+                    let r = ui.add_enabled(*bat, egui::Button::selectable(false, chu.as_str())).on_hover_text(tip.as_str()).on_disabled_hover_text(tip.as_str());
+                    if r.clicked() {
+                        doc_pro = true;
+                    }
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Mô hình Pro").font(rh::chu(12.5)).color(rh::CHU_PHU));
+                        let o = ui.add(egui::TextEdit::singleline(&mut cfg.model_pro).desired_width(190.0).hint_text(crate::chuc_nang::boc_tach::core::mo_hinh::MODEL_PRO_MAC_DINH));
+                        doi_pro |= o.on_hover_text("Tên model Pro gọi qua cùng kết nối Gemini của profile; để trống = mặc định. Model không có trên dự án sẽ báo lỗi 404.").changed();
+                    });
+                }
                 self.muc_mo_ket_qua(ui, cfg);
             });
             mo_menu = ph.response.clicked();
@@ -524,8 +545,12 @@ impl ManBocTach {
         .response
         .on_disabled_hover_text("Đang chạy: đổi nơi ghi sau khi chạy xong");
         if doc_lai && !self.dang_chay() {
-            self.chay_theo_sheet(false, cfg, khoa, ui.ctx());
+            self.chay_theo_sheet(super::ket_qua::ChonSheet::ChuaOkHoacMoi, false, cfg, khoa, ui.ctx());
         }
+        if doc_pro && !self.dang_chay() {
+            self.chay_theo_sheet(super::ket_qua::ChonSheet::ChiChuaOk, true, cfg, khoa, ui.ctx());
+        }
+        doi |= doi_pro;
         // Mở menu: số "file chưa OK" phải theo Sheet lúc này, không theo lần đọc trước
         if mo_menu && !self.dang_chay() {
             self.doc_lai_sheet_tt(cfg, ui.ctx());

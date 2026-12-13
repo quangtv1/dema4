@@ -37,6 +37,10 @@ pub struct DichSheet {
     token: Mutex<Option<(String, Instant)>>,
     /// Đã có tab + dòng tiêu đề.
     da_chuan_bi: Mutex<bool>,
+    /// sheetId (số) của tab đích — tô màu ô bằng batchUpdate.
+    tab_id: Mutex<Option<i64>>,
+    /// Đã ghi tab Thang màu trong phiên này.
+    da_thang_mau: Mutex<bool>,
 }
 
 /// ID sheet trong link `https://docs.google.com/spreadsheets/d/<id>/edit…` (hoặc dán thẳng ID).
@@ -283,7 +287,7 @@ impl DichSheet {
             CachGhi::AppsScript { .. } => String::new(),
         };
         let tab = if tab.trim().is_empty() { "Boc_tach".to_string() } else { tab.trim().to_string() };
-        Ok(Self { cach, sheet_id, tab, url_token: URL_TOKEN.into(), url_sheets: URL_SHEETS.into(), token: Mutex::new(None), da_chuan_bi: Mutex::new(false) })
+        Ok(Self { cach, sheet_id, tab, url_token: URL_TOKEN.into(), url_sheets: URL_SHEETS.into(), token: Mutex::new(None), da_chuan_bi: Mutex::new(false), tab_id: Mutex::new(None), da_thang_mau: Mutex::new(false) })
     }
 
     /// Đổi địa chỉ Google sang máy chủ giả (test).
@@ -343,10 +347,117 @@ impl DichSheet {
                 tra_loi(a.post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))?;
             }
         }
+        *self.tab_id.lock().unwrap() = sheet_id;
         *self.da_chuan_bi.lock().unwrap() = true;
         Ok(())
     }
 
+    /// Tab "Thang màu" (giải thích 4 bậc điểm tin cậy): tạo nếu chưa có, ghi lại nội dung, tô cột Màu. 1 lần mỗi phiên.
+    fn ghi_thang_mau(&self, tk: &str) -> Result<(), String> {
+        use super::diem_tin_cay::{bang_thang_mau, TAB_THANG_MAU};
+        if *self.da_thang_mau.lock().unwrap() {
+            return Ok(());
+        }
+        let a = agent();
+        let auth = format!("Bearer {tk}");
+        let v = tra_loi(a.get(&format!("{}/{}?fields=sheets.properties(title,sheetId)", self.url_sheets, self.sheet_id)).header("Authorization", &auth).call())?;
+        let mut id = v["sheets"].as_array().and_then(|ds| ds.iter().find(|s| s["properties"]["title"].as_str() == Some(TAB_THANG_MAU))).and_then(|s| s["properties"]["sheetId"].as_i64());
+        if id.is_none() {
+            let yc = json!({ "requests": [{ "addSheet": { "properties": { "title": TAB_THANG_MAU } } }] });
+            let v = tra_loi(a.post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))?;
+            id = v["replies"][0]["addSheet"]["properties"]["sheetId"].as_i64();
+        }
+        let pv = ma_url(&format!("'{TAB_THANG_MAU}'!A1"));
+        tra_loi(a.put(&format!("{}/{}/values/{pv}?valueInputOption=RAW", self.url_sheets, self.sheet_id)).header("Authorization", &auth).header("Content-Type", "application/json").send(json!({ "values": bang_thang_mau() }).to_string()))?;
+        if let Some(id) = id {
+            let yc = json!({ "requests": yc_thang_mau(id) });
+            tra_loi(a.post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &auth).header("Content-Type", "application/json").send(yc.to_string()))?;
+        }
+        *self.da_thang_mau.lock().unwrap() = true;
+        Ok(())
+    }
+
+    /// Tô nền + ghi chú các ô có điểm tin cậy (sau khi ghi giá trị).
+    fn to_mau(&self, tk: &str, to: &[super::tron_sheet::OTo]) -> Result<(), String> {
+        let Some(id) = *self.tab_id.lock().unwrap() else { return Ok(()) };
+        if to.is_empty() {
+            return Ok(());
+        }
+        let yc = json!({ "requests": yc_to_mau(id, to) });
+        tra_loi(agent().post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(yc.to_string())).map(|_| ())
+    }
+
+}
+
+/// Màu Sheets API của 0xRRGGBB.
+fn mau_sheets(m: u32) -> Value {
+    let k = |x: u32| ((x & 0xFF) as f64 / 255.0 * 1000.0).round() / 1000.0;
+    json!({ "red": k(m >> 16), "green": k(m >> 8), "blue": k(m) })
+}
+
+/// Yêu cầu `updateCells` tô nền theo bậc + ghi chú (ô dưới mốc trắng) cho các ô có điểm: mỗi dải cột liền nhau của 1 dòng
+/// là 1 yêu cầu. Ô trắng xoá nền / ghi chú cũ (điểm đã lên sau khi đọc lại).
+pub(crate) fn yc_to_mau(sheet_id: i64, to: &[super::tron_sheet::OTo]) -> Vec<Value> {
+    use super::diem_tin_cay::{Bac, MOC_TRANG};
+    let mut o: Vec<&super::tron_sheet::OTo> = to.iter().collect();
+    o.sort_by_key(|x| (x.dong, x.cot));
+    o.dedup_by_key(|x| (x.dong, x.cot));
+    let o_cell = |x: &super::tron_sheet::OTo| {
+        let mut c = json!({});
+        if let Some(m) = Bac::cua(Some(x.diem.diem)).mau() {
+            c["userEnteredFormat"] = json!({ "backgroundColor": mau_sheets(m) });
+        }
+        if x.diem.diem < MOC_TRANG {
+            c["note"] = json!(x.diem.ghi_chu());
+        }
+        c
+    };
+    let mut yc = Vec::new();
+    let mut i = 0;
+    while i < o.len() {
+        let mut j = i;
+        while j + 1 < o.len() && o[j + 1].dong == o[i].dong && o[j + 1].cot == o[j].cot + 1 {
+            j += 1;
+        }
+        yc.push(json!({ "updateCells": {
+            "range": { "sheetId": sheet_id, "startRowIndex": o[i].dong, "endRowIndex": o[i].dong + 1, "startColumnIndex": o[i].cot, "endColumnIndex": o[j].cot + 1 },
+            "rows": [{ "values": o[i..=j].iter().map(|x| o_cell(x)).collect::<Vec<_>>() }],
+            "fields": "userEnteredFormat.backgroundColor,note" } }));
+        i = j + 1;
+    }
+    yc
+}
+
+/// Định dạng tab Thang màu: cột Màu tô đúng màu bậc, tiêu đề đậm, cột rộng.
+fn yc_thang_mau(sheet_id: i64) -> Vec<Value> {
+    use super::diem_tin_cay::Bac;
+    let mut yc = vec![json!({ "repeatCell": {
+        "range": { "sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1 },
+        "cell": { "userEnteredFormat": { "textFormat": { "bold": true } } }, "fields": "userEnteredFormat.textFormat.bold" } })];
+    for (r, b) in Bac::TAT_CA.iter().enumerate() {
+        let mut cell = json!({ "userEnteredFormat": {} });
+        if let Some(m) = b.mau() {
+            cell["userEnteredFormat"]["backgroundColor"] = mau_sheets(m);
+        }
+        yc.push(json!({ "repeatCell": { "range": { "sheetId": sheet_id, "startRowIndex": r + 1, "endRowIndex": r + 2, "startColumnIndex": 0, "endColumnIndex": 1 }, "cell": cell, "fields": "userEnteredFormat.backgroundColor" } }));
+    }
+    for (c, px) in [(0, 130), (1, 200), (2, 640)] {
+        yc.push(json!({ "updateDimensionProperties": { "range": { "sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": c, "endIndex": c + 1 }, "properties": { "pixelSize": px }, "fields": "pixelSize" } }));
+    }
+    yc
+}
+
+/// Bảng ghi lên Sheet (RAW): ô cột "Độ tin cậy" là số (lọc / sắp theo số được), còn lại là chữ.
+pub(crate) fn bang_json(tieu_de: &[String], dong: &[Vec<String>]) -> Value {
+    let cot_so = tieu_de.iter().position(|c| c.trim() == super::tron_sheet::COT_DO_TIN_CAY);
+    let mut bang = vec![json!(tieu_de)];
+    bang.extend(dong.iter().map(|d| {
+        Value::Array(d.iter().enumerate().map(|(c, v)| match (Some(c) == cot_so).then(|| v.trim().parse::<u32>().ok()).flatten() {
+            Some(n) => json!(n),
+            None => json!(v),
+        }).collect())
+    }));
+    Value::Array(bang)
 }
 
 /// Yêu cầu định dạng tab (giống file Excel): mọi ô xuống dòng + căn giữa dọc, tiêu đề đậm nền xám cố định,
@@ -410,12 +521,10 @@ impl DichSheet {
                 let tk = self.tk()?;
                 self.chuan_bi(&tk, tieu_de)?;
                 let auth = format!("Bearer {tk}");
-                let mut bang = vec![tieu_de.to_vec()];
-                bang.extend(dong.iter().cloned());
                 let url = format!("{}/{}/values/{}?valueInputOption=RAW", self.url_sheets, self.sheet_id, self.pham_vi("A1"));
-                tra_loi(agent().put(&url).header("Authorization", &auth).header("Content-Type", "application/json").send(json!({ "values": bang }).to_string()))?;
+                tra_loi(agent().put(&url).header("Authorization", &auth).header("Content-Type", "application/json").send(json!({ "values": bang_json(tieu_de, dong) }).to_string()))?;
                 // Ghi trước, xoá sau: người đang xem Sheet không thấy tab trống giữa chừng
-                let thua = self.pham_vi(&format!("A{}:ZZ", bang.len() + 1));
+                let thua = self.pham_vi(&format!("A{}:ZZ", dong.len() + 2));
                 tra_loi(agent().post(&format!("{}/{}/values/{thua}:clear", self.url_sheets, self.sheet_id)).header("Authorization", &auth).header("Content-Type", "application/json").send("{}"))?;
                 Ok(())
             }
@@ -449,7 +558,14 @@ impl DichSheet {
         }
         let goc = self.doc_bang()?;
         let bang = super::tron_sheet::tron(&goc, b);
-        self.ghi_lai(&bang[0], &bang[1..])
+        self.ghi_lai(&bang[0], &bang[1..])?;
+        // Điểm tin cậy: tô ô + tab Thang màu (lỗi tô màu không làm hỏng lần ghi dữ liệu, lần sau thử lại)
+        if b.co_diem() {
+            let tk = self.tk()?;
+            self.to_mau(&tk, &super::tron_sheet::o_can_to(&bang, b))?;
+            self.ghi_thang_mau(&tk)?;
+        }
+        Ok(())
     }
 }
 
@@ -683,6 +799,24 @@ mod tests {
         assert!(yc[7].starts_with("POST /sheets/1AbCdEfGhIjKlMnOpQrStUvWxYz/values/%27Van_ban%27%21A4%3AZZ:clear"), "xoá phần thừa dưới bảng");
         assert!(yc[8].starts_with("PUT ") && yc[8].contains("2/QĐ-UBND") && yc[9].contains(":clear"), "lần sau: lại 2 lần gọi, không chuẩn bị lại tab");
         assert_eq!(yc.len(), 10);
+    }
+
+    #[test]
+    fn to_mau_gom_dai_cot_lien_nhau_va_cot_do_tin_cay_la_so() {
+        use super::super::diem_tin_cay::DiemO;
+        use super::super::tron_sheet::OTo;
+        let o = |dong, cot, diem| OTo { dong, cot, diem: DiemO { diem, ly_do: "x".into() } };
+        let yc = yc_to_mau(7, &[o(2, 5, 99), o(1, 4, 41), o(1, 3, 96), o(1, 7, 85)]);
+        assert_eq!(yc.len(), 3, "dòng 1 cột 3-4 gộp; cột 7 riêng; dòng 2 riêng");
+        let u = &yc[0]["updateCells"];
+        assert_eq!((u["range"]["startRowIndex"].as_u64(), u["range"]["startColumnIndex"].as_u64(), u["range"]["endColumnIndex"].as_u64()), (Some(1), Some(3), Some(5)));
+        assert_eq!(u["rows"][0]["values"][1]["note"], "Độ tin cậy 41% — x");
+        assert!(u["rows"][0]["values"][1]["userEnteredFormat"]["backgroundColor"]["red"].as_f64().unwrap() > 0.99);
+        let trang = &yc[2]["updateCells"]["rows"][0]["values"][0];
+        assert!(trang.get("note").is_none() && trang.get("userEnteredFormat").is_none(), "ô trắng: xoá nền / ghi chú cũ");
+        assert_eq!(yc[2]["updateCells"]["fields"], "userEnteredFormat.backgroundColor,note");
+        let b = bang_json(&["Đường dẫn".into(), "Độ tin cậy".into()], &[vec!["/a".into(), "41".into()], vec!["/b".into(), "".into()]]);
+        assert_eq!(b, json!([["Đường dẫn", "Độ tin cậy"], ["/a", 41], ["/b", ""]]));
     }
 
     #[test]

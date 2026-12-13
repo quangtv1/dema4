@@ -64,6 +64,9 @@ fn khop_danh_sach(s: &str, ds: &[String]) -> String {
     if let Some(g) = ds.iter().find(|g| dang_so(g) == k) {
         return g.clone();
     }
+    if let Some(g) = khop_ma(s, ds) {
+        return g;
+    }
     // Giá trị xuất hiện sớm nhất (tên loại đứng đầu: "BÁO CÁO Kết quả thực hiện kế hoạch" → Báo cáo); cùng chỗ thì lấy dài hơn
     ds.iter()
         .filter_map(|g| {
@@ -73,6 +76,23 @@ fn khop_danh_sach(s: &str, ds: &[String]) -> String {
         .min_by_key(|(p, dai, _)| (*p, *dai))
         .map(|(_, _, g)| g.clone())
         .unwrap_or_default()
+}
+
+/// Mô hình chỉ trả mã đứng đầu mục ("02", "2." cho "02: Quyết định") → mục có mã đó (so theo giá trị số). Mục phải bắt
+/// đầu bằng mã rồi tới dấu ngăn (`:` `-` `.` `–` hoặc khoảng trắng).
+fn khop_ma(s: &str, ds: &[String]) -> Option<String> {
+    let ma = s.trim().trim_end_matches(['.', ':', '-', '–', ' ']);
+    if ma.is_empty() || !ma.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n: u64 = ma.parse().ok()?;
+    ds.iter()
+        .find(|g| {
+            let g = g.trim();
+            let dau: String = g.chars().take_while(char::is_ascii_digit).collect();
+            !dau.is_empty() && dau.parse::<u64>().ok() == Some(n) && g[dau.len()..].starts_with([':', '-', '.', '–', ' '])
+        })
+        .cloned()
 }
 
 /// Ngày → dd/mm/yyyy: "6/4/2015", "06-04-2015", "2015-04-06", "ngày 6 tháng 4 năm 2015", "Hà Nội, ngày 06 tháng 4 năm 2015".
@@ -241,6 +261,17 @@ mod tests {
         assert_eq!(chuan_hoa("CÔNG VĂN", &t), "Công văn");
         assert_eq!(chuan_hoa("Quyết định số 12", &t), "Quyết định");
         assert_eq!(chuan_hoa("Nghị quyết", &t), "");
+    }
+
+    #[test]
+    fn danh_sach_khop_khi_chi_tra_ma_dau_muc() {
+        let mut t = truong("loai_van_ban");
+        t.danh_sach = ["02: Quyết định", "07 - Thông báo", "20: Biên bản", "32: Khác"].map(String::from).to_vec();
+        assert_eq!(chuan_hoa("02", &t), "02: Quyết định");
+        assert_eq!(chuan_hoa("2", &t), "02: Quyết định", "so theo giá trị số, không lấy mục chứa chữ số 2");
+        assert_eq!(chuan_hoa("7.", &t), "07 - Thông báo");
+        assert_eq!(chuan_hoa("99", &t), "", "mã không có trong danh sách");
+        assert_eq!(chuan_hoa("07 - thong bao", &t), "07 - Thông báo", "khớp không dấu cả mục vẫn như cũ");
     }
 
     #[test]

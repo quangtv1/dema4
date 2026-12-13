@@ -166,7 +166,7 @@ struct UngDungChinh {
     /// Tự vẽ dải tiêu đề (macOS, cửa sổ thật — test không bật).
     tieu_de_rieng: bool,
     /// (màn, đường dẫn) vừa ghi vào "Gần đây" lúc mở đầu vào, và lần kiểm gần nhất.
-    da_ghi_khi_mo: Option<(Man, String)>,
+    da_ghi_khi_mo: Option<(Man, String, Option<String>)>,
     lan_kiem_ghi: std::time::Instant,
     /// Vị trí + kích thước cửa sổ ở khung hình gần nhất (không tính lúc thu nhỏ / phóng to / toàn màn hình): ghi khi đóng app.
     cua_so_cuoi: Option<CuaSoNho>,
@@ -390,7 +390,7 @@ impl UngDungChinh {
     }
 
     /// Mở đầu vào (thư mục / file) ở màn đang làm → ghi ngay vào "Gần đây", không đợi tới lúc rời màn. Kiểm ≤ 1 lần / giây;
-    /// chỉ ghi khi đường dẫn đổi (rời màn vẫn ghi lại tình trạng cuối như cũ).
+    /// chỉ ghi khi đường dẫn (hoặc loại tài liệu) đổi (rời màn vẫn ghi lại tình trạng cuối như cũ).
     fn ghi_khi_mo(&mut self) {
         if self.lan_kiem_ghi.elapsed() < std::time::Duration::from_secs(1) {
             return;
@@ -411,7 +411,8 @@ impl UngDungChinh {
             self.da_ghi_khi_mo = None;
             return;
         };
-        let khoa = (self.man, m.duong_dan.clone());
+        // Kèm loại tài liệu (Bóc tách): đổi loại sau khi mở cũng ghi lại, để mở lại từ "Gần đây" đúng loại đã dùng
+        let khoa = (self.man, m.duong_dan.clone(), m.loai.clone());
         if self.da_ghi_khi_mo.as_ref() != Some(&khoa) {
             self.da_ghi_khi_mo = Some(khoa);
             self.gan_day.them(m);
@@ -436,6 +437,10 @@ impl UngDungChinh {
         if self.man == man {
             // Mở từ menu Gần đây ngay trong màn đó: ghi dòng của việc đang làm rồi đặt lại màn như khi chuyển màn
             self.ghi_gan_day();
+            // Dòng vừa ghi có thể chính là dòng đang mở lại: lấy bản mới (vd loại tài liệu vừa đổi)
+            if let Some(moi) = self.gan_day.ds.iter().find(|x| x.trung(&m)) {
+                m = moi.clone();
+            }
             match man {
                 Man::MucLuc => self.muc_luc.dat_lai(),
                 Man::BocTach => self.boc_tach.dat_lai(),

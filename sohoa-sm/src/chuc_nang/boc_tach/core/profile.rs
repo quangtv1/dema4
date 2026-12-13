@@ -82,6 +82,35 @@ pub struct MoHinhKho {
     /// (Nội bộ → ảnh, dịch vụ đám mây → PDF).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gui_anh: Option<bool>,
+    /// Đối chiếu OCR (Document AI) sau khi đọc mỗi file — chỉ dùng được với Gemini xác thực service account.
+    #[serde(default, skip_serializing_if = "DoiChieuOcr::la_mac_dinh")]
+    pub ocr: DoiChieuOcr,
+}
+
+/// Tuỳ chọn "Đối chiếu OCR (Document AI)" của 1 mô hình Gemini service account.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct DoiChieuOcr {
+    #[serde(default)]
+    pub bat: bool,
+    /// Bộ đọc OCR có sẵn trên project của khoá: `us/<mã>`, `<mã>` (vùng us) hoặc `projects/…/locations/…/processors/…`.
+    #[serde(default)]
+    pub bo_doc: String,
+    /// Tắt "Lấy vùng giá trị để tô khi rà soát" (mặc định bật: Gemini đời 3 trở lên trả thêm khung từng trường).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tat_khung: bool,
+}
+
+/// Đời của model Gemini (`gemini-3.7-flash` → 3, `gemini-2.5-pro` → 2); không đọc được → `None`.
+pub fn gemini_doi(model: &str) -> Option<u32> {
+    let m = model.trim().to_lowercase();
+    let sau = &m[m.find("gemini-")? + "gemini-".len()..];
+    sau.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok()
+}
+
+impl DoiChieuOcr {
+    fn la_mac_dinh(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 /// Một Google Sheet trong Kho. URL Web app + mã bí mật của Apps Script ở `khoa_cache` (`sh:<mã>`, `sh:<mã>:bi_mat`).
@@ -411,6 +440,10 @@ impl MoHinhKho {
             k.file_khoa = self.lo_file_khoa.trim().into();
             k.vung = self.lo_vung.trim().into();
         }
+        if self.ly_do_khong_ocr().is_none() && self.ocr.bat && !self.ocr.bo_doc.trim().is_empty() {
+            k.ocr = Some(super::ocr_document_ai::BoDocOcr::moi(&self.lo_file_khoa, &self.ocr.bo_doc));
+        }
+        k.xin_khung = self.ly_do_khong_khung().is_none() && !self.ocr.tat_khung;
         k.chi_anh = self.chi_anh();
         k.cho_toi_da = std::time::Duration::from_secs(g.cho_s as u64);
         k.max_tokens = g.max_tokens;
@@ -421,6 +454,25 @@ impl MoHinhKho {
     /// Mô hình chỉ nhận ảnh: mỗi file gửi ảnh 1 trang (mặc định với máy GPU nội bộ).
     pub fn chi_anh(&self) -> bool {
         self.gui_anh.unwrap_or(self.loai == LoaiMoHinh::NoiBo)
+    }
+
+    /// Lý do không lấy được vùng giá trị do mô hình ước lượng; `None` = lấy được (Gemini đời 3 trở lên: đời 2.x trả
+    /// khung rất lệch nên không xin).
+    pub fn ly_do_khong_khung(&self) -> Option<&'static str> {
+        match self.loai {
+            LoaiMoHinh::Gemini if gemini_doi(&self.model_dung()).is_some_and(|d| d >= 3) => None,
+            LoaiMoHinh::Gemini => Some("Chỉ Gemini đời 3 trở lên ước lượng được vùng (đời 2.x khung rất lệch)"),
+            _ => Some("Chỉ dùng với Gemini đời 3 trở lên"),
+        }
+    }
+
+    /// Lý do không bật được đối chiếu OCR; `None` = bật được (Gemini xác thực service account).
+    pub fn ly_do_khong_ocr(&self) -> Option<&'static str> {
+        match self.loai {
+            LoaiMoHinh::Gemini if self.xac_thuc_json => None,
+            LoaiMoHinh::Gemini => Some("Cần xác thực bằng File JSON (service account): Document AI không nhận khoá API"),
+            _ => Some("Chỉ dùng với Gemini xác thực bằng File JSON (service account)"),
+        }
     }
 
     /// Gemini gọi Vertex bằng file khoá service account.
@@ -523,7 +575,34 @@ mod tests {
     use super::*;
 
     fn mh(ma: &str, loai: LoaiMoHinh) -> MoHinhKho {
-        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None }
+        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default() }
+    }
+
+    #[test]
+    fn ket_noi_doi_chieu_ocr_va_xin_khung_theo_cau_hinh() {
+        let g = GioiHan::default();
+        let mut m = mh("m1", LoaiMoHinh::Gemini);
+        m.ocr.bo_doc = "us/abc".into();
+        m.ocr.bat = true;
+        assert!(m.ket_noi(&g, "k").ocr.is_none(), "khoá API: không gọi OCR");
+        m.xac_thuc_json = true;
+        m.lo_file_khoa = "/x/khoa.json".into();
+        assert!(m.ket_noi(&g, "").ocr.is_some());
+        m.ocr.bat = false;
+        assert!(m.ket_noi(&g, "").ocr.is_none(), "tắt: không gọi OCR");
+        // Khung mô hình ước lượng: mặc định bật với Gemini đời ≥ 3 (model mặc định 3.7-flash), không xin với 2.x
+        assert!(m.ket_noi(&g, "").xin_khung);
+        m.model = "gemini-2.5-flash".into();
+        assert!(!m.ket_noi(&g, "").xin_khung);
+        m.model = "gemini-4-neon".into();
+        assert!(m.ket_noi(&g, "").xin_khung);
+        m.ocr.tat_khung = true;
+        assert!(!m.ket_noi(&g, "").xin_khung);
+        assert!(!mh("c", LoaiMoHinh::Claude).ket_noi(&g, "k").xin_khung);
+        assert_eq!((gemini_doi("gemini-3.7-flash"), gemini_doi("google/gemini-2.5-flash"), gemini_doi("gpt-4o")), (Some(3), Some(2), None));
+        // Mặc định không ghi gì thêm vào cấu hình
+        assert!(DoiChieuOcr::default().la_mac_dinh());
+        assert_eq!(serde_json::to_string(&DoiChieuOcr { tat_khung: true, ..Default::default() }).unwrap(), r#"{"bat":false,"bo_doc":"","tat_khung":true}"#);
     }
 
     #[test]

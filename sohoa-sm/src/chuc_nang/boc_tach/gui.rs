@@ -823,7 +823,7 @@ impl ManBocTach {
             ket_qua::NutChay::ChayLaiTatCa => Some(ket_qua::DsChay::TatCa),
             ket_qua::NutChay::ChayLaiLoc(_) => None,
         };
-        self.ke_hoach = ket_qua::KeHoach { nguon_khac, chay_lai_loi: false };
+        self.ke_hoach = ket_qua::KeHoach { nguon_khac, chay_lai_loi: false, pro: false };
     }
 
     /// Bấm nút chạy chính. `xac_nhan` (mẫu Red Hat): hỏi trước, trừ "Chạy lại tất cả" vốn đã có hộp riêng; Cổ điển chạy ngay.
@@ -910,7 +910,7 @@ impl ManBocTach {
                     self.tab = Tab::KetQua;
                     // Đọc lại đúng các file lỗi (mọi nguồn của profile); không trừ thêm lượt, ghi vào cùng file Excel;
                     // kết quả tốt cũ của file nào cũng không bị mất nếu lại lỗi
-                    self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::Loi), chay_lai_loi: true };
+                    self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::Loi), chay_lai_loi: true, pro: false };
                     self.yeu_cau_chay = Some(ket_qua::chi_so_loi(&self.tt));
                 }
                 Some(ket_qua::ViecTongKet::Dong) => self.tong_ket = None,
@@ -976,7 +976,7 @@ impl ManBocTach {
                 let tra_loi = if la_red_hat { ket_qua::hop_xac_nhan_chay(ctx, &ket_qua::ThongTinChay { thu_muc: &thong_tin.1, files: &self.files, loai: self.loai.and_then(|i| self.ds_loai.get(i)), trang: &self.chon_trang, mo_hinh: thong_tin.0 .0.clone(), ghi_ra: thong_tin.0 .1.clone() }, &(0..tong).collect::<Vec<_>>(), ket_qua::NutChay::ChayLaiTatCa, da_co) } else { hop_loai::ve_xn_chay_lai(ctx, tong, da_co) };
                 match tra_loi {
                     Some(true) => {
-                        self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::TatCa), chay_lai_loi: false };
+                        self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then_some(ket_qua::DsChay::TatCa), chay_lai_loi: false, pro: false };
                         self.yeu_cau_chay = Some((0..tong).collect());
                         dong = true;
                     }
@@ -1093,7 +1093,7 @@ mod tests {
         let bg = |file: &str, id| {
             let mut gia_tri = std::collections::BTreeMap::new();
             gia_tri.insert("so".to_string(), "15/TTr".to_string());
-            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id }
+            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id, diem: Default::default(), vung: Default::default() }
         };
         // Con: kết quả mới (có id); Cu: kết quả bản cũ (không id)
         let id_a = crate::chung::kho::ids_cua(&[con.join("a.pdf")])[0];

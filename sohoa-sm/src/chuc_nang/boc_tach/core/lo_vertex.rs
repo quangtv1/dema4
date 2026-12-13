@@ -7,6 +7,8 @@
 //! lại), mỗi file 1 dòng JSONL `{key, request}` (`key` = băm câu lệnh + dữ liệu, trỏ `gs://…`) → bucket → tạo job. File trên bucket giữ lại sau khi nhận (chạy lại dùng tiếp ảnh, xem lại kết quả).
 //! Nhận: tải `predictions.jsonl` (Google giữ nguyên `key`) → [`TraSan`] trả lời đúng trang theo `key` → chạy hàng đợi
 //! như gọi trực tiếp (gộp trang, chuẩn hoá, ghi kết quả, đếm token).
+//! Khung vùng giá trị (`box_2d`): xin trong câu lệnh lô như gọi trực tiếp; cờ lưu trong [`Lo`] để lúc nhận dựng lại đúng
+//! câu lệnh (khoá yêu cầu theo câu lệnh). Đối chiếu OCR: chạy lúc nhận, đúng các trang đã gửi, như gọi trực tiếp.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufWriter, Write};
@@ -95,6 +97,9 @@ pub struct Lo {
     /// Đã báo trạm (Telegram) lô kết thúc trên Google.
     #[serde(default)]
     pub da_bao_xong: bool,
+    /// Câu lệnh lô có xin khung vùng giá trị (`<biến>_box_2d`); lô gửi từ bản cũ = không.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub xin_khung: bool,
 }
 
 impl Lo {
@@ -203,6 +208,10 @@ struct ThuThap<'a> {
 }
 
 impl MoHinhDoc for ThuThap<'_> {
+    fn xin_khung(&self) -> bool {
+        self.kn.xin_khung
+    }
+
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
         let k = khoa(cau_lenh, jpeg);
         if self.ra.lock().unwrap_or_else(|e| e.into_inner()).1.contains(&k) {
@@ -257,15 +266,34 @@ impl MoHinhDoc for ThuThap<'_> {
 pub struct TraSan {
     kq: HashMap<String, Result<Value, String>>,
     dem: Arc<DemToken>,
+    /// Câu lệnh lúc gửi có xin khung (`Lo::xin_khung`) — dựng lại đúng câu lệnh để khớp khoá.
+    xin_khung: bool,
+    /// Đối chiếu OCR lúc nhận (cấu hình mô hình hiện tại); `None` = tắt.
+    ocr: Option<super::ocr_document_ai::BoDocOcr>,
 }
 
 impl TraSan {
     pub fn moi(kq: HashMap<String, Result<Value, String>>, dem: Arc<DemToken>) -> Self {
-        Self { kq, dem }
+        Self { kq, dem, xin_khung: false, ocr: None }
+    }
+
+    /// Lô đã xin khung vùng giá trị (`Lo::xin_khung`) và bộ đọc OCR để đối chiếu khi nhận.
+    pub fn voi(mut self, xin_khung: bool, ocr: Option<super::ocr_document_ai::BoDocOcr>) -> Self {
+        self.xin_khung = xin_khung;
+        self.ocr = ocr;
+        self
     }
 }
 
 impl MoHinhDoc for TraSan {
+    fn xin_khung(&self) -> bool {
+        self.xin_khung
+    }
+
+    fn bo_doc_ocr(&self) -> Option<&super::ocr_document_ai::BoDocOcr> {
+        self.ocr.as_ref()
+    }
+
     fn doc(&self, cau_lenh: &str, jpeg: &[u8]) -> Result<String, LoiDoc> {
         match self.kq.get(&khoa(cau_lenh, jpeg)) {
             None => Err(LoiDoc::TraLoi("Lô không có kết quả cho trang này (cấu hình ảnh hoặc loại tài liệu đã đổi sau khi gửi?) — đọc lại file này trực tiếp".into())),
@@ -420,6 +448,7 @@ pub fn gui(cfg: &CauHinhLo, kn: &KetNoi, files: &[(usize, PathBuf)], loai: &Loai
             so_yeu_cau: khoa.len(),
             anh_moi: noi_anh.tai_moi.load(std::sync::atomic::Ordering::Relaxed),
             da_bao_xong: false,
+            xin_khung: kn.xin_khung,
             gui_luc: chrono::Local::now().format("%H:%M %d/%m").to_string(),
             gui_ms: crate::chung::moc_sua::bay_gio_ms(),
             trang_thai: v["state"].as_str().unwrap_or("JOB_STATE_PENDING").into(),
@@ -573,6 +602,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Thu thập yêu cầu lô cho 1 file máy (gửi PDF): (khoá, câu lệnh) từng dòng JSONL.
+    fn thu_thap(kn: &KetNoi, pdf: &Path) -> Vec<(String, String)> {
+        let tam = std::env::temp_dir().join(format!("dema4_lo_khung_{}_{}.jsonl", std::process::id(), kn.xin_khung));
+        let tt = ThuThap { kn, anh: None, ra: Mutex::new((BufWriter::new(std::fs::File::create(&tam).unwrap()), HashSet::new())) };
+        let (tx, _rx) = mpsc::channel();
+        let loai = &crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san()[0];
+        chay_hang(&[(0, pdf.to_path_buf())], loai, &CauHinhAnh { gui_pdf: true, ..Default::default() }, &tt, 1, &AtomicBool::new(false), &tx);
+        let (mut w, _) = tt.ra.into_inner().unwrap();
+        w.flush().unwrap();
+        drop(w);
+        let s = std::fs::read_to_string(&tam).unwrap();
+        let _ = std::fs::remove_file(&tam);
+        s.lines().map(|d| serde_json::from_str::<Value>(d).unwrap()).map(|v| (v["key"].as_str().unwrap().to_string(), v["request"]["contents"][0]["parts"][0]["text"].as_str().unwrap().to_string())).collect()
+    }
+
+    /// Nhận lô bằng `ts`: kết quả đọc file 0 (hoặc lỗi).
+    fn nhan_1(ts: &TraSan, pdf: &Path) -> Result<crate::chuc_nang::boc_tach::core::chay::KetQua, String> {
+        let (tx, rx) = mpsc::channel();
+        let loai = &crate::chuc_nang::boc_tach::core::loai_tai_lieu::co_san()[0];
+        chay_hang(&[(0, pdf.to_path_buf())], loai, &CauHinhAnh { gui_pdf: true, ..Default::default() }, ts, 1, &AtomicBool::new(false), &tx);
+        rx.try_iter().find_map(|s| match s {
+            SuKien::Xong(0, kq) => Some(Ok(kq)),
+            SuKien::Loi(0, e) => Some(Err(e)),
+            _ => None,
+        }).unwrap()
+    }
+
+    #[test]
+    fn lo_xin_khung_va_doi_chieu_ocr_khi_nhan() {
+        use crate::chuc_nang::boc_tach::core::ocr_document_ai::BoDocOcr;
+        let d = std::env::temp_dir().join(format!("dema4_lo_ocr_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let pdf = d.join("a.pdf");
+        crate::chung::thu_nghiem::tao_pdf(&pdf, 2);
+        // Gửi: model đời ≥ 3 + bật "Lấy vùng" → câu lệnh lô có khoá khung; tắt → không
+        let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "", "gemini-3.7-flash").vertex();
+        assert!(!thu_thap(&kn, &pdf)[0].1.contains("_box_2d"));
+        kn.xin_khung = true;
+        let yc = thu_thap(&kn, &pdf);
+        assert_eq!(yc.len(), 1);
+        assert!(yc[0].1.contains("so_ky_hieu_box_2d") && yc[0].1.contains("_box_2d_trang"));
+        // Kết quả lô (Google giữ khoá): giá trị + khung trang 2
+        let tl = r#"{"loai_van_ban": "Báo cáo", "so_ky_hieu": "Số 36/BC-NTTS", "ngay_thang": "", "tac_gia": "", "trich_yeu": "", "nguoi_ky": "", "so_trang_pdf": "2", "so_ky_hieu_box_2d": [100, 200, 150, 600], "so_ky_hieu_box_2d_trang": 2, "tac_gia_box_2d": "sai"}"#;
+        let tra = json!({ "candidates": [{ "content": { "parts": [{ "text": tl }] }, "finishReason": "STOP" }] });
+        let kq_lo = || HashMap::from([(yc[0].0.clone(), Ok(tra.clone()))]);
+        let dem = Arc::new(DemToken::default());
+        // Lô gửi kèm khung nhưng nhận như lô cũ (không cờ) → câu lệnh khác, không khớp khoá: cờ phải lưu trong Lo
+        assert!(nhan_1(&TraSan::moi(kq_lo(), dem.clone()), &pdf).unwrap_err().contains("không có kết quả"));
+        // Tắt OCR: không gọi Document AI; khung mô hình (ước lượng, trang 2) có, giá trị không lẫn khung
+        let kq = nhan_1(&TraSan::moi(kq_lo(), dem.clone()).voi(true, None), &pdf).unwrap();
+        assert_eq!(kq.gia_tri[1], "36/BC-NTTS");
+        assert!(kq.vung[1].as_ref().is_some_and(|v| v.uoc_luong && v.trang == 2));
+        assert_eq!(kq.vung[3], None);
+        assert!(kq.canh_bao_ocr.is_none());
+        // Bật OCR lúc nhận (kết quả lô đã về, OCR chạy sau rồi ghép): khung OCR khớp thay khung ước lượng
+        let ocr = json!({ "document": { "text": "Số: 36/BC-NTTS\n", "pages": [{ "tokens": [
+            { "layout": { "textAnchor": { "textSegments": [{ "endIndex": "3" }] }, "confidence": 0.99, "boundingPoly": { "normalizedVertices": [{ "x": 0.1, "y": 0.1 }, { "x": 0.15, "y": 0.1 }, { "x": 0.15, "y": 0.12 }, { "x": 0.1, "y": 0.12 }] } } },
+            { "layout": { "textAnchor": { "textSegments": [{ "startIndex": "4", "endIndex": "14" }] }, "confidence": 0.99, "boundingPoly": { "normalizedVertices": [{ "x": 0.16, "y": 0.1 }, { "x": 0.3, "y": 0.1 }, { "x": 0.3, "y": 0.12 }, { "x": 0.16, "y": 0.12 }] } } }
+        ], "symbols": [] }] } });
+        let (dia_chi, nhan) = crate::chuc_nang::boc_tach::core::mo_hinh::tests::may_chu_gia(vec![(200, vec![], ocr.to_string())]);
+        let bo = |goc: &str| Some(BoDocOcr { goc: goc.into(), token_san: Some(("tk".into(), "du-an".into())), ..BoDocOcr::moi("", "us/1") });
+        let kq = nhan_1(&TraSan::moi(kq_lo(), dem.clone()).voi(true, bo(&dia_chi)), &pdf).unwrap();
+        let v = kq.vung[1].clone().unwrap();
+        assert!(!v.uoc_luong && v.trang == 1, "{v:?}");
+        assert!(kq.diem[1].as_ref().is_some_and(|d| d.diem >= 98));
+        let than: Value = { let yc = nhan.recv().unwrap(); serde_json::from_str(&yc[yc.find("\r\n\r\n").unwrap() + 4..]).unwrap() };
+        assert_eq!(than["processOptions"]["individualPageSelector"]["pages"], json!([1, 2]), "OCR đúng 2 trang đã gửi trong lô");
+        // OCR lỗi: dòng vẫn có giá trị và khung ước lượng, kèm cảnh báo
+        let kq = nhan_1(&TraSan::moi(kq_lo(), dem).voi(true, bo("http://127.0.0.1:9")), &pdf).unwrap();
+        assert_eq!(kq.gia_tri[1], "36/BC-NTTS");
+        assert!(kq.canh_bao_ocr.as_deref().is_some_and(|c| c.starts_with("Không đối chiếu được OCR: ")));
+        assert!(kq.vung[1].as_ref().is_some_and(|v| v.uoc_luong));
+        // Lô cũ (không có trường xin_khung) vẫn đọc được, mặc định không khung
+        let cu: Lo = serde_json::from_str(r#"{"job":"j","host":"h","bucket":"b","thu_muc":"t/","model":"m","loai":"l","files":[],"so_yeu_cau":1,"gui_luc":"g","trang_thai":"JOB_STATE_SUCCEEDED"}"#).unwrap();
+        assert!(!cu.xin_khung);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn than_lo_tro_anh_tren_bucket() {
         let kn = KetNoi::moi(NhaCungCap::Gemini, "", "", "gemini-3.7-flash").vertex();
@@ -592,7 +699,7 @@ mod tests {
         let c = CauHinhLo { vung: "us-central1".into(), ..c };
         assert_eq!(c.host(), "us-central1-aiplatform.googleapis.com");
         assert!(CauHinhLo::default().kiem().is_err());
-        let lo = Lo { job: "j".into(), host: "h".into(), bucket: "b".into(), thu_muc: "t/".into(), model: "m".into(), loai: "l".into(), files: vec![PathBuf::from("/a.pdf")], so_yeu_cau: 2, gui_luc: "g".into(), gui_ms: 0, trang_thai: "JOB_STATE_SUCCEEDED".into(), loi: None, anh_moi: 0, da_bao_xong: false };
+        let lo = Lo { job: "j".into(), host: "h".into(), bucket: "b".into(), thu_muc: "t/".into(), model: "m".into(), loai: "l".into(), files: vec![PathBuf::from("/a.pdf")], so_yeu_cau: 2, gui_luc: "g".into(), gui_ms: 0, trang_thai: "JOB_STATE_SUCCEEDED".into(), loi: None, anh_moi: 0, da_bao_xong: false, xin_khung: false };
         assert!(lo.xong() && !lo.hong());
         let s = serde_json::to_string(&[lo.clone()]).unwrap();
         assert_eq!(serde_json::from_str::<Vec<Lo>>(&s).unwrap(), vec![lo]);
@@ -621,7 +728,7 @@ mod tests {
         for t in &ten_file {
             assert!(tren_bucket.contains(&format!("{tien_to}{t}")), "gs://{bucket}/{tien_to}{t} không có trên bucket");
         }
-        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None };
+        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr: Default::default() };
         let g = GioiHan::default();
         let kn = kho.ket_noi(&g, "");
         let loai = super::super::loai_tai_lieu::co_san().remove(0);
@@ -650,8 +757,8 @@ mod tests {
             let dong: Vec<DongExcel> = files.iter().zip(&kq).map(|((_, p), k)| {
                 let ten_file = p.file_name().map(|t| t.to_string_lossy().into_owned()).unwrap_or_default();
                 match k {
-                    Ok(k) => DongExcel { ten_file, ho_so: ten.into(), so_trang: k.so_trang, gia_tri: k.gia_tri.clone(), loi: None },
-                    Err(e) => DongExcel { ten_file, ho_so: ten.into(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(e.clone()) },
+                    Ok(k) => DongExcel { ten_file, ho_so: ten.into(), so_trang: k.so_trang, gia_tri: k.gia_tri.clone(), loi: None, diem: vec![] },
+                    Err(e) => DongExcel { ten_file, ho_so: ten.into(), so_trang: 0, gia_tri: vec![String::new(); loai.truong.len()], loi: Some(e.clone()), diem: vec![] },
                 }
             }).collect();
             let f = excel::ghi(&ra.join(format!("e2e_{ten}_boc_tach.xlsx")), &loai, &dong).expect("ghi Excel");

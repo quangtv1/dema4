@@ -18,6 +18,15 @@ pub struct DongExcel {
     /// Theo thứ tự trường của loại.
     pub gia_tri: Vec<String>,
     pub loi: Option<String>,
+    /// Điểm tin cậy từng ô (cùng thứ tự trường); trống / `None` = không có điểm.
+    pub diem: Vec<Option<super::diem_tin_cay::DiemO>>,
+}
+
+impl DongExcel {
+    /// Độ tin cậy dòng (điểm ô thấp nhất); không ô nào có điểm → `None`.
+    pub fn do_tin_cay(&self) -> Option<u8> {
+        super::diem_tin_cay::diem_dong(self.diem.iter().flatten())
+    }
 }
 
 pub const TAB: &str = "Boc_tach";
@@ -55,6 +64,7 @@ pub fn rong_cot(ten: &str) -> (f64, u32) {
         "loiboctach" => (40.0, 280),
         "hoso" => (14.0, 110),
         "sotrang" => (9.0, 70),
+        "dotincay" => (11.0, 90),
         _ => (22.0, 160),
     }
 }
@@ -177,25 +187,72 @@ pub fn ghi_tron_tab(duong_dan: &Path, tab: &str, b: &super::tron_sheet::BangGhi)
     let mut cac_tab = if duong_dan.exists() { doc_het(duong_dan)? } else { Vec::new() };
     let goc = cac_tab.iter().find(|(t, _)| t == tab).map(|(_, g)| g.clone()).unwrap_or_default();
     let moi = super::tron_sheet::tron(&goc, b);
+    let to = super::tron_sheet::o_can_to(&moi, b);
     match cac_tab.iter_mut().find(|(t, _)| t == tab) {
         Some(x) => x.1 = moi,
         None => cac_tab.push((tab.to_string(), moi)),
     }
-    ghi_hoac_ban_khac(duong_dan, |p| ghi_cac_tab(p, &cac_tab, tab))
+    // Bảng có điểm tin cậy: tab Thang màu giải thích 4 bậc (ghi lại mỗi lần)
+    if b.co_diem() && tab != super::diem_tin_cay::TAB_THANG_MAU {
+        let tm = super::diem_tin_cay::bang_thang_mau();
+        match cac_tab.iter_mut().find(|(t, _)| t == super::diem_tin_cay::TAB_THANG_MAU) {
+            Some(x) => x.1 = tm,
+            None => cac_tab.push((super::diem_tin_cay::TAB_THANG_MAU.to_string(), tm)),
+        }
+    }
+    ghi_hoac_ban_khac(duong_dan, |p| ghi_cac_tab(p, &cac_tab, tab, &to))
 }
 
-fn ghi_cac_tab(duong_dan: &Path, cac_tab: &[(String, Vec<Vec<String>>)], tab_chinh: &str) -> Result<(), String> {
+/// `to`: ô cần tô của tab chính (nền theo bậc; ghi chú cho ô dưới mốc trắng).
+fn ghi_cac_tab(duong_dan: &Path, cac_tab: &[(String, Vec<Vec<String>>)], tab_chinh: &str, to: &[super::tron_sheet::OTo]) -> Result<(), String> {
+    use super::diem_tin_cay::{Bac, MOC_TRANG, TAB_THANG_MAU};
     let mut wb = Workbook::new();
     let dam = Format::new().set_bold().set_background_color(0xF3F3F3).set_text_wrap().set_align(FormatAlign::VerticalCenter);
     let chu = Format::new().set_num_format("@").set_text_wrap().set_align(FormatAlign::VerticalCenter);
+    let so = Format::new().set_align(FormatAlign::VerticalCenter).set_align(FormatAlign::Center);
+    let nen = |b: Bac| b.mau().map(|m| chu.clone().set_background_color(m));
+    let mau_o: std::collections::HashMap<(usize, usize), &super::tron_sheet::OTo> = to.iter().map(|o| ((o.dong, o.cot), o)).collect();
     for (ten, bang) in cac_tab {
         let ws = wb.add_worksheet();
         ws.set_name(ten).map_err(|e| e.to_string())?;
+        let chinh = ten == tab_chinh;
+        // Cột Độ tin cậy ghi dạng số để lọc
+        let cot_so = bang.first().filter(|_| chinh).and_then(|td| td.iter().position(|c| c.trim() == super::tron_sheet::COT_DO_TIN_CAY));
         for (r, d) in bang.iter().enumerate() {
             for (c, v) in d.iter().enumerate() {
-                let f = if r == 0 && ten == tab_chinh { &dam } else { &chu };
-                ws.write_string_with_format(r as u32, c as u16, v, f).map_err(|e| e.to_string())?;
+                let (r32, c16) = (r as u32, c as u16);
+                if r == 0 && chinh {
+                    ws.write_string_with_format(r32, c16, v, &dam).map_err(|e| e.to_string())?;
+                    continue;
+                }
+                if r > 0 && Some(c) == cot_so {
+                    if let Ok(n) = v.trim().parse::<u32>() {
+                        ws.write_number_with_format(r32, c16, n as f64, &so).map_err(|e| e.to_string())?;
+                        continue;
+                    }
+                }
+                let bac = if chinh {
+                    mau_o.get(&(r, c)).map(|o| Bac::cua(Some(o.diem.diem)))
+                } else if ten == TAB_THANG_MAU && c == 0 {
+                    Bac::TAT_CA.iter().copied().find(|b| b.ten() == v)
+                } else {
+                    None
+                };
+                match bac.and_then(nen) {
+                    Some(f) => ws.write_string_with_format(r32, c16, v, &f),
+                    None => ws.write_string_with_format(r32, c16, v, &chu),
+                }
+                .map_err(|e| e.to_string())?;
+                if let Some(o) = mau_o.get(&(r, c)).filter(|o| chinh && o.diem.diem < MOC_TRANG) {
+                    let ghi_chu = rust_xlsxwriter::Note::new(o.diem.ghi_chu()).add_author_prefix(false).set_width(260);
+                    ws.insert_note(r32, c16, &ghi_chu).map_err(|e| e.to_string())?;
+                }
             }
+        }
+        if ten == TAB_THANG_MAU {
+            ws.set_column_width(0, 16.0).map_err(|e| e.to_string())?;
+            ws.set_column_width(1, 26.0).map_err(|e| e.to_string())?;
+            ws.set_column_width(2, 90.0).map_err(|e| e.to_string())?;
         }
         if ten == tab_chinh {
             let rong = bang.first().map_or(0, Vec::len);
@@ -221,8 +278,8 @@ mod tests {
 
     fn dong() -> Vec<DongExcel> {
         vec![
-            DongExcel { ten_file: "HS-01/VB01.pdf".into(), ho_so: "HS-01".into(), so_trang: 3, gia_tri: ["Tờ trình", "15/TTr-TCKH", "20/01/2015", "Phòng A", "Dự toán", "Trần Thị B"].map(String::from).to_vec(), loi: None },
-            DongExcel { ten_file: "HS-01/VB02.pdf".into(), ho_so: "HS-01".into(), so_trang: 2, gia_tri: vec![String::new(); 6], loi: Some("Máy chủ báo lỗi 500".into()) },
+            DongExcel { ten_file: "HS-01/VB01.pdf".into(), ho_so: "HS-01".into(), so_trang: 3, gia_tri: ["Tờ trình", "15/TTr-TCKH", "20/01/2015", "Phòng A", "Dự toán", "Trần Thị B"].map(String::from).to_vec(), loi: None, diem: vec![] },
+            DongExcel { ten_file: "HS-01/VB02.pdf".into(), ho_so: "HS-01".into(), so_trang: 2, gia_tri: vec![String::new(); 6], loi: Some("Máy chủ báo lỗi 500".into()), diem: vec![] },
         ]
     }
 
@@ -276,6 +333,39 @@ mod tests {
     }
 
     #[test]
+    fn ghi_tron_tab_to_mau_ghi_chu_cot_so_va_tab_thang_mau() {
+        use super::super::diem_tin_cay::{DiemO, TAB_THANG_MAU};
+        use super::super::tron_sheet::{BangGhi, ToO, COT_DO_TIN_CAY, COT_O_CAN_KIEM};
+        let d = std::env::temp_dir().join(format!("dema4_bt_excel_mau_{}", std::process::id()));
+        let f = d.join("x.xlsx");
+        // Excel cũ chưa có 2 cột điểm
+        ghi_tron_tab(&f, "T", &BangGhi::moi(vec!["Đường dẫn".into(), "Trạng thái".into(), "Số".into()], vec![vec!["/a".into(), "OK".into(), "1".into()]])).unwrap();
+        assert!(!doc_cac_tab(&f).unwrap().contains(&TAB_THANG_MAU.to_string()), "bảng không có điểm: không thêm tab Thang màu");
+        let td: Vec<String> = ["Đường dẫn", "Trạng thái", COT_DO_TIN_CAY, COT_O_CAN_KIEM, "Số"].map(String::from).to_vec();
+        let mut b = BangGhi::moi(td, vec![["/a", "Cần kiểm", "41", "Số", "762"].map(String::from).to_vec()]);
+        b.to_o.insert("/a".into(), vec![ToO { cot: "Số".into(), gia_tri: "762".into(), diem: DiemO { diem: 41, ly_do: "chữ '2' không chắc".into() } }]);
+        ghi_tron_tab(&f, "T", &b).unwrap();
+        assert_eq!(doc_cac_tab(&f).unwrap(), ["T", TAB_THANG_MAU]);
+        let t = doc_bang_tab(&f, "T").unwrap();
+        assert_eq!(t[0], ["Đường dẫn", "Trạng thái", COT_DO_TIN_CAY, COT_O_CAN_KIEM, "Số"], "2 cột chen sau Trạng thái");
+        assert_eq!(t[1], ["/a", "Cần kiểm", "41", "Số", "762"]);
+        let doc_xml = |ten: &str| {
+            let mut z = zip::ZipArchive::new(std::fs::File::open(&f).unwrap()).unwrap();
+            let mut s = String::new();
+            std::io::Read::read_to_string(&mut z.by_name(ten).unwrap(), &mut s).unwrap();
+            s
+        };
+        let x1 = doc_xml("xl/worksheets/sheet1.xml");
+        let o_c2 = &x1[x1.find("r=\"C2\"").unwrap()..];
+        let o_c2 = &o_c2[..o_c2.find("</c>").unwrap()];
+        assert!(!o_c2.contains("t=\"s\"") && o_c2.contains("<v>41</v>"), "Độ tin cậy là số: {o_c2}");
+        assert!(doc_xml("xl/styles.xml").contains("FFFFB45C"), "nền cam");
+        assert!(doc_xml("xl/comments1.xml").contains("Độ tin cậy 41% — chữ &apos;2&apos; không chắc") || doc_xml("xl/comments1.xml").contains("Độ tin cậy 41% — chữ '2' không chắc"), "ghi chú ô");
+        assert!(doc_bang_tab(&f, TAB_THANG_MAU).unwrap().iter().flatten().any(|o| o.contains("không có nghĩa chắc chắn đúng")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn ghi_tron_tab_tao_file_them_tab_va_giu_tab_khac() {
         use super::super::tron_sheet::BangGhi;
         let d = std::env::temp_dir().join(format!("dema4_bt_excel_tab_{}", std::process::id()));
@@ -286,7 +376,7 @@ mod tests {
         ghi_tron_tab(&f, "T1", &b1).unwrap();
         // Tab khác: file có sẵn được giữ giá trị, tab T1 trộn (a đổi, c thêm)
         ghi_tron_tab(&f, "T2", &BangGhi::moi(td.clone(), vec![vec!["z".into(), "OK".into(), "".into()]])).unwrap();
-        let b2 = BangGhi { tieu_de: td, dong: vec![vec!["a".into(), "OK".into(), "".into()], vec!["c".into(), "OK".into(), "".into()]], so_thay: 1 };
+        let b2 = BangGhi { tieu_de: td, dong: vec![vec!["a".into(), "OK".into(), "".into()], vec!["c".into(), "OK".into(), "".into()]], so_thay: 1, ..Default::default() };
         ghi_tron_tab(&f, "T1", &b2).unwrap();
         assert_eq!(doc_cac_tab(&f).unwrap(), ["T1", "T2"]);
         let t1 = doc_bang_tab(&f, "T1").unwrap();
