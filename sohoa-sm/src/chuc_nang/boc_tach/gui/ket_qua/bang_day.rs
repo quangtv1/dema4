@@ -30,6 +30,11 @@ fn mau_vien(diem: Option<u8>) -> Color32 {
     }
 }
 
+/// Tiêu đề nhãn vùng: tên trường kèm độ tin cậy nếu có, vd "Trích yếu (98%)".
+fn tieu_de_diem(ten: &str, d: Option<&DiemO>) -> String {
+    d.map_or_else(|| ten.to_string(), |d| format!("{ten} ({}%)", d.diem))
+}
+
 /// Vùng tô của 1 ô từ vùng đã lưu + điểm: nét liền = khớp OCR, nét đứt + "OCR đọc: …" = gần đúng, nét chấm = mô hình
 /// ước lượng.
 fn to_vung_cua(v: &VungOcr, d: Option<&DiemO>, ten: &str) -> ToVung {
@@ -42,7 +47,7 @@ fn to_vung_cua(v: &VungOcr, d: Option<&DiemO>, ten: &str) -> ToVung {
     } else {
         (NetVung::Lien, String::new())
     };
-    ToVung { trang: v.trang.saturating_sub(1) as usize, khung: v.khung_01(), mau: mau_vien(d.map(|d| d.diem)), net, nhan, tieu_de: ten.to_string() }
+    ToVung { trang: v.trang.saturating_sub(1) as usize, khung: v.khung_01(), mau: mau_vien(d.map(|d| d.diem)), net, nhan, tieu_de: tieu_de_diem(ten, d) }
 }
 
 /// Chọn ô (file `i`, biến `bien`): mở file đó trên khung xem, tô vùng của ô (không có vùng → lời báo).

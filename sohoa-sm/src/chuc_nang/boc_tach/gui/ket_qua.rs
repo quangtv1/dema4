@@ -701,18 +701,28 @@ pub(crate) fn ve_xac_nhan_dong_bo(ctx: &egui::Context, x: &chay::XacNhanDongBo) 
 }
 
 /// Gợi ý nút Lưu (cả hai kiểu giao diện).
-pub(super) const GOI_Y_LUU: &str = "Lưu và xác nhận file này: ô sửa tay và ô đang tô thành 100%, lưu trên máy — bấm Đẩy lên để ghi Excel và Google Sheet (Ctrl+Enter: lưu rồi sang file sau)";
+pub(super) const GOI_Y_LUU: &str = "Lưu và xác nhận file này: ô sửa tay và ô đang tô thành 100%, lưu trên máy — bấm Đẩy lên để ghi Excel và Google Sheet (Ctrl+Enter: lưu rồi sang file sau; Ctrl+→/↓: file sau, Shift+Enter hoặc Ctrl+←/↑: file trước, không lưu)";
 
 /// Làm các việc đã bấm ở thanh công cụ: Lưu (ghi Excel, báo Sheet), ReOCR, chuyển file.
 fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, i: usize, fp: &super::FilePdf, mut viec: VietThanh) {
-    // Ctrl+Enter (⌘+Enter trên macOS): có sửa thì Lưu rồi sang file sau
-    let tat = ctx.input_mut(|n| n.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter) || n.consume_key(egui::Modifiers::CTRL, egui::Key::Enter));
-    let can_xac_nhan = matches!(m.tt.get(i), Some(TrangThai::Xong(b)) if b.canh_bao.is_some() || b.diem.values().any(|d| d.diem < MOC_TRANG));
-    if tat && (can_xac_nhan || m.kq.sua.as_ref().is_some_and(|(j, g, b)| *j == i && g != b)) {
-        viec.luu = true;
-        if i + 1 < m.files.len() {
-            viec.toi = Some(i + 1);
-        }
+    // Phím tắt (Ctrl hoặc ⌘ trên macOS), bắt trước khi vẽ ô nhập để ô chữ không nhận phím:
+    // Ctrl+Enter: có gì cần lưu thì Lưu rồi sang file sau, không có thì chỉ sang file sau;
+    // Ctrl+→ / Ctrl+↓: sang file sau, không lưu; Shift+Enter / Ctrl+← / Ctrl+↑: về file trước, không lưu
+    let (lui, toi, luu_toi) = ctx.input_mut(|n| {
+        let mut ctrl = |k| n.consume_key(egui::Modifiers::COMMAND, k) | n.consume_key(egui::Modifiers::CTRL, k);
+        let luu_toi = ctrl(egui::Key::Enter);
+        let toi = ctrl(egui::Key::ArrowRight) | ctrl(egui::Key::ArrowDown);
+        let lui = ctrl(egui::Key::ArrowLeft) | ctrl(egui::Key::ArrowUp);
+        (lui | n.consume_key(egui::Modifiers::SHIFT, egui::Key::Enter), toi, luu_toi)
+    });
+    if luu_toi {
+        let can_xac_nhan = matches!(m.tt.get(i), Some(TrangThai::Xong(b)) if b.canh_bao.is_some() || b.diem.values().any(|d| d.diem < MOC_TRANG));
+        viec.luu |= can_xac_nhan || m.kq.sua.as_ref().is_some_and(|(j, g, b)| *j == i && g != b);
+    }
+    if (luu_toi || toi) && i + 1 < m.files.len() {
+        viec.toi = Some(i + 1);
+    } else if lui && i > 0 {
+        viec.toi = Some(i - 1);
     }
     if viec.luu {
         // Lưu: chỉ ghi kết quả trên máy (đánh dấu chưa đẩy); Excel / Sheet cập nhật khi bấm Đẩy lên
