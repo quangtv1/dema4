@@ -154,7 +154,17 @@ pub fn ghi_kem(p: &Path, ds: &[MucGanDay], la: &[serde_json::Value]) -> std::io:
 }
 
 /// Đưa `muc` lên đầu (thay dòng cùng chức năng + đường dẫn), mỗi chức năng giữ tối đa 10 dòng mới nhất.
-pub fn them(ds: &mut Vec<MucGanDay>, muc: MucGanDay) {
+pub fn them(ds: &mut Vec<MucGanDay>, mut muc: MucGanDay) {
+    // Phiên này chưa biết nơi ghi kết quả (vd mở thư mục bằng profile, chưa bóc): giữ file Excel / Google Sheet đã nhớ
+    // của dòng cũ, không xoá mất liên kết "Mở Excel" / "Mở GSheet"
+    if let Some(cu) = ds.iter().find(|m| m.trung(&muc)) {
+        if muc.excel.is_none() {
+            muc.excel = cu.excel.clone();
+        }
+        if muc.link_sheet.is_none() {
+            muc.link_sheet = cu.link_sheet.clone();
+        }
+    }
     ds.retain(|m| !m.trung(&muc));
     ds.insert(0, muc);
     let mut dem: Vec<(ChucNang, usize)> = Vec::new();
@@ -329,6 +339,21 @@ mod tests {
 
     fn muc(cn: ChucNang, p: &str) -> MucGanDay {
         MucGanDay::moi(cn, p, TinhTrang { chu: p.into(), ..Default::default() })
+    }
+
+    #[test]
+    fn them_lai_khong_biet_noi_ghi_thi_giu_excel_va_sheet_cu() {
+        let mut ds = Vec::new();
+        let mut a = muc(ChucNang::BocTach, "/a");
+        a.excel = Some("/a_boc_tach.xlsx".into());
+        a.link_sheet = Some(("https://s".into(), "tab".into()));
+        them(&mut ds, a);
+        them(&mut ds, muc(ChucNang::BocTach, "/a"));
+        assert_eq!((ds.len(), ds[0].excel.as_deref(), ds[0].link_sheet.as_ref().map(|l| l.1.as_str())), (1, Some("/a_boc_tach.xlsx"), Some("tab")));
+        let mut b = muc(ChucNang::BocTach, "/a");
+        b.excel = Some("/moi.xlsx".into());
+        them(&mut ds, b);
+        assert_eq!(ds[0].excel.as_deref(), Some("/moi.xlsx"), "biết file mới thì thay");
     }
 
     #[test]

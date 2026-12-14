@@ -59,6 +59,16 @@ pub struct FilePdf {
     pub id: Option<crate::chung::kho::Id>,
 }
 
+/// Cỡ chữ khối Kết quả (%): bước, nhỏ nhất, lớn nhất.
+pub(crate) const BUOC_CO_CHU: u16 = 10;
+pub(crate) const CO_CHU_NHO: u16 = 70;
+pub(crate) const CO_CHU_LON: u16 = 200;
+
+/// Kẹp cỡ chữ khối Kết quả vào khoảng cho phép (file cấu hình sửa tay).
+pub(crate) fn kep_co_chu(v: u16) -> u16 {
+    v.clamp(CO_CHU_NHO, CO_CHU_LON)
+}
+
 pub(crate) enum Hop {
     CauLenh(bool),
     Sua(hop_loai::BanSua),
@@ -565,6 +575,7 @@ impl ManBocTach {
             }
         }
         let mut cfg_doi = false;
+        self.kq.co_chu = cfg.co_chu_kq;
         let bk = crate::giao_dien::bang_kieu::bang(&ctx);
         // Hai kiểu giao diện dùng chung một bố cục (đủ chế độ Mặc định 1-1 lẫn profile), chỉ khác màu / phông theo bảng kiểu;
         // vào thẳng màn làm việc, "Gần đây" nằm ở cột trái khi chưa có nguồn
@@ -577,6 +588,11 @@ impl ManBocTach {
             }
         }
         self.cac_hop(&ctx, cfg);
+        // A- / A+ ở khối Kết quả: nhớ cỡ chữ cho lần mở sau
+        if self.kq.co_chu != cfg.co_chu_kq {
+            cfg.co_chu_kq = self.kq.co_chu;
+            cfg_doi = true;
+        }
         cfg_doi |= self.xu_ly_noi_ket_qua(cfg);
         cfg_doi |= self.ve_hop_chon_sheet(&ctx, cfg);
         cfg_doi |= self.ve_hop_kho(&ctx, cfg);

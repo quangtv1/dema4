@@ -119,6 +119,8 @@ pub(crate) enum KieuNut {
     VienXanh,
     /// Viền xám chữ đen trên nền trắng; rê chuột viền và chữ chuyển xanh.
     Vien,
+    /// Không viền, không nền, chữ thường màu chữ; rê chuột mới hiện nền xanh nhạt.
+    Phang,
 }
 
 /// Bề rộng nút viên thuốc: đệm `dem` hai bên, icon `co_icon` (nếu có) cách chữ 8.
@@ -141,6 +143,8 @@ pub(crate) fn nut(ui: &egui::Ui, r: Rect, id: egui::Id, nhan: &str, icon: Option
         (KieuNut::VienXanh, true) => (sac.nhat, sac.chinh, sac.chinh),
         (KieuNut::Vien, false) => (Color32::WHITE, VIEN, CHU),
         (KieuNut::Vien, true) => (Color32::WHITE, sac.chinh, sac.chinh),
+        (KieuNut::Phang, false) => (Color32::TRANSPARENT, Color32::TRANSPARENT, CHU),
+        (KieuNut::Phang, true) => (sac.nhat, sac.nhat, CHU),
     };
     let mo = |c: Color32| if bat { c } else { tron(c, Color32::WHITE, 0.45) };
     let p = ui.painter();
@@ -240,10 +244,17 @@ pub(crate) fn nut_icon(ui: &egui::Ui, r: Rect, id: egui::Id, khoa: &str, tip: &s
 
 /// Nút viên thuốc tự cấp chỗ trong bố cục (cao `cao`, đệm 14, chữ đậm 13).
 pub(crate) fn nut_xep(ui: &mut egui::Ui, nhan: &str, icon: Option<&str>, kieu: KieuNut, bat: bool, cao: f32) -> egui::Response {
-    let f = dam(13.0);
-    let rong = rong_nut(ui.painter(), nhan, &f, icon.map(|_| 15.0), 14.0);
+    nut_xep_co(ui, nhan, icon, kieu, bat, cao, 13.0)
+}
+
+/// Như `nut_xep` với cỡ chữ `co` (icon và đệm co theo chữ) — dùng cho đầu khối thấp.
+pub(crate) fn nut_xep_co(ui: &mut egui::Ui, nhan: &str, icon: Option<&str>, kieu: KieuNut, bat: bool, cao: f32, co: f32) -> egui::Response {
+    // Nút phẳng: chữ thường (không đậm) như chữ trong khối
+    let f = if matches!(kieu, KieuNut::Phang) { chu(co) } else { dam(co) };
+    let (co_icon, dem) = (co + 2.0, co + 1.0);
+    let rong = rong_nut(ui.painter(), nhan, &f, icon.map(|_| co_icon), dem);
     let (r, _) = ui.allocate_exact_size(egui::vec2(rong, self::cao(ui.ctx(), cao)), Sense::hover());
-    nut(ui, r, ui.next_auto_id().with(("rh_nut_xep", nhan)), nhan, icon.map(|k| (k, 15.0)), f, kieu, bat)
+    nut(ui, r, ui.next_auto_id().with(("rh_nut_xep", nhan)), nhan, icon.map(|k| (k, co_icon)), f, kieu, bat)
 }
 
 /// Hộp modal kiểu Red Hat: tấm trắng bo 20, tiêu đề đậm 20 + nút ✕, rồi `noi_dung` (thân và chân do nơi gọi vẽ).

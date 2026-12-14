@@ -191,7 +191,9 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     }
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
     // Mở Excel: file đã ghi (cả khi mở lại từ Gần đây); xanh khi file còn, xám khi đã đổi tên / xoá
-    match (&m.excel, m.excel_da_ghi()) {
+    // Chưa biết file đã ghi (mở lại thư mục bằng profile): dùng file theo mẫu tên nếu đang có trên máy
+    let excel_ghi = m.excel_da_ghi().or_else(|| m.duong_dan_excel(cfg).filter(|p| p.is_file()));
+    match (&m.excel, excel_ghi) {
         (Some(Err(e)), _) => {
             lien_ket(&mut con, "Mở Excel", false, DO).on_disabled_hover_text(format!("Không ghi được Excel: {e}"));
         }

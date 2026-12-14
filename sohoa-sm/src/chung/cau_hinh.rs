@@ -507,6 +507,8 @@ pub struct CauHinhBocTach {
     pub ma_tiep: u32,
     /// Model Pro để đọc lại các dòng chưa OK (cùng kết nối Gemini của profile); trống = `MODEL_PRO_MAC_DINH`.
     pub model_pro: String,
+    /// Cỡ chữ khối "Kết quả" (nhãn, ô giá trị, điểm) theo %, nút A- / A+; 100 = mặc định.
+    pub co_chu_kq: u16,
 }
 
 /// Mẫu tên Excel mặc định (giữ như bản trước: `<nguồn>_boc_tach.xlsx`).
@@ -548,6 +550,7 @@ impl Default for CauHinhBocTach {
             da_chuyen: false,
             ma_tiep: 0,
             model_pro: String::new(),
+            co_chu_kq: 100,
         };
         // Máy cài mới: 1 profile "Mặc định" (ổ cứng + máy chủ nội bộ)
         b.chuyen_cau_hinh_cu(false);
@@ -850,6 +853,7 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
         "lo_bat" | "mac_dinh_lo" => b.mac_dinh_lo = bool_().unwrap_or(b.mac_dinh_lo),
         "lo_model" => b.lo_model = v.trim().into(),
         "model_pro" => b.model_pro = v.trim().into(),
+        "co_chu_kq" => b.co_chu_kq = v.trim().parse::<u16>().map_or(b.co_chu_kq, crate::chuc_nang::boc_tach::gui::kep_co_chu),
         "lo_file_khoa" => b.lo_file_khoa = v.into(),
         "lo_bucket" => b.lo_bucket = v.into(),
         "lo_vung" => b.lo_vung = v.into(),
@@ -940,6 +944,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
     s += &format!("bt_ghi_sheet={}\n", bool_(b.ghi_sheet));
     s += &format!("bt_lo_model={}\nbt_lo_file_khoa={}\nbt_lo_bucket={}\nbt_lo_vung={}\n", b.lo_model, b.lo_file_khoa, b.lo_bucket, b.lo_vung);
     s += &format!("bt_model_pro={}\n", b.model_pro.replace(['\r', '\n'], ""));
+    s += &format!("bt_co_chu_kq={}\n", b.co_chu_kq);
     s += &format!("bt_kho={}\n", crate::chung::luu_tru_s3::kho_dang_nhap::ghi_ds_json(&b.kho).replace(['\r', '\n'], ""));
     if let Some(n) = &b.noi_ket_qua {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));

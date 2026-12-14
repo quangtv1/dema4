@@ -103,12 +103,27 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
             the(ui, bk, Margin::ZERO, true, |ui| {
                 ui.spacing_mut().item_spacing = sp;
                 // Đầu khối: tiêu đề + ReOCR, Lưu
-                let (dau, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(52.0)), Sense::hover());
+                // Cao bằng đầu bảng file (sidebar) và thanh công cụ PDF
+                let (dau, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), chu_de::khung(36.0)), Sense::hover());
                 ui.painter().hline(dau.x_range(), dau.bottom() - 0.5, Stroke::new(1.0, bk.vien_nhat));
-                ui.painter().text(egui::pos2(dau.left() + 16.0, dau.center().y), egui::Align2::LEFT_CENTER, "Kết quả của file", rh::dam(14.5), rh::CHU);
+                let tieu_de = ui.painter().text(egui::pos2(dau.left() + 16.0, dau.center().y), egui::Align2::LEFT_CENTER, "Kết quả", rh::chu(13.0), rh::CHU);
+                // A- A+: cỡ chữ và chiều cao ô giá trị theo tỉ lệ (mặc định 100%)
+                {
+                    use crate::chuc_nang::boc_tach::gui::{BUOC_CO_CHU, CO_CHU_LON, CO_CHU_NHO};
+                    let co = if m.kq.co_chu == 0 { 100 } else { m.kq.co_chu };
+                    let o = |x: f32, rong: f32| Rect::from_min_size(egui::pos2(x, dau.center().y - 11.0), egui::vec2(rong, 22.0));
+                    let x0 = tieu_de.right() + 8.0;
+                    let f = rh::chu(12.0);
+                    if rh::nut(ui, o(x0, 26.0), ui.id().with("bt_kq_chu_nho"), "A-", None, f.clone(), KieuNut::Phang, co > CO_CHU_NHO).on_hover_text(format!("Thu nhỏ chữ và ô giá trị (đang {co}%)")).clicked() {
+                        m.kq.co_chu = co.saturating_sub(BUOC_CO_CHU).max(CO_CHU_NHO);
+                    }
+                    if rh::nut(ui, o(x0 + 28.0, 26.0), ui.id().with("bt_kq_chu_to"), "A+", None, f, KieuNut::Phang, co < CO_CHU_LON).on_hover_text(format!("Phóng to chữ và ô giá trị (đang {co}%)")).clicked() {
+                        m.kq.co_chu = (co + BUOC_CO_CHU).min(CO_CHU_LON);
+                    }
+                }
                 let mut con = ui.new_child(egui::UiBuilder::new().max_rect(dau.shrink2(egui::vec2(12.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-                con.spacing_mut().item_spacing.x = 8.0;
-                viec.luu = rh::nut_xep(&mut con, "Lưu", Some("luu"), if doi { KieuNut::Chinh } else { KieuNut::Vien }, doi, 32.0).on_hover_text(GOI_Y_LUU).clicked();
+                con.spacing_mut().item_spacing.x = 6.0;
+                viec.luu = rh::nut_xep_co(&mut con, "Lưu", Some("luu"), if doi { KieuNut::Chinh } else { KieuNut::Vien }, doi, 26.0, 12.0).on_hover_text(GOI_Y_LUU).clicked();
                 let goi_y_ocr = if dang_lai {
                     "Đang đọc lại file này"
                 } else if !co_mo_hinh {
@@ -120,7 +135,7 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
                 } else {
                     "Đọc lại file này bằng mô hình đang chọn; cập nhật bảng, chi tiết, Excel và Sheet (bỏ giá trị sửa tay chưa Lưu)"
                 };
-                viec.ocr_lai = rh::nut_xep(&mut con, if dang_lai { "Đang đọc…" } else { "ReOCR" }, Some("lam_moi"), KieuNut::VienXanh, ranh && co_mo_hinh, 32.0).on_hover_text(goi_y_ocr).clicked();
+                viec.ocr_lai = rh::nut_xep_co(&mut con, if dang_lai { "Đang đọc…" } else { "ReOCR" }, Some("lam_moi"), KieuNut::Phang, ranh && co_mo_hinh, 26.0, 12.0).on_hover_text(goi_y_ocr).clicked();
                 egui::Frame::new().inner_margin(Margin { left: 16, right: 16, top: 14, bottom: 8 }).show(ui, |ui| {
                     ui.spacing_mut().item_spacing = sp;
                     kieu_o(ui, chu_de::khung(30.0));
@@ -142,7 +157,12 @@ fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::b
             let o = con
                 .scope(|ui| {
                     kieu_o(ui, chu_de::khung(30.0));
-                    ui.add(kh::o_so(&mut m.kq.o_so).font(rh::chu(13.0)).min_size(egui::vec2(0.0, chu_de::khung(30.0))).desired_width(chu_de::khung(48.0)).align(egui::Align2::CENTER_CENTER))
+                    // Ô số thứ tự file không viền; bấm vào (đang gõ) mới hiện viền
+                    let ph = ui.add(kh::o_so(&mut m.kq.o_so).frame(egui::Frame::NONE).font(rh::chu(13.0)).min_size(egui::vec2(0.0, chu_de::khung(30.0))).desired_width(chu_de::khung(48.0)).align(egui::Align2::CENTER_CENTER));
+                    if ph.has_focus() {
+                        ui.painter().rect_stroke(ph.rect, 6.0, ui.visuals().selection.stroke, egui::StrokeKind::Inside);
+                    }
+                    ph
                 })
                 .inner;
             if o.lost_focus() {

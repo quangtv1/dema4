@@ -45,7 +45,6 @@ fn rong_so() -> f32 { chu_de::khung(40.0) }
 fn rong_trang() -> f32 { chu_de::khung(50.0) }
 fn rong_truong() -> f32 { chu_de::khung(58.0) }
 const RONG_GON: f32 = 44.0;
-fn rong_nhan_form() -> f32 { chu_de::khung(104.0) }
 const XANH_DOC: Color32 = Color32::from_rgb(0x1E, 0x6F, 0xD0);
 const NAU: Color32 = Color32::from_rgb(0x8A, 0x4B, 0x08);
 const CAM_CB: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
@@ -243,6 +242,8 @@ pub(crate) struct TabKetQua {
     /// Bảng đáy: chữ dài xuống dòng trong ô (dòng cao theo nội dung) thay vì cắt "…".
     pub xuong_dong: bool,
     pub xem: XemPdf,
+    /// Cỡ chữ khối Kết quả (%), lấy từ cấu hình mỗi khung hình; A- / A+ đổi rồi ghi lại cấu hình.
+    pub co_chu: u16,
     /// Ô đang chọn ở bảng Kết quả bóc (file, biến) — vùng của ô đang tô trên khung xem PDF.
     pub o_chon: Option<(usize, String)>,
     /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu = bỏ.
@@ -739,11 +740,16 @@ fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg
 
 /// Các trường: nhãn | ô (Trích yếu / Nội dung nhiều dòng); đang bóc → vòng xoay + "Đang bóc".
 fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangThai) {
+    // Tỉ lệ cỡ chữ (A- / A+): nhân cỡ chữ và chiều cao ô
+    let z = if m.kq.co_chu == 0 { 1.0 } else { f32::from(m.kq.co_chu) / 100.0 };
     let Some((_, _, ban)) = &mut m.kq.sua else { return };
     if ban.len() != loai.truong.len() {
         return;
     }
     let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
+    let (f_nhan, mau_nhan) = if la_rh { (crate::giao_dien::rh::chu(13.0 * z), crate::giao_dien::rh::CHU_VUA) } else { (egui::FontId::proportional(chu_de::co(12.5) * z), CHU) };
+    // Cột nhãn vừa đủ nhãn dài nhất (+ khe nhỏ) để ô giá trị rộng hơn
+    let rong_nhan = loai.truong.iter().map(|t| ui.fonts_mut(|x| x.layout_no_wrap(t.ten_cot.clone(), f_nhan.clone(), mau_nhan).size().x)).fold(0.0_f32, f32::max).ceil() + 4.0;
     // Điểm tin cậy từng trường của file đang xem (hiện % bên phải ô, bấm ô → tô vùng trên PDF)
     let diem = match tt {
         TrangThai::Xong(b) => b.diem.clone(),
@@ -757,13 +763,15 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
         for (k, tr) in loai.truong.iter().enumerate() {
             let nhieu_dong = matches!(tr.bien.as_str(), "trich_yeu" | "noi_dung");
             ui.horizontal_top(|ui| {
-                let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan_form(), chu_de::khung(26.0)), Sense::hover());
-                let (f_nhan, mau_nhan) = if la_rh { (crate::giao_dien::rh::chu(13.0), crate::giao_dien::rh::CHU_VUA) } else { (egui::FontId::proportional(chu_de::co(12.5)), CHU) };
-                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, f_nhan, mau_nhan);
-                let rong_diem = chu_de::khung(46.0);
-                let w = (ui.available_width() - rong_diem - 6.0).max(60.0);
+                let cao_o = ui.spacing().interact_size.y.max(chu_de::khung(26.0)) * z;
+                let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan, cao_o), Sense::hover());
+                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, f_nhan.clone(), mau_nhan);
+                // Cột % vừa chữ "100%": ô giá trị kéo sát tới số %
+                let f_diem = egui::FontId::proportional(chu_de::co(11.5) * z);
+                let rong_diem = ui.fonts_mut(|x| x.layout_no_wrap("100%".into(), f_diem.clone(), CHU).size().x).ceil() + 2.0;
+                let w = (ui.available_width() - rong_diem - ui.spacing().item_spacing.x).max(60.0);
                 if *tt == TrangThai::Dang {
-                    let cao = if nhieu_dong { chu_de::khung(56.0) } else { chu_de::khung(26.0) };
+                    let cao = if nhieu_dong { chu_de::khung(56.0) * z } else { cao_o };
                     let (o, _) = ui.allocate_exact_size(egui::vec2(w, cao), Sense::hover());
                     ui.painter().rect(o, 3.0, Color32::WHITE, Stroke::new(1.0, VIEN), egui::StrokeKind::Inside);
                     let mut c = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_size(o.min + egui::vec2(8.0, 5.0), egui::vec2(w - 16.0, chu_de::khung(16.0)))).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -783,9 +791,12 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
                                 v.selection.stroke = net;
                             }
                             if nhieu_dong {
-                                ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(chu_de::co(12.5))).hint_text(&tr.ten_cot))
+                                ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(3).desired_width(w).font(egui::FontId::proportional(chu_de::co(12.5) * z)).hint_text(&tr.ten_cot))
                             } else {
-                                ui.add(kh::o_nhap(&mut ban[k]).desired_width(w).hint_text(&tr.ten_cot))
+                                // Ô 1 dòng: chữ dài tự xuống dòng (ô cao theo nội dung); Enter không thêm dòng mới
+                                let f = egui::FontId::proportional(chu_de::co(12.0) * z);
+                                let dem_doc = ((cao_o - ui.fonts_mut(|x| x.row_height(&f))) / 2.0).max(4.0);
+                                ui.add(egui::TextEdit::multiline(&mut ban[k]).desired_rows(1).return_key(None).font(f).margin(egui::Margin::symmetric(6, dem_doc as i8)).desired_width(w).hint_text(&tr.ten_cot))
                             }
                         })
                         .inner;
@@ -796,14 +807,14 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
                     if ph.gained_focus() || ph.clicked() {
                         chon = Some((tr.bien.clone(), tr.ten_cot.clone()));
                     }
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(rong_diem, chu_de::khung(26.0)), Sense::hover());
+                    let (r, _) = ui.allocate_exact_size(egui::vec2(rong_diem, cao_o), Sense::hover());
                     if let Some(d) = d {
                         let mau = match crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::cua(Some(d.diem)) {
                             crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::Trang => crate::giao_dien::chu_de::XANH_LA,
                             crate::chuc_nang::boc_tach::core::diem_tin_cay::Bac::Cam => DO,
                             _ => CAM_CB,
                         };
-                        ui.painter().text(r.right_center(), egui::Align2::RIGHT_CENTER, format!("{}%", d.diem), egui::FontId::proportional(chu_de::co(11.5)), mau);
+                        ui.painter().text(r.right_center(), egui::Align2::RIGHT_CENTER, format!("{}%", d.diem), f_diem.clone(), mau);
                         if !d.ly_do.is_empty() {
                             ui.interact(r, ui.scope_id().with(("bt_kq_diem", k)), Sense::hover()).on_hover_text(&d.ly_do);
                         }
