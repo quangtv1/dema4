@@ -83,6 +83,7 @@ fn nut_chon(ui: &mut egui::Ui, icon: BieuTuong, ten: &str, chon: bool) -> egui::
 
 /// Chi tiết file: khối PDF (chuyển file, thu phóng, cách xem) và khối các trường (ReOCR, Lưu) cạnh nhau.
 fn chi_tiet_rh(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &crate::chuc_nang::boc_tach::core::loai_tai_lieu::LoaiTaiLieu, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, bk: &BangKieu, sp: egui::Vec2) {
+    super::giu_file_dang_sua(m, ui.ctx(), loai);
     let i = m.kq.i_xem;
     let n_file = m.files.len();
     let Some(fp) = m.files.get(i).cloned() else { return };

@@ -76,6 +76,8 @@ pub(crate) struct DangChay {
     bat_dau: Instant,
     /// Danh sách file của lần chạy — giữ cố định (lọc đổi trong lúc chạy không làm mất dòng).
     pub ds: Vec<usize>,
+    /// File của lần chạy chưa có kết quả về: khoá Lưu (kết quả về sau sẽ ghi đè bản Lưu).
+    chua_xong: std::collections::HashSet<usize>,
     xong: usize,
     truong_boc: usize,
     bat_dau_file: HashMap<usize, Instant>,
@@ -246,8 +248,10 @@ pub(crate) struct TabKetQua {
     pub co_chu: u16,
     /// Ô đang chọn ở bảng Kết quả bóc (file, biến) — vùng của ô đang tô trên khung xem PDF.
     pub o_chon: Option<(usize, String)>,
-    /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu = bỏ.
+    /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu → hỏi Lưu / Bỏ / Huỷ.
     sua: Option<(usize, Vec<String>, Vec<String>)>,
+    /// Hộp "Chưa lưu" đang mở: file định chuyển tới (đang giữ file có ô sửa chưa Lưu).
+    hoi_chuyen: Option<usize>,
     cuon_toi: bool,
     rong_cot: BTreeMap<String, f32>,
     o_so: String,
@@ -520,6 +524,7 @@ fn sidebar(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, hien: &[us
 
 /// Chi tiết: thanh "‹ n / N › tên file · Đã đọc: 2,4 s" · thu phóng · Lưu; PDF | các trường.
 fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>) {
+    giu_file_dang_sua(m, ui.ctx(), loai);
     let i = m.kq.i_xem;
     let n_file = m.files.len();
     let Some(fp) = m.files.get(i).cloned() else { return };
@@ -621,6 +626,67 @@ fn chi_tiet(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, cfg: &Cau
     });
 }
 
+/// Chuyển sang file khác khi file đang xem còn ô sửa chưa Lưu: giữ file đó và hỏi Lưu / Bỏ / Huỷ.
+pub(super) fn giu_file_dang_sua(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu) {
+    if let Some((j, g, b)) = &m.kq.sua {
+        let j = *j;
+        if j != m.kq.i_xem && g != b && j < m.files.len() {
+            if m.kq.hoi_chuyen.is_none() {
+                m.kq.hoi_chuyen = Some(m.kq.i_xem);
+            }
+            m.kq.i_xem = j;
+        }
+    }
+    let Some(toi) = m.kq.hoi_chuyen else { return };
+    let i = m.kq.i_xem;
+    let ten = m.files.get(i).map_or_else(String::new, |f| f.ten.clone());
+    let chu = format!("File «{ten}» có ô đã sửa chưa Lưu. Lưu trước khi chuyển file?");
+    // 0 = Huỷ (ở lại), 1 = Bỏ phần sửa, 2 = Lưu
+    let mut chon = None;
+    if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
+        use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuNutHop, NutHop};
+        let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Bỏ", KieuNutHop::Vien), NutHop::moi("Lưu", KieuNutHop::Chinh).icon("luu")];
+        match ht::hop(ctx, "bt_hoi_chuyen_rh", "Chưa lưu", |ui| ht::bao(ui, ht::KieuBao::Vang, &chu), "", &nut) {
+            Some(KetQuaHop::Nut(c)) => chon = Some(c),
+            Some(_) => chon = Some(0),
+            None => {}
+        }
+    } else {
+        use crate::giao_dien::khung_hop as kh;
+        kh::hop(ctx, "bt_hoi_chuyen", 360.0, "Chưa lưu", |ui| {
+            kh::than_chu(ui, &chu);
+            kh::chan(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.add(kh::nut_chan_mau("Lưu", crate::giao_dien::chu_de::XANH_LA)).clicked() {
+                        chon = Some(2);
+                    }
+                    if ui.add(kh::nut_chan("Bỏ")).clicked() {
+                        chon = Some(1);
+                    }
+                    if ui.add(kh::nut_chan("Huỷ")).clicked() {
+                        chon = Some(0);
+                    }
+                });
+            });
+        });
+    }
+    let Some(c) = chon else { return };
+    m.kq.hoi_chuyen = None;
+    if c == 0 {
+        return;
+    }
+    if c == 2 {
+        let (ten, so_trang) = (m.files[i].ten.clone(), m.files[i].so_trang);
+        luu_sua(m, loai, i, &ten, so_trang);
+    } else {
+        m.kq.sua = None;
+    }
+    if toi < m.files.len() {
+        m.kq.i_xem = toi;
+        m.kq.cuon_toi = true;
+    }
+}
+
 /// Việc người dùng bấm ở thanh công cụ của chi tiết file.
 struct VietThanh {
     luu: bool,
@@ -646,7 +712,9 @@ fn chuan_bi_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize) -> (TrangThai,
     }
     // Bật Lưu khi đã sửa, hoặc file còn ô tô màu / cảnh báo cần người kiểm xác nhận
     let can_xac_nhan = matches!(&tt, TrangThai::Xong(b) if b.canh_bao.is_some() || b.diem.values().any(|d| d.diem < MOC_TRANG));
-    let doi = can_xac_nhan || m.kq.sua.as_ref().is_some_and(|(_, g, b)| g != b);
+    // File còn chờ đọc trong lần chạy: chưa cho Lưu (kết quả về sau sẽ ghi đè bản Lưu)
+    let cho_doc = m.chay.as_ref().is_some_and(|c| c.chua_xong.contains(&i));
+    let doi = !cho_doc && (can_xac_nhan || m.kq.sua.as_ref().is_some_and(|(_, g, b)| g != b));
     (tt, doi)
 }
 
@@ -702,21 +770,24 @@ pub(crate) fn ve_xac_nhan_dong_bo(ctx: &egui::Context, x: &chay::XacNhanDongBo) 
 }
 
 /// Gợi ý nút Lưu (cả hai kiểu giao diện).
-pub(super) const GOI_Y_LUU: &str = "Lưu và xác nhận file này: ô sửa tay và ô đang tô thành 100%, lưu trên máy — bấm Đẩy lên để ghi Excel và Google Sheet (Ctrl+Enter: lưu rồi sang file sau; Ctrl+→/↓: file sau, Shift+Enter hoặc Ctrl+←/↑: file trước, không lưu)";
+pub(super) const GOI_Y_LUU: &str = "Lưu và xác nhận file này: ô sửa tay và ô đang tô thành 100%, lưu trên máy — bấm Đẩy lên để ghi Excel và Google Sheet (Ctrl+Enter: lưu rồi sang file sau; Ctrl+↓ hoặc Ctrl+→: file sau, Shift+Enter, Ctrl+↑ hoặc Ctrl+←: file trước, không lưu; khi đang gõ trong ô thì Ctrl+←/→ để di chuyển trong chữ)";
 
 /// Làm các việc đã bấm ở thanh công cụ: Lưu (ghi Excel, báo Sheet), ReOCR, chuyển file.
 fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, i: usize, fp: &super::FilePdf, mut viec: VietThanh) {
     // Phím tắt (Ctrl hoặc ⌘ trên macOS), bắt trước khi vẽ ô nhập để ô chữ không nhận phím:
     // Ctrl+Enter: có gì cần lưu thì Lưu rồi sang file sau, không có thì chỉ sang file sau;
     // Ctrl+→ / Ctrl+↓: sang file sau, không lưu; Shift+Enter / Ctrl+← / Ctrl+↑: về file trước, không lưu
+    // Đang gõ trong ô giá trị: Ctrl/⌘+←/→ để ô chữ nhảy theo từ / đầu cuối dòng, không chuyển file
+    let dang_go = ctx.egui_wants_keyboard_input();
     let (lui, toi, luu_toi) = ctx.input_mut(|n| {
         let mut ctrl = |k| n.consume_key(egui::Modifiers::COMMAND, k) | n.consume_key(egui::Modifiers::CTRL, k);
         let luu_toi = ctrl(egui::Key::Enter);
-        let toi = ctrl(egui::Key::ArrowRight) | ctrl(egui::Key::ArrowDown);
-        let lui = ctrl(egui::Key::ArrowLeft) | ctrl(egui::Key::ArrowUp);
+        let toi = (!dang_go && ctrl(egui::Key::ArrowRight)) | ctrl(egui::Key::ArrowDown);
+        let lui = (!dang_go && ctrl(egui::Key::ArrowLeft)) | ctrl(egui::Key::ArrowUp);
         (lui | n.consume_key(egui::Modifiers::SHIFT, egui::Key::Enter), toi, luu_toi)
     });
-    if luu_toi {
+    let cho_doc = m.chay.as_ref().is_some_and(|c| c.chua_xong.contains(&i));
+    if luu_toi && !cho_doc {
         let can_xac_nhan = matches!(m.tt.get(i), Some(TrangThai::Xong(b)) if b.canh_bao.is_some() || b.diem.values().any(|d| d.diem < MOC_TRANG));
         viec.luu |= can_xac_nhan || m.kq.sua.as_ref().is_some_and(|(j, g, b)| *j == i && g != b);
     }
@@ -840,14 +911,12 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
         Some(TrangThai::Xong(b)) => b.clone(),
         _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default(), chua_day: false },
     };
-    let mut sua_truong = false;
     // Chỉ ghi các trường người dùng đã sửa (trường khác giữ giá trị hiện có)
     for (k, tr) in loai.truong.iter().enumerate() {
         let moi = ban.get(k).map_or_else(String::new, |s| s.trim().to_string());
         if goc.get(k).is_some_and(|g| *g == moi) {
             continue;
         }
-        sua_truong = true;
         if !b.sua.contains(&tr.bien) {
             b.sua.push(tr.bien.clone());
         }
@@ -861,8 +930,8 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
         }
     }
     b.canh_bao = None;
-    // Chỉ khi có trường đổi giá trị mới chờ Đẩy lên (Lưu chỉ để xác nhận thì giữ trên máy)
-    b.chua_day |= sua_truong;
+    // Lưu (kể cả chỉ xác nhận) → chờ Đẩy lên: Sheet nhận giá trị và trạng thái OK mới
+    b.chua_day = true;
     b.loi = None;
     b.luc = crate::chung::moc_sua::bay_gio_ms(); // sửa tay = lần sửa mới nhất của file này
     b.id = b.id.or(m.files[i].id);
@@ -998,5 +1067,133 @@ mod tests {
         assert!(khop_loc("HS-01/Tờ trình.pdf", &TrangThai::Cho, "to trinh", 6), "tên không dấu");
         assert!(!khop_loc("HS-01/a.pdf", &TrangThai::Cho, "vb09", 6));
         assert!(khop_loc("x", &TrangThai::Cho, "  ", 6));
+    }
+}
+
+#[cfg(test)]
+mod tests_chuyen_file_chua_luu {
+    use super::*;
+    use crate::chuc_nang::boc_tach::core::loai_tai_lieu;
+    use egui_kittest::kittest::Queryable;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    /// Màn Bóc tách 3 file đã đọc, đang xem file 0 ở tab Kết quả (giao diện cổ điển).
+    fn dung() -> (Rc<RefCell<ManBocTach>>, egui_kittest::Harness<'static>, std::path::PathBuf) {
+        let d = std::env::temp_dir().join(format!("dema4_chuyen_file_{}_{:?}", std::process::id(), std::thread::current().id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut m = ManBocTach { ds_loai: loai_tai_lieu::co_san(), ..Default::default() };
+        m.loai = m.ds_loai.iter().position(|l| l.ten == "Văn bản hành chính");
+        let loai = m.loai_chon().unwrap().clone();
+        m.thu_muc = d.display().to_string();
+        for (k, ten) in ["a.pdf", "b.pdf", "c.pdf"].iter().enumerate() {
+            m.files.push(super::super::FilePdf { duong_dan: d.join(ten), ten: ten.to_string(), so_trang: 1, id: None });
+            let mut b = BanGhi::loi(ten, &loai, 1, "x");
+            b.loi = None;
+            for t in &loai.truong {
+                b.gia_tri.insert(t.bien.clone(), format!("{} {k}", t.ten_cot));
+                b.diem.insert(t.bien.clone(), DiemO { diem: 99, ly_do: String::new() });
+            }
+            m.tt.push(TrangThai::Xong(b));
+        }
+        let m = Rc::new(RefCell::new(m));
+        let m2 = m.clone();
+        let cfg = CauHinhBocTach::default();
+        let h = egui_kittest::Harness::builder().with_size(egui::vec2(1300.0, 800.0)).build_ui(move |ui| {
+            crate::giao_dien::chu_de::cai_giao_dien(ui.ctx());
+            ve(&mut m2.borrow_mut(), ui, &cfg, &BTreeMap::new());
+        });
+        (m, h, d)
+    }
+
+    fn sua_o_dau(m: &Rc<RefCell<ManBocTach>>, gia_tri: &str) {
+        let mut m = m.borrow_mut();
+        let Some((_, _, b)) = &mut m.kq.sua else { panic!("chưa nạp bản sửa") };
+        b[0] = gia_tri.to_string();
+    }
+
+    fn gia_tri_dau(m: &Rc<RefCell<ManBocTach>>, i: usize) -> String {
+        let m = m.borrow();
+        let loai = m.loai_chon().unwrap();
+        match &m.tt[i] {
+            TrangThai::Xong(b) => b.theo_truong(loai)[0].clone(),
+            _ => panic!(),
+        }
+    }
+
+    /// Chuyển file khi còn ô sửa chưa Lưu: giữ file, hỏi; Huỷ ở lại; Bỏ chuyển không lưu; Lưu lưu rồi chuyển.
+    #[test]
+    fn chuyen_file_khi_chua_luu_hoi_huy_bo_luu() {
+        let (m, mut h, d) = dung();
+        h.run_steps(3);
+        let goc0 = gia_tri_dau(&m, 0);
+        sua_o_dau(&m, "SỬA");
+        m.borrow_mut().kq.i_xem = 1; // bấm file b.pdf ở danh sách
+        h.run_steps(3);
+        assert_eq!((m.borrow().kq.i_xem, m.borrow().kq.hoi_chuyen), (0, Some(1)), "giữ file đang sửa, hỏi");
+        h.get_by_label("Huỷ").click();
+        h.run_steps(3);
+        assert_eq!(m.borrow().kq.i_xem, 0, "Huỷ: ở lại");
+        assert!(m.borrow().kq.dang_sua(), "Huỷ: phần sửa còn");
+        m.borrow_mut().kq.i_xem = 2;
+        h.run_steps(3);
+        h.get_by_label("Bỏ").click();
+        h.run_steps(3);
+        assert_eq!(m.borrow().kq.i_xem, 2, "Bỏ: chuyển tới file đã chọn");
+        assert_eq!(gia_tri_dau(&m, 0), goc0, "Bỏ: không lưu");
+        // Sửa file 2 rồi chuyển, chọn Lưu
+        sua_o_dau(&m, "LƯU");
+        m.borrow_mut().kq.i_xem = 0;
+        h.run_steps(3);
+        // Hộp vẽ sau cùng (lớp trên): nút "Lưu" của hộp là nút cuối, khác nút Lưu trên thanh công cụ
+        h.get_all_by_label("Lưu").last().expect("có nút Lưu của hộp").click();
+        h.run_steps(3);
+        assert_eq!(m.borrow().kq.i_xem, 0, "Lưu: chuyển tiếp");
+        assert_eq!(gia_tri_dau(&m, 2), "LƯU", "Lưu: ghi giá trị sửa");
+        assert!(matches!(&m.borrow().tt[2], TrangThai::Xong(b) if b.chua_day), "chờ Đẩy lên");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Đang gõ trong ô chữ: Ctrl+→ để ô chữ di chuyển con trỏ, không chuyển file; rời ô thì Ctrl+→ sang file sau.
+    #[test]
+    fn ctrl_mui_ten_khi_dang_go_khong_chuyen_file() {
+        let (m, mut h, d) = dung();
+        h.run_steps(3);
+        // Ô "Số thứ tự file" là ô chữ như ô giá trị: cùng luật bàn phím khi đang gõ
+        h.get_by_label("Số thứ tự file").click();
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::ArrowRight);
+        h.run_steps(3);
+        assert_eq!(m.borrow().kq.i_xem, 0, "đang gõ: không chuyển file");
+        h.key_press(egui::Key::Escape);
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::ArrowRight);
+        h.run_steps(3);
+        assert_eq!(m.borrow().kq.i_xem, 1, "rời ô: Ctrl+→ sang file sau");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Lưu chỉ để xác nhận (không đổi giá trị) cũng đánh dấu chờ Đẩy lên; ô dưới mức trắng thành 100%.
+    #[test]
+    fn luu_xac_nhan_cung_cho_day_len() {
+        let (m, mut h, d) = dung();
+        {
+            let mut mm = m.borrow_mut();
+            if let TrangThai::Xong(b) = &mut mm.tt[0] {
+                b.diem.values_mut().next().unwrap().diem = 40;
+            }
+        }
+        h.run_steps(3);
+        {
+            let mut mm = m.borrow_mut();
+            let loai = mm.loai_chon().unwrap().clone();
+            luu_sua(&mut mm, &loai, 0, "a.pdf", 1);
+        }
+        let mm = m.borrow();
+        let TrangThai::Xong(b) = &mm.tt[0] else { panic!() };
+        assert!(b.chua_day, "xác nhận → chờ Đẩy lên");
+        assert!(b.diem.values().all(|d| d.diem >= MOC_TRANG), "ô tô → đã xác nhận");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

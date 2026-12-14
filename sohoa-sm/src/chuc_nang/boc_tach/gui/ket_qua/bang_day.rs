@@ -192,8 +192,15 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
     // Mở Excel: file đã ghi (cả khi mở lại từ Gần đây); xanh khi file còn, xám khi đã đổi tên / xoá
     // Chưa biết file đã ghi (mở lại thư mục bằng profile): dùng file theo mẫu tên nếu đang có trên máy
-    let excel_ghi = m.excel_da_ghi().or_else(|| m.duong_dan_excel(cfg).filter(|p| p.is_file()));
+    // Mẫu tên có {ngay} mà mở lại sang ngày khác: tìm file cùng mẫu của ngày gần nhất
+    let excel_ghi = m.excel_da_ghi().or_else(|| m.duong_dan_excel(cfg).and_then(|p| if p.is_file() { Some(p) } else { ban_ngay_khac_nho(&p) }));
     match (&m.excel, excel_ghi) {
+        // Lần ghi gần nhất lỗi nhưng file cũ vẫn còn: vẫn cho mở bản cũ (chữ đỏ báo lỗi)
+        (Some(Err(e)), Some(p)) if p.is_file() => {
+            if lien_ket(&mut con, "Mở Excel", true, DO).on_hover_text(format!("Không ghi được Excel: {e}\nMở bản đã ghi trước đó: {}", p.display())).clicked() {
+                crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(&p);
+            }
+        }
         (Some(Err(e)), _) => {
             lien_ket(&mut con, "Mở Excel", false, DO).on_disabled_hover_text(format!("Không ghi được Excel: {e}"));
         }
@@ -210,14 +217,16 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     // Đồng bộ tay: Kéo về (Sheet → app + Excel) luôn bấm được · Đẩy lên chỉ hiện khi có trường đã sửa chờ đẩy
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
     let dang_so = m.kq.doc_sheet.is_some();
-    if lien_ket(&mut con, if dang_so { "Đang so sánh…" } else { "Kéo về" }, !dang_so, XANH_DOC)
+    // Đang chạy bóc tách: kết quả còn đổ về → không kéo Sheet đè lên (giống Đẩy lên)
+    let ranh_keo = m.chay.is_none();
+    if lien_ket(&mut con, if dang_so { "Đang so sánh…" } else { "Kéo về" }, !dang_so && ranh_keo, XANH_DOC)
         .on_hover_text("So với Google Sheet rồi lấy dữ liệu mới nhất về app và Excel (hỏi lại trước khi làm)")
-        .on_disabled_hover_text("Đang đọc Google Sheet")
+        .on_disabled_hover_text(if dang_so { "Đang đọc Google Sheet" } else { "Đang chạy bóc tách" })
         .clicked()
     {
         m.kq.yc_keo = true;
     }
-    mui_ten(&mut con, false, if dang_so { CHU_MO } else { XANH_DOC });
+    mui_ten(&mut con, false, if dang_so || !ranh_keo { CHU_MO } else { XANH_DOC });
     let n_day = m.so_chua_day();
     if n_day > 0 {
         con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
@@ -476,4 +485,22 @@ mod tests {
         assert_eq!(o_ke(&ds, Some(&(1, "so".into())), false, thu_tu), Some((3, "so".into())), "ô đang chọn không cần kiểm");
         assert_eq!(o_ke(&[], None, false, thu_tu), None);
     }
+}
+
+/// `ban_ngay_khac` có duyệt thư mục: nhớ kết quả 3 giây để không đọc đĩa mỗi khung hình.
+fn ban_ngay_khac_nho(hom_nay: &std::path::Path) -> Option<std::path::PathBuf> {
+    use std::cell::RefCell;
+    use std::time::{Duration, Instant};
+    thread_local!(static NHO: RefCell<Option<(std::path::PathBuf, Instant, Option<std::path::PathBuf>)>> = const { RefCell::new(None) });
+    NHO.with(|n| {
+        let mut n = n.borrow_mut();
+        if let Some((p, luc, kq)) = n.as_ref() {
+            if p == hom_nay && luc.elapsed() < Duration::from_secs(3) {
+                return kq.clone();
+            }
+        }
+        let kq = crate::chuc_nang::boc_tach::core::lan_chay::ban_ngay_khac(hom_nay);
+        *n = Some((hom_nay.to_path_buf(), Instant::now(), kq.clone()));
+        kq
+    })
 }

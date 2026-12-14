@@ -143,14 +143,17 @@ impl ManTach {
         let dang_chay = self.chay.is_some();
         let khoa = dang_chay || self.tach.is_some();
         let da_pt = self.da_phan_tich();
-        let nhan_pt = if dang_chay { "Dừng" } else if da_pt { "Phân tích lại" } else { "Phân tích" };
+        let nhan_pt = if dang_chay { "Dừng" } else if da_pt && self.pt_do_dang { "Phân tích tiếp" } else if da_pt { "Phân tích lại" } else { "Phân tích" };
         ui.horizontal(|ui| {
             ui.set_min_height(chu_de::khung(34.0));
             ui.spacing_mut().item_spacing.x = 10.0;
             let nhan = ui.label(RichText::new("Thư mục hồ sơ PDF:").font(rh::chu(13.5)).color(rh::CHU));
             let f = rh::dam(13.0);
             let rong_nut = |chu: &str, p: &egui::Painter| rh::rong_nut(p, chu, &f, Some(15.0), 14.0);
-            let rong_o = (ui.available_width() - rong_nut("Chọn", ui.painter()) - rong_nut(nhan_pt, ui.painter()) - 3.0 * 10.0).max(120.0);
+            // Đã có thư mục: Chọn → Cập nhật (quét lại cây); muốn chọn thư mục khác thì bấm ✕ trong ô
+            let cap_nhat = !self.thu_muc.trim().is_empty();
+            let nhan_chon = if cap_nhat { "Cập nhật" } else { "Chọn" };
+            let rong_o = (ui.available_width() - rong_nut(nhan_chon, ui.painter()) - rong_nut(nhan_pt, ui.painter()) - 3.0 * 10.0).max(120.0);
             let (r, _) = ui.allocate_exact_size(egui::vec2(rong_o, chu_de::khung(34.0)), Sense::hover());
             let p = ui.painter();
             p.rect(r, 6.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xc7, 0xc7, 0xc7)), StrokeKind::Inside);
@@ -173,7 +176,13 @@ impl ManTach {
                     return;
                 }
             }
-            if rh::nut_xep(ui, "Chọn", Some("rh_thu_muc"), KieuNut::Vien, !khoa && self.chon_tm.is_none(), 32.0).clicked() {
+            if cap_nhat {
+                let ph = rh::nut_xep(ui, nhan_chon, Some("lam_moi"), KieuNut::Vien, !khoa && self.chon_tm.is_none(), 32.0);
+                let goi_y = if da_pt { "Quét lại thư mục: phân tích thêm file mới, bỏ file đã xoá, giữ kết quả đã làm" } else { "Quét lại danh sách PDF trong thư mục" };
+                if ph.on_hover_text(format!("{goi_y}. Muốn chọn thư mục khác thì bấm ✕ trong ô đường dẫn")).clicked() {
+                    self.bam_cap_nhat(ch);
+                }
+            } else if rh::nut_xep(ui, nhan_chon, Some("rh_thu_muc"), KieuNut::Vien, !khoa && self.chon_tm.is_none(), 32.0).clicked() {
                 self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
             }
             let bam = if dang_chay {
@@ -283,7 +292,7 @@ impl ManTach {
                 if nghi_trang + nghi_xoay > 0 {
                     goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}) và Nghi xoay ({nghi_xoay}) trước khi tách");
                 }
-                let khoa = super::nut_tach::ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra);
+                let khoa = super::nut_tach::ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
                 let bat = khoa.is_none();
                 let f = rh::dam(14.5);
                 let rong = rh::rong_nut(ui.painter(), "Tách", &f, Some(16.0), 26.0);

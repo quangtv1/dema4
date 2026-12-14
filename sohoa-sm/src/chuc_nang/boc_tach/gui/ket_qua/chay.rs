@@ -385,7 +385,7 @@ impl ManBocTach {
             ctx2.request_repaint();
         });
         self.kq.sua = None;
-        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo: lo_job, loai_mo_hinh: Vec::new() });
+        self.chay = Some(DangChay { nhan, dung, bat_dau: Instant::now(), chua_xong: ds.iter().copied().collect(), ds, xong: 0, truong_boc: 0, bat_dau_file: HashMap::new(), dung_som: None, mo_hinh: ten_mo_hinh, ok: 0, loai: loai_chay, truoc: HashMap::new(), dem, nhip, lo: lo_job, loai_mo_hinh: Vec::new() });
     }
 
     pub(crate) fn nhan_chay(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
@@ -416,6 +416,7 @@ impl ManBocTach {
                     let b = BanGhi { id: self.files[i].id, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
                     let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &b);
                     c.xong += 1;
+                    c.chua_xong.remove(&i);
                     c.ok += 1;
                     c.truong_boc += kq.so_co();
                     self.tt[i] = TrangThai::Xong(b);
@@ -431,6 +432,7 @@ impl ManBocTach {
                     let Some(c) = &mut self.chay else { return };
                     let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
+                    c.chua_xong.remove(&i);
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
                     match c.truoc.remove(&i) {
                         Some(cu @ TrangThai::Xong(_)) => self.tt[i] = cu,
@@ -470,6 +472,10 @@ impl ManBocTach {
             }
             if dung || c.dung_som.is_some() {
                 l.hang_doi.clear();
+            }
+            // Người dùng bấm Dừng: tổng kết ghi "Đã dừng bóc tách" (không phải "xong"), nhắc cách đọc nốt
+            if dung && l.dung_som.is_none() {
+                l.dung_som = Some("Đã bấm Dừng — file chưa đọc giữ nguyên, bấm Tiếp tục để đọc nốt".into());
             }
         }
         // Nguồn kế đổi thư mục đang xem: sao lưu trạm của thư mục này ghi nốt ngay
@@ -1388,7 +1394,9 @@ impl ManBocTach {
             _ => String::new(),
         };
         let sheet = if self.sheet.is_empty() { self.loi_sheet.as_ref().map_or_else(|| " · không có Google Sheet".to_string(), |e| format!(" · Sheet lỗi: {e}")) } else { String::new() };
-        self.kq.tin_dong_bo = Some((format!("Đã đẩy {} file lên Excel{}{excel}{sheet}", cho.len(), if self.sheet.is_empty() { "" } else { " và Google Sheet" }), !excel.is_empty() || !sheet.is_empty()));
+        // Chỉ tô đỏ khi có lỗi thật; chưa cấu hình Google Sheet không phải lỗi
+        let loi = !excel.is_empty() || (self.sheet.is_empty() && self.loi_sheet.is_some());
+        self.kq.tin_dong_bo = Some((format!("Đã đẩy {} file lên Excel{}{excel}{sheet}", cho.len(), if self.sheet.is_empty() { "" } else { " và Google Sheet" }), loi));
     }
 
     /// Kéo về (đã xác nhận): giá trị khác trên Sheet thay vào app (coi như sửa tay, 100%); Trạng thái sửa thành OK trên

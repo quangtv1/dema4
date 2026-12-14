@@ -31,6 +31,9 @@ const DUONG_DAN: u8 = 3;
 const BOC: u8 = 4;
 /// Loại bản ghi từ đây trở lên: nội dung tuỳ nơi dùng (`khac`, `ghi_khac`), kho chỉ giữ vị trí + nén giữ lại.
 pub const KHAC_TU: u8 = 5;
+/// Đường dẫn đầy đủ (chữ) của PDF đã mở ở Tách, khoá = (băm đường dẫn, 0): bảng đường dẫn chỉ giữ băm, cần chữ để
+/// kiểm PDF trùng nội dung ở nơi khác còn thật trên đĩa hay chỉ là đường dẫn cũ (thư mục đã đổi tên / xoá).
+pub const DUONG_DAN_CHU: u8 = KHAC_TU + 34;
 
 /// id nội dung PDF: (mã kiểm tra, kích thước).
 pub type Id = (u64, u64);
@@ -785,6 +788,37 @@ fn tim_dau(r: &mut BufReader<&std::fs::File>, tu: u64, dai: u64) -> Option<u64> 
 }
 
 impl Kho {
+    /// Ghi nhớ chữ đường dẫn của các PDF (chỉ PDF chưa nhớ). Gom, ghi khi `day`.
+    pub fn nho_duong_dan(&mut self, pdf: &[PathBuf]) {
+        for p in pdf {
+            let khoa = (khoa_duong_dan(p), 0);
+            if !self.khac.contains_key(&(DUONG_DAN_CHU, khoa)) {
+                let p = std::path::absolute(p).unwrap_or_else(|_| p.clone());
+                self.ghi_khac(DUONG_DAN_CHU, khoa, p.to_string_lossy().as_bytes());
+            }
+        }
+    }
+
+    /// Trong `ids`: những id mà một PDF ở đường dẫn khác (ngoài `cua_ta`) **còn trên đĩa, nội dung không đổi** đang dùng —
+    /// PDF giống hệt nằm ở thư mục khác, dùng chung kết quả / nhãn trong kho. Đường dẫn cũ (thư mục đã đổi tên / xoá,
+    /// file đã sửa) hoặc chưa nhớ chữ đường dẫn thì không tính.
+    pub fn id_dung_noi_khac(&mut self, ids: &std::collections::HashSet<Id>, cua_ta: &[PathBuf]) -> std::collections::HashSet<Id> {
+        let ta: std::collections::HashSet<u64> = cua_ta.iter().map(|p| khoa_duong_dan(p)).collect();
+        let ung_vien: Vec<(u64, Id)> = self.duong_dan.iter().filter(|(k, d)| !ta.contains(k) && ids.contains(&d.id)).map(|(k, d)| (*k, d.id)).collect();
+        let mut kq = std::collections::HashSet::new();
+        for (khoa, id) in ung_vien {
+            if kq.contains(&id) {
+                continue;
+            }
+            let Some(chu) = self.khac(DUONG_DAN_CHU, (khoa, 0)) else { continue };
+            let p = PathBuf::from(String::from_utf8_lossy(&chu).into_owned());
+            if self.id_da_biet(&p) == Some(id) {
+                kq.insert(id);
+            }
+        }
+        kq
+    }
+
     /// Id đã biết của PDF (kích thước + thời điểm sửa khớp bảng đường dẫn) — không đọc PDF.
     pub fn id_da_biet(&self, pdf: &Path) -> Option<Id> {
         let md = std::fs::metadata(pdf).ok()?;

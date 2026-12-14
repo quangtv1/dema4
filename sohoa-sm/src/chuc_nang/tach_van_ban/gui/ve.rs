@@ -95,6 +95,7 @@ impl ManTach {
         }
         self.hop_phien_dang_do(&ctx);
         self.hop_phan_tich_lai(&ctx, &ch);
+        self.hop_hoi_luu(&ctx, &ch);
         self.hop_phong_to(&ctx, cfg);
         // Gửi yêu cầu ảnh sau khi hộp đã xếp phần của nó (cùng khung, không trễ 1 khung)
         if let Some(a) = &mut self.anh {
@@ -172,8 +173,8 @@ impl ManTach {
     /// ⓧ ở ô thư mục: lưu nhãn + cache của thư mục đang mở (như khi đổi thư mục) rồi trở về trạng thái lúc mới mở chức năng.
     pub(crate) fn dat_lai(&mut self) {
         if self.phien.is_some() {
-            if self.chua_luu() {
-                self.luu_nhan();
+            if self.hoi_truoc_khi_roi(super::ViecChoLuu::DatLai) {
+                return;
             }
             self.ghi_cache();
         }
@@ -194,11 +195,17 @@ impl ManTach {
             }
             // Gõ xong (rời ô / Enter) mới quét, tránh quét cả ổ khi đang gõ dở "G:\"
             self.dang_go_tm = r.has_focus();
-            if ui.add_enabled(!khoa && self.chon_tm.is_none(), nut("Chọn")).clicked() {
+            if !self.thu_muc.trim().is_empty() {
+                if ui.add_enabled(!khoa, nut("Cập nhật")).on_hover_text("Quét lại thư mục: thêm file mới, bỏ file đã xoá, giữ kết quả đã làm. Muốn chọn thư mục khác thì bấm ✕").clicked() {
+                    self.bam_cap_nhat(ch);
+                }
+            } else if ui.add_enabled(!khoa && self.chon_tm.is_none(), nut("Chọn")).clicked() {
                 self.chon_tm = Some(chon_thu_muc_nen(&self.thu_muc, ui.ctx()));
             }
             let (chu, mau) = if dang_chay {
                 ("Dừng", DO)
+            } else if self.da_phan_tich() && self.pt_do_dang {
+                ("Phân tích tiếp", XANH_LA)
             } else if self.da_phan_tich() {
                 ("Phân tích lại", XANH_LA)
             } else {
@@ -316,7 +323,7 @@ impl ManTach {
             (format!("Đang đọc danh sách PDF… {} hồ sơ", so_nguyen(x.pdf.len())), false)
         } else if x.pdf.is_empty() && !x.da_duyet {
             // Không có luồng đọc (đường dẫn không phải thư mục) hoặc luồng đã dừng mà chưa duyệt xong
-            ("Chưa đọc được thư mục — kiểm tra đường dẫn hoặc bấm Chọn".to_string(), false)
+            ("Chưa đọc được thư mục — kiểm tra đường dẫn, hoặc bấm ✕ rồi Chọn lại".to_string(), false)
         } else if x.pdf.is_empty() {
             ("Thư mục không có file PDF nào".to_string(), false)
         } else {
@@ -393,6 +400,65 @@ impl ManTach {
         match self.dem.tong {
             0 => "Nhãn sửa tay, Split, góc xoay, trang đã duyệt, trang đã xoá và các lần xoá ghim sẽ mất; phân tích và nạp lại từ đầu, nhãn tính lại theo Cấu hình.".to_string(),
             n => format!("*{} thao tác* (xoay, xác nhận, xoá trang, gán nhãn, nét bút, vùng xoá…) sẽ bị xoá sạch, phân tích và nạp lại từ đầu.", so_nguyen(n as usize)),
+        }
+    }
+
+    /// Hộp "Nhãn chưa lưu" (chế độ lưu tay) trước khi rời thư mục: Lưu / Bỏ thì làm tiếp việc đang chờ, Huỷ thì ở lại.
+    pub(super) fn hop_hoi_luu(&mut self, ctx: &egui::Context, ch: &CauHinhPhanTich) {
+        let Some(viec) = self.hoi_luu.clone() else { return };
+        let chu = "Có thay đổi nhãn chưa lưu. Lưu trước khi rời thư mục này?";
+        // 0 = Huỷ, 1 = Bỏ, 2 = Lưu
+        let mut chon = None;
+        if bang_kieu::bang(ctx).la_red_hat {
+            use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuNutHop, NutHop};
+            let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Bỏ", KieuNutHop::Vien), NutHop::moi("Lưu", KieuNutHop::Chinh).icon("luu")];
+            match ht::hop(ctx, "hoi_luu_rh", "Nhãn chưa lưu", |ui| ht::bao(ui, ht::KieuBao::Vang, chu), "", &nut) {
+                Some(KetQuaHop::Nut(i)) => chon = Some(i),
+                Some(_) => chon = Some(0),
+                None => {}
+            }
+        } else {
+            khung_hop::hop(ctx, "hoi_luu", 340.0, "Nhãn chưa lưu", |ui| {
+                khung_hop::than_chu(ui, chu);
+                khung_hop::chan(ui, |ui| {
+                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        if ui.add(khung_hop::nut_chan_mau("Lưu", XANH_LA)).clicked() {
+                            chon = Some(2);
+                        }
+                        if ui.add(khung_hop::nut_chan("Bỏ")).clicked() {
+                            chon = Some(1);
+                        }
+                        if ui.add(khung_hop::nut_chan("Huỷ")).clicked() {
+                            chon = Some(0);
+                        }
+                    });
+                });
+            });
+        }
+        let Some(c) = chon else { return };
+        self.hoi_luu = None;
+        if c == 0 {
+            // Huỷ: ở lại thư mục đang mở (ô đường dẫn đã sửa thì trả về đường dẫn cũ)
+            if let (super::ViecChoLuu::DoiThuMuc, Some(p)) = (&viec, &self.phien) {
+                self.thu_muc = p.goc.display().to_string();
+            }
+            return;
+        }
+        if c == 2 {
+            self.luu_nhan();
+            if self.chua_luu() {
+                return; // lưu lỗi: dòng trạng thái đã báo, không rời thư mục
+            }
+        } else {
+            self.bo_luu = true;
+        }
+        match viec {
+            super::ViecChoLuu::DatLai => self.dat_lai(),
+            super::ViecChoLuu::DoiThuMuc => {} // khung sau tự đổi thư mục
+            super::ViecChoLuu::CapNhat => self.bam_cap_nhat(ch),
+            super::ViecChoLuu::GanDay(p) => {
+                self.mo_tu_gan_day(&p);
+            }
         }
     }
 

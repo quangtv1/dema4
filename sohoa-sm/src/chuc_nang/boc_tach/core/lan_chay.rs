@@ -42,6 +42,28 @@ pub fn duong_dan_mot_nguon(thu_muc_nguon: &Path, ten_nguon: &str, thu_muc_excel:
     thu_muc_ghi(thu_muc_excel, thu_muc_nguon).join(format!("{ten}.xlsx"))
 }
 
+/// File Excel theo mẫu có `{ngay}` của ngày khác: `hom_nay` là đường dẫn tính theo hôm nay (chưa có file) → file cùng
+/// thư mục khớp mẫu, chỉ khác 8 chữ số ngày, sửa gần nhất. Dùng cho "Mở Excel" khi mở lại thư mục sang ngày khác.
+pub fn ban_ngay_khac(hom_nay: &Path) -> Option<PathBuf> {
+    let ngay = Local::now().format("%Y%m%d").to_string();
+    let ten = hom_nay.file_name()?.to_string_lossy().into_owned();
+    let vt = ten.rfind(&ngay)?;
+    let (dau, cuoi) = (&ten[..vt], &ten[vt + ngay.len()..]);
+    std::fs::read_dir(hom_nay.parent()?)
+        .ok()?
+        .flatten()
+        .filter_map(|e| {
+            let t = e.file_name().to_string_lossy().into_owned();
+            let giua = t.strip_prefix(dau)?.strip_suffix(cuoi)?;
+            if giua.len() != 8 || !giua.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            Some((e.metadata().ok()?.modified().ok()?, e.path()))
+        })
+        .max_by_key(|(luc, _)| *luc)
+        .map(|(_, p)| p)
+}
+
 /// Excel của lần chạy nhiều nguồn: `<thư mục Excel>/<tên profile>_<yyyymmdd_HHMM lúc bắt đầu>.xlsx`; profile đặt tên riêng
 /// (`ten_rieng`, mẫu `{profile}` `{ngay}`, `{nguon}` = tên profile) → `<tên riêng>.xlsx`.
 pub fn duong_dan_nhieu_nguon(thu_muc_excel: &Path, ten_profile: &str, ten_rieng: &str, bat_dau: &DateTime<Local>) -> PathBuf {
@@ -146,6 +168,23 @@ pub fn tong_token(dem: &[Arc<DemToken>]) -> (u64, u64, u64) {
 
 #[cfg(test)]
 mod tests {
+
+    /// Mẫu tên có {ngay}: hôm nay chưa có file → lấy file cùng mẫu của ngày khác, sửa gần nhất; bỏ file khác mẫu.
+    #[test]
+    fn ban_ngay_khac_lay_file_moi_nhat_cung_mau() {
+        let d = std::env::temp_dir().join(format!("dema4_ngay_khac_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let hom_nay = d.join(format!("HS_{}_boc.xlsx", chrono::Local::now().format("%Y%m%d")));
+        assert_eq!(super::ban_ngay_khac(&hom_nay), None, "chưa có file nào");
+        std::fs::write(d.join("HS_20261201_boc.xlsx"), b"1").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        std::fs::write(d.join("HS_20261210_boc.xlsx"), b"2").unwrap();
+        std::fs::write(d.join("HS_abc_boc.xlsx"), b"3").unwrap();
+        std::fs::write(d.join("Khac_20261211_boc.xlsx"), b"4").unwrap();
+        assert_eq!(super::ban_ngay_khac(&hom_nay), Some(d.join("HS_20261210_boc.xlsx")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
     use super::*;
 
     fn luc() -> DateTime<Local> {

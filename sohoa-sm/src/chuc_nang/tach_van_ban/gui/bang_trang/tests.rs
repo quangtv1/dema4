@@ -250,7 +250,7 @@ fn mo_lai_thu_muc_khoi_phuc_sua_tay_xoay_va_co_duyet() {
     let kq = |v: f32| Some(KetQuaTrang { chi_so: Some(ChiSoTrang { dam: v, mau: 0.0 }), ..Default::default() });
     // 5 trang: Trắng, Nghi trắng, nội dung, nội dung, chưa phân tích
     let trang: Vec<TrangCache> = [kq(0.001), kq(0.02), kq(0.2), kq(0.2), None].into_iter().map(|ket_qua| TrangCache { ket_qua, ..Default::default() }).collect();
-    let mut phien = PhienPhanTich { goc: "/x".into(), ho_so: vec![HoSoPhanTich { pdf: "/x/a.pdf".into(), tuong_doi: "a.pdf".into(), id: None, doi: false, trang, loi: None }] };
+    let mut phien = PhienPhanTich { goc: "/x".into(), ho_so: vec![HoSoPhanTich { pdf: "/x/a.pdf".into(), tuong_doi: "a.pdf".into(), id: None, doi: false, trang, loi: None }], giu_nhan_trung: 0 };
     phien.ho_so[0].trang[3].trang_thai = CO_DA_XOA;
     let ch = CauHinhPhanTich { quet_ma: false, quet_xoay: false, ..Default::default() };
     // Không có file nhãn: toàn nhãn tự động

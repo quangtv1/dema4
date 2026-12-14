@@ -33,6 +33,8 @@ mod tests_loc_ho_so;
 mod tests_dem_thao_tac;
 #[cfg(test)]
 mod tests_hieu_nang;
+#[cfg(test)]
+mod tests_cap_nhat_luu;
 
 
 use bang_ho_so::cot_trai_panel;
@@ -218,6 +220,12 @@ pub struct ManTach {
     cuon_toi: Option<u32>,
     dang_xem: Vec<u32>,
     hoi_phan_tich_lai: bool,
+    /// Chế độ lưu tay còn nhãn chưa lưu mà định rời thư mục: hỏi Lưu / Bỏ / Huỷ rồi làm việc đang chờ.
+    hoi_luu: Option<ViecChoLuu>,
+    /// Người dùng chọn Bỏ: việc đang chờ chạy tiếp không lưu nhãn (một lần).
+    bo_luu: bool,
+    /// Cấu hình đang ở chế độ lưu nhãn bằng tay (cập nhật mỗi khung hình).
+    luu_tay: bool,
     /// Bộ đếm thao tác của thư mục đang mở (nạp từ kho lúc mở; +1 mỗi lần sửa, xem `dem_them`).
     dem: dem_thao_tac::DemThaoTac,
     /// Bộ đếm có thay đổi chưa ghi kho (ghi cùng nhịp lưu nhãn trong `luu_vao_kho`).
@@ -226,6 +234,10 @@ pub struct ManTach {
     nhay_o: Option<(Vec<u32>, Instant)>,
     /// Popup mở lại thư mục làm dở: bộ đếm đã lưu (tổng, lúc cuối) khi > 0; chờ người dùng chọn.
     hoi_phien_dang_do: Option<dem_thao_tac::DemThaoTac>,
+    /// Đang mở lại thư mục do bấm Cập nhật: danh sách hồ sơ trước đó (để báo số file thêm / bớt).
+    cap_nhat_tu: Option<Vec<String>>,
+    /// Người dùng bấm Dừng giữa lúc phân tích: nút chính thành "Phân tích tiếp" (chạy nốt trang còn thiếu, không xoá gì).
+    pt_do_dang: bool,
     anh: Option<AnhNho>,
     /// Ảnh trang đã xoá ghim (dựng ở luồng nền từ lần xoá) — thay `anh` cho trang có lần xoá.
     anh_sua: Option<anh_da_sua::AnhSua>,
@@ -375,10 +387,15 @@ impl Default for ManTach {
             cuon_toi: None,
             dang_xem: Vec::new(),
             hoi_phan_tich_lai: false,
+            hoi_luu: None,
+            bo_luu: false,
+            luu_tay: false,
             dem: Default::default(),
             dem_doi: false,
             nhay_o: None,
             hoi_phien_dang_do: None,
+            cap_nhat_tu: None,
+            pt_do_dang: false,
             anh: None,
             anh_sua: None,
             ai_trang: None,
@@ -481,4 +498,17 @@ pub fn ten_hien_ho_so(duong_dan: &[String]) -> Vec<String> {
 /// Gắn lại đuôi gốc của file (`.pdf` / `.PDF` …) vào tên hiển thị — dùng cho cột tên hồ sơ.
 pub fn kem_duoi(ten: &[String], duong_dan: &[String]) -> Vec<String> {
     ten.iter().zip(duong_dan).map(|(t, p)| format!("{t}{}", p.rfind('.').filter(|&i| !p[i..].contains('/')).map_or("", |i| &p[i..]))).collect()
+}
+
+/// Việc rời thư mục đang mở, chờ trả lời hộp "Nhãn chưa lưu" (chế độ lưu tay).
+#[derive(Clone)]
+pub(crate) enum ViecChoLuu {
+    /// ✕ ở ô đường dẫn / menu Đóng thư mục.
+    DatLai,
+    /// Ô đường dẫn đã đổi sang thư mục khác.
+    DoiThuMuc,
+    /// Nút Cập nhật (quét lại cây thư mục).
+    CapNhat,
+    /// Mở thư mục từ danh sách Gần đây.
+    GanDay(String),
 }

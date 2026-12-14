@@ -89,7 +89,7 @@ impl ManTach {
     /// Phím tắt tab Văn bản: PgUp/PgDn luôn đổi văn bản; ←/→ đổi văn bản khi chưa chọn trang, có chọn thì đi
     /// trong trang kiểu Explorer; Enter xem lớn; Del bỏ khỏi văn bản; R / Shift+R xoay; Ctrl+Z / Ctrl+Y.
     pub(super) fn phim_tat_vb(&mut self, ctx: &egui::Context) -> Vec<Viec> {
-        if ctx.egui_wants_keyboard_input() || self.bang.is_none() || self.tab != Tab::VanBan || self.phong_to.is_some() {
+        if self.khoa_phim || ctx.egui_wants_keyboard_input() || self.bang.is_none() || self.tab != Tab::VanBan || self.phong_to.is_some() {
             return Vec::new();
         }
         let mut viec = Vec::new();

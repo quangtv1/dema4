@@ -84,7 +84,8 @@ pub fn dong_chu_nhieu_nguon(nguon: &str, d: &DongExcel, co_loi: bool) -> Vec<Str
     std::iter::once(nguon.to_string()).chain(dong_chu(d, co_loi)).collect()
 }
 
-/// Ghi file; file đang mở (khoá ghi) → ghi bản có hậu tố thời gian bên cạnh. Trả đường dẫn đã ghi.
+/// Ghi file; file đang mở (khoá ghi) → ghi bản phụ `<tên>_dang_mo.xlsx` bên cạnh (cùng một bản cho mọi lần ghi khi
+/// file gốc còn khoá; bản phụ cũng đang mở thì mới ghi bản có hậu tố thời gian). Trả đường dẫn đã ghi.
 pub fn ghi(duong_dan: &Path, loai: &LoaiTaiLieu, dong: &[DongExcel]) -> Result<PathBuf, String> {
     ghi_hoac_ban_khac(duong_dan, |p| ghi_vao(p, loai, dong, None))
 }
@@ -100,6 +101,11 @@ fn ghi_hoac_ban_khac(duong_dan: &Path, ghi: impl Fn(&Path) -> Result<(), String>
         Ok(()) => Ok(duong_dan.to_path_buf()),
         Err(e) if duong_dan.exists() => {
             let goc = duong_dan.file_stem().map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+            // Một bản phụ cố định: ghi lại nhiều lần khi file gốc còn mở không sinh thêm file mới mỗi lần
+            let phu = duong_dan.with_file_name(format!("{goc}_dang_mo.xlsx"));
+            if ghi(&phu).is_ok() {
+                return Ok(phu);
+            }
             let khac = duong_dan.with_file_name(format!("{goc}_{}.xlsx", chrono::Local::now().format("%Y%m%d_%H%M%S")));
             ghi(&khac).map(|_| khac).map_err(|e2| format!("{e}; {e2}"))
         }
@@ -273,6 +279,21 @@ fn ghi_cac_tab(duong_dan: &Path, cac_tab: &[(String, Vec<Vec<String>>)], tab_chi
 
 #[cfg(test)]
 mod tests {
+
+    /// File gốc không ghi được (đang mở / khoá) → ghi vào một bản phụ cố định; ghi lại nhiều lần không sinh file mới.
+    #[test]
+    fn file_khoa_ghi_ban_phu_co_dinh() {
+        let d = std::env::temp_dir().join(format!("dema4_excel_khoa_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("kq.xlsx")).unwrap(); // thư mục trùng tên → ghi file gốc lỗi như file bị khoá
+        let ghi = |p: &std::path::Path| super::ghi_hoac_ban_khac(p, |q| std::fs::write(q, b"x").map_err(|e| e.to_string()));
+        let p1 = ghi(&d.join("kq.xlsx")).unwrap();
+        let p2 = ghi(&d.join("kq.xlsx")).unwrap();
+        assert_eq!(p1, d.join("kq_dang_mo.xlsx"));
+        assert_eq!(p1, p2, "lần ghi sau dùng lại bản phụ");
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 2, "chỉ có file gốc và 1 bản phụ");
+        let _ = std::fs::remove_dir_all(&d);
+    }
     use super::super::loai_tai_lieu::co_san;
     use super::*;
 

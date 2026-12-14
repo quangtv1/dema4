@@ -32,6 +32,8 @@ pub struct HoSoPhanTich {
 pub struct PhienPhanTich {
     pub goc: PathBuf,
     pub ho_so: Vec<HoSoPhanTich>,
+    /// Phân tích lại: số PDF giữ nhãn sửa tay vì giống hệt PDF ở thư mục khác (dùng chung dữ liệu trong kho).
+    pub giu_nhan_trung: usize,
 }
 
 /// Sự kiện danh sách xem trước (đọc nền khi chọn thư mục).
@@ -55,6 +57,10 @@ impl PhienPhanTich {
         chuyen_du_lieu_cu(goc);
         let mut pdf = Vec::new();
         duyet_pdf_theo_cay(goc, dung, |ds| pdf.extend(ds));
+        // Dừng giữa lúc duyệt: danh sách chưa đủ → không đụng kho (nhất là Phân tích lại), bên gọi bỏ phiên này
+        if dung.load(std::sync::atomic::Ordering::Relaxed) {
+            return Self { goc: goc.to_path_buf(), ho_so: Vec::new(), giu_nhan_trung: 0 };
+        }
         Self::mo_tu_ds_lam_lai(goc, pdf, lam_lai)
     }
 
@@ -69,11 +75,24 @@ impl PhienPhanTich {
         let ids = kho::ids_cua(&pdf);
         // Dữ liệu bản 2.3 của thư mục này (1 lần) → kho, trước khi đọc / làm lại
         super::chuyen_kho::chuyen(goc, &pdf, &ids);
+        {
+            let mut k = kho::kho();
+            k.nho_duong_dan(&pdf);
+            let _ = k.day();
+        }
+        let mut giu_nhan_trung = 0;
         if lam_lai {
-            let ds: Vec<Id> = ids.iter().flatten().copied().collect();
+            let tat_ca: std::collections::HashSet<Id> = ids.iter().flatten().copied().collect();
+            // PDF giống hệt ở thư mục khác dùng chung dữ liệu: chỉ phân tích lại, giữ nhãn sửa tay / xoá ghim của nó
+            let trung = kho::kho().id_dung_noi_khac(&tat_ca, &pdf);
+            giu_nhan_trung = trung.len();
+            let ds: Vec<Id> = tat_ca.iter().filter(|id| !trung.contains(id)).copied().collect();
             let _ = kho::lam_lai(&ds, crate::chung::moc_sua::bay_gio_ms());
             // Làm lại từ đầu thật sự: bỏ cả lần xoá ghim của các PDF và đặt bộ đếm thao tác của thư mục về 0
             let mut k = kho::kho();
+            for &id in &trung {
+                k.bo_phan_tich(id);
+            }
             super::xoa_ghim_trang::xoa_het_kho(&mut k, &ds, crate::chung::moc_sua::bay_gio_ms());
             super::dem_thao_tac::ghi(&mut k, goc, &super::dem_thao_tac::DemThaoTac { tong: 0, luc_cuoi: super::dem_thao_tac::bay_gio_giay() });
             let _ = k.day();
@@ -98,7 +117,7 @@ impl PhienPhanTich {
                 }
             })
             .collect();
-        Self { goc: goc.to_path_buf(), ho_so }
+        Self { goc: goc.to_path_buf(), ho_so, giu_nhan_trung }
     }
 
     /// Xem trước khi Phân tích: gửi tên PDF từng thư mục ngay khi đọc xong thư mục đó (hiện dần, đúng thứ tự cây),

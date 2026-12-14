@@ -86,6 +86,13 @@ impl ManTach {
             }
             return;
         }
+        // Đã dừng giữa chừng: chạy nốt trang còn thiếu, không xoá kết quả / nhãn
+        if self.pt_do_dang && self.da_phan_tich() {
+            self.pt_do_dang = false;
+            self.bat_dau_pt = Some(Instant::now());
+            self.chay_phan_con_thieu(ch);
+            return;
+        }
         if self.da_phan_tich() && self.can_hoi_phan_tich_lai() {
             self.hoi_phan_tich_lai = true;
             return;
@@ -94,11 +101,34 @@ impl ManTach {
         self.bat_dau(ch, lam_lai);
     }
 
+    /// Nút Cập nhật (thư mục đã chọn): quét lại cả cây thư mục. Chưa Phân tích → chỉ làm mới danh sách cột trái.
+    /// Đã Phân tích → lưu nhãn rồi mở lại thư mục: hồ sơ cũ giữ nguyên kết quả / nhãn / duyệt (theo id nội dung
+    /// trong kho), chỉ phân tích file mới thêm, file đã xoá khỏi thư mục rơi khỏi danh sách và mọi tổng tính lại.
+    pub(crate) fn bam_cap_nhat(&mut self, ch: &CauHinhPhanTich) {
+        if self.chay.is_some() || self.tach.is_some() {
+            return;
+        }
+        if !self.da_phan_tich() {
+            self.xem_truoc.thu_muc.clear(); // khung sau quét lại xem trước
+            return;
+        }
+        if self.hoi_truoc_khi_roi(super::ViecChoLuu::CapNhat) {
+            return;
+        }
+        self.ghi_cache();
+        // Ô đường dẫn đã sửa sang thư mục khác (chưa rời ô) → mở thư mục mới như bình thường, không so thêm / bớt
+        let cung_thu_muc = self.phien.as_ref().is_some_and(|p| p.goc == Path::new(self.thu_muc.trim()));
+        self.cap_nhat_tu = cung_thu_muc.then(|| self.bang.as_ref().map(|b| b.ho_so.clone())).flatten();
+        self.bat_dau(ch, false);
+    }
+
     /// Mở thư mục (dùng cache + nhãn đã lưu) hoặc làm lại từ đầu (bỏ cache, nhãn, góc xoay).
     pub(super) fn bat_dau(&mut self, ch: &CauHinhPhanTich, lam_lai: bool) {
         let goc = PathBuf::from(self.thu_muc.trim());
+        self.pt_do_dang = false;
         if !goc.is_dir() {
             self.trang_thai = "Thư mục không tồn tại".into();
+            self.cap_nhat_tu = None; // không mở được: lần mở sau không phải Cập nhật
             return;
         }
         self.bang = None;
@@ -129,14 +159,11 @@ impl ManTach {
         let dung = Arc::new(AtomicBool::new(false));
         let dung2 = dung.clone();
         let _ = ch;
-        let x = &self.xem_truoc;
-        let co_san = (x.da_duyet && Path::new(&x.thu_muc) == goc).then(|| x.pdf.clone());
+        // Luôn duyệt lại cả cây thư mục lúc bấm Phân tích (không dùng danh sách xem trước): file / thư mục con chép
+        // thêm hay Google Drive tải về sau lúc chọn thư mục vẫn được tính.
         // Phân tích lại: bỏ kết quả phân tích + bia mộ nhãn trong kho (theo id các PDF) ở luồng nền, trước khi đọc
         std::thread::spawn(move || {
-            let _ = gui.send(match co_san {
-                Some(pdf) => PhienPhanTich::mo_tu_ds_lam_lai(&goc, pdf, lam_lai),
-                None => PhienPhanTich::mo_lam_lai(&goc, &dung2, lam_lai),
-            });
+            let _ = gui.send(PhienPhanTich::mo_lam_lai(&goc, &dung2, lam_lai));
         });
         self.chay = Some(Chay::Mo { nhan, dung });
     }
@@ -208,6 +235,19 @@ impl ManTach {
         self.dem = dem_kho;
         self.dem_doi = false;
         self.hoi_phien_dang_do = (dem_kho.tong > 0).then_some(dem_kho);
+        if let Some(n) = self.phien.as_ref().map(|p| p.giu_nhan_trung).filter(|&n| n > 0) {
+            self.bao(format!("Phân tích lại: giữ nhãn sửa tay của {n} file giống hệt file ở thư mục khác (dùng chung dữ liệu) — muốn làm lại các file đó thì gán lại nhãn tay"));
+        }
+        // Cập nhật: đang làm dở chính thư mục này nên không hỏi làm tiếp / làm lại; báo số file thêm / bớt
+        if let Some(cu) = self.cap_nhat_tu.take() {
+            self.hoi_phien_dang_do = None;
+            if let Some(b) = &self.bang {
+                let cu: std::collections::HashSet<&String> = cu.iter().collect();
+                let moi: std::collections::HashSet<&String> = b.ho_so.iter().collect();
+                let (them, bot) = (moi.difference(&cu).count(), cu.difference(&moi).count());
+                self.bao(if them + bot == 0 { "Cập nhật: thư mục không có file mới / file bị xoá".to_string() } else { format!("Cập nhật: thêm {them} file mới, bỏ {bot} file đã xoá") });
+            }
+        }
         self.chay_phan_con_thieu(ch);
     }
 
@@ -235,7 +275,14 @@ impl ManTach {
     pub(super) fn nhan_su_kien(&mut self, ch: &CauHinhPhanTich, ctx: Option<&egui::Context>) {
         match &mut self.chay {
             None => {}
-            Some(Chay::Mo { nhan, .. }) => match nhan.try_recv() {
+            Some(Chay::Mo { nhan, dung }) => match nhan.try_recv() {
+                Ok(_) if dung.load(std::sync::atomic::Ordering::Relaxed) => {
+                    // Dừng giữa lúc duyệt cây: danh sách chưa đủ → không mở (file chưa duyệt tới sẽ bị bỏ khi tách)
+                    self.chay = None;
+                    self.cap_nhat_tu = None;
+                    self.bat_dau_pt = None;
+                    self.trang_thai = "Đã dừng đọc thư mục — bấm Phân tích để đọc lại".into();
+                }
                 Ok(phien) => self.da_mo(phien, ch),
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => {
@@ -291,6 +338,7 @@ impl ManTach {
                     self.chay = None;
                     self.tien_do_hs.ket_thuc();
                     self.nhay_het = !da_dung;
+                    self.pt_do_dang = da_dung;
                     self.trang_thai = if da_dung { format!("Đã dừng ở {phan_tram}% ({tg})") } else { format!("Phân tích xong ({tg})") };
                     if loi > 0 {
                         self.trang_thai += &format!(" · {loi} trang lỗi");
@@ -338,10 +386,7 @@ impl ManTach {
         // Đổi sang thư mục khác (gõ xong / chọn xong) khi đang mở thư mục cũ: lưu nhãn + cache rồi bỏ phiên cũ
         if !self.dang_go_tm && self.chay.is_none() && self.tach.is_none() {
             if let Some(goc) = self.phien.as_ref().map(|p| p.goc.clone()) {
-                if Path::new(self.thu_muc.trim()) != goc {
-                    if self.chua_luu() {
-                        self.luu_nhan();
-                    }
+                if Path::new(self.thu_muc.trim()) != goc && !self.hoi_truoc_khi_roi(super::ViecChoLuu::DoiThuMuc) {
                     self.ghi_cache();
                     self.bang = None;
                     self.dat_lai_cat();
@@ -460,6 +505,7 @@ impl ManTach {
 
     /// Lưu tự động gom: lần xoá ghim trong hộp Xem lớn chỉ ghi kho sau `GOM_LUU` kể từ lần xoá cuối (không ghi từng nét).
     pub(super) fn luu_gom(&mut self, ctx: &eframe::egui::Context, cfg: &crate::chung::cau_hinh::CauHinh) {
+        self.luu_tay = cfg.luu_nhan != crate::chung::cau_hinh::LuuNhan::TuDong;
         let Some(t) = self.luu_cho else { return };
         if cfg.luu_nhan != crate::chung::cau_hinh::LuuNhan::TuDong {
             self.luu_cho = None;
@@ -620,9 +666,13 @@ impl ManTach {
             return true;
         }
         if self.co_phien() {
-            self.ghi_het_xuong_dia();
-            if self.chua_luu() {
-                return false;
+            let bo = self.bo_luu;
+            if self.hoi_truoc_khi_roi(super::ViecChoLuu::GanDay(thu_muc.to_string())) {
+                return true; // trả lời hộp "Nhãn chưa lưu" xong mới mở
+            }
+            self.ghi_cache();
+            if self.chua_luu() && !bo {
+                return false; // lưu lỗi
             }
         }
         self.thu_muc = thu_muc.to_string();
@@ -654,6 +704,22 @@ impl ManTach {
         if self.chay.is_none() {
             self.chay_phan_con_thieu(&ch);
         }
+    }
+
+    /// Trước khi rời thư mục đang mở: chế độ lưu tay còn nhãn chưa lưu → mở hộp hỏi (trả `true`, việc chờ trả lời);
+    /// chế độ tự lưu → lưu luôn. Đã chọn Bỏ → không lưu (nhãn chưa lưu không ghi vào kho).
+    pub(super) fn hoi_truoc_khi_roi(&mut self, viec: super::ViecChoLuu) -> bool {
+        if !self.chua_luu() || std::mem::take(&mut self.bo_luu) {
+            return false;
+        }
+        if self.luu_tay {
+            if self.hoi_luu.is_none() {
+                self.hoi_luu = Some(viec);
+            }
+            return true;
+        }
+        self.luu_nhan();
+        false
     }
 
     /// Còn nhãn chưa ghi ra file (chế độ lưu bằng tay).

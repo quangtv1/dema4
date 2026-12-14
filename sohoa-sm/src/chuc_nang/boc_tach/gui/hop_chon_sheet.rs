@@ -256,9 +256,15 @@ impl HopChonSheet {
         let doc_ok = matches!(&self.doc, Some((l, Ok(_))) if *l == self.link.trim()) && self.nhan_doc.is_none();
         let la_rh = !chu_de::la_co_dien(ctx);
         let (chan_chu, chan_loi, chan_goi_y) = if self.dung_sheet { self.thong_tin_chan(cfg, link_dung, co_tab) } else { self.chan_excel() };
+        // Tên tab Excel mới sai quy tắc của Excel: báo ngay ở chân hộp, không đợi tới lúc ghi mới lỗi
+        let loi_tab = self.loi_ten_tab_excel();
+        let (chan_chu, chan_loi, chan_goi_y) = match &loi_tab {
+            Some(e) => (e.clone(), true, e.clone()),
+            None => (chan_chu, chan_loi, chan_goi_y),
+        };
         // Google Sheet bật: link đã đọc được, hoặc để trống để app tạo Sheet mới trong thư mục Drive mặc định
         let sheet_moi = self.link.trim().is_empty() && !cfg.drive_sheet.link.trim().is_empty();
-        let ghi_duoc = (!self.dung_sheet || (doc_ok && !tab_ghi.is_empty()) || sheet_moi) && self.excel_tabs.is_ok();
+        let ghi_duoc = (!self.dung_sheet || (doc_ok && !tab_ghi.is_empty()) || sheet_moi) && self.excel_tabs.is_ok() && loi_tab.is_none();
         let dang_doc = self.nhan_doc.is_some() || self.nhan_xem.is_some();
         let mut xong: Option<bool> = None;
         let mut doc_lai = false;
@@ -595,6 +601,24 @@ impl HopChonSheet {
         ve_xem(ui, "bt_xem_excel", self.excel_xem.as_ref().filter(|x| co_tab && x.tab == tab_chon), false, la_rh, cao_xem, &trong);
     }
 
+    /// Tên tab Excel mới không hợp lệ (Excel giới hạn 31 ký tự, cấm `[ ] : * ? / \\`, không mở/đóng bằng dấu ').
+    fn loi_ten_tab_excel(&self) -> Option<String> {
+        if !self.excel_tao_moi {
+            return None;
+        }
+        let t = self.excel_tab.trim();
+        if t.chars().count() > 31 {
+            return Some(format!("Tên tab Excel dài {} ký tự — Excel chỉ nhận tối đa 31", t.chars().count()));
+        }
+        if let Some(c) = t.chars().find(|c| "[]:*?/\\".contains(*c)) {
+            return Some(format!("Tên tab Excel không được có ký tự “{c}” (cấm [ ] : * ? / \\)"));
+        }
+        if t.starts_with('\'') || t.ends_with('\'') {
+            return Some("Tên tab Excel không được bắt đầu hay kết thúc bằng dấu '".into());
+        }
+        None
+    }
+
     /// Chữ ở chân hộp khi không ghi Sheet: lỗi đọc file Excel hoặc nơi ghi.
     fn chan_excel(&self) -> (String, bool, String) {
         match &self.excel_tabs {
@@ -921,5 +945,24 @@ impl super::ManBocTach {
                 h.bat_sheet();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests_ten_tab {
+    use super::HopChonSheet;
+
+    /// Tên tab Excel mới sai quy tắc Excel → báo lỗi (khoá Áp dụng); tab có sẵn không kiểm.
+    #[test]
+    fn ten_tab_excel_moi_kiem_quy_tac() {
+        let mut h = HopChonSheet::moi("", "", "");
+        h.excel_tao_moi = true;
+        for (ten, loi) in [("Kết quả", false), ("a".repeat(31).as_str(), false), ("a".repeat(32).as_str(), true), ("Q1/2026", true), ("[x]", true), ("a:b", true), ("a*b", true), ("a?b", true), ("a\\b", true), ("'ab", true), ("ab'", true), ("a'b", false)] {
+            h.excel_tab = ten.to_string();
+            assert_eq!(h.loi_ten_tab_excel().is_some(), loi, "tên «{ten}»");
+        }
+        h.excel_tao_moi = false;
+        h.excel_tab = "a/b".into();
+        assert!(h.loi_ten_tab_excel().is_none(), "tab có sẵn: không kiểm");
     }
 }
