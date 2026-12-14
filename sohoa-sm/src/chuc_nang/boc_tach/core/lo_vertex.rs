@@ -199,6 +199,16 @@ fn than_lo(kn: &KetNoi, cau_lenh: &str, uri: &str, mime: &str) -> Value {
     v
 }
 
+/// 1 dòng JSONL của lô. Gemini đời ≤ 2 xin kèm logprobs như gọi trực tiếp (chấm điểm tin cậy từng ô lúc nhận; không
+/// tốn thêm token); đời 3 trở lên Google từ chối logprobs nên không xin.
+fn dong_lo(kn: &KetNoi, k: &str, mut than: Value) -> Value {
+    if kn.co_logprobs() {
+        than["generationConfig"]["responseLogprobs"] = json!(true);
+        than["generationConfig"]["logprobs"] = json!(super::diem_tin_cay::SO_PHUONG_AN);
+    }
+    json!({ "key": k, "request": than })
+}
+
 /// Mô hình "thu thập": không gọi mô hình, tải ảnh trang lên bucket và ghi mỗi trang thành 1 dòng JSONL của lô (bỏ trang
 /// trùng).
 struct ThuThap<'a> {
@@ -224,7 +234,7 @@ impl MoHinhDoc for ThuThap<'_> {
         };
         let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
         if g.1.insert(k.clone()) {
-            writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
+            writeln!(g.0, "{}", dong_lo(self.kn, &k, than)).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
         }
         Ok("{}".into())
     }
@@ -235,7 +245,7 @@ impl MoHinhDoc for ThuThap<'_> {
         let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
         if g.1.insert(k.clone()) {
             let than = self.kn.than_vertex_url(cau_lenh, url);
-            writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
+            writeln!(g.0, "{}", dong_lo(self.kn, &k, than)).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
         }
         Ok("{}".into())
     }
@@ -256,7 +266,7 @@ impl MoHinhDoc for ThuThap<'_> {
         };
         let mut g = self.ra.lock().unwrap_or_else(|e| e.into_inner());
         if g.1.insert(k.clone()) {
-            writeln!(g.0, "{}", json!({ "key": k, "request": than })).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
+            writeln!(g.0, "{}", dong_lo(self.kn, &k, than)).map_err(|e| LoiDoc::TraLoi(format!("Không ghi được file lô tạm: {e}")))?;
         }
         Ok("{}".into())
     }
@@ -564,6 +574,20 @@ mod tests {
         assert!(v["request"]["generationConfig"]["maxOutputTokens"].is_number());
     }
 
+    #[test]
+    fn dong_lo_xin_logprobs_chi_gemini_doi_2() {
+        let co = |model: &str| {
+            let kn = KetNoi::moi(NhaCungCap::Gemini, "", "", model).vertex();
+            let v = dong_lo(&kn, "k", kn.than_vertex("c", b"x"));
+            assert_eq!(v["key"], "k");
+            let g = &v["request"]["generationConfig"];
+            assert_eq!(g["responseLogprobs"].is_null(), g["logprobs"].is_null(), "{model}: phải có đủ cả hai hoặc không cái nào");
+            g["responseLogprobs"] == json!(true)
+        };
+        assert!(co("gemini-2.5-flash"));
+        assert!(!co("gemini-3.7-flash"), "đời 3: Google báo 400 Logprobs is not supported");
+    }
+
     /// Chạy thật với Google (tốn vài token): `SOHOA_LO_KHOA=<file khoá SA> SOHOA_LO_BUCKET=<bucket>
     /// cargo test --release lo_vertex::tests::gui_lo_that -- --ignored --nocapture`. Chờ tối đa 30 phút.
     #[test]
@@ -806,5 +830,87 @@ mod tests {
             bao(ten, files, kq);
         }
         assert!(loi.is_empty(), "trường hợp lỗi / thiếu trường: {loi:?}");
+    }
+
+    /// Lô trên file GCS với model đời 3 + "Lấy vùng giá trị" (+ OCR nếu có `DEMA4_E2E_OCR`): in khung vùng, điểm tin cậy
+    /// từng ô của lô, so với gọi trực tiếp cùng file. `DEMA4_E2E_KHOA=<file khoá SA> DEMA4_E2E_GCS=gs://<bucket>/<thư mục>
+    /// DEMA4_E2E_FILE=a.pdf [DEMA4_E2E_MODEL=gemini-3.7-flash] [DEMA4_E2E_OCR=us/<mã>] cargo test -- --ignored that_lo_gcs_khung`
+    #[test]
+    #[ignore = "gọi Gemini / Vertex thật, tốn tiền"]
+    fn that_lo_gcs_khung_va_diem() {
+        use super::super::chay::KetQua;
+        use super::super::profile::{DoiChieuOcr, GioiHan, LoaiMoHinh, MoHinhKho};
+        let env = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("thiếu {k}"));
+        let (khoa_json, gcs) = (env("DEMA4_E2E_KHOA"), env("DEMA4_E2E_GCS"));
+        let ten_file: Vec<String> = env("DEMA4_E2E_FILE").split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+        let model = std::env::var("DEMA4_E2E_MODEL").unwrap_or_else(|_| "gemini-3.7-flash".into());
+        let bo_doc = std::env::var("DEMA4_E2E_OCR").unwrap_or_default();
+        let (bucket, tien_to) = gcs.trim_start_matches("gs://").trim_end_matches('/').split_once('/').map(|(b, t)| (b.to_string(), format!("{t}/"))).expect("gs://bucket/thư mục");
+        let ocr = DoiChieuOcr { bat: !bo_doc.is_empty(), bo_doc, tat_khung: false };
+        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr };
+        let kn = kho.ket_noi(&GioiHan::default(), "");
+        // Gemini đời 2.x không xin khung (khung rất lệch): vùng chỉ còn từ đối chiếu OCR
+        assert_eq!(kn.xin_khung, kho.ly_do_khong_khung().is_none(), "{model}: xin khung theo đời model");
+        let loai = super::super::loai_tai_lieu::co_san().remove(0);
+        let files: Vec<(usize, PathBuf)> = ten_file.iter().enumerate().map(|(i, t)| (i, PathBuf::from(format!("{GCS}/{bucket}/{tien_to}{}", ma_url(t))))).collect();
+        let anh = CauHinhAnh { gui_pdf: true, ..GioiHan::default().anh() };
+        let chay = |mh: &dyn MoHinhDoc| -> Vec<Result<KetQua, String>> {
+            let (tx, rx) = mpsc::channel();
+            let mut kq: Vec<Result<KetQua, String>> = files.iter().map(|_| Err("chưa đọc".to_string())).collect();
+            std::thread::scope(|s| {
+                s.spawn(|| chay_hang(&files, &loai, &anh, mh, 2, &AtomicBool::new(false), &tx));
+                for sk in rx.iter() {
+                    match sk {
+                        SuKien::Xong(i, k) => kq[i] = Ok(k),
+                        SuKien::Loi(i, e) => kq[i] = Err(e),
+                        SuKien::DungSom(e) => panic!("dừng sớm: {e}"),
+                        SuKien::HetHang => break,
+                        _ => {}
+                    }
+                }
+            });
+            kq
+        };
+        let in_kq = |ten: &str, kq: &[Result<KetQua, String>]| -> (usize, usize) {
+            let (mut co_vung, mut co_diem) = (0, 0);
+            for ((_, p), k) in files.iter().zip(kq) {
+                let k = k.as_ref().unwrap_or_else(|e| panic!("[{ten}] {}: {e}", p.display()));
+                eprintln!("[{ten}] {} · {} trang · cảnh báo OCR {:?}", p.display(), k.so_trang, k.canh_bao_ocr);
+                for (i, t) in loai.truong.iter().enumerate() {
+                    let v = k.vung.get(i).cloned().flatten();
+                    let d = k.diem.get(i).cloned().flatten();
+                    co_vung += v.is_some() as usize;
+                    co_diem += d.is_some() as usize;
+                    let gt: String = k.gia_tri[i].chars().take(40).collect();
+                    let vung = v.map_or("—".to_string(), |v| format!("tr{} {}{}{:?}", v.trang, if v.uoc_luong { "ước lượng " } else { "OCR " }, if v.gan_dung { "gần đúng " } else { "" }, v.khung));
+                    let diem = d.map_or("—".to_string(), |d| format!("{} {}", d.diem, d.ly_do));
+                    eprintln!("  {:<14} {gt:<40} | vùng: {vung} | điểm: {diem}", t.bien);
+                }
+            }
+            eprintln!("[{ten}] ô có vùng {co_vung}, ô có điểm {co_diem}");
+            (co_vung, co_diem)
+        };
+        let cfg_lo = CauHinhLo { file_khoa: khoa_json.clone(), bucket, vung: String::new() };
+        let mut lo = gui(&cfg_lo, &kn, &files, &loai, &anh, 2, &AtomicBool::new(false), &|_| {}).expect("gửi lô");
+        eprintln!("đã gửi lô {} ({} yêu cầu), xin khung {}", lo.job, lo.so_yeu_cau, lo.xin_khung);
+        assert_eq!(lo.xin_khung, kn.xin_khung, "cờ xin khung phải lưu trong lô");
+        let tt = chay(&kn);
+        let (tt_vung, tt_diem) = in_kq("trực tiếp", &tt);
+        let het = std::time::Instant::now() + Duration::from_secs(90 * 60);
+        loop {
+            let (tt, l) = trang_thai(&khoa_json, &lo).expect("trạng thái lô");
+            lo.trang_thai = tt;
+            if lo.xong() || lo.hong() {
+                assert!(lo.xong(), "lô kết thúc {}: {l:?}", lo.trang_thai);
+                break;
+            }
+            assert!(std::time::Instant::now() < het, "quá 90 phút lô vẫn {}", lo.trang_thai);
+            std::thread::sleep(Duration::from_secs(30));
+        }
+        let kq = nhan(&khoa_json, &lo).expect("nhận lô");
+        let tra = TraSan::moi(kq, kn.dem.clone()).voi(lo.xin_khung, kn.ocr.clone());
+        let (lo_vung, lo_diem) = in_kq("lô", &chay(&tra));
+        eprintln!("TỔNG: trực tiếp vùng {tt_vung} điểm {tt_diem} · lô vùng {lo_vung} điểm {lo_diem}");
+        assert!(lo_vung > 0 || (!kn.xin_khung && kn.ocr.is_none()), "lô không trả khung vùng nào");
     }
 }
