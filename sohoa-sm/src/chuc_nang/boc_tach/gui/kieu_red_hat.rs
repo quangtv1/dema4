@@ -633,21 +633,25 @@ impl ManBocTach {
         let (nut, chu, goi_y, bat, hien) = self.nut_chay_hien_tai(cfg);
         let f_chinh = rh::dam(14.5);
         let rong_chinh = rh::rong_nut(ui.painter(), &chu, &f_chinh, Some(16.0), 26.0);
-        let co_phu = bat && matches!(nut, ket_qua::NutChay::TiepTuc(_));
         let noi_xem = self.noi_xem_ket_qua(cfg);
         let rong_xem = if noi_xem.is_some() { rh::rong_nut(ui.painter(), "Xem kết quả", &rh::dam(13.0), None, 14.0) + 8.0 } else { 0.0 };
-        let rong_phu = rh::rong_nut(ui.painter(), "Chạy lại tất cả", &rh::dam(13.0), None, 14.0);
         let dang_chay = self.chay.is_some();
-        let rong_nut_phai = if dang_chay { rh::rong_nut(ui.painter(), "Đang dừng…", &rh::chu(13.0), Some(15.0), 14.0) + chu_de::khung(200.0) } else { rong_chinh + if co_phu { rong_phu + 8.0 } else { 0.0 } + rong_xem };
+        let rong_nut_phai = if dang_chay { rh::rong_nut(ui.painter(), "Đang dừng…", &rh::chu(13.0), Some(15.0), 14.0) + chu_de::khung(200.0) } else { rong_chinh + rong_xem };
+        let chips = self.chip_day();
         ui.horizontal(|ui| {
             ui.set_min_height(cao);
             ui.spacing_mut().item_spacing.x = 18.0;
             let rong_chu = (ui.available_width() - rong_nut_phai - 24.0).max(60.0);
+            // Chip trạng thái (bóc tách, lô, Đẩy lên / Kéo về) bên phải chữ tóm tắt: chip được tối đa 2/3 chỗ
+            let rong_chips = super::chip_trang_thai::rong_ca(ui, &chips, rong_chu * 2.0 / 3.0);
             if !job.text.is_empty() {
-                job.wrap = egui::text::TextWrapping::truncate_at_width(rong_chu);
+                job.wrap = egui::text::TextWrapping::truncate_at_width((rong_chu - rong_chips).max(60.0));
                 let g = ui.fonts_mut(|f| f.layout_job(job));
                 let ph = ui.label(g.clone());
                 ph.on_hover_text(g.text());
+            }
+            if super::chip_trang_thai::ve_ca(ui, &chips, rong_chu * 2.0 / 3.0) {
+                self.kq.tin_dong_bo = None;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(c) = &self.chay {
@@ -670,10 +674,6 @@ impl ManBocTach {
                 let ph = rh::nut(ui, r, ui.scope_id().with("bt_nut_chay_rh"), &chu, Some(("chay_net", 16.0)), f_chinh, KieuNut::Chinh, bat);
                 if ph.on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
                     self.bam_nut_chay(nut, hien, true);
-                }
-                // Còn file chưa đọc: "Chạy lại tất cả" là nút phụ, vẫn phải xác nhận
-                if co_phu && rh::nut_xep(ui, "Chạy lại tất cả", None, KieuNut::VienXanh, true, 32.0).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
-                    self.hop = Some(super::Hop::XacNhanChayLai);
                 }
                 // Xem lại kết quả khi chưa tắt app: ưu tiên Google Sheet, không có thì mở file Excel
                 if let Some(noi) = &noi_xem {

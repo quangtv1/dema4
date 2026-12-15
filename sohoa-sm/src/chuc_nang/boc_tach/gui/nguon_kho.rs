@@ -638,6 +638,24 @@ mod tests {
     }
 
     #[test]
+    fn mo_lai_nguon_kho_hien_ngay_danh_sach_lan_truoc_roi_cap_nhat() {
+        let kho = kho_hai_pdf();
+        let m = may_chu(kho);
+        let cfg = cau_hinh(&m);
+        let ctx = egui::Context::default();
+        let mut man = man_nguon_kho("boc");
+        man.bam_dong_bo(&cfg, &ctx);
+        cho(&mut man, &ctx, |m| !m.dang_quet() && !m.files.is_empty());
+        let lan_dau = man.files.clone();
+        // Mở lại: bảng có ngay danh sách lần trước trong lúc kho còn đang liệt kê
+        man.bam_dong_bo(&cfg, &ctx);
+        assert!(man.dang_quet() && man.ds_nho && man.files == lan_dau);
+        cho(&mut man, &ctx, |m| !m.dang_quet());
+        assert!(!man.ds_nho && man.files == lan_dau && man.loi_quet.is_none());
+        don_bo_dem(&bo_dem(&cfg, &nguon("boc")));
+    }
+
+    #[test]
     fn mat_mang_khi_liet_ke_thi_bao_loi_mang_va_khong_giu_danh_sach_cu() {
         let kho = kho_hai_pdf();
         let m = may_chu(kho);

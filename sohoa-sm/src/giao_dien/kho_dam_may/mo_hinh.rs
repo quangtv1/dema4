@@ -87,6 +87,7 @@ impl HopMoHinh {
             xac_thuc_json: false,
             gui_anh: None,
             ocr: Default::default(),
+            tat_suy_nghi: false,
         };
         Self { sua: None, m, khoa: String::new(), ds_model: Vec::new(), thu: None, kq_thu: None, loi: None, mo_luc: Instant::now(), tim_ocr: None, ds_ocr: None }
     }
@@ -253,6 +254,7 @@ pub fn ve_hop(ctx: &egui::Context, hop: &mut HopMoHinh, ch: &mut CauHinhBocTach,
             o_du_lieu_gui(ui, rh, m);
             if m.loai == LoaiMoHinh::Gemini {
                 o_lay_vung(ui, rh, m);
+                o_suy_nghi(ui, rh, m);
                 tim = o_doi_chieu_ocr(ui, rh, m, hop.ds_ocr.as_ref(), dang_tim);
             }
             khung::truong(ui, rh, "", |ui| {
@@ -311,6 +313,25 @@ fn o_du_lieu_gui(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
 /// Đối chiếu OCR (Document AI): công tắc (khoá khi không phải service account, kèm lý do), ô Bộ đọc OCR + nút Tìm bộ đọc
 /// (chỉ liệt kê bộ đọc có sẵn trên project của khoá), chi phí / thời gian. Trả `true` khi bấm Tìm bộ đọc.
 /// Tuỳ chọn "Lấy vùng giá trị để tô khi rà soát" (mặc định bật; chỉ Gemini đời 3 trở lên).
+/// Gemini: tick "Suy nghĩ trước khi trả lời" (mặc định bật). Tắt rẻ hơn nhiều, có thể kém chính xác ở ô khó.
+fn o_suy_nghi(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
+    if m.loai != LoaiMoHinh::Gemini {
+        return;
+    }
+    khung::truong(ui, rh, "Suy nghĩ", |ui| {
+        ui.vertical(|ui| {
+            let mut bat = !m.tat_suy_nghi;
+            if crate::giao_dien::khung_hop::o_tick(ui, &mut bat, "Suy nghĩ trước khi trả lời")
+                .on_hover_text("Mô hình suy luận trước khi điền mẫu. Token suy nghĩ tính giá như token trả lời: với gemini-2.5-flash chiếm ~90% phần trả lời (~2/3 chi phí). Tắt: 2.x Flash không suy nghĩ, 2.x Pro và đời 3 suy nghĩ ít nhất.")
+                .changed()
+            {
+                m.tat_suy_nghi = !bat;
+            }
+            khung::ghi_chu(ui, rh, "Tắt: rẻ hơn khoảng 2/3 · có thể kém chính xác ở ô khó — chạy thử vài chục file trước", khung::mau_phu(rh));
+        });
+    });
+}
+
 fn o_lay_vung(ui: &mut egui::Ui, rh: bool, m: &mut MoHinhKho) {
     let ly_do = m.ly_do_khong_khung();
     khung::truong(ui, rh, "Vùng giá trị", |ui| {

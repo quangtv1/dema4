@@ -30,13 +30,13 @@ use super::kieu_red_hat::mau_noi;
 mod bang_day;
 mod bo_cuc_rh;
 mod chay;
-pub(crate) use chay::{dich_sa, ChonSheet, DocTrangThaiSheet, DsChay, HuongDongBo, KeHoach, LanChayProfile, SheetChon, SheetLam};
+pub(crate) use chay::{dich_sa, ChonSheet, NguonOk, DocTrangThaiSheet, DsChay, HuongDongBo, KeHoach, LanChayProfile, SheetChon, SheetLam};
 mod hop_rh;
 pub(crate) mod lo;
 
 use bang_day::bang_day;
 pub(crate) use bo_cuc_rh::ve_rh;
-pub(crate) use hop_rh::{hop_xac_nhan_chay, ThongTinChay};
+pub(crate) use hop_rh::{hop_xac_nhan_chay, ChonChay, ThongTinChay};
 
 fn cao_dau() -> f32 { chu_de::khung(30.0) }
 fn cao_dong() -> f32 { chu_de::khung(29.0) }
@@ -258,6 +258,8 @@ pub(crate) struct TabKetQua {
     /// ReOCR: đọc lại 1 file (chỉ số file, kết quả từ luồng nền).
     pub doc_lai: Option<(usize, Receiver<Result<crate::chuc_nang::boc_tach::core::chay::KetQua, String>>)>,
     truoc_doc_lai: Option<TrangThai>,
+    /// ReOCR đang chạy: tên mô hình (ghi vào bản ghi kết quả).
+    pub(crate) mo_hinh_doc_lai: String,
     /// ReOCR lỗi (đã giữ kết quả cũ): file, thông báo.
     loi_doc_lai: Option<(usize, String)>,
     /// Bấm Đẩy lên / Kéo về ở bảng đáy (làm ở lượt vẽ có khoá mô hình).
@@ -273,6 +275,10 @@ pub(crate) struct TabKetQua {
     pub sheet_song: Option<(String, Result<bool, String>, std::time::Instant)>,
     /// Kết quả Đẩy lên / Kéo về gần nhất (chữ, có lỗi).
     pub tin_dong_bo: Option<(String, bool)>,
+    /// Đẩy lên đang chờ luồng nền ghi Google Sheet: số dòng đẩy.
+    pub dang_day: Option<usize>,
+    /// Tin đồng bộ đang hiện và lúc bắt đầu hiện (tin xong tự ẩn sau vài giây).
+    pub tin_moc: Option<(String, Instant)>,
 }
 
 impl TabKetQua {
@@ -730,43 +736,55 @@ fn chu_trang_thai(m: &ManBocTach, i: usize, tt: &TrangThai) -> (String, Color32)
     }
 }
 
-/// Hộp xác nhận Đẩy lên / Kéo về: số file, số trường thay đổi; `Some(true)` = Thực hiện, `Some(false)` = Huỷ.
+/// Hộp xác nhận Đẩy lên / Kéo về (kiểu Red Hat, hộp chung `hop_thuc_hien`): `Some(true)` = Thực hiện, `Some(false)` = Huỷ.
 pub(crate) fn ve_xac_nhan_dong_bo(ctx: &egui::Context, x: &chay::XacNhanDongBo) -> Option<bool> {
+    use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuBao, KieuNutHop, NutHop};
     let keo = x.huong == chay::HuongDongBo::Keo;
-    let mut kq = None;
-    let ph = kh::hop(ctx, "bt_xn_dong_bo", 440.0, if keo { "Kéo về từ Google Sheet?" } else { "Đẩy lên Excel và Google Sheet?" }, |ui| {
-        kh::than(ui, "bt_than_xn_dong_bo", 96.0, Margin::same(14), |ui| {
-            let dong = |ui: &mut egui::Ui, nhan: &str, gia_tri: String| {
-                ui.horizontal(|ui| {
-                    let (r, _) = ui.allocate_exact_size(egui::vec2(170.0, chu_de::khung(18.0)), Sense::hover());
-                    ui.painter().text(r.left_center(), egui::Align2::LEFT_CENTER, nhan, egui::FontId::proportional(chu_de::co(12.0)), CHU_PHU);
-                    ui.label(RichText::new(gia_tri).size(chu_de::co(12.5)).strong().color(CHU));
-                });
-            };
-            dong(ui, if keo { "Số dòng (file) cập nhật" } else { "Số dòng (file) đẩy lên" }, so_nguyen(x.so_file));
-            dong(ui, "Số trường thay đổi", x.so_truong.map_or_else(|| "— (chưa có Google Sheet, chỉ ghi Excel)".into(), so_nguyen));
-            if keo && x.so_xac_nhan > 0 {
-                dong(ui, "File xác nhận OK trên Sheet", so_nguyen(x.so_xac_nhan));
-            }
-            if keo && x.so_giu > 0 {
-                dong(ui, "Giữ bản trên máy (chưa đẩy)", so_nguyen(x.so_giu));
-            }
-            let mo_ta = if keo { "Giá trị khác trên Google Sheet sẽ thay vào app và ghi lại Excel." } else { "Các trường đã sửa trên máy sẽ ghi vào Excel và Google Sheet ngay." };
-            ui.label(RichText::new(mo_ta).size(chu_de::co(11.5)).color(CHU_PHU));
-        });
-        kh::chan(ui, |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let co_viec = x.so_file > 0;
-                if ui.add_enabled(co_viec, kh::nut_chan_mau("Thực hiện", crate::giao_dien::bang_kieu::bang(ui.ctx()).nut_chinh)).on_disabled_hover_text("Không có gì thay đổi").clicked() {
-                    kq = Some(true);
-                }
-                if ui.add(kh::nut_chan("Huỷ")).clicked() {
-                    kq = Some(false);
-                }
-            });
-        });
-    });
-    kq.or(ph.should_close().then_some(false))
+    let co_viec = x.so_file > 0;
+    let mut hang = vec![(if keo { "Dòng (file) cập nhật" } else { "Dòng ghi lại" }, so_nguyen(x.so_file))];
+    if keo {
+        hang.push(("Trường thay đổi", x.so_truong.map_or_else(|| "—".into(), so_nguyen)));
+        if x.so_xac_nhan > 0 {
+            hang.push(("Xác nhận OK trên Sheet", so_nguyen(x.so_xac_nhan)));
+        }
+        if x.so_giu > 0 {
+            hang.push(("Giữ bản trên máy", format!("{} (sửa chưa Đẩy lên)", so_nguyen(x.so_giu))));
+        }
+    } else {
+        hang.push(("Google Sheet", "xoá toàn bộ tab rồi ghi lại, tô màu độ tin cậy".into()));
+        hang.push(("Excel", "ghi lại theo bảng".into()));
+    }
+    let (tieu_de, bao, ghi_chu, chu_nut, kieu_nut) = if keo {
+        (
+            "Kéo về từ Google Sheet",
+            if co_viec { (KieuBao::Xanh, format!("*{} file* có giá trị khác trên Google Sheet sẽ thay vào app và ghi lại Excel.", so_nguyen(x.so_file))) } else { (KieuBao::Xanh, "App và Google Sheet *đã khớp* — không có gì cần kéo về.".to_string()) },
+            "Ô kéo về coi như sửa tay (100%).",
+            "Nhận bản Sheet",
+            KieuNutHop::Chinh,
+        )
+    } else {
+        (
+            "Đẩy lên Google Sheet và Excel",
+            (KieuBao::Vang, "Google Sheet sẽ *chỉ còn đúng bảng đang hiện* — mọi dòng khác trên tab bị xoá; sửa trực tiếp trên Sheet chưa Kéo về *sẽ mất*.".to_string()),
+            "Lấy lại bản cũ: Google Sheet › Tệp › Nhật ký phiên bản.",
+            "Xoá và ghi lại",
+            KieuNutHop::Do,
+        )
+    };
+    let mut nut = vec![NutHop::moi("Huỷ", KieuNutHop::Vien)];
+    if co_viec {
+        nut.push(NutHop::moi(chu_nut, kieu_nut));
+    }
+    let kq = ht::hop(ctx, "bt_xn_dong_bo", tieu_de, |ui| {
+        ht::bao(ui, bao.0, &bao.1);
+        ht::kv(ui, &hang);
+        ht::ghi_chu(ui, ghi_chu, crate::giao_dien::rh::CHU_PHU);
+    }, "", &nut);
+    match kq {
+        Some(KetQuaHop::Nut(1)) => Some(true),
+        Some(_) => Some(false),
+        None => None,
+    }
 }
 
 /// Gợi ý nút Lưu (cả hai kiểu giao diện).
@@ -909,7 +927,7 @@ fn luu_sua(m: &mut ManBocTach, loai: &LoaiTaiLieu, i: usize, ten: &str, so_trang
     let Some((_, goc, ban)) = m.kq.sua.clone() else { return };
     let mut b = match m.tt.get(i) {
         Some(TrangThai::Xong(b)) => b.clone(),
-        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default(), chua_day: false },
+        _ => BanGhi { file: ten.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default(), lan: String::new(), mo_hinh: String::new(), chua_day: false },
     };
     // Chỉ ghi các trường người dùng đã sửa (trường khác giữ giá trị hiện có)
     for (k, tr) in loai.truong.iter().enumerate() {
@@ -1041,7 +1059,7 @@ mod tests {
 
     fn xong(n: usize) -> TrangThai {
         let gia_tri = (0..6).map(|k| (format!("b{k}"), if k < n { "x".to_string() } else { String::new() })).collect();
-        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default(), chua_day: false })
+        TrangThai::Xong(BanGhi { file: String::new(), loai: String::new(), so_trang: 1, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 1.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 0, id: None, diem: Default::default(), vung: Default::default(), lan: String::new(), mo_hinh: String::new(), chua_day: false })
     }
 
     #[test]

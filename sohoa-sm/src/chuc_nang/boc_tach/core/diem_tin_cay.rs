@@ -445,11 +445,6 @@ pub fn ghi_loi_ocr(diem: &mut [Option<DiemO>], loi: &str) {
     }
 }
 
-/// Tên cột các ô dưới `MOC_TRANG` (cột "Ô cần kiểm"), cách nhau dấu phẩy.
-pub fn o_can_kiem(loai: &LoaiTaiLieu, diem: &[Option<DiemO>]) -> String {
-    loai.truong.iter().zip(diem).filter(|(_, d)| d.as_ref().is_some_and(|d| d.diem < MOC_TRANG)).map(|(t, _)| t.ten_cot.as_str()).collect::<Vec<_>>().join(", ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::loai_tai_lieu::{ChuanHoa, LoaiTaiLieu, Truong};
@@ -566,7 +561,6 @@ mod tests {
         assert_eq!(d[1].as_ref().unwrap().ghi_chu(), "Độ tin cậy 41% — chữ '2' không chắc (có thể là 'a')");
         assert_eq!(d[2], Some(DiemO { diem: 79, ly_do: "ký hiệu viết QD/HD, thiếu chữ Đ".into() }), "vi phạm quy tắc → tối đa 79");
         assert_eq!(diem_dong(d.iter().flatten()), Some(41));
-        assert_eq!(o_can_kiem(&l, &d), "Số, Ký hiệu");
         // Không có logprobs: chỉ quy tắc, ô qua quy tắc không có điểm
         let d = cham(&l, txt, None, &gt);
         assert_eq!(d.iter().map(|x| x.as_ref().map(|x| x.diem)).collect::<Vec<_>>(), [None, None, Some(79), None, None]);

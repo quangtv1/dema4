@@ -27,6 +27,8 @@ pub struct BangGhi {
     pub so_thay: usize,
     /// Điểm tin cậy các ô theo khoá dòng (Đường dẫn): tô nền + ghi chú sau khi trộn. Trống = không tô.
     pub to_o: HashMap<String, Vec<ToO>>,
+    /// Đẩy lên: xoá sạch tab rồi ghi đúng bảng này (không trộn với dòng đang có trên Sheet), tô lại màu từ đầu.
+    pub thay_het: bool,
 }
 
 /// Điểm của 1 ô sẽ tô: cột theo tên, kèm giá trị lúc chấm (ô trên Sheet đã bị sửa khác đi thì không tô).
@@ -49,7 +51,7 @@ impl BangGhi {
     /// Mọi dòng đều thay (bảng không trộn: sao lưu trạm, test).
     pub fn moi(tieu_de: Vec<String>, dong: Vec<Vec<String>>) -> Self {
         let so_thay = dong.len();
-        Self { tieu_de, dong, so_thay, to_o: HashMap::new() }
+        Self { tieu_de, dong, so_thay, to_o: HashMap::new(), thay_het: false }
     }
 
     /// Bảng có cột điểm tin cậy (ghi kèm tab Thang màu, tô ô).
@@ -131,6 +133,16 @@ pub fn tron(goc: &[Vec<String>], b: &BangGhi) -> Vec<Vec<String>> {
         bang.extend(b.dong.iter().cloned());
         return bang;
     }
+    // Cột "Ô cần kiểm" của bản cũ: bỏ (ô cần kiểm đã tô nền theo điểm)
+    let bo_cot = vi_tri_cot(&goc[0], COT_O_CAN_KIEM).filter(|_| vi_tri_cot(&b.tieu_de, COT_O_CAN_KIEM).is_none());
+    let goc_bo: Vec<Vec<String>>;
+    let goc = match bo_cot {
+        Some(c) => {
+            goc_bo = goc.iter().map(|d| d.iter().enumerate().filter(|(j, _)| *j != c).map(|(_, o)| o.clone()).collect()).collect();
+            &goc_bo[..]
+        }
+        None => goc,
+    };
     // Tiêu đề = tiêu đề Gốc + cột mới của app chưa có (thêm bên phải; 2 cột điểm tin cậy chen ngay sau Trạng thái,
     // dòng cũ chen ô trống ở cùng chỗ); map cột app → cột kết quả
     let mut td = goc[0].clone();

@@ -52,6 +52,13 @@ pub struct BanGhi {
     /// Vùng giá trị theo biến trên trang PDF (đối chiếu OCR) để tô trong khung xem. Bản ghi cũ không có = không tô.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub vung: BTreeMap<String, super::doi_chieu_ocr::VungOcr>,
+    /// Mã lần chạy đã ra bản ghi này (`yyyymmdd-HHMMSS` lúc bấm chạy; ReOCR có tiền tố `ReOCR `) — phân biệt kết quả
+    /// các lần đọc cùng 1 file trong `boc_tach.jsonl`. Bản ghi cũ không có.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub lan: String,
+    /// Mô hình đã đọc file (tên trong Kho, kèm model). Bản ghi cũ không có.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mo_hinh: String,
     /// Đã Lưu sửa tay trên máy nhưng chưa "Đẩy lên" Excel / Google Sheet.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub chua_day: bool,
@@ -79,12 +86,14 @@ impl BanGhi {
             id: None,
             diem: super::diem_tin_cay::theo_bien(loai, &kq.diem),
             vung: super::doi_chieu_ocr::vung_theo_bien(loai, &kq.vung),
+            lan: String::new(),
+            mo_hinh: kq.mo_hinh.clone(),
             chua_day: false,
         }
     }
 
     pub fn loi(file: &str, loai: &LoaiTaiLieu, so_trang: usize, loi: &str) -> Self {
-        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None, diem: BTreeMap::new(), vung: BTreeMap::new(), chua_day: false }
+        Self { file: file.into(), loai: loai.ten.clone(), so_trang, gia_tri: BTreeMap::new(), loi: Some(loi.into()), sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: crate::chung::moc_sua::bay_gio_ms(), id: None, diem: BTreeMap::new(), vung: BTreeMap::new(), lan: String::new(), mo_hinh: String::new(), chua_day: false }
     }
 
     /// Điểm tin cậy theo thứ tự trường của loại.
@@ -196,5 +205,17 @@ mod tests {
         ghi_them(&f, &BanGhi::loi("HS01/a.pdf", l, 3, "Máy chủ báo lỗi 500")).unwrap();
         assert_eq!(doc(&f, &l.ten)["HS01/a.pdf"].theo_truong(l)[5], "Trần Thị B");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ban_ghi_giu_ma_lan_va_mo_hinh_ban_cu_doc_duoc() {
+        let l = &co_san()[0];
+        let b = BanGhi { lan: "20261215-102000".into(), mo_hinh: "Gemini theo lô · gemini-2.5-flash".into(), ..BanGhi::loi("a.pdf", l, 1, "x") };
+        let d = serde_json::to_string(&b).unwrap();
+        assert_eq!(serde_json::from_str::<BanGhi>(&d).unwrap(), b);
+        // Bản ghi cũ không có 2 trường: đọc được, để trống; trống thì không ghi ra
+        let cu = serde_json::to_string(&BanGhi::loi("a.pdf", l, 1, "x")).unwrap();
+        assert!(!cu.contains("\"lan\"") && !cu.contains("\"mo_hinh\""));
+        assert_eq!(serde_json::from_str::<BanGhi>(&cu).unwrap().lan, "");
     }
 }

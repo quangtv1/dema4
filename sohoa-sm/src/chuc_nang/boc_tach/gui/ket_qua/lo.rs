@@ -313,41 +313,28 @@ impl ManBocTach {
         self.ghi_lo();
     }
 
-    /// Thêm trạng thái lô vào dòng đáy. Trả `true` nếu có thêm chữ.
-    pub(crate) fn chu_lo(&self, job: &mut egui::text::LayoutJob, thuong: &egui::TextFormat, dam: &egui::TextFormat, loi: &egui::TextFormat) -> bool {
-        let tach = |job: &mut egui::text::LayoutJob| {
-            if !job.text.is_empty() {
-                job.append(" · ", 0.0, thuong.clone());
-            }
-        };
-        let mut co = false;
+    /// Chip lô ở thanh đáy: đang chuẩn bị / lô đang chờ Google hoặc đang nhận → xanh + sóng; lô hỏng, lỗi → đỏ.
+    pub(crate) fn chip_lo(&self) -> Vec<crate::chuc_nang::boc_tach::gui::chip_trang_thai::Chip> {
+        use crate::chuc_nang::boc_tach::gui::chip_trang_thai::{Chip, KieuChip};
+        let mut v = Vec::new();
         if let Some((da, tong, _)) = &self.lo.chuan_bi {
-            tach(job);
-            job.append("Đang chuẩn bị lô ", 0.0, thuong.clone());
-            job.append(&format!("{}/{tong}", da.load(Ordering::Relaxed)), 0.0, dam.clone());
-            job.append(" file", 0.0, thuong.clone());
-            co = true;
+            v.push(Chip::moi(KieuChip::Dang, format!("Đang chuẩn bị lô {}/{tong} file", da.load(Ordering::Relaxed))));
         }
         for l in &self.lo.ds {
-            tach(job);
-            job.append(&format!("Lô {} file", l.files.len()), 0.0, dam.clone());
-            job.append(&format!(" (gửi {}): ", l.gui_luc), 0.0, thuong.clone());
+            let dau = format!("Lô {} file (gửi {}): ", crate::giao_dien::dinh_dang::so_nguyen(l.files.len()), l.gui_luc);
             let nhan_cho = self.lo.nhap.as_ref().is_some_and(|(j, _)| j == &l.job);
             if nhan_cho && self.loai_chon().map(|x| x.ten.as_str()) != Some(l.loai.as_str()) {
-                job.append(&format!("đã xong — chọn loại «{}» để nhận kết quả", l.loai), 0.0, loi.clone());
+                v.push(Chip::moi(KieuChip::Loi, format!("{dau}đã xong — chọn loại «{}» để nhận kết quả", l.loai)));
             } else if l.hong() {
-                job.append(&format!("{}{}", l.mo_ta(), l.loi.as_ref().map(|e| format!(" ({e})")).unwrap_or_default()), 0.0, loi.clone());
+                v.push(Chip::moi(KieuChip::Loi, format!("{dau}{}{}", l.mo_ta(), l.loi.as_ref().map(|e| format!(" ({e})")).unwrap_or_default())));
             } else {
-                job.append(l.mo_ta(), 0.0, dam.clone());
+                v.push(Chip::moi(KieuChip::Dang, format!("{dau}{}", l.mo_ta())));
             }
-            co = true;
         }
         if let Some(e) = &self.lo.loi {
-            tach(job);
-            job.append(e, 0.0, loi.clone());
-            co = true;
+            v.push(Chip::moi(KieuChip::Loi, e.clone()));
         }
-        co
+        v
     }
 
     /// Nút của lô ở thanh đáy (bố cục phải → trái). Trả `true` khi đang chuẩn bị lô (ẩn nút chạy).

@@ -769,7 +769,7 @@ mod tests {
         for t in &ten_file {
             assert!(tren_bucket.contains(&format!("{tien_to}{t}")), "gs://{bucket}/{tien_to}{t} không có trên bucket");
         }
-        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr: Default::default() };
+        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr: Default::default(), tat_suy_nghi: false };
         let g = GioiHan::default();
         let kn = kho.ket_noi(&g, "");
         let loai = super::super::loai_tai_lieu::co_san().remove(0);
@@ -864,7 +864,7 @@ mod tests {
         let bo_doc = std::env::var("DEMA4_E2E_OCR").unwrap_or_default();
         let (bucket, tien_to) = gcs.trim_start_matches("gs://").trim_end_matches('/').split_once('/').map(|(b, t)| (b.to_string(), format!("{t}/"))).expect("gs://bucket/thư mục");
         let ocr = DoiChieuOcr { bat: !bo_doc.is_empty(), bo_doc, tat_khung: false };
-        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr };
+        let kho = MoHinhKho { ma: "e2e".into(), ten: "Gemini JSON".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: model.clone(), vertex: true, lo_vung: String::new(), lo_file_khoa: khoa_json.clone(), xac_thuc_json: true, gui_anh: None, ocr, tat_suy_nghi: false };
         let kn = kho.ket_noi(&GioiHan::default(), "");
         // Gemini đời 2.x không xin khung (khung rất lệch): vùng chỉ còn từ đối chiếu OCR
         assert_eq!(kn.xin_khung, kho.ly_do_khong_khung().is_none(), "{model}: xin khung theo đời model");

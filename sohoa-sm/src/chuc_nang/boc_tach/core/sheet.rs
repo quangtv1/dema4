@@ -41,6 +41,8 @@ pub struct DichSheet {
     tab_id: Mutex<Option<i64>>,
     /// Đã ghi tab Thang màu trong phiên này.
     da_thang_mau: Mutex<bool>,
+    /// Tô màu đang chạy: (phần đã gửi, tổng số phần); (0, 0) = không tô. Giao diện đọc để báo tiến độ.
+    pub tien_do: Arc<Mutex<(usize, usize)>>,
 }
 
 /// ID sheet trong link `https://docs.google.com/spreadsheets/d/<id>/edit…` (hoặc dán thẳng ID).
@@ -304,7 +306,7 @@ impl DichSheet {
             CachGhi::AppsScript { .. } => String::new(),
         };
         let tab = if tab.trim().is_empty() { "Boc_tach".to_string() } else { tab.trim().to_string() };
-        Ok(Self { cach, sheet_id, tab, url_token: URL_TOKEN.into(), url_sheets: URL_SHEETS.into(), token: Mutex::new(None), da_chuan_bi: Mutex::new(false), tab_id: Mutex::new(None), da_thang_mau: Mutex::new(false) })
+        Ok(Self { cach, sheet_id, tab, url_token: URL_TOKEN.into(), url_sheets: URL_SHEETS.into(), token: Mutex::new(None), da_chuan_bi: Mutex::new(false), tab_id: Mutex::new(None), da_thang_mau: Mutex::new(false), tien_do: Default::default() })
     }
 
     /// Đổi địa chỉ Google sang máy chủ giả (test).
@@ -405,11 +407,20 @@ impl DichSheet {
         let ag = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(180))).http_status_as_error(false).build();
         let ag: ureq::Agent = ag.into();
         let url = format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id);
-        for phan in yc_to_mau(id, to).chunks(YC_TO_MAU_MOI_LAN) {
+        let yc = yc_to_mau(id, to);
+        let tong = yc.len().div_ceil(YC_TO_MAU_MOI_LAN);
+        let kq = self.to_mau_tung_phan(&ag, &url, tk, &yc, tong);
+        *self.tien_do.lock().unwrap() = (0, 0);
+        kq
+    }
+
+    fn to_mau_tung_phan(&self, ag: &ureq::Agent, url: &str, tk: &str, yc: &[Value], tong: usize) -> Result<(), String> {
+        for (k, phan) in yc.chunks(YC_TO_MAU_MOI_LAN).enumerate() {
+            *self.tien_do.lock().unwrap() = (k + 1, tong);
             let than = json!({ "requests": phan }).to_string();
             let mut lan = 0;
             loop {
-                match tra_loi_tho(ag.post(&url).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(than.as_str())) {
+                match tra_loi_tho(ag.post(url).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(than.as_str())) {
                     Ok(_) => break,
                     Err((429, _)) if lan < 4 => {
                         lan += 1;
@@ -594,12 +605,41 @@ impl DichSheet {
         if let CachGhi::AppsScript { .. } = &self.cach {
             return self.ghi_lai(&b.tieu_de, &b.dong);
         }
+        if b.thay_het {
+            return self.ghi_thay_het(b);
+        }
         let goc = self.doc_bang()?;
         let bang = super::tron_sheet::tron(&goc, b);
         self.ghi_lai(&bang[0], &bang[1..])?;
         // Điểm tin cậy: tô ô + tab Thang màu (lỗi tô màu không làm hỏng lần ghi dữ liệu, lần sau thử lại)
         if b.co_diem() {
             let tk = self.tk()?;
+            self.to_mau(&tk, &super::tron_sheet::o_can_to(&bang, b))?;
+            self.ghi_thang_mau(&tk)?;
+        }
+        Ok(())
+    }
+}
+
+impl DichSheet {
+    /// Đẩy lên: tab chỉ còn đúng bảng `b` — ghi đè giá trị, xoá dòng thừa, bỏ màu / ghi chú cũ của mọi dòng dữ liệu, bớt
+    /// số dòng của tab cho vừa bảng, rồi tô lại màu theo điểm tin cậy.
+    fn ghi_thay_het(&self, b: &super::tron_sheet::BangGhi) -> Result<(), String> {
+        self.ghi_lai(&b.tieu_de, &b.dong)?;
+        let tk = self.tk()?;
+        if let Some(id) = *self.tab_id.lock().unwrap() {
+            let so_dong = (b.dong.len() + 1).max(100);
+            let yc = json!({ "requests": [
+                { "updateCells": { "range": { "sheetId": id, "startRowIndex": 1 }, "fields": "userEnteredFormat.backgroundColor,note" } },
+                { "updateSheetProperties": { "properties": { "sheetId": id, "gridProperties": { "rowCount": so_dong } }, "fields": "gridProperties.rowCount" } },
+            ] });
+            let ag: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(180))).http_status_as_error(false).build().into();
+            tra_loi_tho(ag.post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(yc.to_string()))
+                .map_err(|(ma, tb)| format!("Xoá màu cũ trên Sheet lỗi — {}", loi_de_hieu(ma, tb)))?;
+        }
+        if b.co_diem() {
+            let mut bang = vec![b.tieu_de.clone()];
+            bang.extend(b.dong.iter().cloned());
             self.to_mau(&tk, &super::tron_sheet::o_can_to(&bang, b))?;
             self.ghi_thang_mau(&tk)?;
         }
@@ -678,6 +718,8 @@ impl DongBoSheet {
         c.thay_doi = true;
         c.ngay = true;
         c.tt.con_doi = true;
+        // Lần ghi mới: lỗi cũ không còn đúng (lỗi lại thì luồng nền đặt lại)
+        c.tt.loi = None;
     }
 
     /// Còn thay đổi chưa lên Sheet (đã đánh dấu, đang chờ bảng hoặc đang ghi).

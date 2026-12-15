@@ -1050,6 +1050,7 @@ fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
         xac_thuc_json: ma == "lo",
         gui_anh: None,
         ocr: Default::default(),
+        tat_suy_nghi: false,
     };
     b.ds_mo_hinh = vec![
         mh("g1", "GPU-01", LoaiMoHinh::NoiBo, "http://10.20.0.36:8001/v1", "Vintern-1B-v3_5"),

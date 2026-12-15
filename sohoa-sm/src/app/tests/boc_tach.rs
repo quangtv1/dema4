@@ -6,6 +6,9 @@ use super::*;
 /// "Tiếp tục"): bấm tiếp để chạy; Cổ điển chạy ngay.
 fn bam_chay(h: &mut egui_kittest::Harness<'_, UngDungChinh>, nhan: &str) {
     use egui_kittest::kittest::Queryable;
+    use crate::chuc_nang::boc_tach::gui::{ket_qua, Hop};
+    // Đã có kết quả: nút chạy cả thư mục mang nhãn "Chạy…" (hộp chọn file chưa OK / toàn bộ)
+    let nhan = if nhan.starts_with("Tiếp tục") || nhan == "Chạy lại tất cả" { "Chạy…" } else { nhan };
     let bat_dau = std::time::Instant::now();
     while h.query_by_label(nhan).is_none() {
         assert!(bat_dau.elapsed() < std::time::Duration::from_secs(10), "không thấy nút {nhan}");
@@ -14,6 +17,24 @@ fn bam_chay(h: &mut egui_kittest::Harness<'_, UngDungChinh>, nhan: &str) {
     }
     h.get_by_label(nhan).click();
     h.run_steps(3);
+    // Hộp chọn file: chờ đọc xong trạng thái OK rồi bấm "Chạy chưa OK và mới (n)"
+    if matches!(h.state().boc_tach.hop, Some(Hop::ChonChay(_))) {
+        let bat_dau = std::time::Instant::now();
+        let can = loop {
+            if let ket_qua::NguonOk::San { ok, .. } = h.state().boc_tach.nguon_ok() {
+                break h.state().boc_tach.chi_so_theo_sheet(&ok, ket_qua::ChonSheet::ChuaOkHoacMoi).len();
+            }
+            assert!(bat_dau.elapsed() < std::time::Duration::from_secs(10), "hộp chọn file không đọc xong trạng thái");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            h.run_steps(2);
+        };
+        h.run_steps(2);
+        h.get_by_label(&format!("Chạy chưa OK và mới ({})", crate::giao_dien::dinh_dang::so_nguyen(can))).click();
+        h.run_steps(3);
+        let bt = &h.state().boc_tach;
+        assert!(bt.dang_chay() || bt.tong_ket.is_some() || bt.hop_license.is_some(), "chọn chạy chưa OK và mới phải chạy");
+        return;
+    }
     let cho_xn = |h: &egui_kittest::Harness<'_, UngDungChinh>| matches!(h.state().boc_tach.hop, Some(crate::chuc_nang::boc_tach::gui::Hop::XacNhanChay(..)));
     if !cho_xn(h) {
         return;
@@ -153,12 +174,12 @@ fn boc_tach_ghi_excel_va_google_sheet_qua_apps_script() {
     assert!(matches!(&h.state().boc_tach.excel, Some(Ok(p)) if *p == f));
     let bang = crate::chuc_nang::muc_luc::core::doc_bang::doc(&f, None, 1).unwrap();
     assert_eq!(bang.dong.len(), 3);
-    // Excel cùng cột với Google Sheet: Đường dẫn, Trạng thái, Độ tin cậy, Ô cần kiểm đứng đầu (mô hình không trả xác suất
-    // chữ, file qua quy tắc → không có điểm, vẫn OK)
-    assert_eq!(&bang.tieu_de[..4], ["Đường dẫn", "Trạng thái", "Độ tin cậy", "Ô cần kiểm"]);
+    // Excel cùng cột với Google Sheet: Đường dẫn, Trạng thái, Độ tin cậy đứng đầu, không có cột Ô cần kiểm (ô cần kiểm
+    // tô nền; mô hình không trả xác suất chữ, file qua quy tắc → không có điểm, vẫn OK)
+    assert_eq!(&bang.tieu_de[..4], ["Đường dẫn", "Trạng thái", "Độ tin cậy", "Tên file"]);
     assert!(bang.dong[0][0].ends_with("VB01.pdf") && bang.dong[0][1] == "OK" && bang.dong[1][1] == "Lỗi");
-    assert_eq!((bang.dong[0][2].as_str(), bang.dong[0][3].as_str()), ("", ""));
-    assert_eq!((bang.dong[0][4].as_str(), bang.dong[0][9].as_str(), bang.dong[0][12].as_str()), ("VB01.pdf", "20/01/2015", "Trần Thị B"));
+    assert_eq!(bang.dong[0][2], "");
+    assert_eq!((bang.dong[0][3].as_str(), bang.dong[0][8].as_str(), bang.dong[0][11].as_str()), ("VB01.pdf", "20/01/2015", "Trần Thị B"));
     assert!(bang.dong[1][13].contains("500"));
     // Ghi lại cả tab (tab trống ở Cấu hình = tên thư mục nguồn); lần ghi cuối chứa đủ 3 file
     let yc: Vec<String> = nhan_as.try_iter().collect();
@@ -279,31 +300,37 @@ fn boc_tach_tru_1_luot_va_hoan_luot_khi_moi_file_loi() {
 fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan() {
     use crate::chuc_nang::boc_tach::gui::ket_qua::TrangThai;
     use egui_kittest::kittest::Queryable;
-    // Lần 1 đọc cả 3 file; lần 2 (Tiếp tục) chỉ được đọc VB03
-    let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_FILE), Err(500), Ok(BT_FILE), Ok(BT_FILE)]);
+    // Lần 1 đọc cả 3 file (VB02 lỗi 500 → chưa OK); lần 2 (chưa OK và mới) chỉ đọc VB02 và VB03 chưa có kết quả
+    let (d, mut h, kt) = boc_tach_license("tiep_tuc", 10, vec![Ok(BT_FILE), Err(500), Ok(BT_FILE), Ok(BT_FILE), Ok(BT_FILE)]);
     let dem_dong = || std::fs::read_to_string(crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d)).map_or(0, |s| s.lines().count());
     bam_chay(&mut h, "Bắt đầu");
     cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
     h.state_mut().boc_tach.tong_ket = None;
-    // Mô phỏng mở lại khi VB03 chưa đọc (tắt app giữa chừng)
+    // Mô phỏng mở lại khi VB03 chưa đọc (tắt app giữa chừng, chưa ghi Excel): không có Sheet / Excel → trạng thái theo
+    // kết quả trên máy
     h.state_mut().boc_tach.tt[2] = TrangThai::Cho;
+    if let Some(Ok(f)) = h.state().boc_tach.excel.clone() {
+        std::fs::remove_file(f).unwrap();
+    }
     h.run_steps(2);
-    h.get_by_label("Chạy lại tất cả"); // nút phụ có mặt
     // Lượt của lần 1 ghi lên trạm ở luồng nền: chờ xong rồi mới chụp số lượt (không thì lần sau thấy +2)
     let _ = kt.moc().recv_timeout(Duration::from_secs(5));
     let (truoc, luot) = (dem_dong(), kt.luot().unwrap().0);
     bam_chay(&mut h, "Tiếp tục (1)");
-    cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && matches!(s.boc_tach.tt[2], TrangThai::Xong(_)));
-    assert_eq!(dem_dong(), truoc + 1, "chỉ đọc 1 file chưa có kết quả, không đọc lại VB01 / VB02");
+    cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && matches!(s.boc_tach.tt[2], TrangThai::Xong(_)) && matches!(s.boc_tach.tt[1], TrangThai::Xong(_)));
+    assert_eq!(dem_dong(), truoc + 2, "chỉ đọc VB02 (chưa OK) và VB03 (chưa có kết quả), không đọc lại VB01 đã OK");
     h.state_mut().boc_tach.tong_ket = None;
     let _ = kt.moc().recv_timeout(Duration::from_secs(5));
-    // Đọc hết → nút chính là Chạy lại tất cả; Huỷ ở hộp xác nhận → không đọc, không trừ lượt
+    // Chạy lại toàn bộ (hộp chọn) → hộp xác nhận; Huỷ → không đọc, không trừ lượt
     h.run_steps(2);
     let luot_sau_tiep_tuc = kt.luot().unwrap().0;
     assert_eq!(luot_sau_tiep_tuc, luot + 1, "Tiếp tục = 1 lượt");
-    h.get_by_label("Chạy lại tất cả").click();
+    h.get_by_label("Chạy…").click();
+    h.run_steps(3);
+    h.get_by_label("Chạy lại toàn bộ (3)").click();
     h.run_steps(2);
     assert!(matches!(h.state().boc_tach.hop, Some(crate::chuc_nang::boc_tach::gui::Hop::XacNhanChayLai)));
+    h.run_steps(3);
     let truoc = dem_dong();
     h.get_by_label("Huỷ").click();
     h.run_steps(3);
@@ -425,7 +452,7 @@ fn doi_profile_cua_so_hep_khung_pdf_khong_tran_phai() {
 }
 
 /// Chạy thật nối mọi bước với 1 PDF: bóc tách (mô hình + OCR + điểm tin cậy theo cấu hình) → ghi Excel và Google Sheet
-/// → sửa 1 ô, Lưu → bấm "Đẩy lên" › "Thực hiện" → sửa ô đó trên Sheet → bấm "Kéo về" › "Thực hiện" → app và Excel nhận
+/// → sửa 1 ô, Lưu → bấm "Đẩy lên" › "Xoá và ghi lại" → sửa ô đó trên Sheet → bấm "Kéo về" › "Nhận bản Sheet" → app và Excel nhận
 /// giá trị Sheet → Kéo về lần nữa: không còn gì khác. Dùng 1 lượt license.
 /// DEMA4_E2E_THU_MUC=<thư mục 1 PDF> DEMA4_E2E_CFG=<.sohoa-sm.cfg> DEMA4_E2E_SHEET=<link Sheet thử> DEMA4_E2E_TAB=<tab>
 /// DEMA4_E2E_EXCEL=<file .xlsx ghi ra> DEMA4_E2E_SA=<khoá service account ghi Sheet>
@@ -517,7 +544,7 @@ fn boc_tach_that_1_pdf_excel_sheet_day_len_keo_ve() {
     let (td, _) = dong_sheet(&d);
     eprintln!("   Excel + Sheet đã ghi ({} cột)", td.len());
 
-    // 2. Sửa 1 ô (như Lưu) → Đẩy lên › Thực hiện
+    // 2. Sửa 1 ô (như Lưu) → Đẩy lên › Xoá và ghi lại
     let t = &loai.truong[1];
     let k = td.iter().position(|c| *c == t.ten_cot).unwrap();
     if let TrangThai::Xong(b) = &mut h.state_mut().boc_tach.tt[0] {
@@ -526,16 +553,17 @@ fn boc_tach_that_1_pdf_excel_sheet_day_len_keo_ve() {
         b.chua_day = true;
     }
     bam(&mut h, "Đẩy lên (1)");
-    cho(&mut h, 60, "so sánh Đẩy lên", &|s| s.boc_tach.kq.xac_nhan.is_some());
+    // Đẩy lên ghi lại cả tab theo bảng: hỏi ngay, không so với Sheet
+    cho(&mut h, 60, "hộp Đẩy lên", &|s| s.boc_tach.kq.xac_nhan.is_some());
     let x = h.state().boc_tach.kq.xac_nhan.as_ref().unwrap();
-    assert_eq!((x.huong, x.so_file, x.so_truong), (HuongDongBo::Day, 1, Some(1)));
-    bam(&mut h, "Thực hiện");
+    assert_eq!((x.huong, x.so_file, x.so_truong), (HuongDongBo::Day, h.state().boc_tach.files.len(), None));
+    bam(&mut h, "Xoá và ghi lại");
     assert!(h.state().boc_tach.kq.xac_nhan.is_none());
     cho(&mut h, 120, "ghi Sheet sau Đẩy lên", &sheet_ghi_xong);
     assert_eq!(dong_sheet(&d).1[k], "E2E-SUA-APP", "Sheet nhận giá trị Đẩy lên");
     eprintln!("2. Đẩy lên: Sheet có giá trị vừa sửa · {:?}", h.state().boc_tach.kq.tin_dong_bo);
 
-    // 3. Sửa ô đó trên Sheet → Kéo về › Thực hiện
+    // 3. Sửa ô đó trên Sheet → Kéo về › Nhận bản Sheet
     let mut bang = d.doc_bang().unwrap();
     let r = bang.iter().position(|r| r.first() == Some(&khoa)).unwrap();
     bang[r][k] = "E2E-SUA-SHEET".into();
@@ -544,7 +572,7 @@ fn boc_tach_that_1_pdf_excel_sheet_day_len_keo_ve() {
     cho(&mut h, 60, "so sánh Kéo về", &|s| s.boc_tach.kq.xac_nhan.is_some());
     let x = h.state().boc_tach.kq.xac_nhan.as_ref().unwrap();
     assert_eq!((x.huong, x.so_file, x.so_truong), (HuongDongBo::Keo, 1, Some(1)));
-    bam(&mut h, "Thực hiện");
+    bam(&mut h, "Nhận bản Sheet");
     let TrangThai::Xong(b) = &h.state().boc_tach.tt[0] else { unreachable!() };
     assert_eq!((b.gia_tri[&t.bien].as_str(), b.diem[&t.bien].diem), ("E2E-SUA-SHEET", 100));
     let ex = crate::chuc_nang::boc_tach::core::excel::doc_bang_tab(&excel, &h.state().boc_tach.tab_excel_ghi()).unwrap();

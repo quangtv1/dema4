@@ -19,6 +19,7 @@ use crate::giao_dien::widget::{kieu_o_chon, mui_ten_chon};
 use crate::giao_dien::bieu_tuong::{self as bt, BieuTuong};
 
 pub mod cau_hinh;
+mod chip_trang_thai;
 mod chon_profile;
 mod dau_vao;
 pub(crate) mod nang_cao_nguon;
@@ -59,6 +60,57 @@ pub struct FilePdf {
     pub id: Option<crate::chung::kho::Id>,
 }
 
+/// Danh sách PDF của nguồn kho nhớ lại lần liệt kê gần nhất (trong thư mục dữ liệu của bộ đệm): mở lại hiện bảng ngay.
+const FILE_DS_NHO: &str = "ds_file_kho.json";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct DongDsNho {
+    ten: String,
+    url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    id: Option<crate::chung::kho::Id>,
+}
+
+fn ds_file_nho(thu_muc: &Path) -> Option<Vec<FilePdf>> {
+    let s = std::fs::read_to_string(crate::chung::du_lieu_an::thu_muc_an(thu_muc).join(FILE_DS_NHO)).ok()?;
+    let ds: Vec<DongDsNho> = serde_json::from_str(&s).ok()?;
+    (!ds.is_empty()).then(|| ds.into_iter().map(|d| FilePdf { ten: d.ten, duong_dan: PathBuf::from(d.url), so_trang: 0, id: d.id }).collect())
+}
+
+/// Danh sách file tạm từ các file đã có kết quả (bản ghi mới nhất mỗi file, mọi loại tài liệu): URL dựng theo
+/// `goc/bucket/tiền tố/tên`. Chỉ để hiện bảng trong lúc liệt kê kho — liệt kê xong thay bằng danh sách thật.
+fn ds_tu_ket_qua(thu_muc: &Path, goc: &str, bucket: &str, tien_to: &str) -> Option<Vec<FilePdf>> {
+    let s = std::fs::read_to_string(crate::chuc_nang::boc_tach::core::luu::file_jsonl(thu_muc)).ok()?;
+    let mut theo_ten: BTreeMap<String, Option<crate::chung::kho::Id>> = BTreeMap::new();
+    for ((ten, _), b) in crate::chuc_nang::boc_tach::core::luu::doc_tat_ca(&s) {
+        let id = theo_ten.entry(ten).or_default();
+        if id.is_none() {
+            *id = b.id;
+        }
+    }
+    let ds: Vec<FilePdf> = theo_ten
+        .into_iter()
+        .filter_map(|(ten, id)| {
+            let mut u = url::Url::parse(goc).ok()?;
+            u.path_segments_mut().ok()?.pop_if_empty().push(bucket.trim()).extend(format!("{tien_to}{ten}").split('/'));
+            Some(FilePdf { duong_dan: PathBuf::from(u.to_string()), ten, so_trang: 0, id })
+        })
+        .collect();
+    (!ds.is_empty()).then_some(ds)
+}
+
+fn ghi_ds_file_nho(thu_muc: &Path, files: &[FilePdf]) {
+    let ds: Vec<DongDsNho> = files.iter().map(|f| DongDsNho { ten: f.ten.clone(), url: f.duong_dan.to_string_lossy().into_owned(), id: f.id }).collect();
+    let an = crate::chung::du_lieu_an::thu_muc_an(thu_muc);
+    if std::fs::create_dir_all(&an).is_ok() {
+        // Ghi file tạm rồi đổi tên: tắt app giữa chừng không để lại danh sách dở
+        let tam = an.join(format!("{FILE_DS_NHO}.tam"));
+        if serde_json::to_vec(&ds).ok().is_some_and(|b| std::fs::write(&tam, b).is_ok()) {
+            let _ = std::fs::rename(&tam, an.join(FILE_DS_NHO));
+        }
+    }
+}
+
 /// Cỡ chữ khối Kết quả (%): bước, nhỏ nhất, lớn nhất.
 pub(crate) const BUOC_CO_CHU: u16 = 10;
 pub(crate) const CO_CHU_NHO: u16 = 70;
@@ -79,12 +131,19 @@ pub(crate) enum Hop {
     XacNhanChayLai,
     /// Mẫu Red Hat: hộp xác nhận trước khi chạy `ds` (nút chạy nào đã bấm) — Cổ điển chạy ngay.
     XacNhanChay(Vec<usize>, ket_qua::NutChay),
+    /// Bấm chạy: so trạng thái OK (Google Sheet → Excel → kết quả trên máy) với thư mục rồi chọn "chưa OK và file mới"
+    /// hoặc "chạy lại toàn bộ". `true` = đã yêu cầu đọc lại trạng thái lúc mở hộp.
+    ChonChay(bool),
 }
 
 pub struct ManBocTach {
     pub thu_muc: String,
     pub files: Vec<FilePdf>,
     quet: Option<Receiver<Result<Vec<FilePdf>, String>>>,
+    /// Số PDF đã liệt kê được trên kho trong lượt quét đang chạy (thanh đáy đếm dần).
+    dem_quet: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    /// Bảng đang hiện danh sách file nhớ từ lần mở trước, chờ liệt kê lại trên kho xong để cập nhật.
+    pub(crate) ds_nho: bool,
     loi_quet: Option<String>,
     pub ds_loai: Vec<LoaiTaiLieu>,
     pub loai: Option<usize>,
@@ -143,6 +202,8 @@ pub struct ManBocTach {
     /// Khoá (đường dẫn đầy đủ) các file vừa đọc / sửa trong phiên ghi Sheet này: thay dòng cùng khoá trên Sheet; kết quả
     /// cũ khác chỉ thêm khi Sheet chưa có (không đè trạng thái người dùng đã sửa trên Sheet).
     pub(crate) doc_lan_nay: std::collections::HashSet<String>,
+    /// Đẩy lên vừa bấm: bảng nộp tới cho Sheet ghi lại cả tab (xoá sạch rồi ghi), dùng 1 lần.
+    pub(crate) day_thay_het: std::cell::Cell<bool>,
     /// Sheet chọn lúc chạy (ghi vào Sheet có sẵn thay cho cấu hình của profile); `None` = theo profile.
     pub(crate) sheet_dich: Option<ket_qua::SheetChon>,
     /// Trạng thái từng file đọc từ Sheet đích có sẵn (để đọc lại file chưa OK).
@@ -212,6 +273,8 @@ impl Default for ManBocTach {
             thu_muc: String::new(),
             files: vec![],
             quet: None,
+            dem_quet: Default::default(),
+            ds_nho: false,
             loi_quet: None,
             ds_loai: loai_tai_lieu::doc(&loai_tai_lieu::file_mac_dinh()),
             loai: None,
@@ -249,6 +312,7 @@ impl Default for ManBocTach {
             khoang_sheet: crate::chuc_nang::boc_tach::core::sheet::KHOANG_GHI,
             tab_sheet: String::new(),
             doc_lan_nay: Default::default(),
+            day_thay_het: Default::default(),
             sheet_dich: None,
             sheet_tt: None,
             tab_excel: None,
@@ -446,6 +510,7 @@ impl ManBocTach {
         self.files.clear();
         self.tt.clear();
         self.loi_quet = None;
+        self.ds_nho = false;
         self.truong.dat_lai_file();
         if self.thu_muc.trim().is_empty() {
             self.quet = None;
@@ -467,11 +532,20 @@ impl ManBocTach {
         use crate::chuc_nang::boc_tach::core::nguon_s3;
         self.quet_thu_muc(String::new(), ctx);
         self.thu_muc = thu_muc.display().to_string();
+        // Danh sách file nhớ từ lần mở trước: hiện bảng + kết quả đã bóc ngay, liệt kê lại trên kho ở nền rồi cập nhật
+        // Chưa có danh sách nhớ (lần đầu mở): dựng tạm từ các file đã có kết quả trong `boc_tach.jsonl`
+        if let Some(ds) = ds_file_nho(&thu_muc).or_else(|| ds_tu_ket_qua(&thu_muc, &goc, &bucket, khach.tien_to())) {
+            self.files = ds;
+            self.ds_nho = true;
+            self.nap_ket_qua();
+        }
         let (gui, nhan) = mpsc::channel();
         let ctx = ctx.clone();
+        let dem = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        self.dem_quet = dem.clone();
         std::thread::spawn(move || {
             let tien_to = khach.tien_to().to_string();
-            let kq = nguon_s3::liet_ke_pdf(&khach, crate::chung::luu_tru_s3::s3::NGHI_THU_LAI)
+            let kq = nguon_s3::liet_ke_pdf_dem(&khach, crate::chung::luu_tru_s3::s3::NGHI_THU_LAI, &dem)
                 .map_err(|e| e.chu())
                 .and_then(|ds| {
                     std::fs::create_dir_all(&thu_muc).map_err(|e| format!("Không tạo được thư mục kết quả {}: {e}", thu_muc.display()))?;
@@ -480,6 +554,7 @@ impl ManBocTach {
                         .map(|t| FilePdf { ten: crate::chuc_nang::tach_van_ban::core::nhan::duong_dan_ghi(&thu_muc, &thu_muc.join(&t.tuong_doi)), duong_dan: PathBuf::from(t.url), so_trang: 0, id: Some(t.id) })
                         .collect();
                     crate::chuc_nang::boc_tach::core::theo_id::bo_sung(&thu_muc, &files.iter().map(|f| (f.ten.clone(), f.id)).collect::<Vec<_>>());
+                    ghi_ds_file_nho(&thu_muc, &files);
                     Ok(files)
                 });
             let _ = gui.send(kq);
@@ -498,6 +573,13 @@ impl ManBocTach {
             match n.try_recv() {
                 Ok(kq) => {
                     self.quet = None;
+                    let nho = std::mem::take(&mut self.ds_nho);
+                    // Liệt kê lại trên kho ra đúng danh sách đang hiện: giữ nguyên bảng, dòng đang xem, phần đang sửa
+                    if nho && kq.as_ref().is_ok_and(|ds| *ds == self.files) {
+                        self.ap_cho_tu_scan();
+                        return;
+                    }
+                    let ten_xem = self.files.get(self.kq.i_xem).map(|f| f.ten.clone());
                     match kq {
                         Ok(ds) => {
                             // Nguồn trên kho đọc thẳng URL: tải sẵn vài file đầu để khung xem PDF mở ngay
@@ -505,10 +587,16 @@ impl ManBocTach {
                             xem_pdf::tai_truoc(urls);
                             self.files = ds;
                         }
-                        Err(e) => self.loi_quet = Some(e),
+                        Err(e) => {
+                            // Không liệt kê được trên kho: bỏ cả danh sách nhớ lần trước (file có thể đã đổi, đọc URL cũng không được)
+                            if nho {
+                                self.files.clear();
+                            }
+                            self.loi_quet = Some(e);
+                        }
                     }
                     self.truong.dat_lai_file();
-                    self.kq.i_xem = 0;
+                    self.kq.i_xem = ten_xem.and_then(|t| self.files.iter().position(|f| f.ten == t)).unwrap_or(0);
                     self.nap_ket_qua();
                     self.ap_cho_tu_scan();
                 }
@@ -833,7 +921,16 @@ impl ManBocTach {
         }
         if self.dong_trang_thai(&mut job, c) {
         } else if self.quet.is_some() {
-            job.append("Đang tìm file PDF…", 0.0, c.thuong.clone());
+            let n = self.dem_quet.load(std::sync::atomic::Ordering::Relaxed);
+            if self.ds_nho {
+                job.append("Đang hiện ", 0.0, c.thuong.clone());
+                job.append(&so_nguyen(self.files.len()), 0.0, c.dam.clone());
+                job.append(" file đã lưu · đang cập nhật danh sách PDF trên kho: ", 0.0, c.thuong.clone());
+            } else {
+                job.append("Đang tìm file PDF: ", 0.0, c.thuong.clone());
+            }
+            job.append(&so_nguyen(n), 0.0, c.dam.clone());
+            job.append(" file…", 0.0, c.thuong.clone());
         } else if let Some(e) = &self.loi_quet {
             job.append(e, 0.0, c.loi.clone());
         } else if !self.files.is_empty() {
@@ -869,15 +966,15 @@ impl ManBocTach {
         let (chu, goi_y) = match nut {
             _ if !san_sang => ("Bắt đầu".to_string(), "Cần có nguồn có file PDF, profile có mô hình đọc dùng được và loại tài liệu".to_string()),
             ket_qua::NutChay::BatDau => ("Bắt đầu".into(), if self.nhieu_nguon() { "Đọc mọi file PDF của mọi nguồn trong profile".into() } else { "Đọc mọi file PDF trong thư mục".into() }),
-            ket_qua::NutChay::TiepTuc(n) => (format!("Tiếp tục ({n})"), format!("Chỉ đọc {n} file chưa có kết quả — file đã đọc giữ nguyên, không đọc lại")),
-            ket_qua::NutChay::ChayLaiTatCa => ("Chạy lại tất cả".into(), "Mọi file đã có kết quả — đọc lại cả thư mục (hỏi xác nhận trước)".into()),
+            ket_qua::NutChay::TiepTuc(_) | ket_qua::NutChay::ChayLaiTatCa => ("Chạy…".into(), "So trạng thái OK (Google Sheet → Excel → kết quả trên máy) với thư mục, rồi chọn chạy file chưa OK và file mới, hoặc chạy lại toàn bộ".into()),
             ket_qua::NutChay::ChayLaiLoc(k) => (format!("Chạy lại ({k})"), format!("Đọc lại {k} file đang hiện theo bộ lọc")),
         };
         // Gọi theo lô: nút gửi lô thay vì đọc ngay
         let (chu, goi_y) = if san_sang && self.lo_bat(cfg) {
             let chu = match nut {
-                ket_qua::NutChay::TiepTuc(k) | ket_qua::NutChay::ChayLaiLoc(k) => format!("Gửi lô ({k})"),
-                _ => "Gửi lô".into(),
+                ket_qua::NutChay::ChayLaiLoc(k) => format!("Gửi lô ({k})"),
+                ket_qua::NutChay::BatDau => "Gửi lô".into(),
+                _ => "Gửi lô…".into(),
             };
             (chu, format!("{goi_y} — gửi theo lô Vertex: rẻ ~50%, kết quả về trong vài phút tới 24 giờ, app tự nhận khi xong (đổi ở profile)"))
         } else {
@@ -899,10 +996,11 @@ impl ManBocTach {
         self.ke_hoach = ket_qua::KeHoach { nguon_khac, chay_lai_loi: false, pro: false };
     }
 
-    /// Bấm nút chạy chính. `xac_nhan` (mẫu Red Hat): hỏi trước, trừ "Chạy lại tất cả" vốn đã có hộp riêng; Cổ điển chạy ngay.
+    /// Bấm nút chạy chính: chạy cả thư mục (Bắt đầu / Tiếp tục / Chạy lại tất cả) → hộp so trạng thái OK để chọn
+    /// "chưa OK và file mới" hay "toàn bộ"; chạy lại theo bộ lọc: `xac_nhan` (mẫu Red Hat) hỏi trước, Cổ điển chạy ngay.
     fn bam_nut_chay(&mut self, nut: ket_qua::NutChay, hien: Vec<usize>, xac_nhan: bool) {
         match nut {
-            ket_qua::NutChay::ChayLaiTatCa => self.hop = Some(Hop::XacNhanChayLai),
+            ket_qua::NutChay::BatDau | ket_qua::NutChay::TiepTuc(_) | ket_qua::NutChay::ChayLaiTatCa => self.hop = Some(Hop::ChonChay(false)),
             _ => {
                 let ds = if let ket_qua::NutChay::TiepTuc(_) = nut { ket_qua::chi_so_chua_doc(&self.tt) } else { hien };
                 if xac_nhan {
@@ -925,10 +1023,14 @@ impl ManBocTach {
                 loi: crate::giao_dien::widget::chu_dong(DO, false),
             };
             let job = self.job_dong_day(cfg, &kieu);
+            let chips = self.chip_day();
             if !job.text.is_empty() {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), Sense::hover());
                 bt::ve(ui.painter(), r, BieuTuong::ThongTin, CHU_PHU);
                 ui.label(job);
+            }
+            if chip_trang_thai::ve_ca(ui, &chips, (ui.available_width() - 320.0).max(160.0)) {
+                self.kq.tin_dong_bo = None;
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if let Some(c) = &self.chay {
@@ -950,10 +1052,6 @@ impl ManBocTach {
                 let (nut, chu, goi_y, bat, hien) = self.nut_chay_hien_tai(cfg);
                 if ui.add_enabled(bat, nut_mau(&chu, if bat { XANH_LA } else { NUT_TAT }).min_size(egui::vec2(chu_de::khung(130.0), chu_de::khung(28.0)))).on_hover_text(&goi_y).on_disabled_hover_text(&goi_y).clicked() {
                     self.bam_nut_chay(nut, hien, false);
-                }
-                // Còn file chưa đọc: "Chạy lại tất cả" là nút phụ, vẫn phải xác nhận
-                if bat && matches!(nut, ket_qua::NutChay::TiepTuc(_)) && ui.add(egui::Button::new("Chạy lại tất cả").min_size(egui::vec2(chu_de::khung(0.0), chu_de::khung(28.0)))).on_hover_text("Đọc lại cả thư mục, kể cả file đã có kết quả (hỏi xác nhận trước)").clicked() {
-                    self.hop = Some(Hop::XacNhanChayLai);
                 }
                 // Xem lại kết quả khi chưa tắt app: ưu tiên Google Sheet, không có thì mở file Excel
                 if let Some(noi) = self.noi_xem_ket_qua(cfg) {
@@ -992,7 +1090,7 @@ impl ManBocTach {
         }
         self.hop_dang_chay_rh(ctx);
         // Đang chạy: không áp thay đổi loại tài liệu (đóng popup nếu đang mở)
-        if self.dang_chay() && matches!(self.hop, Some(Hop::Sua(_) | Hop::XacNhanXoa(_) | Hop::LuuMoi(..) | Hop::XacNhanChayLai | Hop::XacNhanChay(..))) {
+        if self.dang_chay() && matches!(self.hop, Some(Hop::Sua(_) | Hop::XacNhanXoa(_) | Hop::LuuMoi(..) | Hop::XacNhanChayLai | Hop::XacNhanChay(..) | Hop::ChonChay(_))) {
             self.hop = None;
         }
         let la_red_hat = crate::giao_dien::bang_kieu::bang(ctx).la_red_hat;
@@ -1043,6 +1141,25 @@ impl ManBocTach {
                 Some(false) => sau = Some(Hop::Sua(b.clone())),
                 None => {}
             },
+            Hop::ChonChay(da_doc) => {
+                // Mở hộp: đọc lại trạng thái lúc này (người duyệt có thể vừa sửa Sheet)
+                if !std::mem::replace(da_doc, true) {
+                    self.doc_lai_sheet_tt(cfg, ctx);
+                }
+                let lo = self.lo_bat(cfg);
+                match self.ve_chon_chay(ctx, lo) {
+                    Some(ket_qua::ChonChay::ChuaOk(ok)) => {
+                        let chon = ket_qua::ChonSheet::ChuaOkHoacMoi;
+                        self.yeu_cau_chay = Some(self.chi_so_theo_sheet(&ok, chon));
+                        self.ke_hoach = ket_qua::KeHoach { nguon_khac: self.nhieu_nguon().then(|| ket_qua::DsChay::TheoSheet { ok, chon }), chay_lai_loi: false, pro: false };
+                        dong = true;
+                    }
+                    Some(ket_qua::ChonChay::ToanBo) => sau = Some(Hop::XacNhanChayLai),
+                    Some(ket_qua::ChonChay::DocLai) => self.doc_lai_sheet_tt(cfg, ctx),
+                    Some(ket_qua::ChonChay::Huy) => dong = true,
+                    None => {}
+                }
+            }
             Hop::XacNhanChayLai => {
                 let tong = self.files.len();
                 let da_co = (0..tong).filter(|&i| !matches!(self.tt.get(i), Some(ket_qua::TrangThai::Cho) | None)).count();
@@ -1166,7 +1283,7 @@ mod tests {
         let bg = |file: &str, id| {
             let mut gia_tri = std::collections::BTreeMap::new();
             gia_tri.insert("so".to_string(), "15/TTr".to_string());
-            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id, diem: Default::default(), vung: Default::default(), chua_day: false }
+            BanGhi { file: file.into(), loai: loai.clone(), so_trang: 2, gia_tri, loi: None, sua: vec![], canh_bao: None, giay: 0.0, token_vao: 0, token_ra: 0, tho: vec![], luc: 1, id, diem: Default::default(), vung: Default::default(), lan: String::new(), mo_hinh: String::new(), chua_day: false }
         };
         // Con: kết quả mới (có id); Cu: kết quả bản cũ (không id)
         let id_a = crate::chung::kho::ids_cua(&[con.join("a.pdf")])[0];
@@ -1259,5 +1376,24 @@ mod tests {
         assert_eq!(m.so_trang_doc(), 1 + 2 + 2, "đầu + cuối");
         m.chon_trang = "cuối".into();
         assert_eq!(m.so_trang_doc(), 3);
+    }
+
+    #[test]
+    fn chua_co_danh_sach_nho_thi_dung_tam_tu_ket_qua_da_luu() {
+        let d = std::env::temp_dir().join(format!("sohoa_ds_tu_kq_{}", std::process::id()));
+        let an = crate::chung::du_lieu_an::thu_muc_an(&d);
+        let _ = std::fs::remove_dir_all(&an);
+        assert!(ds_tu_ket_qua(&d, "https://storage.googleapis.com", "saomai", "qn/").is_none());
+        let jsonl = crate::chuc_nang::boc_tach::core::luu::file_jsonl(&d);
+        let l = &loai_tai_lieu::co_san()[0];
+        use crate::chuc_nang::boc_tach::core::luu::BanGhi;
+        let bg = |file: &str, id| BanGhi { id, ..BanGhi::loi(file, l, 1, "x") };
+        crate::chuc_nang::boc_tach::core::luu::ghi_them(&jsonl, &bg("con/b.pdf", Some((1, 2)))).unwrap();
+        crate::chuc_nang::boc_tach::core::luu::ghi_them(&jsonl, &bg("a.pdf", None)).unwrap();
+        let ds = ds_tu_ket_qua(&d, "https://storage.googleapis.com", "saomai", "qn/").unwrap();
+        assert_eq!(ds.iter().map(|f| f.ten.as_str()).collect::<Vec<_>>(), ["a.pdf", "con/b.pdf"]);
+        assert_eq!(ds[1].duong_dan, PathBuf::from("https://storage.googleapis.com/saomai/qn/con/b.pdf"));
+        assert_eq!(ds[1].id, Some((1, 2)));
+        let _ = std::fs::remove_dir_all(&an);
     }
 }

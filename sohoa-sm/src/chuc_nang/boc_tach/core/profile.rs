@@ -85,6 +85,9 @@ pub struct MoHinhKho {
     /// Đối chiếu OCR (Document AI) sau khi đọc mỗi file — chỉ dùng được với Gemini xác thực service account.
     #[serde(default, skip_serializing_if = "DoiChieuOcr::la_mac_dinh")]
     pub ocr: DoiChieuOcr,
+    /// Gemini: tắt suy nghĩ trước khi trả lời (token suy nghĩ tính giá như token trả lời, ~90% phần ra khi bóc tách).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tat_suy_nghi: bool,
 }
 
 /// Tuỳ chọn "Đối chiếu OCR (Document AI)" của 1 mô hình Gemini service account.
@@ -445,6 +448,7 @@ impl MoHinhKho {
         }
         k.xin_khung = self.ly_do_khong_khung().is_none() && !self.ocr.tat_khung;
         k.chi_anh = self.chi_anh();
+        k.tat_suy_nghi = n == NhaCungCap::Gemini && self.tat_suy_nghi;
         k.cho_toi_da = std::time::Duration::from_secs(g.cho_s as u64);
         k.max_tokens = g.max_tokens;
         k.nhip = std::sync::Arc::new(super::mo_hinh::NhipGoi::moi(g.yeu_cau_phut));
@@ -575,7 +579,7 @@ mod tests {
     use super::*;
 
     fn mh(ma: &str, loai: LoaiMoHinh) -> MoHinhKho {
-        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default() }
+        MoHinhKho { ma: ma.into(), ten: ma.into(), loai, dia_chi: String::new(), model: String::new(), vertex: false, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default(), tat_suy_nghi: false }
     }
 
     #[test]

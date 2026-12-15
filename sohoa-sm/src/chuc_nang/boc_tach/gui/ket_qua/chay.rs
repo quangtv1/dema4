@@ -90,6 +90,8 @@ use crate::chuc_nang::boc_tach::core::lo_vertex::KetQuaLo;
 /// Một lần chạy cả profile (bao quanh các lần chạy từng thư mục nguồn).
 pub(crate) struct LanChayProfile {
     bat_dau: Instant,
+    /// Mã lần chạy (`yyyymmdd-HHMMSS` lúc bấm chạy), ghi vào mọi bản ghi của lần này.
+    ma: String,
     /// Lượt license của lần chạy; `None` khi chạy lại file lỗi (dùng lượt của lần trước).
     license: Option<crate::chung::license::LanChay>,
     hang_doi: VecDeque<ViecNguon>,
@@ -125,6 +127,8 @@ pub(crate) struct SheetLam {
     pub ds: DongBoSheet,
     /// Link Sheet (Sheet tạo mới: có sau lần ghi đầu) — nút "Mở GSheet".
     pub link: Arc<std::sync::Mutex<String>>,
+    /// Tiến độ tô màu của luồng ghi (phần đã gửi, tổng); None = cách ghi không báo.
+    pub tien_do: Option<Arc<std::sync::Mutex<(usize, usize)>>>,
 }
 
 /// Sheet có sẵn chọn lúc chạy (Sheet lần trước / dán link).
@@ -134,6 +138,13 @@ pub(crate) struct SheetChon {
     pub link: String,
     /// Tab chọn trong hộp chọn Sheet; trống = tab của profile / tab mặc định.
     pub tab: String,
+}
+
+/// Nguồn trạng thái OK dùng để chọn file khi bấm chạy.
+pub(crate) enum NguonOk {
+    Dang,
+    Loi(String),
+    San { nguon: &'static str, ok: Arc<HashMap<String, bool>> },
 }
 
 /// Đọc trạng thái từng file trên Sheet đích (nền): khoá đường dẫn → OK hay chưa.
@@ -302,6 +313,7 @@ impl ManBocTach {
         let ten_hien = if self.nhieu_nguon() { format!("{} — {ten_mo_hinh}", p.ten.trim()) } else { ten_mo_hinh };
         self.lan = Some(LanChayProfile {
             bat_dau: Instant::now(),
+            ma: chrono::Local::now().format("%Y%m%d-%H%M%S").to_string(),
             license,
             hang_doi: hang,
             mau,
@@ -404,6 +416,7 @@ impl ManBocTach {
         // Nhận lô: kết quả có sẵn cả, không đẩy Sheet giữa chừng (mỗi lần ghi lại cả tab vài chục nghìn dòng) — hết lần
         // chạy `ket_thuc_lan` ghi Excel + Sheet 1 lần
         let nhan_lo = self.chay.as_ref().is_some_and(|c| c.lo.is_some());
+        let ma_lan = self.lan.as_ref().map_or_else(String::new, |l| l.ma.clone());
 
         loop {
             let Some(c) = &mut self.chay else { return };
@@ -430,7 +443,8 @@ impl ManBocTach {
                     }
                 }
                 SuKien::Xong(i, kq) => {
-                    let b = BanGhi { id: self.files[i].id, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
+                    let mo_hinh = if kq.mo_hinh.is_empty() { c.mo_hinh.clone() } else { kq.mo_hinh.clone() };
+                    let b = BanGhi { id: self.files[i].id, lan: ma_lan.clone(), mo_hinh, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
                     let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi_chua_day(&goc, &b);
                     c.xong += 1;
                     c.chua_xong.remove(&i);
@@ -449,7 +463,7 @@ impl ManBocTach {
                         _ => e,
                     };
                     let Some(c) = &mut self.chay else { return };
-                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi_chua_day(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
+                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi_chua_day(&goc, &BanGhi { id: self.files[i].id, lan: ma_lan.clone(), mo_hinh: c.mo_hinh.clone(), ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
                     c.chua_xong.remove(&i);
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
@@ -604,8 +618,8 @@ impl ManBocTach {
     fn bang_sheet(&self, loai: &LoaiTaiLieu) -> BangGhi {
         let nhieu = self.nhieu_nguon();
         use crate::chuc_nang::boc_tach::core::diem_tin_cay;
-        // Đường dẫn (khoá) · Trạng thái · Độ tin cậy · Ô cần kiểm · các cột như Excel
-        let mut tieu_de = [tron_sheet::COT_DUONG_DAN, tron_sheet::COT_TRANG_THAI, tron_sheet::COT_DO_TIN_CAY, tron_sheet::COT_O_CAN_KIEM].map(String::from).to_vec();
+        // Đường dẫn (khoá) · Trạng thái · Độ tin cậy · các cột như Excel (ô cần kiểm: tô nền theo điểm, không có cột riêng)
+        let mut tieu_de = [tron_sheet::COT_DUONG_DAN, tron_sheet::COT_TRANG_THAI, tron_sheet::COT_DO_TIN_CAY].map(String::from).to_vec();
         tieu_de.extend(if nhieu { excel::tieu_de_nhieu_nguon(loai, true) } else { excel::tieu_de(loai, true) });
         let nguon: Vec<usize> = if nhieu { (0..self.nguon_lam.len()).collect() } else { vec![self.i_nguon] };
         let (mut thay, mut them) = (Vec::new(), Vec::new());
@@ -616,7 +630,7 @@ impl ManBocTach {
                 let khoa = self.khoa_file(j, &d.ten_file);
                 let dtc = d.do_tin_cay().filter(|_| d.loi.is_none());
                 let tt = diem_tin_cay::trang_thai(d.loi.is_some(), dtc).to_string();
-                let mut dong = vec![khoa.clone(), tt, dtc.map_or_else(String::new, |x| x.to_string()), diem_tin_cay::o_can_kiem(loai, &d.diem)];
+                let mut dong = vec![khoa.clone(), tt, dtc.map_or_else(String::new, |x| x.to_string())];
                 dong.extend(if nhieu { excel::dong_chu_nhieu_nguon(&nhan, &d, true) } else { excel::dong_chu(&d, true) });
                 let o: Vec<tron_sheet::ToO> = loai.truong.iter().zip(&d.gia_tri).zip(&d.diem).filter_map(|((t, g), x)| x.clone().map(|diem| tron_sheet::ToO { cot: t.ten_cot.clone(), gia_tri: g.clone(), diem })).collect();
                 if !o.is_empty() {
@@ -627,7 +641,7 @@ impl ManBocTach {
         }
         let so_thay = thay.len();
         thay.extend(them);
-        BangGhi { tieu_de, dong: thay, so_thay, to_o }
+        BangGhi { tieu_de, dong: thay, so_thay, to_o, thay_het: false }
     }
 
     /// Đường dẫn đầy đủ của file `ten` (tương đối trong nguồn `j`): thư mục máy → đường dẫn trên máy; kho →
@@ -706,15 +720,18 @@ impl ManBocTach {
     pub(crate) fn doc_sheet_tt(&mut self, cfg: &CauHinhBocTach, link: String, tab: String, ctx: &egui::Context) {
         let (gui, nhan) = mpsc::channel();
         // Có Sheet: đọc Sheet; Sheet không đọc được (mất mạng, lỗi quyền…) hoặc không tick Sheet → đọc Excel
+        let co_sheet = !link.is_empty();
         let d = if link.is_empty() { Err(String::new()) } else { dich_sa(cfg, &link, &tab) };
         let excel_f = self.duong_dan_excel(cfg).filter(|f| f.exists());
         let tab_excel = self.tab_excel_ghi();
         let ctx2 = ctx.clone();
         std::thread::spawn(move || {
             let tu_sheet = d.and_then(|d| d.doc_bang()).map(|b| tron_sheet::trang_thai_theo_khoa(&b));
+            // Đã gán Sheet mà đọc lỗi: báo lỗi, không chuyển sang Excel (Excel có thể cũ hơn → gửi đọc thừa file đã OK)
             let kq = match (tu_sheet, excel_f) {
                 (Ok(m), _) => (Ok(m), false),
-                (Err(_), Some(f)) => (excel::doc_bang_tab(&f, &tab_excel).map(|b| tron_sheet::trang_thai_theo_khoa(&b)), true),
+                (Err(e), _) if co_sheet => (Err(format!("Không đọc được Google Sheet: {e}")), false),
+                (Err(_), Some(f)) => (excel::doc_bang_tab(&f, &tab_excel).map(|b| tron_sheet::trang_thai_theo_khoa(&b)).map_err(|e| format!("Không đọc được file Excel: {e}")), true),
                 (Err(e), None) => (Err(e), false),
             };
             let _ = gui.send(kq);
@@ -729,8 +746,10 @@ impl ManBocTach {
         if self.sheet_tt.as_ref().is_some_and(DocTrangThaiSheet::dang) {
             return;
         }
-        if let Some((link, tab)) = self.dich_trang_thai(cfg) {
-            self.doc_sheet_tt(cfg, link, tab, ctx);
+        match self.dich_trang_thai(cfg) {
+            Some((link, tab)) => self.doc_sheet_tt(cfg, link, tab, ctx),
+            // Không còn Sheet / Excel (bỏ tick, file Excel bị xoá): bỏ trạng thái cũ, dùng kết quả trên máy
+            None => self.sheet_tt = None,
         }
     }
 
@@ -747,6 +766,35 @@ impl ManBocTach {
         if self.lan.is_none() && self.cho_chay.is_none() {
             self.ke_hoach.pro = false;
         }
+    }
+
+    /// Trạng thái OK từng file để chọn file khi bấm chạy, theo thứ tự ưu tiên: Google Sheet đích → file Excel → kết quả
+    /// đã lưu trên máy (không có Sheet lẫn Excel). Sheet / Excel đang đọc → `Dang`; đọc lỗi → `Loi` (không tự chuyển nguồn).
+    pub(crate) fn nguon_ok(&self) -> NguonOk {
+        match &self.sheet_tt {
+            Some(d) if d.dang() => NguonOk::Dang,
+            Some(d) => match &d.kq {
+                Some(Ok(ok)) => NguonOk::San { nguon: if d.tu_excel { "file Excel kết quả" } else { "Google Sheet" }, ok: ok.clone() },
+                Some(Err(e)) => NguonOk::Loi(e.clone()),
+                None => NguonOk::Dang,
+            },
+            None => NguonOk::San { nguon: "kết quả đã lưu trên máy", ok: Arc::new(self.ok_tren_may()) },
+        }
+    }
+
+    /// Khoá đường dẫn → OK theo kết quả trên máy (cùng cách tính cột Trạng thái ghi ra Sheet), mọi nguồn của profile.
+    fn ok_tren_may(&self) -> HashMap<String, bool> {
+        use crate::chuc_nang::boc_tach::core::diem_tin_cay;
+        let Some(loai) = self.loai_chon() else { return HashMap::new() };
+        let nguon: Vec<usize> = if self.nhieu_nguon() { (0..self.nguon_lam.len()).collect() } else { vec![self.i_nguon] };
+        let mut ok = HashMap::new();
+        for j in nguon {
+            for d in self.dong_cua_nguon(j, loai) {
+                let tt = diem_tin_cay::trang_thai(d.loi.is_some(), d.do_tin_cay().filter(|_| d.loi.is_none()));
+                ok.insert(self.khoa_file(j, &d.ten_file), tt == tron_sheet::TT_OK);
+            }
+        }
+        ok
     }
 
     /// File của nguồn đang xem cần đọc theo trạng thái trên Sheet.
@@ -779,7 +827,8 @@ impl ManBocTach {
         let Some(loai) = self.loai_chon() else { return };
         let xin_sheet: Vec<&DongBoSheet> = self.sheet.iter().map(|s| &s.ds).filter(|ds| ds.xin_bang()).collect();
         if !xin_sheet.is_empty() {
-            let b = self.bang_sheet(loai);
+            let mut b = self.bang_sheet(loai);
+            b.thay_het = self.day_thay_het.take();
             for ds in xin_sheet {
                 ds.nop(b.clone());
             }
@@ -831,11 +880,13 @@ impl ManBocTach {
 
     /// ReOCR: đọc lại file `i` bằng mô hình đầu tiên của profile (luồng nền); kết quả thay vào bảng + chi tiết.
     pub(super) fn doc_lai(&mut self, i: usize, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        let (Some(loai), Some(f)) = (self.loai_chon().cloned(), self.files.get(i)) else { return };
-        let Some((_, kn, anh)) = self.mo_hinh_don(cfg, khoa) else {
+        let (Some(loai), true) = (self.loai_chon().cloned(), i < self.files.len()) else { return };
+        let Some((ten_mh, kn, anh)) = self.mo_hinh_don(cfg, khoa) else {
             self.thong_bao_ngan("Profile chưa có mô hình đọc thường nào dùng được (profile chỉ có Gemini theo lô: thêm 1 mô hình Gemini vào Kho)");
             return;
         };
+        self.kq.mo_hinh_doc_lai = format!("{ten_mh} · {}", kn.model);
+        let Some(f) = self.files.get(i) else { return };
         let (pdf, ctx2) = (f.duong_dan.clone(), ctx.clone());
         let (gui, nhan) = mpsc::channel();
         std::thread::spawn(move || {
@@ -866,7 +917,7 @@ impl ManBocTach {
         let ten = self.files[i].ten.clone();
         let truoc = self.kq.truoc_doc_lai.take();
         let b = match kq {
-            Ok(kq) => BanGhi::tu_ket_qua(&ten, &loai, &kq),
+            Ok(kq) => BanGhi { lan: format!("ReOCR {}", chrono::Local::now().format("%Y%m%d-%H%M%S")), mo_hinh: self.kq.mo_hinh_doc_lai.clone(), ..BanGhi::tu_ket_qua(&ten, &loai, &kq) },
             Err(e) => {
                 // ReOCR lỗi: giữ kết quả tốt cũ, báo lỗi ở thanh chi tiết
                 if let Some(cu @ TrangThai::Xong(_)) = truoc {
@@ -1057,7 +1108,7 @@ impl ManBocTach {
                 match sheet_tao_moi(cfg, &ten, &tab) {
                     Ok((ghi, link)) => {
                         tab_ds.push(format!("{ten} › {tab}"));
-                        self.sheet.push(SheetLam { ten: ten.clone(), tab, ds: DongBoSheet::moi(ghi, Some(ctx.clone()), self.khoang_sheet), link });
+                        self.sheet.push(SheetLam { ten: ten.clone(), tab, ds: DongBoSheet::moi(ghi, Some(ctx.clone()), self.khoang_sheet), link, tien_do: None });
                     }
                     Err(e) => loi.push(format!("Sheet mới «{ten}»: {e}")),
                 }
@@ -1074,7 +1125,8 @@ impl ManBocTach {
                         tab_ds.push(tab.clone());
                         let link = Arc::new(std::sync::Mutex::new(s.link.trim().to_string()));
                         let ten = self.sheet_dich.as_ref().map_or_else(String::new, |c| c.ten.clone());
-                        self.sheet.push(SheetLam { ten, tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link });
+                        let tien_do = Some(d.tien_do.clone());
+                        self.sheet.push(SheetLam { ten, tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link, tien_do });
                     }
                     Err(e) => loi.push(format!("Sheet chỉ định: {e}")),
                 }
@@ -1089,7 +1141,8 @@ impl ManBocTach {
                 Ok(d) => {
                     tab_ds.push(tab.clone());
                     let link = Arc::new(std::sync::Mutex::new(kho.link.trim().to_string()));
-                    self.sheet.push(SheetLam { ten: kho.ten.clone(), tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link });
+                    let tien_do = Some(d.tien_do.clone());
+                    self.sheet.push(SheetLam { ten: kho.ten.clone(), tab, ds: DongBoSheet::moi(move |b| d.ghi_tron(b), Some(ctx.clone()), self.khoang_sheet), link, tien_do });
                 }
                 Err(e) => loi.push(e),
             }
@@ -1119,45 +1172,13 @@ impl ManBocTach {
     pub(in crate::chuc_nang::boc_tach::gui) fn dong_trang_thai(&self, job: &mut egui::text::LayoutJob, c: &crate::chuc_nang::boc_tach::gui::kieu_red_hat::ChuDay) -> bool {
         let (thuong, dam, c_loi) = (c.thuong.clone(), c.dam.clone(), c.loi.clone());
         let n = self.loai_chon().map_or(0, |l| l.truong.len());
-        if let Some(c) = &self.chay {
-            // Nhiều nguồn: "Nguồn 2/3 · " đứng đầu
-            if let Some((k, tong)) = self.lan.as_ref().and_then(LanChayProfile::thu_tu_nguon) {
-                job.append(&format!("Nguồn {k}/{tong} · "), 0.0, thuong.clone());
-            }
-            // Đang chạy: đã bóc · lỗi · thời gian đã chạy · tốc độ · còn lại dự tính · token
-            let (tong, loi) = (c.ds.len(), c.xong - c.ok);
-            let da_chay = c.bat_dau.elapsed();
-            job.append("Đã bóc ", 0.0, thuong.clone());
-            job.append(&format!("{}/{}", so_nguyen(c.ok), so_nguyen(tong)), 0.0, dam.clone());
-            job.append(" file · lỗi ", 0.0, thuong.clone());
-            job.append(&so_nguyen(loi), 0.0, if loi > 0 { c_loi.clone() } else { dam.clone() });
-            job.append(" · đã chạy ", 0.0, thuong.clone());
-            job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(da_chay), 0.0, dam.clone());
-            let (toc_do, con) = toc_do_va_con_lai(c.xong, tong, da_chay);
-            job.append(" · ", 0.0, thuong.clone());
-            match toc_do {
-                Some(v) => job.append(&format!("{v:.1}").replace('.', ","), 0.0, dam.clone()),
-                None => job.append("–", 0.0, thuong.clone()),
-            }
-            job.append(" file/phút · còn lại ", 0.0, thuong.clone());
-            match con {
-                Some(t) => job.append(&format!("~{}", crate::giao_dien::dinh_dang::gio_phut_giay(t)), 0.0, dam.clone()),
-                None => job.append("đang tính…", 0.0, thuong.clone()),
-            }
-            let (vao, ra, _) = lan_chay::tong_token(&c.dem);
-            if vao + ra > 0 {
-                job.append(" · token ", 0.0, thuong.clone());
-                job.append(&format!("{} vào / {} ra", so_nguyen(vao as usize), so_nguyen(ra as usize)), 0.0, dam.clone());
-            }
-            return true;
-        }
         let (ok, loi, co) = self.tt.iter().fold((0, 0, 0), |(o, l, c), t| match t {
             TrangThai::Xong(b) => (o + 1, l, c + b.gia_tri.values().filter(|g| !g.is_empty()).count()),
             TrangThai::Loi(_) => (o, l + 1, c),
             _ => (o, l, c),
         });
         if ok + loi == 0 {
-            return self.chu_lo(job, &thuong, &dam, &c_loi);
+            return false;
         }
         job.append("Đã bóc tách ", 0.0, thuong.clone());
         job.append(&format!("{}/{}", so_nguyen(ok), so_nguyen(self.files.len())), 0.0, dam.clone());
@@ -1168,8 +1189,55 @@ impl ManBocTach {
             job.append(" · thời gian đã bóc ", 0.0, thuong.clone());
             job.append(&crate::giao_dien::dinh_dang::gio_phut_giay(t), 0.0, dam.clone());
         }
-        self.chu_lo(job, &thuong, &dam, &c_loi);
+        let _ = c_loi;
         true
+    }
+
+    /// Chip thanh đáy (bên phải đoạn "Đã bóc tách …"): Đẩy lên / Kéo về, đang bóc tách, lô. Tin đồng bộ xong tự ẩn sau
+    /// 6 giây; tin lỗi giữ tới khi bấm ✕ (`dong_chip`).
+    pub(crate) fn chip_day(&mut self) -> Vec<crate::chuc_nang::boc_tach::gui::chip_trang_thai::Chip> {
+        use crate::chuc_nang::boc_tach::gui::chip_trang_thai::{Chip, KieuChip};
+        const AN_SAU: Duration = Duration::from_secs(6);
+        let mut v = Vec::new();
+        if let Some((len, chu)) = self.dong_bo_hien() {
+            v.push(Chip::moi(if len { KieuChip::DayLen } else { KieuChip::KeoVe }, chu));
+        }
+        let bay_gio = Instant::now();
+        match &self.kq.tin_dong_bo {
+            Some((tin, loi)) => {
+                if self.kq.tin_moc.as_ref().is_none_or(|(t, _)| t != tin) {
+                    self.kq.tin_moc = Some((tin.clone(), bay_gio));
+                }
+                if !loi && self.kq.tin_moc.as_ref().is_some_and(|(_, l)| bay_gio - *l >= AN_SAU) {
+                    self.kq.tin_dong_bo = None;
+                }
+            }
+            None => self.kq.tin_moc = None,
+        }
+        if let Some((tin, loi)) = &self.kq.tin_dong_bo {
+            if *loi {
+                v.push(Chip { chu: tin.clone(), kieu: KieuChip::Loi, dong_duoc: true });
+            } else {
+                v.push(Chip::moi(KieuChip::Xong, tin.clone()));
+            }
+        }
+        if let Some(c) = &self.chay {
+            // Nhiều nguồn: "Nguồn 2/3 · " đứng đầu; đã bóc · lỗi · thời gian đã chạy · tốc độ · còn lại dự tính · token
+            let nguon = self.lan.as_ref().and_then(LanChayProfile::thu_tu_nguon).map_or_else(String::new, |(k, tong)| format!("Nguồn {k}/{tong} · "));
+            let (tong, loi) = (c.ds.len(), c.xong - c.ok);
+            let da_chay = c.bat_dau.elapsed();
+            let (toc_do, con) = toc_do_va_con_lai(c.xong, tong, da_chay);
+            let toc_do = toc_do.map_or_else(|| "–".to_string(), |v| format!("{v:.1}").replace('.', ","));
+            let con = con.map_or_else(|| "đang tính".to_string(), |t| format!("~{}", crate::giao_dien::dinh_dang::gio_phut_giay(t)));
+            let (vao, ra, _) = lan_chay::tong_token(&c.dem);
+            let token = if vao + ra > 0 { format!(" · token {} vào / {} ra", so_nguyen(vao as usize), so_nguyen(ra as usize)) } else { String::new() };
+            v.push(Chip::moi(
+                KieuChip::Dang,
+                format!("{nguon}Đang bóc {}/{} file · lỗi {} · đã chạy {} · {toc_do} file/phút · còn lại {con}{token}", so_nguyen(c.ok), so_nguyen(tong), so_nguyen(loi), crate::giao_dien::dinh_dang::gio_phut_giay(da_chay)),
+            ));
+        }
+        v.extend(self.chip_lo());
+        v
     }
 
     /// Cảnh báo đầu khung (tab bar): file lỗi · thiếu trường bắt buộc.
@@ -1298,6 +1366,11 @@ impl ManBocTach {
         if self.kq.doc_sheet.is_some() {
             return;
         }
+        // Đẩy lên ghi lại cả tab theo bảng: không cần so với Sheet
+        if huong == HuongDongBo::Day {
+            self.kq.xac_nhan = Some(XacNhanDongBo { huong, so_file: self.files.len(), so_truong: None, so_xac_nhan: 0, so_giu: 0, bang: Vec::new() });
+            return;
+        }
         let dich = self.sheet_keo(cfg).ok_or_else(|| "Chưa có Google Sheet".to_string()).and_then(|(link, tab)| dich_sa(cfg, &link, &tab));
         let d = match dich {
             Ok(d) => d,
@@ -1318,7 +1391,7 @@ impl ManBocTach {
             ctx.request_repaint();
         });
         self.kq.doc_sheet = Some((huong, nhan));
-        self.kq.tin_dong_bo = Some(("Đang so sánh với Google Sheet…".into(), false));
+        self.kq.tin_dong_bo = None;
     }
 
     /// Đọc xong tab: so với app → mở hộp xác nhận.
@@ -1391,21 +1464,25 @@ impl ManBocTach {
         Ok(kq)
     }
 
-    /// Đẩy lên: ghi các file đã Lưu sửa tay (chưa đẩy) vào Excel và Google Sheet ngay (không chờ 1 phút).
+    /// Đẩy lên (đã xác nhận): Google Sheet chỉ còn đúng bảng đang hiện — xoá sạch tab rồi ghi lại mọi dòng kèm tô màu độ
+    /// tin cậy; Excel ghi lại theo bảng. Sửa tay chờ đẩy được lưu trên máy và bỏ dấu chờ.
     pub(crate) fn day_len(&mut self, cfg: &CauHinhBocTach, khoa: &BTreeMap<String, String>, ctx: &egui::Context) {
-        let goc = PathBuf::from(self.thu_muc.trim());
-        let cho: Vec<usize> = (0..self.tt.len()).filter(|&i| matches!(&self.tt[i], TrangThai::Xong(b) if b.chua_day)).collect();
-        if cho.is_empty() {
-            self.kq.tin_dong_bo = Some(("Không có sửa nào chờ đẩy lên".into(), false));
+        if self.chay.is_some() || self.files.is_empty() {
             return;
         }
-        for &i in &cho {
-            if let TrangThai::Xong(b) = &mut self.tt[i] {
-                b.chua_day = false;
-                let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, b);
-            }
-            self.sua_sheet(i, cfg, khoa, ctx);
+        let goc = PathBuf::from(self.thu_muc.trim());
+        for b in self.tt.iter_mut().filter_map(|t| match t {
+            TrangThai::Xong(b) if b.chua_day => Some(b),
+            _ => None,
+        }) {
+            b.chua_day = false;
+            let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, b);
         }
+        if self.sheet.is_empty() && self.loi_sheet.is_none() {
+            self.tao_sheet(cfg, khoa, ctx);
+        }
+        self.day_thay_het.set(true);
+        self.danh_dau_sheet();
         self.ghi_excel(cfg);
         for ds in self.sheet.iter().map(|s| &s.ds).chain(self.sao_luu.iter()) {
             ds.ghi_ngay();
@@ -1414,10 +1491,40 @@ impl ManBocTach {
             Some(Err(e)) => format!(" · Excel lỗi: {e}"),
             _ => String::new(),
         };
-        let sheet = if self.sheet.is_empty() { self.loi_sheet.as_ref().map_or_else(|| " · không có Google Sheet".to_string(), |e| format!(" · Sheet lỗi: {e}")) } else { String::new() };
+        // Có Sheet: thanh đồng bộ báo tiến độ tới khi luồng nền ghi xong (`dong_bo_hien`); không có: báo ngay
+        if !self.sheet.is_empty() && excel.is_empty() {
+            self.kq.dang_day = Some(self.files.len());
+            self.kq.tin_dong_bo = None;
+            return;
+        }
+        let sheet = if self.sheet.is_empty() { self.loi_sheet.as_ref().map_or_else(|| " · không có Google Sheet".to_string(), |e| format!(" · Sheet lỗi: {e}")) } else { " · đang ghi lại Google Sheet".to_string() };
         // Chỉ tô đỏ khi có lỗi thật; chưa cấu hình Google Sheet không phải lỗi
         let loi = !excel.is_empty() || (self.sheet.is_empty() && self.loi_sheet.is_some());
-        self.kq.tin_dong_bo = Some((format!("Đã đẩy {} file lên Excel{}{excel}{sheet}", cho.len(), if self.sheet.is_empty() { "" } else { " và Google Sheet" }), loi));
+        self.kq.tin_dong_bo = Some((format!("Đã ghi Excel {} dòng{sheet}{excel}", self.files.len()), loi));
+    }
+
+    /// Thanh đồng bộ trên tiêu đề bảng Kết quả bóc: đang Kéo về (đọc Sheet) / đang Đẩy lên (luồng nền ghi, tô màu) →
+    /// chữ + sóng; Đẩy lên ghi xong → chuyển thành tin xong / lỗi (`tin_dong_bo`). None = không có việc đang chạy.
+    pub(crate) fn dong_bo_hien(&mut self) -> Option<(bool, String)> {
+        if let Some((HuongDongBo::Keo, _)) = &self.kq.doc_sheet {
+            return Some((false, "Đang kéo về: so sánh với Google Sheet".into()));
+        }
+        let n = self.kq.dang_day?;
+        let loi = self.trang_thai_sheet().and_then(|t| t.loi);
+        if loi.is_none() && self.sheet.iter().any(|s| s.ds.con_cho()) {
+            let to = self.sheet.iter().filter_map(|s| s.tien_do.as_ref()).map(|t| *t.lock().unwrap()).find(|t| t.1 > 0);
+            let chu = match to {
+                Some((x, t)) => format!("Đang đẩy lên Google Sheet · tô màu độ tin cậy: phần {x}/{t}"),
+                None => format!("Đang đẩy lên Google Sheet · ghi {} dòng", so_nguyen(n)),
+            };
+            return Some((true, chu));
+        }
+        self.kq.dang_day = None;
+        self.kq.tin_dong_bo = Some(match loi {
+            Some(e) => (format!("Không đẩy lên được Google Sheet: {e} · Excel đã ghi"), true),
+            None => (format!("Đã đẩy lên Excel và Google Sheet: {} dòng, tô màu xong · {}", so_nguyen(n), chrono::Local::now().format("%H:%M")), false),
+        });
+        None
     }
 
     /// Kéo về (đã xác nhận): giá trị khác trên Sheet thay vào app (coi như sửa tay, 100%); Trạng thái sửa thành OK trên

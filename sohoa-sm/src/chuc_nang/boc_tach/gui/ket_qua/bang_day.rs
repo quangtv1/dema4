@@ -216,7 +216,8 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
     }
     // Đồng bộ tay: Kéo về (Sheet → app + Excel) luôn bấm được · Đẩy lên chỉ hiện khi có trường đã sửa chờ đẩy
     con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
-    let dang_so = m.kq.doc_sheet.is_some();
+    // Đang so với Sheet (Kéo về) hoặc đang ghi Sheet (Đẩy lên): khoá cả hai nút tới khi xong
+    let dang_so = m.kq.doc_sheet.is_some() || m.kq.dang_day.is_some();
     // Đang chạy bóc tách: kết quả còn đổ về → không kéo Sheet đè lên (giống Đẩy lên)
     let ranh_keo = m.chay.is_none();
     if lien_ket(&mut con, if dang_so { "Đang so sánh…" } else { "Kéo về" }, !dang_so && ranh_keo, XANH_DOC)
@@ -227,23 +228,17 @@ pub(super) fn bang_day(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu
         m.kq.yc_keo = true;
     }
     mui_ten(&mut con, false, if dang_so || !ranh_keo { CHU_MO } else { XANH_DOC });
+    // Đẩy lên: có sửa chờ đẩy → so với Sheet rồi ghi các file đó; không có → ghi lại cả bảng kèm tô màu
     let n_day = m.so_chua_day();
-    if n_day > 0 {
+    {
         con.label(RichText::new("·").size(chu_de::co(12.0)).color(CHU_PHU));
-        let ranh = m.chay.is_none();
-        if lien_ket(&mut con, &format!("Đẩy lên ({n_day})"), ranh && !dang_so, XANH_DOC)
-            .on_hover_text("Ghi các file đã Lưu sửa tay vào Excel và Google Sheet ngay")
-            .on_disabled_hover_text("Đang chạy bóc tách")
-            .clicked()
-        {
+        let ranh = m.chay.is_none() && !m.files.is_empty();
+        let chu = if n_day > 0 { format!("Đẩy lên ({n_day})") } else { "Đẩy lên".to_string() };
+        let goi_y = "Xoá toàn bộ tab Google Sheet rồi ghi lại đúng bảng đang hiện (kèm tô màu độ tin cậy) và ghi lại Excel — hỏi lại trước khi làm";
+        if lien_ket(&mut con, &chu, ranh && !dang_so, XANH_DOC).on_hover_text(goi_y).on_disabled_hover_text(if m.files.is_empty() { "Chưa có file" } else { "Đang chạy bóc tách" }).clicked() {
             m.kq.yc_day = true;
         }
         mui_ten(&mut con, true, if ranh && !dang_so { XANH_DOC } else { CHU_MO });
-    }
-    if let Some((tin, loi)) = &m.kq.tin_dong_bo {
-        let ngan: String = tin.chars().take(48).collect();
-        let ngan = if ngan.len() < tin.len() { format!("{ngan}…") } else { ngan };
-        con.label(RichText::new(ngan).size(chu_de::co(11.5)).color(if *loi { DO } else { CHU_PHU })).on_hover_text(tin.as_str());
     }
     con.add_space(10.0);
     crate::giao_dien::khung_hop::o_tick(&mut con, &mut m.kq.xuong_dong, "Xuống dòng").on_hover_text("Chữ dài xuống dòng trong ô, dòng cao theo nội dung (tắt: cắt \"…\", rê chuột xem đủ)");

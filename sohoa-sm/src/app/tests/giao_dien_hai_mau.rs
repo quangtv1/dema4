@@ -583,7 +583,7 @@ fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
         h.run_steps(3);
         // Hai kiểu giao diện dùng chung bố cục làm việc nên cùng có hộp xác nhận trước khi chạy
         {
-            assert!(matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))), "{ctx}: bấm Bắt đầu phải mở hộp xác nhận");
+            assert!(matches!(h.state().boc_tach.hop, Some(Hop::ChonChay(_))), "{ctx}: bấm Bắt đầu phải mở hộp chọn file");
             assert!(co_nhan(&h, "Huỷ"), "{ctx}: hộp xác nhận có nút Huỷ");
             h.get_by_label("Huỷ").click();
             h.run_steps(3);
@@ -591,16 +591,17 @@ fn boc_tach_hai_mau_nut_chay_hop_xac_nhan_va_hop_xong() {
             assert!(h.state().boc_tach.tt.iter().all(|t| matches!(t, TrangThai::Cho)), "{ctx}: Huỷ không đọc file nào");
             h.get_by_label("Bắt đầu").click();
             h.run_steps(3);
-            // Nút "Bắt đầu" của thanh dưới nằm sau lớp phủ của hộp: thử từng nút cùng nhãn, chỉ nút trong hộp nhận bấm
-            let so = h.get_all_by_label("Bắt đầu").count();
-            for k in (0..so).rev() {
-                if !matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))) {
+            // Chưa có kết quả, không Sheet / Excel: cả 3 file là file mới
+            for _ in 0..200 {
+                if co_nhan(&h, "Chạy chưa OK và mới (3)") {
                     break;
                 }
-                h.get_all_by_label("Bắt đầu").nth(k).unwrap().click();
-                h.run_steps(3);
+                std::thread::sleep(std::time::Duration::from_millis(20));
+                h.run_steps(2);
             }
-            assert!(!matches!(h.state().boc_tach.hop, Some(Hop::XacNhanChay(..))), "{ctx}: xác nhận đóng hộp");
+            h.get_by_label("Chạy chưa OK và mới (3)").click();
+            h.run_steps(3);
+            assert!(!matches!(h.state().boc_tach.hop, Some(Hop::ChonChay(_))), "{ctx}: chọn chạy đóng hộp");
         }
         cho_boc_tach(&mut h, |s| !s.boc_tach.dang_chay() && s.boc_tach.tt.iter().all(|t| !matches!(t, TrangThai::Cho)));
         h.run_steps(3);

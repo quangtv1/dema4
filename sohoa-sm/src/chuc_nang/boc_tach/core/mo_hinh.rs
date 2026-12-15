@@ -380,6 +380,8 @@ pub struct KetNoi {
     pub ocr: Option<super::ocr_document_ai::BoDocOcr>,
     /// Xin mô hình trả thêm khung vùng giá trị từng trường (`<biến>_box_2d`) để tô khi rà soát.
     pub xin_khung: bool,
+    /// Gemini: tắt / hạ suy nghĩ (2.x Flash: `thinkingBudget` 0; 2.x Pro: mức thấp nhất 128; đời 3 trở lên: `LOW`).
+    pub tat_suy_nghi: bool,
 }
 
 /// Không in khoá API khi debug / log.
@@ -392,7 +394,7 @@ impl std::fmt::Debug for KetNoi {
 impl KetNoi {
     pub fn moi(ncc: NhaCungCap, dia_chi: &str, khoa: &str, model: &str) -> Self {
         let dia_chi = if dia_chi.trim().is_empty() { ncc.dia_chi_mac_dinh() } else { dia_chi.trim() };
-        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new(), chi_anh: false, khong_logprobs: Arc::default(), ocr: None, xin_khung: false }
+        Self { ncc, dia_chi: dia_chi.into(), khoa: khoa.trim().into(), model: model.trim().into(), cho_toi_da: Duration::from_secs(ncc.cho_mac_dinh_s()), max_tokens: ncc.max_tokens_mac_dinh(), vertex: false, dem: Arc::default(), nhip: Arc::default(), file_khoa: String::new(), vung: String::new(), chi_anh: false, khong_logprobs: Arc::default(), ocr: None, xin_khung: false, tat_suy_nghi: false }
     }
 
     /// Gemini qua Vertex AI express mode (địa chỉ mặc định AI Studio → địa chỉ Vertex; địa chỉ tự nhập giữ nguyên).
@@ -420,8 +422,11 @@ impl KetNoi {
     fn cau_hinh_vertex(&self) -> Value {
         // Ép trả JSON: bớt câu trả lời lẫn chữ / khối ```json làm hỏng bóc tách
         let mut c = json!({ "temperature": 0, "maxOutputTokens": self.max_tokens, "responseMimeType": "application/json" });
-        if self.the_he().is_some_and(|t| t >= 3) {
-            c["thinkingConfig"] = json!({ "thinkingLevel": "MEDIUM" });
+        match self.the_he() {
+            Some(t) if t >= 3 => c["thinkingConfig"] = json!({ "thinkingLevel": if self.tat_suy_nghi { "LOW" } else { "MEDIUM" } }),
+            // 2.5 Pro không tắt hẳn được: ngân sách nhỏ nhất 128
+            Some(_) if self.tat_suy_nghi => c["thinkingConfig"] = json!({ "thinkingBudget": if self.model.contains("pro") { 128 } else { 0 } }),
+            _ => {}
         }
         c
     }
@@ -1073,6 +1078,18 @@ pub(crate) mod tests {
         let kn = KetNoi::moi(NhaCungCap::Gemini, &dc, "k", "");
         assert_eq!(kn.liet_ke_model().unwrap(), ["gemini-2.5-flash", "gemini-2.5-pro"]);
         assert!(nhan.recv().unwrap().starts_with("GET /v1/models"));
+    }
+
+    #[test]
+    fn tat_suy_nghi_theo_doi_gemini() {
+        let cau_hinh = |m: &str| {
+            let mut kn = KetNoi::moi(NhaCungCap::Gemini, "", "k", m);
+            kn.tat_suy_nghi = true;
+            kn.cau_hinh_vertex()["thinkingConfig"].clone()
+        };
+        assert_eq!(cau_hinh("gemini-2.5-flash"), json!({ "thinkingBudget": 0 }));
+        assert_eq!(cau_hinh("gemini-2.5-pro"), json!({ "thinkingBudget": 128 }), "2.5 Pro không tắt hẳn được");
+        assert_eq!(cau_hinh("gemini-3.7-flash"), json!({ "thinkingLevel": "LOW" }));
     }
 
     #[test]

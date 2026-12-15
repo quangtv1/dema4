@@ -616,13 +616,13 @@ impl CauHinhBocTach {
         let mut ds_mh = Vec::new();
         for n in NhaCungCap::TAT_CA.into_iter().filter(|n| *n == NhaCungCap::NoiBo || co_cu) {
             let m = self.mo_hinh(n);
-            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default() });
+            ds_mh.push(MoHinhKho { ma: n.ma().into(), ten: n.ten().into(), loai: LoaiMoHinh::tu_ncc(n), dia_chi: m.dia_chi.clone(), model: m.model.clone(), vertex: m.vertex, lo_vung: String::new(), lo_file_khoa: String::new(), xac_thuc_json: false, gui_anh: None, ocr: Default::default(), tat_suy_nghi: false });
         }
         let co_lo = co_cu && self.da_cai_lo();
         if co_lo {
             // File khoá lô trống ở bản cũ = dùng file khoá của Google Sheet → chép đường dẫn thật vào mô hình lô
             let c = self.cau_hinh_lo();
-            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini (JSON)".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_vung: c.vung, lo_file_khoa: c.file_khoa, xac_thuc_json: true, gui_anh: None, ocr: Default::default() });
+            ds_mh.push(MoHinhKho { ma: MA_LO_CU.into(), ten: "Gemini (JSON)".into(), loai: LoaiMoHinh::Gemini, dia_chi: String::new(), model: self.lo_model.clone(), vertex: true, lo_vung: c.vung, lo_file_khoa: c.file_khoa, xac_thuc_json: true, gui_anh: None, ocr: Default::default(), tat_suy_nghi: false });
         }
         let mut ds_sheet = Vec::new();
         if co_cu && (!self.sheet_link.trim().is_empty() || self.sheet_cach == CachGhiSheet::AppsScript) {

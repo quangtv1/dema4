@@ -61,6 +61,18 @@ pub fn liet_ke_pdf(khach: &KhachS3, nghi: Duration) -> Result<Vec<DoiTuong>, Loi
     khach.liet_ke(SO_LAN_TOI_DA, nghi, &|d| la_pdf_nguon(d, &tien_to))
 }
 
+/// Như `liet_ke_pdf`, đếm dần số PDF đã liệt kê vào `dem` (thanh đáy hiện tiến độ với thư mục vài chục nghìn file).
+pub fn liet_ke_pdf_dem(khach: &KhachS3, nghi: Duration, dem: &std::sync::atomic::AtomicUsize) -> Result<Vec<DoiTuong>, LoiS3> {
+    let tien_to = khach.tien_to().to_string();
+    khach.liet_ke(SO_LAN_TOI_DA, nghi, &|d| {
+        let co = la_pdf_nguon(d, &tien_to);
+        if co {
+            dem.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        co
+    })
+}
+
 /// Một PDF nguồn đọc thẳng qua URL public (không tải về máy).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TepUrl {

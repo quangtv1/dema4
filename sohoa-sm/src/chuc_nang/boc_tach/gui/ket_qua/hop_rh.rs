@@ -93,7 +93,88 @@ pub(crate) fn hop_xac_nhan_chay(ctx: &egui::Context, t: &ThongTinChay, ds: &[usi
     }
 }
 
+/// Lựa chọn ở hộp bấm chạy.
+pub(crate) enum ChonChay {
+    /// Chạy file chưa OK và file mới theo bảng trạng thái này.
+    ChuaOk(std::sync::Arc<std::collections::HashMap<String, bool>>),
+    /// Chạy lại toàn bộ thư mục (hỏi xác nhận thêm).
+    ToanBo,
+    /// Đọc lại Sheet / Excel (vừa lỗi).
+    DocLai,
+    Huy,
+}
+
 impl ManBocTach {
+    /// Hộp bấm chạy: so trạng thái OK (Google Sheet → Excel → kết quả trên máy) với thư mục đang mở, chọn chạy file chưa OK
+    /// và file mới, hoặc chạy lại toàn bộ. Đọc Sheet / Excel lỗi: chỉ cho đọc lại, không chạy. `lo` = gửi theo lô.
+    pub(crate) fn ve_chon_chay(&self, ctx: &egui::Context, lo: bool) -> Option<ChonChay> {
+        use super::NguonOk;
+        let tong = self.files.len();
+        let dong_tong = ("Thư mục", format!("{} · {} file PDF", self.thu_muc.trim(), so_nguyen(tong)));
+        let cach = if lo { "Gửi lô" } else { "Chạy" };
+        match self.nguon_ok() {
+            NguonOk::Dang => {
+                ctx.request_repaint_after(Duration::from_millis(200));
+                let kq = ht::hop(ctx, "bt_chon_chay", "Chọn file cần đọc", |ui| {
+                    ht::kv(ui, &[dong_tong]);
+                    ht::ghi_chu(ui, "Đang đọc trạng thái OK trên Google Sheet / Excel…", rh::CHU_PHU);
+                }, "", &[NutHop::moi("Huỷ", KieuNutHop::Vien)]);
+                kq.map(|_| ChonChay::Huy)
+            }
+            NguonOk::Loi(e) => {
+                let kq = ht::hop(ctx, "bt_chon_chay", "Chọn file cần đọc", |ui| {
+                    ht::bao(ui, KieuBao::Do, &format!("{e}. *Chưa chạy* — kiểm tra kết nối, quyền truy cập Sheet (Cấu hình › Kho đám mây › Tài khoản Google) rồi đọc lại."));
+                    ht::kv(ui, &[dong_tong]);
+                }, "", &[NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Đọc lại", KieuNutHop::Chinh)]);
+                match kq {
+                    Some(KetQuaHop::Nut(1)) => Some(ChonChay::DocLai),
+                    Some(_) => Some(ChonChay::Huy),
+                    None => None,
+                }
+            }
+            NguonOk::San { nguon, ok } => {
+                let khoa = |i: usize| self.khoa_file(self.i_nguon, &self.files[i].ten);
+                let (mut da_ok, mut chua_ok, mut moi) = (0, 0, 0);
+                for i in 0..tong {
+                    match ok.get(&khoa(i)) {
+                        Some(true) => da_ok += 1,
+                        Some(false) => chua_ok += 1,
+                        None => moi += 1,
+                    }
+                }
+                let can = chua_ok + moi;
+                let mut hang = vec![
+                    ("Theo", nguon.to_string()),
+                    dong_tong,
+                    ("Đã OK", format!("{} — bỏ qua", so_nguyen(da_ok))),
+                    ("Chưa OK", format!("{} (Lỗi, Cần kiểm, trống…)", so_nguyen(chua_ok))),
+                    ("File mới", format!("{} (chưa có dòng)", so_nguyen(moi))),
+                ];
+                if self.nhieu_nguon() {
+                    hang.push(("Nguồn khác", "các nguồn còn lại của profile chọn file theo cùng cách".to_string()));
+                }
+                let chu_chua_ok = format!("{cach} chưa OK và mới ({})", so_nguyen(can));
+                let chu_toan_bo = format!("Chạy lại toàn bộ ({})", so_nguyen(tong));
+                let mut nut = vec![NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi(&chu_toan_bo, KieuNutHop::Do)];
+                if can > 0 {
+                    nut.push(NutHop::moi(&chu_chua_ok, KieuNutHop::Chinh).icon("chay_net"));
+                }
+                let bao = if can == 0 { (KieuBao::Xanh, "Mọi file trong thư mục *đã OK* — không còn file cần đọc.".to_string()) } else { (KieuBao::Xanh, format!("Chỉ đọc *{} file* chưa OK hoặc chưa có dòng; *{} file đã OK* giữ nguyên.", so_nguyen(can), so_nguyen(da_ok))) };
+                let kq = ht::hop(ctx, "bt_chon_chay", "Chọn file cần đọc", |ui| {
+                    ht::bao(ui, bao.0, &bao.1);
+                    ht::kv(ui, &hang);
+                    ht::ghi_chu(ui, "Chạy lại toàn bộ: đọc cả file đã OK và ghi đè kết quả (hỏi xác nhận thêm).", rh::CHU_PHU);
+                }, "", &nut);
+                match kq {
+                    Some(KetQuaHop::Nut(2)) => Some(ChonChay::ChuaOk(ok)),
+                    Some(KetQuaHop::Nut(1)) => Some(ChonChay::ToanBo),
+                    Some(_) => Some(ChonChay::Huy),
+                    None => None,
+                }
+            }
+        }
+    }
+
     /// Hộp "Đang bóc tách…": phần trăm theo số file xong, file đang đọc, trường đã bóc, thời gian đã chạy / ước còn lại,
     /// nút Dừng. ✕ chỉ ẩn hộp (việc vẫn chạy, thanh dưới có nút Dừng). Cổ điển không dùng hộp này.
     pub(crate) fn hop_dang_chay_rh(&mut self, ctx: &egui::Context) {
