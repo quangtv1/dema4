@@ -41,8 +41,6 @@ pub(crate) struct NguonLam {
     pub thu_muc: String,
     pub files: Vec<FilePdf>,
     pub tinh_trang: TinhTrangNguon,
-    /// Mở thẳng thư mục máy `thu_muc` (bộ đệm kho đã tải trước đó, từ "Gần đây") mà không đồng bộ lại.
-    pub khong_dong_bo: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +61,8 @@ pub(crate) struct MoNgoai {
     pub thu_muc: String,
     /// Thư mục là bộ đệm của thư mục này trên kho.
     pub kho: Option<NguonKho>,
+    /// Mở lại từ Gần đây: profile đã dùng lần trước (còn trong Cấu hình thì dùng nó thay profile mặc định).
+    pub profile: Option<String>,
 }
 
 type KetQuaTungMo = Vec<(String, Result<(), String>)>;
@@ -118,7 +118,7 @@ fn nguon_tu_profile(p: &ProfileBocTach) -> Vec<NguonLam> {
                 ViTriNguon::May { thu_muc } => thu_muc.trim().to_string(),
                 ViTriNguon::Kho(_) => String::new(),
             };
-            NguonLam { vi_tri: n.vi_tri.clone(), nhan: nhan_nguon(&n.vi_tri), thu_muc, files: Vec::new(), tinh_trang: TinhTrangNguon::Cho, khong_dong_bo: false }
+            NguonLam { vi_tri: n.vi_tri.clone(), nhan: nhan_nguon(&n.vi_tri), thu_muc, files: Vec::new(), tinh_trang: TinhTrangNguon::Cho }
         })
         .collect();
     lam_nhan_duy_nhat(&mut ds);
@@ -135,11 +135,9 @@ fn lam_nhan_duy_nhat(ds: &mut [NguonLam]) {
 }
 
 impl ManBocTach {
-    /// Các profile đang Dùng, ★ mặc định đứng đầu.
+    /// Các profile đang Dùng, theo thứ tự ở Cấu hình.
     pub(crate) fn ds_profile_dung(cfg: &CauHinhBocTach) -> Vec<&ProfileBocTach> {
-        let mut ds: Vec<&ProfileBocTach> = cfg.ds_profile.iter().collect();
-        ds.sort_by_key(|p| p.ma != cfg.profile_mac_dinh);
-        ds
+        cfg.ds_profile.iter().collect()
     }
 
     pub(crate) fn profile_hien_tai<'a>(&self, cfg: &'a CauHinhBocTach) -> Option<&'a ProfileBocTach> {
@@ -154,7 +152,7 @@ impl ManBocTach {
     /// Profile gần nhất đã chọn (kể cả chế độ Mặc định) → ★ mặc định → profile Dùng đầu tiên.
     fn ma_profile_ban_dau(cfg: &CauHinhBocTach) -> Option<String> {
         let dung = |ma: &str| tim_profile(cfg, ma).is_some();
-        [cfg.profile_chon.as_str(), cfg.profile_mac_dinh.as_str()].into_iter().find(|m| dung(m)).map(str::to_string).or_else(|| cfg.ds_profile.first().map(|p| p.ma.clone()))
+        Some(cfg.profile_chon.as_str()).filter(|m| dung(m)).map(str::to_string).or_else(|| cfg.ds_profile.first().map(|p| p.ma.clone()))
     }
 
     /// Mở màn: chọn sẵn profile rồi nạp nguồn của nó.
@@ -210,7 +208,7 @@ impl ManBocTach {
             return;
         }
         if self.ghi_de {
-            // Thư mục mở từ ngoài: chỉ quét lại (không đồng bộ lại kho)
+            // Thư mục mở từ ngoài: quét lại đúng nguồn đó (nguồn kho: liệt kê lại trên bucket)
             let nguon: Vec<NguonLam> = self.nguon_lam.drain(..).map(|n| NguonLam { files: Vec::new(), tinh_trang: TinhTrangNguon::Cho, ..n }).collect();
             self.nap_nguon(nguon, cfg, ctx);
         } else if let Some(p) = self.profile_hien_tai(cfg) {
@@ -246,7 +244,7 @@ impl ManBocTach {
     /// Mở thư mục từ ngoài bằng profile mặc định (thư mục đó là nguồn duy nhất của lần này).
     pub(crate) fn mo_ngoai(&mut self, m: MoNgoai, cfg: &CauHinhBocTach, ctx: &egui::Context) {
         self.da_mac_dinh = true;
-        let ma = [cfg.profile_mac_dinh.as_str(), self.profile.as_deref().unwrap_or("")].into_iter().find(|m| cfg.ds_profile.iter().any(|p| p.ma == *m)).map(str::to_string).or_else(|| Self::ma_profile_ban_dau(cfg));
+        let ma = [m.profile.as_deref().unwrap_or(""), self.profile.as_deref().unwrap_or("")].into_iter().find(|m| cfg.ds_profile.iter().any(|p| p.ma == *m)).map(str::to_string).or_else(|| Self::ma_profile_ban_dau(cfg));
         self.profile = ma;
         self.ghi_de = true;
         self.ket_noi = None;
@@ -256,7 +254,7 @@ impl ManBocTach {
             Some(k) => ViTriNguon::Kho(k),
             None => ViTriNguon::May { thu_muc: m.thu_muc.clone() },
         };
-        let nguon = NguonLam { nhan: nhan_nguon(&ViTriNguon::May { thu_muc: m.thu_muc.clone() }), vi_tri, thu_muc: m.thu_muc, files: Vec::new(), tinh_trang: TinhTrangNguon::Cho, khong_dong_bo: true };
+        let nguon = NguonLam { nhan: nhan_nguon(&ViTriNguon::May { thu_muc: m.thu_muc.clone() }), vi_tri, thu_muc: m.thu_muc, files: Vec::new(), tinh_trang: TinhTrangNguon::Cho };
         self.nap_nguon(vec![nguon], cfg, ctx);
     }
 
@@ -305,21 +303,15 @@ impl ManBocTach {
     }
 
     fn bat_dau_nap(&mut self, i: usize, cfg: &CauHinhBocTach, ctx: &egui::Context) {
-        let (vi_tri, thu_muc, khong_dong_bo) = {
+        let (vi_tri, thu_muc) = {
             let n = &mut self.nguon_lam[i];
             n.tinh_trang = TinhTrangNguon::Dang;
-            (n.vi_tri.clone(), n.thu_muc.clone(), n.khong_dong_bo)
+            (n.vi_tri.clone(), n.thu_muc.clone())
         };
         match vi_tri {
             ViTriNguon::May { .. } if thu_muc.trim().is_empty() => self.nap_loi(i, "Profile chưa có thư mục".into(), cfg, ctx),
             ViTriNguon::May { .. } => {
                 self.nguon = None;
-                self.ket_qua_kho = None;
-                self.quet_thu_muc(thu_muc, ctx);
-                self.nap = Some(NapNguon { i, giai_doan: GiaiDoanNap::Quet });
-            }
-            ViTriNguon::Kho(k) if khong_dong_bo => {
-                self.nguon = Some(k);
                 self.ket_qua_kho = None;
                 self.quet_thu_muc(thu_muc, ctx);
                 self.nap = Some(NapNguon { i, giai_doan: GiaiDoanNap::Quet });
@@ -657,7 +649,7 @@ impl ManBocTach {
         let ds = Self::ds_profile_dung(cfg);
         let mut chon = None;
         let mut mo_ch = false;
-        let hien = self.profile_hien_tai(cfg).map_or_else(|| kieu.chu("— Chọn đầu vào: Mặc định hoặc profile —").color(kieu.mo), |p| kieu.chu(ten_profile(p, cfg)));
+        let hien = self.profile_hien_tai(cfg).map_or_else(|| kieu.chu("— Chọn profile —").color(kieu.mo), |p| kieu.chu(p.ten.clone()));
         ui.set_max_width(rong + 1.0);
         let ph = egui::ComboBox::from_id_salt("bt_profile").icon(crate::giao_dien::widget::mui_ten_chon).truncate().width(rong + 1.0).selected_text(hien).show_ui(ui, |ui| {
             if ui.selectable_label(self.che_do_nhanh(), "Mặc định — chọn 1 nguồn + 1 mô hình").clicked() {
@@ -665,7 +657,7 @@ impl ManBocTach {
             }
             ui.separator();
             for p in &ds {
-                let ten = ten_profile(p, cfg);
+                let ten = p.ten.clone();
                 let mut r = ui.selectable_label(self.profile.as_deref() == Some(p.ma.as_str()), ten);
                 if p.la_lo(&cfg.ds_mo_hinh) {
                     crate::giao_dien::hang_ds::ve_icon_lo(ui.painter(), egui::pos2(r.rect.right() - 12.0, r.rect.center().y));
@@ -790,9 +782,4 @@ impl ManBocTach {
         });
         Some(loi.unwrap_or_else(|| "Chưa nạp được nguồn nào của profile".to_string()))
     }
-}
-
-/// Tên profile trong ô chọn; profile mặc định ghi chữ (font giao diện không có ký tự ★).
-fn ten_profile(p: &crate::chuc_nang::boc_tach::core::profile::ProfileBocTach, cfg: &CauHinhBocTach) -> String {
-    if p.ma == cfg.profile_mac_dinh { format!("{} (mặc định)", p.ten) } else { p.ten.clone() }
 }

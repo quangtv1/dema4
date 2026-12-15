@@ -11,7 +11,7 @@
 //! câu lệnh (khoá yêu cầu theo câu lệnh). Đối chiếu OCR: chạy lúc nhận, đúng các trang đã gửi, như gọi trực tiếp.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{BufWriter, Write};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
@@ -272,9 +272,13 @@ impl MoHinhDoc for ThuThap<'_> {
     }
 }
 
+/// Trả lời của lô theo khoá trang: JSON `response` dạng chữ (`Err` = Google báo lỗi riêng yêu cầu đó). Giữ chữ thay vì
+/// cây `Value`: lô vài chục nghìn trang kèm logprobs ~2–3 GB chữ, dựng cây cả lô tốn gấp mấy lần RAM; phân tích khi đọc từng trang.
+pub type KetQuaLo = HashMap<String, Result<String, String>>;
+
 /// Mô hình "trả sẵn": trả lời của lô theo khoá trang (`Err` = Google báo lỗi riêng yêu cầu đó).
 pub struct TraSan {
-    kq: HashMap<String, Result<Value, String>>,
+    kq: KetQuaLo,
     dem: Arc<DemToken>,
     /// Câu lệnh lúc gửi có xin khung (`Lo::xin_khung`) — dựng lại đúng câu lệnh để khớp khoá.
     xin_khung: bool,
@@ -283,7 +287,7 @@ pub struct TraSan {
 }
 
 impl TraSan {
-    pub fn moi(kq: HashMap<String, Result<Value, String>>, dem: Arc<DemToken>) -> Self {
+    pub fn moi(kq: KetQuaLo, dem: Arc<DemToken>) -> Self {
         Self { kq, dem, xin_khung: false, ocr: None }
     }
 
@@ -308,9 +312,10 @@ impl MoHinhDoc for TraSan {
         match self.kq.get(&khoa(cau_lenh, jpeg)) {
             None => Err(LoiDoc::TraLoi("Lô không có kết quả cho trang này (cấu hình ảnh hoặc loại tài liệu đã đổi sau khi gửi?) — đọc lại file này trực tiếp".into())),
             Some(Err(e)) => Err(LoiDoc::TraLoi(format!("Google báo lỗi trong lô: {e}"))),
-            Some(Ok(v)) => {
-                self.dem.cong(v);
-                noi_dung_vertex(v)
+            Some(Ok(s)) => {
+                let v: Value = serde_json::from_str(s).map_err(|e| LoiDoc::TraLoi(format!("Trả lời của lô hỏng: {e}")))?;
+                self.dem.cong(&v);
+                noi_dung_vertex(&v)
             }
         }
     }
@@ -328,14 +333,20 @@ impl MoHinhDoc for TraSan {
     }
 }
 
-/// Đọc `predictions.jsonl`: khoá → trả lời (hoặc lỗi riêng của yêu cầu đó).
-pub fn doc_ket_qua(noi_dung: &str, vao: &mut HashMap<String, Result<Value, String>>) {
-    for d in noi_dung.lines().filter(|d| !d.trim().is_empty()) {
-        let Ok(mut v) = serde_json::from_str::<Value>(d) else { continue };
+/// Đọc `predictions.jsonl` từng dòng: khoá → trả lời (hoặc lỗi riêng của yêu cầu đó). Đọc theo luồng vì file kết quả
+/// của lô lớn (vài chục nghìn file, Google chép lại cả yêu cầu vào mỗi dòng) vượt vài GB; mỗi dòng chỉ giữ phần trả lời.
+pub fn doc_ket_qua(noi_dung: impl BufRead, vao: &mut KetQuaLo) -> std::io::Result<()> {
+    for d in noi_dung.lines() {
+        let d = d?;
+        if d.trim().is_empty() {
+            continue;
+        }
+        let Ok(mut v) = serde_json::from_str::<Value>(&d) else { continue };
         let Some(k) = v["key"].as_str().map(str::to_string) else { continue };
         let loi = v["status"].as_str().filter(|s| !s.trim().is_empty()).map(str::to_string);
-        vao.insert(k, loi.map_or_else(|| Ok(v["response"].take()), Err));
+        vao.insert(k, loi.map_or_else(|| Ok(v["response"].to_string()), Err));
     }
+    Ok(())
 }
 
 fn agent(giay: u64) -> ureq::Agent {
@@ -477,12 +488,18 @@ pub fn trang_thai(file_khoa: &str, lo: &Lo) -> Result<(String, Option<String>), 
 }
 
 /// Tải kết quả của lô đã xong.
-pub fn nhan(file_khoa: &str, lo: &Lo) -> Result<HashMap<String, Result<Value, String>>, String> {
+pub fn nhan(file_khoa: &str, lo: &Lo) -> Result<KetQuaLo, String> {
     let (token, _) = token_sa(file_khoa, PHAM_VI)?;
     let mut kq = HashMap::new();
     for ten in liet_ke(&token, &lo.bucket, &format!("{}ket_qua/", lo.thu_muc))?.iter().filter(|t| t.ends_with(".jsonl")) {
-        let s = than(agent(1800).get(&format!("{GCS}/storage/v1/b/{}/o/{}?alt=media", ma_url(&lo.bucket), ma_url(ten))).header("Authorization", bearer(&token)).call())?;
-        doc_ket_qua(&s, &mut kq);
+        // Mỗi file lấy token mới: tải file vài GB có thể quá 1 giờ, token cũ hết hạn ở file sau
+        let (token, _) = token_sa(file_khoa, PHAM_VI)?;
+        let ph = agent(6 * 3600).get(&format!("{GCS}/storage/v1/b/{}/o/{}?alt=media", ma_url(&lo.bucket), ma_url(ten))).header("Authorization", bearer(&token)).call();
+        let ph = match ph {
+            Ok(p) if p.status().is_success() => p,
+            loi => return Err(than(loi).err().unwrap_or_else(|| "Google trả lời rỗng".into())),
+        };
+        doc_ket_qua(BufReader::with_capacity(1 << 20, ph.into_body().into_reader()), &mut kq).map_err(|e| format!("Đọc trả lời của Google lỗi: {e}"))?;
     }
     if kq.is_empty() {
         return Err("Lô đã xong nhưng chưa thấy file kết quả trên bucket — thử lại sau ít phút".into());
@@ -545,7 +562,7 @@ mod tests {
             json!({ "key": khoa("trang 1", b"\xFF\xD8a"), "status": "", "response": { "candidates": [{ "content": { "parts": [{ "text": "{\"a\":1}" }] }, "finishReason": "STOP" }], "usageMetadata": { "promptTokenCount": 10, "candidatesTokenCount": 3, "thoughtsTokenCount": 2 } } }),
             json!({ "key": khoa("trang 2", b"\xFF\xD8a"), "status": "Bad image" }),
         );
-        doc_ket_qua(&dong, &mut kq);
+        doc_ket_qua(dong.as_bytes(), &mut kq).unwrap();
         let dem = Arc::new(DemToken::default());
         let ts = TraSan::moi(kq, dem.clone());
         assert_eq!(ts.doc("trang 1", b"\xFF\xD8a").unwrap(), "{\"a\":1}");
@@ -670,7 +687,7 @@ mod tests {
         // Kết quả lô (Google giữ khoá): giá trị + khung trang 2
         let tl = r#"{"loai_van_ban": "Báo cáo", "so_ky_hieu": "Số 36/BC-NTTS", "ngay_thang": "", "tac_gia": "", "trich_yeu": "", "nguoi_ky": "", "so_trang_pdf": "2", "so_ky_hieu_box_2d": [100, 200, 150, 600], "so_ky_hieu_box_2d_trang": 2, "tac_gia_box_2d": "sai"}"#;
         let tra = json!({ "candidates": [{ "content": { "parts": [{ "text": tl }] }, "finishReason": "STOP" }] });
-        let kq_lo = || HashMap::from([(yc[0].0.clone(), Ok(tra.clone()))]);
+        let kq_lo = || HashMap::from([(yc[0].0.clone(), Ok(tra.to_string()))]);
         let dem = Arc::new(DemToken::default());
         // Lô gửi kèm khung nhưng nhận như lô cũ (không cờ) → câu lệnh khác, không khớp khoá: cờ phải lưu trong Lo
         assert!(nhan_1(&TraSan::moi(kq_lo(), dem.clone()), &pdf).unwrap_err().contains("không có kết quả"));

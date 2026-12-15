@@ -412,7 +412,7 @@ impl UngDungChinh {
             return;
         };
         // Kèm loại tài liệu (Bóc tách): đổi loại sau khi mở cũng ghi lại, để mở lại từ "Gần đây" đúng loại đã dùng
-        let khoa = (self.man, m.duong_dan.clone(), format!("{:?}|{:?}|{:?}", m.loai, m.excel, m.link_sheet));
+        let khoa = (self.man, m.duong_dan.clone(), format!("{:?}|{:?}|{:?}|{:?}", m.loai, m.excel, m.link_sheet, m.profile));
         if self.da_ghi_khi_mo.as_ref() != Some(&khoa) {
             self.da_ghi_khi_mo = Some(khoa);
             self.gan_day.them(m);

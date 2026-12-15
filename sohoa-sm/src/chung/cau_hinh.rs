@@ -488,9 +488,7 @@ pub struct CauHinhBocTach {
     /// Sheet đã ghi gần đây theo profile (chọn lại ở màn Bóc tách).
     pub sheet_gan_day: Vec<crate::chuc_nang::boc_tach::core::profile::SheetGanDay>,
     pub ds_profile: Vec<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>,
-    /// Mã profile ★ mặc định; trống = chưa đặt.
-    pub profile_mac_dinh: String,
-    /// Mã profile chọn lần gần nhất ở màn Bóc tách (nhớ qua các lần mở app); trống / không còn dùng được → ★ mặc định.
+    /// Mã profile chọn lần gần nhất ở màn Bóc tách (nhớ qua các lần mở app); trống / không còn dùng được → profile đầu.
     pub profile_chon: String,
     /// Chế độ "Mặc định" của màn Bóc tách: 1 nguồn + 1 mô hình + nơi ghi chọn ngay trên màn (nhớ qua các lần mở).
     pub profile_nhanh: crate::chuc_nang::boc_tach::core::profile::ProfileBocTach,
@@ -541,7 +539,6 @@ impl Default for CauHinhBocTach {
             drive_sheet: Default::default(),
             sheet_gan_day: Vec::new(),
             ds_profile: Vec::new(),
-            profile_mac_dinh: String::new(),
             profile_chon: String::new(),
             profile_nhanh: crate::chuc_nang::boc_tach::core::profile::ProfileBocTach::nhanh(),
             nang_cao: Default::default(),
@@ -662,7 +659,7 @@ impl CauHinhBocTach {
         }];
         self.ds_mo_hinh = ds_mh;
         self.ds_sheet = ds_sheet;
-        self.profile_mac_dinh = MA_PROFILE_MAC_DINH.into();
+        self.profile_chon = MA_PROFILE_MAC_DINH.into();
         self.da_chuyen = true;
     }
 
@@ -878,7 +875,6 @@ fn doc_boc_tach(b: &mut CauHinhBocTach, k: &str, v: &str) {
                 b.ds_profile = ds;
             }
         }
-        "profile_mac_dinh" => b.profile_mac_dinh = v.into(),
         "profile_chon" => b.profile_chon = v.into(),
         "profile_nhanh" => {
             if let Ok(mut p) = serde_json::from_str::<crate::chuc_nang::boc_tach::core::profile::ProfileBocTach>(v) {
@@ -950,7 +946,7 @@ fn ghi_boc_tach(b: &CauHinhBocTach) -> String {
         s += &format!("bt_noi_ket_qua={}\n", serde_json::to_string(n).unwrap_or_default().replace(['\r', '\n'], ""));
     }
     // Profile + Kho mô hình / Sheet (JSON một dòng). Khoá `bt_<ncc>_*` cũ ở trên vẫn ghi để lùi về bản trước còn chạy.
-    s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_mac_dinh={}\nbt_profile_chon={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_mac_dinh, b.profile_chon.replace(['\r', '\n'], ""), b.mau_ten_excel);
+    s += &format!("bt_da_chuyen={}\nbt_ma_tiep={}\nbt_profile_chon={}\nbt_mau_ten_excel={}\n", bool_(b.da_chuyen), b.ma_tiep, b.profile_chon.replace(['\r', '\n'], ""), b.mau_ten_excel);
     s += &format!("bt_nang_cao={}\nbt_ds_mo_hinh={}\nbt_ds_sheet={}\nbt_ds_profile={}\n", json_mot_dong(&b.nang_cao), json_mot_dong(&b.ds_mo_hinh), json_mot_dong(&b.ds_sheet), json_mot_dong(&b.ds_profile));
     s += &format!("bt_profile_nhanh={}\n", json_mot_dong(&b.profile_nhanh));
     if !b.thu_muc_mac_dinh.trim().is_empty() {

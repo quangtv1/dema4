@@ -373,36 +373,33 @@ impl ManBocTach {
         crate::chuc_nang::tach_van_ban::core::cat_nang_cao::trang_theo_chuoi(&self.chon_trang, n).len()
     }
 
-    /// Dòng Làm tiếp gần đây: số file đã có kết quả của loại đang chọn (+ số lỗi).
+    /// Dòng Làm tiếp gần đây: số file đã có kết quả của loại đang chọn (+ số lỗi). Chỉ ghi phiên đã chạy (có file đã đọc
+    /// xong / lỗi, đang chạy, hoặc đã gửi lô); mở thư mục rồi bỏ đi không thêm dòng.
     pub fn muc_gan_day(&self) -> Option<crate::giao_dien::gan_day::MucGanDay> {
         use crate::giao_dien::gan_day::{so, ChucNang, MucGanDay, TinhTrang};
         use ket_qua::TrangThai;
         if self.thu_muc.trim().is_empty() || self.files.is_empty() {
             return None;
         }
+        let l = self.loai_chon()?;
         let tong = self.files.len();
-        Some(match self.loai_chon() {
-            Some(l) => {
-                let xong = self.tt.iter().filter(|t| matches!(t, TrangThai::Xong(_))).count();
-                let loi = self.tt.iter().filter(|t| matches!(t, TrangThai::Loi(_))).count();
-                let mut chu = format!("{}/{} file", so(xong), so(tong));
-                if loi > 0 {
-                    chu += &format!(" · {loi} lỗi");
-                }
-                let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu, xong: (xong + loi) as u32, tong: tong as u32, loi: loi > 0 });
-                m.loai = Some(l.ten.clone());
-                m.kho = self.nguon.clone();
-                // Nơi đã ghi kết quả: mở lại từ Gần đây thì ghi tiếp / mở đúng file Excel và Google Sheet này
-                m.excel = self.excel_da_ghi().map(|p| p.display().to_string());
-                m.link_sheet = self.sheet_da_ghi();
-                m
-            }
-            None => {
-                let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu: format!("{} file PDF · chưa chọn loại tài liệu", so(tong)), ..Default::default() });
-                m.kho = self.nguon.clone();
-                m
-            }
-        })
+        let xong = self.tt.iter().filter(|t| matches!(t, TrangThai::Xong(_))).count();
+        let loi = self.tt.iter().filter(|t| matches!(t, TrangThai::Loi(_))).count();
+        if xong + loi == 0 && !self.dang_chay() && self.lo.ds.is_empty() {
+            return None;
+        }
+        let mut chu = format!("{}/{} file", so(xong), so(tong));
+        if loi > 0 {
+            chu += &format!(" · {loi} lỗi");
+        }
+        let mut m = MucGanDay::moi(ChucNang::BocTach, self.thu_muc.trim(), TinhTrang { chu, xong: (xong + loi) as u32, tong: tong as u32, loi: loi > 0 });
+        m.loai = Some(l.ten.clone());
+        m.kho = self.nguon.clone();
+        // Nơi đã ghi kết quả: mở lại từ Gần đây thì ghi tiếp / mở đúng file Excel và Google Sheet này
+        m.excel = self.excel_da_ghi().map(|p| p.display().to_string());
+        m.link_sheet = self.sheet_da_ghi();
+        m.profile = self.profile.clone();
+        Some(m)
     }
 
     /// Mở từ Làm tiếp gần đây: thư mục + loại tài liệu (còn trong danh sách) + tab Kết quả; kết quả cũ nạp khi quét xong.
@@ -412,7 +409,7 @@ impl ManBocTach {
         if self.loai.is_some() {
             self.tab = Tab::KetQua;
         }
-        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc: m.duong_dan.clone(), kho: m.kho.clone() });
+        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc: m.duong_dan.clone(), kho: m.kho.clone(), profile: m.profile.clone() });
         self.cho_noi_ghi = Some((m.excel.as_ref().map(std::path::PathBuf::from), m.link_sheet.clone()));
     }
 
@@ -440,7 +437,7 @@ impl ManBocTach {
 
     /// Mở một thư mục từ ngoài (menu, kéo thả, Scan Canon): chạy bằng profile mặc định, thư mục đó là nguồn của lần này.
     pub fn chon_thu_muc(&mut self, thu_muc: String, _ctx: &egui::Context) {
-        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc, kho: None });
+        self.cho_mo = Some(chon_profile::MoNgoai { thu_muc, kho: None, profile: None });
     }
 
     /// Quét thư mục `thu_muc` (luồng nền) thành danh sách file; chuỗi rỗng = bỏ thư mục đang mở.

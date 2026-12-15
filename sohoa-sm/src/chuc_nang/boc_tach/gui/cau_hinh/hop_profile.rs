@@ -243,16 +243,12 @@ impl HopProfile {
             Some(x) => *x = p.clone(),
             None => ch.ds_profile.push(p.clone()),
         }
-        if ch.profile_mac_dinh.is_empty() || !ch.ds_profile.iter().any(|x| x.ma == ch.profile_mac_dinh) {
-            ch.profile_mac_dinh = p.ma;
-        }
     }
 
     pub fn ve(&mut self, ctx: &egui::Context, ch: &mut CauHinhBocTach, khoa: &mut BTreeMap<String, String>) -> KetQua {
         self.thu.nhan(ctx);
         self.ve_hop_con(ctx, ch, khoa);
         let mut kq = KetQua::Mo;
-        let mac_dinh = self.sua.as_deref().is_some_and(|m| m == ch.profile_mac_dinh) || (self.sua.is_none() && ch.ds_profile.is_empty());
         let khung = egui::Frame::new().fill(Color32::WHITE).corner_radius(20).shadow(egui::Shadow { offset: [0, 24], blur: 70, spread: 0, color: Color32::from_black_alpha(102) });
         let mut dong = false;
         let ph = egui::Modal::new(egui::Id::unique("bt_hop_profile")).frame(khung).backdrop_color(Color32::from_rgba_unmultiplied(21, 21, 21, 128)).show(ctx, |ui| {
@@ -267,19 +263,13 @@ impl HopProfile {
             }
             ui.visuals_mut().override_text_color = Some(rh::CHU);
             hd::kieu_o(ui);
-            // Đầu hộp: tiêu đề · ô tên · ★ Mặc định · ✕
+            // Đầu hộp: tiêu đề · ô tên · ✕
             egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 16, top: 18, bottom: 14 }).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 12.0;
                     ui.label(RichText::new("Profile bóc tách").font(rh::dam(20.0)).color(rh::CHU));
                     ui.add_sized(egui::vec2(280.0, 32.0), hd::o_nhap(&mut self.p.ten).hint_text("Tên profile"));
-                    if mac_dinh {
-                        let (o, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), egui::Sense::hover());
-                        super::sao(ui.painter(), o, hd::MAU_SAO);
-                        ui.add_space(-8.0);
-                        ui.label(RichText::new("Mặc định").font(rh::chu(13.0)).color(hd::MAU_SAO));
-                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if hd::nut_ic(ui, "rh_x", "Đóng (Esc)", true).clicked() {
                             dong = true;

@@ -2,14 +2,13 @@
 //! kết quả rồi chạy hàng đợi bình thường với mô hình "trả sẵn" (ghi kết quả, Excel, Sheet, tổng kết như gọi trực tiếp).
 //! Gửi lô và lúc Google xử lý xong (hoặc lỗi / huỷ) đều báo trạm để nhắn Telegram. File lô trên bucket không xoá.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use serde_json::Value;
 
 use crate::chuc_nang::boc_tach::core::lan_chay;
 use crate::chuc_nang::boc_tach::core::lo_vertex::{self, Lo};
@@ -36,7 +35,7 @@ fn bucket_gcs(files: &[(usize, std::path::PathBuf)]) -> Option<String> {
 /// Hỏi Google trạng thái lô chưa xong mỗi chừng này.
 const KHOANG_HOI: Duration = Duration::from_secs(60);
 
-type KetQuaLo = HashMap<String, Result<Value, String>>;
+use crate::chuc_nang::boc_tach::core::lo_vertex::KetQuaLo;
 
 enum TinLo {
     DaGui(Result<Lo, String>),
@@ -176,11 +175,18 @@ impl ManBocTach {
             if self.loai_chon().map(|l| l.ten.as_str()) != Some(lo.loai.as_str()) {
                 return;
             }
-            let ds: Vec<usize> = (0..self.files.len()).filter(|&i| lo.files.contains(&self.files[i].duong_dan)).collect();
+            // Danh sách file đang quét / nạp: chờ quét xong mới đối chiếu
+            if self.dang_nap() || self.files.is_empty() {
+                return;
+            }
+            let cua_lo: std::collections::HashSet<&std::path::PathBuf> = lo.files.iter().collect();
+            let ds: Vec<usize> = (0..self.files.len()).filter(|&i| cua_lo.contains(&self.files[i].duong_dan)).collect();
             if ds.is_empty() {
-                // File của lô không còn trong thư mục: bỏ lô
+                // Thư mục đang mở không có file của lô: giữ bản ghi lô (không tự bỏ — kết quả trả tiền rồi), bỏ phần đã tải
+                // cho nhẹ RAM; mở đúng thư mục nguồn của lô thì tải lại và nhận
                 self.lo.nhap = None;
-                self.bo_lo(&lo, &file_khoa, ctx);
+                self.lo.loi = Some(format!("Lô {} file ({}) đã xong nhưng thư mục đang mở không có file của lô — mở đúng thư mục nguồn đã gửi lô để nhận kết quả", lo.files.len(), lo.gui_luc));
+                self.lo.hoi_luc = Some(Instant::now());
                 return;
             }
             self.bat_dau(ds, cfg, khoa, ctx);
@@ -191,8 +197,10 @@ impl ManBocTach {
         }
         // Lô đã xong trên Google: tải kết quả (1 lô mỗi lần); lần tải trước lỗi thì chờ hết khoảng hỏi mới thử lại
         let co_the_thu = self.lo.loi.is_none() || self.lo.hoi_luc.is_none_or(|t| t.elapsed() >= KHOANG_HOI);
-        if !self.dang_chay() && co_the_thu {
-            if let Some(lo) = self.lo.ds.iter().find(|l| l.xong() && l.loi.is_none()).cloned() {
+        // Chỉ tải lô có file trong thư mục đang mở (đã quét xong): file kết quả lô lớn tới vài GB, không tải rồi bỏ
+        if !self.dang_chay() && !self.dang_nap() && co_the_thu {
+            let dang_mo: std::collections::HashSet<&std::path::PathBuf> = self.files.iter().map(|f| &f.duong_dan).collect();
+            if let Some(lo) = self.lo.ds.iter().find(|l| l.xong() && l.loi.is_none() && l.files.iter().any(|f| dang_mo.contains(f))).cloned() {
                 let (tx, rx) = mpsc::channel();
                 self.lo.viec = Some(rx);
                 let ctx = ctx.clone();

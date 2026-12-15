@@ -17,8 +17,6 @@ use crate::giao_dien::rh;
 pub struct TrangThaiDs {
     /// Mã profile đang hỏi xoá.
     hoi_xoa: Option<String>,
-    /// Mã profile đang hỏi đặt làm mặc định (bấm ★).
-    hoi_mac_dinh: Option<String>,
     /// Kiểm tra Nguồn → Mô hình → Lưu theo profile.
     kiem: super::kiem_tra_profile::KiemTraProfile,
 }
@@ -74,7 +72,6 @@ fn tom_tat_dau_ra(ch: &CauHinhBocTach, p: &ProfileBocTach) -> (String, String) {
 enum Viec {
     Sua(String),
     HoiXoa(String),
-    HoiMacDinh(String),
     KiemTra(String),
 }
 
@@ -87,7 +84,6 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
         }
     }
     hoi_xoa(ui.ctx(), st, ch);
-    hoi_mac_dinh(ui.ctx(), st, ch);
     st.kiem.nhan(ui.ctx());
     let mut them = false;
     let mut viec: Option<Viec> = None;
@@ -106,31 +102,19 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
                 return;
             }
             // Ba cột chữ chia phần còn lại theo tỉ lệ 190 : 190 : 220 của prototype
-            let con = (ui.available_width() - (20.0 + 32.0 + 180.0 + 150.0 + 56.0) - 7.0 * hd::KHE).max(360.0);
+            let con = (ui.available_width() - (32.0 + 180.0 + 150.0 + 56.0) - 6.0 * hd::KHE).max(360.0);
             let (w1, w2) = (con * 190.0 / 600.0, con * 190.0 / 600.0);
-            let cot = [cot(20.0, true, ""), cot(32.0, true, ""), cot(180.0, false, "Tên"), cot(w1, false, "Đầu vào"), cot(w2, false, "Mô hình đọc"), cot_gian("Đầu ra"), cot(150.0, false, "Trạng thái"), cot(56.0, true, "Xoá")];
+            let cot = [cot(32.0, true, ""), cot(180.0, false, "Tên"), cot(w1, false, "Đầu vào"), cot(w2, false, "Mô hình đọc"), cot_gian("Đầu ra"), cot(150.0, false, "Trạng thái"), cot(56.0, true, "Xoá")];
             hd::dau_cot(ui, &cot);
             for (i, p) in ch.ds_profile.clone().iter().enumerate() {
-                let mac_dinh = ch.profile_mac_dinh == p.ma;
                 let tat = false;
                 let (n1, n2) = tom_tat_nguon(ch, p);
                 let (m1, m2) = tom_tat_mo_hinh(ch, p);
                 let (r1, r2) = tom_tat_dau_ra(ch, p);
                 let tt = st.kiem.trang_thai(&p.ma);
-                // Không còn cột Dùng (profile luôn dùng được): chỉ số cột từ 3 trở đi lùi một
+                // Không còn cột ★ mặc định và cột Dùng: chỉ số cột giữ như bố cục cũ (1 = icon, 2 = tên, 4… = các cột sau)
                 let lo = p.la_lo(&ch.ds_mo_hinh);
-                hd::dong(ui, &cot, i == 0, |c, ui| match if c >= 3 { c + 1 } else { c } {
-                    // ★ vàng = mặc định; xám = bấm để đặt làm mặc định (có hỏi lại)
-                    0 => {
-                        let mau = if mac_dinh { hd::MAU_SAO } else { rh::CHU_MO };
-                        let (o, r) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
-                        super::sao(ui.painter(), o.shrink(1.0), mau);
-                        if mac_dinh {
-                            r.on_hover_text("Profile mặc định");
-                        } else if r.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text("Đặt làm profile mặc định").clicked() {
-                            viec = Some(Viec::HoiMacDinh(p.ma.clone()));
-                        }
-                    }
+                hd::dong(ui, &cot, i == 0, |c, ui| match if c >= 2 { c + 2 } else { c + 1 } {
                     // Bấm icon / tên = mở sửa
                     1 => {
                         // Gửi theo lô: đồng hồ thay icon (chậm hơn gọi trực tiếp)
@@ -144,7 +128,7 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
                         }
                     }
                     2 => {
-                        let r = hd::ten2(ui, &p.ten, if mac_dinh { "Chọn sẵn ở màn Bóc tách" } else { "" }, None, tat);
+                        let r = hd::ten2(ui, &p.ten, "", None, tat);
                         if hd::bam_sua(ui, r.rect, ("pf_ten", &p.ma), "Sửa profile") {
                             viec = Some(Viec::Sua(p.ma.clone()));
                         }
@@ -201,7 +185,6 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
             }
         }
         Some(Viec::HoiXoa(ma)) => st.hoi_xoa = Some(ma),
-        Some(Viec::HoiMacDinh(ma)) => st.hoi_mac_dinh = Some(ma),
         Some(Viec::KiemTra(ma)) => {
             if let Some(p) = ch.ds_profile.iter().find(|p| p.ma == ma).cloned() {
                 st.kiem.chay(ui.ctx(), ch, &p, khoa);
@@ -211,60 +194,20 @@ pub fn ve(ui: &mut egui::Ui, st: &mut TrangThaiDs, hop: &mut Option<HopProfile>,
     }
 }
 
-/// Hộp "Đặt … làm profile mặc định?" khi bấm ★ xám.
-fn hoi_mac_dinh(ctx: &egui::Context, st: &mut TrangThaiDs, ch: &mut CauHinhBocTach) {
-    let Some(ma) = st.hoi_mac_dinh.clone() else { return };
-    let Some(p) = ch.ds_profile.iter().find(|p| p.ma == ma).cloned() else {
-        st.hoi_mac_dinh = None;
-        return;
-    };
-    let (mut dong, mut dat, mut huy) = (false, false, false);
-    let ph = rh::hop(ctx, "bt_hoi_mac_dinh_profile", egui::vec2(460.0, 0.0), &format!("Đặt “{}” làm mặc định?", p.ten), &mut dong, |ui| {
-        egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 24, top: 0, bottom: 18 }).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.add(egui::Label::new(RichText::new("Profile mặc định được chọn sẵn ở màn Bóc tách.").font(rh::chu(13.5)).color(rh::CHU)).wrap());
-        });
-        rh::chan_hop(
-            ui,
-            |_| {},
-            |ui| {
-                if hd::pill(ui, "Đặt mặc định", None, false, KieuPill::Xanh, false, true).clicked() {
-                    dat = true;
-                }
-                if hd::pill(ui, "Huỷ", None, false, KieuPill::Vien, false, true).clicked() {
-                    huy = true;
-                }
-            },
-        );
-    });
-    if dat {
-        ch.profile_mac_dinh = ma;
-        st.hoi_mac_dinh = None;
-    } else if dong || huy || ph.should_close() {
-        st.hoi_mac_dinh = None;
-    }
-}
-
-/// Hộp "Xoá profile …?" (chỉ xoá profile; kho, mô hình, Sheet giữ nguyên). Xoá profile mặc định: profile đầu còn lại thành mặc định.
+/// Hộp "Xoá profile …?" (chỉ xoá profile; kho, mô hình, Sheet giữ nguyên).
 fn hoi_xoa(ctx: &egui::Context, st: &mut TrangThaiDs, ch: &mut CauHinhBocTach) {
     let Some(ma) = st.hoi_xoa.clone() else { return };
     let Some(p) = ch.ds_profile.iter().find(|p| p.ma == ma).cloned() else {
         st.hoi_xoa = None;
         return;
     };
-    let ke_tiep = ch.ds_profile.iter().find(|x| x.ma != ma).map(|x| x.ten.clone());
     let mut dong = false;
     let mut xoa = false;
     let mut huy = false;
     let ph = rh::hop(ctx, "bt_hoi_xoa_profile", egui::vec2(460.0, 0.0), &format!("Xoá profile “{}”?", p.ten), &mut dong, |ui| {
         egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 24, top: 0, bottom: 18 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let mut chu = "Chỉ xoá profile; kho, mô hình và Google Sheet vẫn giữ trong Kho đám mây. Kết quả đã ghi không bị ảnh hưởng.".to_string();
-            if ch.profile_mac_dinh == ma {
-                if let Some(t) = &ke_tiep {
-                    chu += &format!(" Profile này đang là mặc định: “{t}” sẽ thành mặc định.");
-                }
-            }
+            let chu = "Chỉ xoá profile; kho, mô hình và Google Sheet vẫn giữ trong Kho đám mây. Kết quả đã ghi không bị ảnh hưởng.";
             ui.add(egui::Label::new(RichText::new(chu).font(rh::chu(13.5)).color(rh::CHU)).wrap());
         });
         rh::chan_hop(
@@ -282,9 +225,6 @@ fn hoi_xoa(ctx: &egui::Context, st: &mut TrangThaiDs, ch: &mut CauHinhBocTach) {
     });
     if xoa {
         ch.ds_profile.retain(|p| p.ma != ma);
-        if ch.profile_mac_dinh == ma {
-            ch.profile_mac_dinh = ch.ds_profile.first().map_or_else(String::new, |p| p.ma.clone());
-        }
         st.hoi_xoa = None;
     } else if dong || huy || ph.should_close() {
         st.hoi_xoa = None;

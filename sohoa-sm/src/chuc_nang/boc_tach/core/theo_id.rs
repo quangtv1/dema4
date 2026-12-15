@@ -9,15 +9,23 @@ use super::luu::{self, BanGhi};
 use crate::chung::du_lieu_an;
 use crate::chung::kho::{self, Id};
 
-/// Ghi 1 kết quả của thư mục `goc` (kèm cập nhật con trỏ trong kho khi có id).
+/// Ghi 1 kết quả của thư mục `goc` (kèm cập nhật con trỏ trong kho khi có id) và đẩy kho xuống đĩa ngay.
 pub fn ghi(goc: &Path, b: &BanGhi) -> std::io::Result<()> {
+    ghi_chua_day(goc, b)?;
+    if b.id.is_some() {
+        let _ = kho::kho().day();
+    }
+    Ok(())
+}
+
+/// Như `ghi` nhưng con trỏ id chỉ nằm trong bộ đệm của kho, chưa đẩy (mỗi lần đẩy là 1 lần ép đĩa): dùng khi ghi
+/// liền nhiều kết quả (nhận lô vài chục nghìn file) — người gọi tự `kho::kho().day()` sau cả loạt.
+pub fn ghi_chua_day(goc: &Path, b: &BanGhi) -> std::io::Result<()> {
     let f = luu::file_jsonl(goc);
     luu::ghi_them(&f, b)?;
     du_lieu_an::ghi_goc(goc);
     if let Some(id) = b.id {
-        let mut k = kho::kho();
-        k.ghi_boc(id, &f);
-        let _ = k.day();
+        kho::kho().ghi_boc(id, &f);
     }
     Ok(())
 }

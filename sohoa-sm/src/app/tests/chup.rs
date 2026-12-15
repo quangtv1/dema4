@@ -1083,7 +1083,7 @@ fn cau_hinh_mau_profile() -> crate::chung::cau_hinh::CauHinh {
         ProfileBocTach { ma: "p2".into(), ten: "Đất đai — Gemini lô".into(), dung: true, nguon: vec![NguonProfile::moi(kho("dat-dai/"))], mo_hinh: vec![m("lo", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: true, ten_excel: String::new() },
         ProfileBocTach { ma: "p3".into(), ten: "Thử Claude".into(), dung: false, nguon: vec![NguonProfile::moi(ViTriNguon::May { thu_muc: "C:\\Users\\sohoa\\Documents".into() })], mo_hinh: vec![m("cl", 1, true)], sheet: vec![], thu_muc_excel: String::new(), noi_ket_qua: None, excel: true, lo: false, ten_excel: String::new() },
     ];
-    b.profile_mac_dinh = "p1".into();
+    b.profile_chon = "p1".into();
     c
 }
 

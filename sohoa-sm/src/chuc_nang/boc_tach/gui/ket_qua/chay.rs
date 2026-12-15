@@ -13,7 +13,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use serde_json::Value;
 
 use super::{khop_loc, so_lieu_tu_bang, tao_dich_sheet_kho, DangChay, TongKet, TrangThai};
 use crate::chuc_nang::boc_tach::core::chay::SuKien;
@@ -86,7 +85,7 @@ struct CongDon {
     ok_chay: usize,
 }
 
-type KetQuaLo = HashMap<String, Result<Value, String>>;
+use crate::chuc_nang::boc_tach::core::lo_vertex::KetQuaLo;
 
 /// Một lần chạy cả profile (bao quanh các lần chạy từng thư mục nguồn).
 pub(crate) struct LanChayProfile {
@@ -391,9 +390,27 @@ impl ManBocTach {
     pub(crate) fn nhan_chay(&mut self, ctx: &egui::Context, cfg: &CauHinhBocTach) {
         let Some(loai) = self.chay.as_ref().map(|c| c.loai.clone()) else { return };
         let goc = PathBuf::from(self.thu_muc.trim());
+        // Con trỏ id của các kết quả trong khung hình này đẩy xuống kho 1 lần khi ra khỏi vòng (không ép đĩa từng file)
+        struct DayKho;
+        impl Drop for DayKho {
+            fn drop(&mut self) {
+                let _ = crate::chung::kho::kho().day();
+            }
+        }
+        let _day = DayKho;
+        // Kết quả về dồn dập (nhận lô: trả sẵn cả chục nghìn file) → mỗi khung hình xử lý tối đa ~40 ms rồi nhường vẽ,
+        // giao diện không đơ
+        let han = Instant::now() + Duration::from_millis(40);
+        // Nhận lô: kết quả có sẵn cả, không đẩy Sheet giữa chừng (mỗi lần ghi lại cả tab vài chục nghìn dòng) — hết lần
+        // chạy `ket_thuc_lan` ghi Excel + Sheet 1 lần
+        let nhan_lo = self.chay.as_ref().is_some_and(|c| c.lo.is_some());
 
         loop {
             let Some(c) = &mut self.chay else { return };
+            if Instant::now() >= han {
+                ctx.request_repaint();
+                return;
+            }
             let sk = match c.nhan.try_recv() {
                 Ok(sk) => sk,
                 Err(TryRecvError::Empty) => {
@@ -414,14 +431,16 @@ impl ManBocTach {
                 }
                 SuKien::Xong(i, kq) => {
                     let b = BanGhi { id: self.files[i].id, ..BanGhi::tu_ket_qua(&self.files[i].ten, &loai, &kq) };
-                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &b);
+                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi_chua_day(&goc, &b);
                     c.xong += 1;
                     c.chua_xong.remove(&i);
                     c.ok += 1;
                     c.truong_boc += kq.so_co();
                     self.tt[i] = TrangThai::Xong(b);
                     self.da_doc(i);
-                    self.danh_dau_sheet();
+                    if !nhan_lo {
+                        self.danh_dau_sheet();
+                    }
                 }
                 SuKien::Loi(i, e) => {
                     // Model Pro không có trên dự án / khoá này: nói rõ chỗ đổi tên model
@@ -430,7 +449,7 @@ impl ManBocTach {
                         _ => e,
                     };
                     let Some(c) = &mut self.chay else { return };
-                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
+                    let _ = crate::chuc_nang::boc_tach::core::theo_id::ghi_chua_day(&goc, &BanGhi { id: self.files[i].id, ..BanGhi::loi(&self.files[i].ten, &loai, self.files[i].so_trang, &e) });
                     c.xong += 1;
                     c.chua_xong.remove(&i);
                     // Đọc lại bị lỗi: giữ kết quả tốt cũ (jsonl cũng giữ bản tốt), không đẩy dòng lỗi lên Sheet
@@ -439,7 +458,9 @@ impl ManBocTach {
                         _ => {
                             self.tt[i] = TrangThai::Loi(e);
                             self.da_doc(i);
-                            self.danh_dau_sheet();
+                            if !nhan_lo {
+                                self.danh_dau_sheet();
+                            }
                         }
                     }
                 }
