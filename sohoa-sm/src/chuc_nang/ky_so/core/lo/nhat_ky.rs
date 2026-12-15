@@ -52,6 +52,10 @@ pub struct NhatKyLo {
     /// Các thư mục file kết quả được ghi vào (để dọn file tạm còn sót khi tắt ngang).
     pub thu_muc_ra: Vec<PathBuf>,
     pub files: Vec<MucNk>,
+    /// Tổng thời gian đã ký của cả lần ký (mọi lượt: lượt đầu, ký lại, ký tiếp sau khi tắt app), không tính lúc tạm
+    /// dừng; tính bằng giây.
+    #[serde(default)]
+    pub tong_giay: u64,
     /// Giờ bắt đầu (giây Unix): chỉ dọn file tạm sinh ra sau mốc này.
     #[serde(default)]
     pub bat_dau: u64,
@@ -108,6 +112,7 @@ impl NhatKyLo {
             ket_thuc: false,
             thu_muc_ra: Vec::new(),
             files: Vec::new(),
+            tong_giay: 0,
             bat_dau: bay_gio_unix(),
             xac_thuc: String::new(),
             chi_so: ChiSo::default(),

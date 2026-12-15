@@ -107,6 +107,32 @@ pub(super) struct DangChay {
     /// Lượt thứ mấy của lần ký: 1 = lượt đầu, từ 2 là ký lại file lỗi.
     luot: u32,
     bat_dau: Instant,
+    /// Đang tạm dừng từ lúc nào; tổng thời gian đã tạm dừng của lượt này (không tính vào thời gian ký).
+    tam_tu: Option<Instant>,
+    da_tam: Duration,
+}
+
+impl DangChay {
+    /// Thời gian ký thực của lượt này: từ lúc bắt đầu, trừ các lần tạm dừng (chờ cắm token, dọn ổ đầy, bấm Tạm dừng).
+    fn chay_thuc(&self) -> Duration {
+        let dang_tam = self.tam_tu.map_or(Duration::ZERO, |t| t.elapsed());
+        self.bat_dau.elapsed().saturating_sub(self.da_tam + dang_tam)
+    }
+
+    /// Thời gian của lượt này: lô đã kết thúc thì lấy số của lõi (đã trừ tạm dừng), đang chạy thì đếm tại chỗ.
+    fn thoi_gian(&self) -> Duration {
+        self.ket_thuc.as_ref().map_or_else(|| self.chay_thuc(), |t| t.thoi_gian)
+    }
+}
+
+/// Thời lượng dễ đọc: "07:05" dưới 1 giờ, "20:34:56" từ 1 giờ.
+pub(super) fn tg(giay: u64) -> String {
+    let (h, m, s) = (giay / 3600, giay / 60 % 60, giay % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
 }
 
 /// Một dòng trong khung file lỗi / chưa ký của hộp kết quả.
@@ -156,6 +182,8 @@ pub(crate) struct ChayLo {
     nhat_ky_doi: bool,
     /// Lần ghi nhật ký gần nhất (ghi tối đa mỗi giây một lần khi đang ký, lô lớn không ghi lại JSON mỗi khung hình).
     nhat_ky_luc: Option<Instant>,
+    /// Tổng thời gian trong nhật ký trước lượt đang chạy (cộng thời gian lượt này vào khi ghi).
+    nhat_ky_giay_truoc: u64,
     /// Lần bấm Ký số vừa rồi bắt đầu một lần ký mới (không phải ký lại / ký tiếp): lô kế tiếp mở nhật ký mới.
     nhat_ky_moi: bool,
     /// Lần ký trước chưa xong, đang hỏi người dùng có ký tiếp không.
@@ -553,7 +581,8 @@ impl ManKySo {
                         }
                         self.chay.nhat_ky_doi = true;
                         self.chay.nhat_ky_luc = None;
-                        self.chay.lo = Some(DangChay { nhan: lo.nhan, dk: lo.dieu_khien, tong: yc.files.len(), yc, ok: 0, loi: 0, vua_xong: String::new(), co_tsa: None, tam_dung: None, ket_thuc: None, bang: Vec::new(), hong: Vec::new(), dong_sau: false, loi_i: Vec::new(), ok_truoc, tong_goc, luot, bat_dau: Instant::now() });
+                        self.chay.nhat_ky_giay_truoc = self.chay.nhat_ky.as_ref().map_or(0, |nk| nk.tong_giay);
+                        self.chay.lo = Some(DangChay { nhan: lo.nhan, dk: lo.dieu_khien, tong: yc.files.len(), yc, ok: 0, loi: 0, vua_xong: String::new(), co_tsa: None, tam_dung: None, ket_thuc: None, bang: Vec::new(), hong: Vec::new(), dong_sau: false, loi_i: Vec::new(), ok_truoc, tong_goc, luot, bat_dau: Instant::now(), tam_tu: None, da_tam: Duration::ZERO });
                     }
                     return;
                 }
@@ -624,8 +653,16 @@ impl ManKySo {
                     }
                     lo.bang.push(DongLoi { ten, ly_do: chu, chua_ky, hong });
                 }
-                SuKien::TamDung(ly_do) => lo.tam_dung = Some(ly_do),
-                SuKien::TiepTuc => lo.tam_dung = None,
+                SuKien::TamDung(ly_do) => {
+                    lo.tam_dung = Some(ly_do);
+                    lo.tam_tu.get_or_insert_with(Instant::now);
+                }
+                SuKien::TiepTuc => {
+                    lo.tam_dung = None;
+                    if let Some(t) = lo.tam_tu.take() {
+                        lo.da_tam += t.elapsed();
+                    }
+                }
                 SuKien::KetThuc(tk) => {
                     if tk.thu_muc_ra.is_some() {
                         self.chay.thu_muc_ra = tk.thu_muc_ra.clone();
@@ -655,6 +692,12 @@ impl ManKySo {
 
     /// Ghi nhật ký lô xuống đĩa khi có thay đổi. Lô đã kết thúc mà không còn gì để ký tiếp thì xoá nhật ký.
     fn ghi_nhat_ky(&mut self) {
+        // Tổng thời gian: các lượt trước + lượt này (ghi cả khi đang chạy, để tắt ngang vẫn giữ được)
+        let luot_nay = self.chay.lo.as_ref().map(|l| l.thoi_gian().as_secs());
+        let truoc = self.chay.nhat_ky_giay_truoc;
+        if let (Some(nk), Some(g)) = (&mut self.chay.nhat_ky, luot_nay) {
+            nk.tong_giay = truoc + g;
+        }
         let Some(nk) = &self.chay.nhat_ky else { return };
         // Đang ký: ghi tối đa mỗi giây một lần; lô kết thúc thì ghi ngay
         let som = self.chay.nhat_ky_luc.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
@@ -694,10 +737,11 @@ impl ManKySo {
         let Some(nk) = &self.chay.hoi_tiep else { return };
         let (da, tong, con, hong) = (nk.so_da_ky(), nk.files.len(), nk.con_lai().count(), nk.file_hong().count());
         let mut chu = format!(
-            "Lần ký lúc {} ở *{}* {}: đã ký {da}/{tong} file, còn {con} file chưa ký hoặc lỗi có thể ký lại.",
+            "Lần ký lúc {} ở *{}* {}: đã ký {da}/{tong} file{}, còn {con} file chưa ký hoặc lỗi có thể ký lại.",
             nk.luc,
             nk.nguon.display(),
-            if nk.ket_thuc { "còn file lỗi" } else { "bị dừng giữa chừng (app tắt, mất điện…)" }
+            if nk.ket_thuc { "còn file lỗi" } else { "bị dừng giữa chừng (app tắt, mất điện…)" },
+            if nk.tong_giay > 0 { format!(" trong {}", tg(nk.tong_giay)) } else { String::new() }
         );
         if hong > 0 {
             chu += &format!(" {hong} file PDF hỏng không đưa vào lần ký tiếp, cần kiểm tra lại.");
@@ -990,8 +1034,10 @@ impl ManKySo {
         } else {
             ten_dang_ky.unwrap_or_else(|| "Đang hoàn tất…".to_owned())
         };
-        let mm_ss = |g: u64| format!("{:02}:{:02}", g / 60, g % 60);
-        let da_chay = lo.bat_dau.elapsed().as_secs();
+        let mm_ss = tg;
+        let da_chay = lo.chay_thuc().as_secs();
+        // Tổng cả lần ký (các lượt ký lại / ký tiếp trước đó + lượt này), theo nhật ký lô
+        let tong_ca_lan = self.chay.nhat_ky.as_ref().map_or(0, |_| self.chay.nhat_ky_giay_truoc) + lo.thoi_gian().as_secs();
         let dong_phu = match &lo.ket_thuc {
             Some(t) => {
                 let tsa = match lo.co_tsa {
@@ -999,7 +1045,9 @@ impl ManKySo {
                     Some(false) => " · không có dấu thời gian",
                     None => "",
                 };
-                format!("Hết {}{tsa}", mm_ss(t.thoi_gian.as_secs().max(1)))
+                let luot_nay = t.thoi_gian.as_secs().max(1);
+                let tong = if tong_ca_lan > luot_nay { format!(" · tổng cả lần ký {}", mm_ss(tong_ca_lan)) } else { String::new() };
+                format!("Hết {}{tong}{tsa}", mm_ss(luot_nay))
             }
             None => {
                 let lam_duoc = lo.ok + lo.loi;
@@ -1301,4 +1349,16 @@ fn khung_file_loi(ui: &mut egui::Ui, bang: &[DongLoi]) {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests_tg {
+    use super::tg;
+
+    #[test]
+    fn thoi_luong_duoi_mot_gio_la_phut_giay_tu_mot_gio_co_gio() {
+        assert_eq!(tg(425), "07:05");
+        assert_eq!(tg(74_096), "20:34:56");
+        assert_eq!(tg(3600), "1:00:00");
+    }
 }
