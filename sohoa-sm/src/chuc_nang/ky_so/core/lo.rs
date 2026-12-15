@@ -21,6 +21,8 @@ pub(crate) mod chay;
 pub(crate) mod duong_ra;
 pub(crate) mod liet_ke;
 pub(crate) mod mo_khoa;
+pub(crate) mod ngan_sach;
+pub(crate) mod nhat_ky;
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +51,8 @@ pub struct YeuCauLo {
     pub han_ky: Duration,
     /// Chu kỳ kiểm token còn cắm.
     pub chu_ky_kiem_token: Duration,
+    /// Lô thuộc một lần ký đã tính lượt (ký tiếp sau khi app tắt giữa chừng): không đặt thêm lượt license.
+    pub mien_luot: bool,
 }
 
 impl YeuCauLo {
@@ -64,6 +68,7 @@ impl YeuCauLo {
             cho_phep_khong_tsa: false,
             han_ky: Duration::from_secs(k::SIGN_TIMEOUT_SECONDS),
             chu_ky_kiem_token: Duration::from_secs(k::TOKEN_MONITOR_INTERVAL_SECONDS),
+            mien_luot: false,
         }
     }
 
@@ -89,6 +94,8 @@ pub enum LyDoTamDung {
     NguoiDung,
     /// Đã rút USB token: cắm lại rồi Tiếp tục, hoặc Dừng.
     RutToken,
+    /// Ổ đĩa lưu kết quả đầy: giải phóng chỗ rồi Tiếp tục, hoặc Dừng.
+    DayO,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,8 +125,9 @@ pub struct TongKet {
 pub enum SuKien {
     BatDau { tong: usize, thu_muc_ra: Option<PathBuf>, co_tsa: bool, ghi_chu_gio: Option<String> },
     Xong { i: usize, ten: String, ra: PathBuf, kq: KetQuaFile },
-    /// `chua_ky`: file chưa ký vì lô dừng / tạm dừng, không phải lỗi của file.
-    Loi { i: usize, ten: String, chu: String, chua_ky: bool },
+    /// `chua_ky`: file chưa ký vì lô dừng / tạm dừng, không phải lỗi của file. `hong`: lỗi nằm ở chính file PDF
+    /// ([`ErrorCode::la_file_hong`]), ký lại cũng không được, cần kiểm tra file.
+    Loi { i: usize, ten: String, chu: String, chua_ky: bool, hong: bool },
     TamDung(LyDoTamDung),
     TiepTuc,
     KetThuc(TongKet),
@@ -132,6 +140,7 @@ pub struct DieuKhien {
     dung: AtomicBool,
     tam_dung: AtomicBool,
     rut_token: AtomicBool,
+    day_o: AtomicBool,
     khoa_moi: Mutex<Option<Arc<dyn SigningKey>>>,
 }
 
@@ -152,6 +161,7 @@ impl DieuKhien {
     /// Tiếp tục với khoá hiện có (người dùng bấm Tiếp tục sau khi tạm dừng, hoặc token vẫn dùng được).
     pub fn tiep_tuc(&self) {
         self.rut_token.store(false, Ordering::SeqCst);
+        self.day_o.store(false, Ordering::SeqCst);
         self.tam_dung.store(false, Ordering::SeqCst);
     }
 
@@ -171,6 +181,15 @@ impl DieuKhien {
 
     pub fn da_rut_token(&self) -> bool {
         self.rut_token.load(Ordering::SeqCst)
+    }
+
+    pub fn da_day_o(&self) -> bool {
+        self.day_o.load(Ordering::SeqCst)
+    }
+
+    fn bao_day_o(&self) {
+        self.day_o.store(true, Ordering::SeqCst);
+        self.tam_dung.store(true, Ordering::SeqCst);
     }
 
     fn bao_rut_token(&self) {

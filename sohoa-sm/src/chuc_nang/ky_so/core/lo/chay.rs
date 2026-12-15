@@ -1,4 +1,7 @@
 //! Vòng chạy lô: giờ ký, hàng chờ song song, theo dõi token, tạm dừng / tiếp tục, kết thúc và license.
+//!
+//! Song song có hai giới hạn: số luồng (cấu hình) và tổng dung lượng file đang ký ([`NganSach`]), để file lớn không
+//! làm hết RAM. Rút token hoặc ổ đĩa đầy thì lô tạm dừng, file đang ký dở quay lại hàng chờ chứ không tính lỗi.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -18,6 +21,7 @@ use crate::chuc_nang::ky_so::core::nguon_khoa::SigningKey;
 use super::bo_tri_file::{dung_yeu_cau, dung_yeu_cau_neo, nap_bo_anh, BoAnh, NguoiKy};
 use super::duong_ra::{ghi_nguyen_tu, thu_muc_ra_tren_cung, GiuCho};
 use super::mo_khoa::KhoaCoHan;
+use super::ngan_sach::NganSach;
 use super::{DieuKhien, KetQuaFile, LyDoTamDung, SuKien, TongKet, YeuCauLo};
 
 /// Giờ ký của một lô: độ lệch so với đồng hồ máy và có gắn dấu thời gian hay không.
@@ -79,7 +83,7 @@ fn ket_thuc_som(
     let tong = yc.files.len();
     phat(SuKien::BatDau { tong, thu_muc_ra: thu_muc_ra.clone(), co_tsa: false, ghi_chu_gio: None });
     for (i, f) in yc.files.iter().enumerate() {
-        phat(SuKien::Loi { i, ten: ten_file(f), chu: chu.clone(), chua_ky: true });
+        phat(SuKien::Loi { i, ten: ten_file(f), chu: chu.clone(), chua_ky: true, hong: false });
     }
     phat(SuKien::KetThuc(TongKet {
         tong,
@@ -135,6 +139,7 @@ pub fn chay_lo(
     };
     let khoa = KhoaCoHan::moi(khoa, yc.han_ky);
     let giu = GiuCho::moi(&yc.ra, &yc.files);
+    let ngan_sach = NganSach::theo_may();
     // Hàng chờ: file ký dở khi rút token được đưa lại đầu hàng.
     let hang = Mutex::new((0..tong).collect::<VecDeque<usize>>());
     let dang_ky = AtomicUsize::new(0);
@@ -164,7 +169,7 @@ pub fn chay_lo(
         let so_luong = yc.cau_hinh.song_song.clamp(1, k::MAX_PARALLELISM).min(tong.max(1));
         for _ in 0..so_luong {
             let gui = gui.clone();
-            let (hang, dang_ky, khoa, giu, gio, anh, nguoi_ky) = (&hang, &dang_ky, &khoa, &giu, &gio, &anh, &nguoi_ky);
+            let (hang, dang_ky, khoa, giu, gio, anh, nguoi_ky, ngan_sach) = (&hang, &dang_ky, &khoa, &giu, &gio, &anh, &nguoi_ky, &ngan_sach);
             scope.spawn(move || {
                 let nghi = || std::thread::sleep(Duration::from_millis(20));
                 loop {
@@ -194,7 +199,23 @@ pub fn chay_lo(
                             }
                         }
                     };
+                    // Chờ đủ hạn mức RAM: lúc ký một file cần chừng 3 lần dung lượng (bản đọc vào, bản đã sửa trang, bản
+                    // đã ký). Dừng hoặc tạm dừng trong lúc chờ thì trả file về đầu hàng chờ.
+                    let co = std::fs::metadata(&yc.files[i]).map_or(0, |m| m.len()).saturating_mul(3);
+                    let Some(phan) = ngan_sach.giu(co, &|| dk.da_dung() || dk.dang_tam_dung()) else {
+                        hang.lock().unwrap_or_else(PoisonError::into_inner).push_front(i);
+                        dang_ky.fetch_sub(1, Ordering::SeqCst);
+                        continue;
+                    };
                     let kq = ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh, nguoi_ky, giu);
+                    drop(phan);
+                    // Ổ đĩa đầy: không phải lỗi của file, đưa lại hàng chờ và tạm dừng tới khi người dùng giải phóng chỗ.
+                    if kq.as_ref().is_err_and(|e| e.code == ErrorCode::DiskFull) {
+                        dk.bao_day_o();
+                        hang.lock().unwrap_or_else(PoisonError::into_inner).push_front(i);
+                        dang_ky.fetch_sub(1, Ordering::SeqCst);
+                        continue;
+                    }
                     // Lỗi vì rút token: không phải lỗi của file, đưa lại hàng chờ và tạm dừng lô. Mã lỗi `TokenRemoved` đủ để kết luận
                     // (cờ rút token có thể đã bị `tiep_tuc` xoá và token đã cắm lại trước khi file này kịp xét).
                     if kq.as_ref().is_err_and(|e| e.code == ErrorCode::TokenRemoved) || (kq.is_err() && (dk.da_rut_token() || con_cam.is_some_and(|c| !c()))) {
@@ -216,7 +237,7 @@ pub fn chay_lo(
             });
         }
         drop(gui);
-        let mut trang_thai_cu: Option<(bool, bool)> = None;
+        let mut trang_thai_cu: Option<(bool, bool, bool)> = None;
         loop {
             match nhan.recv_timeout(Duration::from_millis(50)) {
                 Ok((i, kq)) => {
@@ -229,7 +250,7 @@ pub fn chay_lo(
                         }
                         Err(e) => {
                             loi += 1;
-                            phat(SuKien::Loi { i, ten, chu: e.message, chua_ky: false });
+                            phat(SuKien::Loi { i, ten, chu: e.message, chua_ky: false, hong: e.code.la_file_hong() });
                         }
                     }
                 }
@@ -250,10 +271,17 @@ pub fn chay_lo(
                 }
                 _ => {}
             }
-            let trang_thai = (tam_dung, rut);
+            let day_o = dk.da_day_o();
+            let trang_thai = (tam_dung, rut, day_o);
             if trang_thai_cu != Some(trang_thai) && (tam_dung || trang_thai_cu.is_some_and(|c| c.0)) {
                 phat(if tam_dung {
-                    SuKien::TamDung(if rut { LyDoTamDung::RutToken } else { LyDoTamDung::NguoiDung })
+                    SuKien::TamDung(if rut {
+                        LyDoTamDung::RutToken
+                    } else if day_o {
+                        LyDoTamDung::DayO
+                    } else {
+                        LyDoTamDung::NguoiDung
+                    })
                 } else {
                     SuKien::TiepTuc
                 });
@@ -267,12 +295,18 @@ pub fn chay_lo(
     }
 
     let rut_token = dk.da_rut_token();
-    let ly_do = if rut_token { "Chưa ký: đã rút USB token khi đang ký nên tạm dừng." } else { "Chưa ký: lô đã dừng." };
+    let ly_do = if rut_token {
+        "Chưa ký: đã rút USB token khi đang ký nên tạm dừng."
+    } else if dk.da_day_o() {
+        "Chưa ký: ổ đĩa lưu kết quả đầy."
+    } else {
+        "Chưa ký: lô đã dừng."
+    };
     let mut chua_ky = 0;
     for (i, xong) in da_xong.iter().enumerate() {
         if !xong {
             chua_ky += 1;
-            phat(SuKien::Loi { i, ten: ten_file(&yc.files[i]), chu: ly_do.to_owned(), chua_ky: true });
+            phat(SuKien::Loi { i, ten: ten_file(&yc.files[i]), chu: ly_do.to_owned(), chua_ky: true, hong: false });
         }
     }
     phat(SuKien::KetThuc(TongKet {
@@ -303,21 +337,26 @@ fn ky_mot_file(
     nguoi_ky: &NguoiKy,
     giu: &GiuCho,
 ) -> Result<(PathBuf, KetQuaFile)> {
-    let bytes = std::fs::read(nguon).map_err(|e| LoiKy::new(ErrorCode::SignFailed, format!("Không đọc được file: {e}")))?;
+    let doc = std::fs::read(nguon).map_err(|e| LoiKy::new(ErrorCode::SignFailed, format!("Không đọc được file: {e}")))?;
     // Xoay / bỏ trang người dùng đã chọn: nối vào văn bản trước, rồi ký trên văn bản đã sửa
-    let bytes = match yc.sua_trang.get(nguon) {
-        Some(sua) => crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::sua_trang(&bytes, sua)?,
-        None => bytes,
+    let da_sua;
+    let bytes: &[u8] = match yc.sua_trang.get(nguon) {
+        Some(sua) => {
+            da_sua = crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::sua_trang(&doc, sua)?;
+            &da_sua
+        }
+        None => &doc,
     };
     // Giờ ký (dòng "Ngày ký" và `/M`): giờ máy chủ dấu thời gian, hoặc giờ máy tính khi không có.
     let bay_gio = clock_now() + gio.lech;
     let chu_gio = vietnam_text(bay_gio);
     let gio_chu = chu_gio.get(..16).unwrap_or(&chu_gio);
     let yeu_cau = match yc.neo.get(nguon) {
-        Some(neo) => dung_yeu_cau_neo(&bytes, nguoi_ky, &yc.cau_hinh, anh, neo, bay_gio, gio_chu)?,
-        None => dung_yeu_cau(&bytes, &nguoi_ky.ten, &yc.cau_hinh, anh.chinh.as_ref(), yc.vi_tri.get(nguon).map_or(&[][..], Vec::as_slice), bay_gio, gio_chu)?,
+        Some(neo) => dung_yeu_cau_neo(bytes, nguoi_ky, &yc.cau_hinh, anh, neo, bay_gio, gio_chu)?,
+        None => dung_yeu_cau(bytes, &nguoi_ky.ten, &yc.cau_hinh, anh.chinh.as_ref(), yc.vi_tri.get(nguon).map_or(&[][..], Vec::as_slice), bay_gio, gio_chu)?,
     };
-    let da_ky = sign_pdf(&bytes, &yeu_cau, khoa, chuoi, tsa)?;
+    let da_ky = sign_pdf(bytes, &yeu_cau, khoa, chuoi, tsa)?;
+    drop(doc);
     let phan_quyet = da_ky.check.verdict;
     // Ký theo giờ máy tính: chữ ký hợp lệ nhưng "Không có dấu thời gian" là đúng ý.
     let nhan_duoc = matches!(phan_quyet, Verdict::ValidTrusted | Verdict::RevocationUnknown)

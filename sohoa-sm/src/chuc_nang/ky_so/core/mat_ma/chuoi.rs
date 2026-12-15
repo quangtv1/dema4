@@ -1,4 +1,4 @@
-//! Kiểm chuỗi chứng thư tới Root G1 / Root G2 đã ghim và tình trạng thu hồi.
+//! Kiểm chuỗi chứng thư tới gốc đã ghim (Root G1 / G2 của Ban Cơ yếu, Root CA quốc gia) và tình trạng thu hồi.
 //! Việc dựng chuỗi do hệ điều hành đảm nhiệm: Windows qua CryptoAPI (`win::chuoi`), macOS bằng Rust thuần
 //! (`mac::chuoi_rust`). Hệ điều hành khác không kiểm được chuỗi.
 
@@ -20,7 +20,7 @@ pub enum Revocation {
 pub struct ChainCheck {
     /// Chuỗi về một gốc đã ghim và mọi chữ ký trong chuỗi đúng.
     pub trusted: bool,
-    /// "Root G1" hoặc "Root G2".
+    /// Nhãn gốc tin cậy (`CaRole::label`): "Root G1", "Root G2", "Root CA quốc gia"...
     pub root: Option<&'static str>,
     /// Mọi chứng thư trong chuỗi còn hiệu lực ở thời điểm kiểm.
     pub time_valid: bool,
@@ -59,7 +59,11 @@ pub fn kiem(
     }
 }
 
-/// Chứng thư người ký có chuỗi về CA Ban Cơ yếu ở thời điểm hiện tại (không kiểm thu hồi).
+/// Chuỗi không về gốc nào đã ghim.
+pub const KHONG_VE_GOC: &str = "Chứng thư không thuộc CA tin cậy (chuỗi không về Root G1 / G2 của Ban Cơ yếu \
+     lẫn Root CA quốc gia đã ghim).";
+
+/// Chứng thư người ký có chuỗi về gốc đã ghim ở thời điểm hiện tại (không kiểm thu hồi).
 pub fn is_trusted_signer(cert: &Cert) -> bool {
     kiem(cert, &[], None, false).is_ok_and(|r| r.trusted && r.time_valid)
 }

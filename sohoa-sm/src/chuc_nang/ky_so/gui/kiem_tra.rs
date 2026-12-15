@@ -585,7 +585,7 @@ fn than_chu_ky(ui: &mut egui::Ui, s: &SignatureReport, so_cot: usize) {
             ("Đơn vị cấp chứng thư", co(&s.issuer)),
             ("Số serial chứng thư", co(&s.signer_serial)),
             ("Hiệu lực chứng thư", s.cert_valid_from.as_ref().zip(s.cert_valid_to.as_ref()).map(|(a, b)| format!("{a} – {b}"))),
-            ("CA gốc", Some(s.signer_root.clone().unwrap_or_else(|| "Không thuộc CA Ban Cơ yếu Chính phủ".into()))),
+            ("CA gốc", Some(s.signer_root.clone().unwrap_or_else(|| "Không thuộc CA tin cậy (Ban Cơ yếu / Root CA quốc gia)".into()))),
         ],
     );
     tieu_de_muc(ui, "Chữ ký");

@@ -1,5 +1,5 @@
-//! Dựng và kiểm chuỗi chứng thư tới Root G1 / Root G2 đã ghim bằng CryptoAPI của Windows, với **kho gốc độc
-//! quyền** chỉ chứa hai gốc đã ghim: gốc khác người dùng cài vào Windows không làm chứng thư lạ thành "tin
+//! Dựng và kiểm chuỗi chứng thư tới các gốc đã ghim (Root G1 / G2 của Ban Cơ yếu, Root CA quốc gia) bằng CryptoAPI
+//! của Windows, với **kho gốc độc quyền** chỉ chứa các gốc đã ghim: gốc khác người dùng cài vào Windows không làm chứng thư lạ thành "tin
 //! cậy". CA trung gian đã ghim và các chứng thư đi kèm chữ ký được đưa vào làm kho phụ.
 //!
 //! Thu hồi (`CERT_CHAIN_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT`) chia ba: còn hiệu lực, đã thu hồi, không kiểm tra
@@ -41,8 +41,8 @@ pub(crate) fn validate(
     at_unix: Option<i64>,
     check_revocation: bool,
 ) -> Result<ChainCheck> {
-    let roots = pinned(|r| matches!(r, CaRole::RootG1 | CaRole::RootG2));
-    let mut intermediates = pinned(|r| matches!(r, CaRole::SubCaG1 | CaRole::IntermediateG2));
+    let roots = pinned(CaRole::la_goc);
+    let mut intermediates = pinned(|r| !r.la_goc());
     intermediates.extend(extra.iter().map(|c| c.der().to_vec()));
     let root_refs: Vec<&[u8]> = roots.iter().map(Vec::as_slice).collect();
     let extra_refs: Vec<&[u8]> = intermediates.iter().map(Vec::as_slice).collect();
@@ -70,7 +70,7 @@ fn interpret(elements_der: &[Vec<u8>], status: u32, check_revocation: bool) -> C
     let root = elements.last().and_then(|last| {
         PINNED_CAS
             .iter()
-            .filter(|ca| matches!(ca.role(), CaRole::RootG1 | CaRole::RootG2))
+            .filter(|ca| ca.role().la_goc())
             .find(|ca| ca.verified_der().is_ok_and(|der| der == last.der()))
             .map(|ca| ca.role().label())
     });
@@ -78,8 +78,7 @@ fn interpret(elements_der: &[Vec<u8>], status: u32, check_revocation: bool) -> C
     if status & (CERT_TRUST_IS_UNTRUSTED_ROOT | CERT_TRUST_IS_PARTIAL_CHAIN) != 0 || root.is_none()
     {
         problems.push(
-            "Chứng thư không thuộc CA Ban Cơ yếu (chuỗi không về Root G1 hoặc Root G2 đã ghim)."
-                .to_owned(),
+            crate::chuc_nang::ky_so::core::mat_ma::chuoi::KHONG_VE_GOC.to_owned(),
         );
     }
     if status & CERT_TRUST_IS_NOT_SIGNATURE_VALID != 0 {

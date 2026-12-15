@@ -35,13 +35,14 @@ pub(crate) const CHI_KIEM_TRA_CHU_KY: &str = "Chưa ký được trên máy này
 pub(crate) struct UngVien {
     pub ten: String,
     pub duong_dan: PathBuf,
-    /// Đã kiểm bằng token thật chưa (SafeNet chưa).
+    /// Đã kiểm bằng token thật chưa (SafeNet, VNPT-CA chưa).
     pub da_kiem: bool,
 }
 
-/// Danh sách module dò theo thứ tự: đường dẫn người dùng thêm, bit4id, rồi SafeNet.
+/// Danh sách module dò theo thứ tự: đường dẫn người dùng thêm, bit4id, SafeNet, rồi VNPT-CA. Viettel-CA chưa có
+/// đường dẫn cố định (bộ cài macOS chưa kiểm), người dùng thêm trong Cấu hình.
 pub(crate) fn danh_sach_module(them: &[PathBuf]) -> Vec<UngVien> {
-    let co_dinh: [(&str, &str, bool); 4] = [
+    let co_dinh: [(&str, &str, bool); 5] = [
         (
             "bit4id",
             "/Applications/PKIManager-bit4id.app/Contents/Resources/etc/libbit4xpki.dylib",
@@ -52,6 +53,12 @@ pub(crate) fn danh_sach_module(them: &[PathBuf]) -> Vec<UngVien> {
         (
             "SafeNet eToken",
             "/Library/Frameworks/eToken.framework/Versions/Current/libeToken.dylib",
+            false,
+        ),
+        // VNPT-CA Token Manager 1.0.1 cho macOS: thư viện universal (x86_64 + arm64) nằm trong gói ứng dụng.
+        (
+            "VNPT-CA",
+            "/Applications/VNPT-CA Token Manager.app/Contents/Resources/libvnptca_p11_v8.dylib",
             false,
         ),
     ];
@@ -340,7 +347,7 @@ fn muc_tu_chung_thu(cert: &Cert, nha_cung_cap: &str, now: i64) -> CertEntry {
     } else if SigAlg::for_certificate(cert).is_none() {
         Some("Loại khoá của chứng thư chưa được hỗ trợ.".to_owned())
     } else if !is_trusted {
-        Some("Chứng thư không thuộc CA Ban Cơ yếu.".to_owned())
+        Some("Chứng thư không thuộc CA tin cậy (Ban Cơ yếu / Root CA quốc gia).".to_owned())
     } else {
         None
     };
@@ -543,7 +550,8 @@ mod tests {
     fn danh_sach_module_thu_tu_va_khong_trung() {
         let l = danh_sach_module(&[PathBuf::from("/x/lib.dylib"), PathBuf::from("/usr/local/lib/libbit4xpki.dylib")]);
         assert_eq!(l[0].duong_dan, PathBuf::from("/x/lib.dylib"));
-        assert_eq!(l.len(), 5);
+        assert_eq!(l.len(), 6);
+        assert!(l.iter().any(|u| u.ten == "VNPT-CA" && !u.da_kiem));
         let bit4 = l.iter().filter(|u| u.ten == "bit4id").count();
         assert_eq!(bit4, 1);
         assert!(l.iter().filter(|u| u.ten.starts_with("SafeNet")).all(|u| !u.da_kiem));
@@ -640,7 +648,7 @@ mod tests {
         assert_eq!(e.thumbprint, pki.signer.thumbprint());
         assert_eq!(e.source, CertSource::UsbToken);
         assert!(!e.is_trusted && !e.can_sign && !e.is_expired);
-        assert!(e.reason.as_deref().unwrap().contains("Ban Cơ yếu"));
+        assert!(e.reason.as_deref().unwrap().contains("CA tin cậy"));
         let het_han = muc_tu_chung_thu(&pki.signer, "x", unix_now() + 3 * 365 * 86_400);
         assert!(het_han.is_expired && !het_han.can_sign);
     }

@@ -1,5 +1,5 @@
 //! Kiểm chuỗi chứng thư bằng Rust thuần (macOS): từ chứng thư lá, qua CA trung gian (trong chữ ký hoặc ghim),
-//! tới Root G1 / Root G2 đã ghim. Không dùng kho chứng thư của hệ điều hành: chỉ tin gốc nhúng trong ứng dụng.
+//! tới gốc đã ghim (Root G1 / G2 của Ban Cơ yếu, Root CA quốc gia). Không dùng kho chứng thư của hệ điều hành: chỉ tin gốc nhúng trong ứng dụng.
 //!
 //! Phần logic không phụ thuộc hệ điều hành nên các hàm thuần không gắn `cfg`; chỉ `mod mac` ở cấp trên gắn.
 
@@ -11,7 +11,7 @@ use crate::chuc_nang::ky_so::core::loi_ky::Result;
 use crate::chuc_nang::ky_so::core::mat_ma::chuoi::{ChainCheck, Revocation};
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
 use crate::chuc_nang::ky_so::core::mat_ma::ltv::{self, Fetched, RevStatus};
-use crate::chuc_nang::ky_so::core::mat_ma::tin_cay::{CaRole, PINNED_CAS};
+use crate::chuc_nang::ky_so::core::mat_ma::tin_cay::PINNED_CAS;
 
 /// Số cấp tối đa của một chuỗi (chặn vòng lặp và chuỗi bất thường).
 const MAX_DEPTH: usize = 8;
@@ -31,10 +31,7 @@ fn ca_ghim() -> &'static [CaGhim] {
             .iter()
             .filter_map(|ca| {
                 let cert = Cert::from_der(&ca.verified_der().ok()?).ok()?;
-                let goc = match ca.role() {
-                    CaRole::RootG1 | CaRole::RootG2 => Some(ca.role().label()),
-                    _ => None,
-                };
+                let goc = ca.role().la_goc().then(|| ca.role().label());
                 Some(CaGhim { cert, goc })
             })
             .collect()
@@ -139,7 +136,7 @@ pub(crate) fn validate_with(
         });
     let trusted = goc.is_some();
     if self_signed_end && !trusted {
-        problems.push("Gốc của chuỗi không phải Root G1 / Root G2 đã ghim.".to_owned());
+        problems.push(crate::chuc_nang::ky_so::core::mat_ma::chuoi::KHONG_VE_GOC.to_owned());
     }
 
     let time_valid = elements.iter().all(|c| c.is_valid_at(at_unix));
@@ -316,8 +313,8 @@ mod tests {
     #[test]
     fn bo_goc_ghim_that_nap_duoc() {
         let cas = ca_ghim();
-        assert_eq!(cas.len(), 5);
-        assert_eq!(cas.iter().filter(|c| c.goc.is_some()).count(), 2);
+        assert_eq!(cas.len(), PINNED_CAS.len());
+        assert_eq!(cas.iter().filter(|c| c.goc.is_some()).count(), 4);
         // Mọi CA ghim đều tự dựng được chuỗi tới gốc ghim.
         for ca in cas.iter().filter(|c| c.goc.is_none()) {
             let r = validate_with(&ca.cert, &[], None, false, cas, &khong_mang);

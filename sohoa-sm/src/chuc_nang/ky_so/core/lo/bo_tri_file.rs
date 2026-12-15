@@ -235,7 +235,7 @@ pub fn khung_theo_mau(cfg: &CauHinhKySo, trang_dau: &Rect, display: &Rect, trang
 }
 
 /// Trang đặt dấu neo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TrangNeo {
     Cuoi,
     Dau,
@@ -257,7 +257,7 @@ impl TrangNeo {
 
 /// Một dấu neo theo góc trang: cách hai mép của góc `goc` một khoảng `le_mm`, cỡ `co_mm`. Cùng một dấu neo đặt lên
 /// các file khổ giấy khác nhau vẫn giữ đúng khoảng cách tới mép.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DauNeo {
     pub goc: Anchor,
     pub le_mm: (f64, f64),

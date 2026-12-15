@@ -2,7 +2,7 @@
 //! con, tên file như gốc), xử lý trùng tên,
 //! ghi nguyên tử. Không bao giờ ghi vào file gốc.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
@@ -135,7 +135,9 @@ pub fn ke_hoach(files: &[PathBuf], opt: &TuyChonRa) -> Vec<RaDuKien> {
 pub struct GiuCho<'a> {
     opt: &'a TuyChonRa,
     nguon: HashSet<String>,
-    da_giu: Mutex<HashSet<String>>,
+    /// Tên kết quả đã giữ (khoá viết thường), và tên đã giữ của từng file nguồn: file được ký lại trong cùng lô (sau
+    /// khi rút token / ổ đầy) nhận lại đúng tên cũ, không thành "(1)".
+    da_giu: Mutex<(HashSet<String>, HashMap<String, PathBuf>)>,
 }
 
 fn khoa(p: &Path) -> String {
@@ -144,7 +146,7 @@ fn khoa(p: &Path) -> String {
 
 impl<'a> GiuCho<'a> {
     pub fn moi(opt: &'a TuyChonRa, files: &[PathBuf]) -> Self {
-        Self { opt, nguon: files.iter().map(|f| khoa(f)).collect(), da_giu: Mutex::new(HashSet::new()) }
+        Self { opt, nguon: files.iter().map(|f| khoa(f)).collect(), da_giu: Mutex::new((HashSet::new(), HashMap::new())) }
     }
 
     pub fn giu(&self, nguon: &Path) -> Result<PathBuf> {
@@ -154,10 +156,16 @@ impl<'a> GiuCho<'a> {
         }
         let dir = thu_muc_ra(nguon, self.opt);
         std::fs::create_dir_all(&dir).map_err(|e| {
-            LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không tạo được thư mục lưu {}: {e}", dir.display()))
+            let ma = if la_day_o(&e) { ErrorCode::DiskFull } else { ErrorCode::OutputFolderInvalid };
+            LoiKy::new(ma, format!("Không tạo được thư mục lưu {}: {e}", dir.display()))
         })?;
         let stem = ten_ra(nguon, self.opt);
-        let mut da_giu = self.da_giu.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.da_giu.lock().unwrap_or_else(PoisonError::into_inner);
+        let (da_giu, theo_nguon) = &mut *guard;
+        let k_nguon = khoa(nguon);
+        if let Some(cu) = theo_nguon.get(&k_nguon) {
+            return Ok(cu.clone());
+        }
         for n in 0..10_000 {
             let ten = if n == 0 { format!("{stem}.pdf") } else { format!("{stem} ({n}).pdf") };
             let path = dir.join(ten);
@@ -169,10 +177,22 @@ impl<'a> GiuCho<'a> {
                 continue;
             }
             da_giu.insert(k);
+            theo_nguon.insert(k_nguon, path.clone());
             return Ok(path);
         }
         Err(LoiKy::new(ErrorCode::OutputExists, "Không chọn được tên file kết quả chưa có."))
     }
+}
+
+/// Lỗi ghi vì ổ đĩa hết chỗ (hoặc hết hạn mức dung lượng của người dùng).
+pub fn la_day_o(e: &std::io::Error) -> bool {
+    use std::io::ErrorKind;
+    if matches!(e.kind(), ErrorKind::StorageFull | ErrorKind::QuotaExceeded) {
+        return true;
+    }
+    // ENOSPC / EDQUOT (Unix); ERROR_HANDLE_DISK_FULL / ERROR_DISK_FULL (Windows)
+    let ma: &[i32] = if cfg!(windows) { &[39, 112] } else if cfg!(target_os = "macos") { &[28, 69] } else { &[28, 122] };
+    e.raw_os_error().is_some_and(|c| ma.contains(&c))
 }
 
 /// Ghi qua file tạm cùng thư mục rồi đổi tên (thử lại trong khoảng 1 giây nếu file đích đang bận); lỗi thì không để
@@ -181,7 +201,13 @@ pub fn ghi_nguyen_tu(path: &Path, bytes: &[u8]) -> Result<()> {
     let mut tam = path.as_os_str().to_owned();
     tam.push(output::TEMP_EXTENSION);
     let tam = PathBuf::from(tam);
-    let loi = |e: std::io::Error| LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không ghi được {}: {e}", path.display()));
+    let loi = |e: std::io::Error| {
+        if la_day_o(&e) {
+            LoiKy::new(ErrorCode::DiskFull, format!("Ổ đĩa đầy, không ghi được {}: {e}", path.display()))
+        } else {
+            LoiKy::new(ErrorCode::OutputFolderInvalid, format!("Không ghi được {}: {e}", path.display()))
+        }
+    };
     std::fs::write(&tam, bytes).map_err(|e| {
         let _ = std::fs::remove_file(&tam);
         loi(e)

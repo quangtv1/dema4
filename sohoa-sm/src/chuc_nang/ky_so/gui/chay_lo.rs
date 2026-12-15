@@ -21,6 +21,7 @@ use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
 use crate::chuc_nang::ky_so::core::lo::chay::{chay_nen, LoNen};
 use crate::chuc_nang::ky_so::core::lo::duong_ra::{ke_hoach, RaDuKien, XuLyTrung};
 use crate::chuc_nang::ky_so::core::lo::mo_khoa::{mo_khoa, YeuCauMoKhoa};
+use crate::chuc_nang::ky_so::core::lo::nhat_ky::{NhatKyLo, TrangThaiNk};
 use crate::chuc_nang::ky_so::core::lo::{DieuKhien, LyDoTamDung, SuKien, TongKet, YeuCauLo};
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy};
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
@@ -90,8 +91,10 @@ pub(super) struct DangChay {
     co_tsa: Option<bool>,
     tam_dung: Option<LyDoTamDung>,
     ket_thuc: Option<TongKet>,
-    /// (tên, lý do, chưa ký) của file lỗi / chưa ký.
-    bang: Vec<(String, String, bool)>,
+    /// File lỗi / chưa ký của lượt này.
+    bang: Vec<DongLoi>,
+    /// Đường dẫn các file PDF hỏng (ký lại cũng không được), để chép danh sách đi kiểm tra.
+    hong: Vec<PathBuf>,
     /// Đóng hộp ngay khi lô kết thúc (người dùng bấm Đóng lúc đang tạm dừng).
     dong_sau: bool,
     /// Vị trí trong `yc.files` của các file lỗi ở lượt này (để "Ký lại file lỗi").
@@ -103,6 +106,16 @@ pub(super) struct DangChay {
     /// Lượt thứ mấy của lần ký: 1 = lượt đầu, từ 2 là ký lại file lỗi.
     luot: u32,
     bat_dau: Instant,
+}
+
+/// Một dòng trong khung file lỗi / chưa ký của hộp kết quả.
+#[derive(Debug)]
+pub(super) struct DongLoi {
+    ten: String,
+    ly_do: String,
+    chua_ky: bool,
+    /// Lỗi nằm ở chính file PDF: ký lại cũng không được.
+    hong: bool,
 }
 
 /// Trạng thái chạy lô của màn.
@@ -135,6 +148,25 @@ pub(crate) struct ChayLo {
     thu_muc_ra: Option<PathBuf>,
     /// Đã qua trùng tên và kiểm lượt: khung hình sau mở khoá và chạy.
     mo_khoa_cho: bool,
+    /// Thư mục / file đang mở trên màn lúc bấm Ký số (ghi vào nhật ký lô).
+    pub(super) nguon_man: Option<PathBuf>,
+    /// Nhật ký của lần ký đang chạy / vừa chạy (ghi xuống đĩa sau mỗi file).
+    nhat_ky: Option<NhatKyLo>,
+    nhat_ky_doi: bool,
+    /// Lần ghi nhật ký gần nhất (ghi tối đa mỗi giây một lần khi đang ký, lô lớn không ghi lại JSON mỗi khung hình).
+    nhat_ky_luc: Option<Instant>,
+    /// Lần bấm Ký số vừa rồi bắt đầu một lần ký mới (không phải ký lại / ký tiếp): lô kế tiếp mở nhật ký mới.
+    nhat_ky_moi: bool,
+    /// Lần ký trước chưa xong, đang hỏi người dùng có ký tiếp không.
+    pub(super) hoi_tiep: Option<NhatKyLo>,
+    /// Người dùng chọn ký tiếp lần ký trước: chờ danh sách file nạp xong để chọn lại các file còn lại, rồi dùng cho lần
+    /// bấm Ký số kế tiếp (vị trí dấu, sửa trang, không tính thêm lượt). Chỉ bỏ khi lô thật sự chạy, nên huỷ giữa chừng
+    /// (PIN sai, chưa cắm token) rồi bấm lại vẫn ký tiếp đúng.
+    pub(super) tiep_lo: Option<NhatKyLo>,
+    /// Đã chọn lại danh sách theo `tiep_lo` (nạp lại danh sách sau đó không ghi đè lựa chọn của người dùng).
+    da_ap_tiep: bool,
+    /// Đã đọc nhật ký lô lúc vào màn (mỗi phiên app một lần).
+    pub(super) da_kiem_nhat_ky: bool,
     /// Test: bỏ yêu cầu chuỗi chứng thư về CA thật và thêm CA thử vào chuỗi (khoá thử không có CA ghim).
     #[cfg(test)]
     pub(crate) thu_khong_tin_cay: bool,
@@ -154,7 +186,7 @@ impl ChayLo {
     }
 
     pub(super) fn co_hop(&self) -> bool {
-        self.mo.is_some() || self.pin.is_some() || self.lo.is_some() || self.trung.is_some() || self.hop_license.is_some() || self.loi.is_some() || self.mo_khoa_cho
+        self.hoi_tiep.is_some() || self.mo.is_some() || self.pin.is_some() || self.lo.is_some() || self.trung.is_some() || self.hop_license.is_some() || self.loi.is_some() || self.mo_khoa_cho
     }
 
     pub(super) fn can_ve_lai(&self) -> bool {
@@ -169,7 +201,9 @@ impl ChayLo {
     pub(super) fn dat_lai(&mut self) {
         #[cfg(test)]
         let (thu_khong_tin_cay, chuoi_thu) = (self.thu_khong_tin_cay, std::mem::take(&mut self.chuoi_thu));
+        let (da_kiem, hoi_tiep) = (self.da_kiem_nhat_ky, self.hoi_tiep.take());
         *self = Self::default();
+        (self.da_kiem_nhat_ky, self.hoi_tiep) = (da_kiem, hoi_tiep);
         #[cfg(test)]
         {
             self.thu_khong_tin_cay = thu_khong_tin_cay;
@@ -245,7 +279,7 @@ fn gui_thread_mo(tx: Sender<Tin>, nen: Nen, yc: Option<YeuCauLo>) {
 /// Đặt lượt license rồi chạy lô; gửi `Lo` hoặc `HetLuot` về giao diện.
 fn dua_vao_lo(tx: &Sender<Tin>, yc: YeuCauLo, khoa: Arc<dyn SigningKey>, nen: &Nen, mien_luot: bool) {
     // Ký lại file lỗi của một lần ký đã tính lượt: không đặt thêm lượt
-    let lan = if mien_luot { Ok(None) } else { nen.license.bat_dau(ChucNang::KySo).map(Some) };
+    let lan = if mien_luot || yc.mien_luot { Ok(None) } else { nen.license.bat_dau(ChucNang::KySo).map(Some) };
     match lan {
         Ok(lan) => {
             let mut chuoi = intermediates_for(khoa.certificate());
@@ -281,11 +315,35 @@ impl ManKySo {
         {
             yc.yeu_cau_tin_cay = !self.chay.thu_khong_tin_cay;
         }
+        // Ký tiếp lần ký trước (đúng nguồn đó): dùng lại vị trí dấu / sửa trang đã lưu của từng file. Chỉ không tính
+        // thêm lượt khi lần trước đã ký được file và mọi file chọn lần này đều là file còn lại của lần đó.
+        let nguon_man = self.mot_file.clone().or_else(|| self.goc.clone());
+        let tiep = self.chay.tiep_lo.as_mut().filter(|nk| Some(&nk.nguon) == nguon_man.as_ref());
+        self.chay.nhat_ky_moi = tiep.is_none();
+        if let Some(nk) = tiep {
+            let mut tat_ca_con_lai = true;
+            for f in &yc.files {
+                match nk.muc(f) {
+                    Some(m) => {
+                        if let Some(neo) = m.neo {
+                            yc.neo.insert(f.clone(), neo);
+                        }
+                        if let Some(sua) = &m.sua_trang {
+                            yc.sua_trang.insert(f.clone(), sua.clone());
+                        }
+                        tat_ca_con_lai &= matches!(&m.tt, TrangThaiNk::Chua | TrangThaiNk::Loi { hong: false, .. });
+                    }
+                    None => tat_ca_con_lai = false,
+                }
+            }
+            yc.mien_luot = tat_ca_con_lai && nk.so_da_ky() > 0;
+        }
         if let Err(e) = yc.kiem_tra() {
             self.chay.loi = Some(e.message);
             return;
         }
         self.chay.map = map;
+        self.chay.nguon_man = nguon_man;
         let ke = ke_hoach(&yc.files, &yc.ra);
         if ke.iter().any(|k| k.da_co) {
             self.chay.trung = Some(ke);
@@ -297,7 +355,9 @@ impl ManKySo {
 
     /// Kiểm lượt license (không đặt chỗ) rồi mở khoá.
     fn sau_trung_ten(&mut self, yc: YeuCauLo) {
-        match self.license.quyet_dinh(ChucNang::KySo) {
+        // Ký tiếp lần ký đã tính lượt: không cần lượt mới
+        let qd = if yc.mien_luot { QuyetDinh::Cho } else { self.license.quyet_dinh(ChucNang::KySo) };
+        match qd {
             QuyetDinh::Cho => self.chay.yc_cho = Some(yc),
             qd => {
                 self.chay.hop_license = Some(HopLicense::moi(qd));
@@ -462,7 +522,22 @@ impl ManKySo {
                     let yc = mo.and_then(|m| m.yc).or_else(|| self.chay.lo.as_ref().map(|l| l.yc.clone()));
                     if let Some(yc) = yc {
                         let (ok_truoc, tong_goc, luot) = self.chay.ky_lai.take().unwrap_or((0, yc.files.len(), 1));
-                        self.chay.lo = Some(DangChay { nhan: lo.nhan, dk: lo.dieu_khien, tong: yc.files.len(), yc, ok: 0, loi: 0, vua_xong: String::new(), co_tsa: None, tam_dung: None, ket_thuc: None, bang: Vec::new(), dong_sau: false, loi_i: Vec::new(), ok_truoc, tong_goc, luot, bat_dau: Instant::now() });
+                        // Nhật ký: lần ký mới thì mở nhật ký mới; ký tiếp lần trước thì nối vào nhật ký đã lưu; ký lại file
+                        // lỗi / tiếp tục sau rút token thì ghi tiếp nhật ký đang có
+                        if std::mem::take(&mut self.chay.nhat_ky_moi) {
+                            self.chay.nhat_ky = self.chay.nguon_man.as_ref().map(|n| NhatKyLo::moi(n, &yc));
+                            self.chay.tiep_lo = None;
+                        } else {
+                            if let Some(nk) = self.chay.tiep_lo.take() {
+                                self.chay.nhat_ky = Some(nk);
+                            }
+                            if let Some(nk) = &mut self.chay.nhat_ky {
+                                nk.them_lo(&yc);
+                            }
+                        }
+                        self.chay.nhat_ky_doi = true;
+                        self.chay.nhat_ky_luc = None;
+                        self.chay.lo = Some(DangChay { nhan: lo.nhan, dk: lo.dieu_khien, tong: yc.files.len(), yc, ok: 0, loi: 0, vua_xong: String::new(), co_tsa: None, tam_dung: None, ket_thuc: None, bang: Vec::new(), hong: Vec::new(), dong_sau: false, loi_i: Vec::new(), ok_truoc, tong_goc, luot, bat_dau: Instant::now() });
                     }
                     return;
                 }
@@ -503,6 +578,10 @@ impl ManKySo {
                     lo.ok += 1;
                     if let Some(nguon) = lo.yc.files.get(i) {
                         self.chay.ra_moi.push((nguon.clone(), ra));
+                        if let Some(nk) = &mut self.chay.nhat_ky {
+                            nk.danh_dau(nguon, TrangThaiNk::Xong);
+                            self.chay.nhat_ky_doi = true;
+                        }
                     }
                     lo.vua_xong = ten;
                     if let Some(m) = self.chay.map.get(i).and_then(|&k| self.ds.get_mut(k)) {
@@ -510,15 +589,24 @@ impl ManKySo {
                         m.chon = false;
                     }
                 }
-                SuKien::Loi { i, ten, chu, chua_ky } => {
+                SuKien::Loi { i, ten, chu, chua_ky, hong } => {
                     if !chua_ky {
                         lo.loi += 1;
-                        lo.loi_i.push(i);
+                        // File hỏng không vào "Ký lại file lỗi": ký lại cũng không được
+                        if hong {
+                            lo.hong.extend(lo.yc.files.get(i).cloned());
+                        } else {
+                            lo.loi_i.push(i);
+                        }
                         if let Some(m) = self.chay.map.get(i).and_then(|&k| self.ds.get_mut(k)) {
                             m.tt = TrangThaiFile::Loi(chu.clone());
                         }
+                        if let (Some(nk), Some(f)) = (&mut self.chay.nhat_ky, lo.yc.files.get(i)) {
+                            nk.danh_dau(f, TrangThaiNk::Loi { ly_do: chu.clone(), hong });
+                            self.chay.nhat_ky_doi = true;
+                        }
                     }
-                    lo.bang.push((ten, chu, chua_ky));
+                    lo.bang.push(DongLoi { ten, ly_do: chu, chua_ky, hong });
                 }
                 SuKien::TamDung(ly_do) => lo.tam_dung = Some(ly_do),
                 SuKien::TiepTuc => lo.tam_dung = None,
@@ -526,12 +614,17 @@ impl ManKySo {
                     if tk.thu_muc_ra.is_some() {
                         self.chay.thu_muc_ra = tk.thu_muc_ra.clone();
                     }
+                    if let Some(nk) = &mut self.chay.nhat_ky {
+                        nk.ket_thuc = true;
+                        self.chay.nhat_ky_doi = true;
+                    }
                     lo.ket_thuc = Some(tk);
                     ket_thuc = true;
                     break;
                 }
             }
         }
+        self.ghi_nhat_ky();
         if ket_thuc {
             // Ký xong (kể cả lượt ký lại): đưa các file vừa ký vào danh sách và chuyển sang xem bản đã ký
             self.lam_moi_sau_ky();
@@ -544,14 +637,140 @@ impl ManKySo {
         }
     }
 
-    /// Mọi hộp thoại của việc chạy: trùng tên, license, PIN, lỗi, tiến độ / kết quả.
+    /// Ghi nhật ký lô xuống đĩa khi có thay đổi. Lô đã kết thúc mà không còn gì để ký tiếp thì xoá nhật ký.
+    fn ghi_nhat_ky(&mut self) {
+        let Some(nk) = &self.chay.nhat_ky else { return };
+        // Đang ký: ghi tối đa mỗi giây một lần; lô kết thúc thì ghi ngay
+        let som = self.chay.nhat_ky_luc.is_some_and(|t| t.elapsed() < Duration::from_secs(1));
+        if !self.chay.nhat_ky_doi || (som && !nk.ket_thuc) {
+            return;
+        }
+        self.chay.nhat_ky_doi = false;
+        self.chay.nhat_ky_luc = Some(Instant::now());
+        if nk.ket_thuc && !nk.can_hoi() {
+            NhatKyLo::xoa();
+        } else {
+            nk.ghi();
+        }
+    }
+
+    /// Mọi hộp thoại của việc chạy: trùng tên, license, PIN, lỗi, tiến độ / kết quả, ký tiếp lần trước.
     pub(super) fn cac_hop(&mut self, ctx: &egui::Context, cfg: &mut CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
+        self.hop_tiep_lo(ctx);
         self.hop_trung_ten(ctx);
         self.hop_license_ky(ctx);
         self.hop_loi(ctx);
         self.hop_pin(ctx, cfg);
         self.hop_dang_mo(ctx);
         self.hop_tien_do(ctx, cfg, nguon);
+    }
+
+    /// Hộp "Lần ký trước chưa xong": đọc nhật ký lô một lần mỗi phiên app khi vào màn Ký số (và khi mở lại đúng nguồn
+    /// đó từ Gần đây). Ký tiếp: mở lại nguồn, dọn file tạm còn sót, chọn sẵn các file còn lại.
+    fn hop_tiep_lo(&mut self, ctx: &egui::Context) {
+        if !self.chay.da_kiem_nhat_ky {
+            self.chay.da_kiem_nhat_ky = true;
+            if !self.dang_chay() {
+                self.chay.hoi_tiep = NhatKyLo::doc().filter(NhatKyLo::can_hoi);
+            }
+        }
+        let Some(nk) = &self.chay.hoi_tiep else { return };
+        let (da, tong, con, hong) = (nk.so_da_ky(), nk.files.len(), nk.con_lai().count(), nk.file_hong().count());
+        let mut chu = format!(
+            "Lần ký lúc {} ở *{}* {}: đã ký {da}/{tong} file, còn {con} file chưa ký hoặc lỗi có thể ký lại.",
+            nk.luc,
+            nk.nguon.display(),
+            if nk.ket_thuc { "còn file lỗi" } else { "bị dừng giữa chừng (app tắt, mất điện…)" }
+        );
+        if hong > 0 {
+            chu += &format!(" {hong} file PDF hỏng không đưa vào lần ký tiếp, cần kiểm tra lại.");
+        }
+        chu += " *Ký tiếp* chỉ chọn các file còn lại, giữ vị trí dấu như lần trước và không tính thêm lượt.";
+        let mut chon: Option<u8> = None;
+        kieu::hop_nho(ctx, "ks_tiep_lo", 460.0, "Lần ký trước chưa xong", |ui| {
+            kh::than_chu(ui, &chu);
+            kieu::chan_hop(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if kieu::nut(ui, None, &format!("Ký tiếp {con} file"), KieuNut::Chinh, true).clicked() {
+                        chon = Some(0);
+                    }
+                    if kieu::nut(ui, None, "Để sau", KieuNut::Thuong, true).on_hover_text("Đóng hộp này; mở lại thư mục đó từ Gần đây hoặc lần mở app sau sẽ hỏi lại").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        chon = Some(1);
+                    }
+                    if kieu::nut(ui, None, "Bỏ lần ký này", KieuNut::Thuong, true).on_hover_text("Không ký tiếp và không hỏi lại").clicked() {
+                        chon = Some(2);
+                    }
+                });
+            });
+        });
+        match chon {
+            Some(0) => {
+                let Some(nk) = self.chay.hoi_tiep.take() else { return };
+                nk.don_tep_tam();
+                if !nk.nguon.exists() {
+                    NhatKyLo::xoa();
+                    self.bao(format!("Không còn thấy {}", nk.nguon.display()));
+                    return;
+                }
+                let dang_mo_dung = self.mot_file.as_ref().or(self.goc.as_ref()) == Some(&nk.nguon) && self.nhan_ds.is_none() && !self.ds.is_empty();
+                if !dang_mo_dung && !self.mo_duong_dan(nk.nguon.clone()) {
+                    self.bao(format!("Không mở được {}", nk.nguon.display()));
+                    return;
+                }
+                self.chay.hoi_tiep = None;
+                self.chay.tiep_lo = Some(nk);
+                self.chay.da_ap_tiep = false;
+                if dang_mo_dung {
+                    self.ap_tiep_lo();
+                }
+            }
+            Some(1) => self.chay.hoi_tiep = None,
+            Some(_) => {
+                NhatKyLo::xoa();
+                self.chay.hoi_tiep = None;
+            }
+            None => {}
+        }
+    }
+
+    /// Danh sách file của nguồn đã nạp: chọn đúng các file còn lại của lần ký trước, đánh dấu file đã ký / hỏng.
+    pub(super) fn ap_tiep_lo(&mut self) {
+        if self.chay.da_ap_tiep {
+            return;
+        }
+        let Some(nk) = &mut self.chay.tiep_lo else { return };
+        if self.mot_file.as_ref().or(self.goc.as_ref()) != Some(&nk.nguon) {
+            return;
+        }
+        self.chay.da_ap_tiep = true;
+        let mut n = 0;
+        for m in &mut self.ds {
+            let Some(muc) = nk.muc(&m.f.duong_dan) else {
+                m.chon = false;
+                continue;
+            };
+            match &muc.tt {
+                TrangThaiNk::Xong => (m.chon, m.tt) = (false, TrangThaiFile::Xong),
+                TrangThaiNk::Loi { ly_do, hong: true } => (m.chon, m.tt) = (false, TrangThaiFile::Loi(ly_do.clone())),
+                TrangThaiNk::Loi { ly_do, hong: false } => {
+                    (m.chon, m.tt) = (true, TrangThaiFile::Loi(ly_do.clone()));
+                    n += 1;
+                }
+                TrangThaiNk::Chua => {
+                    m.chon = true;
+                    n += 1;
+                }
+            }
+        }
+        self.bao(format!("Đã chọn {n} file còn lại của lần ký trước: bấm Ký số để ký tiếp"));
+    }
+
+    /// Mở lại đúng nguồn của lần ký trước chưa xong (từ Gần đây): hỏi lại có ký tiếp không.
+    pub(super) fn hoi_tiep_neu_dung_nguon(&mut self) {
+        let dang = self.mot_file.as_ref().or(self.goc.as_ref());
+        if self.chay.tiep_lo.is_none() && self.chay.hoi_tiep.is_none() {
+            self.chay.hoi_tiep = NhatKyLo::doc().filter(|nk| nk.can_hoi() && Some(&nk.nguon) == dang);
+        }
     }
 
     fn hop_trung_ten(&mut self, ctx: &egui::Context) {
@@ -690,6 +909,7 @@ impl ManKySo {
             (Some(_), _) if loi == 0 => ("KÝ SỐ XONG", Color32::from_rgb(0x1E, 0x4F, 0x18), kieu::XANH_LA),
             (Some(_), _) => ("KÝ XONG, CÓ FILE LỖI", Color32::from_rgb(0x1E, 0x4F, 0x18), kieu::XANH_LA),
             (None, Some(LyDoTamDung::RutToken)) => ("MẤT KẾT NỐI TOKEN", kieu::DO_DAM, kieu::CAM),
+            (None, Some(LyDoTamDung::DayO)) => ("Ổ ĐĨA ĐẦY", kieu::DO_DAM, kieu::CAM),
             (None, Some(LyDoTamDung::NguoiDung)) => ("ĐANG TẠM DỪNG", kieu::CHU_PHU, kieu::CHU_MO),
             (None, None) if lo.luot > 1 => ("ĐANG KÝ LẠI FILE LỖI", kieu::XANH_CHU, kieu::nhan()),
             (None, None) => ("ĐANG KÝ SỐ", kieu::XANH_CHU, kieu::nhan()),
@@ -780,8 +1000,21 @@ impl ManKySo {
                     kieu::hop_bao(ui, "token", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[("Token đã bị rút ra", true), (" (hoặc không phản hồi) khi đang ký. ", false), (&format!("{ok} file đã ký giữ nguyên; file đang ký không bị ghi dở."), false)], kieu::DO_DAM));
                     ui.add(egui::Label::new(RichText::new(format!("Cắm lại token rồi bấm Ký tiếp: chỉ ký {con_lai} file còn lại, có thể phải nhập PIN lại. Lần ký này chỉ tính 1 lượt dù ký tiếp.")).font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
                 }
+                if lo.tam_dung == Some(LyDoTamDung::DayO) && lo.ket_thuc.is_none() {
+                    kieu::hop_bao(ui, "canh_bao", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[("Ổ đĩa lưu kết quả đã đầy. ", true), (&format!("{ok} file đã ký giữ nguyên; file đang ký không bị ghi dở."), false)], kieu::DO_DAM));
+                    ui.add(egui::Label::new(RichText::new(format!("Xoá bớt file hoặc giải phóng chỗ trống trên ổ đĩa rồi bấm Tiếp tục để ký {con_lai} file còn lại.")).font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
+                }
                 if !lo.bang.is_empty() {
                     khung_file_loi(ui, &lo.bang);
+                }
+                if xong && !lo.hong.is_empty() {
+                    let n = lo.hong.len();
+                    ui.horizontal(|ui| {
+                        ui.add(egui::Label::new(RichText::new(format!("{n} file PDF hỏng (mã hoá, bị khoá ký thêm hoặc cấu trúc lỗi): ký lại cũng không được, hãy kiểm tra hoặc thay các file này.")).font(font(12.0, false)).color(kieu::DO_DAM)).wrap());
+                    });
+                    if kieu::nut(ui, None, "Chép danh sách file hỏng", KieuNut::Thuong, true).on_hover_text("Chép đường dẫn đầy đủ của các file hỏng, mỗi file một dòng").clicked() {
+                        viec = ViecTienDo::ChepHong;
+                    }
                 }
             });
             kh::ke_ngang(ui, kieu::vien_nhat());
@@ -819,7 +1052,7 @@ impl ManKySo {
                                 viec = ViecTienDo::DungVaDong;
                             }
                         }
-                        (None, Some(LyDoTamDung::NguoiDung)) => {
+                        (None, Some(LyDoTamDung::NguoiDung | LyDoTamDung::DayO)) => {
                             if kieu::nut(ui, None, "Tiếp tục", KieuNut::Chinh, true).clicked() {
                                 viec = ViecTienDo::TiepTuc;
                             }
@@ -842,6 +1075,11 @@ impl ManKySo {
         // Đồng hồ "đã chạy" tự nhảy khi đang ký
         if !xong {
             ctx.request_repaint_after(Duration::from_millis(500));
+        }
+        if viec == ViecTienDo::ChepHong {
+            if let Some(l) = &self.chay.lo {
+                ctx.copy_text(l.hong.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n"));
+            }
         }
         self.lam_viec_tien_do(viec, cfg, nguon);
     }
@@ -872,6 +1110,10 @@ impl ManKySo {
                 }
             }
             ViecTienDo::KyTiep => self.khoi_dong_mo(None, true, cfg, nguon),
+            ViecTienDo::ChepHong => {
+                let n = self.chay.lo.as_ref().map_or(0, |l| l.hong.len());
+                self.bao(format!("Đã chép {n} đường dẫn file hỏng"));
+            }
             ViecTienDo::MoThuMuc => {
                 if let Some(p) = self.chay.thu_muc_ra.as_ref().filter(|p| p.is_dir()) {
                     crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh(p);
@@ -934,6 +1176,7 @@ enum ViecTienDo {
     Dong,
     KyKhongTsa,
     KyLai,
+    ChepHong,
 }
 
 /// Thanh tiến độ thẳng, liền, cao 6: phần `ky` (tỉ lệ đã ký) màu `mau_ky`, nối tiếp là phần `loi` màu đỏ.
@@ -976,12 +1219,12 @@ fn ba_con_so(ui: &mut egui::Ui, ok: usize, con: usize, loi: usize, nguoi_ky: &st
 }
 
 /// Khung đỏ nhạt chỉ nêu các file lỗi / chưa ký: chấm · tên · lý do (rê chuột xem đủ lý do).
-fn khung_file_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
+fn khung_file_loi(ui: &mut egui::Ui, bang: &[DongLoi]) {
     egui::Frame::new().fill(Color32::from_rgb(0xFD, 0xF1, 0xF0)).stroke(Stroke::new(1.0, Color32::from_rgb(0xF3, 0xC6, 0xC1))).corner_radius(kieu::goc(10, 3)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         egui::ScrollArea::vertical().max_height(96.0).auto_shrink([false, true]).show(ui, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(7.0, 4.0);
-            for (ten, chu, chua_ky) in bang {
+            for DongLoi { ten, ly_do: chu, chua_ky, hong } in bang {
                 ui.horizontal(|ui| {
                     let (o, _) = ui.allocate_exact_size(egui::vec2(6.0, crate::giao_dien::chu_de::khung(14.0)), Sense::hover());
                     ui.painter().circle_filled(o.center(), 3.0, if *chua_ky { kieu::CAM } else { kieu::DO });
@@ -990,7 +1233,8 @@ fn khung_file_loi(ui: &mut egui::Ui, bang: &[(String, String, bool)]) {
                     let (o_ten, ph) = ui.allocate_exact_size(g.size(), Sense::hover());
                     ui.painter().galley(o_ten.min, g, Color32::PLACEHOLDER);
                     ph.on_hover_text(ten);
-                    ui.add(egui::Label::new(RichText::new(chu).font(font(12.5, false)).color(kieu::DO_DAM)).truncate()).on_hover_text(chu);
+                    let chu = if *hong { format!("File hỏng · {chu}") } else { chu.clone() };
+                    ui.add(egui::Label::new(RichText::new(&chu).font(font(12.5, false)).color(kieu::DO_DAM)).truncate()).on_hover_text(&chu);
                 });
             }
         });

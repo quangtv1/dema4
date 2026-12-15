@@ -87,7 +87,14 @@ Mở 1 file PDF hoặc cả thư mục (nút giữa màn, **Tệp tin › Mở�
 
 ## Ký số
 
-Ký hàng loạt PDF bằng **chứng thư số trên USB token**, chuẩn **PAdES B-T** (kèm dấu thời gian Ban Cơ yếu). Chọn thư mục PDF → chọn **chứng thư** → đặt **vị trí chữ ký** trên trang xem trước (kéo thả; góc dưới phải / trái hoặc dưới chữ CHỦ TỊCH; áp cho mọi file hoặc riêng file) → **Ký số (n)** và nhập PIN (tuỳ chọn **Nhớ mã PIN**). Kết quả ghi vào `<nguồn>_DaKySo` (giữ thư mục con, file gốc không đổi). Tab **Kiểm tra chữ ký** kiểm từng chữ ký (toàn vẹn, chứng thư, chuỗi tới Root G1/G2 Ban Cơ yếu, dấu thời gian, thu hồi) và xuất báo cáo PDF; kiểm tra không tính lượt.
+Ký hàng loạt PDF bằng **chứng thư số trên USB token** (Ban Cơ yếu: bit4id, SafeNet; CA công cộng dưới Root CA quốc gia: VNPT-CA, Viettel-CA, FPT-CA, BKAV-CA, MISA-CA, CA2, EasyCA, SmartSign… — đã ghim sẵn CA trung gian của 27 tổ chức; cài driver token của hãng trước), chuẩn **PAdES B-T** (kèm dấu thời gian Ban Cơ yếu). Chọn thư mục PDF → chọn **chứng thư** → đặt **vị trí chữ ký** trên trang xem trước (kéo thả; góc dưới phải / trái hoặc dưới chữ CHỦ TỊCH; áp cho mọi file hoặc riêng file) → **Ký số (n)** và nhập PIN (tuỳ chọn **Nhớ mã PIN**). Kết quả ghi vào `<nguồn>_DaKySo` (giữ thư mục con, file gốc không đổi). Tab **Kiểm tra chữ ký** kiểm từng chữ ký (toàn vẹn, chứng thư, chuỗi tới Root G1/G2 Ban Cơ yếu hoặc Root CA quốc gia, dấu thời gian, thu hồi) và xuất báo cáo PDF; kiểm tra không tính lượt.
+
+
+- **Ký tiếp sau khi tắt ngang**: trạng thái từng file được ghi ngay khi ký xong. App tắt đột ngột / mất điện / treo, lần vào Ký số sau hiện hộp *Lần ký trước chưa xong* → **Ký tiếp n file** mở lại thư mục, dọn file tạm còn sót, chọn sẵn các file còn lại (giữ vị trí dấu như lần trước, không tính thêm lượt) rồi bấm Ký số. Lô xong mà còn file lỗi cũng được nhớ, nên ký vét được cả sau khi tắt app.
+- **Rút token / ổ đĩa đầy**: lô tạm dừng, file đang ký không bị ghi dở; cắm lại token hoặc giải phóng chỗ trống rồi Tiếp tục.
+- **File PDF hỏng** (mã hoá, bị khoá ký thêm, cấu trúc lỗi): không đưa vào *Ký lại file lỗi*; hộp kết quả nêu riêng và có nút **Chép danh sách file hỏng** để kiểm tra. File không đọc được như PDF bị bỏ tick ngay khi mở thư mục.
+- **File lớn** (tới vài GB): file trên 64 MB được ánh xạ bộ nhớ thay vì đọc trọn vào RAM; số file ký song song tự giảm khi tổng dung lượng vượt hạn mức theo RAM máy (file lớn hơn hạn mức ký một mình).
+- **Ký thêm vào file đã có chữ ký**: ký nối bản (incremental), chữ ký cũ giữ nguyên và vẫn hợp lệ. Không ký file có chữ ký chứng nhận P=1 (cấm mọi thay đổi) hoặc P=2 (chỉ cho điền biểu mẫu): ký thêm sẽ làm chữ ký chứng nhận bị báo vi phạm; các file này vào danh sách file hỏng. Xoay / bỏ trang trên file đã ký sẽ làm chữ ký cũ bị báo "đã sửa sau khi ký" (app hỏi trước).
 
 ![Ký số](anh/ky-so.png)
 

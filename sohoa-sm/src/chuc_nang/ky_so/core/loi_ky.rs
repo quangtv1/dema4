@@ -74,6 +74,17 @@ error_codes! {
     FontMissing = 1064 => "Không tìm thấy font chữ cần cho khối chữ ký trên máy",
     /// Token hoặc middleware không trả lời lệnh ký trong thời hạn.
     SignTimeout = 1065 => "Token không trả lời lệnh ký",
+    /// Ổ đĩa nơi ghi file kết quả hết chỗ trống.
+    DiskFull = 1066 => "Ổ đĩa lưu kết quả đã đầy",
+}
+
+impl ErrorCode {
+    /// Lỗi nằm ở chính file PDF (mã hoá, bị khoá ký thêm bởi chữ ký chứng nhận): ký lại bao nhiêu lần cũng vậy, phải
+    /// kiểm tra / thay file. Lỗi cấu trúc không xếp vào đây: file đang đồng bộ dở (Drive, ổ mạng) cũng báo lỗi cấu trúc
+    /// và ký lại sau thì được. Lỗi khác (đọc file, mạng, token, ghi kết quả) cũng có thể hết khi ký lại.
+    pub const fn la_file_hong(self) -> bool {
+        matches!(self, ErrorCode::SignPdfEncrypted | ErrorCode::SignPdfLocked)
+    }
 }
 
 impl std::fmt::Display for ErrorCode {

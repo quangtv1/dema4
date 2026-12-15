@@ -14,7 +14,8 @@
 //!    đúng +7 giờ là ghi nhầm giờ địa phương (tương thích ngược), đứng sau dấu thời gian quá 60 giây là "lệch".
 //! 4. **Chứng thư còn hiệu lực tại thời điểm ký:** hạn dùng, KeyUsage, thu hồi (CRL/OCSP). Bị thu hồi **sau**
 //!    thời điểm trên dấu thời gian thì chữ ký vẫn hợp lệ.
-//! 5. **Đường dẫn chứng thực:** chuỗi về Root G1 hoặc Root G2 đã ghim.
+//! 5. **Đường dẫn chứng thực:** chuỗi về gốc đã ghim: Root G1 / G2 (Ban Cơ yếu) hoặc Root CA quốc gia (CA công
+//!    cộng như VNPT-CA, Viettel-CA).
 //!
 //! Chữ ký không có dấu thời gian vẫn kiểm đủ người ký, tại giờ tự khai (không chứng minh được).
 //! Dấu thời gian tài liệu (`ETSI.RFC3161`) được kiểm như một token RFC 3161 phủ `/ByteRange`.
@@ -63,7 +64,7 @@ impl Verdict {
             Self::NoTimestamp => "Không có dấu thời gian",
             Self::UntrustedTsa => "Dấu thời gian không tin cậy",
             Self::Unsupported => "Không xác định (thuật toán chưa hỗ trợ)",
-            Self::UntrustedSigner => "Người ký không thuộc CA Ban Cơ yếu",
+            Self::UntrustedSigner => "Người ký không thuộc CA tin cậy",
             Self::ModifiedAfterSigning => "Văn bản bị sửa sau khi ký",
             Self::InvalidSignature => "Chữ ký không hợp lệ",
         }
@@ -455,7 +456,7 @@ const L_INTEGRITY: &str = "Văn bản toàn vẹn";
 const L_SIGNER: &str = "Thông tin người ký khớp chứng thư";
 const L_TIME: &str = "Thời gian ký";
 const L_CERT: &str = "Chứng thư còn hiệu lực tại thời điểm ký";
-const L_CHAIN: &str = "Chứng thư thuộc CA Ban Cơ yếu (Root G1 / G2)";
+const L_CHAIN: &str = "Chứng thư thuộc CA tin cậy (Ban Cơ yếu / Root CA quốc gia)";
 
 fn verify_field(
     bytes: &[u8],
@@ -900,12 +901,12 @@ fn signer_chain(
             CheckState::Ok,
             format!(
                 "Chuỗi chứng thư về {} đã ghim.",
-                report.root.unwrap_or("gốc Ban Cơ yếu")
+                report.root.unwrap_or("gốc tin cậy")
             ),
         );
     } else {
         let why =
-            "Chứng thư số người ký không thuộc CA Ban Cơ yếu (chain không về Root G1 lẫn Root G2).";
+            "Chứng thư số người ký không thuộc CA tin cậy (chain không về Root G1 / G2 của Ban Cơ yếu lẫn Root CA quốc gia).";
         b.flag(Verdict::UntrustedSigner, why);
         b.check("chain", L_CHAIN, CheckState::Fail, why);
     }
@@ -1170,7 +1171,7 @@ pub struct SignatureChain {
     pub certs: Vec<Cert>,
     /// Chuỗi của người ký (không phải của TSA).
     pub signer: bool,
-    /// Về gốc Ban Cơ yếu đã ghim.
+    /// Về gốc đã ghim (Ban Cơ yếu / Root CA quốc gia).
     pub trusted: bool,
 }
 

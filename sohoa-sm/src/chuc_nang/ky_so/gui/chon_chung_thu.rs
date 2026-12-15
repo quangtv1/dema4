@@ -92,7 +92,7 @@ fn quet_nen(nguon: &dyn NguonKhoa) -> CertScan {
     if quet.certificates.is_empty() {
         let tt = crate::chuc_nang::ky_so::core::mat_ma::win::driver::kiem_tra();
         if !tt.any_installed {
-            quet.diagnostics.push(format!("Chưa thấy driver USB token (bit4id, SafeNet) trên máy. Tải driver: {}", tt.download_url));
+            quet.diagnostics.push(format!("Chưa thấy driver USB token (bit4id, SafeNet, VNPT-CA, Viettel-CA) trên máy. Tải driver: {}", tt.noi_tai()));
         }
         if tt.smart_card_disabled {
             quet.diagnostics.push("Dịch vụ Smart Card của Windows đang tắt nên token không làm việc được.".to_owned());

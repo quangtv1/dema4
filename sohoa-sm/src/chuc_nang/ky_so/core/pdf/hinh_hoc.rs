@@ -38,7 +38,7 @@ pub enum Paper {
 }
 
 /// Điểm neo của khối chữ ký: trên/dưới × trái/giữa/phải.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Anchor {
     Tl,
     Tc,

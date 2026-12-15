@@ -68,7 +68,8 @@ pub mod oid {
     pub const EKU_TIME_STAMPING: &str = "1.3.6.1.5.5.7.3.8";
 }
 
-/// Chứng thư CA của Ban Cơ yếu được ghim (`SignatureConstants.cs`).
+/// Chứng thư CA được ghim: của Ban Cơ yếu (`SignatureConstants.cs`) và của Root CA quốc gia (NEAC, gốc của CA công
+/// cộng VNPT-CA, Viettel-CA...).
 ///
 /// Giá trị ghim là SHA-256 của chứng thư ở dạng DER (không phải băm của file PEM).
 pub mod ca {
@@ -92,6 +93,31 @@ pub mod ca {
     pub const CP_G2_FILE: &str = "cpg2.crt";
     pub const CP_G2_SHA256: &str =
         "D8CAB7A4AEF92E6BB2509D7C61CEE7B44F3731B2D21074963530277B366FAE4B";
+
+    /// Vietnam National Root CA (G2, SHA-256): gốc của các CA công cộng đang cấp USB token.
+    pub const QG_G2_FILE: &str = "vnrca-g2.crt";
+    pub const QG_G2_SHA256: &str =
+        "BAC8BF609AB420A8EE1780D74F4DE5C7F7184959D2A7375B0A75E4C29F0908E7";
+
+    /// Vietnam National Root CA - USBTOKEN (2025): gốc dành cho USB token đời sau.
+    pub const QG_USBTOKEN_FILE: &str = "vnrca-usbtoken.crt";
+    pub const QG_USBTOKEN_SHA256: &str =
+        "41803135F13A6359866E7E6F76DAFD598D496836944A52DD1FAD66B3BF2EE63B";
+
+    /// CA trung gian dưới Root CA quốc gia G2, ghim để dựng được chuỗi khi chữ ký / token không kèm CA trung gian.
+    /// Bản SHA-256 đã hết hạn (2025) vẫn giữ để kiểm chữ ký cũ.
+    pub const VNPT_SHA2_FILE: &str = "vnpt-ca-sha2.crt";
+    pub const VNPT_SHA2_SHA256: &str =
+        "7D6BA5245317F9ED5D8BC765A4634D26AC6340D36B9F584DF3B52D9C4A81A306";
+    pub const VNPT_SHA256_FILE: &str = "vnpt-ca-sha256.crt";
+    pub const VNPT_SHA256_SHA256: &str =
+        "4D1FEF4555A888AF4D5B036A7450E32A7691235F0543F4B8584EDB918BDD1333";
+    pub const VIETTEL_SHA2_FILE: &str = "viettel-ca-sha2.crt";
+    pub const VIETTEL_SHA2_SHA256: &str =
+        "DCC79CACD7C7D639ED7E253E1EE780C90CCACD4CFC8CA57954D54C624A7F72E4";
+    pub const VIETTEL_SHA256_FILE: &str = "viettel-ca-sha256.crt";
+    pub const VIETTEL_SHA256_SHA256: &str =
+        "555F4423A0290F0A5D8F94B4F8AD82F5281158E3D8C7C1CB2113A62BFA4CB4C9";
 }
 
 /// Xác minh chữ ký (`SignatureConstants.cs`).
@@ -152,7 +178,10 @@ pub mod stamp_image {
 /// Nhận diện token phần cứng theo tên provider (`SigningConstants.cs`).
 /// So khớp không phân biệt hoa thường, theo kiểu "tên provider có chứa".
 pub mod token {
-    pub const HARDWARE_PROVIDER_MARKERS: [&str; 10] = [
+    /// `viettel`: CSP/KSP của Viettel-CA (`Viettel Group CSP V6.0`, `Viettel-CA Key Storage Provider V6.0`) không
+    /// chứa dấu hiệu chung nào. VNPT-CA (`VNPT-CA Ace PKI Token CSP`, `SecureToken Key Storage Provider`) đã khớp
+    /// `token`, thêm `vnpt` cho chắc khi tên đổi theo phiên bản.
+    pub const HARDWARE_PROVIDER_MARKERS: [&str; 12] = [
         "smart card",
         "bit4id",
         "vgca",
@@ -163,6 +192,8 @@ pub mod token {
         "thales",
         "epass",
         "feitian",
+        "viettel",
+        "vnpt",
     ];
 
     pub const SOFTWARE_PROVIDER_MARKERS: [&str; 5] = [
@@ -186,6 +217,12 @@ mod tests {
             ca::ROOT_G2_SHA256,
             ca::DCS_CA_G2_SHA256,
             ca::CP_G2_SHA256,
+            ca::QG_G2_SHA256,
+            ca::QG_USBTOKEN_SHA256,
+            ca::VNPT_SHA2_SHA256,
+            ca::VNPT_SHA256_SHA256,
+            ca::VIETTEL_SHA2_SHA256,
+            ca::VIETTEL_SHA256_SHA256,
         ] {
             assert_eq!(pin.len(), 64);
             assert!(pin.chars().all(|c| c.is_ascii_digit() || ('A'..='F').contains(&c)));

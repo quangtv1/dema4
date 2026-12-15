@@ -57,7 +57,7 @@ pub struct LtvOutcome {
 }
 
 /// Thêm dữ liệu kiểm tra dài hạn cho chữ ký cuối của `signed`: chứng thư, OCSP / CRL của chuỗi người ký và
-/// chuỗi TSA, ghi vào `/DSS` bằng một bản cập nhật tăng dần. Chỉ chuỗi về gốc Ban Cơ yếu mới cần (khoá thử thì
+/// chuỗi TSA, ghi vào `/DSS` bằng một bản cập nhật tăng dần. Chỉ chuỗi về gốc đã ghim mới cần (khoá thử thì
 /// chỉ có chuỗi TSA). Không lấy được dữ liệu thì giữ nguyên file (B-T) và trả lưu ý; không bao giờ làm hỏng chữ ký.
 pub fn add_ltv(signed: &[u8], cache: &crate::chuc_nang::ky_so::core::mat_ma::ltv::LtvCache) -> LtvOutcome {
     let keep = |note: Option<String>| LtvOutcome {

@@ -203,7 +203,7 @@ impl HopCauHinh {
         });
 
         if cfg!(target_os = "macos") {
-            the(ui, "Module PKCS#11 (macOS)", Some("Thêm đường dẫn thư viện của token nếu không nằm ở chỗ cài mặc định của bit4id / SafeNet."), None, |ui| {
+            the(ui, "Module PKCS#11 (macOS)", Some("Thêm đường dẫn thư viện của token nếu không nằm ở chỗ cài mặc định của bit4id / SafeNet / VNPT-CA (ví dụ token Viettel-CA)."), None, |ui| {
                 dong(
                     ui,
                     true,

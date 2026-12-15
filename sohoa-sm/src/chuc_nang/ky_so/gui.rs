@@ -414,7 +414,9 @@ impl ManKySo {
         if self.mot_file.as_ref().or(self.goc.as_ref()) == Some(&p) && self.dang_mo() {
             return;
         }
-        self.mo_duong_dan(p);
+        if self.mo_duong_dan(p) {
+            self.hoi_tiep_neu_dung_nguon();
+        }
     }
 
     /// Đóng thư mục: về màn đầu.
@@ -440,6 +442,8 @@ impl ManKySo {
                 Ok(TinDanhSach::Ten(ds)) => {
                     self.ds = ds.into_iter().map(|f| MucFile { chon: true, nhom_ck: None, chu_ky: Vec::new(), tt: TrangThaiFile::Chua, f }).collect();
                     self.chay.xem = (!self.ds.is_empty()).then_some(0);
+                    // Đang ký tiếp lần ký trước: chọn đúng các file còn lại
+                    self.ap_tiep_lo();
                 }
                 Ok(TinDanhSach::ThongTin { i, so_chu_ky, so_trang, hong }) => {
                     self.da_doc += 1;

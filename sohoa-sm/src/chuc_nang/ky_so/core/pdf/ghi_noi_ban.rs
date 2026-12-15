@@ -641,7 +641,7 @@ pub fn append_dss(original: &[u8], data: &DssData) -> Result<Vec<u8>> {
 }
 
 /// Sửa trang trước khi ký. Số trang tính theo thứ tự của file gốc, từ 1.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SuaTrang {
     /// Trang → số lần xoay thêm 90° theo chiều kim đồng hồ (1–3).
     pub xoay: BTreeMap<u32, u8>,

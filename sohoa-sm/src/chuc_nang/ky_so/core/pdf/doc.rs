@@ -212,30 +212,30 @@ impl PdfFile {
         Ok(out)
     }
 
-    /// Có chữ ký chứng thực `/DocMDP` với `/P 1` (không cho phép thay đổi gì, kể cả ký thêm).
-    pub fn is_locked_by_docmdp(&self) -> bool {
-        let Ok(catalog) = self.catalog() else {
-            return false;
+    /// Quyền `/P` của chữ ký chứng nhận `/DocMDP` (1, 2 hoặc 3; không ghi thì 2), `None` nếu file không có chữ ký
+    /// chứng nhận.
+    pub fn docmdp_p(&self) -> Option<u8> {
+        let catalog = self.catalog().ok()?;
+        let Object::Dictionary(perms) = self.resolve(catalog.get(b"Perms").ok()?) else {
+            return None;
         };
-        let Some(Object::Dictionary(perms)) = catalog.get(b"Perms").ok().map(|o| self.resolve(o))
-        else {
-            return false;
+        let Object::Dictionary(sig) = self.resolve(perms.get(b"DocMDP").ok()?) else {
+            return None;
         };
-        let Some(Object::Dictionary(sig)) = perms.get(b"DocMDP").ok().map(|o| self.resolve(o))
-        else {
-            return false;
+        let Object::Array(refs) = self.resolve(sig.get(b"Reference").ok()?) else {
+            return None;
         };
-        let Some(Object::Array(refs)) = sig.get(b"Reference").ok().map(|o| self.resolve(o)) else {
-            return false;
-        };
-        refs.iter().any(|r| {
+        refs.iter().find_map(|r| {
             let Object::Dictionary(entry) = self.resolve(r) else {
-                return false;
+                return None;
             };
             let is_docmdp = entry
                 .get(b"TransformMethod")
                 .and_then(Object::as_name)
                 .is_ok_and(|n| n == b"DocMDP");
+            if !is_docmdp {
+                return None;
+            }
             let p = entry
                 .get(b"TransformParams")
                 .ok()
@@ -244,11 +244,14 @@ impl PdfFile {
                 .and_then(|d| d.get(b"P").ok())
                 .and_then(|o| self.number(o))
                 .unwrap_or(2.0);
-            is_docmdp && p == 1.0
+            Some(if p <= 1.0 { 1 } else if p >= 3.0 { 3 } else { 2 })
         })
     }
 
-    /// Kiểm điều kiện ký nối bản: không mã hoá, không bị khoá bởi `/DocMDP P=1`.
+    /// Kiểm điều kiện ký nối bản: không mã hoá, không có chữ ký chứng nhận `/DocMDP` P=1 hoặc P=2.
+    ///
+    /// P=2 chỉ cho điền biểu mẫu và ký vào ô chữ ký có sẵn; chữ ký của app tạo ô chữ ký mới và có thể thêm chú thích
+    /// ảnh dấu, nên trình đọc PDF sẽ báo chữ ký chứng nhận cũ bị vi phạm. Chặn ngay để không làm hỏng văn bản.
     pub fn check_signable(&self) -> Result<()> {
         if self.doc.trailer.has(b"Encrypt") {
             return Err(LoiKy::new(
@@ -256,11 +259,20 @@ impl PdfFile {
                 "File PDF được mã hoá nên không ký số được.",
             ));
         }
-        if self.is_locked_by_docmdp() {
-            return Err(LoiKy::new(
-                ErrorCode::SignPdfLocked,
-                "File PDF đã có chữ ký chứng thực không cho phép thay đổi (/DocMDP P=1) nên không ký thêm được.",
-            ));
+        match self.docmdp_p() {
+            Some(1) => {
+                return Err(LoiKy::new(
+                    ErrorCode::SignPdfLocked,
+                    "File PDF đã có chữ ký chứng nhận không cho phép thay đổi (/DocMDP P=1) nên không ký thêm được.",
+                ))
+            }
+            Some(2) => {
+                return Err(LoiKy::new(
+                    ErrorCode::SignPdfLocked,
+                    "File PDF đã có chữ ký chứng nhận chỉ cho điền biểu mẫu (/DocMDP P=2): ký thêm sẽ làm chữ ký chứng nhận bị báo vi phạm nên không ký.",
+                ))
+            }
+            _ => {}
         }
         Ok(())
     }

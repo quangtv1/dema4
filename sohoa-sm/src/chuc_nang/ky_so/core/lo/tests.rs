@@ -133,7 +133,8 @@ fn trung_ten_giu_ca_hai_hoac_ghi_de_va_khong_bao_gio_la_file_nguon() {
     let giu = GiuCho::moi(&opt, &files);
     let p1 = giu.giu(&nguon).unwrap();
     assert_eq!(p1.file_name().unwrap(), "a (1).pdf");
-    assert_eq!(giu.giu(&nguon).unwrap().file_name().unwrap(), "a (2).pdf", "hai file cùng tên trong lô không đè nhau");
+    // Ký lại cùng file trong lô (sau rút token / ổ đầy): nhận lại đúng tên đã giữ, không thành "a (2).pdf"
+    assert_eq!(giu.giu(&nguon).unwrap(), p1, "ký lại cùng file giữ nguyên tên kết quả");
     let de = TuyChonRa { trung: XuLyTrung::GhiDe, ..ra_thu_muc() };
     assert_eq!(GiuCho::moi(&de, &files).giu(&nguon).unwrap(), ra);
     // Chế độ cạnh file: kết quả `a_signed.pdf` trùng một file nguồn khác của lô thì né sang tên khác.

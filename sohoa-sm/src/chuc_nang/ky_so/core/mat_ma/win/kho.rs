@@ -114,8 +114,8 @@ const REASON_NO_KEY: &str =
     "Chứng thư số không có khóa bí mật trên máy này (chỉ xem được, không ký được).";
 const REASON_NO_USAGE: &str =
     "Chứng thư số không được cấp quyền ký (KeyUsage thiếu digitalSignature/nonRepudiation).";
-const REASON_UNTRUSTED: &str = "Chứng thư số không thuộc CA Ban Cơ yếu (chain không về Root G1 lẫn Root G2 đã ghim). \
-Chữ ký tạo bằng chứng thư này sẽ bị đánh giá là không hợp lệ.";
+const REASON_UNTRUSTED: &str = "Chứng thư số không thuộc CA tin cậy (chain không về Root G1 / G2 của Ban Cơ yếu lẫn \
+Root CA quốc gia đã ghim). Chữ ký tạo bằng chứng thư này sẽ bị đánh giá là không hợp lệ.";
 
 fn expired_reason(cert: &Cert) -> String {
     let (from, to) = cert.validity();
@@ -126,7 +126,7 @@ fn expired_reason(cert: &Cert) -> String {
     )
 }
 
-/// Quét kho chứng thư. `trusted` quyết định chứng thư có về CA Ban Cơ yếu không.
+/// Quét kho chứng thư. `trusted` quyết định chứng thư có về gốc đã ghim không.
 fn list_certificates(trusted: &dyn Fn(&Cert) -> bool) -> CertScan {
     let now = now_unix();
     let mut entries: Vec<CertEntry> = Vec::new();
