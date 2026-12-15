@@ -91,6 +91,7 @@ Ký hàng loạt PDF bằng **chứng thư số trên USB token** (Ban Cơ yếu
 
 
 - **Ký tiếp sau khi tắt ngang**: trạng thái từng file được ghi ngay khi ký xong. App tắt đột ngột / mất điện / treo, lần vào Ký số sau hiện hộp *Lần ký trước chưa xong* → **Ký tiếp n file** mở lại thư mục, dọn file tạm còn sót, chọn sẵn các file còn lại (giữ vị trí dấu như lần trước, không tính thêm lượt) rồi bấm Ký số. Lô xong mà còn file lỗi cũng được nhớ, nên ký vét được cả sau khi tắt app.
+- **Kiểm dung lượng trước khi ký**: bấm Ký số thì app cộng dung lượng các file sẽ ký (kèm phần chữ ký nối thêm, dự phòng 10%) và so với chỗ trống của ổ lưu kết quả; thiếu hoặc sát nút thì hiện cảnh báo nêu số file còn đủ chỗ, chọn *Vẫn ký* hoặc *Huỷ*. Ghi đè file gốc chỉ tính phần nối thêm. Ổ mạng / Drive không hỏi được chỗ trống thì bỏ qua.
 - **Rút token / ổ đĩa đầy**: lô tạm dừng, file đang ký không bị ghi dở; cắm lại token hoặc giải phóng chỗ trống rồi Tiếp tục.
 - **File PDF hỏng** (mã hoá, bị khoá ký thêm, cấu trúc lỗi): không đưa vào *Ký lại file lỗi*; hộp kết quả nêu riêng và có nút **Chép danh sách file hỏng** để kiểm tra. File không đọc được như PDF bị bỏ tick ngay khi mở thư mục.
 - **File lớn** (tới vài GB): file trên 64 MB được ánh xạ bộ nhớ thay vì đọc trọn vào RAM; số file ký song song tự giảm khi tổng dung lượng vượt hạn mức theo RAM máy (file lớn hơn hạn mức ký một mình).

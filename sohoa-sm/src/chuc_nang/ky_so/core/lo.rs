@@ -18,6 +18,7 @@ use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
 
 pub(crate) mod bo_tri_file;
 pub(crate) mod chay;
+pub(crate) mod dung_luong;
 pub(crate) mod duong_ra;
 pub(crate) mod liet_ke;
 pub(crate) mod mo_khoa;

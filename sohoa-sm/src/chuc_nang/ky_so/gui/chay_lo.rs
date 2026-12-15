@@ -21,6 +21,7 @@ use crate::chuc_nang::ky_so::core::cau_hinh::CauHinhKySo;
 use crate::chuc_nang::ky_so::core::lo::chay::{chay_nen, LoNen};
 use crate::chuc_nang::ky_so::core::lo::duong_ra::{ke_hoach, RaDuKien, XuLyTrung};
 use crate::chuc_nang::ky_so::core::lo::mo_khoa::{mo_khoa, YeuCauMoKhoa};
+use crate::chuc_nang::ky_so::core::lo::dung_luong::{self, ThieuCho};
 use crate::chuc_nang::ky_so::core::lo::nhat_ky::{NhatKyLo, TrangThaiNk};
 use crate::chuc_nang::ky_so::core::lo::{DieuKhien, LyDoTamDung, SuKien, TongKet, YeuCauLo};
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy};
@@ -163,6 +164,8 @@ pub(crate) struct ChayLo {
     /// bấm Ký số kế tiếp (vị trí dấu, sửa trang, không tính thêm lượt). Chỉ bỏ khi lô thật sự chạy, nên huỷ giữa chừng
     /// (PIN sai, chưa cắm token) rồi bấm lại vẫn ký tiếp đúng.
     pub(super) tiep_lo: Option<NhatKyLo>,
+    /// Ổ lưu kết quả không đủ / sát nút chỗ cho lô vừa bấm: hỏi Vẫn ký / Huỷ (lô chờ trong `yc_cho`).
+    thieu_cho: Option<Vec<ThieuCho>>,
     /// Đã chọn lại danh sách theo `tiep_lo` (nạp lại danh sách sau đó không ghi đè lựa chọn của người dùng).
     da_ap_tiep: bool,
     /// Đã đọc nhật ký lô lúc vào màn (mỗi phiên app một lần).
@@ -186,7 +189,7 @@ impl ChayLo {
     }
 
     pub(super) fn co_hop(&self) -> bool {
-        self.hoi_tiep.is_some() || self.mo.is_some() || self.pin.is_some() || self.lo.is_some() || self.trung.is_some() || self.hop_license.is_some() || self.loi.is_some() || self.mo_khoa_cho
+        self.hoi_tiep.is_some() || self.thieu_cho.is_some() || self.mo.is_some() || self.pin.is_some() || self.lo.is_some() || self.trung.is_some() || self.hop_license.is_some() || self.loi.is_some() || self.mo_khoa_cho
     }
 
     pub(super) fn can_ve_lai(&self) -> bool {
@@ -303,6 +306,7 @@ impl ManKySo {
         }
         self.ngat_neu_pin_da_bi_xoa();
         let (map, files): (Vec<usize>, Vec<PathBuf>) = self.ds.iter().enumerate().filter(|(_, m)| self.se_ky(m)).map(|(i, m)| (i, m.f.duong_dan.clone())).unzip();
+        let co_file: Vec<(PathBuf, u64)> = map.iter().map(|&i| (self.ds[i].f.duong_dan.clone(), self.ds[i].f.kich_thuoc)).collect();
         self.chay.xem_luc_ky = self.chay.xem.and_then(|i| self.ds.get(i)).map(|m| m.f.duong_dan.clone());
         self.chay.ra_moi.clear();
         // Thư mục đích lấy thẳng từ cấu hình lúc bấm ký (không dựa vào bản sao cập nhật theo khung hình)
@@ -344,6 +348,18 @@ impl ManKySo {
         }
         self.chay.map = map;
         self.chay.nguon_man = nguon_man;
+        // Ổ lưu kết quả không đủ chỗ cho cả lô: cảnh báo trước (lô lớn có thể chạy hàng giờ mới chạm ổ đầy)
+        let thieu = dung_luong::kiem_cho_trong(&co_file, &yc.ra, crate::chuc_nang::scan_canon::core::lo::cho_trong);
+        if !thieu.is_empty() {
+            self.chay.thieu_cho = Some(thieu);
+            self.chay.yc_cho = Some(yc);
+            return;
+        }
+        self.sau_kiem_cho(yc);
+    }
+
+    /// Sau bước kiểm chỗ trống: hỏi trùng tên kết quả (nếu có) rồi kiểm lượt.
+    fn sau_kiem_cho(&mut self, yc: YeuCauLo) {
         let ke = ke_hoach(&yc.files, &yc.ra);
         if ke.iter().any(|k| k.da_co) {
             self.chay.trung = Some(ke);
@@ -657,6 +673,7 @@ impl ManKySo {
     /// Mọi hộp thoại của việc chạy: trùng tên, license, PIN, lỗi, tiến độ / kết quả, ký tiếp lần trước.
     pub(super) fn cac_hop(&mut self, ctx: &egui::Context, cfg: &mut CauHinhKySo, nguon: &Arc<dyn NguonKhoa>) {
         self.hop_tiep_lo(ctx);
+        self.hop_thieu_cho(ctx);
         self.hop_trung_ten(ctx);
         self.hop_license_ky(ctx);
         self.hop_loi(ctx);
@@ -770,6 +787,51 @@ impl ManKySo {
         let dang = self.mot_file.as_ref().or(self.goc.as_ref());
         if self.chay.tiep_lo.is_none() && self.chay.hoi_tiep.is_none() {
             self.chay.hoi_tiep = NhatKyLo::doc().filter(|nk| nk.can_hoi() && Some(&nk.nguon) == dang);
+        }
+    }
+
+    fn hop_thieu_cho(&mut self, ctx: &egui::Context) {
+        let Some(ds) = &self.chay.thieu_cho else { return };
+        let thieu = ds.iter().any(ThieuCho::thieu);
+        let mut chu = String::new();
+        for t in ds {
+            chu += &format!(
+                "Ổ chứa *{}* còn trống {}, lô này cần khoảng {}",
+                t.thu_muc.display(),
+                dung_luong::de_doc(t.trong),
+                dung_luong::de_doc(t.can)
+            );
+            chu += &if t.thieu() {
+                format!(": chỉ đủ chỗ cho khoảng {} / {} file.\n", t.du_cho, t.tong_file)
+            } else {
+                " (gần hết chỗ).\n".to_owned()
+            };
+        }
+        chu += "Giải phóng chỗ trống hoặc đổi thư mục lưu kết quả trong Cấu hình. *Vẫn ký* thì lô tự tạm dừng khi ổ đầy, dọn chỗ xong bấm Tiếp tục.";
+        let mut chon: Option<bool> = None;
+        // Cùng kiểu hộp cảnh báo của màn (dải tiêu đề tô màu + icon): thiếu chỗ thì đỏ, sát nút thì vàng
+        let (nen, mau, tieu_de) = if thieu { (kieu::DO_NEN, kieu::DO_DAM, "Không đủ dung lượng ổ đĩa") } else { (kieu::VANG_NEN, kieu::CAM_CHU, "Ổ đĩa sắp đầy") };
+        let kq = kieu::hop_ks(ctx, "ks_thieu_cho", 480.0, "canh_bao", tieu_de, nen, mau, |ui| {
+            kh::than_chu(ui, &chu);
+            kieu::chan_hop(ui, |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if kieu::nut(ui, None, "Vẫn ký", if thieu { KieuNut::Thuong } else { KieuNut::Chinh }, true).clicked() {
+                        chon = Some(true);
+                    }
+                    if kieu::nut(ui, None, "Huỷ", if thieu { KieuNut::Chinh } else { KieuNut::Thuong }, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        chon = Some(false);
+                    }
+                });
+            });
+        });
+        if kq.should_close() {
+            chon = chon.or(Some(false));
+        }
+        let Some(ky) = chon else { return };
+        self.chay.thieu_cho = None;
+        match (ky, self.chay.yc_cho.take()) {
+            (true, Some(yc)) => self.sau_kiem_cho(yc),
+            _ => self.chay.map.clear(),
         }
     }
 
