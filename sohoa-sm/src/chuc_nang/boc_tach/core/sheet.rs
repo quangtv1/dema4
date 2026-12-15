@@ -128,12 +128,17 @@ fn tra_loi_tho(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Res
 
 /// Trả lời Sheets API → JSON; mã lỗi → thông báo dễ hiểu.
 fn tra_loi(kq: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<Value, String> {
-    tra_loi_tho(kq).map_err(|(ma, tb)| match ma {
+    tra_loi_tho(kq).map_err(|(ma, tb)| loi_de_hieu(ma, tb))
+}
+
+/// Mã lỗi Sheets API → thông báo dễ hiểu.
+fn loi_de_hieu(ma: u16, tb: String) -> String {
+    match ma {
         0 => tb,
         403 => format!("Không có quyền ghi Sheet — chia sẻ Sheet cho email service account quyền Biên tập ({tb})"),
         404 => format!("Không tìm thấy Sheet — kiểm tra link ({tb})"),
         _ => format!("Google báo lỗi {ma}: {tb}"),
-    })
+    }
 }
 
 // ----- Thư mục Drive chứa Sheet do app tạo mới -----
@@ -395,11 +400,32 @@ impl DichSheet {
         if to.is_empty() {
             return Ok(());
         }
-        let yc = json!({ "requests": yc_to_mau(id, to) });
-        tra_loi(agent().post(&format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id)).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(yc.to_string())).map(|_| ())
+        // Bảng lớn (nhận lô vài chục nghìn dòng): cả trăm nghìn yêu cầu trong 1 lần gửi vượt cỡ / thời hạn của Sheets API
+        // → chia từng phần; Google báo quá hạn mức (429) thì nghỉ rồi gửi lại phần đó
+        let ag = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(180))).http_status_as_error(false).build();
+        let ag: ureq::Agent = ag.into();
+        let url = format!("{}/{}:batchUpdate", self.url_sheets, self.sheet_id);
+        for phan in yc_to_mau(id, to).chunks(YC_TO_MAU_MOI_LAN) {
+            let than = json!({ "requests": phan }).to_string();
+            let mut lan = 0;
+            loop {
+                match tra_loi_tho(ag.post(&url).header("Authorization", &format!("Bearer {tk}")).header("Content-Type", "application/json").send(than.as_str())) {
+                    Ok(_) => break,
+                    Err((429, _)) if lan < 4 => {
+                        lan += 1;
+                        std::thread::sleep(Duration::from_secs(20 * lan));
+                    }
+                    Err((ma, tb)) => return Err(format!("Tô màu Sheet lỗi — {}", loi_de_hieu(ma, tb))),
+                }
+            }
+        }
+        Ok(())
     }
 
 }
+
+/// Số yêu cầu tô màu mỗi lần gửi `batchUpdate` (~0,5 KB / yêu cầu → vài MB mỗi lần).
+const YC_TO_MAU_MOI_LAN: usize = 4000;
 
 /// Màu Sheets API của 0xRRGGBB.
 fn mau_sheets(m: u32) -> Value {
