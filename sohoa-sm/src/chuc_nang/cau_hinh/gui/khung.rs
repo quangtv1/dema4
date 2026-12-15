@@ -74,6 +74,9 @@ impl HopCauHinh {
     }
 
     fn phim(&mut self, ctx: &egui::Context, kq: &mut KetQuaTrang) {
+        if std::mem::take(&mut self.xin_roi) && !self.hoi_roi {
+            self.yeu_cau_roi(kq);
+        }
         if self.hoi_roi {
             return;
         }

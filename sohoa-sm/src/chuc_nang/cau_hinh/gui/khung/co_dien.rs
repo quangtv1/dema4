@@ -172,8 +172,8 @@ impl HopCauHinh {
                 self.cd_muc(ui, t);
             }
             self.cd_nhom(ui, "ỨNG DỤNG");
-            self.cd_muc(ui, TabCauHinh::Chung);
             self.cd_muc(ui, TabCauHinh::KhoDamMay);
+            self.cd_muc(ui, TabCauHinh::Chung);
         });
         if co_ghi {
             p.hline(vung.x_range(), vung.bottom() - cao_ghi, Stroke::new(1.0, KE));

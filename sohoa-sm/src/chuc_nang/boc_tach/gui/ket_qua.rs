@@ -246,6 +246,8 @@ pub(crate) struct TabKetQua {
     pub xem: XemPdf,
     /// Cỡ chữ khối Kết quả (%), lấy từ cấu hình mỗi khung hình; A- / A+ đổi rồi ghi lại cấu hình.
     pub co_chu: u16,
+    /// Rộng cột nhãn trường ở khối nhập (đã chia tỉ lệ cỡ chữ); None = mặc định bằng nửa nhãn dài nhất. Kéo mép phải cột để đổi.
+    pub rong_nhan: Option<f32>,
     /// Ô đang chọn ở bảng Kết quả bóc (file, biến) — vùng của ô đang tô trên khung xem PDF.
     pub o_chon: Option<(usize, String)>,
     /// (file, giá trị lúc mở, bản đang sửa) — khác nhau → bật Lưu; chuyển file khi chưa Lưu → hỏi Lưu / Bỏ / Huỷ.
@@ -831,14 +833,16 @@ fn ap_dung_viec(m: &mut ManBocTach, ctx: &egui::Context, loai: &LoaiTaiLieu, cfg
 fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangThai) {
     // Tỉ lệ cỡ chữ (A- / A+): nhân cỡ chữ và chiều cao ô
     let z = if m.kq.co_chu == 0 { 1.0 } else { f32::from(m.kq.co_chu) / 100.0 };
-    let Some((_, _, ban)) = &mut m.kq.sua else { return };
-    if ban.len() != loai.truong.len() {
+    if m.kq.sua.as_ref().is_none_or(|(_, _, ban)| ban.len() != loai.truong.len()) {
         return;
     }
     let la_rh = crate::giao_dien::bang_kieu::bang(ui.ctx()).la_red_hat;
     let (f_nhan, mau_nhan) = if la_rh { (crate::giao_dien::rh::chu(13.0 * z), crate::giao_dien::rh::CHU_VUA) } else { (egui::FontId::proportional(chu_de::co(12.5) * z), CHU) };
-    // Cột nhãn vừa đủ nhãn dài nhất (+ khe nhỏ) để ô giá trị rộng hơn
-    let rong_nhan = loai.truong.iter().map(|t| ui.fonts_mut(|x| x.layout_no_wrap(t.ten_cot.clone(), f_nhan.clone(), mau_nhan).size().x)).fold(0.0_f32, f32::max).ceil() + 4.0;
+    // Cột nhãn mặc định bằng nửa nhãn dài nhất (nhãn dài cắt "…", rê chuột xem đủ); kéo mép phải cột để đổi rộng,
+    // bấm đúp mép về mặc định. Rộng lưu theo cỡ chữ 100% nên A- / A+ vẫn giữ tỉ lệ.
+    let rong_max = loai.truong.iter().map(|t| ui.fonts_mut(|x| x.layout_no_wrap(t.ten_cot.clone(), f_nhan.clone(), mau_nhan).size().x)).fold(0.0_f32, f32::max).ceil() + 4.0;
+    let rong_mac_dinh = (rong_max / 2.0).max(chu_de::khung(60.0) * z);
+    let rong_nhan = m.kq.rong_nhan.map_or(rong_mac_dinh, |r| r * z).clamp(chu_de::khung(40.0) * z, rong_max.max(ui.available_width() * 0.6));
     // Điểm tin cậy từng trường của file đang xem (hiện % bên phải ô, bấm ô → tô vùng trên PDF)
     let diem = match tt {
         TrangThai::Xong(b) => b.diem.clone(),
@@ -847,14 +851,21 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
     let mut chon: Option<(String, String)> = None;
     // Ô đang tô mất focus (bấm ra ngoài) mà không sang ô khác → bỏ tô, trang PDF về bình thường
     let mut roi_o = false;
+    let vung = ui.available_rect_before_wrap();
+    let Some((_, _, ban)) = &mut m.kq.sua else { return };
     egui::ScrollArea::vertical().id_salt("bt_kq_form_cuon").auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 10.0;
         for (k, tr) in loai.truong.iter().enumerate() {
             let nhieu_dong = matches!(tr.bien.as_str(), "trich_yeu" | "noi_dung");
             ui.horizontal_top(|ui| {
                 let cao_o = ui.spacing().interact_size.y.max(chu_de::khung(26.0)) * z;
-                let (r, _) = ui.allocate_exact_size(egui::vec2(rong_nhan, cao_o), Sense::hover());
-                ui.painter().text(egui::pos2(r.left(), r.center().y), egui::Align2::LEFT_CENTER, &tr.ten_cot, f_nhan.clone(), mau_nhan);
+                let (r, ph_nhan) = ui.allocate_exact_size(egui::vec2(rong_nhan, cao_o), Sense::hover());
+                let g = crate::giao_dien::rh::cat(ui.painter(), &tr.ten_cot, f_nhan.clone(), mau_nhan, rong_nhan - 4.0, false);
+                let bi_cat = ui.fonts_mut(|x| x.layout_no_wrap(tr.ten_cot.clone(), f_nhan.clone(), mau_nhan).size().x) > rong_nhan - 4.0;
+                ui.painter().galley(egui::pos2(r.left(), r.center().y - g.size().y / 2.0), g, mau_nhan);
+                if bi_cat {
+                    ph_nhan.on_hover_text(&tr.ten_cot);
+                }
                 // Cột % vừa chữ "100%": ô giá trị kéo sát tới số %
                 let f_diem = egui::FontId::proportional(chu_de::co(11.5) * z);
                 let rong_diem = ui.fonts_mut(|x| x.layout_no_wrap("100%".into(), f_diem.clone(), CHU).size().x).ceil() + 2.0;
@@ -912,6 +923,21 @@ fn form(m: &mut ManBocTach, ui: &mut egui::Ui, loai: &LoaiTaiLieu, tt: &TrangTha
             });
         }
     });
+    // Mép kéo cột nhãn: dải dọc ở mép phải cột, ẩn khi thường; rê chuột mới hiện vạch, kéo đổi rộng, bấm đúp về mặc định
+    let x_mep = vung.left() + rong_nhan + ui.spacing().item_spacing.x / 2.0;
+    let mep = Rect::from_x_y_ranges(x_mep - 4.0..=x_mep + 4.0, vung.y_range());
+    let ph_mep = ui.interact(mep, ui.scope_id().with("bt_kq_mep_nhan"), Sense::click_and_drag());
+    if ph_mep.hovered() || ph_mep.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        let mau = if ph_mep.dragged() { crate::giao_dien::bang_kieu::bang(ui.ctx()).nut_chinh } else { VIEN };
+        ui.painter().vline(x_mep, vung.y_range(), Stroke::new(2.0, mau));
+    }
+    if ph_mep.dragged() {
+        m.kq.rong_nhan = Some((rong_nhan + ph_mep.drag_delta().x) / z);
+    }
+    if ph_mep.double_clicked() {
+        m.kq.rong_nhan = None;
+    }
     if roi_o && chon.is_none() {
         m.kq.o_chon = None;
         m.kq.xem.bo_to();

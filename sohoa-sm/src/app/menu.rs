@@ -397,6 +397,12 @@ impl UngDungChinh {
                 if !cd && (dang_mo || (cau_hinh.hovered() && cau_hinh.enabled())) {
                     thanh_do(ui, cau_hinh.rect);
                 }
+                // Bấm lần nữa khi đang mở: tắt Cấu hình, về màn trước lúc mở (như Quay lại)
+                if cau_hinh.clicked() && dang_mo {
+                    if let Some(h) = &mut self.hop_cau_hinh {
+                        h.xin_roi = true;
+                    }
+                }
                 if cau_hinh.clicked() && !dang_mo {
                     use crate::chuc_nang::cau_hinh::gui::hop_cau_hinh::{HopCauHinh, TabCauHinh};
                     let tab = match self.man {

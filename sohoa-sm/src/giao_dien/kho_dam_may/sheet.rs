@@ -14,22 +14,34 @@ pub(super) const COT_SHEET: [crate::giao_dien::hang_ds::Cot; 5] = {
     [hd::cot(32.0, true, ""), hd::cot_gian("Tên"), hd::cot_gian("Mặc định"), hd::cot(160.0, false, "Trạng thái"), hd::cot(120.0, false, "Hành động")]
 };
 
-/// Đường dẫn thư mục Drive kiểu ổ đĩa: `My Drive\A\B` hoặc `Shared Drive\<tên Drive>\A\B`. Nhận cả tên lưu kiểu cũ
-/// (`My Drive / A / B`) để cấu hình cũ hiện cùng một dạng.
+/// Dấu phân cách thư mục của hệ điều hành đang chạy (macOS `/`, Windows `\`).
+const SEP: char = std::path::MAIN_SEPARATOR;
+
+/// Đường dẫn thư mục Drive kiểu ổ đĩa, phân cách theo hệ điều hành: `My Drive/A/B` (macOS) hay `My Drive\A\B` (Windows),
+/// Drive dùng chung thì `Shared Drive/<tên Drive>/A/B`. Nhận cả tên lưu kiểu cũ (`My Drive / A / B`).
 pub fn duong_drive(phan: &[&str]) -> String {
     let phan: Vec<&str> = phan.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect();
+    let sep = SEP.to_string();
     match phan.first() {
         None => String::new(),
-        Some(&"My Drive") => phan.join("\\"),
-        Some(_) => format!("Shared Drive\\{}", phan.join("\\")),
+        Some(&"My Drive") => phan.join(&sep),
+        Some(_) => format!("Shared Drive{SEP}{}", phan.join(&sep)),
     }
 }
 
-/// Tên đã lưu (mới hoặc kiểu cũ ` / `) → đường dẫn kiểu ổ đĩa; đã đúng dạng thì giữ nguyên.
+/// Tên đã lưu (mới hoặc kiểu cũ ` / `) → đường dẫn kiểu ổ đĩa theo dấu của hệ điều hành đang chạy (tên lưu từ máy
+/// khác — Windows `\` hay macOS `/` — cũng đổi sang dấu của máy này).
 pub fn duong_drive_tu_ten(ten: &str) -> String {
     let ten = ten.trim();
-    if ten.starts_with("My Drive\\") || ten.starts_with("Shared Drive\\") || ten == "My Drive" {
+    if ten == "My Drive" {
         return ten.to_string();
+    }
+    for goc in ["My Drive", "Shared Drive"] {
+        if let Some(sau) = ten.strip_prefix(goc).filter(|s| s.starts_with(['/', '\\'])) {
+            let phan: Vec<&str> = sau.split(['/', '\\']).collect();
+            let duoi = phan.iter().map(|p| p.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(&SEP.to_string());
+            return format!("{goc}{SEP}{duoi}");
+        }
     }
     duong_drive(&ten.split(" / ").collect::<Vec<_>>())
 }

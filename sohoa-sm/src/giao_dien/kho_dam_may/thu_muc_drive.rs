@@ -71,7 +71,7 @@ impl LamDayDuong {
             return false;
         }
         let link = d.link.trim();
-        let du = d.ten.starts_with("My Drive\\") || d.ten.starts_with("Shared Drive\\") || d.ten.trim() == "My Drive";
+        let du = ["My Drive", "Shared Drive"].iter().any(|g| d.ten.strip_prefix(g).is_some_and(|s| s.starts_with(['/', '\\']))) || d.ten.trim() == "My Drive";
         if du || link.is_empty() || d.email.trim().is_empty() || self.cho.is_some() || self.da_hoi == link {
             return false;
         }

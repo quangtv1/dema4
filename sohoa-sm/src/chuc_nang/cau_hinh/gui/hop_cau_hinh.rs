@@ -115,6 +115,8 @@ pub struct HopCauHinh {
     pub doi_gd: bool,
     /// Vừa đổi danh sách kho đám mây: app áp vào cấu hình đang dùng và ghi ngay.
     pub doi_kho: bool,
+    /// Bấm lại nút Cấu hình trên menu khi trang đang mở: rời như Quay lại (còn thay đổi chưa lưu thì hỏi).
+    pub xin_roi: bool,
     /// Đang hỏi "Lưu thay đổi trước khi quay lại?".
     pub(crate) hoi_roi: bool,
     pub(crate) toast: Option<(String, std::time::Instant)>,
@@ -223,6 +225,7 @@ impl HopCauHinh {
             doi_giao_dien: false,
             doi_gd: false,
             doi_kho: false,
+            xin_roi: false,
             hoi_roi: false,
             toast: None,
         };

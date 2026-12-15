@@ -127,8 +127,8 @@ impl HopCauHinh {
                 self.muc(ui, t);
             }
             self.nhom(ui, "ỨNG DỤNG");
-            self.muc(ui, TabCauHinh::Chung);
             self.muc(ui, TabCauHinh::KhoDamMay);
+            self.muc(ui, TabCauHinh::Chung);
         });
         if co_ghi {
             let o = Rect::from_min_max(egui::pos2(vung.left(), vung.bottom() - cao_ghi), vung.max);
