@@ -273,8 +273,27 @@ function traJson(o) {
 }
 
 function khoaBiMat() {
-  var k = PropertiesService.getScriptProperties().getProperty('KHOA_BI_MAT') || '';
-  return k.replace(/\\n/g, '\n').trim() + '\n';
+  return chuanHoaPem(PropertiesService.getScriptProperties().getProperty('KHOA_BI_MAT') || '');
+}
+
+/** Dựng lại PEM đúng chuẩn dù khoá bị lưu dính một dòng (ô Script Properties một dòng làm mất chỗ xuống dòng khi
+ *  lưu lại danh sách), có `\n` chữ, khoảng trắng thừa hay xuống dòng kiểu Windows: lấy loại khoá ở dòng BEGIN,
+ *  gom phần base64 rồi ngắt lại 64 ký tự mỗi dòng. */
+function chuanHoaPem(k) {
+  var s = String(k).replace(/\\n/g, '\n');
+  var m = s.match(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!m) return s.trim() + '\n';
+  var than = m[2].replace(/[^A-Za-z0-9+\/=]/g, '');
+  return '-----BEGIN ' + m[1] + '-----\n' + (than.match(/.{1,64}/g) || []).join('\n') + '\n-----END ' + m[1] + '-----\n';
+}
+
+/** Hành động `tu_kiem_ky`: trạm ký thử một mẫu cố định kèm nonce của người hỏi, không đụng bảng tính. Để script
+ *  kiểm tra trạm trước khi phát hành biết khoá còn ký được. Mẫu không có mã máy nên app không bao giờ nhận nó làm
+ *  câu trả lời license (app đòi đúng mã máy của mình). */
+function tuKiemKyXuLy(yc) {
+  var nonce = String((yc && yc.nonce) || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 64);
+  var dl = JSON.stringify({ tu_kiem_ky: true, nonce: nonce });
+  return { ok: true, du_lieu: dl, chu_ky: ky(dl) };
 }
 
 function ky(chuoi) {
@@ -293,6 +312,8 @@ function doPost(e) {
     if (yc.hanh_dong === 'danh_muc_model') return traJson(dmmXuLy());
     // Mã ứng dụng OAuth Desktop cho Đăng nhập Google trong app (google_oauth.gs)
     if (yc.hanh_dong === 'google_oauth') return traJson(oauthXuLy());
+    // Ký thử (không mã máy, không ghi bảng tính) cho script kiểm tra trạm trước khi phát hành
+    if (yc.hanh_dong === 'tu_kiem_ky') return traJson(tuKiemKyXuLy(yc));
     var khoa = LockService.getScriptLock();
     if (!khoa.tryLock(2500)) return traJson({ ok: false, loi: 'ban' });
     try {

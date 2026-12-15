@@ -39,8 +39,35 @@ case "$tl" in
   *'"chua_cau_hinh"'*) echo "THIẾU  google_oauth  (trạm có google_oauth.gs nhưng chưa điền GOOGLE_OAUTH_CLIENT_ID / SECRET)"; thieu=1 ;;
   *) echo "THIẾU  google_oauth  (trạm đang chạy chưa có google_oauth.gs)"; thieu=1 ;;
 esac
+# Ký thật: trạm ký mẫu kèm nonce, kiểm bằng khoá công khai nhúng trong app. Khoá bí mật hỏng / mất → app nào cũng
+# không nhận được trả lời ký và tự khoá dù còn lượt, nên phải chặn phát hành ngay tại đây.
+tam=$(mktemp -d); trap 'rm -rf "$tam"' EXIT
+nonce=$(openssl rand -hex 16)
+curl -sL -m 30 -H "Content-Type: application/json" -d "{\"hanh_dong\":\"tu_kiem_ky\",\"nonce\":\"$nonce\"}" "$url" > "$tam/tl" || true
+if python3 - "$tam" "$nonce" <<'PY'
+import base64, json, sys
+d, nonce = sys.argv[1], sys.argv[2]
+try:
+    v = json.load(open(d + "/tl"))
+except Exception:
+    sys.exit(1)
+if v.get("ok") is not True or not v.get("du_lieu") or not v.get("chu_ky") or json.loads(v["du_lieu"]).get("nonce") != nonce:
+    print(v.get("loi") or "", end="", file=open(d + "/loi", "w"))
+    sys.exit(1)
+open(d + "/du_lieu", "w").write(v["du_lieu"])
+open(d + "/chu_ky", "wb").write(base64.b64decode(v["chu_ky"]))
+PY
+then
+  if openssl dgst -sha256 -verify "$goc/assets/license_pub.pem" -signature "$tam/chu_ky" "$tam/du_lieu" >/dev/null 2>&1; then
+    echo "ok     ky_license (chữ ký khớp khoá công khai trong app)"
+  else
+    echo "LỖI    ky_license  (trạm ký nhưng chữ ký KHÔNG khớp khoá công khai trong app — sai khoá bí mật)"; thieu=1
+  fi
+else
+  echo "LỖI    ky_license  (trạm không ký được: $(cat "$tam/loi" 2>/dev/null) — kiểm tra KHOA_BI_MAT hoặc trạm chưa có tu_kiem_ky)"; thieu=1
+fi
 if [ "$thieu" -ne 0 ]; then
   echo "=> Trạm đang chạy là bản cũ. Triển khai lại loi.js / license.gs (New version) TRƯỚC khi phát hành app." >&2
   exit 1
 fi
-echo "=> Trạm đang chạy biết mọi hành động thống kê trong loi.js."
+echo "=> Trạm đang chạy biết mọi hành động thống kê trong loi.js và ký license đúng khoá."
