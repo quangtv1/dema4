@@ -95,6 +95,17 @@ pub enum LyDoTamDung {
     DayO,
 }
 
+/// Số đo tốc độ của một lô ký: để biết lô chậm vì máy chủ dấu thời gian hay vì token.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TocDoKy {
+    /// URL máy chủ dấu thời gian đã dùng (rỗng khi ký không có dấu thời gian).
+    pub tsa_url: String,
+    pub tsa: crate::chuc_nang::ky_so::core::mat_ma::tsa::SoDo,
+    /// Số vòng dấu thời gian phải thử lại vì lỗi mạng.
+    pub tsa_thu_lai: u64,
+    pub token: crate::chuc_nang::ky_so::core::mat_ma::tsa::SoDo,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TongKet {
     pub tong: usize,
@@ -107,6 +118,8 @@ pub struct TongKet {
     pub thoi_gian: Duration,
     /// Tổng dung lượng (byte) các file đã ký xong.
     pub dung_luong: u64,
+    /// Thời gian các vòng dấu thời gian và các lệnh ký trên token.
+    pub toc_do: TocDoKy,
     /// Thư mục kết quả nếu mọi file chung một thư mục.
     pub thu_muc_ra: Option<PathBuf>,
     /// Có dấu thời gian cho các file đã ký.

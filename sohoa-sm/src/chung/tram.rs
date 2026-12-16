@@ -283,6 +283,21 @@ pub struct ChungThuTram {
     pub serial: String,
     /// Ngày hết hạn `dd/mm/yyyy`.
     pub het_han: String,
+    pub toc_do: TocDoKyTram,
+}
+
+/// Tốc độ một lô ký gửi trạm: các vòng dấu thời gian (máy chủ, số vòng, trung bình / lâu nhất, số lần thử lại)
+/// và các lệnh ký trên token. Để biết lô chậm vì mạng tới máy chủ dấu thời gian hay vì token.
+#[derive(Debug, Clone, Default)]
+pub struct TocDoKyTram {
+    pub tsa_url: String,
+    pub tsa_lan: u64,
+    pub tsa_tb_ms: u64,
+    pub tsa_max_ms: u64,
+    pub tsa_thu_lai: u64,
+    pub token_lan: u64,
+    pub token_tb_ms: u64,
+    pub token_max_ms: u64,
 }
 
 /// Số liệu 1 lô Ký số: số đếm, dung lượng file đã ký và chứng thư đã dùng (nhà cung cấp, chủ, serial, hạn).
@@ -295,6 +310,14 @@ pub fn so_lieu_ky_so(so_file: usize, ok: usize, loi: usize, bo_qua: usize, co_ts
         "chu_chung_thu": ct.chu,
         "serial": ct.serial,
         "het_han": ct.het_han,
+        "tsa_url": ct.toc_do.tsa_url,
+        "tsa_lan": ct.toc_do.tsa_lan,
+        "tsa_tb_ms": ct.toc_do.tsa_tb_ms,
+        "tsa_max_ms": ct.toc_do.tsa_max_ms,
+        "tsa_thu_lai": ct.toc_do.tsa_thu_lai,
+        "token_lan": ct.toc_do.token_lan,
+        "token_tb_ms": ct.toc_do.token_tb_ms,
+        "token_max_ms": ct.toc_do.token_max_ms,
         "so_file": so_file,
         "ok": ok,
         "loi": loi,
@@ -606,13 +629,15 @@ mod tests {
 
     #[test]
     fn so_lieu_ky_so_co_chung_thu_va_dung_luong() {
-        let ct = ChungThuTram { nha_cung_cap: "VNPT Certification Authority".into(), chu: "Nguyễn Văn A".into(), serial: "54010101".into(), het_han: "31/12/2027".into() };
+        let ct = ChungThuTram { nha_cung_cap: "VNPT Certification Authority".into(), chu: "Nguyễn Văn A".into(), serial: "54010101".into(), het_han: "31/12/2027".into(),
+            toc_do: TocDoKyTram { tsa_url: "http://tsa.ca.gov.vn/".into(), tsa_lan: 48, tsa_tb_ms: 620, tsa_max_ms: 4100, tsa_thu_lai: 2, token_lan: 48, token_tb_ms: 70, token_max_ms: 180 } };
         let v = so_lieu_ky_so(50, 48, 1, 1, true, "windows", Duration::from_millis(95_000), 12_345_678, &ct);
         assert_eq!(
             v["so_lieu"],
             json!({ "so_file": 50, "ok": 48, "loi": 1, "bo_qua": 1, "co_tsa": true, "nen_tang": "windows", "thoi_gian_ms": 95_000,
                 "dung_luong": 12_345_678, "nha_cung_cap": "VNPT Certification Authority", "chu_chung_thu": "Nguyễn Văn A",
-                "serial": "54010101", "het_han": "31/12/2027" })
+                "serial": "54010101", "het_han": "31/12/2027", "tsa_url": "http://tsa.ca.gov.vn/", "tsa_lan": 48, "tsa_tb_ms": 620,
+                "tsa_max_ms": 4100, "tsa_thu_lai": 2, "token_lan": 48, "token_tb_ms": 70, "token_max_ms": 180 })
         );
         assert!(!v.to_string().to_lowercase().contains("pin"), "không gửi PIN");
     }

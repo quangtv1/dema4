@@ -565,7 +565,13 @@ function tinKySo(maMay, may, sl, luc, luot) {
   if (sl.chu_chung_thu) dong.push('Chủ chứng thư: ' + sachChu(sl.chu_chung_thu, 200));
   if (sl.serial) dong.push('Serial: ' + sachChu(sl.serial, 100));
   if (sl.het_han) dong.push('Hạn chứng thư: ' + sachChu(sl.het_han, 20));
-  dong.push('Dấu thời gian: ' + (sl.co_tsa === true ? 'có' : 'không'), 'Nền tảng: ' + nenTang);
+  dong.push('Dấu thời gian: ' + (sl.co_tsa === true ? 'có' : 'không'));
+  if (soKhongAm(sl.tsa_lan) > 0) {
+    dong.push('Máy chủ dấu thời gian: ' + sachChu(sl.tsa_url, 200));
+    dong.push('Mỗi vòng dấu thời gian: TB ' + soNguyen(sl.tsa_tb_ms) + ' ms · lâu nhất ' + soNguyen(sl.tsa_max_ms) + ' ms · ' + soNguyen(sl.tsa_lan) + ' vòng · thử lại ' + soNguyen(sl.tsa_thu_lai));
+  }
+  if (soKhongAm(sl.token_lan) > 0) dong.push('Mỗi lệnh ký trên token: TB ' + soNguyen(sl.token_tb_ms) + ' ms · lâu nhất ' + soNguyen(sl.token_max_ms) + ' ms');
+  dong.push('Nền tảng: ' + nenTang);
   return soanTin(kemLuot('✍️ KÝ SỐ', luot), maMay, may, dong, chayLuc(luc), thoiGianChay(sl));
 }
 

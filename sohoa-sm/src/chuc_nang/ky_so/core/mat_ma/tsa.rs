@@ -6,8 +6,9 @@
 //! - Kiểm phản hồi: PKIStatus, nonce, messageImprint, chữ ký của TSA, EKU `timeStamping` (module `verify`).
 //!   Chuỗi chứng thư TSA tới Root G2 kiểm ở `chain`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use der::asn1::{Int, ObjectIdentifier, OctetString};
 use der::{Decode, Encode};
@@ -49,12 +50,54 @@ impl Drop for GateTicket<'_> {
     }
 }
 
+/// Số đo thời gian của một loại lệnh trong lô: số lần, tổng và lần lâu nhất (mili giây).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SoDo {
+    pub lan: u64,
+    pub tong_ms: u64,
+    pub max_ms: u64,
+}
+
+impl SoDo {
+    pub fn trung_binh_ms(&self) -> u64 {
+        self.tong_ms.checked_div(self.lan).unwrap_or(0)
+    }
+}
+
+/// Bộ đếm thời gian dùng chung giữa các luồng ký.
+#[derive(Debug, Default)]
+pub struct DemGio {
+    lan: AtomicU64,
+    tong_us: AtomicU64,
+    max_us: AtomicU64,
+}
+
+impl DemGio {
+    pub fn ghi(&self, t: Duration) {
+        let us = u64::try_from(t.as_micros()).unwrap_or(u64::MAX);
+        self.lan.fetch_add(1, Ordering::Relaxed);
+        self.tong_us.fetch_add(us, Ordering::Relaxed);
+        self.max_us.fetch_max(us, Ordering::Relaxed);
+    }
+
+    pub fn doc(&self) -> SoDo {
+        SoDo {
+            lan: self.lan.load(Ordering::Relaxed),
+            tong_ms: self.tong_us.load(Ordering::Relaxed) / 1000,
+            max_ms: self.max_us.load(Ordering::Relaxed) / 1000,
+        }
+    }
+}
+
 /// Máy khách TSA dùng chung cho cả lô ký.
 #[derive(Debug)]
 pub struct TsaClient {
     url: String,
     timeout: Duration,
     gate: Gate,
+    /// Thời gian từng vòng lấy dấu thời gian cho chữ ký (gồm cả lần thử lại, không gồm lúc chờ tới lượt).
+    dem: DemGio,
+    thu_lai: AtomicU64,
 }
 
 /// Token kèm thông tin đã kiểm.
@@ -79,7 +122,14 @@ impl TsaClient {
                 free: Mutex::new(k::MAX_TSA_CONCURRENCY),
                 wake: Condvar::new(),
             },
+            dem: DemGio::default(),
+            thu_lai: AtomicU64::new(0),
         }
+    }
+
+    /// Số đo các vòng lấy dấu thời gian đã gọi qua máy khách này và số lần phải thử lại vì lỗi mạng.
+    pub fn so_do(&self) -> (SoDo, u64) {
+        (self.dem.doc(), self.thu_lai.load(Ordering::Relaxed))
     }
 
     pub fn url(&self) -> &str {
@@ -124,20 +174,27 @@ impl TsaClient {
 
         let reply = {
             let _ticket = self.gate.enter();
-            match self.post(&body, timeout) {
-                Err(Transport::Network(first)) if !retry => {
-                    return Err(fail(format!(
-                        "Không kết nối được máy chủ dấu thời gian {}: {first}",
-                        self.url
-                    )));
+            let tu = Instant::now();
+            let lan_dau = self.post(&body, timeout);
+            if retry && matches!(lan_dau, Err(Transport::Network(_))) {
+                self.thu_lai.fetch_add(1, Ordering::Relaxed);
+            }
+            let kq = match lan_dau {
+                Err(Transport::Network(first)) if retry => self.post(&body, timeout).map_err(|e| match e {
+                    Transport::Network(second) => Transport::Network(format!("(đã thử 2 lần): {second}. Lần đầu: {first}")),
+                    khac => khac,
+                }),
+                khac => khac,
+            };
+            // Chỉ đo các vòng cho chữ ký; lần hỏi giờ đầu lô không tính
+            if retry {
+                self.dem.ghi(tu.elapsed());
+            }
+            match kq {
+                Err(Transport::Network(m)) => {
+                    let noi = if m.starts_with("(đã thử") { " " } else { ": " };
+                    return Err(fail(format!("Không kết nối được máy chủ dấu thời gian {}{noi}{m}", self.url)));
                 }
-                Err(Transport::Network(first)) => self.post(&body, timeout).map_err(|e| match e {
-                    Transport::Network(second) => fail(format!(
-                        "Không kết nối được máy chủ dấu thời gian {} (đã thử 2 lần): {second}. Lần đầu: {first}",
-                        self.url
-                    )),
-                    Transport::Rejected(m) => fail(m),
-                })?,
                 Err(Transport::Rejected(m)) => return Err(fail(m)),
                 Ok(bytes) => bytes,
             }
@@ -281,10 +338,14 @@ mod tests {
                 free: Mutex::new(1),
                 wake: Condvar::new(),
             },
+            dem: DemGio::default(),
+            thu_lai: AtomicU64::new(0),
         };
         let err = client.timestamp(b"chu ky").unwrap_err();
         assert_eq!(err.code, ErrorCode::TimestampInvalid);
         assert!(err.message.contains("đã thử 2 lần"), "{}", err.message);
+        let (so_do, thu_lai) = client.so_do();
+        assert_eq!((so_do.lan, thu_lai), (1, 1), "vòng lỗi vẫn được đo, tính một lần thử lại");
         // Hỏi giờ: không thử lại.
         let err = client.server_time(Duration::from_secs(3)).unwrap_err();
         assert!(
@@ -511,6 +572,10 @@ mod tests {
         assert!(verify_timestamp_token(&stamp.token_der, b"gia tri khac").is_err());
         let t = client.server_time(Duration::from_secs(5)).unwrap();
         assert_eq!(t, 1_795_057_200);
+        // Chỉ vòng lấy dấu cho chữ ký được đo; lần hỏi giờ thì không
+        let (so_do, thu_lai) = client.so_do();
+        assert_eq!((so_do.lan, thu_lai), (1, 0));
+        assert!(so_do.max_ms >= so_do.trung_binh_ms());
     }
 
     #[test]

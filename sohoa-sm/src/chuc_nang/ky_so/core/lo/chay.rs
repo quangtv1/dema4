@@ -95,6 +95,7 @@ fn ket_thuc_som(
         rut_token: false,
         thoi_gian: bat_dau.elapsed(),
         dung_luong: 0,
+        toc_do: Default::default(),
         thu_muc_ra,
         co_tsa: false,
         ghi_chu_gio: None,
@@ -324,6 +325,10 @@ pub fn chay_lo(
         rut_token,
         thoi_gian: bat_dau.elapsed().saturating_sub(thoi_gian_cho),
         dung_luong,
+        toc_do: {
+            let (do_tsa, tsa_thu_lai) = tsa.map_or_else(Default::default, TsaClient::so_do);
+            crate::chuc_nang::ky_so::core::lo::TocDoKy { tsa_url: tsa.map_or_else(String::new, |t| t.url().to_owned()), tsa: do_tsa, tsa_thu_lai, token: khoa.so_do() }
+        },
         thu_muc_ra,
         co_tsa: gio.co_tsa,
         ghi_chu_gio: gio.ghi_chu,
@@ -425,7 +430,18 @@ pub fn chay_nen(
                 }
                 if tk.ok > 0 {
                     let (tong, ok, loi, chua_ky, co_tsa, tg, dl) = (tk.tong, tk.ok, tk.loi, tk.chua_ky, tk.co_tsa, tk.thoi_gian, tk.dung_luong);
-                    let ct = chung_thu.clone();
+                    let mut ct = chung_thu.clone();
+                    let d = &tk.toc_do;
+                    ct.toc_do = crate::chung::tram::TocDoKyTram {
+                        tsa_url: d.tsa_url.clone(),
+                        tsa_lan: d.tsa.lan,
+                        tsa_tb_ms: d.tsa.trung_binh_ms(),
+                        tsa_max_ms: d.tsa.max_ms,
+                        tsa_thu_lai: d.tsa_thu_lai,
+                        token_lan: d.token.lan,
+                        token_tb_ms: d.token.trung_binh_ms(),
+                        token_max_ms: d.token.max_ms,
+                    };
                     license.thong_ke("thong_ke_ky_so", move |_| {
                         crate::chung::tram::so_lieu_ky_so(tong, ok, loi, chua_ky, co_tsa, nen_tang(), tg, dl, &ct)
                     });
@@ -447,6 +463,7 @@ fn chung_thu_tram(c: &Cert) -> crate::chung::tram::ChungThuTram {
         chu: c.common_name(),
         serial: c.serial_hex(),
         het_han: format!("{d:02}/{mo:02}/{y:04}"),
+        toc_do: Default::default(),
     }
 }
 

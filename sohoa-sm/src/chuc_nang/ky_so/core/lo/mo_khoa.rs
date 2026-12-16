@@ -77,6 +77,8 @@ pub struct KhoaCoHan {
     tuan_tu: Mutex<()>,
     treo: AtomicBool,
     han: Duration,
+    /// Thời gian từng lệnh ký trên token (không gồm lúc chờ tới lượt).
+    dem: crate::chuc_nang::ky_so::core::mat_ma::tsa::DemGio,
 }
 
 impl KhoaCoHan {
@@ -89,7 +91,13 @@ impl KhoaCoHan {
             tuan_tu: Mutex::new(()),
             treo: AtomicBool::new(false),
             han,
+            dem: Default::default(),
         }
+    }
+
+    /// Số đo các lệnh ký trên token trong lô.
+    pub fn so_do(&self) -> crate::chuc_nang::ky_so::core::mat_ma::tsa::SoDo {
+        self.dem.doc()
     }
 
     /// Thay khoá (sau khi cắm lại token) và xoá dấu treo.
@@ -127,7 +135,10 @@ impl SigningKey for KhoaCoHan {
         std::thread::spawn(move || {
             let _ = gui.send(khoa.sign_digest(&d));
         });
-        match nhan.recv_timeout(self.han) {
+        let tu = std::time::Instant::now();
+        let kq = nhan.recv_timeout(self.han);
+        self.dem.ghi(tu.elapsed());
+        match kq {
             Ok(kq) => kq,
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 self.treo.store(true, Ordering::SeqCst);

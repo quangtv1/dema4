@@ -601,7 +601,7 @@ impl ManKySo {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if lo.ket_thuc.is_none() {
-                        lo.ket_thuc = Some(TongKet { tong: lo.tong, ok: lo.ok, loi: lo.loi, chua_ky: lo.tong.saturating_sub(lo.ok + lo.loi), da_dung: true, rut_token: false, thoi_gian: Duration::ZERO, dung_luong: 0, thu_muc_ra: None, co_tsa: false, ghi_chu_gio: None, loi_chung: Some("Lô ký bị gián đoạn.".to_owned()) });
+                        lo.ket_thuc = Some(TongKet { tong: lo.tong, ok: lo.ok, loi: lo.loi, chua_ky: lo.tong.saturating_sub(lo.ok + lo.loi), da_dung: true, rut_token: false, thoi_gian: Duration::ZERO, dung_luong: 0, toc_do: Default::default(), thu_muc_ra: None, co_tsa: false, ghi_chu_gio: None, loi_chung: Some("Lô ký bị gián đoạn.".to_owned()) });
                     }
                     break;
                 }

@@ -379,10 +379,12 @@ test('ky_so_tin_co_chung_thu_va_dung_luong', () => {
   goi(k, { hanh_dong: 'kiem_tra' });
   goi(k, { hanh_dong: 'ghi_lan', lan: [{ ma_lan: ML(962), cn: 'ky_so', nguon: 'online' }] });
   const so_lieu = { so_file: 2, ok: 2, loi: 0, bo_qua: 0, co_tsa: true, nen_tang: 'windows', thoi_gian_ms: 1000,
-    dung_luong: 12943360, nha_cung_cap: 'VNPT Certification Authority', chu_chung_thu: 'Nguyễn Văn A', serial: '5401AB', het_han: '31/12/2027' };
+    dung_luong: 12943360, nha_cung_cap: 'VNPT Certification Authority', chu_chung_thu: 'Nguyễn Văn A', serial: '5401AB', het_han: '31/12/2027',
+    tsa_url: 'http://tsa.ca.gov.vn/', tsa_lan: 2, tsa_tb_ms: 3100, tsa_max_ms: 9050, tsa_thu_lai: 1, token_lan: 2, token_tb_ms: 70, token_max_ms: 180 };
   assert.equal(goi(k, { hanh_dong: 'thong_ke_ky_so', so_lieu }).ok, true);
   const tin = k.hangDoi.slice(-1)[0].noi_dung;
-  for (const d of ['- Dung lượng đã ký: 12,34 MB', '- Nhà cung cấp: VNPT Certification Authority', '- Chủ chứng thư: Nguyễn Văn A', '- Serial: 5401AB', '- Hạn chứng thư: 31/12/2027']) assert.ok(tin.includes(d), d);
+  for (const d of ['- Dung lượng đã ký: 12,34 MB', '- Nhà cung cấp: VNPT Certification Authority', '- Chủ chứng thư: Nguyễn Văn A', '- Serial: 5401AB', '- Hạn chứng thư: 31/12/2027', '- Máy chủ dấu thời gian: http://tsa.ca.gov.vn/',
+    '- Mỗi vòng dấu thời gian: TB 3.100 ms · lâu nhất 9.050 ms · 2 vòng · thử lại 1', '- Mỗi lệnh ký trên token: TB 70 ms · lâu nhất 180 ms']) assert.ok(tin.includes(d), d);
 });
 
 test('sao_luu_boc_tach', () => {
