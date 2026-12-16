@@ -327,10 +327,18 @@ fn boc_tach_tiep_tuc_chi_doc_file_chua_co_ket_qua_chay_lai_tat_ca_phai_xac_nhan(
     let luot_sau_tiep_tuc = kt.luot().unwrap().0;
     assert_eq!(luot_sau_tiep_tuc, luot + 1, "Tiếp tục = 1 lượt");
     h.get_by_label("Chạy…").click();
+    // Hộp chọn đọc trạng thái OK ở luồng nền trước khi hiện các nút (máy bận thì lâu hơn vài khung hình): chờ nút có,
+    // rồi cho hộp đổi cỡ xong mới bấm để cú bấm không rơi ra ngoài hộp
+    for _ in 0..750 {
+        if h.query_by_label("Chạy lại toàn bộ (3)").is_some() {
+            break;
+        }
+        h.run_steps(1);
+        std::thread::sleep(Duration::from_millis(20));
+    }
     h.run_steps(3);
     h.get_by_label("Chạy lại toàn bộ (3)").click();
-    h.run_steps(2);
-    assert!(matches!(h.state().boc_tach.hop, Some(crate::chuc_nang::boc_tach::gui::Hop::XacNhanChayLai)));
+    cho_boc_tach(&mut h, |s| matches!(s.boc_tach.hop, Some(crate::chuc_nang::boc_tach::gui::Hop::XacNhanChayLai)));
     h.run_steps(3);
     let truoc = dem_dong();
     h.get_by_label("Huỷ").click();
