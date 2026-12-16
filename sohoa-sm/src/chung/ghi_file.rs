@@ -11,7 +11,17 @@ pub fn ghi_an_toan(p: &Path, noi_dung: impl AsRef<[u8]>) -> std::io::Result<()> 
     let mut ten_tam = p.as_os_str().to_owned();
     ten_tam.push(".tmp");
     let tam = std::path::PathBuf::from(ten_tam);
-    std::fs::write(&tam, noi_dung)?;
+    // Ép nội dung xuống đĩa trước khi đổi tên: không có bước này, mất điện ngay sau rename có thể để lại
+    // file đích rỗng / thiếu dù tên đã đổi (hệ điều hành chưa kịp ghi bộ đệm)
+    let ghi = || -> std::io::Result<()> {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tam)?;
+        f.write_all(noi_dung.as_ref())?;
+        f.sync_all()
+    };
+    ghi().inspect_err(|_| {
+        let _ = std::fs::remove_file(&tam);
+    })?;
     std::fs::rename(&tam, p).inspect_err(|_| {
         let _ = std::fs::remove_file(&tam);
     })
