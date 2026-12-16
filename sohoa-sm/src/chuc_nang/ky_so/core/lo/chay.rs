@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use crate::chung::license::{ChucNang, KiemTra, LanChay};
 use crate::chuc_nang::ky_so::core::hang_so::signing as k;
-use crate::chuc_nang::ky_so::core::kiem_tra::{clock_now, vietnam_text, Verdict};
+use crate::chuc_nang::ky_so::core::cau_hinh::chu_ngay_ky;
+use crate::chuc_nang::ky_so::core::kiem_tra::{clock_now, clock_now_ms, vietnam_text, Verdict};
 use crate::chuc_nang::ky_so::core::ky::sign_pdf;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
@@ -348,9 +349,10 @@ fn ky_mot_file(
         None => &doc,
     };
     // Giờ ký (dòng "Ngày ký" và `/M`): giờ máy chủ dấu thời gian, hoặc giờ máy tính khi không có.
-    let bay_gio = clock_now() + gio.lech;
-    let chu_gio = vietnam_text(bay_gio);
-    let gio_chu = chu_gio.get(..16).unwrap_or(&chu_gio);
+    let (giay, ms) = clock_now_ms();
+    let bay_gio = giay + gio.lech;
+    let chu_gio = chu_ngay_ky(bay_gio, ms, yc.cau_hinh.dinh_dang_ngay, yc.cau_hinh.mui_gio);
+    let gio_chu = chu_gio.as_str();
     let yeu_cau = match yc.neo.get(nguon) {
         Some(neo) => dung_yeu_cau_neo(bytes, nguoi_ky, &yc.cau_hinh, anh, neo, bay_gio, gio_chu)?,
         None => dung_yeu_cau(bytes, &nguoi_ky.ten, &yc.cau_hinh, anh.chinh.as_ref(), yc.vi_tri.get(nguon).map_or(&[][..], Vec::as_slice), bay_gio, gio_chu)?,

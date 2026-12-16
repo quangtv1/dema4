@@ -393,7 +393,10 @@ pub fn dung_yeu_cau(
     let che_do = cfg.hien_thi_hieu_luc();
     let mut widgets = Vec::new();
     if che_do != SignatureMode::Hidden {
-        let dong = vec![format!("Ký bởi: {nguoi_ky}"), format!("Ngày ký: {gio_chu}")];
+        let dong = vec![
+            format!("{}{}", cfg.chu_in(0, 0, &cfg.tieu_de("Ký bởi")), cfg.chu_in(0, 1, nguoi_ky)),
+            format!("{}{}", cfg.chu_in(3, 0, &cfg.tieu_de("Ngày ký")), cfg.chu_in(3, 1, gio_chu)),
+        ];
         if matches!(che_do, SignatureMode::ImageAndText | SignatureMode::Image) && anh.is_none() {
             return Err(LoiKy::new(ErrorCode::StampImageInvalid, "Kiểu hiển thị có ảnh nhưng chưa nạp được ảnh chữ ký."));
         }

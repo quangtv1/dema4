@@ -407,6 +407,13 @@ pub(super) fn o_nhap(s: &mut String) -> egui::TextEdit<'_> {
 /// hiện tối đa `le` chữ số lẻ. Trả `true` khi đổi.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeInclusive<f64>, buoc: f64, le: usize, rong: f32, ten: &str) -> bool {
+    o_so_don_vi(ui, id, v, khoang, buoc, le, rong, ten, "")
+}
+
+/// Như [`o_so`], kèm đơn vị `don_vi` (ví dụ "pt") đứng ngay sau số; cả cụm "số đơn vị" nằm giữa ô. Bấm chỗ nào
+/// trong ô cũng vào gõ số.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn o_so_don_vi(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeInclusive<f64>, buoc: f64, le: usize, rong: f32, ten: &str, don_vi: &str) -> bool {
     let bo: f32 = if co_dien() { 3.0 } else { 8.0 };
     let id = ui.make_persistent_id(("ks_o_so", id));
     let (id_chu, id_mo) = (id.with("chu"), id.with("mo"));
@@ -428,7 +435,18 @@ pub(super) fn o_so(ui: &mut Ui, id: &str, v: &mut f64, khoang: std::ops::RangeIn
     ui.painter().rect(r, bo, Color32::WHITE, Stroke::new(1.0, if dang_go { nhan() } else { vien_o() }), StrokeKind::Inside);
     // Vùng của ô chữ cao đúng một dòng chữ và đặt chính giữa khung theo chiều dọc: chữ số luôn nằm giữa ô
     let cao_dong = ui.fonts_mut(|f| f.row_height(&font(13.5, false)));
-    let o_chu = Rect::from_min_max(egui::pos2(r.left() + 9.0, r.center().y - cao_dong / 2.0), egui::pos2(r.right() - if mo { 20.0 } else { 9.0 }, r.center().y + cao_dong / 2.0));
+    let mut o_chu = Rect::from_min_max(egui::pos2(r.left() + 9.0, r.center().y - cao_dong / 2.0), egui::pos2(r.right() - if mo { 20.0 } else { 9.0 }, r.center().y + cao_dong / 2.0));
+    if !don_vi.is_empty() {
+        // Bấm vào phần trống của ô cũng vào gõ (ô chữ chỉ rộng bằng con số)
+        if ui.interact(r, id.with("o"), Sense::click()).on_hover_cursor(egui::CursorIcon::Text).clicked() {
+            ui.ctx().memory_mut(|m| m.request_focus(id_chu));
+        }
+        let do_rong = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font(13.5, false), CHU).size().x;
+        let (rong_so, rong_dv, cach) = (do_rong(&chu).max(8.0) + 2.0, do_rong(don_vi), 4.0);
+        let trai = (o_chu.center().x - (rong_so + cach + rong_dv) / 2.0).max(o_chu.left());
+        o_chu = Rect::from_min_max(egui::pos2(trai, o_chu.top()), egui::pos2((trai + rong_so).min(o_chu.right()), o_chu.bottom()));
+        ui.painter().text(egui::pos2(o_chu.right() + cach, r.center().y), egui::Align2::LEFT_CENTER, don_vi, font(13.5, false), CHU_PHU);
+    }
     let mut con = ui.new_child(egui::UiBuilder::new().max_rect(o_chu).layout(egui::Layout::top_down(egui::Align::Min)));
     con.spacing_mut().interact_size.y = 0.0;
     let ph = con.add(egui::TextEdit::singleline(&mut chu).id(id_chu).frame(egui::Frame::NONE).font(font(13.5, false)).margin(egui::Margin::ZERO).desired_width(o_chu.width()));

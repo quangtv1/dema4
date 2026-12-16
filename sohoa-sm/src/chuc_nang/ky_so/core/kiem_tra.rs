@@ -1258,6 +1258,14 @@ pub fn clock_now() -> i64 {
     unix_now()
 }
 
+/// Như [`clock_now`] kèm phần nghìn giây (0–999) của cùng thời điểm.
+pub fn clock_now_ms() -> (i64, u32) {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| (i64::try_from(d.as_secs()).unwrap_or(i64::MAX), d.subsec_millis()))
+        .unwrap_or((0, 0))
+}
+
 /// Một thời điểm (giây Unix) theo giờ Việt Nam, dạng `dd/mm/yyyy hh:mm:ss`.
 pub fn vietnam_text(unix: i64) -> String {
     vn(unix)

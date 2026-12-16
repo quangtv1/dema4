@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, Tex
 
 use super::kieu::{self, font};
 use super::vi_tri::BoDau;
-use crate::chuc_nang::ky_so::core::cau_hinh::{BoCucTuDo, CauHinhKySo, HuongAnh, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
+use crate::chuc_nang::ky_so::core::cau_hinh::{chu_ngay_ky, BoCucTuDo, CauHinhKySo, DinhDangNgay, HuongAnh, MuiGio, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
 use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, PartBox};
 use crate::giao_dien::chu_de;
@@ -81,6 +81,8 @@ pub(crate) struct ThietKe {
     zoom: Option<f32>,
     /// Bề rộng cột phải của popup sau khi người dùng kéo vạch giữa (giữ trong phiên).
     pub(super) rong_phai: Option<f32>,
+    /// Chiều cao nội dung cột phải đo ở khung trước: popup cao vừa đủ để cột này không phải cuộn (nếu màn hình đủ).
+    pub(super) cao_cot_phai: f32,
     /// Đang đặt tên cho mẫu mới: nội dung ô tên.
     pub(super) ten_moi: Option<String>,
     /// Đang hỏi xác nhận xoá mẫu đang chọn.
@@ -307,7 +309,11 @@ impl ThietKe {
         // Giữ đúng cỡ chữ đã chọn; dòng dài hơn ô thì xuống dòng (như khi ký). Mỗi dòng hai đoạn (tiêu đề, thông tin),
         // mỗi đoạn một kiểu chữ.
         let co = (cfg.co_chu as f32 * s).max(1.0);
-        let cac_dong = cfg.doan_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, "(khi ký)");
+        // Ngày ký xem trước là giờ mẫu cố định (lấy lần đầu vẽ) để chữ không nháy theo từng giây; khi ký dùng giờ ký thật
+        static GIO_MAU: std::sync::OnceLock<(i64, u32)> = std::sync::OnceLock::new();
+        let (giay, ms) = *GIO_MAU.get_or_init(|| (crate::chuc_nang::ky_so::core::kiem_tra::clock_now_ms().0, 123));
+        let gio = chu_ngay_ky(giay, ms, cfg.dinh_dang_ngay, cfg.mui_gio);
+        let cac_dong = cfg.doan_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, &gio);
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = r.width();
         job.halign = if o.chu_giua { egui::Align::Center } else { egui::Align::LEFT };
@@ -555,6 +561,7 @@ impl ThietKe {
         };
         let (deu_dam, deu_nghieng) = (kieu_dang.iter().all(|k| k.dam), kieu_dang.iter().all(|k| k.nghieng));
         let deu_thuong = kieu_dang.iter().all(|k| !k.dam && !k.nghieng);
+        let deu_hoa = kieu_dang.iter().all(|k| k.hoa);
         let mut moi: Option<Box<dyn Fn(KieuChu) -> KieuChu>> = None;
         let pham_vi = if rieng { format!("{} đoạn đang chọn", self.doan_chon.len()) } else { "cả cụm thông tin".to_owned() };
         // Ô thông tin bị cuộn khuất khỏi vùng xem thì không hiện thanh
@@ -566,7 +573,8 @@ impl ThietKe {
         egui::Area::new(egui::Id::NULL.with("ks_tk_thanh_kieu_chu")).order(egui::Order::Tooltip).fixed_pos(goc).constrain(false).show(ui.ctx(), |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 1.0;
-                for (i, (ky, bat, goi_y)) in [("A", deu_thuong, "Thường"), ("B", deu_dam, "Đậm"), ("I", deu_nghieng, "Nghiêng")].into_iter().enumerate() {
+                let nut = [("A", deu_thuong, "Thường"), ("B", deu_dam, "Đậm"), ("I", deu_nghieng, "Nghiêng"), ("AA", deu_hoa, "IN HOA")];
+                for (i, (ky, bat, goi_y)) in nut.into_iter().enumerate() {
                     let (o, ph) = ui.allocate_exact_size(Vec2::splat(canh), Sense::click());
                     ph.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, bat, goi_y));
                     let (nen, mau) = if bat { (kieu::nhan(), Color32::WHITE) } else if ph.hovered() { (kieu::nen_chon(), kieu::XANH_CHU) } else { (Color32::WHITE, kieu::chu()) };
@@ -580,9 +588,11 @@ impl ThietKe {
                     ui.painter().galley(o.center() - g.size() / 2.0, g, mau);
                     if ph.on_hover_text(format!("{goi_y} · áp cho {pham_vi}")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                         moi = Some(match i {
-                            0 => Box::new(|_| KieuChu::default()),
+                            // Thường: bỏ đậm / nghiêng, giữ in hoa (nút AA bật tắt riêng)
+                            0 => Box::new(|k| KieuChu { dam: false, nghieng: false, ..k }),
                             1 => Box::new(move |k| KieuChu { dam: !deu_dam, ..k }),
-                            _ => Box::new(move |k| KieuChu { nghieng: !deu_nghieng, ..k }),
+                            2 => Box::new(move |k| KieuChu { nghieng: !deu_nghieng, ..k }),
+                            _ => Box::new(move |k| KieuChu { hoa: !deu_hoa, ..k }),
                         });
                     }
                 }
@@ -598,8 +608,8 @@ impl ThietKe {
             }
         } else {
             // Cả cụm: mọi đoạn về cùng một kiểu
-            let k = doi_kieu(KieuChu { dam: deu_dam, nghieng: deu_nghieng });
-            (cfg.chu_dam, cfg.chu_nghieng) = (k.dam, k.nghieng);
+            let k = doi_kieu(KieuChu { dam: deu_dam, nghieng: deu_nghieng, hoa: deu_hoa });
+            (cfg.chu_dam, cfg.chu_nghieng, cfg.in_hoa) = (k.dam, k.nghieng, k.hoa);
             cfg.kieu_doan = KieuDoan::default();
         }
         true
@@ -767,21 +777,73 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
                 noi_dung(ui);
             });
         };
-        dong(ui, "Phông chữ", &mut |ui| {
-            let mut f = cfg.font.clone();
-            egui::ComboBox::from_id_salt("ks_tk_font").width(ui.available_width()).selected_text(f.clone()).show_ui(ui, |ui| {
-                for ten in ap::FONT_FAMILIES {
-                    ui.selectable_value(&mut f, ten.to_owned(), ten);
+        doi |= kieu::tick_chu(ui, &mut cfg.an_tieu_de, "Ẩn tiêu đề")
+            .on_hover_text("Chỉ in thông tin, bỏ chữ \"Ký bởi:\", \"Ngày ký:\"…")
+            .changed();
+        // Hàng Ngày ký và hàng Phông chữ chia cùng hai cột: cột phải cỡ ô cỡ chữ cũ (ô số + "pt"), cột trái phần còn
+        // lại; mỗi ô cố định độ rộng (chữ dài thì cắt "…") để mép phải thẳng với các hàng trên.
+        const GIUA: f32 = 8.0;
+        let rong_pt = ui.painter().layout_no_wrap("pt".to_owned(), font(13.0, false), kieu::CHU_PHU).size().x;
+        let cot_phai = 64.0 + GIUA + rong_pt;
+        let cot = |ui: &egui::Ui| ((ui.available_width() - cot_phai - GIUA).max(80.0), cot_phai);
+        let o_chon = |ui: &mut egui::Ui, rong: f32, them: &mut dyn FnMut(&mut egui::Ui)| {
+            ui.allocate_ui_with_layout(egui::vec2(rong, chu_de::khung(26.0)), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_width(rong);
+                them(ui);
+            });
+        };
+        let co_ngay = cfg.dong.ngay;
+        dong(ui, "Ngày ký", &mut |ui| {
+            let (trai, phai) = cot(ui);
+            ui.add_enabled_ui(co_ngay, |ui| {
+                let mut dd = cfg.dinh_dang_ngay;
+                o_chon(ui, trai, &mut |ui| {
+                    egui::ComboBox::from_id_salt("ks_tk_dinh_dang_ngay").width(trai).truncate().selected_text(dd.ten()).show_ui(ui, |ui| {
+                        for d in DinhDangNgay::TAT_CA {
+                            ui.selectable_value(&mut dd, d, d.ten());
+                        }
+                    })
+                    .response
+                    .on_hover_text(dd.ten());
+                });
+                let mut mg = cfg.mui_gio;
+                ui.add_enabled_ui(dd.co_gio(), |ui| {
+                    o_chon(ui, phai, &mut |ui| {
+                        egui::ComboBox::from_id_salt("ks_tk_mui_gio").width(phai).truncate().selected_text(mg.ten()).show_ui(ui, |ui| {
+                            for m in MuiGio::TAT_CA {
+                                ui.selectable_value(&mut mg, m, m.ten());
+                            }
+                        });
+                    });
+                })
+                .response
+                .on_disabled_hover_text("Định dạng chỉ có ngày nên không ghi múi giờ");
+                if (dd, mg) != (cfg.dinh_dang_ngay, cfg.mui_gio) {
+                    (cfg.dinh_dang_ngay, cfg.mui_gio) = (dd, mg);
+                    doi = true;
                 }
+            })
+            .response
+            .on_disabled_hover_text("Tick ô Ngày ký để chọn định dạng");
+        });
+        dong(ui, "Phông chữ", &mut |ui| {
+            let (trai, phai) = cot(ui);
+            let mut f = cfg.font.clone();
+            o_chon(ui, trai, &mut |ui| {
+                egui::ComboBox::from_id_salt("ks_tk_font").width(trai).truncate().selected_text(f.clone()).show_ui(ui, |ui| {
+                    for ten in ap::FONT_FAMILIES {
+                        ui.selectable_value(&mut f, ten.to_owned(), ten);
+                    }
+                });
             });
             if f != cfg.font {
                 cfg.font = f;
                 doi = true;
             }
-        });
-        dong(ui, "Cỡ chữ", &mut |ui| {
-            doi |= kieu::o_so(ui, "co_chu", &mut cfg.co_chu, ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT, 1.0, 1, 64.0, "Cỡ chữ (pt)");
-            ui.label(RichText::new("pt").font(font(13.0, false)).color(kieu::CHU_PHU)).on_hover_text(format!("~ {:.1} mm", cfg.co_chu as f32 / PT_MOI_MM));
+            // Ô cỡ chữ (pt) rộng bằng ô múi giờ ngay trên
+            o_chon(ui, phai, &mut |ui| {
+                doi |= kieu::o_so_don_vi(ui, "co_chu", &mut cfg.co_chu, ap::MIN_FONT_SIZE_PT..=ap::MAX_FONT_SIZE_PT, 1.0, 1, phai, "Cỡ chữ (pt)", "pt");
+            });
         });
         ui.add(egui::Label::new(RichText::new("Chữ dài hơn ô thông tin sẽ tự xuống dòng. Đậm / nghiêng: chọn ô thông tin trong khung dấu rồi dùng thanh A · B · I.").font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
         if loi_font.is_some() {

@@ -211,6 +211,7 @@ fn dau_tu_do_hai_anh_va_chu_ky_duoc_va_co_du_cac_phan() {
         anh2: anh("chu_ky.png", [0, 0, 200, 255]),
         dau_o: Some(BoCucTuDo { anh: o(0.0, 0.0, 0.3, 1.0), anh2: o(0.3, 0.0, 0.3, 1.0), chu: o(0.6, 0.0, 0.4, 1.0), chu_giua: true }),
         dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: true, ngay: true, ly_do: false },
+        an_tieu_de: false,
         ..CauHinhKySo::default()
     };
     let bo_anh = nap_bo_anh(&cfg).unwrap();

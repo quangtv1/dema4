@@ -827,7 +827,8 @@ impl ManKySo {
         }
         let man = ctx.content_rect();
         let rong = (man.width() - 48.0).min(1060.0);
-        let cao = (man.height() - 170.0).clamp(260.0, 567.0);
+        // Cao vừa nội dung cột phải (đo ở khung trước) để không phải cuộn; màn hình thấp thì dừng ở mép màn hình
+        let cao = self.tk.cao_cot_phai.max(567.0).min(man.height() - 130.0).max(260.0).round();
         let rong_phai_toi_da = (rong - 380.0).clamp(300.0, 560.0);
         let rong_phai = self.tk.rong_phai.unwrap_or(400.0).clamp(300.0, rong_phai_toi_da).round();
         let rong_trai = rong - rong_phai - 1.0;
@@ -871,12 +872,17 @@ impl ManKySo {
                 keo.on_hover_cursor(egui::CursorIcon::ResizeHorizontal);
                 ui.allocate_ui_with_layout(egui::vec2(rong_phai, cao), egui::Layout::top_down(egui::Align::Min), |ui| {
                     ui.set_width(rong_phai);
-                    egui::ScrollArea::vertical().id_salt("ks_hop_dau_phai").max_height(cao).auto_shrink([false, false]).show(ui, |ui| {
+                    let cuon = egui::ScrollArea::vertical().id_salt("ks_hop_dau_phai").max_height(cao).auto_shrink([false, false]).show(ui, |ui| {
                         egui::Frame::new().inner_margin(egui::Margin { left: 14, right: 14, top: 12, bottom: 14 }).show(ui, |ui| {
                             ui.spacing_mut().item_spacing.y = 0.0;
                             doi |= self.khung_mau(ui, cfg, &mut co_mm, loi_font.as_deref(), khoa_ui);
                         });
                     });
+                    let can = cuon.content_size.y.ceil();
+                    if (can - self.tk.cao_cot_phai).abs() >= 1.0 {
+                        self.tk.cao_cot_phai = can;
+                        ui.ctx().request_repaint();
+                    }
                 });
             });
             crate::giao_dien::khung_hop::ke_ngang(ui, kieu::vien_khung());
