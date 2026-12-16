@@ -443,6 +443,12 @@ function soThuc(x) {
   var tp = s[1].replace(/0+$/, '');
   return soNguyen(Number(s[0])) + (tp ? ',' + tp : '');
 }
+/** Byte → "12,3 MB" (đơn vị 1024). */
+function dungLuong(b) {
+  var n = soKhongAm(b), dv = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+  while (n >= 1024 && i < dv.length - 1) { n /= 1024; i++; }
+  return (i === 0 ? soNguyen(n) : soThuc(n)) + ' ' + dv[i];
+}
 function phutGiay(ms) {
   var giay = soKhongAm(ms) / 1000;
   var phut = Math.floor(giay / 60);
@@ -547,14 +553,20 @@ function tinXoaGhim(maMay, may, sl, luc, luot) {
   ], chayLuc(luc), thoiGianChay(sl));
 }
 
-/** Ký số: chỉ số đếm (app không gửi tên chủ chứng thư, thumbprint, đường dẫn, PIN). */
+/** Ký số: số đếm, dung lượng đã ký, chứng thư đã dùng (nhà cung cấp, chủ, serial, hạn). App không gửi PIN, thumbprint, đường dẫn. */
 function tinKySo(maMay, may, sl, luc, luot) {
   var nenTang = sl.nen_tang === 'macos' ? 'macOS' : sl.nen_tang === 'windows' ? 'Windows' : '—';
-  return soanTin(kemLuot('✍️ KÝ SỐ', luot), maMay, may, [
+  var dong = [
     'File: ' + soNguyen(sl.ok) + '/' + soNguyen(sl.so_file) + ' · lỗi ' + soNguyen(sl.loi) + ' · bỏ qua ' + soNguyen(sl.bo_qua),
-    'Dấu thời gian: ' + (sl.co_tsa === true ? 'có' : 'không'),
-    'Nền tảng: ' + nenTang,
-  ], chayLuc(luc), thoiGianChay(sl));
+  ];
+  // Bản app cũ không gửi các trường này: bỏ dòng thay vì hiện trống
+  if (sl.dung_luong != null) dong.push('Dung lượng đã ký: ' + dungLuong(sl.dung_luong));
+  if (sl.nha_cung_cap) dong.push('Nhà cung cấp: ' + sachChu(sl.nha_cung_cap, 200));
+  if (sl.chu_chung_thu) dong.push('Chủ chứng thư: ' + sachChu(sl.chu_chung_thu, 200));
+  if (sl.serial) dong.push('Serial: ' + sachChu(sl.serial, 100));
+  if (sl.het_han) dong.push('Hạn chứng thư: ' + sachChu(sl.het_han, 20));
+  dong.push('Dấu thời gian: ' + (sl.co_tsa === true ? 'có' : 'không'), 'Nền tảng: ' + nenTang);
+  return soanTin(kemLuot('✍️ KÝ SỐ', luot), maMay, may, dong, chayLuc(luc), thoiGianChay(sl));
 }
 
 // ---- Hàng đợi Telegram ----

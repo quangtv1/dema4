@@ -94,6 +94,7 @@ fn ket_thuc_som(
         da_dung: false,
         rut_token: false,
         thoi_gian: bat_dau.elapsed(),
+        dung_luong: 0,
         thu_muc_ra,
         co_tsa: false,
         ghi_chu_gio: None,
@@ -147,6 +148,7 @@ pub fn chay_lo(
     let (gui, nhan) = mpsc::channel::<(usize, Result<(PathBuf, KetQuaFile)>)>();
     let mut da_xong = vec![false; tong];
     let (mut ok, mut loi) = (0usize, 0usize);
+    let mut dung_luong = 0u64;
     let mut thoi_gian_cho = Duration::ZERO;
     let mut cho_tu: Option<Instant> = None;
 
@@ -249,6 +251,7 @@ pub fn chay_lo(
                     match kq {
                         Ok((ra, kq)) => {
                             ok += 1;
+                            dung_luong += std::fs::metadata(&ra).map_or(0, |m| m.len());
                             phat(SuKien::Xong { i, ten, ra, kq });
                         }
                         Err(e) => {
@@ -320,6 +323,7 @@ pub fn chay_lo(
         da_dung: dk.da_dung(),
         rut_token,
         thoi_gian: bat_dau.elapsed().saturating_sub(thoi_gian_cho),
+        dung_luong,
         thu_muc_ra,
         co_tsa: gio.co_tsa,
         ghi_chu_gio: gio.ghi_chu,
@@ -411,6 +415,7 @@ pub fn chay_nen(
     let (gui, nhan) = mpsc::channel();
     let dieu_khien = Arc::new(DieuKhien::moi());
     let dk = dieu_khien.clone();
+    let chung_thu = chung_thu_tram(khoa.certificate());
     std::thread::spawn(move || {
         let mut phat = |s: SuKien| {
             if let SuKien::KetThuc(tk) = &s {
@@ -419,9 +424,10 @@ pub fn chay_nen(
                     license.ket_thuc(lan, tk.ok > 0);
                 }
                 if tk.ok > 0 {
-                    let (tong, ok, loi, chua_ky, co_tsa, tg) = (tk.tong, tk.ok, tk.loi, tk.chua_ky, tk.co_tsa, tk.thoi_gian);
+                    let (tong, ok, loi, chua_ky, co_tsa, tg, dl) = (tk.tong, tk.ok, tk.loi, tk.chua_ky, tk.co_tsa, tk.thoi_gian, tk.dung_luong);
+                    let ct = chung_thu.clone();
                     license.thong_ke("thong_ke_ky_so", move |_| {
-                        crate::chung::tram::so_lieu_ky_so(tong, ok, loi, chua_ky, co_tsa, nen_tang(), tg)
+                        crate::chung::tram::so_lieu_ky_so(tong, ok, loi, chua_ky, co_tsa, nen_tang(), tg, dl, &ct)
                     });
                 }
             }
@@ -431,6 +437,17 @@ pub fn chay_nen(
         chay_lo(&yc, khoa, &chuoi, tsa.as_ref(), &dk, kiem, &mut phat);
     });
     LoNen { nhan, dieu_khien }
+}
+
+/// Thông tin chứng thư ký gửi trạm: CA cấp (nhà cung cấp), chủ chứng thư, serial, ngày hết hạn (giờ Việt Nam).
+fn chung_thu_tram(c: &Cert) -> crate::chung::tram::ChungThuTram {
+    let (y, mo, d, ..) = crate::chuc_nang::ky_so::core::pdf::doc::vietnam_parts(c.validity().1);
+    crate::chung::tram::ChungThuTram {
+        nha_cung_cap: c.issuer_common_name(),
+        chu: c.common_name(),
+        serial: c.serial_hex(),
+        het_han: format!("{d:02}/{mo:02}/{y:04}"),
+    }
 }
 
 /// Mã chức năng của lô ký, để nơi gọi `license.bat_dau`.

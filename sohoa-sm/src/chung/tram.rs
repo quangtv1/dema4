@@ -273,9 +273,28 @@ pub fn so_lieu_xoa_ghim(so_file: usize, ok: usize, loi: usize, so_trang: u64, tr
     }})
 }
 
-/// Số liệu 1 lô Ký số: **chỉ số đếm** — không tên chủ chứng thư, thumbprint, đường dẫn, PIN.
-pub fn so_lieu_ky_so(so_file: usize, ok: usize, loi: usize, bo_qua: usize, co_tsa: bool, nen_tang: &str, thoi_gian: Duration) -> Value {
+/// Chứng thư dùng ký một lô, gửi trạm.
+#[derive(Debug, Clone, Default)]
+pub struct ChungThuTram {
+    /// Tên CA cấp chứng thư (nhà cung cấp).
+    pub nha_cung_cap: String,
+    /// Tên chủ chứng thư.
+    pub chu: String,
+    pub serial: String,
+    /// Ngày hết hạn `dd/mm/yyyy`.
+    pub het_han: String,
+}
+
+/// Số liệu 1 lô Ký số: số đếm, dung lượng file đã ký và chứng thư đã dùng (nhà cung cấp, chủ, serial, hạn).
+/// Không bao giờ gửi PIN, thumbprint hay đường dẫn.
+#[allow(clippy::too_many_arguments)]
+pub fn so_lieu_ky_so(so_file: usize, ok: usize, loi: usize, bo_qua: usize, co_tsa: bool, nen_tang: &str, thoi_gian: Duration, dung_luong: u64, ct: &ChungThuTram) -> Value {
     json!({ "so_lieu": {
+        "dung_luong": dung_luong,
+        "nha_cung_cap": ct.nha_cung_cap,
+        "chu_chung_thu": ct.chu,
+        "serial": ct.serial,
+        "het_han": ct.het_han,
         "so_file": so_file,
         "ok": ok,
         "loi": loi,
@@ -586,12 +605,16 @@ mod tests {
     }
 
     #[test]
-    fn so_lieu_ky_so_chi_co_so_dem() {
-        let v = so_lieu_ky_so(50, 48, 1, 1, true, "windows", Duration::from_millis(95_000));
+    fn so_lieu_ky_so_co_chung_thu_va_dung_luong() {
+        let ct = ChungThuTram { nha_cung_cap: "VNPT Certification Authority".into(), chu: "Nguyễn Văn A".into(), serial: "54010101".into(), het_han: "31/12/2027".into() };
+        let v = so_lieu_ky_so(50, 48, 1, 1, true, "windows", Duration::from_millis(95_000), 12_345_678, &ct);
         assert_eq!(
             v["so_lieu"],
-            json!({ "so_file": 50, "ok": 48, "loi": 1, "bo_qua": 1, "co_tsa": true, "nen_tang": "windows", "thoi_gian_ms": 95_000 })
+            json!({ "so_file": 50, "ok": 48, "loi": 1, "bo_qua": 1, "co_tsa": true, "nen_tang": "windows", "thoi_gian_ms": 95_000,
+                "dung_luong": 12_345_678, "nha_cung_cap": "VNPT Certification Authority", "chu_chung_thu": "Nguyễn Văn A",
+                "serial": "54010101", "het_han": "31/12/2027" })
         );
+        assert!(!v.to_string().to_lowercase().contains("pin"), "không gửi PIN");
     }
 
     #[test]

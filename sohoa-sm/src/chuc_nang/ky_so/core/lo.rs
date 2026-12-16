@@ -105,6 +105,8 @@ pub struct TongKet {
     pub da_dung: bool,
     pub rut_token: bool,
     pub thoi_gian: Duration,
+    /// Tổng dung lượng (byte) các file đã ký xong.
+    pub dung_luong: u64,
     /// Thư mục kết quả nếu mọi file chung một thư mục.
     pub thu_muc_ra: Option<PathBuf>,
     /// Có dấu thời gian cho các file đã ký.
