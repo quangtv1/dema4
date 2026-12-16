@@ -258,11 +258,6 @@ impl ChayLo {
     }
 
     #[cfg(test)]
-    pub(crate) fn hoi_khong_tsa(&self) -> bool {
-        self.lo.as_ref().and_then(|l| l.ket_thuc.as_ref()).is_some_and(|t| t.can_hoi_khong_tsa)
-    }
-
-    #[cfg(test)]
     pub(crate) fn chi_tiet(&self) -> String {
         self.lo.as_ref().map(|l| format!("{:?} {:?}", l.bang, l.ket_thuc)).unwrap_or_default()
     }
@@ -606,7 +601,7 @@ impl ManKySo {
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     if lo.ket_thuc.is_none() {
-                        lo.ket_thuc = Some(TongKet { tong: lo.tong, ok: lo.ok, loi: lo.loi, chua_ky: lo.tong.saturating_sub(lo.ok + lo.loi), da_dung: true, rut_token: false, thoi_gian: Duration::ZERO, thu_muc_ra: None, co_tsa: false, ghi_chu_gio: None, loi_chung: Some("Lô ký bị gián đoạn.".to_owned()), can_hoi_khong_tsa: false });
+                        lo.ket_thuc = Some(TongKet { tong: lo.tong, ok: lo.ok, loi: lo.loi, chua_ky: lo.tong.saturating_sub(lo.ok + lo.loi), da_dung: true, rut_token: false, thoi_gian: Duration::ZERO, thu_muc_ra: None, co_tsa: false, ghi_chu_gio: None, loi_chung: Some("Lô ký bị gián đoạn.".to_owned()) });
                     }
                     break;
                 }
@@ -1056,6 +1051,7 @@ impl ManKySo {
             }
         };
         let nguoi_ky = self.nguoi_xem().ten;
+        let het_han = self.chung_thu.chung_thu_chon().filter(|c| c.is_expired).map(|c| ngay_tu_unix(c.valid_to));
         let ky_lai_duoc = xong && loi_chung.is_none() && !lo.loi_i.is_empty() && self.chay.khoa.is_some();
         let so_loi_ky_lai = lo.loi_i.len();
         let mut viec = ViecTienDo::Khong;
@@ -1099,12 +1095,13 @@ impl ManKySo {
                 if let Some(t) = &lo.ket_thuc {
                     if let Some(chu) = &t.loi_chung {
                         kieu::hop_bao(ui, "canh_bao", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[(chu, false)], kieu::DO_DAM));
-                        if t.can_hoi_khong_tsa {
-                            ui.add(egui::Label::new(RichText::new("Ký không có dấu thời gian thì chữ ký vẫn đúng nhưng không chứng minh được thời điểm ký; nhiều nơi nhận văn bản sẽ không chấp nhận. Chỉ ký khi chắc chắn cần.").font(font(12.0, false)).color(kieu::CHU_PHU)).wrap());
-                        }
                     }
                     if let Some(g) = &t.ghi_chu_gio {
                         kieu::hop_bao(ui, "canh_bao", kieu::VANG_NEN, kieu::VANG_VIEN, kieu::CAM, kieu::doan(&[(g, false)], kieu::CAM_CHU));
+                    }
+                    if let Some(han) = het_han.as_deref().filter(|_| t.ok > 0) {
+                        let chu = format!("Chứng thư đã hết hạn ngày {han}. ");
+                        kieu::hop_bao(ui, "het_han", kieu::VANG_NEN, kieu::VANG_VIEN, kieu::CAM, kieu::doan(&[(&chu, true), ("Các file vẫn được ký, nhưng phần mềm kiểm tra chữ ký sẽ báo chữ ký không hợp lệ. Hãy gia hạn chứng thư với nhà cung cấp.", false)], kieu::CAM_CHU));
                     }
                 } else if rut_token {
                     kieu::hop_bao(ui, "token", kieu::DO_NEN, kieu::DO_VIEN, kieu::DO, kieu::doan(&[("Token đã bị rút ra", true), (" (hoặc không phản hồi) khi đang ký. ", false), (&format!("{ok} file đã ký giữ nguyên; file đang ký không bị ghi dở."), false)], kieu::DO_DAM));
@@ -1136,14 +1133,6 @@ impl ManKySo {
                         viec = ViecTienDo::KyLai;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match (&lo.ket_thuc, lo.tam_dung) {
-                        (Some(t), _) if t.can_hoi_khong_tsa => {
-                            if kieu::nut(ui, None, "Ký không có dấu thời gian", KieuNut::Chinh, true).clicked() {
-                                viec = ViecTienDo::KyKhongTsa;
-                            }
-                            if kieu::nut(ui, None, "Huỷ", KieuNut::Thuong, true).clicked() {
-                                viec = ViecTienDo::Dong;
-                            }
-                        }
                         (Some(_), _) => {
                             if kieu::nut(ui, None, "Đóng", KieuNut::Chinh, true).clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                                 viec = ViecTienDo::Dong;
@@ -1255,15 +1244,6 @@ impl ManKySo {
                 yc.files = files;
                 self.khoi_dong_lo_voi_khoa(yc, khoa, nguon, da_ky > 0);
             }
-            ViecTienDo::KyKhongTsa => {
-                let yc = self.chay.lo.take().map(|l| l.yc);
-                if let (Some(mut yc), Some(khoa)) = (yc, self.chay.khoa.clone()) {
-                    yc.cho_phep_khong_tsa = true;
-                    self.khoi_dong_lo_voi_khoa(yc, khoa, nguon, false);
-                } else {
-                    self.chay.khoa = None;
-                }
-            }
         }
     }
 }
@@ -1284,7 +1264,6 @@ enum ViecTienDo {
     KyTiep,
     MoThuMuc,
     Dong,
-    KyKhongTsa,
     KyLai,
     ChepHong,
 }

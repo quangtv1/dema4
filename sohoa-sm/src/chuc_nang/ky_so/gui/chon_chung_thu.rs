@@ -167,10 +167,13 @@ impl ManKySo {
             Err(TryRecvError::Disconnected) => CertScan { certificates: Vec::new(), diagnostics: vec!["Không liệt kê được chứng thư (lỗi khi đọc token).".to_owned()] },
         };
         self.chung_thu.nhan = None;
-        let dang = self.chung_thu.chon.as_deref().and_then(|tp| quet.certificates.iter().find(|c| c.thumbprint == tp && c.can_sign && !c.is_expired));
+        let dang = self.chung_thu.chon.as_deref().and_then(|tp| quet.certificates.iter().find(|c| c.thumbprint == tp && c.can_sign));
         let moi = match dang {
             Some(d) => chung_thu_moi_nhat(quet.certificates.iter().filter(|c| c.common_name == d.common_name)).filter(|m| m.valid_to > d.valid_to),
-            None => chung_thu_moi_nhat(&quet.certificates),
+            // Chưa chọn: chứng thư còn hạn mới nhất; token chỉ có chứng thư hết hạn thì lấy cái hết hạn muộn nhất (ký được,
+            // có cảnh báo)
+            None => chung_thu_moi_nhat(&quet.certificates)
+                .or_else(|| quet.certificates.iter().filter(|c| c.can_sign).max_by_key(|c| (c.valid_to, c.valid_from))),
         };
         if let Some(m) = moi {
             self.chung_thu.chon = Some(m.thumbprint.clone());
@@ -329,6 +332,9 @@ impl ManKySo {
                     };
                     if !c.issuer_common_name.is_empty() {
                         nhan(ui, &c.issuer_common_name, NHAN_KY_SO.nen_16(), None, NHAN_KY_SO.dam.gamma_multiply(mo), rong_dang_dung);
+                    }
+                    if c.is_expired {
+                        nhan(ui, "Hết hạn", kieu::VANG_NEN, Some(kieu::VANG_VIEN), kieu::CAM_CHU, rong_dang_dung);
                     }
                     if dung {
                         nhan(ui, "Đang dùng", Color32::from_rgb(0xDF, 0xF3, 0xDC), Some(Color32::from_rgb(0x9B, 0xD3, 0x97)), Color32::from_rgb(0x1E, 0x4F, 0x18), 0.0);

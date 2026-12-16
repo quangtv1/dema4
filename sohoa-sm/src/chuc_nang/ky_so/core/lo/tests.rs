@@ -478,7 +478,7 @@ fn khoa_co_han_ky_tuan_tu_va_thay_khoa_xoa_dau_treo() {
 }
 
 #[test]
-fn may_chu_dau_thoi_gian_khong_tra_loi_thi_hoi_truoc_khi_ky() {
+fn may_chu_dau_thoi_gian_khong_tra_loi_thi_van_ky_va_canh_bao() {
     let d = thu_muc("tsa_chet");
     let goc = std::path::absolute(d.join("HoSo")).unwrap();
     let files: Vec<PathBuf> = (0..3).map(|i| {
@@ -489,21 +489,14 @@ fn may_chu_dau_thoi_gian_khong_tra_loi_thi_hoi_truoc_khi_ky() {
     let bo = Bo::moi();
     let (kho, kt) = kho_va_license();
     let tsa = || Some(TsaClient::new("http://127.0.0.1:9/"));
-    // Mặc định: dừng, chưa ký file nào, báo để giao diện hỏi.
-    let lo = khoi_chay(yeu_cau(files.clone(), Some(&goc)), bo.khoa(0, Duration::ZERO), &bo, &kt, tsa());
+    // Không chặn: ký theo giờ máy tính, không có dấu thời gian, kèm ghi chú cảnh báo.
+    let lo = khoi_chay(yeu_cau(files, Some(&goc)), bo.khoa(0, Duration::ZERO), &bo, &kt, tsa());
     let (_, tk) = doi_ket_thuc(&lo);
-    assert!(tk.can_hoi_khong_tsa && tk.loi_chung.is_some() && tk.ok == 0 && tk.chua_ky == 3, "{tk:?}");
-    assert_eq!(bo.so_lenh.load(Ordering::SeqCst), 0);
-    assert!(!d.join("HoSo_DaKySo").exists());
-    kt.moc().recv_timeout(Duration::from_secs(5)).unwrap();
-    assert_eq!(kho.da_dung(), 0);
-    // Người dùng đồng ý: ký theo giờ máy tính, không có dấu thời gian, kèm ghi chú.
-    let mut yc = yeu_cau(files, Some(&goc));
-    yc.cho_phep_khong_tsa = true;
-    let lo = khoi_chay(yc, bo.khoa(0, Duration::ZERO), &bo, &kt, tsa());
-    let (_, tk) = doi_ket_thuc(&lo);
-    assert_eq!((tk.ok, tk.co_tsa), (3, false), "{tk:?}");
+    assert_eq!((tk.ok, tk.co_tsa, tk.loi_chung.is_none()), (3, false, true), "{tk:?}");
     assert!(tk.ghi_chu_gio.unwrap().contains("không có dấu thời gian"));
+    assert!(d.join("HoSo_DaKySo").exists());
+    kt.moc().recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(kho.da_dung(), 1);
 }
 
 #[test]

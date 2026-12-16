@@ -957,7 +957,7 @@ impl ManKySo {
                         let co_quan = if c.organization.is_empty() { c.issuer_common_name.clone() } else { c.organization.clone() };
                         let han = chon_chung_thu::ngay_tu_unix(c.valid_to);
                         let nguon = c.key_provider.clone().unwrap_or_else(|| "Chứng thư".to_owned());
-                        man_dau::DongPhu { ten: c.common_name.clone(), phu: vec![co_quan, format!("{nguon} · hạn dùng tới {han}")], trang_thai: if c.can_sign { "Ký được".to_owned() } else { "Không ký được".to_owned() }, tot: c.can_sign }
+                        man_dau::DongPhu { ten: c.common_name.clone(), phu: vec![co_quan, format!("{nguon} · hạn dùng tới {han}")], trang_thai: if !c.can_sign { "Không ký được".to_owned() } else if c.is_expired { "Hết hạn · vẫn ký được".to_owned() } else { "Ký được".to_owned() }, tot: c.can_sign }
                     })
                     .collect()
             })

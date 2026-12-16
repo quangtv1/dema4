@@ -13,7 +13,7 @@ use std::sync::Mutex;
 
 use zeroize::Zeroizing;
 
-use crate::chuc_nang::ky_so::core::hang_so::{app::VIETNAM_UTC_OFFSET_SECONDS, token};
+use crate::chuc_nang::ky_so::core::hang_so::token;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::mat_ma::chuoi::is_trusted_signer;
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
@@ -76,28 +76,6 @@ fn now_unix() -> i64 {
         .unwrap_or(0)
 }
 
-/// `dd/MM/yyyy HH:mm:ss` theo giờ Việt Nam (hiển thị trong thông báo).
-pub(crate) fn format_vietnam_time(unix: i64) -> String {
-    let secs = unix + i64::from(VIETNAM_UTC_OFFSET_SECONDS);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let z = days + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{day:02}/{month:02}/{year:04} {:02}:{:02}:{:02}",
-        rem / 3600,
-        rem % 3600 / 60,
-        rem % 60
-    )
-}
-
 /// Provider là token phần cứng: có dấu hiệu token và không phải provider phần mềm của Microsoft.
 pub(crate) fn is_hardware_provider(provider: &str) -> bool {
     let p = provider.to_lowercase();
@@ -116,15 +94,6 @@ const REASON_NO_USAGE: &str =
     "Chứng thư số không được cấp quyền ký (KeyUsage thiếu digitalSignature/nonRepudiation).";
 const REASON_UNTRUSTED: &str = "Chứng thư số không thuộc CA tin cậy (chain không về Root G1 / G2 của Ban Cơ yếu lẫn \
 Root CA quốc gia đã ghim). Chữ ký tạo bằng chứng thư này sẽ bị đánh giá là không hợp lệ.";
-
-fn expired_reason(cert: &Cert) -> String {
-    let (from, to) = cert.validity();
-    format!(
-        "Chứng thư số ngoài thời hạn hiệu lực ({} - {}).",
-        format_vietnam_time(from),
-        format_vietnam_time(to)
-    )
-}
 
 /// Quét kho chứng thư. `trusted` quyết định chứng thư có về gốc đã ghim không.
 fn list_certificates(trusted: &dyn Fn(&Cert) -> bool) -> CertScan {
@@ -161,8 +130,6 @@ fn list_certificates(trusted: &dyn Fn(&Cert) -> bool) -> CertScan {
             let is_trusted = trusted(&cert);
             let reason = if !has_secret_key {
                 Some(REASON_NO_KEY.to_owned())
-            } else if is_expired {
-                Some(expired_reason(&cert))
             } else if !allows_signing {
                 Some(REASON_NO_USAGE.to_owned())
             } else if !is_trusted {
@@ -325,9 +292,6 @@ impl StoreKey {
         let prov = context.key_provider().ok_or_else(|| {
             token_error("Chứng thư số không có khóa bí mật trên máy này nên không ký được.")
         })?;
-        if !cert.is_valid_at(now_unix()) {
-            return Err(token_error(expired_reason(&cert)));
-        }
         if !cert.allows_signing() {
             return Err(token_error(REASON_NO_USAGE));
         }
@@ -438,12 +402,6 @@ mod tests {
             "Microsoft Enhanced RSA and AES Cryptographic Provider"
         ));
         assert!(!is_hardware_provider(""));
-    }
-
-    #[test]
-    fn dinh_dang_gio_viet_nam() {
-        // 2026-11-19 03:00:00 UTC = 10:00 giờ Việt Nam.
-        assert_eq!(format_vietnam_time(1_795_057_200), "19/11/2026 10:00:00");
     }
 
     #[test]

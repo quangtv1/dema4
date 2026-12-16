@@ -340,9 +340,8 @@ fn muc_tu_chung_thu(cert: &Cert, nha_cung_cap: &str, now: i64) -> CertEntry {
     let is_expired = !cert.is_valid_at(now);
     let allows_signing = cert.allows_signing();
     let is_trusted = chuoi::is_trusted_signer(cert);
-    let reason = if is_expired {
-        Some("Chứng thư đã hết hạn hoặc chưa có hiệu lực.".to_owned())
-    } else if !allows_signing {
+    // Hết hạn không chặn ký, chỉ cảnh báo ở danh sách chứng thư và khi ký xong
+    let reason = if !allows_signing {
         Some("Chứng thư không được phép dùng để ký số.".to_owned())
     } else if SigAlg::for_certificate(cert).is_none() {
         Some("Loại khoá của chứng thư chưa được hỗ trợ.".to_owned())
@@ -651,7 +650,8 @@ mod tests {
         assert!(!e.is_trusted && !e.can_sign && !e.is_expired);
         assert!(e.reason.as_deref().unwrap().contains("CA tin cậy"));
         let het_han = muc_tu_chung_thu(&pki.signer, "x", unix_now() + 3 * 365 * 86_400);
-        assert!(het_han.is_expired && !het_han.can_sign);
+        assert!(het_han.is_expired);
+        assert!(het_han.reason.as_deref().unwrap().contains("CA tin cậy"), "hết hạn không phải lý do chặn");
     }
 
     // ---- Thử với SoftHSM2 (không chạy mặc định) ----

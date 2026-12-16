@@ -15,6 +15,7 @@ use crate::chuc_nang::ky_so::core::cau_hinh::chu_ngay_ky;
 use crate::chuc_nang::ky_so::core::kiem_tra::{clock_now, clock_now_ms, vietnam_text, Verdict};
 use crate::chuc_nang::ky_so::core::ky::sign_pdf;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
+use crate::chuc_nang::ky_so::core::mat_ma::chuoi::is_trusted_signer;
 use crate::chuc_nang::ky_so::core::mat_ma::chung_thu::Cert;
 use crate::chuc_nang::ky_so::core::mat_ma::tsa::TsaClient;
 use crate::chuc_nang::ky_so::core::nguon_khoa::SigningKey;
@@ -77,7 +78,6 @@ fn ket_thuc_som(
     yc: &YeuCauLo,
     thu_muc_ra: Option<PathBuf>,
     chu: String,
-    can_hoi_khong_tsa: bool,
     bat_dau: Instant,
     phat: &mut dyn FnMut(SuKien),
 ) {
@@ -98,7 +98,6 @@ fn ket_thuc_som(
         co_tsa: false,
         ghi_chu_gio: None,
         loi_chung: Some(chu),
-        can_hoi_khong_tsa,
     }));
 }
 
@@ -120,7 +119,7 @@ pub fn chay_lo(
 
     let anh: BoAnh = match nap_bo_anh(&yc.cau_hinh) {
         Ok(a) => a,
-        Err(e) => return ket_thuc_som(yc, thu_muc_ra, e.message, false, bat_dau, phat),
+        Err(e) => return ket_thuc_som(yc, thu_muc_ra, e.message, bat_dau, phat),
     };
     let gio = match GioLo::chon(
         tsa,
@@ -128,8 +127,8 @@ pub fn chay_lo(
         &clock_now,
     ) {
         Ok(g) => g,
-        Err(ly_do) if yc.cho_phep_khong_tsa => GioLo::gio_may_tinh(ly_do),
-        Err(ly_do) => return ket_thuc_som(yc, thu_muc_ra, ly_do, true, bat_dau, phat),
+        // Không kết nối được máy chủ dấu thời gian: không chặn, ký theo giờ máy tính và cảnh báo khi xong lô
+        Err(ly_do) => GioLo::gio_may_tinh(ly_do),
     };
     let tsa = tsa.filter(|_| gio.co_tsa);
     phat(SuKien::BatDau { tong, thu_muc_ra: thu_muc_ra.clone(), co_tsa: gio.co_tsa, ghi_chu_gio: gio.ghi_chu.clone() });
@@ -322,7 +321,6 @@ pub fn chay_lo(
         co_tsa: gio.co_tsa,
         ghi_chu_gio: gio.ghi_chu,
         loi_chung: None,
-        can_hoi_khong_tsa: false,
     }));
 }
 
@@ -360,9 +358,12 @@ fn ky_mot_file(
     let da_ky = sign_pdf(bytes, &yeu_cau, khoa, chuoi, tsa)?;
     drop(doc);
     let phan_quyet = da_ky.check.verdict;
-    // Ký theo giờ máy tính: chữ ký hợp lệ nhưng "Không có dấu thời gian" là đúng ý.
+    // Ký theo giờ máy tính: chữ ký hợp lệ nhưng "Không có dấu thời gian" là đúng ý. Chứng thư hết hạn: chỉ cảnh báo,
+    // chữ ký vẫn ghi ra dù bản kiểm báo "người ký không tin cậy" vì hết hạn (chuỗi về gốc ghim vẫn đúng).
+    let het_han = || !khoa.certificate().is_valid_at(bay_gio) && is_trusted_signer(khoa.certificate());
     let nhan_duoc = matches!(phan_quyet, Verdict::ValidTrusted | Verdict::RevocationUnknown)
-        || (!gio.co_tsa && phan_quyet == Verdict::NoTimestamp);
+        || (!gio.co_tsa && phan_quyet == Verdict::NoTimestamp)
+        || (phan_quyet == Verdict::UntrustedSigner && het_han());
     let hong = matches!(phan_quyet, Verdict::InvalidSignature | Verdict::NotApplicable | Verdict::ModifiedAfterSigning);
     if hong || (yc.yeu_cau_tin_cay && !nhan_duoc) {
         let chu = da_ky.check.reason.clone().unwrap_or_else(|| phan_quyet.label().to_owned());

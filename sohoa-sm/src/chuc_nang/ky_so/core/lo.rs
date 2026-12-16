@@ -45,9 +45,6 @@ pub struct YeuCauLo {
     pub sua_trang: HashMap<PathBuf, crate::chuc_nang::ky_so::core::pdf::ghi_noi_ban::SuaTrang>,
     /// Chỉ nhận kết quả "Hợp lệ" khi kiểm lại; tắt khi thử bằng CA thử.
     pub yeu_cau_tin_cay: bool,
-    /// Máy chủ dấu thời gian không trả lời thì vẫn ký theo giờ máy tính, không có dấu thời gian. Mặc định không:
-    /// lô dừng và báo `can_hoi_khong_tsa` để giao diện hỏi người dùng.
-    pub cho_phep_khong_tsa: bool,
     /// Hạn chờ một lệnh ký trên token.
     pub han_ky: Duration,
     /// Chu kỳ kiểm token còn cắm.
@@ -66,7 +63,6 @@ impl YeuCauLo {
             neo: HashMap::new(),
             sua_trang: HashMap::new(),
             yeu_cau_tin_cay: true,
-            cho_phep_khong_tsa: false,
             han_ky: Duration::from_secs(k::SIGN_TIMEOUT_SECONDS),
             chu_ky_kiem_token: Duration::from_secs(k::TOKEN_MONITOR_INTERVAL_SECONDS),
             mien_luot: false,
@@ -115,10 +111,8 @@ pub struct TongKet {
     pub co_tsa: bool,
     /// Ký theo giờ máy tính vì không lấy được giờ máy chủ dấu thời gian: lý do.
     pub ghi_chu_gio: Option<String>,
-    /// Lỗi chung khiến lô không bắt đầu ký (cấu hình, máy chủ dấu thời gian).
+    /// Lỗi chung khiến lô không bắt đầu ký (cấu hình, ảnh dấu).
     pub loi_chung: Option<String>,
-    /// `loi_chung` là do máy chủ dấu thời gian không trả lời: hỏi người dùng có ký không dấu thời gian.
-    pub can_hoi_khong_tsa: bool,
 }
 
 /// Sự kiện tiến độ gửi ra giao diện.

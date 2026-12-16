@@ -559,7 +559,7 @@ fn rut_token_giua_lo_hien_hop_do_cam_lai_bam_ky_tiep_ky_not() {
 }
 
 #[test]
-fn tsa_khong_tra_loi_hoi_ky_khong_dau_thoi_gian_dong_y_thi_ky() {
+fn tsa_khong_tra_loi_van_ky_khong_dau_thoi_gian_va_canh_bao() {
     let d = thu_muc("tsa");
     let goc = tao_goc(&d, 2);
     let mut t = dung(NguonGia::moi(), 10);
@@ -568,14 +568,9 @@ fn tsa_khong_tra_loi_hoi_ky_khong_dau_thoi_gian_dong_y_thi_ky() {
     t.mo(&goc, 2);
     t.ky();
     t.go_pin(PIN_DUNG);
-    t.cho(|m| m.chay.hoi_khong_tsa());
-    assert!(t.h.get_all_by_label_contains("Không lấy được giờ của máy chủ dấu thời gian").next().is_some());
-    assert_eq!(t.so_ds(Loai::Xong), 0, "mặc định không ký khi không có dấu thời gian");
-    assert_eq!(t.kho_gia.da_dung(), 0, "lô không ký file nào thì hoàn lượt");
-    t.h.run_steps(4);
-    t.h.get_by_role_and_label(Role::Button, "Ký không có dấu thời gian").click();
-    t.h.run_steps(3);
+    // Không hỏi, không chặn: ký theo giờ máy tính và cảnh báo khi xong
     t.cho(|m| m.chay.da_ket_thuc());
+    assert!(t.h.get_all_by_label_contains("Không lấy được giờ của máy chủ dấu thời gian").next().is_some());
     assert_eq!(t.so_ds(Loai::Xong), 2, "{}", t.man.borrow().chay.chi_tiet());
     assert!(t.h.get_all_by_label_contains("không có dấu thời gian").next().is_some());
     assert_eq!(t.nguon.so_lan_mo.load(Ordering::SeqCst), 1, "dùng lại khoá đã mở, không hỏi PIN lần nữa");

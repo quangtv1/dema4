@@ -63,9 +63,10 @@ pub fn kiem(
 pub const KHONG_VE_GOC: &str = "Chứng thư không thuộc CA tin cậy (chuỗi không về Root G1 / G2 của Ban Cơ yếu \
      lẫn Root CA quốc gia đã ghim).";
 
-/// Chứng thư người ký có chuỗi về gốc đã ghim ở thời điểm hiện tại (không kiểm thu hồi).
+/// Chứng thư người ký có chuỗi về gốc đã ghim (không kiểm thu hồi). Không xét hạn dùng: chứng thư hết hạn vẫn ký được,
+/// chỉ cảnh báo (xem `CertEntry::is_expired`).
 pub fn is_trusted_signer(cert: &Cert) -> bool {
-    kiem(cert, &[], None, false).is_ok_and(|r| r.trusted && r.time_valid)
+    kiem(cert, &[], None, false).is_ok_and(|r| r.trusted)
 }
 
 /// CA trung gian (không gồm gốc) để nhúng vào CMS cùng chứng thư người ký.
