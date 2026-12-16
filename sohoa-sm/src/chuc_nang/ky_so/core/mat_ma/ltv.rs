@@ -358,11 +358,21 @@ fn http(url: &str, body: Option<&[u8]>, limit: u64) -> std::result::Result<Vec<u
 
 /// Lấy dữ liệu thu hồi cho `cert` qua mạng: OCSP trước, không được thì CRL. Phản hồi đã kiểm chữ ký.
 pub fn fetch(cert: &Cert, issuer: &Cert) -> Result<Fetched> {
+    fetch_with(cert, issuer, http)
+}
+
+/// Như `fetch`, với hàm gửi HTTP `send(url, thân POST hoặc None = GET, giới hạn byte)` truyền vào:
+/// thứ tự thử OCSP → CRL và cách gom lỗi kiểm được không cần mạng.
+fn fetch_with(
+    cert: &Cert,
+    issuer: &Cert,
+    send: impl Fn(&str, Option<&[u8]>, u64) -> std::result::Result<Vec<u8>, String>,
+) -> Result<Fetched> {
     let mut errors = Vec::new();
     if !ocsp_urls(cert).is_empty() {
         let request = ocsp_request(cert, issuer)?;
         for url in ocsp_urls(cert) {
-            match http(&url, Some(&request), 1024 * 1024) {
+            match send(&url, Some(&request), 1024 * 1024) {
                 Ok(bytes) => match check_ocsp(&bytes, cert, issuer) {
                     Ok(info) if info.status != RevStatus::Unknown => {
                         return Ok(Fetched::Ocsp(bytes, info));
@@ -375,7 +385,7 @@ pub fn fetch(cert: &Cert, issuer: &Cert) -> Result<Fetched> {
         }
     }
     for url in crl_urls(cert) {
-        match http(&url, None, CRL_MAX_BYTES) {
+        match send(&url, None, CRL_MAX_BYTES) {
             Ok(bytes) => match check_crl(&bytes, cert, issuer) {
                 Ok(info) => return Ok(Fetched::Crl(bytes, info)),
                 Err(e) => errors.push(format!("{url}: {}", e.message)),
@@ -541,6 +551,25 @@ mod tests {
             Some(RevStatus::Good)
         );
         assert!(find_embedded(&[], &[], &pki.signer, &pki.ca).is_none());
+    }
+
+    /// OCSP lỗi thì chuyển sang CRL; cả hai hỏng thì lỗi kể đủ từng địa chỉ; không gọi CRL khi OCSP đã trả lời được.
+    #[test]
+    fn fetch_falls_back_from_ocsp_to_crl_and_reports_every_url() {
+        let tsa = Cert::from_der(TSA_02).unwrap();
+        let root = root_g2();
+        let goi = std::cell::RefCell::new(Vec::new());
+        let err = fetch_with(&tsa, &root, |url, body, _| {
+            goi.borrow_mut().push((url.to_owned(), body.is_some()));
+            if body.is_some() { Err("mất mạng".into()) } else { Ok(vec![0x30, 0x00]) }
+        })
+        .unwrap_err();
+        assert_eq!(
+            *goi.borrow(),
+            [("http://ocsp.ca.gov.vn".to_owned(), true), ("http://ca.gov.vn/pki/pub/crl/rootcag2.crl".to_owned(), false)]
+        );
+        assert!(err.message.contains("http://ocsp.ca.gov.vn: mất mạng"), "{}", err.message);
+        assert!(err.message.contains("rootcag2.crl"), "{}", err.message);
     }
 
     /// Hỏi OCSP và CRL thật của Ban Cơ yếu: `cargo test --release -- --ignored real_ocsp` (cần mạng).
