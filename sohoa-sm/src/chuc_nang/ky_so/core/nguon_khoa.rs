@@ -37,6 +37,8 @@ pub struct CertEntry {
     /// Chức vụ và cơ quan của chủ thể (rỗng nếu chứng thư không ghi).
     pub title: String,
     pub organization: String,
+    /// Email của chủ thể (rỗng nếu chứng thư không ghi).
+    pub email: String,
     pub subject: String,
     pub issuer: String,
     pub issuer_common_name: String,

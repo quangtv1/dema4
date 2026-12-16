@@ -38,6 +38,7 @@ pub struct NguoiKy {
     pub ten: String,
     pub chuc_vu: String,
     pub co_quan: String,
+    pub email: String,
 }
 
 /// Hai ảnh của dấu đã đọc một lần cho cả lô.
@@ -329,7 +330,7 @@ pub fn dung_yeu_cau_neo(bytes: &[u8], nguoi: &NguoiKy, cfg: &CauHinhKySo, anh: &
         }
         let text = match o.chu {
             Some(area) => {
-let doan = cfg.doan_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, gio_chu);
+let doan = cfg.doan_thong_tin(&nguoi.ten, &nguoi.chuc_vu, &nguoi.co_quan, &nguoi.email, gio_chu);
                 let lines: Vec<String> = doan.iter().map(|(_, nhan, gia_tri)| format!("{nhan}{gia_tri}")).collect();
                 let (thuong, _) = FontData::for_lines(&cfg.font, &lines)?;
                 // Chữ đậm / nghiêng: dùng đúng bản đó của font nếu máy có; thiếu bản đậm nghiêng thì lùi về bản đậm,
@@ -393,10 +394,8 @@ pub fn dung_yeu_cau(
     let che_do = cfg.hien_thi_hieu_luc();
     let mut widgets = Vec::new();
     if che_do != SignatureMode::Hidden {
-        let dong = vec![
-            format!("{}{}", cfg.chu_in(0, 0, &cfg.tieu_de("Ký bởi")), cfg.chu_in(0, 1, nguoi_ky)),
-            format!("{}{}", cfg.chu_in(3, 0, &cfg.tieu_de("Ngày ký")), cfg.chu_in(3, 1, gio_chu)),
-        ];
+        // Kiểu đặt dấu cũ chỉ biết tên người ký: các trường khác không có thông tin nên không in
+        let dong = cfg.dong_thong_tin(nguoi_ky, "", "", "", gio_chu);
         if matches!(che_do, SignatureMode::ImageAndText | SignatureMode::Image) && anh.is_none() {
             return Err(LoiKy::new(ErrorCode::StampImageInvalid, "Kiểu hiển thị có ảnh nhưng chưa nạp được ảnh chữ ký."));
         }

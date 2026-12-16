@@ -84,6 +84,15 @@ pub(super) fn bo_chung_thu_trung(ds: &mut Vec<CertEntry>) {
     *ds = giu;
 }
 
+/// Chứng thư ký được, chưa hết hạn, hạn dùng xa nhất (rồi cấp sau nhất) trong `ds`; bằng nhau thì giữ cái gặp trước.
+/// Token đã gia hạn thường còn cả chứng thư cũ lẫn mới: chứng thư mới nhất là chứng thư cần dùng.
+pub(super) fn chung_thu_moi_nhat<'a>(ds: impl IntoIterator<Item = &'a CertEntry>) -> Option<&'a CertEntry> {
+    ds.into_iter().filter(|c| c.can_sign && !c.is_expired).fold(None, |tot, c| match tot {
+        Some(t) if (c.valid_to, c.valid_from) <= (t.valid_to, t.valid_from) => Some(t),
+        _ => Some(c),
+    })
+}
+
 /// Liệt kê chứng thư; thêm chẩn đoán driver trên Windows khi không thấy chứng thư nào.
 fn quet_nen(nguon: &dyn NguonKhoa) -> CertScan {
     let mut quet = nguon.liet_ke();
@@ -137,8 +146,9 @@ pub(super) fn dong_phu(subject: &str) -> String {
 }
 
 impl ManKySo {
-    /// Nhận kết quả liệt kê; bắt đầu liệt kê mới khi cần. Tự chọn chứng thư ký được đầu tiên nếu chưa chọn (hoặc lựa
-    /// chọn cũ không còn dùng được).
+    /// Nhận kết quả liệt kê; bắt đầu liệt kê mới khi cần. Chưa chọn (hoặc lựa chọn cũ không còn dùng được) thì tự chọn
+    /// chứng thư mới nhất còn hạn; đang chọn chứng thư cũ mà cùng người có chứng thư mới hơn (token đã gia hạn) thì
+    /// chuyển sang chứng thư mới.
     pub(super) fn nhan_chung_thu(&mut self, ctx: &egui::Context, nguon: &Arc<dyn NguonKhoa>) {
         if self.chung_thu.can_quet && self.chung_thu.nhan.is_none() {
             self.chung_thu.can_quet = false;
@@ -157,9 +167,15 @@ impl ManKySo {
             Err(TryRecvError::Disconnected) => CertScan { certificates: Vec::new(), diagnostics: vec!["Không liệt kê được chứng thư (lỗi khi đọc token).".to_owned()] },
         };
         self.chung_thu.nhan = None;
-        let con_dung = self.chung_thu.chon.as_deref().is_some_and(|tp| quet.certificates.iter().any(|c| c.thumbprint == tp && c.can_sign));
-        if !con_dung {
-            self.chung_thu.chon = quet.certificates.iter().find(|c| c.can_sign).map(|c| c.thumbprint.clone());
+        let dang = self.chung_thu.chon.as_deref().and_then(|tp| quet.certificates.iter().find(|c| c.thumbprint == tp && c.can_sign && !c.is_expired));
+        let moi = match dang {
+            Some(d) => chung_thu_moi_nhat(quet.certificates.iter().filter(|c| c.common_name == d.common_name)).filter(|m| m.valid_to > d.valid_to),
+            None => chung_thu_moi_nhat(&quet.certificates),
+        };
+        if let Some(m) = moi {
+            self.chung_thu.chon = Some(m.thumbprint.clone());
+        } else if dang.is_none() {
+            self.chung_thu.chon = None;
         }
         self.chung_thu.quet = Some(quet);
     }
@@ -452,6 +468,24 @@ mod tests {
         assert!(!la_ca_viet_nam(&c));
         c.issuer = "CN=Tự ký, O=VN".into();
         assert!(!la_ca_viet_nam(&c), "O=VN không phải nước");
+    }
+
+    #[test]
+    fn chon_chung_thu_moi_nhat_con_han() {
+        use crate::chuc_nang::ky_so::gui::tests::muc;
+        let mut cu = muc("An", "cu", true);
+        cu.valid_to = 1_800_000_000;
+        let mut moi = muc("An", "moi", true);
+        moi.valid_to = 1_950_000_000;
+        let mut het = muc("An", "het", true);
+        (het.valid_to, het.is_expired, het.can_sign) = (2_000_000_000, true, false);
+        let ds = [cu.clone(), het, moi.clone()];
+        assert_eq!(chung_thu_moi_nhat(&ds).map(|c| c.thumbprint.as_str()), Some("moi"), "bỏ chứng thư hết hạn / không ký được");
+        // Cùng hạn: giữ cái gặp trước
+        let mut moi2 = moi.clone();
+        moi2.thumbprint = "moi2".into();
+        assert_eq!(chung_thu_moi_nhat(&[moi, moi2]).map(|c| c.thumbprint.as_str()), Some("moi"));
+        assert!(chung_thu_moi_nhat(&[muc("B", "x", false)]).is_none());
     }
 
     #[test]

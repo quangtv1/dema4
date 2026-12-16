@@ -104,6 +104,11 @@ pub mod ca {
     pub const QG_USBTOKEN_SHA256: &str =
         "41803135F13A6359866E7E6F76DAFD598D496836944A52DD1FAD66B3BF2EE63B";
 
+    /// Vietnam National Root CA - RS (2025, Bộ KH&CN): gốc của CA ký số từ xa đời sau (VNPT SmartCA RS 2026…).
+    pub const QG_RS_FILE: &str = "vnrca-rs.crt";
+    pub const QG_RS_SHA256: &str =
+        "12AFEBA2545F6FC0F31EC130F31BF2D16184A2B5B7CEBCB43CFD1BA35DD4EA46";
+
     /// CA trung gian dưới Root CA quốc gia G2, ghim để dựng được chuỗi khi chữ ký / token không kèm CA trung gian.
     /// Bản SHA-256 đã hết hạn (2025) vẫn giữ để kiểm chữ ký cũ.
     pub const VNPT_SHA2_FILE: &str = "vnpt-ca-sha2.crt";
@@ -219,6 +224,7 @@ mod tests {
             ca::CP_G2_SHA256,
             ca::QG_G2_SHA256,
             ca::QG_USBTOKEN_SHA256,
+            ca::QG_RS_SHA256,
             ca::VNPT_SHA2_SHA256,
             ca::VNPT_SHA256_SHA256,
             ca::VIETTEL_SHA2_SHA256,

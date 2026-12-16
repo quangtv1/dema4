@@ -356,6 +356,7 @@ fn muc_tu_chung_thu(cert: &Cert, nha_cung_cap: &str, now: i64) -> CertEntry {
         common_name: cert.common_name(),
         title: cert.title(),
         organization: cert.organization(),
+        email: cert.email(),
         subject: cert.subject(),
         issuer: cert.issuer(),
         issuer_common_name: cert.issuer_common_name(),

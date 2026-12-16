@@ -314,7 +314,7 @@ mod tests {
     fn bo_goc_ghim_that_nap_duoc() {
         let cas = ca_ghim();
         assert_eq!(cas.len(), PINNED_CAS.len());
-        assert_eq!(cas.iter().filter(|c| c.goc.is_some()).count(), 4);
+        assert_eq!(cas.iter().filter(|c| c.goc.is_some()).count(), 11, "G1, G2 Ban Cơ yếu; quốc gia G2, 2×G3, USBTOKEN, RS, MOBILEPKI, TSA, EMA, MIC");
         // Mọi CA ghim đều tự dựng được chuỗi tới gốc ghim.
         for ca in cas.iter().filter(|c| c.goc.is_none()) {
             let r = validate_with(&ca.cert, &[], None, false, cas, &khong_mang);

@@ -837,7 +837,8 @@ fn verify_signature(
     );
 }
 
-/// Chuỗi TSA về Root G2 tại thời điểm đóng dấu (kèm thu hồi nếu được yêu cầu). Ghi điều kiện "thời gian".
+/// Chuỗi TSA về một gốc đã ghim (TSA Ban Cơ yếu về Root G2, TSA của VNPT, Viettel, FPT… về các gốc Root CA quốc
+/// gia) tại thời điểm đóng dấu (kèm thu hồi nếu được yêu cầu). Ghi điều kiện "thời gian".
 fn tsa_trusted(b: &mut Builder, stamp: &TimestampInfo, options: VerifyOptions) -> bool {
     match chain_check(
         &stamp.tsa,
@@ -845,7 +846,7 @@ fn tsa_trusted(b: &mut Builder, stamp: &TimestampInfo, options: VerifyOptions) -
         Some(stamp.gen_time),
         options.check_revocation,
     ) {
-        Ok(c) if c.trusted && c.root == Some("Root G2") && c.time_valid => {
+        Ok(c) if c.trusted && c.time_valid => {
             if c.revocation == RevocationStatus::Revoked
                 && !c.revoked_at.is_some_and(|r| r > stamp.gen_time)
             {
@@ -856,14 +857,14 @@ fn tsa_trusted(b: &mut Builder, stamp: &TimestampInfo, options: VerifyOptions) -
             }
             true
         }
-        Ok(c) if c.trusted && c.root == Some("Root G2") => {
+        Ok(c) if c.trusted => {
             let why = "Chứng thư của máy chủ dấu thời gian hết hạn tại thời điểm đóng dấu.";
             b.flag(Verdict::UntrustedTsa, why);
             b.check("time", L_TIME, CheckState::Fail, why);
             false
         }
         _ => {
-            let why = "Dấu thời gian không thuộc TSA Ban Cơ yếu (chain không về Root G2).";
+            let why = "Dấu thời gian không thuộc máy chủ dấu thời gian tin cậy (chuỗi không về gốc Ban Cơ yếu hay Root CA quốc gia).";
             b.flag(Verdict::UntrustedTsa, why);
             b.check("time", L_TIME, CheckState::Fail, why);
             false
@@ -906,7 +907,7 @@ fn signer_chain(
         );
     } else {
         let why =
-            "Chứng thư số người ký không thuộc CA tin cậy (chain không về Root G1 / G2 của Ban Cơ yếu lẫn Root CA quốc gia).";
+            "Chứng thư số người ký không thuộc CA tin cậy (chuỗi không về gốc Ban Cơ yếu lẫn gốc Root CA quốc gia nào).";
         b.flag(Verdict::UntrustedSigner, why);
         b.check("chain", L_CHAIN, CheckState::Fail, why);
     }

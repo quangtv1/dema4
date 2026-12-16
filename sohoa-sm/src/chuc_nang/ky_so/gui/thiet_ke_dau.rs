@@ -10,7 +10,7 @@ use eframe::egui::{self, Color32, Rect, RichText, Sense, Stroke, StrokeKind, Tex
 
 use super::kieu::{self, font};
 use super::vi_tri::BoDau;
-use crate::chuc_nang::ky_so::core::cau_hinh::{chu_ngay_ky, BoCucTuDo, CauHinhKySo, DinhDangNgay, HuongAnh, MuiGio, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
+use crate::chuc_nang::ky_so::core::cau_hinh::{chu_ngay_ky, BoCucTuDo, SO_DONG_THONG_TIN, TRUONG, CauHinhKySo, DinhDangNgay, HuongAnh, MuiGio, KieuChu, KieuDoan, SignatureMode, DAU_CO_KHOANG_MM, LY_DO_TOI_DA};
 use crate::chuc_nang::ky_so::core::hang_so::appearance as ap;
 use crate::chuc_nang::ky_so::core::pdf::khoi_chu_ky::{parse_color, PartBox};
 use crate::giao_dien::chu_de;
@@ -22,6 +22,8 @@ const PT_MOI_MM: f32 = 72.0 / 25.4;
 const O_NHO: f64 = 0.08;
 /// Khoảng thu phóng vùng xem dấu (1 = khung dấu vừa vùng xem) và bước mỗi lần bấm.
 const ZOOM_KHOANG: (f32, f32) = (0.25, 4.0);
+/// Bề rộng tay nắm ⋮ ở đầu mỗi trường thông tin (kéo để đổi vị trí).
+const TAY_NAM: f32 = 10.0;
 const ZOOM_BUOC: f32 = 0.25;
 const NEN_BAN: Color32 = Color32::from_rgb(0xEE, 0xF0, 0xF2);
 const CARO: Color32 = Color32::from_rgb(0xE3, 0xE6, 0xEA);
@@ -32,6 +34,7 @@ pub(crate) struct NguoiXem {
     pub ten: String,
     pub chuc_vu: String,
     pub co_quan: String,
+    pub email: String,
 }
 
 /// Một phần của dấu trên bàn thiết kế.
@@ -313,7 +316,7 @@ impl ThietKe {
         static GIO_MAU: std::sync::OnceLock<(i64, u32)> = std::sync::OnceLock::new();
         let (giay, ms) = *GIO_MAU.get_or_init(|| (crate::chuc_nang::ky_so::core::kiem_tra::clock_now_ms().0, 123));
         let gio = chu_ngay_ky(giay, ms, cfg.dinh_dang_ngay, cfg.mui_gio);
-        let cac_dong = cfg.doan_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, &gio);
+        let cac_dong = cfg.doan_thong_tin(ten, &nguoi.chuc_vu, &nguoi.co_quan, &nguoi.email, &gio);
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = r.width();
         job.halign = if o.chu_giua { egui::Align::Center } else { egui::Align::LEFT };
@@ -747,18 +750,64 @@ impl ThietKe {
 pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: Option<&str>) -> bool {
     let mut doi = false;
     muc(ui, "Thông tin hiển thị", None, |ui| {
+        // Các trường xếp trái sang phải, trên xuống dưới theo thứ tự in. Di chuột vào một trường thì hiện tay nắm ⋮ ở
+        // đầu: kéo tay nắm thả lên trường khác để đổi vị trí.
+        let truoc = cfg.dong;
+        let mut keo: Option<(usize, bool)> = None;
+        let mut o_truong: Vec<egui::Rect> = Vec::with_capacity(SO_DONG_THONG_TIN);
         ui.horizontal_wrapped(|ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(16.0, 6.0);
-            let truoc = cfg.dong;
-            let d = &mut cfg.dong;
-            for (bat, ten) in [(&mut d.ky_boi, "Ký bởi"), (&mut d.chuc_vu, "Chức vụ"), (&mut d.co_quan, "Cơ quan"), (&mut d.ngay, "Ngày ký"), (&mut d.ly_do, "Lý do")] {
-                doi |= kieu::tick_chu(ui, bat, ten).changed();
-            }
-            // Dấu phải còn ít nhất một dòng
-            if cfg.dong.so_bat() == 0 {
-                cfg.dong = truoc;
+            ui.spacing_mut().item_spacing = egui::vec2(14.0, 6.0);
+            for vi_tri in 0..SO_DONG_THONG_TIN {
+                let i = cfg.dong.thu_tu[vi_tri] as usize;
+                let ten = TRUONG[i].1;
+                let rong_chu = ui.painter().layout_no_wrap(ten.to_owned(), font(13.5, false), kieu::CHU).size().x;
+                let co = egui::vec2(TAY_NAM + 14.0 + 6.0 + rong_chu, chu_de::khung(20.0));
+                let o = ui.allocate_ui_with_layout(co, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let (tay, ph) = ui.allocate_exact_size(egui::vec2(TAY_NAM, co.y), Sense::drag());
+                    ph.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Kéo để đổi vị trí {ten}")));
+                    doi |= kieu::tick_chu(ui, cfg.dong.bat_mut(i), ten).changed();
+                    (tay, ph)
+                });
+                let (tay, ph) = o.inner;
+                if ph.dragged() {
+                    keo = Some((vi_tri, false));
+                } else if ph.drag_stopped() {
+                    keo = Some((vi_tri, true));
+                }
+                let hien = ph.dragged() || ui.rect_contains_pointer(o.response.rect);
+                if hien {
+                    let mau = if ph.hovered() || ph.dragged() { kieu::XANH_CHU } else { kieu::CHU_PHU };
+                    for k in -1..=1 {
+                        ui.painter().circle_filled(egui::pos2(tay.center().x - 1.0, tay.center().y + k as f32 * 4.0), 1.3, mau);
+                    }
+                    ph.on_hover_cursor(egui::CursorIcon::Grab);
+                }
+                o_truong.push(o.response.rect);
             }
         });
+        if let Some((tu, tha)) = keo {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            // Trường đang trỏ tới (gần con trỏ nhất); vạch xanh đánh dấu chỗ sẽ thả
+            let den = ui.ctx().pointer_latest_pos().and_then(|p| {
+                o_truong.iter().enumerate().min_by(|(_, a), (_, b)| a.distance_sq_to_pos(p).total_cmp(&b.distance_sq_to_pos(p))).map(|(j, _)| j)
+            });
+            if let Some(den) = den.filter(|d| *d != tu) {
+                if tha {
+                    cfg.dong.di_chuyen(tu, den);
+                    doi = true;
+                } else {
+                    let r = o_truong[den];
+                    let x = if den > tu { r.right() + 7.0 } else { r.left() - 7.0 };
+                    ui.painter().line_segment([egui::pos2(x, r.top()), egui::pos2(x, r.bottom())], Stroke::new(2.0, kieu::XANH_CHU));
+                }
+            }
+        }
+        // Dấu phải còn ít nhất một dòng
+        if cfg.dong.so_bat() == 0 {
+            cfg.dong = truoc;
+        }
+        ui.add_space(6.0);
         let co_ly_do = cfg.dong.ly_do;
         ui.add_enabled_ui(co_ly_do, |ui| {
             let r = ui.add(kieu::o_nhap(&mut cfg.ly_do).char_limit(LY_DO_TOI_DA).hint_text("Lý do ký").desired_width(ui.available_width()));
@@ -778,7 +827,7 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
             });
         };
         doi |= kieu::tick_chu(ui, &mut cfg.an_tieu_de, "Ẩn tiêu đề")
-            .on_hover_text("Chỉ in thông tin, bỏ chữ \"Ký bởi:\", \"Ngày ký:\"…")
+            .on_hover_text("Chỉ in thông tin, bỏ chữ \"Người ký:\", \"Thời gian ký:\"…")
             .changed();
         // Hàng Ngày ký và hàng Phông chữ chia cùng hai cột: cột phải cỡ ô cỡ chữ cũ (ô số + "pt"), cột trái phần còn
         // lại; mỗi ô cố định độ rộng (chữ dài thì cắt "…") để mép phải thẳng với các hàng trên.
@@ -793,7 +842,7 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
             });
         };
         let co_ngay = cfg.dong.ngay;
-        dong(ui, "Ngày ký", &mut |ui| {
+        dong(ui, "Thời gian", &mut |ui| {
             let (trai, phai) = cot(ui);
             ui.add_enabled_ui(co_ngay, |ui| {
                 let mut dd = cfg.dinh_dang_ngay;
@@ -824,7 +873,7 @@ pub(super) fn the_thong_tin(ui: &mut egui::Ui, cfg: &mut CauHinhKySo, loi_font: 
                 }
             })
             .response
-            .on_disabled_hover_text("Tick ô Ngày ký để chọn định dạng");
+            .on_disabled_hover_text("Tick ô Thời gian ký để chọn định dạng");
         });
         dong(ui, "Phông chữ", &mut |ui| {
             let (trai, phai) = cot(ui);

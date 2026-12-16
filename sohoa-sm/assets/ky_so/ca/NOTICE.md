@@ -24,6 +24,7 @@ chữ ký cũ. File gốc là `.p7b`, đã chuyển sang PEM.
 |---|---|---|---|
 | `vnrca-g2.crt` | Vietnam National Root CA (G2) | 2039-04-15 | `bac8bf609ab420a8ee1780d74f4de5c7f7184959d2a7375b0a75e4c29f0908e7` |
 | `vnrca-usbtoken.crt` | Vietnam National Root CA - USBTOKEN | 2050-11-19 | `41803135f13a6359866e7e6f76dafd598d496836944a52dd1fad66b3bf2ee63b` |
+| `vnrca-rs.crt` | Vietnam National Root CA - RS (Bộ KH&CN, gốc CA ký số từ xa; nguồn `rootca.gov.vn/crt/vnrca-rs.p7b`) | 2050-11-19 | `12afeba2545f6fc0f31ec130f31bf2d16184a2b5b7cebcb43cfd1ba35dd4ea46` |
 | `vnpt-ca-sha2.crt` | VNPT-CA SHA2 | 2029-08-30 | `7d6ba5245317f9ed5d8bc765a4634d26ac6340d36b9f584df3b52d9c4a81a306` |
 | `vnpt-ca-sha256.crt` | VNPT-CA SHA-256 | 2025-07-28 | `4d1fef4555a888af4d5b036a7450e32a7691235f0543f4b8584edb918bdd1333` |
 | `viettel-ca-sha2.crt` | Viettel-CA SHA2 | 2029-04-17 | `dcc79cacd7c7d639ed7e253e1ee780c90ccacd4cfc8ca57954d54c624a7f72e4` |
@@ -31,7 +32,7 @@ chữ ký cũ. File gốc là `.p7b`, đã chuyển sang PEM.
 
 ## CA công cộng khác (`cong-cong/`)
 
-Tải từ rootca.gov.vn (trang từng tổ chức cung cấp dịch vụ chứng thực công cộng), giữ các CA mà chữ ký đã kiểm là do Root CA quốc gia G2 hoặc USBTOKEN cấp. Chỉ giúp dựng chuỗi; điểm tin cậy vẫn là hai gốc quốc gia. Giữ cả bản hết hạn để kiểm chữ ký cũ có dấu thời gian.
+Tải từ rootca.gov.vn (trang từng tổ chức cung cấp dịch vụ chứng thực công cộng), giữ các CA mà chữ ký đã kiểm là do Root CA quốc gia G2, USBTOKEN hoặc RS cấp. Chỉ giúp dựng chuỗi; điểm tin cậy vẫn là các gốc quốc gia. Giữ cả bản hết hạn để kiểm chữ ký cũ có dấu thời gian.
 
 | File | Chủ thể | Gốc | Hết hạn | SHA-256 (DER) |
 |---|---|---|---|---|
@@ -85,4 +86,51 @@ Tải từ rootca.gov.vn (trang từng tổ chức cung cấp dịch vụ chứn
 | `cong-cong/vnpay-ca-rs.crt` | VNPAY-CA RS | G2 | 2028-10-20 | `bef1b636f550766983869941bab064c144c48a7e04213519267700b84459674c` |
 | `cong-cong/vnpay-ca-token.crt` | VNPAY-CA TOKEN | G2 | 2029-12-03 | `86424bab05f406ddced860d3a910a0ea5a00b7301616821e868766afe60a7ad7` |
 | `cong-cong/vnpt-smartca-rs.crt` | VNPT SmartCA RS | G2 | 2026-11-18 | `95cf8f36c986e0c0f7e03761b17d7804072cb644b235a8f1c62107f8804a4889` |
+| `cong-cong/vnpt-smartca-rs-2026.crt` | VNPT SmartCA RS 2026 | RS | 2031-04-28 | `6987dcead87feb48e18cc332d0c8d0855179aa5976f4a5aeadba479f9252b5fb` |
 | `cong-cong/winca.crt` | WINCA | G2 | 2027-06-15 | `acb6a4955b5e3fed58bf1f63070dbd33b56006f43532983a543372ba88232adc` |
+
+## Bổ sung toàn bộ danh mục rootca.gov.vn/crt
+
+Các gốc quốc gia còn lại (G3, MOBILEPKI, TSA, EMA, MIC cũ) và mọi CA trung gian chưa có ở trên, kể cả CA máy chủ
+dấu thời gian của các tổ chức và CA đã hết hạn (giữ để kiểm chữ ký cũ). Cột "Gốc" là gốc đã kiểm chữ ký cấp; CA cấp
+dưới MIC National Root CA ký SHA-1, kiểm trong test của ứng dụng.
+
+| File | Chủ thể | Gốc | Hết hạn | SHA-256 (DER) |
+|---|---|---|---|---|
+| `cong-cong/bkavca.crt` | BkavCA | MIC National Root CA | 2020-05-15 | `ddab3aa11600215c08ca4ccbc18be5204c171a48081a6cd73a95aa868e1258af` |
+| `micnrca.crt` | MIC National Root CA | MIC National Root CA | 2040-05-16 | `ca918d635bb130bec97639e6aabf7edbc4eb1310f8058b9419f467ae0230ad8c` |
+| `cong-cong/bkavca-2019.crt` | BkavCA | MIC National Root CA | 2024-05-10 | `ab7806ef11ee9dc76c9498a626eac875384ae70866bedbff49f6830eeab30e21` |
+| `cong-cong/ca2.crt` | CA2 | MIC National Root CA | 2020-09-24 | `22a088dedd18b017409157ccdce931236492df259459e7fac424574dd06380e2` |
+| `cong-cong/ca2-2019.crt` | CA2 | MIC National Root CA | 2024-07-10 | `b52fdbabc8b98e1665ccc413a94f31d5ceb3e47314c107f2d905f6286b26ec60` |
+| `cong-cong/ckca.crt` | CKCA | MIC National Root CA | 2016-11-11 | `0c2906d1a6d28c182123ab7974b002b551d8e7b5243232d8aac10000b80d329c` |
+| `cong-cong/efy-ca.crt` | EFY-CA | MIC National Root CA | 2023-07-18 | `78b775b5c62b409cf088aa3316074152325582f8f5df7b6a2ccd71f70480877c` |
+| `cong-cong/fpt-ca.crt` | FPT Certification Authority | MIC National Root CA | 2020-10-21 | `406ba8be66ead6d01672f1e137cc35a778e2f289edd3f9e7580964190b83c761` |
+| `cong-cong/fpt-ca-2019.crt` | FPT Certification Authority | MIC National Root CA | 2024-06-01 | `47a8679e03b9e7078539a06ed556ca0bacef07426af9834612009a76079ba263` |
+| `cong-cong/fpt-certification-authority-rs-2026.crt` | FPT Certification Authority RS 2026 | VIETNAM NATIONAL ROOT CA - RS | 2031-11-25 | `348f9556f0de76e17755df03e0facbc25c81a2e9bf8cee36c27e399e44820fdc` |
+| `cong-cong/fpt-certification-authority-timestamping.crt` | FPT Certification Authority Timestamping | Vietnam National Root CA | 2028-06-07 | `17c81e9ab51d4450e684861213b6b57be34b9ad27909d6d5e013d629001862d0` |
+| `cong-cong/i-ca-2025-2030.crt` | I-CA SHA-256 | Vietnam National Root CA | 2030-10-08 | `253db450e9f2140b84d117c38a71f7860465a141f906558a4da9062582b4f0be` |
+| `cong-cong/intrust-time-stamping-authority.crt` | Intrust Time-Stamping Authority | Vietnam National Root CA | 2029-07-09 | `85fa4b233dc539861d00c7d857a4657e0e672a055191e8648f1a0517a5ef4897` |
+| `cong-cong/lcs-ca-g1.crt` | LCS-CA G1 | Vietnam National Root CA | 2025-03-20 | `4b8f1add930b6b143b691de4ad25d6fa06f5d3da87f4d2dc13b03e77b1e77ad9` |
+| `cong-cong/lcs-ca-g2.crt` | LCS-CA G2 | Vietnam National Root CA | 2029-11-12 | `74bc74fafd0c4000830764a2716dc69ba31698295a0eef16b82f0099fcda34bc` |
+| `cong-cong/misa-ca-rs2026.crt` | MISA-CA RS | VIETNAM NATIONAL ROOT CA - RS | 2031-05-28 | `626bc107f65eb15bb1e456a1db71853e0bb36ca754a3273e84276f1987aeb010` |
+| `cong-cong/mkcars.crt` | MK CA - SmartCA | VIETNAM NATIONAL ROOT CA - RS | 2030-12-24 | `d8274658ddade5fca58200e2901c0b3a154cebc3d1a43920d8e2ef67d3e72885` |
+| `cong-cong/smartsigncer.crt` | SmartSign | MIC National Root CA | 2022-07-24 | `591e6796472780fcf98d2e6797c8249457726dee54a264307d9b51193cdbd5fd` |
+| `cong-cong/time-stamp-ca2.crt` | Time Stamp CA2 | Vietnam National Root CA | 2029-10-08 | `c54b8473b9dca256a6d16939d65cd242d4c414d941eff5710fe0a291be547f8d` |
+| `cong-cong/trustca-2019.crt` | TrustCA G1 | MIC National Root CA | 2024-06-10 | `bfb284bdecb1dc958a7e0bbd8418ab54d4e7866e440446b87631de21afb04ac7` |
+| `cong-cong/vnpay-ca-tsa.crt` | VNPAY-CA TSA | Vietnam National Root CA | 2029-05-08 | `d4937f5d2228b711daeac8a8b782338990a4c138283f8a38b2a984521eece37a` |
+| `cong-cong/vnpt-ca-2019.crt` | VNPT Certification Authority | MIC National Root CA | 2024-06-26 | `f20e908aa29477ce03f79b78a4e6646777bae432739f6f0f95f8864f33134b46` |
+| `cong-cong/vnptca.crt` | VNPT Certification Authority | MIC National Root CA | 2019-12-16 | `068927b4c1a38ae4db1e8f59a71a8c643d9dfbb53a674862387bd5aa7386247b` |
+| `cong-cong/vnpt-certification-timestamping-authority.crt` | VNPT Certification Timestamping Authority | Vietnam National Root CA | 2028-08-25 | `76413a7996a4ed77dc5406e98b4298a24ef8aecc929b554fb025552e41898eb1` |
+| `cong-cong/viettel-ca-2019.crt` | Viettel-CA | MIC National Root CA | 2024-05-13 | `caa2b4d762b8ed894b3cbad76e531834eee78bbbfe13d157bf27b64aa56975f1` |
+| `cong-cong/viettel-ca-rs-2026.crt` | Viettel-CA RS 2026 | VIETNAM NATIONAL ROOT CA - RS | 2031-03-29 | `2d729cb257cc1f61b79c8feef7da5063766ddea6e5af16ed7480bbb15342a6ff` |
+| `cong-cong/viettel-ca-timestamping.crt` | Viettel-CA Timestamping | Vietnam National Root CA | 2029-05-23 | `7e4aa634318d0c2daf0182b94b6b75d26cec7dab821ce3502bdb66745858e424` |
+| `cong-cong/cersafeca.crt` | SAFE-CA | MIC National Root CA | 2022-09-22 | `4e66e0073c9c217dbfa80697b0096fa61d71c1f32b29a12c2e2c37c0cac35881` |
+| `cong-cong/newtel-ca.crt` | NEWTEL-CA v2 | MIC National Root CA | 2022-10-25 | `db1e6e15647ba289c302d7ebab2a8387d008f874751d990e29f5a85fab72158c` |
+| `cong-cong/viettel-ca.crt` | Viettel-CA | MIC National Root CA | 2020-10-02 | `684caf190176d13158808ef193b2d20575399a87fd9e8c5bedc09065a184841a` |
+| `cong-cong/vnca-erd.crt` | VIETNAM NATIONAL CA - ERD | VIETNAM NATIONAL ROOT CA - EMA | 2051-05-01 | `ddb4d0266e266eb7bc6d98b071d78ce3020bc508ae08ee549a077a0e9496a040` |
+| `vnrca-ema.crt` | VIETNAM NATIONAL ROOT CA - EMA | VIETNAM NATIONAL ROOT CA - EMA | 2051-05-01 | `0d765aedfe7b12c7d11c7b5737507f24db22f8afe24be140eb5801cb0853a8f9` |
+| `cong-cong/vnca-lta.crt` | VIETNAM NATIONAL CA - LTA | VIETNAM NATIONAL ROOT CA - EMA | 2051-05-01 | `12a70606d2e04f9754481738800a87b1ff7d08736ae8f1c9344fef51470b3d1d` |
+| `vnrca-g3.crt` | Vietnam National Root CA G3 | Vietnam National Root CA G3 | 2049-06-20 | `7b3269e7d79aebbfae5095f45bbb7074771e690cb7df02b441062b12f7690ece` |
+| `vnrca-g3-2019.crt` | Vietnam National Root CA G3 | Vietnam National Root CA G3 | 2044-12-22 | `44c86c6b0dbb794bb32b127d45ec41b0838e43ca08020142bb60e88a5efca909` |
+| `vnrca-mobilepki.crt` | VIETNAM NATIONAL ROOT CA - MOBILEPKI | VIETNAM NATIONAL ROOT CA - MOBILEPKI | 2050-11-19 | `c75535d65c0ff7480a3d6f393d56da5f7c92ddcc071f4e9166c3f8d660ef836c` |
+| `vnrca-tsa.crt` | VIETNAM NATIONAL ROOT CA - TSA | VIETNAM NATIONAL ROOT CA - TSA | 2050-11-19 | `d343b3c5132f7d1676c3560025aefef036fceec073c33f18e075b3a21c8f8552` |

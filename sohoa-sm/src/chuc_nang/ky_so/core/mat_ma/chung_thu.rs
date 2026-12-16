@@ -13,6 +13,8 @@ const OID_CN: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.3");
 const OID_O: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.10");
 const OID_OU: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.11");
 const OID_TITLE: ObjectIdentifier = ObjectIdentifier::new_unwrap("2.5.4.12");
+/// `emailAddress` (PKCS#9) trong DN chủ thể.
+const OID_EMAIL: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.9.1");
 /// `rsaEncryption`.
 pub const OID_RSA: ObjectIdentifier = ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.1");
 /// `id-ecPublicKey`.
@@ -94,6 +96,23 @@ impl Cert {
     /// Chức vụ của chủ thể (thuộc tính `title`); rỗng nếu không có.
     pub fn title(&self) -> String {
         attribute(self.parsed.tbs_certificate().subject(), OID_TITLE).join(", ")
+    }
+
+    /// Email của chủ thể: thuộc tính `emailAddress` trong DN, không có thì địa chỉ email (rfc822Name) đầu tiên trong
+    /// Subject Alternative Name; rỗng nếu chứng thư không ghi.
+    pub fn email(&self) -> String {
+        let tbs = self.parsed.tbs_certificate();
+        if let Some(e) = attribute(tbs.subject(), OID_EMAIL).into_iter().next() {
+            return e;
+        }
+        let san = tbs.get_extension::<x509_cert::ext::pkix::SubjectAltName>().ok().flatten();
+        san.and_then(|(_, san)| {
+            san.0.iter().find_map(|g| match g {
+                x509_cert::ext::pkix::name::GeneralName::Rfc822Name(e) => Some(e.to_string()),
+                _ => None,
+            })
+        })
+        .unwrap_or_default()
     }
 
     /// Số serial dạng hex in hoa (như `X509Certificate2.SerialNumber`).

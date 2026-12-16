@@ -136,7 +136,7 @@ pub fn chay_lo(
 
     let nguoi_ky = {
         let c = khoa.certificate();
-        NguoiKy { ten: c.common_name(), chuc_vu: c.title(), co_quan: c.organization() }
+        NguoiKy { ten: c.common_name(), chuc_vu: c.title(), co_quan: c.organization(), email: c.email() }
     };
     let khoa = KhoaCoHan::moi(khoa, yc.han_ky);
     let giu = GiuCho::moi(&yc.ra, &yc.files);

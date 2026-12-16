@@ -101,6 +101,7 @@ pub(crate) fn muc(cn: &str, tp: &str, dung_duoc: bool) -> CertEntry {
         common_name: cn.into(),
         title: "Chủ tịch".into(),
         organization: "UBND xã Tân Lập".into(),
+        email: String::new(),
         subject: format!("CN={cn}, T=Chủ tịch, O=UBND xã Tân Lập, L=Quảng Trị, C=VN"),
         issuer: "CN=CA Nhà nước G2, O=Ban Cơ yếu Chính phủ, C=VN".into(),
         issuer_common_name: "CA Nhà nước G2".into(),
@@ -787,21 +788,21 @@ fn popup_thiet_ke_dau_keo_phan_chu_huy_thi_tra_lai_luu_thi_giu() {
     assert!(chu.x > 0.05 && (chu.x + chu.w - 1.0).abs() < 1e-6 && chu.h == 1.0, "cạnh trái vào trong, cạnh phải đứng yên: {chu:?}");
     t.h.get_by_role_and_label(Role::CheckBox, "Chức vụ").click();
     t.h.run_steps(3);
-    assert!(t.cfg.borrow().dong.chuc_vu);
+    assert!(!t.cfg.borrow().dong.chuc_vu, "Chức vụ mặc định bật, bấm thì tắt");
     // Thiết kế đã khác mẫu đang chọn: "Đóng" tắt cho tới khi Cập nhật mẫu; nút × đóng và bỏ thay đổi
     assert!(t.h.get_by_role_and_label(Role::Button, "Đóng").accesskit_node().is_disabled());
     t.h.get_by_role_and_label(Role::Button, "Đóng cửa sổ").click();
     t.h.run_steps(4);
     assert!(!t.man.borrow().hop_dau);
     assert_eq!(*t.cfg.borrow(), truoc, "Bấm × trả cấu hình về như lúc mở popup");
-    // Lần hai: bật dòng Cơ quan, Cập nhật mẫu rồi Đóng
+    // Lần hai: tắt dòng Cơ quan, Cập nhật mẫu rồi Đóng
     t.mo_hop_dau();
     t.h.get_by_role_and_label(Role::CheckBox, "Cơ quan").click();
     t.h.run_steps(3);
     t.h.get_by_role_and_label(Role::Button, "Cập nhật").click();
     t.h.run_steps(3);
     t.dong_hop_dau();
-    assert!(t.cfg.borrow().dong.co_quan && t.ghi_cfg.get() > 0);
+    assert!(!t.cfg.borrow().dong.co_quan && t.ghi_cfg.get() > 0);
     let _ = std::fs::remove_dir_all(&d);
 }
 

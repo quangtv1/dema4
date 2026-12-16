@@ -51,6 +51,18 @@ pub enum CaRole {
     RootQuocGia,
     /// Vietnam National Root CA - USBTOKEN.
     RootQuocGiaUsbToken,
+    /// Vietnam National Root CA - RS (ký số từ xa).
+    RootQuocGiaRs,
+    /// Vietnam National Root CA G3.
+    RootQuocGiaG3,
+    /// Vietnam National Root CA - MOBILEPKI (ký số trên thiết bị di động).
+    RootQuocGiaMobilePki,
+    /// Vietnam National Root CA - TSA (máy chủ dấu thời gian).
+    RootQuocGiaTsa,
+    /// Vietnam National Root CA - EMA (gốc của CA ERD / LTA).
+    RootQuocGiaEma,
+    /// MIC National Root CA: gốc quốc gia đời đầu (Bộ TT&TT, SHA-1), các CA cấp dưới đã hết hạn; giữ để kiểm chữ ký cũ.
+    RootMic,
     /// CA trung gian dưới Root CA quốc gia (chỉ giúp dựng chuỗi, không phải gốc).
     IntermediateQuocGia,
 }
@@ -65,6 +77,12 @@ impl CaRole {
             CaRole::IntermediateG2 => "CA trung gian G2",
             CaRole::RootQuocGia => "Root CA quốc gia",
             CaRole::RootQuocGiaUsbToken => "Root CA quốc gia USBTOKEN",
+            CaRole::RootQuocGiaRs => "Root CA quốc gia RS",
+            CaRole::RootQuocGiaG3 => "Root CA quốc gia G3",
+            CaRole::RootQuocGiaMobilePki => "Root CA quốc gia MOBILEPKI",
+            CaRole::RootQuocGiaTsa => "Root CA quốc gia TSA",
+            CaRole::RootQuocGiaEma => "Root CA quốc gia EMA",
+            CaRole::RootMic => "MIC National Root CA",
             CaRole::IntermediateQuocGia => "CA công cộng",
         }
     }
@@ -73,7 +91,16 @@ impl CaRole {
     pub const fn la_goc(self) -> bool {
         matches!(
             self,
-            CaRole::RootG1 | CaRole::RootG2 | CaRole::RootQuocGia | CaRole::RootQuocGiaUsbToken
+            CaRole::RootG1
+                | CaRole::RootG2
+                | CaRole::RootQuocGia
+                | CaRole::RootQuocGiaUsbToken
+                | CaRole::RootQuocGiaRs
+                | CaRole::RootQuocGiaG3
+                | CaRole::RootQuocGiaMobilePki
+                | CaRole::RootQuocGiaTsa
+                | CaRole::RootQuocGiaEma
+                | CaRole::RootMic
         )
     }
 }
@@ -100,7 +127,8 @@ impl std::fmt::Debug for PinnedCa {
 /// Chứng thư CA được ghim: năm của Ban Cơ yếu (theo `SignatureConstants.cs` của bản cũ), rồi Root CA quốc gia, rồi
 /// CA trung gian của các tổ chức cung cấp dịch vụ chứng thực công cộng (VNPT-CA, Viettel-CA, FPT, BKAV, MISA…).
 ///
-/// CA trung gian công cộng tải từ rootca.gov.vn, mỗi chứng thư đã kiểm chữ ký là do Root CA quốc gia G2 / USBTOKEN cấp.
+/// CA trung gian công cộng: toàn bộ danh mục công bố tại rootca.gov.vn/crt, mỗi chứng thư đã kiểm chữ ký là do một gốc
+/// quốc gia ghim ở đây cấp (G2, G3, USBTOKEN, RS, MOBILEPKI, TSA, EMA hoặc MIC cũ).
 /// Chúng chỉ giúp dựng chuỗi khi chữ ký hoặc token không kèm CA trung gian; điểm tin cậy vẫn là hai gốc quốc gia. Giữ
 /// cả bản đã hết hạn để kiểm được chữ ký cũ có dấu thời gian.
 pub static PINNED_CAS: &[PinnedCa] = &[
@@ -145,6 +173,12 @@ pub static PINNED_CAS: &[PinnedCa] = &[
         file_name: ca::QG_USBTOKEN_FILE,
         sha256_hex: ca::QG_USBTOKEN_SHA256,
         pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-usbtoken.crt"),
+    },
+    PinnedCa {
+        role: CaRole::RootQuocGiaRs,
+        file_name: ca::QG_RS_FILE,
+        sha256_hex: ca::QG_RS_SHA256,
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-rs.crt"),
     },
     PinnedCa {
         role: CaRole::IntermediateQuocGia,
@@ -513,6 +547,13 @@ pub static PINNED_CAS: &[PinnedCa] = &[
         sha256_hex: "95CF8F36C986E0C0F7E03761B17D7804072CB644B235A8F1C62107F8804A4889",
         pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnpt-smartca-rs.crt"),
     },
+    // VNPT SmartCA RS 2026 (hết hạn 2031-04-28), do Root CA quốc gia RS cấp
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnpt-smartca-rs-2026.crt",
+        sha256_hex: "6987DCEAD87FEB48E18CC332D0C8D0855179AA5976F4A5AEADBA479F9252B5FB",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnpt-smartca-rs-2026.crt"),
+    },
     // Viettel-CA RS (hết hạn 2027-09-26)
     PinnedCa {
         role: CaRole::IntermediateQuocGia,
@@ -526,6 +567,265 @@ pub static PINNED_CAS: &[PinnedCa] = &[
         file_name: "cong-cong/winca.crt",
         sha256_hex: "ACB6A4955B5E3FED58BF1F63070DBD33B56006F43532983A543372BA88232ADC",
         pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/winca.crt"),
+    },
+    // BkavCA (hết hạn 2020-05-15)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/bkavca.crt",
+        sha256_hex: "DDAB3AA11600215C08CA4CCBC18BE5204C171A48081A6CD73A95AA868E1258AF",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/bkavca.crt"),
+    },
+    // MIC National Root CA (hết hạn 2040-05-16)
+    PinnedCa {
+        role: CaRole::RootMic,
+        file_name: "micnrca.crt",
+        sha256_hex: "CA918D635BB130BEC97639E6AABF7EDBC4EB1310F8058B9419F467AE0230AD8C",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/micnrca.crt"),
+    },
+    // BkavCA (hết hạn 2024-05-10)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/bkavca-2019.crt",
+        sha256_hex: "AB7806EF11EE9DC76C9498A626EAC875384AE70866BEDBFF49F6830EEAB30E21",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/bkavca-2019.crt"),
+    },
+    // CA2 (hết hạn 2020-09-24)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/ca2.crt",
+        sha256_hex: "22A088DEDD18B017409157CCDCE931236492DF259459E7FAC424574DD06380E2",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/ca2.crt"),
+    },
+    // CA2 (hết hạn 2024-07-10)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/ca2-2019.crt",
+        sha256_hex: "B52FDBABC8B98E1665CCC413A94F31D5CEB3E47314C107F2D905F6286B26EC60",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/ca2-2019.crt"),
+    },
+    // CKCA (hết hạn 2016-11-11)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/ckca.crt",
+        sha256_hex: "0C2906D1A6D28C182123AB7974B002B551D8E7B5243232D8AAC10000B80D329C",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/ckca.crt"),
+    },
+    // EFY-CA (hết hạn 2023-07-18)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/efy-ca.crt",
+        sha256_hex: "78B775B5C62B409CF088AA3316074152325582F8F5DF7B6A2CCD71F70480877C",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/efy-ca.crt"),
+    },
+    // FPT Certification Authority (hết hạn 2020-10-21)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/fpt-ca.crt",
+        sha256_hex: "406BA8BE66EAD6D01672F1E137CC35A778E2F289EDD3F9E7580964190B83C761",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/fpt-ca.crt"),
+    },
+    // FPT Certification Authority (hết hạn 2024-06-01)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/fpt-ca-2019.crt",
+        sha256_hex: "47A8679E03B9E7078539A06ED556CA0BACEF07426AF9834612009A76079BA263",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/fpt-ca-2019.crt"),
+    },
+    // FPT Certification Authority RS 2026 (hết hạn 2031-11-25)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/fpt-certification-authority-rs-2026.crt",
+        sha256_hex: "348F9556F0DE76E17755DF03E0FACBC25C81A2E9BF8CEE36C27E399E44820FDC",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/fpt-certification-authority-rs-2026.crt"),
+    },
+    // FPT Certification Authority Timestamping (hết hạn 2028-06-07)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/fpt-certification-authority-timestamping.crt",
+        sha256_hex: "17C81E9AB51D4450E684861213B6B57BE34B9AD27909D6D5E013D629001862D0",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/fpt-certification-authority-timestamping.crt"),
+    },
+    // I-CA SHA-256 (hết hạn 2030-10-08)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/i-ca-2025-2030.crt",
+        sha256_hex: "253DB450E9F2140B84D117C38A71F7860465A141F906558A4DA9062582B4F0BE",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/i-ca-2025-2030.crt"),
+    },
+    // Intrust Time-Stamping Authority (hết hạn 2029-07-09)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/intrust-time-stamping-authority.crt",
+        sha256_hex: "85FA4B233DC539861D00C7D857A4657E0E672A055191E8648F1A0517A5EF4897",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/intrust-time-stamping-authority.crt"),
+    },
+    // LCS-CA G1 (hết hạn 2025-03-20)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/lcs-ca-g1.crt",
+        sha256_hex: "4B8F1ADD930B6B143B691DE4AD25D6FA06F5D3DA87F4D2DC13B03E77B1E77AD9",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/lcs-ca-g1.crt"),
+    },
+    // LCS-CA G2 (hết hạn 2029-11-12)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/lcs-ca-g2.crt",
+        sha256_hex: "74BC74FAFD0C4000830764A2716DC69BA31698295A0EEF16B82F0099FCDA34BC",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/lcs-ca-g2.crt"),
+    },
+    // MISA-CA RS (hết hạn 2031-05-28)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/misa-ca-rs2026.crt",
+        sha256_hex: "626BC107F65EB15BB1E456A1DB71853E0BB36CA754A3273E84276F1987AEB010",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/misa-ca-rs2026.crt"),
+    },
+    // MK CA - SmartCA (hết hạn 2030-12-24)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/mkcars.crt",
+        sha256_hex: "D8274658DDADE5FCA58200E2901C0B3A154CEBC3D1A43920D8E2EF67D3E72885",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/mkcars.crt"),
+    },
+    // SmartSign (hết hạn 2022-07-24)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/smartsigncer.crt",
+        sha256_hex: "591E6796472780FCF98D2E6797C8249457726DEE54A264307D9B51193CDBD5FD",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/smartsigncer.crt"),
+    },
+    // Time Stamp CA2 (hết hạn 2029-10-08)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/time-stamp-ca2.crt",
+        sha256_hex: "C54B8473B9DCA256A6D16939D65CD242D4C414D941EFF5710FE0A291BE547F8D",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/time-stamp-ca2.crt"),
+    },
+    // TrustCA G1 (hết hạn 2024-06-10)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/trustca-2019.crt",
+        sha256_hex: "BFB284BDECB1DC958A7E0BBD8418AB54D4E7866E440446B87631DE21AFB04AC7",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/trustca-2019.crt"),
+    },
+    // VNPAY-CA TSA (hết hạn 2029-05-08)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnpay-ca-tsa.crt",
+        sha256_hex: "D4937F5D2228B711DAEAC8A8B782338990A4C138283F8A38B2A984521EECE37A",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnpay-ca-tsa.crt"),
+    },
+    // VNPT Certification Authority (hết hạn 2024-06-26)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnpt-ca-2019.crt",
+        sha256_hex: "F20E908AA29477CE03F79B78A4E6646777BAE432739F6F0F95F8864F33134B46",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnpt-ca-2019.crt"),
+    },
+    // VNPT Certification Authority (hết hạn 2019-12-16)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnptca.crt",
+        sha256_hex: "068927B4C1A38AE4DB1E8F59A71A8C643D9DFBB53A674862387BD5AA7386247B",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnptca.crt"),
+    },
+    // VNPT Certification Timestamping Authority (hết hạn 2028-08-25)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnpt-certification-timestamping-authority.crt",
+        sha256_hex: "76413A7996A4ED77DC5406E98B4298A24EF8AECC929B554FB025552E41898EB1",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnpt-certification-timestamping-authority.crt"),
+    },
+    // Viettel-CA (hết hạn 2024-05-13)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/viettel-ca-2019.crt",
+        sha256_hex: "CAA2B4D762B8ED894B3CBAD76E531834EEE78BBBFE13D157BF27B64AA56975F1",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/viettel-ca-2019.crt"),
+    },
+    // Viettel-CA RS 2026 (hết hạn 2031-03-29)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/viettel-ca-rs-2026.crt",
+        sha256_hex: "2D729CB257CC1F61B79C8FEEF7DA5063766DDEA6E5AF16ED7480BBB15342A6FF",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/viettel-ca-rs-2026.crt"),
+    },
+    // Viettel-CA Timestamping (hết hạn 2029-05-23)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/viettel-ca-timestamping.crt",
+        sha256_hex: "7E4AA634318D0C2DAF0182B94B6B75D26CEC7DAB821CE3502BDB66745858E424",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/viettel-ca-timestamping.crt"),
+    },
+    // SAFE-CA (hết hạn 2022-09-22)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/cersafeca.crt",
+        sha256_hex: "4E66E0073C9C217DBFA80697B0096FA61D71C1F32B29A12C2E2C37C0CAC35881",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/cersafeca.crt"),
+    },
+    // NEWTEL-CA v2 (hết hạn 2022-10-25)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/newtel-ca.crt",
+        sha256_hex: "DB1E6E15647BA289C302D7EBAB2A8387D008F874751D990E29F5A85FAB72158C",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/newtel-ca.crt"),
+    },
+    // Viettel-CA (hết hạn 2020-10-02)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/viettel-ca.crt",
+        sha256_hex: "684CAF190176D13158808EF193B2D20575399A87FD9E8C5BEDC09065A184841A",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/viettel-ca.crt"),
+    },
+    // VIETNAM NATIONAL CA - ERD (hết hạn 2051-05-01)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnca-erd.crt",
+        sha256_hex: "DDB4D0266E266EB7BC6D98B071D78CE3020BC508AE08EE549A077A0E9496A040",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnca-erd.crt"),
+    },
+    // VIETNAM NATIONAL ROOT CA - EMA (hết hạn 2051-05-01)
+    PinnedCa {
+        role: CaRole::RootQuocGiaEma,
+        file_name: "vnrca-ema.crt",
+        sha256_hex: "0D765AEDFE7B12C7D11C7B5737507F24DB22F8AFE24BE140EB5801CB0853A8F9",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-ema.crt"),
+    },
+    // VIETNAM NATIONAL CA - LTA (hết hạn 2051-05-01)
+    PinnedCa {
+        role: CaRole::IntermediateQuocGia,
+        file_name: "cong-cong/vnca-lta.crt",
+        sha256_hex: "12A70606D2E04F9754481738800A87B1FF7D08736AE8F1C9344FEF51470B3D1D",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/cong-cong/vnca-lta.crt"),
+    },
+    // Vietnam National Root CA G3 (hết hạn 2049-06-20)
+    PinnedCa {
+        role: CaRole::RootQuocGiaG3,
+        file_name: "vnrca-g3.crt",
+        sha256_hex: "7B3269E7D79AEBBFAE5095F45BBB7074771E690CB7DF02B441062B12F7690ECE",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-g3.crt"),
+    },
+    // Vietnam National Root CA G3 (hết hạn 2044-12-22)
+    PinnedCa {
+        role: CaRole::RootQuocGiaG3,
+        file_name: "vnrca-g3-2019.crt",
+        sha256_hex: "44C86C6B0DBB794BB32B127D45EC41B0838E43CA08020142BB60E88A5EFCA909",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-g3-2019.crt"),
+    },
+    // VIETNAM NATIONAL ROOT CA - MOBILEPKI (hết hạn 2050-11-19)
+    PinnedCa {
+        role: CaRole::RootQuocGiaMobilePki,
+        file_name: "vnrca-mobilepki.crt",
+        sha256_hex: "C75535D65C0FF7480A3D6F393D56DA5F7C92DDCC071F4E9166C3F8D660EF836C",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-mobilepki.crt"),
+    },
+    // VIETNAM NATIONAL ROOT CA - TSA (hết hạn 2050-11-19)
+    PinnedCa {
+        role: CaRole::RootQuocGiaTsa,
+        file_name: "vnrca-tsa.crt",
+        sha256_hex: "D343B3C5132F7D1676C3560025AEFEF036FCEEC073C33F18E075B3A21C8F8552",
+        pem: include_bytes!("../../../../../assets/ky_so/ca/vnrca-tsa.crt"),
     },
 ];
 
@@ -727,6 +1027,10 @@ mod tests {
         for f in [ca::VNPT_SHA2_FILE, ca::VNPT_SHA256_FILE, ca::VIETTEL_SHA2_FILE, ca::VIETTEL_SHA256_FILE] {
             assert_eq!(info(f).issuer, qg.subject, "{f}");
         }
+        // VNPT SmartCA RS 2026 do gốc mới Root CA quốc gia RS cấp
+        let rs = info(ca::QG_RS_FILE);
+        assert_eq!(rs.issuer, rs.subject);
+        assert_eq!(info("cong-cong/vnpt-smartca-rs-2026.crt").issuer, rs.subject);
     }
 
     #[test]
@@ -743,6 +1047,11 @@ mod tests {
         assert_eq!(count(CaRole::IntermediateG2), 2);
         assert_eq!(count(CaRole::RootQuocGia), 1);
         assert_eq!(count(CaRole::RootQuocGiaUsbToken), 1);
-        assert_eq!(count(CaRole::IntermediateQuocGia), 55, "VNPT-CA, Viettel-CA và các CA công cộng khác dưới gốc quốc gia");
+        assert_eq!(count(CaRole::RootQuocGiaRs), 1);
+        assert_eq!(count(CaRole::RootQuocGiaG3), 2);
+        for r in [CaRole::RootQuocGiaMobilePki, CaRole::RootQuocGiaTsa, CaRole::RootQuocGiaEma, CaRole::RootMic] {
+            assert_eq!(count(r), 1, "{r:?}");
+        }
+        assert_eq!(count(CaRole::IntermediateQuocGia), 87, "VNPT-CA, Viettel-CA và các CA công cộng khác dưới gốc quốc gia");
     }
 }

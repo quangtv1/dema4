@@ -282,9 +282,11 @@ pub enum DinhDangNgay {
     IsoNgay,
     /// `yyyy-MM-ddTHH:mm:ss`
     IsoGio,
-    /// `yyyy-MM-ddTHH:mm:ss.fff` (mặc định, ví dụ `2026-12-16T11:08:17.123+07:00`)
-    #[default]
+    /// `yyyy-MM-ddTHH:mm:ss.fff`
     IsoMiligiay,
+    /// `dd.MM.yyyy HH:mm:ss` (mặc định, ví dụ `30.12.2022 10:32:34 +07:00`)
+    #[default]
+    ChamVn,
     /// `MM/dd/yyyy HH:mm:ss`
     MyNgayGio,
     /// `yyyy.MM.dd HH:mm:ss`
@@ -292,8 +294,18 @@ pub enum DinhDangNgay {
 }
 
 impl DinhDangNgay {
-    pub const TAT_CA: [Self; 9] =
-        [Self::IsoMiligiay, Self::IsoGio, Self::IsoNgay, Self::NgayGioGiay, Self::NgayGio, Self::NgayGioMiligiay, Self::Ngay, Self::MyNgayGio, Self::ChamNgayGio];
+    pub const TAT_CA: [Self; 10] = [
+        Self::ChamVn,
+        Self::IsoMiligiay,
+        Self::IsoGio,
+        Self::IsoNgay,
+        Self::NgayGioGiay,
+        Self::NgayGio,
+        Self::NgayGioMiligiay,
+        Self::Ngay,
+        Self::MyNgayGio,
+        Self::ChamNgayGio,
+    ];
 
     /// Tên hiện trong danh sách chọn.
     pub fn ten(self) -> &'static str {
@@ -307,6 +319,7 @@ impl DinhDangNgay {
             Self::IsoMiligiay => "ISO (yyyy-MM-ddTHH:mm:ss.fff)",
             Self::MyNgayGio => "MM/dd/yyyy HH:mm:ss",
             Self::ChamNgayGio => "yyyy.MM.dd HH:mm:ss",
+            Self::ChamVn => "dd.MM.yyyy HH:mm:ss",
         }
     }
 
@@ -321,6 +334,7 @@ impl DinhDangNgay {
             Self::IsoMiligiay => "iso_ms",
             Self::MyNgayGio => "my_ngay_gio",
             Self::ChamNgayGio => "cham_ngay_gio",
+            Self::ChamVn => "cham_vn",
         }
     }
 
@@ -397,6 +411,7 @@ pub fn chu_ngay_ky(unix: i64, ms: u32, dinh_dang: DinhDangNgay, mui: MuiGio) -> 
         DinhDangNgay::IsoMiligiay => format!("{y:04}-{mo:02}-{d:02}T{h:02}:{mi:02}:{s:02}.{ms:03}"),
         DinhDangNgay::MyNgayGio => format!("{mo:02}/{d:02}/{y:04} {h:02}:{mi:02}:{s:02}"),
         DinhDangNgay::ChamNgayGio => format!("{y:04}.{mo:02}.{d:02} {h:02}:{mi:02}:{s:02}"),
+        DinhDangNgay::ChamVn => format!("{d:02}.{mo:02}.{y:04} {h:02}:{mi:02}:{s:02}"),
     };
     if !dinh_dang.co_gio() || mui == MuiGio::Khong {
         return ngay;
@@ -434,7 +449,14 @@ impl BoCucTuDo {
     };
 }
 
-/// Các dòng thông tin hiện trong dấu.
+/// Các trường thông tin của dấu theo chỉ số cố định (chỉ số này dùng cho kiểu chữ từng đoạn [`KieuDoan`]): khoá lưu
+/// cấu hình và tiêu đề in trong dấu.
+pub const TRUONG: [(&str, &str); SO_DONG_THONG_TIN] =
+    [("ky_boi", "Người ký"), ("chuc_vu", "Chức vụ"), ("co_quan", "Cơ quan"), ("ngay", "Thời gian ký"), ("ly_do", "Lý do"), ("email", "Email")];
+/// Chỉ số trường Email trong [`TRUONG`].
+pub const TRUONG_EMAIL: usize = 5;
+
+/// Các trường thông tin hiện trong dấu và thứ tự in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DongHien {
     pub ky_boi: bool,
@@ -442,19 +464,34 @@ pub struct DongHien {
     pub co_quan: bool,
     pub ngay: bool,
     pub ly_do: bool,
+    pub email: bool,
+    /// Thứ tự in: hoán vị các chỉ số của [`TRUONG`].
+    pub thu_tu: [u8; SO_DONG_THONG_TIN],
 }
 
 impl Default for DongHien {
+    /// Người ký, Chức vụ, Email, Cơ quan, Thời gian ký (Lý do tắt).
     fn default() -> Self {
-        Self { ky_boi: true, chuc_vu: false, co_quan: false, ngay: true, ly_do: false }
+        Self { ky_boi: true, chuc_vu: true, co_quan: true, ngay: true, ly_do: false, email: true, thu_tu: Self::THU_TU_MAC_DINH }
     }
 }
 
 impl DongHien {
-    const TEN: [&'static str; 5] = ["ky_boi", "chuc_vu", "co_quan", "ngay", "ly_do"];
+    pub const THU_TU_MAC_DINH: [u8; SO_DONG_THONG_TIN] = [0, 1, 5, 2, 3, 4];
 
-    fn mang(&mut self) -> [&mut bool; 5] {
-        [&mut self.ky_boi, &mut self.chuc_vu, &mut self.co_quan, &mut self.ngay, &mut self.ly_do]
+    fn mang(&mut self) -> [&mut bool; SO_DONG_THONG_TIN] {
+        [&mut self.ky_boi, &mut self.chuc_vu, &mut self.co_quan, &mut self.ngay, &mut self.ly_do, &mut self.email]
+    }
+
+    /// Trường chỉ số `i` (theo [`TRUONG`]) đang bật.
+    pub fn bat(mut self, i: usize) -> bool {
+        self.mang().get(i).is_some_and(|b| **b)
+    }
+
+    /// Ô bật / tắt của trường chỉ số `i`.
+    pub fn bat_mut(&mut self, i: usize) -> &mut bool {
+        let [a, b, c, d, e, f] = self.mang();
+        [a, b, c, d, e, f].into_iter().nth(i).expect("chỉ số trường hợp lệ")
     }
 
     /// Số dòng đang bật.
@@ -462,20 +499,38 @@ impl DongHien {
         self.mang().into_iter().filter(|b| **b).count()
     }
 
-    fn khoa(mut self) -> String {
-        let bat: Vec<&str> = self.mang().into_iter().zip(Self::TEN).filter(|(b, _)| **b).map(|(_, t)| t).collect();
-        bat.join(",")
+    /// Đưa trường ở vị trí in `tu` sang vị trí `den`, các trường giữa dồn lại (như kéo thả).
+    pub fn di_chuyen(&mut self, tu: usize, den: usize) {
+        if tu < SO_DONG_THONG_TIN && den < SO_DONG_THONG_TIN {
+            let mut v = self.thu_tu.to_vec();
+            let x = v.remove(tu);
+            v.insert(den, x);
+            self.thu_tu.copy_from_slice(&v);
+        }
     }
 
-    /// Đọc danh sách tên dòng ngăn bằng dấu phẩy; không còn dòng nào thì `None`.
+    /// Các trường theo thứ tự in, `!` trước trường đang tắt: `ky_boi,chuc_vu,email,co_quan,ngay,!ly_do`.
+    fn khoa(self) -> String {
+        self.thu_tu.iter().map(|&i| i as usize).map(|i| format!("{}{}", if self.bat(i) { "" } else { "!" }, TRUONG[i].0)).collect::<Vec<_>>().join(",")
+    }
+
+    /// Đọc danh sách trường ngăn bằng dấu phẩy (bản cũ chỉ liệt kê các trường bật). Trường không có trong danh sách thì
+    /// tắt và xếp sau theo thứ tự mặc định; không còn trường nào bật thì `None`.
     fn tu_khoa(v: &str) -> Option<Self> {
-        let mut d = Self { ky_boi: false, chuc_vu: false, co_quan: false, ngay: false, ly_do: false };
-        let mut co = false;
-        for (b, t) in d.mang().into_iter().zip(Self::TEN) {
-            *b = v.split(',').any(|x| x.trim() == t);
-            co |= *b;
+        let mut d = Self { ky_boi: false, chuc_vu: false, co_quan: false, ngay: false, ly_do: false, email: false, thu_tu: [0; SO_DONG_THONG_TIN] };
+        let mut thu_tu: Vec<u8> = Vec::with_capacity(SO_DONG_THONG_TIN);
+        for x in v.split(',').map(str::trim) {
+            let (tat, ten) = x.strip_prefix('!').map_or((false, x), |t| (true, t));
+            let Some(i) = TRUONG.iter().position(|(k, _)| *k == ten) else { continue };
+            if thu_tu.contains(&(i as u8)) {
+                continue;
+            }
+            thu_tu.push(i as u8);
+            *d.bat_mut(i) = !tat;
         }
-        co.then_some(d)
+        thu_tu.extend(Self::THU_TU_MAC_DINH.iter().filter(|i| !thu_tu.contains(i)).collect::<Vec<_>>());
+        d.thu_tu.copy_from_slice(&thu_tu);
+        (d.so_bat() > 0).then_some(d)
     }
 }
 
@@ -509,12 +564,12 @@ pub struct KieuChu {
     pub hoa: bool,
 }
 
-/// Số dòng thông tin (Ký bởi, Chức vụ, Cơ quan, Ngày ký, Lý do) và số đoạn mỗi dòng (tiêu đề, thông tin).
-pub const SO_DONG_THONG_TIN: usize = 5;
+/// Số trường thông tin (xem [`TRUONG`]) và số đoạn mỗi dòng (tiêu đề, thông tin).
+pub const SO_DONG_THONG_TIN: usize = 6;
 pub const SO_DOAN_MOI_DONG: usize = 2;
 
-/// Kiểu chữ riêng của từng đoạn trong cụm thông tin: `[dòng][0 = tiêu đề như "Ký bởi:", 1 = thông tin lấy từ chứng
-/// thư]`, dòng theo thứ tự Ký bởi, Chức vụ, Cơ quan, Ngày ký, Lý do. `None` = theo kiểu chung của cả cụm.
+/// Kiểu chữ riêng của từng đoạn trong cụm thông tin: `[trường][0 = tiêu đề như "Người ký:", 1 = thông tin lấy từ
+/// chứng thư]`, trường theo chỉ số của [`TRUONG`] (không theo thứ tự in). `None` = theo kiểu chung của cả cụm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct KieuDoan(pub [[Option<KieuChu>; SO_DOAN_MOI_DONG]; SO_DONG_THONG_TIN]);
 
@@ -541,7 +596,11 @@ impl KieuDoan {
     }
 
     fn tu_khoa(v: &str) -> Option<Self> {
-        let ky: Vec<char> = v.trim().chars().collect();
+        let mut ky: Vec<char> = v.trim().chars().collect();
+        // Bản cũ có 5 trường (chưa có Email): trường thêm sau theo kiểu chung
+        if ky.len() == 5 * SO_DOAN_MOI_DONG {
+            ky.resize(SO_DONG_THONG_TIN * SO_DOAN_MOI_DONG, '-');
+        }
         if ky.len() != SO_DONG_THONG_TIN * SO_DOAN_MOI_DONG {
             return None;
         }
@@ -615,7 +674,7 @@ pub struct MauDau {
 
 /// Các mẫu dấu đặt sẵn của ứng dụng; mẫu đầu trùng với mặc định của cấu hình.
 pub fn mau_dau_san() -> Vec<MauDau> {
-    let dong = |ky_boi, chuc_vu, co_quan, ngay, ly_do| DongHien { ky_boi, chuc_vu, co_quan, ngay, ly_do };
+    let dong = |ky_boi, chuc_vu, co_quan, ngay, ly_do| DongHien { ky_boi, chuc_vu, co_quan, ngay, ly_do, email: false, thu_tu: DongHien::THU_TU_MAC_DINH };
     let goc = MauDau {
         ten: MAU_DAU_MAC_DINH.into(),
         hien_thi: SignatureMode::ImageAndText,
@@ -796,7 +855,7 @@ impl Default for CauHinhKySo {
             dong: DongHien::default(),
             dinh_dang_ngay: DinhDangNgay::default(),
             mui_gio: MuiGio::default(),
-            an_tieu_de: true,
+            an_tieu_de: false,
             in_hoa: false,
             bo_cuc: ImageLayout::Left,
             ty_le_anh: None,
@@ -1042,24 +1101,20 @@ impl CauHinhKySo {
 
     /// Các dòng chữ của dấu theo những dòng đang bật; dòng không có nội dung thì bỏ, không còn dòng nào thì giữ
     /// "Ký bởi".
-    pub fn dong_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, gio: &str) -> Vec<String> {
-        self.doan_thong_tin(ten, chuc_vu, co_quan, gio).into_iter().map(|(_, nhan, gia_tri)| nhan + &gia_tri).collect()
+    pub fn dong_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, email: &str, gio: &str) -> Vec<String> {
+        self.doan_thong_tin(ten, chuc_vu, co_quan, email, gio).into_iter().map(|(_, nhan, gia_tri)| nhan + &gia_tri).collect()
     }
 
     /// Như [`Self::dong_thong_tin`] nhưng mỗi dòng tách hai đoạn: `(thứ tự dòng trong [`KieuDoan`], tiêu đề kèm
     /// ": ", thông tin)`; bật [`Self::an_tieu_de`] thì tiêu đề rỗng.
-    pub fn doan_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, gio: &str) -> Vec<(usize, String, String)> {
+    pub fn doan_thong_tin(&self, ten: &str, chuc_vu: &str, co_quan: &str, email: &str, gio: &str) -> Vec<(usize, String, String)> {
         let d = self.dong;
-        let ung = [
-            (d.ky_boi, "Ký bởi", ten),
-            (d.chuc_vu, "Chức vụ", chuc_vu),
-            (d.co_quan, "Cơ quan", co_quan),
-            (d.ngay, "Ngày ký", gio),
-            (d.ly_do, "Lý do", self.ly_do.as_str()),
-        ];
+        // Giá trị theo chỉ số của `TRUONG`; in theo `d.thu_tu`
+        let gia_tri = [ten, chuc_vu, co_quan, gio, self.ly_do.as_str(), email];
+        let doan = |i: usize, v: &str| (i, self.chu_in(i, 0, &self.tieu_de(TRUONG[i].1)), self.chu_in(i, 1, v.trim()));
         let dong: Vec<(usize, String, String)> =
-            ung.iter().enumerate().filter(|(_, (bat, _, v))| *bat && !v.trim().is_empty()).map(|(i, (_, nhan, v))| (i, self.chu_in(i, 0, &self.tieu_de(nhan)), self.chu_in(i, 1, v.trim()))).collect();
-        if dong.is_empty() { vec![(0, self.chu_in(0, 0, &self.tieu_de("Ký bởi")), self.chu_in(0, 1, ten))] } else { dong }
+            d.thu_tu.iter().map(|&i| i as usize).filter(|&i| d.bat(i) && !gia_tri[i].trim().is_empty()).map(|i| doan(i, gia_tri[i])).collect();
+        if dong.is_empty() { vec![doan(0, ten)] } else { dong }
     }
 
     /// Chữ của đoạn `phan` ở dòng `dong`: in hoa khi đoạn đó đặt kiểu in hoa.
@@ -1439,10 +1494,10 @@ mod tests {
             anh2_lat: false,
             dau_o: Some(BoCucTuDo { anh: PartBox { x: 0.0, y: 0.0, w: 0.25, h: 1.0 }, anh2: PartBox { x: 0.5, y: 0.125, w: 0.5, h: 0.75 }, chu: PartBox { x: 0.25, y: 0.0, w: 0.75, h: 0.5 }, chu_giua: true }),
             dau_co_mm: (70.0, 42.5),
-            dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: false, ngay: false, ly_do: true },
+            dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: false, ngay: false, ly_do: true, email: false, thu_tu: [4, 3, 5, 2, 1, 0] },
             dinh_dang_ngay: DinhDangNgay::NgayGio,
             mui_gio: MuiGio::GmtNgoac,
-            an_tieu_de: false,
+            an_tieu_de: true,
             in_hoa: true,
             bo_cuc: ImageLayout::Bottom,
             ty_le_anh: Some(40),
@@ -1631,17 +1686,39 @@ mod tests {
 
     #[test]
     fn dong_thong_tin_theo_cac_dong_dang_bat() {
-        let mut c = CauHinhKySo { an_tieu_de: false, ..Default::default() };
-        assert_eq!(c.dong_thong_tin("An", "Chủ tịch", "UBND", "01/12/2026 10:00"), ["Ký bởi: An", "Ngày ký: 01/12/2026 10:00"]);
-        c.dong = DongHien { ky_boi: true, chuc_vu: true, co_quan: true, ngay: false, ly_do: true };
+        let mut c = CauHinhKySo::default();
+        // Mặc định như mẫu: Người ký, Chức vụ, Email, Cơ quan, Thời gian ký (có tiêu đề)
+        assert_eq!(
+            c.dong_thong_tin("An", "Chủ tịch", "UBND", "an@x.vn", "01/12/2026 10:00"),
+            ["Người ký: An", "Chức vụ: Chủ tịch", "Email: an@x.vn", "Cơ quan: UBND", "Thời gian ký: 01/12/2026 10:00"]
+        );
+        c.dong = DongHien { ky_boi: true, chuc_vu: true, co_quan: true, ngay: false, ly_do: true, email: false, thu_tu: DongHien::THU_TU_MAC_DINH };
         c.ly_do = "Phê duyệt".into();
-        assert_eq!(c.dong_thong_tin("An", "Chủ tịch", "UBND", "x"), ["Ký bởi: An", "Chức vụ: Chủ tịch", "Cơ quan: UBND", "Lý do: Phê duyệt"]);
+        assert_eq!(c.dong_thong_tin("An", "Chủ tịch", "UBND", "e", "x"), ["Người ký: An", "Chức vụ: Chủ tịch", "Cơ quan: UBND", "Lý do: Phê duyệt"]);
+        // Đổi thứ tự: Cơ quan lên đầu
+        c.dong.di_chuyen(3, 0);
+        assert_eq!(c.dong.thu_tu[0], 2);
+        assert_eq!(c.dong_thong_tin("An", "Chủ tịch", "UBND", "e", "x")[0], "Cơ quan: UBND");
         // Chứng thư không ghi chức vụ / cơ quan, lý do trống: bỏ các dòng đó
         c.ly_do.clear();
-        assert_eq!(c.dong_thong_tin("An", "", " ", "x"), ["Ký bởi: An"]);
-        // Không còn dòng nào có nội dung: vẫn giữ "Ký bởi"
-        c.dong = DongHien { ky_boi: false, chuc_vu: true, co_quan: false, ngay: false, ly_do: false };
-        assert_eq!(c.dong_thong_tin("An", "", "", "x"), ["Ký bởi: An"]);
+        assert_eq!(c.dong_thong_tin("An", "", " ", "", "x"), ["Người ký: An"]);
+        // Không còn dòng nào có nội dung: vẫn giữ "Người ký"
+        c.dong = DongHien { ky_boi: false, chuc_vu: true, co_quan: false, ngay: false, ly_do: false, email: false, thu_tu: DongHien::THU_TU_MAC_DINH };
+        assert_eq!(c.dong_thong_tin("An", "", "", "", "x"), ["Người ký: An"]);
+    }
+
+    #[test]
+    fn dong_hien_doc_ban_cu_va_luu_thu_tu() {
+        // Bản cũ chỉ liệt kê các dòng bật: giữ thứ tự in, các trường còn lại tắt
+        let d = DongHien::tu_khoa("ky_boi,ngay").unwrap();
+        assert!(d.ky_boi && d.ngay && !d.email && !d.chuc_vu);
+        assert_eq!(&d.thu_tu[..2], &[0, 3]);
+        let mut moi = DongHien::default();
+        moi.di_chuyen(5, 1);
+        assert_eq!(DongHien::tu_khoa(&moi.khoa()), Some(moi));
+        assert_eq!(DongHien::default().khoa(), "ky_boi,chuc_vu,email,co_quan,ngay,!ly_do");
+        // Kiểu đoạn bản cũ (5 trường) vẫn đọc được
+        assert!(KieuDoan::tu_khoa("tt--tttttt").is_some());
     }
 
     #[test]
@@ -1722,20 +1799,21 @@ mod tests {
         assert_eq!(t(DinhDangNgay::ChamNgayGio, MuiGio::Lech), "2026.11.19 10:00:00 +07:00");
         assert_eq!(t(DinhDangNgay::IsoNgay, MuiGio::GmtNgoac), "2026-11-19", "chỉ có ngày thì không ghi múi giờ");
         let md = CauHinhKySo::default();
-        assert_eq!(chu_ngay_ky(1_795_057_200, 123, md.dinh_dang_ngay, md.mui_gio), "2026-11-19T10:00:00.123+07:00", "mặc định ISO có mili giây");
+        assert_eq!(chu_ngay_ky(1_795_057_200, 123, md.dinh_dang_ngay, md.mui_gio), "19.11.2026 10:00:00 +07:00", "mặc định như mẫu");
         let c = CauHinhKySo { dinh_dang_ngay: DinhDangNgay::NgayGio, mui_gio: MuiGio::GmtNgoac, ..Default::default() };
         let d = doc(&c.ghi_khoa());
         assert_eq!((d.dinh_dang_ngay, d.mui_gio), (DinhDangNgay::NgayGio, MuiGio::GmtNgoac));
-        let an = CauHinhKySo::default();
-        assert_eq!(an.dong_thong_tin("An", "", "", "01/12/2026"), ["An", "01/12/2026"], "mặc định ẩn tiêu đề, chỉ còn người ký và thời gian");
+        let an = CauHinhKySo { an_tieu_de: true, ..Default::default() };
+        assert_eq!(an.dong_thong_tin("An", "", "", "", "01/12/2026"), ["An", "01/12/2026"], "ẩn tiêu đề: chỉ còn thông tin");
         let hien = CauHinhKySo { an_tieu_de: false, in_hoa: true, ..Default::default() };
-        assert_eq!(hien.dong_thong_tin("Ủy ban phường", "", "", "01/12/2026"), ["KÝ BỞI: ỦY BAN PHƯỜNG", "NGÀY KÝ: 01/12/2026"]);
+        assert_eq!(hien.dong_thong_tin("Ủy ban phường", "", "", "", "01/12/2026"), ["NGƯỜI KÝ: ỦY BAN PHƯỜNG", "THỜI GIAN KÝ: 01/12/2026"]);
         // In hoa riêng một đoạn: chỉ đoạn thông tin người ký
         let mut rieng = CauHinhKySo { an_tieu_de: false, ..Default::default() };
         rieng.kieu_doan.0[0][1] = Some(KieuChu { hoa: true, ..Default::default() });
-        assert_eq!(rieng.dong_thong_tin("Ủy ban phường", "", "", "x"), ["Ký bởi: ỦY BAN PHƯỜNG", "Ngày ký: x"]);
+        assert_eq!(rieng.dong_thong_tin("Ủy ban phường", "", "", "", "x"), ["Người ký: ỦY BAN PHƯỜNG", "Thời gian ký: x"]);
         assert_eq!(KieuDoan::tu_khoa(&rieng.kieu_doan.khoa()), Some(rieng.kieu_doan));
-        let d = doc(&hien.ghi_khoa());
-        assert!(!d.an_tieu_de && d.in_hoa);
+        let d = doc(&an.ghi_khoa());
+        assert!(d.an_tieu_de);
+        assert!(doc(&hien.ghi_khoa()).in_hoa);
     }
 }

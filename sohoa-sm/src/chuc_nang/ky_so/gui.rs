@@ -835,7 +835,7 @@ impl ManKySo {
 
     /// Người ký của chứng thư đang chọn (rỗng khi chưa có), để xem trước các dòng chữ của dấu.
     pub(crate) fn nguoi_xem(&self) -> thiet_ke_dau::NguoiXem {
-        self.chung_thu.chung_thu_chon().map(|c| thiet_ke_dau::NguoiXem { ten: c.common_name.clone(), chuc_vu: c.title.clone(), co_quan: c.organization.clone() }).unwrap_or_default()
+        self.chung_thu.chung_thu_chon().map(|c| thiet_ke_dau::NguoiXem { ten: c.common_name.clone(), chuc_vu: c.title.clone(), co_quan: c.organization.clone(), email: c.email.clone() }).unwrap_or_default()
     }
 
     pub(crate) fn loi_font(&mut self, cfg: &CauHinhKySo) -> Option<String> {

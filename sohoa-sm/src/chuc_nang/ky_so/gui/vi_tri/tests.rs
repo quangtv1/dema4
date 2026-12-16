@@ -210,20 +210,19 @@ fn dau_tu_do_hai_anh_va_chu_ky_duoc_va_co_du_cac_phan() {
         anh: anh("dau.png", [200, 0, 0, 255]),
         anh2: anh("chu_ky.png", [0, 0, 200, 255]),
         dau_o: Some(BoCucTuDo { anh: o(0.0, 0.0, 0.3, 1.0), anh2: o(0.3, 0.0, 0.3, 1.0), chu: o(0.6, 0.0, 0.4, 1.0), chu_giua: true }),
-        dong: DongHien { ky_boi: true, chuc_vu: true, co_quan: true, ngay: true, ly_do: false },
-        an_tieu_de: false,
+        dong: DongHien { email: false, ..DongHien::default() },
         ..CauHinhKySo::default()
     };
     let bo_anh = nap_bo_anh(&cfg).unwrap();
     assert!(bo_anh.chinh.is_some() && bo_anh.phu.is_some());
-    let nguoi = NguoiKy { ten: "Nguyễn Văn Thử".into(), chuc_vu: "Chủ tịch".into(), co_quan: "UBND xã Tân Lập".into() };
+    let nguoi = NguoiKy { ten: "Nguyễn Văn Thử".into(), chuc_vu: "Chủ tịch".into(), co_quan: "UBND xã Tân Lập".into(), email: String::new() };
     let nguon = pdf_thu(&[TrangThu::a4()]);
     let neo = DauNeo { goc: Anchor::Br, le_mm: (14.0, 14.0), co_mm: (90.0, 30.0), trang: TrangNeo::Cuoi };
     let yc = dung_yeu_cau_neo(&nguon, &nguoi, &cfg, &bo_anh, &neo, 1_795_057_200, "30/11/2026 10:00").unwrap();
     let WidgetContent::Parts { images, text } = &yc.widgets[0].content else { panic!("dấu neo phải dựng khối ghép từng phần") };
     assert_eq!(images.len(), 2);
     let chu = text.as_ref().unwrap();
-    assert_eq!(chu.lines, ["Ký bởi: Nguyễn Văn Thử", "Chức vụ: Chủ tịch", "Cơ quan: UBND xã Tân Lập", "Ngày ký: 30/11/2026 10:00"]);
+    assert_eq!(chu.lines, ["Người ký: Nguyễn Văn Thử", "Chức vụ: Chủ tịch", "Cơ quan: UBND xã Tân Lập", "Thời gian ký: 30/11/2026 10:00"]);
     assert!(chu.center);
     let pki = TestPki::new();
     let da_ky = sign_pdf(&nguon, &yc, &pki.software_key(), std::slice::from_ref(&pki.ca), None).unwrap();
