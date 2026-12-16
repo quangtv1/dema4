@@ -179,7 +179,7 @@ impl ManTach {
             if cap_nhat {
                 let ph = rh::nut_xep(ui, nhan_chon, Some("lam_moi"), KieuNut::Vien, !khoa && self.chon_tm.is_none(), 32.0);
                 let goi_y = if da_pt { "Quét lại thư mục: phân tích thêm file mới, bỏ file đã xoá, giữ kết quả đã làm" } else { "Quét lại danh sách PDF trong thư mục" };
-                if ph.on_hover_text(format!("{goi_y}. Muốn chọn thư mục khác thì bấm ✕ trong ô đường dẫn")).clicked() {
+                if ph.on_hover_text(format!("{goi_y}. Muốn chọn thư mục khác thì bấm × trong ô đường dẫn")).clicked() {
                     self.bam_cap_nhat(ch);
                 }
             } else if rh::nut_xep(ui, nhan_chon, Some("rh_thu_muc"), KieuNut::Vien, !khoa && self.chon_tm.is_none(), 32.0).clicked() {

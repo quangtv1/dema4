@@ -196,7 +196,7 @@ impl ManTach {
             // Gõ xong (rời ô / Enter) mới quét, tránh quét cả ổ khi đang gõ dở "G:\"
             self.dang_go_tm = r.has_focus();
             if !self.thu_muc.trim().is_empty() {
-                if ui.add_enabled(!khoa, nut("Cập nhật")).on_hover_text("Quét lại thư mục: thêm file mới, bỏ file đã xoá, giữ kết quả đã làm. Muốn chọn thư mục khác thì bấm ✕").clicked() {
+                if ui.add_enabled(!khoa, nut("Cập nhật")).on_hover_text("Quét lại thư mục: thêm file mới, bỏ file đã xoá, giữ kết quả đã làm. Muốn chọn thư mục khác thì bấm ×").clicked() {
                     self.bam_cap_nhat(ch);
                 }
             } else if ui.add_enabled(!khoa && self.chon_tm.is_none(), nut("Chọn")).clicked() {
@@ -323,7 +323,7 @@ impl ManTach {
             (format!("Đang đọc danh sách PDF… {} hồ sơ", so_nguyen(x.pdf.len())), false)
         } else if x.pdf.is_empty() && !x.da_duyet {
             // Không có luồng đọc (đường dẫn không phải thư mục) hoặc luồng đã dừng mà chưa duyệt xong
-            ("Chưa đọc được thư mục — kiểm tra đường dẫn, hoặc bấm ✕ rồi Chọn lại".to_string(), false)
+            ("Chưa đọc được thư mục — kiểm tra đường dẫn, hoặc bấm × rồi Chọn lại".to_string(), false)
         } else if x.pdf.is_empty() {
             ("Thư mục không có file PDF nào".to_string(), false)
         } else {

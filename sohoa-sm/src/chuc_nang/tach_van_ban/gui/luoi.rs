@@ -66,7 +66,7 @@ impl ManTach {
                     return;
                 }
                 ui.add_space((ui.available_height() * 0.4).max(24.0));
-                ui.vertical_centered(|ui| ui.label(RichText::new("Chưa đọc được thư mục — kiểm tra đường dẫn, hoặc bấm ✕ rồi Chọn lại").color(CHU_PHU)));
+                ui.vertical_centered(|ui| ui.label(RichText::new("Chưa đọc được thư mục — kiểm tra đường dẫn, hoặc bấm × rồi Chọn lại").color(CHU_PHU)));
             }
             return;
         };
