@@ -19,7 +19,11 @@ ds="$ds nhip"
 [ -n "$ds" ] || { echo "Không đọc được danh sách hành động trong apps-script/loi.js" >&2; exit 2; }
 thieu=0
 for hd in $ds; do
-  tl=$(curl -sL -m 30 -H "Content-Type: application/json" -d "{\"hanh_dong\":\"$hd\"}" "$url" || true)
+  # Trạm trả "ban" khi khoá chung đang bận (yêu cầu trước chưa xong): chờ rồi hỏi lại, không phải trạm cũ
+  for lan in 1 2 3 4 5; do
+    tl=$(curl -sL -m 30 -H "Content-Type: application/json" -d "{\"hanh_dong\":\"$hd\"}" "$url" || true)
+    case "$tl" in *'"loi":"ban"'*) sleep 4 ;; *) break ;; esac
+  done
   case "$tl" in
     *'"loi":"ma_may"'*) echo "ok     $hd" ;;
     *'"loi":"hanh_dong"'*) echo "THIẾU  $hd  (trạm đang chạy chưa biết hành động này)"; thieu=1 ;;
