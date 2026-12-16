@@ -43,6 +43,8 @@ chung/               lõi dùng chung, không UI: pdf/ (dem, cat, anh, cache_tra
                      phan_tich/ (động cơ phân tích trang: huong_trang, chi_so_trang, doc_ma,
                      phan_tich_trang, hang_doi, dung_luong), du_lieu_an, moc_sua, duong_dan,
                      duyet_thu_muc, cau_hinh, license, tram, telegram, ghi_file,
+                     gioi_han (ngân sách RAM ảnh trang dùng chung Tách + Xóa ghim + phân tích),
+                     khoa_cache (kho khoá API / bí mật mã hoá), ffi_dpapi (Windows DPAPI),
                      thu_nghiem (chỉ test)
 ```
 
@@ -58,6 +60,8 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 
 ### Ngoại lệ còn lại (đã biết, chưa gỡ)
 
+Test `src/kiem_tang.rs` quét mã nguồn và giữ danh sách đầy đủ từng file đang phạm quy tắc (`CHO_PHEP_PHU_THUOC`, `CHO_PHEP_GIAO_DIEN`): thêm phụ thuộc sai tầng mới thì test hỏng; gỡ được chỗ cũ thì xoá dòng tương ứng. Bảng dưới là các nhóm chính.
+
 | Chỗ | Lý do | Hướng gỡ khi cần |
 |---|---|---|
 | `chuc_nang/cau_hinh` ↔ từng chức năng | Màn Cấu hình vẽ thân cấu hình của từng chức năng; Xóa ghim, Bóc tách nhúng thẻ cấu hình | Có chủ đích |
@@ -67,6 +71,9 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 | `giao_dien::chu_de::cai_giao_dien` → đăng ký biểu tượng Xóa ghim, Cấu hình | Nạp một lần lúc mở app | Để từng màn tự đăng ký |
 | `boc_tach` → `tach_van_ban::core::nhan`, `muc_luc::core::{khop, doc_bang}` | Dùng hàm chuẩn hoá tên / đọc bảng | Chuyển các hàm chuỗi thuần xuống `chung` |
 | `boc_tach/core/sheet.rs` dùng `egui::Context` | Luồng đồng bộ nền yêu cầu vẽ lại màn | Truyền callback thay cho Context |
+| `tach_van_ban` (core + gui, 8 file) → `xoa_ghim` | Xóa ghim từng trang ngay trong Tách, phóng to dùng màn vẽ vùng của Xóa ghim | Chuyển phần lõi xoá ghim / vẽ vùng dùng chung xuống `chung` / `giao_dien` |
+| `giao_dien/kho_dam_may/*` → `boc_tach` | Kho đám mây dùng xác thực Google Sheet / Drive, kiểu profile của Bóc tách | Chuyển xác thực Sheet / Drive xuống `chung/google_*` |
+| `ky_so`, `dong_goi_sip` `gui/kieu.rs` → `xoa_ghim`; `ky_so`, `boc_tach` → `scan_canon` | Phông chữ `xoa_ghim::gui::font_ks`; hàm tiện ích `scan_canon::core` (`lo::cho_trong`, `ho_so::thu_muc_desktop`) | Chuyển `font_ks` xuống `giao_dien`, hai hàm tiện ích xuống `chung` |
 
 ## Thêm chức năng mới
 
@@ -80,4 +87,5 @@ app  →  chuc_nang/*  →  giao_dien  →  chung
 - `cargo test --release` (568 test; 66 bỏ qua cần dữ liệu mẫu / GPU qua biến môi trường).
 - Kiểm thử tải (chạy tay, `kiem_thu_tai.rs`): `xoa_ghim`, `xoa_ghim_crop_xoay`, `xoa_ghim_chi_cat`, `xoa_ghim_chi_xoay`, `xoa_ghim_quet`, `tach`… trên thư mục PDF lớn (`DEMA4_TAI`), ghi TSV + tổng kết để so byte giữa hai bản.
 - `cargo clippy --release` không cảnh báo.
+- `kiem_tang`: quy tắc phụ thuộc giữa các tầng (xem trên).
 - Mục chưa dùng ghi `#[allow(dead_code)] // chưa dùng` hoặc `// chỉ test dùng, chưa nối vào giao diện` tại chỗ — không đặt cho cả module.
