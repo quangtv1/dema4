@@ -164,10 +164,6 @@ pub fn ro_loi(e: String) -> String {
 }
 
 /// Chữ trong panic (để báo thành lỗi thường thay vì sập app).
-pub fn chu_panic(p: &(dyn std::any::Any + Send)) -> String {
-    p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned()).unwrap_or_else(|| "không rõ".into())
-}
-
 /// Đuôi file tạm khi đang ghi 1 văn bản: ghi xong mới đổi tên thành `.pdf`, nên tắt app giữa chừng không để lại PDF cụt.
 const DUOI_TAM: &str = ".tmp";
 
@@ -316,9 +312,7 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
             // Trần RAM chung của Tách: hồ sơ xin phần ước tính theo dung lượng file trước khi dựng PDF đích + nén ảnh,
             // đợi khi các hồ sơ đang chạy đã dùng hết ngân sách (hồ sơ lớn hơn cả ngân sách vẫn chạy một mình)
             let _phan = gioi_han_tach().xin(byte_uoc_tinh(&hs.pdf));
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach_ho_so(hs, tuy.xoa_ghim_cua(i), &thu_muc_hs, mau, tuy, i, bao)))
-                .unwrap_or_else(|p| Err(format!("lỗi bất ngờ khi tách: {}", chu_panic(&*p))))
-                .map_err(ro_loi);
+            let kq = crate::chung::chan_panic::chay("tách", || tach_ho_so(hs, tuy.xoa_ghim_cua(i), &thu_muc_hs, mau, tuy, i, bao)).map_err(ro_loi);
             let (so_trang, dung_luong) = kq.as_ref().map_or((0, 0), |k| k.0.iter().fold((0, 0), |(t, d), x| (t + x.so_trang, d + x.dung_luong)));
             bao(SuKienTach::XongHoSo { ho_so: i, so_trang, dung_luong, loi: kq.is_err() });
             (i, kq)

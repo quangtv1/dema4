@@ -207,7 +207,10 @@ pub fn chay_lo(
                         dang_ky.fetch_sub(1, Ordering::SeqCst);
                         continue;
                     };
-                    let kq = ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh, nguoi_ky, giu);
+                    // Panic khi ký 1 file chỉ thành lỗi của file đó: không chặn, luồng chết để `dang_ky` không bao giờ về 0
+                    // và các luồng khác chờ mãi
+                    let kq = crate::chung::chan_panic::chay("ký", || Ok(ky_mot_file(&yc.files[i], yc, khoa, chuoi, tsa, gio, anh, nguoi_ky, giu)))
+                        .unwrap_or_else(|e| Err(LoiKy::new(ErrorCode::InternalError, e)));
                     drop(phan);
                     // Ổ đĩa đầy: không phải lỗi của file, đưa lại hàng chờ và tạm dừng tới khi người dùng giải phóng chỗ.
                     if kq.as_ref().is_err_and(|e| e.code == ErrorCode::DiskFull) {

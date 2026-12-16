@@ -113,7 +113,12 @@ pub(crate) fn trang_mo_hinh_doc(pdf: &Path, ban_may: &Path, so_trang: usize, anh
 /// Đọc 1 file (xem `doc_file_mo_hinh`); mô hình bật đối chiếu OCR thì OCR đúng các trang đã gửi mô hình, song song trên
 /// luồng riêng, rồi gộp điểm. OCR lỗi không làm hỏng kết quả đọc (chỉ ghi "Không đối chiếu được OCR: …"); mô hình đọc
 /// lỗi thì bỏ OCR.
+/// Panic trong lúc đọc (thư viện PDF / ảnh) chỉ thành lỗi của file này, không làm đổ luồng chạy lô.
 pub fn doc_file(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
+    crate::chung::chan_panic::chay("đọc file", || Ok(doc_file_khong_chan(pdf, loai, anh, mo_hinh, dung))).unwrap_or_else(|e| Err(LoiDoc::File(e)))
+}
+
+fn doc_file_khong_chan(pdf: &Path, loai: &LoaiTaiLieu, anh: &CauHinhAnh, mo_hinh: &dyn MoHinhDoc, dung: &AtomicBool) -> Result<KetQua, LoiDoc> {
     let Some(ocr) = mo_hinh.bo_doc_ocr() else {
         return doc_file_mo_hinh(pdf, loai, anh, mo_hinh, dung);
     };

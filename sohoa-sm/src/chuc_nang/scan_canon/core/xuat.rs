@@ -338,7 +338,9 @@ pub fn xuat_nen(lo: &Lo, ho_so: &HoSoQuet, cap_luot: CapLuot, xong_luot: XongLuo
             let _ = chuyen.send(SuKienXuat::TienDo(t));
             danh_thuc();
         };
-        let kq = xuat_cac_nhom(&nhom, &ho_so, &*cap_luot, &*xong_luot, &dung2, &tien_do);
+        // Panic khi ghi PDF vẫn báo Xong (kèm lỗi) để màn Scan không đứng ở "Đang xuất"
+        let kq = crate::chung::chan_panic::chay("xuất PDF", || Ok(xuat_cac_nhom(&nhom, &ho_so, &*cap_luot, &*xong_luot, &dung2, &tien_do)))
+            .unwrap_or_else(|e| KetQuaXuat { loi: Some(e), ..Default::default() });
         let _ = chuyen.send(SuKienXuat::Xong(kq));
         danh_thuc();
     });

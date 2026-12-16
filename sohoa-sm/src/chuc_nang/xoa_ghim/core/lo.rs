@@ -86,7 +86,8 @@ pub fn chay_thao_tac(
                 bao(i, Err(DA_GHI_DE_TRUOC.into()));
                 return;
             }
-            bao(i, xuat::xoa_ghim_file_voi(kho, &bang, nguon, id, dich, &vc, tc, xuat_ch, chay_ch, dung));
+            // Panic trong 1 file (thư viện PDF / ảnh) chỉ thành lỗi của file đó, các file khác trong lô chạy tiếp
+            bao(i, crate::chung::chan_panic::chay("xoá ghim", || xuat::xoa_ghim_file_voi(kho, &bang, nguon, id, dich, &vc, tc, xuat_ch, chay_ch, dung)));
         });
     });
 }

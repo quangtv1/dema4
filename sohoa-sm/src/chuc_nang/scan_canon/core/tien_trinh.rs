@@ -233,10 +233,12 @@ fn bom_su_kien(nhan: &Receiver<SuKienQuet>, pool: rayon::ThreadPool, nguong: Ngu
                 gui_di(SuKien::HangDoi(cho.fetch_add(1, Ordering::SeqCst) + 1));
                 let (cho, gui, danh_thuc) = (Arc::clone(&cho), gui.clone(), Arc::clone(danh_thuc));
                 pool.spawn(move || {
-                    let ket_qua = match nhi_phan.map(|q| nhi_phan_hoa_tep(&duong_dan, q, dpi)) {
+                    // Panic khi xử lý 1 trang chỉ thành lỗi của trang đó: không chặn, pool rayon huỷ cả tiến trình app
+                    // và hàng đợi `cho` không bao giờ về 0
+                    let ket_qua = crate::chung::chan_panic::chay("xử lý trang", || match nhi_phan.map(|q| nhi_phan_hoa_tep(&duong_dan, q, dpi)) {
                         Some(Err(e)) => Err(e),
                         _ => xu_ly_trang(&duong_dan, dpi, nguong),
-                    };
+                    });
                     let _ = gui.send(SuKien::Trang { so, tep: duong_dan, mat, ket_qua });
                     let con_lai = cho.fetch_sub(1, Ordering::SeqCst) - 1;
                     let _ = gui.send(SuKien::HangDoi(con_lai));

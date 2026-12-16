@@ -121,10 +121,14 @@ fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<
             }
         }
         let doc = &dang_mo[&viec.file];
-        let kq = doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| {
-            // Xin RAM theo cỡ ảnh render trước khi vẽ: trang khổ lớn (A1/A0) xếp hàng chờ thay vì cùng lúc làm tràn RAM
-            let _phan = gioi_han_phan_tich().xin(t.bounds().map_or(0, |b| byte_render(b.x1 - b.x0, b.y1 - b.y0, ch.dpi)));
-            phan_tich_trang(&t, ch, mo_hinh.as_mut())
+        // Panic khi phân tích 1 trang chỉ thành lỗi của trang đó: không chặn, luồng chết làm mất trang và các trang
+        // còn lại của luồng
+        let kq = crate::chung::chan_panic::chay("phân tích trang", || {
+            doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| {
+                // Xin RAM theo cỡ ảnh render trước khi vẽ: trang khổ lớn (A1/A0) xếp hàng chờ thay vì cùng lúc làm tràn RAM
+                let _phan = gioi_han_phan_tich().xin(t.bounds().map_or(0, |b| byte_render(b.x1 - b.x0, b.y1 - b.y0, ch.dpi)));
+                phan_tich_trang(&t, ch, mo_hinh.as_mut())
+            })
         });
         let su_kien = match kq {
             Ok((kq, anh_nho)) => SuKienPhanTich::Trang { viec, kq, anh_nho },

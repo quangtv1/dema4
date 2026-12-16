@@ -296,8 +296,7 @@ impl ManTach {
         let tong = ho_so.len();
         std::thread::spawn(move || {
             // Panic ngoài dự kiến → báo lỗi thường cho người dùng, không sập app
-            let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| tach::tach_thu_muc_voi(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk), &tuy_chon)))
-                .unwrap_or_else(|p| Err(format!("lỗi bất ngờ: {}", tach::chu_panic(&*p))));
+            let kq = crate::chung::chan_panic::chay("tách thư mục", || tach::tach_thu_muc_voi(&nguon, &ra2, &ho_so, &mau, &dung2, &|sk| td2.nhan(sk), &tuy_chon));
             let _ = gui.send(kq);
         });
         self.trang_thai = "Đang tách…".into();
