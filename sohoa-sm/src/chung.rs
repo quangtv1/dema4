@@ -6,6 +6,11 @@ pub(crate) mod du_lieu_an;
 pub(crate) mod duong_dan;
 pub(crate) mod duyet_thu_muc;
 pub(crate) mod ghi_file;
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub(crate) mod ffi_dpapi;
+pub(crate) mod gioi_han;
+pub(crate) mod khoa_cache;
 pub(crate) mod google_drive;
 pub(crate) mod google_oauth;
 pub(crate) mod kho;

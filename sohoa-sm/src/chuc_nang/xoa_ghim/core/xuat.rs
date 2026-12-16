@@ -278,12 +278,12 @@ fn dpi_ve(doc: &PdfDocument, so: usize, dpi_chon: u16) -> u16 {
 fn byte_trang_nghieng(doc: &PdfDocument, so: usize, dpi_chon: u16) -> u64 {
     let Ok(khung) = doc.load_page(so as i32).and_then(|t| t.bounds()) else { return 0 };
     let he_so = dpi_ve(doc, so, dpi_chon) as f64 / 72.0;
-    super::gioi_han::byte_trang_nghieng(((khung.x1 - khung.x0) as f64 * he_so) as usize, ((khung.y1 - khung.y0) as f64 * he_so) as usize)
+    crate::chung::gioi_han::byte_trang_nghieng(((khung.x1 - khung.x0) as f64 * he_so) as usize, ((khung.y1 - khung.y0) as f64 * he_so) as usize)
 }
 
 fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], net: &[NetBut], bd: &BienDoiTrang, tc: &TuyChon, xuat: &CauHinhXuat) -> Result<TrangXong, String> {
     // Trang nghiêng giữ nhiều ảnh cỡ trang cùng lúc: xin phần bộ nhớ trên cả pool (mọi file chạy song song) trước khi vẽ
-    let _phan = (bd.nghieng != 0).then(|| super::gioi_han::toan_cuc().xin(byte_trang_nghieng(doc, so, xuat.dpi)));
+    let _phan = (bd.nghieng != 0).then(|| crate::chung::gioi_han::toan_cuc().xin(byte_trang_nghieng(doc, so, xuat.dpi)));
     let (anh, dpi, kho_goc) = ve_trang(doc, so, xuat.dpi)?;
     let ai = super::xu_ly::khung_ai(&anh, vung, net, so as u32, tc);
     let anh = bien_doi::xu_ly_anh(anh, dpi, vung, net, so as u32, bd, tc, &ai);

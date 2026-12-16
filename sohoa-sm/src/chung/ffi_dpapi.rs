@@ -1,4 +1,4 @@
-//! DPAPI (`CryptProtectData` / `CryptUnprotectData`) cho `pin_dpapi`. Mọi `unsafe` của phần này nằm ở đây.
+//! DPAPI (`CryptProtectData` / `CryptUnprotectData`) cho PIN ký số (`ky_so` › `pin_dpapi`) và khoá lưu trữ S3 (`luu_tru_s3::bi_mat`). Mọi `unsafe` của phần này nằm ở đây.
 
 use windows::Win32::Foundation::{HLOCAL, LocalFree};
 use windows::Win32::Security::Cryptography::{

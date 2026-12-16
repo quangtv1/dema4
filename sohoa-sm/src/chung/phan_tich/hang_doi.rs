@@ -147,8 +147,8 @@ fn byte_render(rong_pt: f32, cao_pt: f32, dpi: f32) -> u64 {
 }
 
 /// Bộ đếm RAM riêng của Phân tích (ngân sách 1/3 RAM như Tách / Xóa ghim; mỗi luồng chỉ giữ 1 phần nên không khoá chéo).
-fn gioi_han_phan_tich() -> &'static crate::chuc_nang::xoa_ghim::core::gioi_han::GioiHan {
-    use crate::chuc_nang::xoa_ghim::core::gioi_han;
+fn gioi_han_phan_tich() -> &'static crate::chung::gioi_han::GioiHan {
+    use crate::chung::gioi_han;
     static GH: std::sync::OnceLock<gioi_han::GioiHan> = std::sync::OnceLock::new();
     GH.get_or_init(|| gioi_han::GioiHan::moi(gioi_han::ngan_sach()))
 }

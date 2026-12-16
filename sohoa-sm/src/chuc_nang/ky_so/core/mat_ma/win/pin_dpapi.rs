@@ -5,7 +5,7 @@
 use base64ct::{Base64, Encoding};
 use zeroize::Zeroizing;
 
-use super::ffi_dpapi as ffi;
+use crate::chung::ffi_dpapi as ffi;
 use crate::chuc_nang::ky_so::core::loi_ky::{ErrorCode, LoiKy, Result};
 use crate::chuc_nang::ky_so::core::pin::{check_pin, chuan_hoa_thumbprint, MaHoaPin};
 

@@ -194,7 +194,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, can_dat_co_theo_man: false, man_sau_cau_hinh: None }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chung::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, can_dat_co_theo_man: false, man_sau_cau_hinh: None }
     }
 }
 
@@ -854,7 +854,7 @@ impl UngDungChinh {
             self.khoa_bt = hop.khoa.clone();
             self.khoa_bt.retain(|_, v| !v.trim().is_empty());
             // Khoá ghi ra đĩa (mã hoá theo máy), giữ tới khi Xoá ở Cấu hình
-            let _ = crate::chuc_nang::boc_tach::core::khoa_cache::ghi(&self.khoa_bt);
+            let _ = crate::chung::khoa_cache::ghi(&self.khoa_bt);
             self.ap_cau_hinh(moi, true);
             if let Some(hop) = &mut self.hop_cau_hinh {
                 hop.da_luu(&self.cfg);

@@ -5,8 +5,6 @@ pub(crate) mod driver;
 #[allow(unsafe_code)]
 pub(crate) mod ffi_chuoi;
 #[allow(unsafe_code)]
-pub(crate) mod ffi_dpapi;
-#[allow(unsafe_code)]
 pub(crate) mod ffi_kho;
 #[allow(unsafe_code)]
 pub(crate) mod ffi_registry;

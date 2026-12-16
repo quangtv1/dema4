@@ -239,13 +239,13 @@ mod aes {
 
     impl MaAes {
         pub(crate) fn tu_khoa(bi_mat: &str, id_may: &str) -> Self {
-            Self { khoa: Zeroizing::new(crate::chuc_nang::boc_tach::core::khoa_cache::khoa(bi_mat, id_may)) }
+            Self { khoa: Zeroizing::new(crate::chung::khoa_cache::khoa(bi_mat, id_may)) }
         }
 
         /// Khoá của máy này với bản build hiện tại.
         #[cfg_attr(test, allow(dead_code))]
         pub(crate) fn cho_may() -> Self {
-            let bi_mat = crate::chuc_nang::boc_tach::core::khoa_cache::bi_mat_build().unwrap_or(MUOI_APP);
+            let bi_mat = crate::chung::khoa_cache::bi_mat_build().unwrap_or(MUOI_APP);
             Self::tu_khoa(bi_mat, &crate::chung::license::id_goc_may())
         }
     }
@@ -361,7 +361,7 @@ mod win {
     use zeroize::Zeroizing;
 
     use super::MaHoa;
-    use crate::chuc_nang::ky_so::core::mat_ma::win::ffi_dpapi as ffi;
+    use crate::chung::ffi_dpapi as ffi;
 
     /// DPAPI phạm vi người dùng hiện tại; tên mục là entropy phụ nên bản mã của mục này không dùng được cho mục khác.
     pub(super) struct Dpapi;

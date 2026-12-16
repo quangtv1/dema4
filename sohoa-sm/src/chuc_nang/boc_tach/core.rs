@@ -10,7 +10,6 @@ pub mod doc_json;
 pub mod doi_chieu_ocr;
 pub mod excel;
 pub mod ket_qua_s3;
-pub mod khoa_cache;
 pub mod lan_chay;
 pub mod lo_vertex;
 pub mod loai_tai_lieu;

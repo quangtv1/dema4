@@ -393,7 +393,7 @@ pub const RONG_TRAI_ML: (f32, f32) = (220.0, 600.0);
 /// Số ô mỗi hàng ở Trang chủ Hiện đại: (ít nhất, mặc định, nhiều nhất).
 pub const TC_SO_COT: (u8, u8, u8) = (3, 5, 7);
 
-/// Thông số 1 nhà cung cấp mô hình đọc (khoá `bt_<mã>_*`). Khoá API không ở đây: lưu mã hoá trong `boc_tach::khoa_cache`.
+/// Thông số 1 nhà cung cấp mô hình đọc (khoá `bt_<mã>_*`). Khoá API không ở đây: lưu mã hoá trong `chung::khoa_cache`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MoHinhBocTach {
     /// Trống = địa chỉ mặc định của dịch vụ đám mây (Nội bộ bắt buộc nhập). Sửa được (proxy / cổng riêng của đơn vị);
