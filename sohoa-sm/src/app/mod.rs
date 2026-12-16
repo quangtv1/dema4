@@ -24,8 +24,7 @@ use crate::chung::cau_hinh::CuaSoNho;
 use crate::giao_dien::chu_de::{self, cai_giao_dien, ChuDe};
 
 pub fn chay() -> eframe::Result {
-    // Cao 780: Trang chủ đủ 5 dòng "Làm tiếp gần đây" cần 739 (dải tiêu đề macOS 28 + menu 38 + nội dung 639 + thanh đáy 34)
-    // nên không phải cuộn; vẫn vừa màn 1920×1080 phóng 125 %. Màn nhỏ hơn: eframe tự co về cỡ màn hình.
+    // Cỡ tạm lúc tạo cửa sổ; chưa lưu kích thước thì khung hình đầu đặt lại bằng 2/3 màn hình (xem `theo_doi_giao_dien`).
     let mut viewport = egui::ViewportBuilder::default().with_inner_size([1100.0, 780.0]).with_min_inner_size([800.0, 420.0]).with_title(Man::TrangChu.tieu_de());
     // Nhớ kích thước cửa sổ: mở lại đúng cỡ và chỗ lần trước (chỉ nhận bản ghi còn hợp lệ, xem `CuaSoNho::hop_le`)
     let cua_so_cu = Some(crate::chung::cau_hinh::doc().giao_dien).filter(|g| g.nho_cua_so).and_then(|g| g.cua_so).filter(CuaSoNho::hop_le);
@@ -45,7 +44,7 @@ pub fn chay() -> eframe::Result {
         TIEU_DE,
         options,
         Box::new(|cc| {
-            let mut app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, da_dat_lai_vi_tri: cua_so_cu.is_none(), ..Default::default() };
+            let mut app = UngDungChinh { tieu_de_rieng: TIEU_DE_RIENG, da_dat_lai_vi_tri: cua_so_cu.is_none(), can_dat_co_theo_man: cua_so_cu.is_none(), ..Default::default() };
             // Chủ đề lấy từ cấu hình trước khi cài phông và kiểu lần đầu
             chu_de::dat(&cc.egui_ctx, ChuDe::tu_cau_hinh(&app.cfg.giao_dien));
             cai_giao_dien(&cc.egui_ctx);
@@ -172,6 +171,8 @@ struct UngDungChinh {
     cua_so_cuoi: Option<CuaSoNho>,
     /// Đã kiểm vị trí cửa sổ khôi phục còn nằm trên một màn hình (làm ở khung hình đầu).
     da_dat_lai_vi_tri: bool,
+    /// Chưa có kích thước cửa sổ đã lưu: khung hình đầu tiên biết cỡ màn hình thì đặt cửa sổ bằng 2/3 màn và canh giữa.
+    can_dat_co_theo_man: bool,
     /// Màn sẽ chuyển tới sau khi rời Cấu hình (bấm Trang chủ / Chức năng lúc Cấu hình còn thay đổi chưa lưu).
     man_sau_cau_hinh: Option<Man>,
 }
@@ -193,7 +194,7 @@ impl Default for UngDungChinh {
         ky_so.license = dem.license.clone();
         let dem_license = dem.license.clone();
         // Mở app vào Trang chủ (chọn chức năng); tiêu đề cửa sổ ban đầu là của Đếm → khung đầu tiên đặt lại
-        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, man_sau_cau_hinh: None }
+        Self { man: Man::TrangChu, tieu_de_da_dat: "", dem, tach, muc_luc, boc_tach, xoa_ghim, ky_so, dong_goi: Default::default(), scan_canon: crate::chuc_nang::scan_canon::gui::ManScanCanon::moi_voi_license(dem_license), #[cfg(windows)] da_dat_cua_so_cha: false, trang_chu: Default::default(), cfg, hop_cau_hinh: None, khoa_bt: crate::chuc_nang::boc_tach::core::khoa_cache::doc(), tro_giup: None, kiem_ban_moi: None, ban_moi_cho: None, hoi_dong: false, hoi_dong_chay: false, bao_goc_tam: crate::chung::du_lieu_an::goc_la_tam(), hop_phien: Default::default(), mo_lai_tach_sau_nhap: false, gan_day: crate::giao_dien::gan_day::DanhSach::mac_dinh(), chon_lai: None, cho_dong: false, tieu_de_rieng: false, da_ghi_khi_mo: None, lan_kiem_ghi: std::time::Instant::now(), cua_so_cuoi: None, da_dat_lai_vi_tri: true, can_dat_co_theo_man: false, man_sau_cau_hinh: None }
     }
 }
 
@@ -765,6 +766,15 @@ impl UngDungChinh {
             let v = i.viewport();
             (v.inner_rect, v.outer_rect, v.maximized == Some(true) || v.minimized == Some(true) || v.fullscreen == Some(true), v.monitor_size)
         });
+        // Lần đầu mở (chưa lưu kích thước): rộng và cao bằng 2/3 màn hình đang mở, canh giữa màn
+        if self.can_dat_co_theo_man {
+            if let Some(man) = man_hinh.filter(|m| m.x > 0.0 && m.y > 0.0) {
+                self.can_dat_co_theo_man = false;
+                let co = egui::vec2((man.x * 2.0 / 3.0).max(800.0).min(man.x), (man.y * 2.0 / 3.0).max(420.0).min(man.y));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(co));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(((man - co) / 2.0).max(egui::Vec2::ZERO).to_pos2()));
+            }
+        }
         // Cửa sổ khôi phục ở chỗ không còn màn hình nào (đã tháo màn phụ): đưa về góc trên trái màn hình chính
         if !std::mem::replace(&mut self.da_dat_lai_vi_tri, true) && man_hinh.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(40.0, 40.0)));

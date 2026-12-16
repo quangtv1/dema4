@@ -29,7 +29,7 @@ use crate::chuc_nang::ky_so::core::pdf::hinh_hoc::Placement;
 use crate::chuc_nang::ky_so::core::cau_hinh::{CauHinhKySo, OutputMode};
 use crate::chuc_nang::ky_so::core::kiem_tra::{verify_pdf, VerifyOptions};
 use crate::chuc_nang::ky_so::core::lo::duong_ra::{thu_muc_ra_tren_cung, TuyChonRa, XuLyTrung};
-use crate::chuc_nang::ky_so::core::lo::liet_ke::{doc_thong_tin, liet_ke_pdf, liet_ke_ten, FileNguon};
+use crate::chuc_nang::ky_so::core::lo::liet_ke::{doc_thong_tin, liet_ke_ten, FileNguon};
 use crate::chuc_nang::ky_so::core::nguon_khoa::{NguonKhoa};
 use crate::chuc_nang::ky_so::core::pin::{kho_pin, KhoPin};
 use crate::giao_dien::gan_day::{ChucNang, MucGanDay, TinhTrang};
@@ -94,6 +94,42 @@ pub(crate) fn thu_muc_dich_cua(cfg: &CauHinhKySo) -> Option<PathBuf> {
 }
 
 /// Tin của luồng nền mở nguồn: danh sách tên trước, rồi thông tin từng file theo chỉ số dòng, cuối cùng là `Xong`.
+/// Đọc nguồn ở luồng nền: gửi danh sách tên trước (không mở file nào, nhanh) để hiện ngay, rồi đọc số trang / số
+/// chữ ký theo từng đợt từ đầu danh sách xuống (dòng người dùng đang nhìn có trước), mỗi đợt đọc song song.
+fn doc_nen(nguon: Vec<PathBuf>) -> Receiver<TinDanhSach> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        use rayon::prelude::*;
+        let ds = match liet_ke_ten(&nguon) {
+            Ok(ds) => ds,
+            Err(e) => {
+                let _ = tx.send(TinDanhSach::Loi(e.message));
+                return;
+            }
+        };
+        let duong: Vec<PathBuf> = ds.iter().map(|f| f.duong_dan.clone()).collect();
+        if tx.send(TinDanhSach::Ten(ds)).is_err() {
+            return;
+        }
+        // Kênh đóng (người dùng đã mở nguồn khác) thì các file còn lại bỏ qua, không đọc nữa
+        let dung = std::sync::atomic::AtomicBool::new(false);
+        let co_dot = rayon::current_num_threads().max(1) * 4;
+        for (dot, khuc) in duong.chunks(co_dot).enumerate() {
+            if dung.load(std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+            khuc.par_iter().enumerate().for_each_with(tx.clone(), |tx, (j, p)| {
+                let (so_chu_ky, so_trang, hong) = doc_thong_tin(p);
+                if tx.send(TinDanhSach::ThongTin { i: dot * co_dot + j, so_chu_ky, so_trang, hong }).is_err() {
+                    dung.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            });
+        }
+        let _ = tx.send(TinDanhSach::Xong);
+    });
+    rx
+}
+
 enum TinDanhSach {
     Ten(Vec<FileNguon>),
     ThongTin { i: usize, so_chu_ky: usize, so_trang: usize, hong: bool },
@@ -158,7 +194,8 @@ pub struct ManKySo {
     /// Số file đã đọc xong thông tin trong lần mở đang chạy.
     da_doc: usize,
     /// Danh sách đang được liệt kê lại sau khi ký xong.
-    nhan_lam_moi: Option<Receiver<Result<Vec<FileNguon>, String>>>,
+    /// Lượt đọc nền đang chạy là quét lại (ghép vào danh sách đang có), không phải mở nguồn mới.
+    lam_moi: bool,
     /// File kết quả của các lần ký từ lúc mở nguồn này: nút Reset không tick chúng (tránh ký chồng lên bản đã ký).
     vua_ky: std::collections::HashSet<PathBuf>,
     /// File kết quả mới ra cạnh (hoặc trong thư mục khác với) file gốc: có trong danh sách nhưng không phải file cần ký,
@@ -176,7 +213,8 @@ pub struct ManKySo {
     pub(crate) thu_gon: bool,
     /// Khối "Lọc chữ ký" đang mở ra (mặc định thu lại chỉ còn dòng tiêu đề).
     pub(crate) loc_mo: bool,
-    nhan_nhom: Option<Receiver<(PathBuf, NhomKq, Vec<ChuKyCu>)>>,
+    /// Kết quả kiểm chữ ký từ luồng nền: (vị trí trong danh sách lúc gửi, đường dẫn, nhóm, chữ ký).
+    nhan_nhom: Option<Receiver<(usize, PathBuf, NhomKq, Vec<ChuKyCu>)>>,
     /// Kiểu hiển thị đang là Ẩn: ký không cần dấu trên trang.
     an_dau: bool,
     chung_thu: chon_chung_thu::TrangThai,
@@ -256,7 +294,7 @@ impl Default for ManKySo {
             rong_nho: None,
             da_tu_mo_chu_ky: None,
             cuon_ds: false,
-            nhan_lam_moi: None,
+            lam_moi: false,
             vua_ky: std::collections::HashSet::new(),
             ban_ky_moi: std::collections::HashSet::new(),
             hoi_sua_trang: None,
@@ -356,39 +394,9 @@ impl ManKySo {
         if !p.is_dir() && !la_pdf {
             return false;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        let nguon = p.clone();
-        // Tên file gửi về trước để danh sách hiện ngay; số trang và số chữ ký phải đọc cả file (chậm với file scan lớn
-        // hoặc ổ mạng) nên đọc song song ở nền và điền dần vào từng dòng.
-        std::thread::spawn(move || {
-            use rayon::prelude::*;
-            let ds = match liet_ke_ten(std::slice::from_ref(&nguon)) {
-                Ok(ds) => ds,
-                Err(e) => {
-                    let _ = tx.send(TinDanhSach::Loi(e.message));
-                    return;
-                }
-            };
-            let duong: Vec<PathBuf> = ds.iter().map(|f| f.duong_dan.clone()).collect();
-            if tx.send(TinDanhSach::Ten(ds)).is_err() {
-                return;
-            }
-            // Kênh đóng (người dùng đã mở nguồn khác) thì các file còn lại bỏ qua, không đọc nữa
-            let dung = std::sync::atomic::AtomicBool::new(false);
-            duong.par_iter().enumerate().for_each_with(tx.clone(), |tx, (i, p)| {
-                if dung.load(std::sync::atomic::Ordering::Relaxed) {
-                    return;
-                }
-                let (so_chu_ky, so_trang, hong) = doc_thong_tin(p);
-                if tx.send(TinDanhSach::ThongTin { i, so_chu_ky, so_trang, hong }).is_err() {
-                    dung.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
-            });
-            let _ = tx.send(TinDanhSach::Xong);
-        });
-        self.nhan_ds = Some(rx);
+        self.nhan_ds = Some(doc_nen(vec![p.clone()]));
         self.da_doc = 0;
-        self.nhan_lam_moi = None;
+        self.lam_moi = false;
         self.vua_ky.clear();
         self.ban_ky_moi.clear();
         self.bo_sua_trang();
@@ -436,9 +444,12 @@ impl ManKySo {
 
     fn nhan_danh_sach(&mut self) {
         const LOI_DOC: &str = "Không đọc được như một file PDF.";
-        loop {
+        // Mỗi khung hình chỉ nhận trong một khoảng ngắn để giao diện luôn phản hồi; phần còn lại nhận ở khung sau
+        let han = Instant::now() + Duration::from_millis(8);
+        while Instant::now() < han {
             let Some(rx) = &self.nhan_ds else { return };
             match rx.try_recv() {
+                Ok(TinDanhSach::Ten(ds)) if self.lam_moi => self.ghep_danh_sach(ds),
                 Ok(TinDanhSach::Ten(ds)) => {
                     self.ds = ds.into_iter().map(|f| MucFile { chon: true, nhom_ck: None, chu_ky: Vec::new(), tt: TrangThaiFile::Chua, f }).collect();
                     self.chay.xem = (!self.ds.is_empty()).then_some(0);
@@ -458,14 +469,17 @@ impl ManKySo {
                     }
                 }
                 Ok(TinDanhSach::Xong) => {
-                    self.nhan_ds = None;
+                    (self.nhan_ds, self.lam_moi) = (None, false);
                     self.bat_dau_phan_nhom();
                 }
                 Ok(TinDanhSach::Loi(e)) => {
-                    self.loi_mo = Some(e);
+                    // Quét lại lỗi (thư mục tạm không đọc được): giữ nguyên danh sách đang có
+                    if !std::mem::take(&mut self.lam_moi) {
+                        self.loi_mo = Some(e);
+                    }
                     self.nhan_ds = None;
                 }
-                Err(TryRecvError::Disconnected) => self.nhan_ds = None,
+                Err(TryRecvError::Disconnected) => (self.nhan_ds, self.lam_moi) = (None, false),
                 Err(TryRecvError::Empty) => return,
             }
         }
@@ -565,13 +579,13 @@ impl ManKySo {
 
     /// Đang liệt kê lại danh sách (sau khi ký, hoặc do bấm nút làm mới ở đầu cột).
     pub(super) fn dang_lam_moi(&self) -> bool {
-        self.nhan_lam_moi.is_some()
+        self.lam_moi && self.nhan_ds.is_some()
     }
 
     /// Quét lại nguồn đang mở ở luồng nền: file mới thêm vào danh sách, file đã mất bỏ khỏi danh sách, mọi file được
     /// đọc lại số trang và kiểm lại chữ ký. Tick, trạng thái và dấu đã đặt của các file còn lại giữ nguyên.
     pub(super) fn lam_moi_danh_sach(&mut self) {
-        if self.nhan_lam_moi.is_some() || self.nhan_ds.is_some() {
+        if self.nhan_ds.is_some() {
             return;
         }
         // Mở thư mục: quét lại cả thư mục. Mở một file: không quét thư mục chứa nó (các PDF khác ở đó không liên quan),
@@ -593,28 +607,19 @@ impl ManKySo {
         if nguon.is_empty() {
             return;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let _ = tx.send(liet_ke_pdf(&nguon).map_err(|e| e.message));
-        });
-        self.nhan_lam_moi = Some(rx);
+        // Chỉ quét tên ở nền rồi ghép ngay vào danh sách; số trang / chữ ký đọc dần từ đầu danh sách xuống
+        self.nhan_ds = Some(doc_nen(nguon));
+        self.lam_moi = true;
+        self.da_doc = 0;
     }
 
     /// Nhận danh sách liệt kê lại sau khi ký: dòng cũ giữ nguyên tick / trạng thái / dấu, file mới thêm vào không
     /// tick (để lần ký sau không ký chồng lên bản đã ký), kiểm lại chữ ký của mọi file, rồi chuyển sang xem bản đã ký
     /// của file đang xem lúc bấm ký (không có thì file đầu tiên vừa ký). File kết quả nằm ngoài nguồn đang mở thì
     /// không có trong danh sách: giữ nguyên file đang xem.
-    fn nhan_lam_moi(&mut self) {
-        let Some(rx) = &self.nhan_lam_moi else { return };
-        let ds_moi = match rx.try_recv() {
-            Ok(Ok(ds)) => ds,
-            Ok(Err(_)) | Err(TryRecvError::Disconnected) => {
-                self.nhan_lam_moi = None;
-                return;
-            }
-            Err(TryRecvError::Empty) => return,
-        };
-        self.nhan_lam_moi = None;
+    fn ghep_danh_sach(&mut self, ds_moi: Vec<FileNguon>) {
+        // Kết quả kiểm chữ ký đang chạy trỏ theo danh sách cũ: bỏ, kiểm lại khi đọc xong
+        self.nhan_nhom = None;
         let duong_cu: Vec<PathBuf> = self.ds.iter().map(|m| m.f.duong_dan.clone()).collect();
         let mut cu: std::collections::HashMap<PathBuf, MucFile> = std::mem::take(&mut self.ds).into_iter().map(|m| (m.f.duong_dan.clone(), m)).collect();
         self.ds = ds_moi
@@ -622,13 +627,15 @@ impl ManKySo {
             .map(|f| {
                 let hong = f.khong_doc_duoc;
                 match cu.remove(&f.duong_dan) {
-                    Some(m) => MucFile { f, ..m },
+                    // Dòng cũ giữ số trang / chữ ký đã biết cho tới khi đọc lại xong
+                    Some(m) => MucFile { f: FileNguon { so_chu_ky: m.f.so_chu_ky, so_trang: m.f.so_trang, khong_doc_duoc: m.f.khong_doc_duoc, ..f }, ..m },
                     None => MucFile { chon: false, nhom_ck: None, chu_ky: Vec::new(), tt: if hong { TrangThaiFile::Loi("Không đọc được như một file PDF.".into()) } else { TrangThaiFile::Chua }, f },
                 }
             })
             .collect();
-        let ds = &self.ds;
-        let vi_tri_moi = |p: &PathBuf| ds.iter().position(|m| &m.f.duong_dan == p);
+        // Bảng đường dẫn → vị trí mới: lô lớn (hàng trăm nghìn dòng) không dò tuần tự cho từng chỉ số
+        let vi_tri: std::collections::HashMap<&PathBuf, usize> = self.ds.iter().enumerate().map(|(i, m)| (&m.f.duong_dan, i)).collect();
+        let vi_tri_moi = |p: &PathBuf| vi_tri.get(p).copied();
         // Các chỉ số đang giữ (bảng file của lô, file đang xem) trỏ theo danh sách cũ: đổi sang vị trí mới
         let map_moi: Vec<usize> = self.chay.map.iter().map(|i| duong_cu.get(*i).and_then(&vi_tri_moi).unwrap_or(usize::MAX)).collect();
         let ra_moi = std::mem::take(&mut self.chay.ra_moi);
@@ -637,13 +644,13 @@ impl ManKySo {
         let dich = self.chay.xem_luc_ky.as_ref().and_then(|nguon| ra_moi.iter().find(|(s, _)| s == nguon)).or(ra_moi.first()).map(|(_, ra)| ra.clone());
         let xem_cu = self.chay.xem.and_then(|i| duong_cu.get(i).cloned());
         let xem_moi = dich.as_ref().and_then(&vi_tri_moi).or_else(|| xem_cu.as_ref().and_then(&vi_tri_moi));
+        drop(vi_tri);
         self.chay.map = map_moi;
         self.chay.xem = xem_moi;
         // Mở lại file từ đĩa và để màn tự nhảy tới chữ ký mới nhất của file đó khi kiểm xong
         (self.mo_chu_ky, self.da_tu_mo_chu_ky) = (None, None);
         self.vt.quen_file();
         self.cuon_ds = true;
-        self.bat_dau_phan_nhom();
     }
 
     /// Thêm dấu mặc định cho mọi file đọc được (test không bàn tới việc đặt dấu).
@@ -688,10 +695,10 @@ impl ManKySo {
 
     /// Kiểm chữ ký đã có của từng file ở luồng nền (không kiểm thu hồi qua mạng) để lọc và tô chấm trạng thái.
     fn bat_dau_phan_nhom(&mut self) {
-        let files: Vec<(PathBuf, bool)> = self.ds.iter().map(|m| (m.f.duong_dan.clone(), m.f.so_chu_ky > 0 && !m.f.khong_doc_duoc)).collect();
+        let files: Vec<(usize, PathBuf, bool)> = self.ds.iter().enumerate().map(|(i, m)| (i, m.f.duong_dan.clone(), m.f.so_chu_ky > 0 && !m.f.khong_doc_duoc)).collect();
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            for (p, co_chu_ky) in files {
+            for (i, p, co_chu_ky) in files {
                 let (nhom, chu_ky) = if co_chu_ky {
                     let du_lieu = std::fs::read(&p).map_err(|e| e.to_string());
                     let kich: Vec<(f64, f64)> = du_lieu
@@ -723,7 +730,7 @@ impl ManKySo {
                 } else {
                     (NhomKq::KhongCoChuKy, Vec::new())
                 };
-                if tx.send((p, nhom, chu_ky)).is_err() {
+                if tx.send((i, p, nhom, chu_ky)).is_err() {
                     return;
                 }
             }
@@ -733,10 +740,15 @@ impl ManKySo {
 
     fn nhan_phan_nhom(&mut self) {
         let Some(rx) = &self.nhan_nhom else { return };
-        loop {
+        // Mỗi khung hình chỉ nhận trong một khoảng ngắn: lô lớn kiểm xong dồn dập thì giao diện vẫn mượt, phần còn
+        // lại nhận ở khung sau.
+        let han = std::time::Instant::now() + std::time::Duration::from_millis(8);
+        while std::time::Instant::now() < han {
             match rx.try_recv() {
-                Ok((p, nhom, chu_ky)) => {
-                    if let Some(m) = self.ds.iter_mut().find(|m| m.f.duong_dan == p) {
+                Ok((i, p, nhom, chu_ky)) => {
+                    // Vị trí lúc gửi thường vẫn đúng; danh sách đã đổi thì mới dò theo đường dẫn
+                    let vi_tri = if self.ds.get(i).is_some_and(|m| m.f.duong_dan == p) { Some(i) } else { self.ds.iter().position(|m| m.f.duong_dan == p) };
+                    if let Some(m) = vi_tri.and_then(|i| self.ds.get_mut(i)) {
                         m.nhom_ck = Some(nhom);
                         m.chu_ky = chu_ky;
                     }
@@ -765,13 +777,12 @@ impl ManKySo {
         let (cot, tang) = self.sap_xep;
         if (cot, tang) != (CotSapXep::Ten, true) {
             // Thứ tự thư mục con giữ theo lần gặp đầu; chỉ xếp lại file bên trong
-            let mut thu_tu_nhom: Vec<&str> = Vec::new();
+            let mut thu_tu_nhom: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
             for &i in &hien {
-                if !thu_tu_nhom.contains(&self.ds[i].nhom()) {
-                    thu_tu_nhom.push(self.ds[i].nhom());
-                }
+                let n = thu_tu_nhom.len();
+                thu_tu_nhom.entry(self.ds[i].nhom()).or_insert(n);
             }
-            let hang = |i: usize| thu_tu_nhom.iter().position(|n| *n == self.ds[i].nhom()).unwrap_or(0);
+            let hang = |i: usize| thu_tu_nhom.get(self.ds[i].nhom()).copied().unwrap_or(0);
             hien.sort_by(|&a, &b| {
                 hang(a).cmp(&hang(b)).then_with(|| {
                     let c = match cot {
@@ -866,7 +877,6 @@ impl ManKySo {
             self.vt.ap_mac_dinh(cfg);
         }
         self.nhan_danh_sach();
-        self.nhan_lam_moi();
         self.nhan_phan_nhom();
         self.nhan_chung_thu(&ctx, &nguon);
         self.nhan_chay(&ctx, &nguon, cfg);
