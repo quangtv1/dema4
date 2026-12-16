@@ -45,6 +45,7 @@ chung/               lõi dùng chung, không UI: pdf/ (dem, cat, anh, cache_tra
                      duyet_thu_muc, cau_hinh, license, tram, telegram, ghi_file,
                      gioi_han (ngân sách RAM ảnh trang dùng chung Tách + Xóa ghim + phân tích),
                      khoa_cache (kho khoá API / bí mật mã hoá), ffi_dpapi (Windows DPAPI),
+                     chan_panic (lỗi bất ngờ của 1 file trong lô thành lỗi thường),
                      thu_nghiem (chỉ test)
 ```
 
@@ -88,4 +89,6 @@ Test `src/kiem_tang.rs` quét mã nguồn và giữ danh sách đầy đủ từ
 - Kiểm thử tải (chạy tay, `kiem_thu_tai.rs`): `xoa_ghim`, `xoa_ghim_crop_xoay`, `xoa_ghim_chi_cat`, `xoa_ghim_chi_xoay`, `xoa_ghim_quet`, `tach`… trên thư mục PDF lớn (`DEMA4_TAI`), ghi TSV + tổng kết để so byte giữa hai bản.
 - `cargo clippy --release` không cảnh báo.
 - `kiem_tang`: quy tắc phụ thuộc giữa các tầng (xem trên).
+- `kiem_thu_doc_hai`: PDF hỏng / dị dạng (dựng trong test + mọi file trong `sohoa-sm/tests_data/doc_hai/`) chạy qua lõi Đếm, Tách, Xóa ghim, Ký số, Đóng gói SIP, không được panic. Sửa lỗi sập vì một file cụ thể thì chép file đó (đã bỏ dữ liệu riêng tư) vào `doc_hai/`.
+- Lô Tách, Xóa ghim, Ký số, Bóc tách, Scan Canon và phân tích trang bọc từng file / trang bằng `chung::chan_panic::chay`: lỗi bất ngờ chỉ thành lỗi của file đó.
 - Mục chưa dùng ghi `#[allow(dead_code)] // chưa dùng` hoặc `// chỉ test dùng, chưa nối vào giao diện` tại chỗ — không đặt cho cả module.
