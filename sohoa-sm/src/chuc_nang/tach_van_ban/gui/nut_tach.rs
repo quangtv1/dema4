@@ -201,7 +201,7 @@ impl ManTach {
     pub(super) fn dong_thong_tin_tach(&mut self, ui: &mut egui::Ui, cfg: &CauHinh) {
         let tong = self.tong_thong_tin(&cfg.quy_tac());
         let so_hs = self.bang.as_ref().map_or(0, |b| b.ho_so.len());
-        let (nghi_trang, nghi_xoay) = self.bang.as_ref().map_or((0, 0), |b| b.con_nghi());
+        let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
         let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
         ui.horizontal(|ui| {
             if let Some(t) = tong {
@@ -229,8 +229,8 @@ impl ManTach {
                     Ok(p) => format!("Ghi ra: {} (giữ cấu trúc thư mục gốc)", p.display()),
                     Err(e) => e.clone(),
                 };
-                if nghi_trang + nghi_xoay > 0 {
-                    goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}) và Nghi xoay ({nghi_xoay}) trước khi tách");
+                if nghi_trang + nghi_xoay + nghi_cat > 0 {
+                    goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}), Nghi xoay ({nghi_xoay}) và Nghi cắt ({nghi_cat}) trước khi tách");
                 }
                 let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
                 let bat = khoa.is_none();
@@ -253,9 +253,9 @@ impl ManTach {
             return;
         }
         let Some(b) = &self.bang else { return };
-        let (nt, nx) = b.con_nghi();
-        if nt + nx > 0 {
-            self.chua_tach = Some((nt, nx));
+        let (nt, nx, nc) = b.con_nghi();
+        if nt + nx + nc > 0 {
+            self.chua_tach = Some((nt, nx, nc));
             return;
         }
         if b.chua_luu && cfg.luu_nhan == LuuNhan::BangTay {
@@ -423,7 +423,7 @@ impl ManTach {
 
     /// Hộp "Chưa tách được" (còn trang Nghi) và hỏi lưu nhãn trước khi tách, kiểu Cổ điển.
     fn hop_hoi_tach_co_dien(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
-        if let Some((nt, nx)) = self.chua_tach {
+        if let Some((nt, nx, nc)) = self.chua_tach {
             let mut chon: Option<Option<Loc>> = None;
             let mut con = Vec::new();
             if nt > 0 {
@@ -432,7 +432,10 @@ impl ManTach {
             if nx > 0 {
                 con.push(format!("*{nx}* trang *Nghi xoay*"));
             }
-            let noi_dung = format!("Còn {} chưa duyệt. Duyệt hết (Nghi trắng: Enter / B / C / I · Nghi xoay: Xác nhận và tiếp) rồi bấm Tách lại.", con.join(" và "));
+            if nc > 0 {
+                con.push(format!("*{nc}* trang *Nghi cắt*"));
+            }
+            let noi_dung = format!("Còn {} chưa duyệt. Duyệt hết (Nghi trắng: Enter / B / C / I · Nghi xoay: Xác nhận và tiếp · Nghi cắt: Enter / S / C) rồi bấm Tách lại.", con.join(", "));
             khung_hop::hop(ctx, "chua_tach", 340.0, "Chưa tách được", |ui| {
                 khung_hop::than_chu(ui, &noi_dung);
                 khung_hop::chan(ui, |ui| {
@@ -442,6 +445,9 @@ impl ManTach {
                         }
                         if nx > 0 && ui.add(khung_hop::nut_chan("Duyệt Nghi xoay")).clicked() {
                             chon = Some(Some(Loc::NghiXoay));
+                        }
+                        if nc > 0 && ui.add(khung_hop::nut_chan("Duyệt Nghi cắt")).clicked() {
+                            chon = Some(Some(Loc::NghiTach));
                         }
                         if ui.add(khung_hop::nut_chan("Đóng")).clicked() {
                             chon = Some(None);
@@ -659,7 +665,7 @@ mod tests {
         td.nghi_trang = true;
         b.dat_tu_dong(3, td);
         man.bam_tach(&cfg);
-        assert_eq!(man.chua_tach, Some((1, 0)));
+        assert_eq!(man.chua_tach, Some((1, 0, 0)));
         assert!(man.tach.is_none());
         let ra = goc.join("nguon_vanban");
         assert!(!ra.exists(), "không ghi file nào khi còn trang Nghi");

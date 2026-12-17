@@ -18,9 +18,9 @@ Chọn thư mục (gồm cả thư mục con) → **Đếm**. Lọc theo khổ (
 
 ## Tách văn bản
 
-1. **Chọn thư mục → Phân tích**: nhãn tự động (Index, Trắng, Nghi trắng, Nghi xoay) hiện dần theo từng hồ sơ; có thể Dừng và phân tích tiếp lần sau.
-2. **Tab Hồ sơ**: sửa nhãn bằng phím **S** (Split) · **I** (Index) · **B** (Trắng) · **C** (bỏ nhãn) · **90 / 180** (xoay); bấm đúp để phóng to.
-3. **Duyệt Nghi trắng / Nghi xoay** (bắt buộc trước khi tách).
+1. **Chọn thư mục → Phân tích**: nhãn tự động (Index, Trắng, Nghi trắng, Nghi xoay, Nghi cắt) hiện dần theo từng hồ sơ; có thể Dừng và phân tích tiếp lần sau.
+2. **Tab Hồ sơ**: sửa nhãn bằng phím **S** (Split, điểm cắt) · **D** (Điểm đầu: bỏ phần đứng trước) · **I** (Index) · **B** (Trắng) · **C** (bỏ nhãn) · **90 / 180** (xoay); bấm đúp để phóng to.
+3. **Duyệt Nghi trắng / Nghi xoay / Nghi cắt** (bắt buộc trước khi tách). Nghi cắt: trang có chữ đầu trang khớp biểu thức trong Cấu hình (`;` hoặc, `+` và, `{…}` nhóm); Enter xác nhận điểm cắt, S / Cách đổi về Nội dung, Ctrl+A rồi Enter áp cả loạt.
 4. **Tab Văn bản**: xem trước từng văn bản sẽ sinh ra.
 5. **Tách** → `<thư mục gốc>_vanban/…/<hồ sơ>/<hồ sơ>.1.pdf …`, giữ cấu trúc thư mục con; file PDF gốc không bị sửa.
 

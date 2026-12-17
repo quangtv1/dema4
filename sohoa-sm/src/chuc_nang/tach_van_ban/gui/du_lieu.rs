@@ -644,13 +644,13 @@ impl ManTach {
             None => {
                 let xong = (0..tong as u32).filter(|&h| {
                     let d = bang.dem_ho_so(h);
-                    d.nghi_trang == 0 && d.nghi_xoay == 0
+                    d.nghi_trang == 0 && d.nghi_xoay == 0 && d.nghi_tach == 0
                 });
                 let xong = xong.count();
                 let mut chu = format!("{}/{} hồ sơ đã duyệt", so(xong), so(tong));
-                let (t, x) = (bang.tong.nghi_trang, bang.tong.nghi_xoay);
-                if t + x > 0 {
-                    chu += &format!(" · {t} nghi trắng, {x} xoay");
+                let (t, x, c) = (bang.tong.nghi_trang, bang.tong.nghi_xoay, bang.tong.nghi_tach);
+                if t + x + c > 0 {
+                    chu += &format!(" · {t} nghi trắng, {x} xoay, {c} nghi cắt");
                 }
                 TinhTrang { chu, xong: xong as u32, tong: tong as u32, loi: false }
             }

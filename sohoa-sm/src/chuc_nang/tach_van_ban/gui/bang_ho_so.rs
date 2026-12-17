@@ -12,7 +12,7 @@ use crate::giao_dien::widget::chu_dong;
 use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, cao_dau_bang, cao_dong_bang, LE_O_BANG, VACH_DONG};
 use crate::giao_dien::cot_trai;
 
-use super::{Chay, ManTach, CAM};
+use super::{Chay, ManTach};
 
 impl ManTach {
     pub(super) fn bang_ho_so(&mut self, ui: &mut egui::Ui) {
@@ -152,7 +152,7 @@ impl ManTach {
                         let mut job = egui::text::LayoutJob::default();
                         job.append(&so_nguyen(dem.index as usize), 0.0, chu_dong(CHU, h.is_none()));
                         if dem.split > 0 {
-                            job.append(&format!(" +{}", dem.split), 0.0, chu_dong(CAM, false));
+                            job.append(&format!(" +{}", dem.split), 0.0, chu_dong(super::XANH_CAT, false));
                         }
                         ui.centered_and_justified(|ui| ui.add(egui::Label::new(job).truncate()));
                     });

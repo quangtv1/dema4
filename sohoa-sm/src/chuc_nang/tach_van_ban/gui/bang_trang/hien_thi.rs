@@ -36,7 +36,7 @@ impl LoaiAn {
         match n {
             Nhan::Trang => LoaiAn::Trang,
             Nhan::Index => LoaiAn::Index,
-            Nhan::NoiDung | Nhan::Split => LoaiAn::NoiDung,
+            Nhan::NoiDung | Nhan::Split | Nhan::Dau => LoaiAn::NoiDung,
         }
     }
 }
@@ -62,7 +62,7 @@ impl HienThiTrang {
         match nhan {
             Nhan::Trang => self.an_trang,
             Nhan::Index => self.an_index,
-            Nhan::NoiDung | Nhan::Split => self.an_noi_dung,
+            Nhan::NoiDung | Nhan::Split | Nhan::Dau => self.an_noi_dung,
         }
     }
 
@@ -122,7 +122,7 @@ mod tests {
         let trang = nhan
             .iter()
             .enumerate()
-            .map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: n, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() })
+            .map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: n, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() })
             .collect();
         BangTrang::moi(vec!["a.pdf".into()], trang)
     }

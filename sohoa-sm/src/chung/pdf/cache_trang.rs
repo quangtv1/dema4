@@ -1,7 +1,7 @@
 //! Cache kết quả phân tích trong `<thư mục dữ liệu ẩn>/cache/` (xem `du_lieu_an`): mỗi PDF 1 file nhị phân nhỏ.
 //!
 //! Khoá = đường dẫn tương đối + kích thước + thời điểm sửa của PDF; PDF đổi → cache file đó bị bỏ.
-//! Lưu kết quả thô (dung lượng, kích thước, chỉ số trắng, mã đọc được, phân bố hướng) và trạng thái duyệt
+//! Lưu kết quả thô (dung lượng, kích thước, chỉ số trắng, mã đọc được, phân bố hướng, chữ dải đầu trang) và trạng thái duyệt
 //! của người dùng (giữ nội dung, đã xoá khỏi lưới, đang chỉnh xoay) → mở lại thư mục giữ nguyên trạng thái cuối,
 //! đổi Cấu hình gán lại nhãn không cần render. Ghi file tạm rồi đổi tên; file hỏng → coi như chưa có.
 
@@ -127,6 +127,9 @@ const CO_TANG_2: u8 = 16;
 // Trang quét bằng QR. Cờ `CO_QUET_MA` không kèm bit này nghĩa là quét Code 128: trước khi có QR, chỉ có Code 128
 // nên cache cũ đọc đúng là Code 128 (không buộc quét lại).
 const CO_QUET_QR: u8 = 32;
+// Đã đọc chữ dải đầu trang (chuỗi nằm cuối bản ghi của trang). Cache ghi trước khi có đọc chữ không có bit này →
+// đọc ra là chưa đọc chữ, không phải bỏ cache.
+const CO_CHU_DAU: u8 = 64;
 
 pub fn ma_hoa(khoa: &KhoaFile, trang: &[TrangCache]) -> Vec<u8> {
     let mut g = Ghi(Vec::with_capacity(64 + trang.len() * 40));
@@ -151,7 +154,8 @@ pub fn ma_hoa(khoa: &KhoaFile, trang: &[TrangCache]) -> Vec<u8> {
             }
             | if kq.chi_so.is_some() { CO_CHI_SO } else { 0 }
             | if kq.huong.is_some() { CO_HUONG } else { 0 }
-            | if kq.huong.is_some_and(|h| h.tang_2.is_some()) { CO_TANG_2 } else { 0 };
+            | if kq.huong.is_some_and(|h| h.tang_2.is_some()) { CO_TANG_2 } else { 0 }
+            | if kq.chu_dau.is_some() { CO_CHU_DAU } else { 0 };
         g.u8(co);
         if let Some(cs) = kq.chi_so {
             g.f32(cs.dam);
@@ -167,6 +171,9 @@ pub fn ma_hoa(khoa: &KhoaFile, trang: &[TrangCache]) -> Vec<u8> {
         for m in kq.ma.iter().take(255) {
             g.u8(m.loi_checksum as u8);
             g.chuoi(&m.gia_tri);
+        }
+        if let Some(chu) = &kq.chu_dau {
+            g.chuoi(chu);
         }
     }
     g.0
@@ -209,7 +216,8 @@ pub fn giai_ma(du_lieu: &[u8]) -> Option<(KhoaFile, Vec<TrangCache>)> {
             } else {
                 None
             };
-            Some(KetQuaTrang { loai_quet, ma, chi_so, huong })
+            let chu_dau = if co & CO_CHU_DAU != 0 { Some(d.chuoi()?) } else { None };
+            Some(KetQuaTrang { loai_quet, ma, chi_so, huong, chu_dau })
         };
         trang.push(TrangCache { thong_tin, ket_qua, trang_thai });
     }
@@ -270,12 +278,12 @@ mod tests {
             TrangCache { thong_tin: ThongTinTrang { dung_luong: 12345, rong: 595.0, cao: 842.0 }, ket_qua: None, trang_thai: 0 },
             TrangCache {
                 thong_tin: ThongTinTrang { dung_luong: 300, rong: 842.0, cao: 595.0 },
-                ket_qua: Some(KetQuaTrang { loai_quet: Some(LoaiMa::Code128), ma: vec![MaDoc { gia_tri: "NAMSAO-TACH".into(), loi_checksum: false }, MaDoc { gia_tri: "NA_SAO-TACH".into(), loi_checksum: true }], chi_so: Some(ChiSoTrang { dam: 0.0123, mau: 0.0004 }), huong: None }),
+                ket_qua: Some(KetQuaTrang { chu_dau: None, loai_quet: Some(LoaiMa::Code128), ma: vec![MaDoc { gia_tri: "NAMSAO-TACH".into(), loi_checksum: false }, MaDoc { gia_tri: "NA_SAO-TACH".into(), loi_checksum: true }], chi_so: Some(ChiSoTrang { dam: 0.0123, mau: 0.0004 }), huong: None }),
                 trang_thai: GIU_NOI_DUNG | DA_XOA,
             },
             TrangCache {
                 thong_tin: ThongTinTrang::default(),
-                ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: None, huong: Some(PhanBoHuong { tang_1: [0.0, 1.0, 0.0, 0.0], tang_2: Some([0.2, 0.2, 0.6, 0.0]) }) }),
+                ket_qua: Some(KetQuaTrang { chu_dau: None, loai_quet: None, ma: vec![], chi_so: None, huong: Some(PhanBoHuong { tang_1: [0.0, 1.0, 0.0, 0.0], tang_2: Some([0.2, 0.2, 0.6, 0.0]) }) }),
                 trang_thai: DANG_CHINH_XOAY,
             },
         ]
@@ -297,7 +305,7 @@ mod tests {
     #[test]
     fn luu_loai_ma_quet_theo_tung_trang() {
         let khoa = KhoaFile { duong_dan: "a.pdf".into(), kich_thuoc: 1, sua_luc: 1, van_tay: 1 };
-        let kq = |loai| Some(KetQuaTrang { loai_quet: loai, ma: vec![], chi_so: None, huong: None });
+        let kq = |loai| Some(KetQuaTrang { chu_dau: None, loai_quet: loai, ma: vec![], chi_so: None, huong: None });
         let trang: Vec<TrangCache> = [Some(LoaiMa::Qr), Some(LoaiMa::Code128), None]
             .into_iter()
             .map(|l| TrangCache { ket_qua: kq(l), ..Default::default() })

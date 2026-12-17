@@ -7,10 +7,10 @@ use eframe::egui::{self, Align, Color32, Rect, RichText, Sense, Stroke, StrokeKi
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use crate::chung::cau_hinh::CauHinh;
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{self, CHU, CHU_MO, CHU_PHU, XANH_COBALT};
 use crate::giao_dien::dinh_dang::so_nguyen;
 
-use super::{co_vua_khung, cot_trai, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_HOVER, NEN_TRANG_NHAN, VANG, VIEN_CHON, Viec};
+use super::{co_vua_khung, cot_trai, nen_chan, vien_trang, CAM, CAO_CHU, DEM_O, KHE_X, KHE_Y, LE, ManTach, NEN_ANH_CHO, NEN_CON_TRO, NEN_HOVER, NEN_O_CAT, NEN_TRANG_NHAN, VANG, VIEN_CHON, VIEN_CON_TRO, XANH_CAT, Viec};
 use crate::giao_dien::anh_nho::{self, bac_cho};
 use super::anh_da_sua::{lay_anh, ve_dau_xoa, UU_TIEN_LUOI};
 use super::bang_trang::{ten_nhan, BangTrang, KhoiVanBan, Loc};
@@ -18,7 +18,6 @@ use super::phong_to::nen_loai_trang::{self, LoaiNen};
 use super::sap_xep;
 use crate::giao_dien::bo_chon::{BoChon, BoCucLuoi};
 use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
-use super::thanh_cong_cu::ve_net_dut;
 
 /// Chiều cao hàng tiêu đề khối văn bản (Lát văn bản).
 /// Thời gian nháy ô vừa chèn / di chuyển.
@@ -71,6 +70,7 @@ impl ManTach {
             return;
         };
         let co = co_vua_khung(cfg.co_anh_hs, ui.available_width());
+        let mut dau_hs: std::collections::HashMap<usize, Option<u32>> = std::collections::HashMap::new();
         let (cao_anh, cao_o) = (co * 1.414, co * 1.414 + chu_de::khung(CAO_CHU));
         let n = self.thu_tu.len();
         // Ctrl + cuộn (Mac: chụm 2 ngón) đổi cỡ ảnh khi con trỏ trên lưới
@@ -162,16 +162,27 @@ impl ManTach {
                 let t = &b.trang[k as usize];
                 let o = Rect::from_min_size(goc + egui::Vec2::from(bc.goc_o(i)), egui::vec2(co, cao_o));
                 let nen_o = o.expand(4.0);
-                if chon.co(k) {
+                let nhan_t = t.nhan();
+                let nghi_t = t.nghi_trang();
+                let nghi_x = t.nghi_xoay();
+                let nghi_c = t.nghi_tach();
+                // Điểm cắt và Nghi cắt nổi hẳn lên: nền xanh lá nhạt bao quanh cả ô
+                let la_cat = matches!(nhan_t, Nhan::Split | Nhan::Dau) || nghi_c;
+                if chon.tieu_diem == Some(k) {
+                    // Con trỏ: nền riêng + viền liền mảnh, đè lên mọi nền khác
+                    painter.rect(nen_o, 2.0, NEN_CON_TRO, Stroke::new(1.0, VIEN_CON_TRO), StrokeKind::Inside);
+                } else if chon.co(k) {
                     // Ô đang chọn: nền hoạ tiết theo loại trang (thu nhỏ) như vùng ảnh hộp Xem lớn, viền chọn giữ nguyên
                     nen_loai_trang::ve_nen(&painter, nen_o, LoaiNen::tu_trang(t), 0.5);
                     painter.rect_stroke(nen_o, 2.0, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
+                } else if la_cat {
+                    painter.rect_filled(nen_o, 2.0, NEN_O_CAT);
                 } else if hover == Some(k) {
                     painter.rect_filled(nen_o, 2.0, NEN_HOVER);
                 }
-                if chon.tieu_diem == Some(k) {
-                    ve_net_dut(&painter, nen_o.shrink(1.0), Stroke::new(1.0, CHU_PHU), 2.0);
-                }
+                // Chân ô luôn tô theo loại trang (chừa viền ô 1 px để viền chọn / con trỏ còn thấy)
+                let chan = Rect::from_min_max(egui::pos2(nen_o.left() + 1.0, o.top() + cao_anh + 2.0), nen_o.max - egui::vec2(1.0, 1.0));
+                painter.rect_filled(chan, 2.0, nen_chan(t));
                 if let Some((_, p)) = nhay_o.filter(|(ds, _)| ds.contains(&k)) {
                     // 2 nhịp sáng tắt dần
                     let mo = (1.0 - p) * (0.5 + 0.5 * (p * std::f32::consts::TAU * 2.0).cos());
@@ -180,9 +191,6 @@ impl ManTach {
                 let dang_bi_keo = dang_keo.contains(&k);
                 // Ảnh (chờ texture: khung xám); xoay 90/270 thì đổi chiều cho vừa ô
                 let hop = Rect::from_min_size(o.min, egui::vec2(co, cao_anh));
-                let nhan_t = t.nhan();
-                let nghi_t = t.nghi_trang();
-                let nghi_x = t.nghi_xoay();
                 let at = lay_anh(anh_nho, yeu_cau, anh_sua, b, k, bac, UU_TIEN_LUOI);
                 let tex = at.tex.clone();
                 let anh = match &tex {
@@ -200,27 +208,29 @@ impl ManTach {
                         r
                     }
                 };
-                match nhan_t {
-                    Nhan::Index => {
-                        painter.rect_stroke(anh, 0.0, Stroke::new(2.0, XANH_COBALT), StrokeKind::Outside);
-                    }
-                    Nhan::Trang => ve_net_dut(&painter, anh, Stroke::new(1.5, XANH_COBALT), 4.0),
-                    Nhan::Split => {
-                        painter.rect_stroke(anh, 0.0, Stroke::new(1.5, CAM), StrokeKind::Outside);
-                        painter.rect_filled(Rect::from_min_size(anh.min - egui::vec2(5.0, 0.0), egui::vec2(3.0, anh.height())), 0.0, CAM);
-                    }
-                    Nhan::NoiDung if nghi_t => ve_net_dut(&painter, anh, Stroke::new(1.5, VANG), 4.0),
-                    Nhan::NoiDung if nghi_x.is_some() => ve_net_dut(&painter, anh, Stroke::new(1.5, CAM), 4.0),
-                    Nhan::NoiDung => {
-                        painter.rect_stroke(anh, 0.0, Stroke::new(1.0, VIEN_NHAT), StrokeKind::Outside);
-                    }
-                }
+                // Viền nét liền mảnh theo loại trang
+                let (mau_vien, day_vien) = vien_trang(t);
+                painter.rect_stroke(anh, 0.0, Stroke::new(day_vien, mau_vien), StrokeKind::Outside);
                 ve_dau_xoa(&painter, anh, &at);
+                // Điểm đầu của hồ sơ (đặt tay, hoặc mặc định là trang đầu tiên): nhãn góc trên trái; các trang đứng
+                // trước điểm đầu bị bỏ khi tách → làm mờ
+                let vt_dau = *dau_hs.entry(t.ho_so as usize).or_insert_with(|| b.vi_tri_dau(t.ho_so as usize));
+                let vt = b.vi_tri_trang(k);
+                let bi_bo = vt_dau.is_some_and(|d| vt < d);
+                if bi_bo {
+                    painter.rect_filled(anh, 0.0, Color32::from_white_alpha(170));
+                }
+                if vt_dau.map_or(vt == 1, |d| d == vt) {
+                    let goc_trai = egui::pos2(anh.left() + 3.0, anh.top() + 3.0);
+                    let r = painter.text(goc_trai, egui::Align2::LEFT_TOP, "Điểm đầu", font.clone(), Color32::WHITE);
+                    painter.rect_filled(r.expand(2.0), 2.0, XANH_CAT);
+                    painter.text(goc_trai, egui::Align2::LEFT_TOP, "Điểm đầu", font.clone(), Color32::WHITE);
+                }
                 // Cắt nâng cao: trang được lấy viền tím + "số file·nhãn chip"; trang giữ lại mà không lấy thì mờ
                 if let Some(hh) = huy_hieu {
                     match hh.get(&k) {
                         Some((so, nhan_chip)) => super::cat_nang_cao::ve_huy_hieu(&painter, anh, &format!("{so}·{nhan_chip}"), font.clone()),
-                        None if matches!(nhan_t, Nhan::NoiDung | Nhan::Split) => {
+                        None if matches!(nhan_t, Nhan::NoiDung | Nhan::Split | Nhan::Dau) => {
                             painter.rect_filled(anh, 0.0, Color32::from_white_alpha(150));
                         }
                         None => {}
@@ -232,12 +242,12 @@ impl ManTach {
                 if dang_bi_keo {
                     painter.rect_filled(anh, 0.0, Color32::from_white_alpha(150));
                 }
-                // Nhãn góc trên phải: góc đang xoay / đề xuất Nghi xoay / "Trắng?"
+                // Nhãn góc trên phải: góc đang xoay / đề xuất Nghi xoay / "Trắng?" / "Cắt?"
                 let goc_tren = egui::pos2(anh.right() - 3.0, anh.top() + 3.0);
                 let nhan_goc = if nghi_t {
                     Some(("Trắng?".to_string(), VANG, Loc::NghiTrang))
                 } else {
-                    nghi_x.map(|g| (format!("{g}°?"), CAM, Loc::NghiXoay))
+                    nghi_x.map(|g| (format!("{g}°?"), CAM, Loc::NghiXoay)).or(nghi_c.then(|| ("Cắt?".to_string(), XANH_CAT, Loc::NghiTach)))
                 };
                 if let Some((chu, mau, l)) = nhan_goc {
                     let r = painter.text(goc_tren, egui::Align2::RIGHT_TOP, &chu, font.clone(), Color32::WHITE);
@@ -247,7 +257,11 @@ impl ManTach {
                         // Nghi trắng: nhãn "Trắng?" chỉ chọn sẵn Trắng, Enter mới áp (bấm đúp để mở hộp phóng to
                         // không được duyệt nhầm trang ngay lần nhấn đầu)
                         viec.push(if self.loc == l {
-                            if l == Loc::NghiTrang { Viec::ChonNghi(Nhan::Trang) } else { Viec::XoayDeXuat }
+                            match l {
+                                Loc::NghiTrang => Viec::ChonNghi(Nhan::Trang),
+                                Loc::NghiTach => Viec::Gan(Nhan::Split),
+                                _ => Viec::XoayDeXuat,
+                            }
                         } else {
                             Viec::MoLoc(l, k)
                         });
@@ -262,11 +276,15 @@ impl ManTach {
                 // Số hiện là vị trí trong hồ sơ; trang đã dời khỏi chỗ gốc có thêm chú thích trang gốc
                 painter.text(egui::pos2(o.center().x, y), egui::Align2::CENTER_TOP, format!("{}.{}", ten_hien[t.ho_so as usize], b.vi_tri_trang(k)), font.clone(), CHU);
                 let dong_2 = match nhan_t {
+                    _ if bi_bo => Some(("Bỏ · trước điểm đầu".to_string(), CHU_MO)),
+                    Nhan::Dau => Some(("Điểm đầu".to_string(), XANH_CAT)),
                     Nhan::NoiDung if nghi_t => Some(("Nghi trắng".to_string(), VANG)),
                     Nhan::NoiDung | Nhan::Split if nghi_x.is_some() && t.da_chinh() => Some((format!("Đang {}° · chờ xác nhận", t.sua.goc), CAM)),
                     Nhan::NoiDung if nghi_x.is_some() => Some(("Nghi xoay".to_string(), CAM)),
+                    Nhan::NoiDung if nghi_c => Some(("Nghi cắt?".to_string(), XANH_CAT)),
                     Nhan::NoiDung => None,
-                    n => Some((ten_nhan(n).to_string(), if n == Nhan::Split { CAM } else { XANH_COBALT })),
+                    Nhan::Split => Some(("Điểm cắt".to_string(), XANH_CAT)),
+                    n => Some((ten_nhan(n).to_string(), XANH_COBALT)),
                 };
                 let mut dong_ke = y + 14.0;
                 if let Some((chu, mau)) = dong_2 {
@@ -336,7 +354,8 @@ pub(super) fn menu_phai(ui: &mut egui::Ui, b: &BangTrang, chon: &mut BoChon, thu
     }
     ui.separator();
     let co_noi_dung = dem(Nhan::NoiDung) + dem(Nhan::Split) > 0;
-    muc(ui, BieuTuong::Keo, "Split — văn bản mới từ trang này", "S", Viec::Gan(Nhan::Split), co_noi_dung, tat(Nhan::Split));
+    muc(ui, BieuTuong::Keo, "Split tách ở đây", "S", Viec::Gan(Nhan::Split), co_noi_dung, tat(Nhan::Split));
+    muc(ui, BieuTuong::Keo, "Điểm đầu cắt", "D", Viec::Gan(Nhan::Dau), true, tat(Nhan::Dau));
     muc(ui, BieuTuong::MaVach, "Index", "I", if co_nghi { Viec::DuyetNghiTrang(Nhan::Index) } else { Viec::Gan(Nhan::Index) }, true, tat(Nhan::Index));
     muc(ui, BieuTuong::TrangTrong, "Trắng", if co_nghi { "B · Enter" } else { "B" }, if co_nghi { Viec::DuyetNghiTrang(Nhan::Trang) } else { Viec::Gan(Nhan::Trang) }, true, tat(Nhan::Trang));
     if co_nghi {

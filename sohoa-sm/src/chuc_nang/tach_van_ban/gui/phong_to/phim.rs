@@ -18,6 +18,8 @@ pub struct PhimHop {
     /// Tab: `Some(false)` nhãn kế, `Some(true)` (Shift) nhãn trước.
     pub vong: Option<bool>,
     pub enter: bool,
+    /// Phím cách: xác nhận cắt ở bộ lọc Nghi cắt.
+    pub cach: bool,
     pub xoay: Option<u16>,
     pub xoa: bool,
     pub hoan_tac: bool,
@@ -89,6 +91,7 @@ pub fn doc(i: &egui::InputState) -> PhimHop {
         p.vong = Some(m.shift);
     }
     p.enter = bam(Key::Enter);
+    p.cach = bam(Key::Space);
     if bam(Key::R) {
         p.xoay = Some(if m.shift { 180 } else { 90 });
     }

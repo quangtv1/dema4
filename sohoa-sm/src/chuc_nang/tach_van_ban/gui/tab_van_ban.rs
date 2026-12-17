@@ -16,7 +16,7 @@ use crate::giao_dien::luoi_chon::{chuot_luoi, ChuotLuoi, SuKienKeo};
 use super::sap_xep;
 use super::van_ban::{self, MucVanBan};
 use super::xem_trang::{self, TY_LE};
-use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, CAM, NEN_ANH_CHO, NEN_HOVER, VACH_DONG, VIEN_CHON};
+use super::{bat_dau_bang, ke_duoi, ngan, o_so, ManTach, Tab, Viec, NEN_ANH_CHO, NEN_HOVER, VACH_DONG, VIEN_CHON};
 use crate::chung::cau_hinh::{CauHinh, CheDoVb};
 use crate::giao_dien::chu_de::{self, CHU, CHU_PHU, VIEN_NHAT};
 use crate::giao_dien::dinh_dang::so_nguyen;
@@ -301,7 +301,7 @@ impl ManTach {
                     ui.add_space(super::LE_O_BANG);
                     if m.mo_dau_split {
                         let (r, _) = ui.allocate_exact_size(egui::vec2(13.0, 13.0), Sense::hover());
-                        bieu_tuong::ve(ui.painter(), r, BieuTuong::Keo, CAM);
+                        bieu_tuong::ve(ui.painter(), r, BieuTuong::Keo, super::XANH_CAT);
                         ui.add_space(3.0);
                     }
                     ui.label(dam(ten_vb(m))).on_hover_text(&b.ho_so[m.ho_so as usize]);
@@ -363,7 +363,7 @@ impl ManTach {
                 ui.label(RichText::new(ten));
                 ui.label(RichText::new(format!("· {} trang", so_nguyen(m.trang.iter().filter(|&&k| self.trang_loc_hien(k)).count()))).color(CHU_PHU));
                 if m.mo_dau_split {
-                    ui.label(RichText::new("· mở đầu bằng Split").color(CAM));
+                    ui.label(RichText::new("· mở đầu bằng Split").color(super::XANH_CAT));
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                     for (che_do, bt, goi_y) in [(CheDoVb::HaiTrang, BieuTuong::HaiTrang, "2 trang cạnh nhau, cuộn liên tục"), (CheDoVb::MotTrang, BieuTuong::MotTrang, "1 trang vừa chiều ngang, cuộn liên tục"), (CheDoVb::Luoi, BieuTuong::Luoi, "Lưới ảnh nhỏ")] {
@@ -455,10 +455,10 @@ impl ManTach {
                     let k = trang[i];
                     let t = &b.trang[k as usize];
                     let o = Rect::from_min_size(goc + egui::Vec2::from(bc.goc_o(i)), egui::vec2(co, cao_o));
-                    ve_nen_o(&painter, o, chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k));
+                    ve_nen_o(&painter, o, chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k), false);
                     let hop = Rect::from_min_size(o.min, egui::vec2(co, cao_anh));
                     let r = ve_anh(&painter, anh, yeu_cau, anh_sua, b, hop, k, bac);
-                    let viền = if i == 0 && vb.mo_dau_split { Stroke::new(2.0, CAM) } else { Stroke::new(1.0, VIEN_NHAT) };
+                    let viền = if i == 0 && vb.mo_dau_split { Stroke::new(1.0, super::XANH_CAT) } else { Stroke::new(1.0, VIEN_NHAT) };
                     painter.rect_stroke(r, 0.0, viền, StrokeKind::Outside);
                     ve_goc_xoay(&painter, r, t.sua.goc, &font);
                     if dang_keo.contains(&k) {
@@ -547,12 +547,16 @@ impl ManTach {
                 }
                 let k = vb.trang[i];
                 let t = &b.trang[k as usize];
-                ve_nen_o(&painter, r.expand2(egui::vec2(0.0, 9.0)).translate(egui::vec2(0.0, 9.0)), chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k));
+                let mo_dau_cat = i == 0 && vb.mo_dau_split;
+                let o_nen = r.expand2(egui::vec2(0.0, 9.0)).translate(egui::vec2(0.0, 9.0));
+                ve_nen_o(&painter, o_nen, chon.co(k).then(|| LoaiNen::tu_trang(t)), hover == Some(k), chon.tieu_diem == Some(k), mo_dau_cat);
+                // Chân ô luôn tô theo loại trang như lưới tab Hồ sơ
+                painter.rect_filled(Rect::from_min_max(egui::pos2(o_nen.left() - 3.0, r.bottom() + 1.0), o_nen.max + egui::vec2(3.0, 3.0)), 2.0, super::nen_chan(t));
                 let bac = bac_cho(o.rong * ppp);
                 painter.add(egui::epaint::Shadow { offset: [0, 1], blur: 4, spread: 0, color: Color32::from_black_alpha(46) }.as_shape(r, 0.0));
                 let ra = ve_anh(&painter, anh, yeu_cau, anh_sua, b, r, k, bac);
                 if i == 0 && vb.mo_dau_split {
-                    painter.rect_stroke(ra, 0.0, Stroke::new(2.0, CAM), StrokeKind::Outside);
+                    painter.rect_stroke(ra, 0.0, Stroke::new(1.0, super::XANH_CAT), StrokeKind::Outside);
                 }
                 ve_goc_xoay(&painter, ra, t.sua.goc, &font);
                 painter.text(egui::pos2(r.center().x, r.bottom() + 2.0), egui::Align2::CENTER_TOP, Self::nhan_trang_vb(i, n, t.so), font.clone(), CHU_PHU);
@@ -564,16 +568,19 @@ impl ManTach {
 }
 
 /// Nền ô: đang chọn (nền hoạ tiết theo loại trang như ô chọn của lưới tab Hồ sơ) / rê chuột / tiêu điểm.
-fn ve_nen_o(painter: &egui::Painter, o: Rect, chon: Option<LoaiNen>, hover: bool, tieu_diem: bool) {
+/// Thứ tự ưu tiên như lưới: con trỏ (nền riêng + viền liền mảnh) > đang chọn > trang mở đầu bằng Điểm cắt (nền xanh lá
+/// nhạt) > rê chuột.
+fn ve_nen_o(painter: &egui::Painter, o: Rect, chon: Option<LoaiNen>, hover: bool, tieu_diem: bool, mo_dau_cat: bool) {
     let nen = o.expand(4.0);
-    if let Some(loai) = chon {
+    if tieu_diem {
+        painter.rect(nen, 2.0, super::NEN_CON_TRO, Stroke::new(1.0, super::VIEN_CON_TRO), StrokeKind::Inside);
+    } else if let Some(loai) = chon {
         nen_loai_trang::ve_nen(painter, nen, loai, 0.5);
         painter.rect_stroke(nen, 2.0, Stroke::new(1.0, VIEN_CHON), StrokeKind::Inside);
+    } else if mo_dau_cat {
+        painter.rect_filled(nen, 2.0, super::NEN_O_CAT);
     } else if hover {
         painter.rect_filled(nen, 2.0, NEN_HOVER);
-    }
-    if tieu_diem {
-        super::ve_net_dut(painter, nen.shrink(1.0), Stroke::new(1.0, CHU_PHU), 2.0);
     }
 }
 
@@ -649,11 +656,11 @@ mod tests {
     /// a: 5 trang — tr.2 Index, tr.4 Nghi trắng, tr.5 Nghi xoay 180 → văn bản [1] và [3,4,5].
     fn man() -> ManTach {
         let mut trang: Vec<TrangMeta> = (1..=5)
-            .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 0, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() })
+            .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 0, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() })
             .collect();
-        trang[1].tu_dong = Some(NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None });
-        trang[3].tu_dong = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None });
-        trang[4].tu_dong = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: Some(180) });
+        trang[1].tu_dong = Some(NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
+        trang[3].tu_dong = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false });
+        trang[4].tu_dong = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: Some(180), nghi_tach: false });
         let mut m = ManTach { tab: Tab::VanBan, ..Default::default() };
         m.bang = Some(BangTrang::moi(vec!["a.pdf".into()], trang));
         m.cap_nhat_ds_vb();

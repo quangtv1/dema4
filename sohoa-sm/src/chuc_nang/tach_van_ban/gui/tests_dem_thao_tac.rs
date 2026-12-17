@@ -20,7 +20,7 @@ use super::*;
 
 fn man_mau(loc: Loc) -> ManTach {
     let trang: Vec<TrangMeta> = (1..=8)
-        .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: if so % 2 == 1 { Some(90) } else { None } }), sua: Sua::default() })
+        .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: if so % 2 == 1 { Some(90) } else { None }, nghi_tach: false }), sua: Sua::default() })
         .collect();
     let mut m = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc, loc_menu: loc, ..Default::default() };
     m.cap_nhat_thu_tu();

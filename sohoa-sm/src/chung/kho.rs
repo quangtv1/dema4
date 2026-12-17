@@ -89,6 +89,7 @@ fn ma_nhan(n: Nhan) -> u8 {
         Nhan::Index => 1,
         Nhan::Trang => 2,
         Nhan::Split => 3,
+        Nhan::Dau => 4,
     }
 }
 
@@ -98,6 +99,7 @@ fn nhan_tu_ma(m: u8) -> Option<Nhan> {
         1 => Nhan::Index,
         2 => Nhan::Trang,
         3 => Nhan::Split,
+        4 => Nhan::Dau,
         _ => return None,
     })
 }

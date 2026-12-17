@@ -1,0 +1,9 @@
+chu_do_v6_tiny.onnx, chu_doc_v6_tiny.onnx, chu_tu_dien_v6.txt — mô hình tìm dòng chữ và đọc chữ in (PP-OCRv6 tiny)
+
+Nguồn: PaddlePaddle/PaddleOCR (PP-OCRv6_det_tiny, PP-OCRv6_rec_tiny), bản ONNX do RapidAI/RapidOCR v3.10 phát hành.
+Giấy phép: Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0
+Thay đổi: không (trọng số giữ nguyên). Từ điển ký tự chép từ trường `character` trong metadata của mô hình đọc chữ,
+mỗi dòng 1 ký tự.
+
+Tìm dòng chữ: đầu vào float32 [1, 3, H, W] (H, W chia hết cho 32; chuẩn hoá (x/255 − 0,5)/0,5), đầu ra bản đồ xác suất
+[1, 1, H, W]. Đọc chữ: đầu vào float32 [1, 3, 48, W], đầu ra [1, T, 6906] (lớp 0 = trống, lớp cuối = dấu cách).

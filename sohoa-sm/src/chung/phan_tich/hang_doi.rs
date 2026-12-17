@@ -2,6 +2,7 @@
 //! Trang đang hiện trên lưới được đưa lên trước; trang đã xoá khỏi lưới bị bỏ; huỷ bằng cờ dừng (< 1 s).
 
 use crate::chung::pdf::anh::Anh;
+use super::doc_chu::MoHinhChu;
 use super::huong_trang::MoHinhHuong;
 use super::phan_tich_trang::{phan_tich_trang, CauHinhPhanTich, KetQuaTrang};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -102,6 +103,7 @@ pub fn chay(hang: Arc<HangDoi>, pdf: Arc<Vec<PathBuf>>, ch: CauHinhPhanTich, so_
 
 fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<SuKienPhanTich>) {
     let mut mo_hinh = if ch.quet_xoay { MoHinhHuong::nap().ok() } else { None };
+    let mut mo_hinh_chu = if ch.quet_chu { MoHinhChu::nap().ok() } else { None };
     // Giữ vài file đang mở: hàng đợi đi theo thứ tự file nên thường chỉ cần 1–2
     let mut dang_mo: HashMap<usize, mupdf::Document> = HashMap::new();
     while !hang.da_dung() {
@@ -127,7 +129,7 @@ fn lam_viec(hang: &HangDoi, pdf: &[PathBuf], ch: &CauHinhPhanTich, gui: &Sender<
             doc.load_page(viec.trang as i32 - 1).map_err(|e| e.to_string()).and_then(|t| {
                 // Xin RAM theo cỡ ảnh render trước khi vẽ: trang khổ lớn (A1/A0) xếp hàng chờ thay vì cùng lúc làm tràn RAM
                 let _phan = gioi_han_phan_tich().xin(t.bounds().map_or(0, |b| byte_render(b.x1 - b.x0, b.y1 - b.y0, ch.dpi)));
-                phan_tich_trang(&t, ch, mo_hinh.as_mut())
+                phan_tich_trang(&t, ch, mo_hinh.as_mut(), mo_hinh_chu.as_mut())
             })
         });
         let su_kien = match kq {

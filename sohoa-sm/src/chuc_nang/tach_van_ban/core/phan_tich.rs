@@ -4,6 +4,7 @@
 use super::nhan::Nhan;
 use crate::chung::phan_tich::chi_so_trang::{phan_loai, LoaiTrang};
 use crate::chung::phan_tich::huong_trang::ket_luan;
+use crate::chung::phan_tich::khop_tu::co_tu;
 use crate::chung::phan_tich::phan_tich_trang::{la_index, CauHinhPhanTich, KetQuaTrang};
 
 /// Nhãn tự động của trang.
@@ -13,23 +14,26 @@ pub struct NhanTuDong {
     pub nghi_trang: bool,
     /// Góc đề xuất (90/180/270) khi mô hình cho là trang scan bị xoay.
     pub nghi_xoay: Option<u16>,
+    /// Đầu trang có cụm từ khoá Nghi cắt (gợi ý trang đầu văn bản).
+    pub nghi_tach: bool,
 }
 
-/// Gán nhãn tự động: index trước, rồi trắng / nghi trắng; chỉ trang nội dung mới xét Nghi xoay.
+/// Gán nhãn tự động: index trước, rồi trắng / nghi trắng; chỉ trang nội dung mới xét Nghi xoay và Nghi cắt.
 pub fn gan_nhan(kq: &KetQuaTrang, ch: &CauHinhPhanTich) -> NhanTuDong {
     if ch.quet_ma && la_index(&kq.ma, &ch.ma_index) {
-        return NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None };
+        return NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None, nghi_tach: false };
     }
     let loai = match (ch.quet_trang, kq.chi_so) {
         (true, Some(cs)) => phan_loai(cs, ch.nguong_trang, ch.nguong_nghi),
         _ => LoaiTrang::NoiDung,
     };
     match loai {
-        LoaiTrang::Trang => NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None },
-        LoaiTrang::NghiTrang => NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None },
+        LoaiTrang::Trang => NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None, nghi_tach: false },
+        LoaiTrang::NghiTrang => NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false },
         LoaiTrang::NoiDung => {
             let nghi_xoay = if ch.quet_xoay { kq.huong.as_ref().and_then(|pb| ket_luan(pb, ch.tin_cay_xoay)).map(|h| h.goc).filter(|&g| g != 0) } else { None };
-            NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay }
+            let nghi_tach = ch.quet_chu && kq.chu_dau.as_deref().is_some_and(|chu| co_tu(chu, &ch.tu_nghi_tach));
+            NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay, nghi_tach }
         }
     }
 }
@@ -49,7 +53,7 @@ mod tests {
     #[test]
     fn gan_nhan_theo_thu_tu_uu_tien() {
         let ch = CauHinhPhanTich::default();
-        let trang_co_ma = KetQuaTrang { loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: vec![ma("NAMSAO-TACH", false)], chi_so: Some(ChiSoTrang { dam: 0.0, mau: 0.0 }), huong: None };
+        let trang_co_ma = KetQuaTrang { chu_dau: None, loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: vec![ma("NAMSAO-TACH", false)], chi_so: Some(ChiSoTrang { dam: 0.0, mau: 0.0 }), huong: None };
         assert_eq!(gan_nhan(&trang_co_ma, &ch).nhan, Nhan::Index, "trang vừa có mã vừa trắng → index");
         let trang = KetQuaTrang { chi_so: Some(ChiSoTrang { dam: 0.002, mau: 0.0 }), ..Default::default() };
         assert_eq!(gan_nhan(&trang, &ch).nhan, Nhan::Trang);
@@ -59,6 +63,15 @@ mod tests {
         assert_eq!(gan_nhan(&xoay, &ch).nghi_xoay, Some(180));
         assert_eq!(gan_nhan(&xoay, &CauHinhPhanTich { tin_cay_xoay: 0.9, ..ch.clone() }).nghi_xoay, None, "tăng độ tin cậy → bỏ cờ");
         assert_eq!(gan_nhan(&xoay, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() }).nghi_xoay, None);
+        // Nghi cắt: chữ đầu trang có cụm từ khoá; đổi cụm từ / tắt đọc chữ → nhãn đổi, không cần đọc lại
+        let bat = CauHinhPhanTich { quet_chu: true, ..ch.clone() };
+        let dau_vb = KetQuaTrang { chi_so: Some(ChiSoTrang { dam: 0.2, mau: 0.0 }), chu_dau: Some("UYBANNHANDAN\nCNGHOAXAHICHNGHAVITNAM\nQUYETDINH".into()), ..Default::default() };
+        assert!(gan_nhan(&dau_vb, &bat).nghi_tach);
+        assert!(!gan_nhan(&dau_vb, &ch).nghi_tach, "chưa bật đọc chữ");
+        assert!(!gan_nhan(&dau_vb, &CauHinhPhanTich { tu_nghi_tach: vec![vec!["TỜ TRÌNH".into()]], ..bat.clone() }).nghi_tach);
+        assert!(gan_nhan(&dau_vb, &CauHinhPhanTich { tu_nghi_tach: vec![vec!["=Quyết định".into()]], ..bat.clone() }).nghi_tach);
+        assert!(!gan_nhan(&KetQuaTrang { chu_dau: Some(String::new()), ..xoay.clone() }, &bat).nghi_tach, "trang không đọc ra chữ");
+        assert!(!gan_nhan(&KetQuaTrang { chu_dau: dau_vb.chu_dau.clone(), ..nghi.clone() }, &bat).nghi_tach, "trang Nghi trắng không xét Nghi cắt");
         // Tắt quét mã → không có index dù có mã trong kết quả cũ
         assert_eq!(gan_nhan(&trang_co_ma, &CauHinhPhanTich { quet_ma: false, ..ch.clone() }).nhan, Nhan::Trang);
         // Đổi ngưỡng → nhãn đổi, không cần render
@@ -74,7 +87,7 @@ mod tests {
             for dam in [0.0, 0.002, 0.01, 0.02, 0.032, 0.2] {
                 for (nguong_trang, nguong_nghi) in [(0.01, 0.032), (0.03, 0.05), (0.0, 0.0)] {
                     for (quet_trang, quet_ma) in [(true, true), (true, false), (false, true), (false, false)] {
-                        let kq = KetQuaTrang { loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: if co_ma { vec![ma("NAMSAO-TACH", false)] } else { vec![] }, chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None };
+                        let kq = KetQuaTrang { chu_dau: None, loai_quet: Some(crate::chung::cau_hinh::LoaiMa::Code128), ma: if co_ma { vec![ma("NAMSAO-TACH", false)] } else { vec![] }, chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: None };
                         let ch = CauHinhPhanTich { quet_trang, quet_ma, nguong_trang, nguong_nghi, ..Default::default() };
                         let nhan = gan_nhan(&kq, &CauHinhPhanTich { quet_xoay: false, ..ch.clone() });
                         let mong_doi = nhan.nhan == Nhan::NoiDung && !nhan.nghi_trang;
@@ -195,5 +208,176 @@ mod hang_doi_mau {
         assert!(sot_index.len() <= 2, "sót index {sot_index:?}");
         assert!(bang[1][2] as f64 / may_trang as f64 >= 0.995);
         assert!(bang[1][0] as f64 / tay_trang as f64 <= 0.01);
+    }
+
+    /// Đo Nghi cắt trên bộ hồ sơ có đáp án: `DEMA4_MAU_NGHI_CAT` = thư mục PDF, `DEMA4_MAU_NGHI_CAT_DAU` = tệp mỗi dòng
+    /// `tên.pdf<TAB>trang đầu văn bản, cách nhau dấu phẩy`; `DEMA4_TU_NGHI_CAT` = cụm từ khoá (trống = mặc định). In số
+    /// trang bị nghi, số đầu văn bản bắt trúng / sót (không tính trang 1) và thời gian.
+    #[test]
+    #[ignore = "cần DEMA4_MAU_NGHI_CAT + DEMA4_MAU_NGHI_CAT_DAU"]
+    fn nghi_cat_tren_mau() {
+        use crate::chung::cau_hinh::CauHinh;
+        use crate::chung::phan_tich::doc_chu::MoHinhChu;
+        use crate::chung::phan_tich::phan_tich_trang::phan_tich_trang;
+        let thu_muc = PathBuf::from(std::env::var_os("DEMA4_MAU_NGHI_CAT").expect("đặt DEMA4_MAU_NGHI_CAT"));
+        let dap = std::fs::read_to_string(std::env::var_os("DEMA4_MAU_NGHI_CAT_DAU").expect("đặt DEMA4_MAU_NGHI_CAT_DAU")).unwrap();
+        let mut c = CauHinh { quet_tach: true, quet_xoay: false, ..CauHinh::default() };
+        if let Ok(tu) = std::env::var("DEMA4_TU_NGHI_CAT") {
+            c.tu_nghi_tach = tu;
+        }
+        let ch = c.cau_hinh_phan_tich();
+        let mut mo_hinh = MoHinhChu::nap().expect("nạp mô hình đọc chữ");
+        let (mut nghi, mut trung, mut sot, mut so_trang) = (0, 0, Vec::new(), 0);
+        let bd = std::time::Instant::now();
+        for dong in dap.lines().filter(|d| !d.trim().is_empty()) {
+            let (ten, ds) = dong.split_once('\t').expect("dòng đáp án: tên<TAB>trang");
+            let dau: Vec<usize> = ds.split(',').map(|x| x.trim().parse().unwrap()).filter(|&p| p > 1).collect();
+            let doc = mupdf::Document::open(thu_muc.join(ten).to_str().unwrap()).unwrap();
+            for k in 0..doc.page_count().unwrap() {
+                let trang = doc.load_page(k).unwrap();
+                let (kq, _) = phan_tich_trang(&trang, &ch, None, Some(&mut mo_hinh)).unwrap();
+                let so = k as usize + 1;
+                so_trang += 1;
+                // DEMA4_IN_CHU=N: in chữ đọc được của N trang đầu để xem bằng mắt mô hình đọc tiếng Việt ra sao
+                if std::env::var("DEMA4_IN_CHU").ok().and_then(|n| n.parse::<usize>().ok()).is_some_and(|n| so_trang <= n) {
+                    eprintln!("--- {ten}:{so}\n{}", kq.chu_dau.as_deref().unwrap_or("(không đọc)"));
+                }
+                let co = so > 1 && gan_nhan(&kq, &ch).nghi_tach;
+                nghi += co as usize;
+                match (co, dau.contains(&so)) {
+                    (true, true) => trung += 1,
+                    (false, true) => sot.push(format!("{ten}:{so}")),
+                    _ => {}
+                }
+            }
+        }
+        let tg = bd.elapsed();
+        eprintln!("nghi_cat: {so_trang} trang, nghi {nghi}, trúng {trung}, thừa {}, sót {} {sot:?}, {:.0} ms/trang", nghi - trung, sot.len(), tg.as_secs_f64() * 1000.0 / so_trang.max(1) as f64);
+    }
+
+    fn pdf_de_quy(d: &std::path::Path, ra: &mut Vec<PathBuf>) {
+        let Ok(ds) = std::fs::read_dir(d) else { return };
+        let mut ds: Vec<PathBuf> = ds.flatten().map(|e| e.path()).collect();
+        ds.sort();
+        for p in ds {
+            if p.is_dir() {
+                pdf_de_quy(&p, ra);
+            } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
+                ra.push(p);
+            }
+        }
+    }
+
+    /// Chạy cả đường thật (hàng đợi phân tích với cấu hình mặc định → nhãn tự động → tách ra đĩa) trên nhiều thư mục
+    /// PDF thật để tìm lỗi bất ngờ. `DEMA4_MAU_NHIEU` = các thư mục cách nhau `:`; `DEMA4_MAU_NHIEU_RA` = thư mục ra
+    /// (xoá sau khi kiểm). Trang Nghi cắt coi như người dùng xác nhận hết là điểm cắt. Kiểm: không trang nào lỗi phân
+    /// tích, không hồ sơ nào lỗi tách, file ra mở được và đủ trang, tổng trang ra = tổng trang − Index − Trắng.
+    #[test]
+    #[ignore = "cần DEMA4_MAU_NHIEU + DEMA4_MAU_NHIEU_RA, chạy lâu"]
+    fn phan_tich_roi_tach_nhieu_thu_muc() {
+        use crate::chuc_nang::tach_van_ban::core::tach::{tach_thu_muc, HoSoTach, MAU_TEN_MAC_DINH};
+        use std::collections::BTreeMap;
+        let ra_goc = PathBuf::from(std::env::var_os("DEMA4_MAU_NHIEU_RA").expect("đặt DEMA4_MAU_NHIEU_RA"));
+        let ch = crate::chung::cau_hinh::CauHinh::default().cau_hinh_phan_tich();
+        let so_luong = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+        let mut bat_thuong = 0;
+        for (thu, nguon) in std::env::var("DEMA4_MAU_NHIEU").expect("đặt DEMA4_MAU_NHIEU").split(':').map(PathBuf::from).enumerate() {
+            let mut pdf = Vec::new();
+            pdf_de_quy(&nguon, &mut pdf);
+            // File không mở / không đếm được trang: ghi nhận, coi như 0 trang (đường tách sẽ tự báo lỗi hồ sơ đó)
+            let so_trang: Vec<usize> = pdf
+                .iter()
+                .map(|p| match mupdf::Document::open(p.to_str().unwrap()).and_then(|d| d.page_count()) {
+                    Ok(n) => n as usize,
+                    Err(e) => {
+                        eprintln!("  KHÔNG MỞ ĐƯỢC {}: {e}", p.display());
+                        0
+                    }
+                })
+                .collect();
+            let tong: usize = so_trang.iter().sum();
+            eprintln!("== {}: {} file, {tong} trang", nguon.display(), pdf.len());
+            let bd = std::time::Instant::now();
+            let (gui, nhan_sk) = mpsc::channel();
+            chay(HangDoi::moi(viec_ca_thu_muc(&so_trang)), Arc::new(pdf.clone()), ch.clone(), so_luong, gui);
+            let mut nhan: Vec<BTreeMap<usize, Nhan>> = vec![BTreeMap::new(); pdf.len()];
+            let (mut da, mut n_loi, mut n_index, mut n_trang, mut n_nghi_trang, mut n_xoay, mut n_cat) = (0usize, 0, 0, 0, 0, 0, 0);
+            for sk in nhan_sk {
+                match sk {
+                    SuKienPhanTich::Xong => break,
+                    SuKienPhanTich::Loi { viec, loi } => {
+                        n_loi += 1;
+                        da += 1;
+                        eprintln!("  LỖI PHÂN TÍCH {}:{} — {loi}", pdf[viec.file].display(), viec.trang);
+                    }
+                    SuKienPhanTich::Trang { viec, kq, .. } => {
+                        da += 1;
+                        let g = gan_nhan(&kq, &ch);
+                        n_index += (g.nhan == Nhan::Index) as usize;
+                        n_trang += (g.nhan == Nhan::Trang) as usize;
+                        n_nghi_trang += g.nghi_trang as usize;
+                        n_xoay += g.nghi_xoay.is_some() as usize;
+                        n_cat += g.nghi_tach as usize;
+                        let n = if g.nghi_tach { Nhan::Split } else { g.nhan };
+                        if n != Nhan::NoiDung {
+                            nhan[viec.file].insert(viec.trang, n);
+                        }
+                    }
+                }
+            }
+            let tg = bd.elapsed().as_secs_f64();
+            eprintln!("  phân tích {da}/{tong} trang trong {tg:.0} s ({:.0} ms/trang): lỗi {n_loi}, index {n_index}, trắng {n_trang}, nghi trắng {n_nghi_trang}, nghi xoay {n_xoay}, nghi cắt {n_cat}", tg * 1000.0 / tong.max(1) as f64);
+            bat_thuong += n_loi + (da != tong) as usize;
+
+            let bo: Vec<usize> = nhan.iter().map(|m| m.values().filter(|&&n| n == Nhan::Index || n == Nhan::Trang).count()).collect();
+            let ho_so: Vec<HoSoTach> = pdf.iter().zip(nhan).map(|(p, nhan)| HoSoTach { pdf: p.clone(), nhan, xoay: BTreeMap::new(), thu_tu: Vec::new(), id: None }).collect();
+            let ra = ra_goc.join(format!("ra-{thu}"));
+            let _ = std::fs::remove_dir_all(&ra);
+            let bd = std::time::Instant::now();
+            let kq = match tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}) {
+                Ok(kq) => kq,
+                Err(e) => {
+                    eprintln!("  TÁCH DỪNG CẢ LÔ: {e}");
+                    bat_thuong += 1;
+                    continue;
+                }
+            };
+            for (p, e) in &kq.loi {
+                eprintln!("  LỖI TÁCH {} — {e}", p.display());
+            }
+            for c in kq.canh_bao.iter().take(20) {
+                eprintln!("  cảnh báo: {c}");
+            }
+            let mut ra_theo_file: HashMap<&PathBuf, usize> = HashMap::new();
+            let mut ten_ra = std::collections::HashSet::new();
+            let mut hong = 0;
+            for d in &kq.dong {
+                *ra_theo_file.entry(&d.file_vao).or_default() += d.so_trang;
+                if !ten_ra.insert(&d.file_ra) {
+                    hong += 1;
+                    eprintln!("  TRÙNG TÊN FILE RA {}", d.file_ra.display());
+                }
+                match mupdf::Document::open(d.file_ra.to_str().unwrap()).and_then(|x| x.page_count()) {
+                    Ok(n) if n as usize == d.so_trang && d.so_trang > 0 => {}
+                    khac => {
+                        hong += 1;
+                        eprintln!("  FILE RA SAI {} — log ghi {} trang, mở ra {khac:?}", d.file_ra.display(), d.so_trang);
+                    }
+                }
+            }
+            let co_loi: std::collections::HashSet<&PathBuf> = kq.loi.iter().map(|(p, _)| p).collect();
+            let mut lech = 0;
+            for (i, p) in pdf.iter().enumerate() {
+                let co = ra_theo_file.get(p).copied().unwrap_or(0);
+                if !co_loi.contains(p) && co != so_trang[i] - bo[i] {
+                    lech += 1;
+                    eprintln!("  LỆCH SỐ TRANG {} — {} trang, bỏ {} (index + trắng), ra {co}", p.display(), so_trang[i], bo[i]);
+                }
+            }
+            eprintln!("  tách {:.0} s: {} văn bản, chép nguyên {}, hồ sơ lỗi {}, cảnh báo {}, file ra sai {hong}, hồ sơ lệch số trang {lech}", bd.elapsed().as_secs_f64(), kq.dong.len(), kq.sao_nguyen, kq.loi.len(), kq.canh_bao.len());
+            bat_thuong += kq.loi.len() + hong + lech;
+            let _ = std::fs::remove_dir_all(&ra);
+        }
+        eprintln!("TỔNG BẤT THƯỜNG: {bat_thuong}");
     }
 }

@@ -12,7 +12,7 @@ fn bang(so_trang: &[u32]) -> BangTrang {
     let mut trang = Vec::new();
     for (h, &n) in so_trang.iter().enumerate() {
         for so in 1..=n {
-            trang.push(TrangMeta { ho_so: h as u32, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() });
+            trang.push(TrangMeta { ho_so: h as u32, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() });
         }
     }
     BangTrang::moi((0..so_trang.len()).map(|h| format!("h{h}.pdf")).collect(), trang)

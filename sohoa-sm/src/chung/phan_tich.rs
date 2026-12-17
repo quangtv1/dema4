@@ -2,8 +2,10 @@
 //! hàng đợi nhiều luồng. Kết quả thô lưu cache; nhãn do từng chức năng tự suy ra từ kết quả.
 
 pub(crate) mod chi_so_trang;
+pub(crate) mod doc_chu;
 pub(crate) mod doc_ma;
 pub(crate) mod dung_luong;
 pub(crate) mod hang_doi;
 pub(crate) mod huong_trang;
+pub(crate) mod khop_tu;
 pub(crate) mod phan_tich_trang;

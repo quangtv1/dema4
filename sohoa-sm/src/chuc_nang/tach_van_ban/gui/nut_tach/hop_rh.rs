@@ -19,8 +19,8 @@ use crate::giao_dien::rh;
 impl ManTach {
     /// Bấm "Tách" ở thanh dưới: còn trang Nghi thì báo ngay (hộp "Chưa tách được"), không thì mở hộp xác nhận.
     pub(in crate::chuc_nang::tach_van_ban::gui) fn bam_nut_tach_rh(&mut self, cfg: &CauHinh) {
-        let (nt, nx) = self.bang.as_ref().map_or((0, 0), |b| b.con_nghi());
-        if nt + nx > 0 {
+        let (nt, nx, nc) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
+        if nt + nx + nc > 0 {
             self.bam_tach(cfg);
         } else {
             self.hop_xn_tach = true;
@@ -81,7 +81,7 @@ impl ManTach {
 
     /// Hộp "Chưa tách được" (còn trang Nghi) và "Nhãn chưa lưu" (lưu bằng tay).
     pub(super) fn hop_hoi_tach_rh(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
-        if let Some((nt, nx)) = self.chua_tach {
+        if let Some((nt, nx, nc)) = self.chua_tach {
             let mut con = Vec::new();
             if nt > 0 {
                 con.push(format!("*{nt}* trang *Nghi trắng*"));
@@ -89,8 +89,14 @@ impl ManTach {
             if nx > 0 {
                 con.push(format!("*{nx}* trang *Nghi xoay*"));
             }
-            let noi_dung = format!("Còn {} chưa duyệt. Duyệt hết (Nghi trắng: Enter / B / C / I · Nghi xoay: Xác nhận và tiếp) rồi bấm Tách lại.", con.join(" và "));
+            if nc > 0 {
+                con.push(format!("*{nc}* trang *Nghi cắt*"));
+            }
+            let noi_dung = format!("Còn {} chưa duyệt. Duyệt hết (Nghi trắng: Enter / B / C / I · Nghi xoay: Xác nhận và tiếp · Nghi cắt: Enter / S / C) rồi bấm Tách lại.", con.join(", "));
             let mut ds = vec![(NutHop::moi("Đóng", KieuNutHop::Vien), None)];
+            if nc > 0 {
+                ds.push((NutHop::moi("Duyệt Nghi cắt", KieuNutHop::Vien), Some(Loc::NghiTach)));
+            }
             if nx > 0 {
                 ds.push((NutHop::moi("Duyệt Nghi xoay", KieuNutHop::Vien), Some(Loc::NghiXoay)));
             }

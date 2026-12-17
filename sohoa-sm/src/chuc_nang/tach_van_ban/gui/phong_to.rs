@@ -30,13 +30,13 @@ use super::bang_trang::{ten_nhan, BangTrang};
 use super::bang_trang::{HienThiTrang, LoaiAn};
 use self::ve_xoa_ghim::{DauVaoLop, DauVaoNhom, LenhXg};
 use crate::chuc_nang::tach_van_ban::core::xoa_ghim_trang::VungBaoVe;
-use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, ve_net_dut, Loc, ManTach, NoiDungNut, Tab, Viec, CAM, MAU_S};
+use super::{nhom_nut, ngan_nho, nut_nhom, ten_loc, Loc, ManTach, NoiDungNut, Tab, Viec, MAU_S};
 use crate::chung::cau_hinh::{CauHinh, LuuNhan};
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
 use super::anh_da_sua::{lay_anh, ve_dau_xoa, UU_TIEN_DANG_XEM, UU_TIEN_LAN_CAN};
 use crate::giao_dien::anh_nho::{self, bac_cho, YeuCau};
 use crate::giao_dien::bieu_tuong::{self, BieuTuong};
-use crate::giao_dien::chu_de::{self, CHU_PHU, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{self, CHU_PHU};
 use crate::giao_dien::icon_svg;
 pub use crate::giao_dien::bo_chon::PhongTo;
 
@@ -284,6 +284,8 @@ impl ManTach {
         let loc = if la_vb { Loc::TatCa } else { self.loc };
         let duyet = matches!(loc, Loc::NghiTrang | Loc::NghiXoay);
         let thuong = !duyet;
+        // Ba bộ lọc Nghi có thanh gán nhãn riêng ở đáy (thay cho cụm "Gán nhãn" của nhóm thường)
+        let co_thanh_hoi = duyet || loc == Loc::NghiTach;
         let mut viec: Vec<Viec> = Vec::new();
         let nhom = self.nhom();
         let xoa_bs = self.backspace_xoa(ctx);
@@ -303,13 +305,28 @@ impl ManTach {
         let nhan_duyet = match self.chon_nghi {
             Some((kc, n)) if kc == k => n,
             _ if loc == Loc::NghiTrang => Nhan::Trang,
+            // Nghi cắt: chọn sẵn Điểm cắt, Enter là cắt
+            _ if loc == Loc::NghiTach => Nhan::Split,
             _ => t.nhan(),
         };
         let xem_truoc = match self.chon_nghi {
             Some((kc, n)) if kc == k && n != t.nhan() => Some(n),
             _ => None,
         };
-        let loai = xem_truoc.map_or_else(|| LoaiNen::tu_trang(&t), LoaiNen::tu_nhan);
+        // Vừa áp một thay đổi (nhãn mới, chiều xoay mới): dấu tích hiện thoáng giữa vùng ảnh rồi mờ đi; thay đổi áp ngay
+        // và hộp sang trang kế ngay, không chờ. Lưu lúc áp theo khung.
+        let id_vua_ap = egui::Id::unique("phong_to_vua_ap_thay_doi");
+        let luc_nay = ctx.input(|i| i.time);
+        let vua_ap = ctx.data(|d| d.get_temp::<Option<f64>>(id_vua_ap)).flatten().filter(|t0| luc_nay - t0 < super::HIEN_DAU_TICH);
+        if vua_ap.is_some() {
+            ctx.request_repaint();
+        }
+        let loai = if loc == Loc::NghiTach && LoaiNen::tu_trang(&t) == LoaiNen::NghiCat {
+            // Nền đi theo nhãn đang chọn: còn chọn Điểm cắt thì vẫn là Nghi cắt (chưa xác nhận)
+            if nhan_duyet == Nhan::Split { LoaiNen::NghiCat } else { LoaiNen::tu_nhan(nhan_duyet) }
+        } else {
+            xem_truoc.map_or_else(|| LoaiNen::tu_trang(&t), LoaiNen::tu_nhan)
+        };
         let hien = self.an.chi_so_hien(b, &pt.ds);
         let mut dong = false;
         if esc {
@@ -330,10 +347,12 @@ impl ManTach {
             self.xg.doi_co(phim.co_but > 0, phim.co_but_lon);
         }
         let mut lenh_xg: Vec<LenhXg> = Vec::new();
-        // Nghi xoay: S / I / B áp ngay, C về chiều gốc; còn lại chỉ chọn nhãn, Enter / Xong mới áp
+        // Nghi xoay: S / I / B áp ngay, C về chiều gốc. Còn lại chỉ chọn nhãn, Enter / Xong mới áp.
+        // Nghi cắt: S (và phím cách) bật / tắt lựa chọn Điểm cắt — đang chọn Điểm cắt thì về Nội dung.
         let gan = |n: Nhan| match (loc, n) {
             (Loc::NghiXoay, Nhan::NoiDung) => Viec::VeGoc,
             (Loc::NghiXoay, n) => Viec::Gan(n),
+            (Loc::NghiTach, Nhan::Split) if nhan_duyet == Nhan::Split => Viec::ChonNghi(Nhan::NoiDung),
             (_, n) => Viec::ChonNghi(n),
         };
         if xoa_bs || phim.xoa {
@@ -355,6 +374,9 @@ impl ManTach {
         if let Some(n) = phim.nhan {
             viec.push(gan(n));
         }
+        if phim.cach && loc == Loc::NghiTach {
+            viec.push(gan(Nhan::Split));
+        }
         if let (Some(lui), true) = (phim.vong, loc != Loc::NghiXoay) {
             viec.push(Viec::ChonNghi(phim::nhan_ke(nhan_duyet, lui)));
         }
@@ -362,6 +384,8 @@ impl ManTach {
         if phim.enter {
             match (loc, enter_xoay) {
                 (Loc::NghiTrang, _) => viec.push(Viec::DuyetNghiTrang(nhan_duyet)),
+                // Nghi cắt: áp nhãn đang chọn (mặc định Điểm cắt), sang trang nghi kế
+                (Loc::NghiTach, _) => viec.push(Viec::Gan(nhan_duyet)),
                 _ if thuong => viec.push(Viec::ApNhanHop(nhan_duyet)),
                 (Loc::NghiXoay, super::bang_trang::EnterXoay::XoayDeXuat) => viec.push(Viec::XoayDeXuat),
                 (Loc::NghiXoay, super::bang_trang::EnterXoay::XacNhan) => viec.push(Viec::XacNhanXoay),
@@ -498,14 +522,10 @@ impl ManTach {
                 giu_tieu_diem(ctx, sink);
                 return;
             }
-            // Bộ lọc Nghi: thanh hỏi duyệt y như dưới thanh công cụ lưới, áp cho trang đang xem
-            let cao_hoi = if duyet {
-                let tren = ui.cursor().top();
-                ManTach::thanh_hoi_cua(ui, b, &self.ten_hien, loc, &[k], nhan_duyet, true, &mut viec);
-                ui.cursor().top() - tren
-            } else {
-                0.0
-            };
+            // Bộ lọc Nghi: thanh gán nhãn nằm ở đáy hộp như các nhóm khác. Nó vẽ sau vùng ảnh nên chiều cao lấy từ khung
+            // trước (khung đầu lệch nhẹ, khung sau đúng).
+            let id_cao_hoi = egui::Id::unique("phong_to_cao_thanh_hoi");
+            let cao_hoi = if co_thanh_hoi { ctx.data(|d| d.get_temp::<f32>(id_cao_hoi)).unwrap_or(chu_de::khung(38.0)) } else { 0.0 };
             let cao_vung = cao_hop - chu_de::khung(50.0) - cao_hoi - chu_de::khung(CAO_DAY);
             ui.horizontal_top(|ui| {
                 if let Some(i) = cot_anh_nho::ve(
@@ -588,25 +608,13 @@ impl ManTach {
                                 hop
                             }
                         };
-                        // Viền theo nhãn thật như ô lưới (nét dày hơn cho ảnh lớn)
+                        // Viền theo nhãn thật như ô lưới: nét liền 1 px, cùng màu (mọi loại trang)
                         let p = ui.painter();
-                        match t.nhan() {
-                            Nhan::Index => {
-                                p.rect_stroke(anh, 0.0, Stroke::new(3.0, XANH_COBALT), StrokeKind::Outside);
-                            }
-                            Nhan::Trang => ve_net_dut(p, anh.expand(1.5), Stroke::new(2.5, XANH_COBALT), 8.0),
-                            Nhan::Split => {
-                                p.rect_stroke(anh, 0.0, Stroke::new(2.5, CAM), StrokeKind::Outside);
-                            }
-                            Nhan::NoiDung if t.nghi_trang() => ve_net_dut(p, anh.expand(1.5), Stroke::new(2.5, Color32::from_rgb(0xD4, 0xA0, 0x00)), 8.0),
-                            Nhan::NoiDung if t.nghi_xoay().is_some() => ve_net_dut(p, anh.expand(1.5), Stroke::new(2.5, CAM), 8.0),
-                            Nhan::NoiDung => {
-                                p.rect_stroke(anh, 0.0, Stroke::new(1.0, VIEN_NHAT), StrokeKind::Outside);
-                            }
-                        }
-                        // Split (thật hoặc đang xem trước): vạch cam bên trái ảnh
-                        if nen_loai_trang::kieu(loai).vach_cam_trai {
-                            p.rect_filled(Rect::from_min_size(anh.min - egui::vec2(9.0, 0.0), egui::vec2(5.0, anh.height())), 0.0, CAM);
+                        let (mau_vien, _) = super::vien_trang(&t);
+                        p.rect_stroke(anh, 0.0, Stroke::new(1.0, mau_vien), StrokeKind::Outside);
+                        // Vừa áp thay đổi cho trang trước: dấu tích thoáng hiện giữa vùng ảnh rồi mờ đi
+                        if let Some(t0) = vua_ap {
+                            super::ve_dau_tich(p, anh.center(), 38.0, ((luc_nay - t0) / super::HIEN_DAU_TICH) as f32);
                         }
                         ve_dau_xoa(p, anh, &at);
                         ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
@@ -614,13 +622,22 @@ impl ManTach {
                     self.xg.anh_hien = tex.map(|tex| xoa_ghim::AnhChuyen { tex, goc: t.sua.goc, kich });
                 });
             });
+            if co_thanh_hoi {
+                let tren = ui.cursor().top();
+                ManTach::thanh_hoi_cua(ui, b, &self.ten_hien, loc, &[k], nhan_duyet, true, &mut viec);
+                let cao = ui.cursor().top() - tren;
+                if (cao - cao_hoi).abs() > 0.5 {
+                    ctx.data_mut(|d| d.insert_temp(id_cao_hoi, cao));
+                    ctx.request_repaint();
+                }
+            }
             // Dải đáy 1 dòng, chữ thường, căn giữa dọc
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.set_min_height(chu_de::khung(CAO_DAY - 8.0));
                 let vi_tri = hien.iter().position(|&j| j == pt.i).map_or(0, |p| p + 1);
                 ui.label(RichText::new(chu_dang_xem(vi_tri, hien.len())).size(chu_de::co(12.5)));
-                if thuong {
+                if thuong && !co_thanh_hoi {
                     // "Gán nhãn: …" căn giữa dải đáy; thứ tự nút trùng vòng Tab (Nội dung → Trắng → Index → Split), rồi Xong.
                     // Bề rộng cụm lấy từ khung trước để đặt giữa (khung đầu lệch nhẹ, khung sau đúng).
                     let id_rong = egui::Id::unique("phong_to_hang_gan_nhan_rong");
@@ -635,8 +652,8 @@ impl ManTach {
                                 ui.label(RichText::new("·").color(CHU_PHU));
                             }
                             let chon = nhan_duyet == n;
-                            // Nút đang chọn: nền xanh đặc, chữ trắng cho nổi
-                            let nut = if chon { egui::Button::new(RichText::new(chu).color(Color32::WHITE)).fill(chu_de::XANH_COBALT) } else { egui::Button::new(chu) };
+                            // Nút đang chọn: nền xanh lá đặc, chữ trắng cho nổi
+                            let nut = if chon { egui::Button::new(RichText::new(chu).color(Color32::WHITE)).fill(chu_de::XANH_LA) } else { egui::Button::new(chu) };
                             if ui.add(nut).on_hover_text("Tab hoặc Shift+Tab để chuyển, Enter để xác nhận (phím tắt: C B I S)").clicked() {
                                 viec.push(Viec::ChonNghi(n));
                             }
@@ -688,6 +705,17 @@ impl ManTach {
             if self.phong_to.is_none() {
                 break;
             }
+            // Việc xác nhận có làm đổi giá trị của trang không (đổi thì hiện thoáng dấu tích)
+            let doi = match v {
+                Viec::Gan(n) => loc == Loc::NghiTach && !la_vb && n != Nhan::NoiDung,
+                Viec::DuyetNghiTrang(n) | Viec::ApNhanHop(n) => n != t.nhan(),
+                Viec::XacNhanXoay => t.da_chinh(),
+                _ => false,
+            };
+            if doi {
+                ctx.data_mut(|d| d.insert_temp(id_vua_ap, Some(luc_nay)));
+                ctx.request_repaint();
+            }
             match v {
                 Viec::ChonNghi(n) => {
                     self.chon_nghi = Some((k, n));
@@ -715,7 +743,7 @@ impl ManTach {
                 _ => {}
             }
             // Duyệt xong: trang hết cờ Nghi rời danh sách, hộp sang trang nghi kế (lưới vừa chọn); hết thì đóng
-            if !la_vb && ((loc == Loc::NghiTrang && matches!(v, Viec::DuyetNghiTrang(_))) || (loc == Loc::NghiXoay && matches!(v, Viec::XacNhanXoay))) {
+            if !la_vb && ((loc == Loc::NghiTrang && matches!(v, Viec::DuyetNghiTrang(_))) || (loc == Loc::NghiXoay && matches!(v, Viec::XacNhanXoay)) || (loc == Loc::NghiTach && matches!(v, Viec::Gan(_)))) {
                 if let (Some(pt), Some(b)) = (&mut self.phong_to, &self.bang) {
                     let i_cu = pt.i;
                     pt.ds.retain(|&x| b.thuoc_loc(x, loc));

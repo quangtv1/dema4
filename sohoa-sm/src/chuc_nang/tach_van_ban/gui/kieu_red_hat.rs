@@ -255,7 +255,7 @@ impl ManTach {
     fn dong_thong_tin_tach_rh(&mut self, ui: &mut egui::Ui, cfg: &mut CauHinh) {
         let tong = self.tong_thong_tin(&cfg.quy_tac());
         let so_hs = self.bang.as_ref().map_or(0, |b| b.ho_so.len());
-        let (nghi_trang, nghi_xoay) = self.bang.as_ref().map_or((0, 0), |b| b.con_nghi());
+        let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
         let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
         let (chu_tt, _) = self.chu_trang_thai();
         ui.horizontal(|ui| {
@@ -289,8 +289,8 @@ impl ManTach {
                     Ok(p) => format!("Ghi ra: {} (giữ cấu trúc thư mục gốc)", p.display()),
                     Err(e) => e.clone(),
                 };
-                if nghi_trang + nghi_xoay > 0 {
-                    goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}) và Nghi xoay ({nghi_xoay}) trước khi tách");
+                if nghi_trang + nghi_xoay + nghi_cat > 0 {
+                    goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}), Nghi xoay ({nghi_xoay}) và Nghi cắt ({nghi_cat}) trước khi tách");
                 }
                 let khoa = super::nut_tach::ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
                 let bat = khoa.is_none();

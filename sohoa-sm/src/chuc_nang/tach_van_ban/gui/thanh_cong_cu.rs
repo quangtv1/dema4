@@ -32,13 +32,13 @@ impl ManTach {
             ui.horizontal(|ui| {
                 ui.set_height(chu_de::khung(if bk.la_red_hat { super::kieu_red_hat::CAO_TIEU_DE } else { 30.0 }));
                 ui.spacing_mut().item_spacing.x = 0.0;
-                // Bộ lọc: 5 mục gom vào 1 tab thả xuống (mang tên mục đang chọn); Điểm cắt là tab riêng
+                // Bộ lọc: 6 mục gom vào 1 tab thả xuống (mang tên mục đang chọn); Điểm cắt là tab riêng
                 let muc = self.loc_menu;
                 let r = tab_loc(ui, &format!("{} ({})", ten_loc(muc), so_nguyen(dem.theo_loc(muc) as usize)), self.loc != Loc::DiemCat, true);
                 if r.clicked() && self.loc == Loc::DiemCat {
                     viec.push(Viec::DatLoc(muc));
                 }
-                let nhom = [(Loc::TatCa, BieuTuong::ChongTrang), (Loc::Index, BieuTuong::MaVach), (Loc::Trang, BieuTuong::TrangTrong), (Loc::NghiTrang, BieuTuong::TrangHoi), (Loc::NghiXoay, BieuTuong::XoayMenu)];
+                let nhom = [(Loc::TatCa, BieuTuong::ChongTrang), (Loc::Index, BieuTuong::MaVach), (Loc::Trang, BieuTuong::TrangTrong), (Loc::NghiTrang, BieuTuong::TrangHoi), (Loc::NghiXoay, BieuTuong::XoayMenu), (Loc::NghiTach, BieuTuong::CatHoi)];
                 let muc_loc: Vec<MucLoc> = nhom
                     .iter()
                     .enumerate()
@@ -140,6 +140,8 @@ impl ManTach {
     pub(super) fn nhan_duyet_cua(&self, k: Option<u32>) -> Nhan {
         match (self.chon_nghi, k) {
             (Some((kc, n)), Some(k)) if kc == k => n,
+            // Nghi cắt chọn sẵn Điểm cắt, Nghi trắng chọn sẵn Trắng
+            _ if self.loc == Loc::NghiTach => Nhan::Split,
             _ => Nhan::Trang,
         }
     }
@@ -155,6 +157,7 @@ impl ManTach {
         let (co, nen): (Vec<u32>, Color32) = match loc {
             Loc::NghiTrang => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_trang()).collect(), NEN_HOI_NGHI_TRANG),
             Loc::NghiXoay => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_xoay().is_some()).collect(), NEN_HOI_NGHI_XOAY),
+            Loc::NghiTach => (ds.iter().copied().filter(|&k| b.trang[k as usize].nghi_tach()).collect(), NEN_HOI_NGHI_XOAY),
             // Nhóm thường: thanh xác nhận chỉ có trong hộp phóng to (lưới vẫn áp ngay)
             _ if trong_hop => (ds.to_vec(), NEN_HOI_XAC_NHAN),
             _ => return,
@@ -196,6 +199,21 @@ impl ManTach {
                     }
                     ui.label(RichText::new(format!("R xoay tay · C về như cũ · còn {} trang", so_nguyen(b.tong.nghi_xoay as usize))).color(CHU_PHU));
                 }
+                // Nghi cắt (lưới và hộp phóng to): trang vẫn chỉ là Nội dung / Trắng / Index, Điểm cắt = Nội dung có cắt.
+                // Chọn sẵn Điểm cắt, S / Cách đổi qua lại với Nội dung, Enter / Xong mới áp cho các trang đang chọn
+                Loc::NghiTach => {
+                    ui.label(if trong_hop || co.len() == 1 { format!("Trang {} gán nhãn:", ten(co[0])) } else { format!("{} trang gán nhãn:", co.len()) });
+                    for (n, chu) in [(Nhan::Split, "Điểm cắt (S / Cách)"), (Nhan::NoiDung, "Nội dung (C)"), (Nhan::Trang, "Trắng (B)"), (Nhan::Index, "Index (I)")] {
+                        let r = if n == nhan_chon { ui.add(nut_mau(chu, XANH_LA)) } else { ui.add(nut(chu)) };
+                        if r.on_hover_text("Chọn nhãn của trang, rồi Xong / Enter. S / Cách: bật tắt Điểm cắt").clicked() {
+                            viec.push(Viec::ChonNghi(n));
+                        }
+                    }
+                    if ui.add(nut("Xong (Enter)")).on_hover_text("Áp nhãn đang chọn, sang trang nghi cắt kế").clicked() {
+                        viec.push(Viec::Gan(nhan_chon));
+                    }
+                    ui.label(RichText::new(format!("còn {} trang", so_nguyen(b.tong.nghi_tach as usize))).color(CHU_PHU));
+                }
                 _ => {
                     // Hộp phóng to, nhóm Tất cả / Index / Trắng / Điểm cắt: chọn nhãn rồi Xong / Enter mới áp
                     ui.label(format!("Trang {} gán nhãn:", ten(co[0])));
@@ -226,7 +244,7 @@ pub(super) fn nut_nho(chu: impl Into<egui::WidgetText>) -> egui::Button<'static>
 }
 
 /// Chữ nút S (cam nâu như prototype).
-pub(super) const MAU_S: Color32 = Color32::from_rgb(0xB8, 0x5F, 0x00);
+pub(super) const MAU_S: Color32 = super::XANH_CAT;
 /// Nền nhóm nút cùng loại trên thanh công cụ (xanh xám nhạt) và nền khi rê chuột.
 pub(super) const NEN_NHOM_NUT: Color32 = Color32::from_rgb(0xED, 0xF1, 0xF6);
 pub(super) const NEN_NHOM_HOVER: Color32 = Color32::from_rgb(0xD9, 0xE4, 0xF1);
@@ -305,12 +323,6 @@ pub(super) fn nut_xoay(ui: &mut egui::Ui, co_chon: bool, viec: &mut Vec<Viec>) {
     if ui.add_enabled(co_chon, nut_phang(atom(BieuTuong::XoayPhai, 15.0), false)).on_hover_text("Xoay phải 90° các trang đang chọn (R) — chỉ áp khi tách, không sửa file gốc").on_disabled_hover_text("Chọn trang trước (R)").clicked() {
         viec.push(Viec::Xoay(90));
     }
-}
-
-/// Viền nét đứt quanh hình chữ nhật.
-pub(super) fn ve_net_dut(painter: &egui::Painter, r: Rect, net: Stroke, dai: f32) {
-    let diem = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    painter.extend(egui::Shape::dashed_line(&diem, net, dai, dai * 0.75));
 }
 
 /// Rộng menu Sắp xếp và cao mỗi dòng (kiểu PatternFly).

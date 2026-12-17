@@ -223,6 +223,9 @@ impl CauHinhGiaoDien {
     }
 }
 
+/// Từ khoá Nghi cắt mặc định: quốc hiệu và dòng ngày tháng ở đầu văn bản hành chính (các cụm cách nhau `;`).
+pub const TU_NGHI_TACH_MAC_DINH: &str = "{CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM}+{Độc lập - Tự do - Hạnh phúc; TỜ TRÌNH; QUYẾT ĐỊNH; GIẤY KHAI SINH; TỜ KHAI; Ngày * tháng * năm}";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CauHinh {
     pub he_so: [f64; 8],
@@ -233,6 +236,10 @@ pub struct CauHinh {
     pub quet_trang: bool,
     pub quet_ma: bool,
     pub quet_xoay: bool,
+    /// Đọc chữ đầu trang để gợi ý trang đầu văn bản vào bộ lọc Nghi cắt.
+    pub quet_tach: bool,
+    /// Cụm từ khoá Nghi cắt, cách nhau `;` (cú pháp ở `phan_tich::khop_tu`).
+    pub tu_nghi_tach: String,
     /// Phần trăm (1.0 = 1 %).
     pub nguong_trang: f32,
     pub nguong_nghi: f32,
@@ -796,6 +803,8 @@ impl Default for CauHinh {
             quet_trang: true,
             quet_ma: true,
             quet_xoay: true,
+            quet_tach: true,
+            tu_nghi_tach: TU_NGHI_TACH_MAC_DINH.into(),
             nguong_trang: 1.0,
             nguong_nghi: 3.2,
             loai_ma: LoaiMa::Code128,
@@ -1050,6 +1059,8 @@ impl CauHinh {
                 "quet_trang" => c.quet_trang = bool_().unwrap_or(c.quet_trang),
                 "quet_ma" => c.quet_ma = bool_().unwrap_or(c.quet_ma),
                 "quet_xoay" => c.quet_xoay = bool_().unwrap_or(c.quet_xoay),
+                "quet_tach" => c.quet_tach = bool_().unwrap_or(c.quet_tach),
+                "tu_nghi_tach" => c.tu_nghi_tach = v.to_string(),
                 "nguong_trang" => c.nguong_trang = so().map_or(c.nguong_trang, |x| x as f32),
                 "nguong_nghi" => c.nguong_nghi = so().map_or(c.nguong_nghi, |x| x as f32),
                 "loai_ma" => match v {
@@ -1177,6 +1188,7 @@ impl CauHinh {
         s += &format!("a0_lon={}\n", if self.a0_lon == A0Lon::DienTich { "dien_tich" } else { "co_dinh" });
         s += &format!("a0_lon_he_so={}\na0_nguong_mm={}\n", self.a0_lon_he_so, self.a0_nguong_mm);
         s += &format!("quet_trang={}\nquet_ma={}\nquet_xoay={}\n", bool_(self.quet_trang), bool_(self.quet_ma), bool_(self.quet_xoay));
+        s += &format!("quet_tach={}\ntu_nghi_tach={}\n", bool_(self.quet_tach), self.tu_nghi_tach);
         s += &format!("nguong_trang={:.2}\nnguong_nghi={:.2}\n", self.nguong_trang, self.nguong_nghi);
         s += &format!(
             "loai_ma={}\n",
@@ -1266,6 +1278,8 @@ impl CauHinh {
             quet_ma: self.quet_ma && self.loai_ma != LoaiMa::Chu,
             loai_ma: self.loai_ma,
             quet_xoay: self.quet_xoay,
+            quet_chu: self.quet_tach,
+            tu_nghi_tach: crate::chung::phan_tich::khop_tu::tach_cum(&self.tu_nghi_tach),
             ma_index: self.ma_index.clone(),
             nguong_trang: self.nguong_trang / 100.0,
             nguong_nghi: self.nguong_nghi / 100.0,
@@ -1407,6 +1421,8 @@ mod tests {
             quet_trang: false,
             quet_ma: true,
             quet_xoay: false,
+            quet_tach: true,
+            tu_nghi_tach: "=QUYẾT ĐỊNH; Số: */QĐ".into(),
             nguong_trang: 0.75,
             nguong_nghi: 4.0,
             loai_ma: LoaiMa::Qr,

@@ -35,7 +35,7 @@ const TOI_DA_LOI: usize = 20;
 /// Cấu hình phân tích cho Scan hướng: từ Cấu hình Tách (ngưỡng trắng / nghi, độ tin cậy xoay, mã index giữ nguyên),
 /// ép quét trắng + hướng và tắt quét mã.
 pub fn cau_hinh_quet(ch: &CauHinhPhanTich) -> CauHinhPhanTich {
-    CauHinhPhanTich { quet_trang: true, quet_ma: false, quet_xoay: true, ..ch.clone() }
+    CauHinhPhanTich { quet_trang: true, quet_ma: false, quet_xoay: true, quet_chu: false, ..ch.clone() }
 }
 
 fn khoa(k: &Mutex<Kho>) -> std::sync::MutexGuard<'_, Kho> {
@@ -418,7 +418,7 @@ mod tests {
     fn trang(dam: f32, huong: Option<[f32; 4]>) -> TrangCache {
         TrangCache {
             thong_tin: ThongTinTrang { dung_luong: 1, rong: 595.0, cao: 842.0 },
-            ket_qua: Some(KetQuaTrang { loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
+            ket_qua: Some(KetQuaTrang { chu_dau: None, loai_quet: None, ma: vec![], chi_so: Some(ChiSoTrang { dam, mau: 0.0 }), huong: huong.map(|t| PhanBoHuong { tang_1: t, tang_2: None }) }),
             trang_thai: 0,
         }
     }

@@ -40,7 +40,7 @@ mod tests_cap_nhat_luu;
 use bang_ho_so::cot_trai_panel;
 use crate::giao_dien::bang::{bat_dau_bang, ke_duoi, o_so, cao_dau_bang, LE_O_BANG, VACH_DONG};
 use crate::giao_dien::cot_trai;
-use thanh_cong_cu::{ngan, ngan_nho, nhom_nut, nut_nhom, nut_thu_phong, nut_xoay, ve_net_dut, NoiDungNut, MAU_S};
+use thanh_cong_cu::{ngan, ngan_nho, nhom_nut, nut_nhom, nut_thu_phong, nut_xoay, NoiDungNut, MAU_S};
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -89,6 +89,56 @@ pub(super) const CAM: Color32 = Color32::from_rgb(0xE0, 0x7A, 0x10);
 const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
 const NEN_TRANG_NHAN: Color32 = Color32::from_rgb(0xEA, 0xF3, 0xFC);
 pub(super) const NEN_ANH_CHO: Color32 = Color32::from_rgb(0xE6, 0xE6, 0xE6);
+/// Xanh lá của Điểm cắt / Nghi cắt: viền + chữ, nền bao quanh ô, nền chân ô.
+pub(super) const XANH_CAT: Color32 = Color32::from_rgb(0x1E, 0x8E, 0x3E);
+pub(super) const NEN_O_CAT: Color32 = Color32::from_rgb(0xE3, 0xF5, 0xE7);
+const NEN_CHAN_CAT: Color32 = Color32::from_rgb(0xBF, 0xE6, 0xC8);
+/// Nền ô đang mang con trỏ (tiêu điểm bàn phím): khác hẳn các nền còn lại để thấy mũi tên đang đứng ở đâu.
+pub(super) const NEN_CON_TRO: Color32 = Color32::from_rgb(0xBF, 0xDD, 0xFF);
+pub(super) const VIEN_CON_TRO: Color32 = Color32::from_rgb(0x2F, 0x7F, 0xD9);
+
+/// Dấu tích báo "đã áp thay đổi" hiện trong bấy nhiêu giây rồi mờ hẳn; không chặn thao tác kế tiếp.
+pub(super) const HIEN_DAU_TICH: f64 = 0.5;
+
+/// Dấu tích trắng trên nền tròn xanh lá theo `tien` 0..1: nở ra ở phần đầu, mờ dần ở nửa sau.
+pub(super) fn ve_dau_tich(p: &eframe::egui::Painter, tam: eframe::egui::Pos2, ban_kinh: f32, tien: f32) {
+    if !(0.0..1.0).contains(&tien) {
+        return;
+    }
+    let no = 1.0 - (1.0 - (tien / 0.3).min(1.0)).powi(3);
+    let mo = no * (1.0 - ((tien - 0.5) / 0.5).clamp(0.0, 1.0));
+    let bk = ban_kinh * (0.5 + 0.5 * no);
+    p.circle_filled(tam, bk * 1.13, Color32::from_white_alpha((200.0 * mo) as u8));
+    p.circle_filled(tam, bk, XANH_CAT.gamma_multiply(mo));
+    let d = |x: f32, y: f32| tam + eframe::egui::vec2(x, y) * bk;
+    p.add(eframe::egui::Shape::line(vec![d(-0.45, 0.02), d(-0.12, 0.34), d(0.48, -0.30)], eframe::egui::Stroke::new(bk * 0.16, Color32::from_white_alpha((255.0 * mo) as u8))));
+}
+
+/// Nền chân ô (vùng chữ dưới ảnh) theo loại trang — luôn tô để nhìn lướt là biết loại.
+pub(super) fn nen_chan(t: &bang_trang::TrangMeta) -> Color32 {
+    match t.nhan() {
+        Nhan::Split | Nhan::Dau => NEN_CHAN_CAT,
+        Nhan::Index => Color32::from_rgb(0xD2, 0xDF, 0xF7),
+        Nhan::Trang => Color32::from_rgb(0xE4, 0xE7, 0xEC),
+        Nhan::NoiDung if t.nghi_trang() => Color32::from_rgb(0xFB, 0xEE, 0xBF),
+        Nhan::NoiDung if t.nghi_xoay().is_some() => Color32::from_rgb(0xFD, 0xE2, 0xC6),
+        Nhan::NoiDung if t.nghi_tach() => NEN_CHAN_CAT,
+        Nhan::NoiDung => Color32::from_rgb(0xF1, 0xF2, 0xF4),
+    }
+}
+
+/// Viền ảnh trang theo loại: (màu, độ dày trên lưới). Mọi viền đều nét liền; loại trang phân biệt bằng màu + nền chân ô.
+pub(super) fn vien_trang(t: &bang_trang::TrangMeta) -> (Color32, f32) {
+    match t.nhan() {
+        Nhan::Index => (crate::giao_dien::chu_de::XANH_COBALT, 1.0),
+        Nhan::Trang => (crate::giao_dien::chu_de::XANH_COBALT, 1.0),
+        Nhan::Split | Nhan::Dau => (XANH_CAT, 1.0),
+        Nhan::NoiDung if t.nghi_trang() => (VANG, 1.0),
+        Nhan::NoiDung if t.nghi_xoay().is_some() => (CAM, 1.0),
+        Nhan::NoiDung if t.nghi_tach() => (XANH_CAT, 1.0),
+        Nhan::NoiDung => (crate::giao_dien::chu_de::VIEN_NHAT, 1.0),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
@@ -265,7 +315,7 @@ pub struct ManTach {
     // Tách
     tach: Option<nut_tach::DangTach>,
     xong_tach: Option<nut_tach::XongTach>,
-    chua_tach: Option<(u32, u32)>,
+    chua_tach: Option<(u32, u32, u32)>,
     hoi_luu_tach: bool,
     /// Red Hat: hộp xác nhận Tách đang mở / hộp tiến độ đã bị ẩn (✕) trong lúc đang tách.
     hop_xn_tach: bool,
@@ -466,6 +516,7 @@ fn ten_loc(l: Loc) -> &'static str {
         Loc::Trang => "Trắng",
         Loc::NghiTrang => "Nghi trắng",
         Loc::NghiXoay => "Nghi xoay",
+        Loc::NghiTach => "Nghi cắt",
         Loc::DiemCat => "Điểm cắt",
     }
 }

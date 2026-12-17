@@ -131,6 +131,11 @@ impl ManTach {
                     };
                     self.bao_noi = Some((chu, Instant::now()));
                 }
+                // Bộ lọc Nghi cắt: gán xong trang rời danh sách → sang trang nghi kế như duyệt Nghi trắng
+                if nhom == Nhom::Loc(Loc::NghiTach) {
+                    sang_ke = ds.last().map(|&k| (Loc::NghiTach, k));
+                    self.chon_nghi = None;
+                }
             }
             // Bỏ khỏi văn bản = gán Trắng (không có trong file tách; bỏ luôn cờ Nghi trắng)
             Viec::BoKhoiVb => {
@@ -306,7 +311,7 @@ impl ManTach {
             }
         }
         if let (Some((l, cuoi)), Some(b)) = (sang_ke, self.bang.as_ref()) {
-            let con = |k: u32| if l == Loc::NghiTrang { b.trang[k as usize].nghi_trang() } else { b.trang[k as usize].nghi_xoay().is_some() };
+            let con = |k: u32| b.thuoc_loc(k, l);
             match ke_tiep(&thu_tu, cuoi, con) {
                 Some(k) => {
                     self.chon.chon_rieng(k);
@@ -314,7 +319,11 @@ impl ManTach {
                 }
                 None if doi > 0 => {
                     self.chon.bo_het();
-                    self.bao(if l == Loc::NghiTrang { "Đã duyệt hết trang Nghi trắng" } else { "Đã xác nhận hết trang Nghi xoay" });
+                    self.bao(match l {
+                        Loc::NghiTrang => "Đã duyệt hết trang Nghi trắng",
+                        Loc::NghiTach => "Đã duyệt hết trang Nghi cắt",
+                        _ => "Đã xác nhận hết trang Nghi xoay",
+                    });
                 }
                 None => {}
             }
@@ -424,10 +433,29 @@ impl ManTach {
             if bam(egui::Key::R) {
                 viec.push(Viec::Xoay(if m.shift { 180 } else { 90 }));
             }
-            if loc != Loc::NghiTrang && bam(egui::Key::S) {
+            // D: dời Điểm đầu của hồ sơ về trang đang chọn (bấm lại trên chính trang đó để bỏ)
+            if bam(egui::Key::D) {
+                viec.push(Viec::Gan(Nhan::Dau));
+            }
+            if !matches!(loc, Loc::NghiTrang | Loc::NghiTach) && bam(egui::Key::S) {
                 viec.push(Viec::Gan(Nhan::Split));
             }
             match loc {
+                // Nghi cắt: chọn sẵn Điểm cắt; S / Cách đổi qua lại với Nội dung, C / B / I chọn nhãn, Enter mới áp
+                // cho mọi trang đang chọn
+                Loc::NghiTach => {
+                    if bam(egui::Key::S) || bam(egui::Key::Space) {
+                        viec.push(Viec::ChonNghi(if nhan_duyet == Nhan::Split { Nhan::NoiDung } else { Nhan::Split }));
+                    }
+                    for (phim, n) in [(egui::Key::B, Nhan::Trang), (egui::Key::C, Nhan::NoiDung), (egui::Key::I, Nhan::Index)] {
+                        if bam(phim) {
+                            viec.push(Viec::ChonNghi(n));
+                        }
+                    }
+                    if bam(egui::Key::Enter) {
+                        viec.push(Viec::Gan(nhan_duyet));
+                    }
+                }
                 // Nghi trắng: B / C / I / S chỉ chọn nhãn, Enter mới áp (tránh đánh nhầm trang kế)
                 Loc::NghiTrang => {
                     for (phim, n) in [(egui::Key::B, Nhan::Trang), (egui::Key::C, Nhan::NoiDung), (egui::Key::I, Nhan::Index), (egui::Key::S, Nhan::Split)] {

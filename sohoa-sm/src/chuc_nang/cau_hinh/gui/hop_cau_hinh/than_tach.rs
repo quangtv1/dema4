@@ -135,6 +135,40 @@ impl HopCauHinh {
             if loi.contains(&LoiCauHinh::TinCay) {
                 goi_y(ui, &format!("Nhập từ {} đến {}", so_o(TIN_CAY_KHOANG.0), so_o(TIN_CAY_KHOANG.1)), Some(DO));
             }
+            let quet_tach = Cell::new(self.nhap.quet_tach);
+            let mut focus_tu = false;
+            dong(
+                ui,
+                false,
+                |ui| {
+                    let mut b = quet_tach.get();
+                    kh::o_tick(ui, &mut b, "Nghi cắt");
+                    quet_tach.set(b);
+                    thong_tin(
+                        ui,
+                        "Mô hình đọc chữ in ở 30 % đầu trang nội dung; trang khớp biểu thức này được đưa vào bộ lọc Nghi cắt (gợi ý trang đầu văn bản) — không tự cắt: S là điểm cắt, C là không cắt. Dấu ; là hoặc, dấu + là và, {…} gom nhóm: {A}+{B; C} = trang có A và có B hoặc C · không phân biệt hoa thường và dấu, đọc lệch tới 1/4 số ký tự vẫn nhận · * thay cho phần thay đổi (Ngày * tháng * năm) · = ở đầu: dòng chỉ gồm cụm đó (=QUYẾT ĐỊNH). Đổi cụm từ → gán lại ngay, không phân tích lại. Trang đang nằm ngang / ngược không đọc được.",
+                    );
+                },
+                |ui| {
+                    ui.add_enabled_ui(quet_tach.get(), |ui| {
+                        // Ô nhiều dòng, rộng hết phần còn lại: biểu thức dài tự xuống dòng. Enter không tạo dòng mới
+                        // (tệp cấu hình mỗi khoá 1 dòng) nên ký tự xuống dòng dán vào được đổi thành dấu cách.
+                        let rong = ui.available_width();
+                        let o = egui::TextEdit::multiline(&mut self.nhap.tu_nghi_tach).font(egui::FontId::proportional(crate::giao_dien::chu_de::co(12.0))).margin(egui::Margin::symmetric(6, 4)).desired_rows(2);
+                        let r = ui.add(o.desired_width(rong).hint_text("{cụm từ}+{cụm từ; cụm từ…}")).on_hover_text("Cụm từ ở đầu trang đầu văn bản. Dấu ; là hoặc, dấu + là và: {A}+{B; C} = trang có A và có B hoặc C");
+                        if r.changed() && self.nhap.tu_nghi_tach.contains(['\n', '\r']) {
+                            self.nhap.tu_nghi_tach = self.nhap.tu_nghi_tach.replace(['\n', '\r'], " ");
+                        }
+                        focus_tu = r.has_focus();
+                    });
+                },
+            );
+            self.nhap.quet_tach = quet_tach.get();
+            if self.nhap.quet_tach && crate::chung::phan_tich::khop_tu::tach_cum(&self.nhap.tu_nghi_tach).iter().flatten().all(|c| crate::chung::phan_tich::khop_tu::TuKhoa::doc(c).is_none()) {
+                goi_y(ui, "Chưa có cụm từ nào — không trang nào được gợi ý", Some(VANG_CHU));
+            } else if focus_tu {
+                goi_y(ui, "; = hoặc · + = và, gom nhóm bằng {…}: {A}+{B; C} · * = phần thay đổi · = ở đầu: cả dòng chỉ gồm cụm đó", None);
+            }
             // Độ phân giải Phân tích: thấp hơn → nhanh hơn, ít RAM hơn (mã nhỏ / mờ có thể không đọc được)
             dong(
                 ui,

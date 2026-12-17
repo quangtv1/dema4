@@ -1,18 +1,17 @@
 //! Cột ảnh nhỏ bên trái hộp Xem lớn: mọi trang đang hiện của danh sách đang xem (mọi bộ lọc, cả tab Văn bản).
-//! Viền theo nhãn như ô lưới (Index liền xanh, Trắng đứt xanh, Split cam, Nghi trắng đứt vàng, Nghi xoay đứt cam),
-//! trang đang xem nền xanh nhạt viền 2 px, bấm để chuyển; chỉ dựng các ô đang thấy.
+//! Viền, nền chân ô và nền Điểm cắt / Nghi cắt y như ô lưới; trang đang xem mang nền con trỏ. Bấm để chuyển; chỉ dựng
+//! các ô đang thấy.
 
 use eframe::egui::{self, Align, Color32, Rect, Stroke, StrokeKind};
 
 use crate::chuc_nang::tach_van_ban::core::nhan::Nhan;
-use crate::chuc_nang::tach_van_ban::gui::bang_trang::{BangTrang, TrangMeta};
-use crate::chuc_nang::tach_van_ban::gui::{ve_net_dut, CAM};
+use crate::chuc_nang::tach_van_ban::gui::bang_trang::BangTrang;
+use crate::chuc_nang::tach_van_ban::gui::{nen_chan, vien_trang, NEN_CON_TRO, NEN_O_CAT, VIEN_CON_TRO};
 use crate::chuc_nang::tach_van_ban::gui::anh_da_sua::{lay_anh, ve_dau_xoa, AnhSua, UU_TIEN_COT};
 use crate::giao_dien::anh_nho::{self, bac_cho, AnhNho, YeuCau};
-use crate::giao_dien::chu_de::{self, CHU_PHU, VIEN_NHAT, XANH_COBALT};
+use crate::giao_dien::chu_de::{self, CHU_PHU};
 
 pub const RONG_COT: f32 = 104.0;
-const VANG: Color32 = Color32::from_rgb(0xD4, 0xA0, 0x00);
 
 pub struct DauVao<'a> {
     pub ctx: &'a egui::Context,
@@ -26,18 +25,6 @@ pub struct DauVao<'a> {
     pub cao: f32,
     /// Cuộn tới trang đang xem.
     pub cuon: bool,
-}
-
-/// Kiểu viền của 1 trang trên cột ảnh nhỏ: (màu, nét đứt?, dày).
-pub fn kieu_vien(t: &TrangMeta) -> (Color32, bool) {
-    match t.nhan() {
-        Nhan::Index => (XANH_COBALT, false),
-        Nhan::Trang => (XANH_COBALT, true),
-        Nhan::Split => (CAM, false),
-        Nhan::NoiDung if t.nghi_trang() => (VANG, true),
-        Nhan::NoiDung if t.nghi_xoay().is_some() => (CAM, true),
-        Nhan::NoiDung => (VIEN_NHAT, false),
-    }
 }
 
 /// Vẽ cột; trả về vị trí (trong `ds`) của ô vừa được bấm.
@@ -73,9 +60,14 @@ pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut
                 let kk = ds[i];
                 let tk = &b.trang[kk as usize];
                 let (o, ph) = ui.allocate_exact_size(egui::vec2(RONG_COT - 4.0, cao_o), egui::Sense::click());
+                let la_cat = matches!(tk.nhan(), Nhan::Split | Nhan::Dau) || tk.nghi_tach();
                 if i == i_dang {
-                    ui.painter().rect(o.shrink(1.0), 3.0, Color32::from_rgb(0xEA, 0xF2, 0xFC), Stroke::new(2.0, XANH_COBALT), StrokeKind::Inside);
+                    ui.painter().rect(o.shrink(1.0), 3.0, NEN_CON_TRO, Stroke::new(1.0, VIEN_CON_TRO), StrokeKind::Inside);
+                } else if la_cat {
+                    ui.painter().rect_filled(o.shrink(1.0), 3.0, NEN_O_CAT);
                 }
+                // Chân ô luôn tô theo loại trang
+                ui.painter().rect_filled(Rect::from_min_max(egui::pos2(o.left() + 2.0, o.top() + 4.0 + o_w * 1.414 + 3.0), o.max - egui::vec2(2.0, 2.0)), 2.0, nen_chan(tk));
                 let r_anh = Rect::from_min_size(o.min + egui::vec2(6.0, 4.0), egui::vec2(o_w, o_w * 1.414));
                 let bac = bac_cho(o_w * ppp);
                 let at = lay_anh(anh, yeu_cau, sua, b, kk, bac, UU_TIEN_COT);
@@ -87,14 +79,9 @@ pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut
                     }
                 };
                 ve_dau_xoa(ui.painter(), ve_r, &at);
-                let (mau, dut) = kieu_vien(tk);
+                let (mau, day) = vien_trang(tk);
                 let p = ui.painter();
-                if dut {
-                    ve_net_dut(p, ve_r.expand(1.0), Stroke::new(1.2, mau), 4.0);
-                } else {
-                    let day = if tk.nhan() == Nhan::NoiDung && !tk.nghi_trang() && tk.nghi_xoay().is_none() { 1.0 } else if tk.nhan() == Nhan::Split { 1.5 } else { 2.0 };
-                    p.rect_stroke(ve_r, 0.0, Stroke::new(day, mau), StrokeKind::Outside);
-                }
+                p.rect_stroke(ve_r, 0.0, Stroke::new(day, mau), StrokeKind::Outside);
                 p.text(egui::pos2(o.center().x, o.bottom() - chu_de::khung(8.0)), egui::Align2::CENTER_CENTER, format!("{}.{}", ten_hien[tk.ho_so as usize], b.vi_tri_trang(kk)), egui::FontId::proportional(chu_de::co(10.5)), CHU_PHU);
                 if ph.on_hover_text("Xem trang này").clicked() {
                     bam = Some(i);
@@ -103,25 +90,4 @@ pub fn ve(ui: &mut egui::Ui, dv: DauVao, anh: &mut Option<AnhNho>, yeu_cau: &mut
         });
     });
     bam
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    use crate::chuc_nang::tach_van_ban::gui::bang_trang::Sua;
-
-    fn t(nhan: Nhan, nghi_trang: bool, nghi_xoay: Option<u16>, tay: Option<Nhan>) -> TrangMeta {
-        TrangMeta { ho_so: 0, so: 1, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan, nghi_trang, nghi_xoay }), sua: Sua { tay, ..Sua::default() } }
-    }
-
-    #[test]
-    fn vien_theo_nhan_nhu_o_luoi() {
-        assert_eq!(kieu_vien(&t(Nhan::Index, false, None, None)), (XANH_COBALT, false));
-        assert_eq!(kieu_vien(&t(Nhan::Trang, false, None, None)), (XANH_COBALT, true));
-        assert_eq!(kieu_vien(&t(Nhan::NoiDung, false, None, Some(Nhan::Split))), (CAM, false));
-        assert_eq!(kieu_vien(&t(Nhan::NoiDung, true, None, None)), (VANG, true));
-        assert_eq!(kieu_vien(&t(Nhan::NoiDung, false, Some(90), None)), (CAM, true));
-        assert_eq!(kieu_vien(&t(Nhan::NoiDung, false, None, None)), (VIEN_NHAT, false));
-    }
 }

@@ -460,7 +460,7 @@ mod tests {
     fn man_mau() -> ManTach {
         // 1 hồ sơ 6 trang: Index tr.3 → văn bản [1,2] và [4,5,6]
         let trang: Vec<TrangMeta> = (1..=6)
-            .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so == 3 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() })
+            .map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: if so == 3 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() })
             .collect();
         ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), ..Default::default() }
     }

@@ -1,7 +1,9 @@
-//! Phân tích 1 trang: render 1 lần → mã vạch, chỉ số trắng, phân bố hướng, ảnh nhỏ (kết quả thô, lưu cache);
+//! Phân tích 1 trang: render 1 lần → mã vạch, chỉ số trắng, phân bố hướng, chữ dải đầu trang, ảnh nhỏ (kết quả thô,
+//! lưu cache);
 //! cùng các hàm thuần suy ra từ kết quả thô + Cấu hình (đổi ngưỡng / mã index / độ tin cậy không render lại).
 
 use super::chi_so_trang::{phan_loai, tinh_chi_so, ChiSoTrang, LoaiTrang};
+use super::doc_chu::MoHinhChu;
 use super::doc_ma::{doc_ma, MaDoc};
 use super::hang_doi::ViecTrang;
 use super::huong_trang::{can_tang_2, MoHinhHuong, PhanBoHuong};
@@ -16,6 +18,10 @@ pub struct CauHinhPhanTich {
     pub quet_trang: bool,
     pub quet_ma: bool,
     pub quet_xoay: bool,
+    /// Đọc chữ dải đầu trang nội dung để tìm trang Nghi cắt.
+    pub quet_chu: bool,
+    /// Cụm từ khoá Nghi cắt (cú pháp ở `khop_tu`); trang có một cụm bất kỳ là Nghi cắt.
+    pub tu_nghi_tach: Vec<Vec<String>>,
     /// Mã index; trống = mọi mã hợp lệ của loại đã chọn là index.
     pub ma_index: String,
     /// Ngưỡng Trắng / Nghi trắng (tỷ lệ, 0.01 = 1 %).
@@ -30,7 +36,7 @@ pub struct CauHinhPhanTich {
 
 impl Default for CauHinhPhanTich {
     fn default() -> Self {
-        Self { quet_trang: true, quet_ma: true, quet_xoay: true, ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8, loai_ma: LoaiMa::Code128, dpi: 150.0 }
+        Self { quet_trang: true, quet_ma: true, quet_xoay: true, quet_chu: false, tu_nghi_tach: super::khop_tu::tach_cum(crate::chung::cau_hinh::TU_NGHI_TACH_MAC_DINH), ma_index: "NAMSAO-TACH".into(), nguong_trang: 0.01, nguong_nghi: 0.032, tin_cay_xoay: 0.8, loai_ma: LoaiMa::Code128, dpi: 150.0 }
     }
 }
 
@@ -47,6 +53,8 @@ pub struct KetQuaTrang {
     pub ma: Vec<MaDoc>,
     pub chi_so: Option<ChiSoTrang>,
     pub huong: Option<PhanBoHuong>,
+    /// Chữ đọc được ở dải đầu trang, đã chuẩn hoá, mỗi dòng cách nhau `\n` (`None` = chưa đọc).
+    pub chu_dau: Option<String>,
 }
 
 /// Khoảng cách sửa chuỗi (Levenshtein) theo ký tự.
@@ -93,13 +101,14 @@ pub fn anh_nho(rgb: &Anh) -> Anh {
 }
 
 /// Phân tích 1 trang. Đọc mã + hướng render ở `ch.dpi` (mặc định 150); chỉ dò trắng thì tối đa 100 dpi (nhanh ~3 lần).
-/// Hướng chỉ chạy cho trang nội dung (theo Cấu hình lúc phân tích); `mo_hinh = None` → bỏ hướng.
-pub fn phan_tich_trang(trang: &mupdf::Page, ch: &CauHinhPhanTich, mo_hinh: Option<&mut MoHinhHuong>) -> Result<(KetQuaTrang, Option<Anh>), String> {
+/// Hướng và đọc chữ chỉ chạy cho trang nội dung (theo Cấu hình lúc phân tích); `mo_hinh = None` → bỏ hướng,
+/// `mo_hinh_chu = None` → bỏ đọc chữ.
+pub fn phan_tich_trang(trang: &mupdf::Page, ch: &CauHinhPhanTich, mo_hinh: Option<&mut MoHinhHuong>, mo_hinh_chu: Option<&mut MoHinhChu>) -> Result<(KetQuaTrang, Option<Anh>), String> {
     let mut kq = KetQuaTrang::default();
-    if !ch.quet_trang && !ch.quet_ma && !ch.quet_xoay {
+    if !ch.quet_trang && !ch.quet_ma && !ch.quet_xoay && !ch.quet_chu {
         return Ok((kq, None));
     }
-    let dpi = if ch.quet_ma || ch.quet_xoay { ch.dpi } else { ch.dpi.min(100.0) };
+    let dpi = if ch.quet_ma || ch.quet_xoay || ch.quet_chu { ch.dpi } else { ch.dpi.min(100.0) };
     let rgb = render_rgb(trang, dpi)?;
     if ch.quet_ma {
         let xam = rgb.sang_xam();
@@ -113,6 +122,11 @@ pub fn phan_tich_trang(trang: &mupdf::Page, ch: &CauHinhPhanTich, mo_hinh: Optio
     if let (true, Some(mh)) = (ch.quet_xoay, mo_hinh) {
         if la_noi_dung(&kq, ch) {
             kq.huong = Some(mh.phan_bo(&rgb.du_lieu, rgb.rong, rgb.cao, ch.tin_cay_xoay)?);
+        }
+    }
+    if let (true, Some(mh)) = (ch.quet_chu, mo_hinh_chu) {
+        if la_noi_dung(&kq, ch) {
+            kq.chu_dau = Some(mh.doc_dai_dau(&rgb.du_lieu, rgb.rong, rgb.cao)?);
         }
     }
     Ok((kq, Some(anh_nho(&rgb))))
@@ -129,11 +143,12 @@ pub fn viec_con_thieu<'a>(trang: impl IntoIterator<Item = &'a [TrangCache]>, ch:
                 continue;
             }
             let thieu = match &t.ket_qua {
-                None => ch.quet_trang || ch.quet_ma || ch.quet_xoay,
+                None => ch.quet_trang || ch.quet_ma || ch.quet_xoay || ch.quet_chu,
                 Some(kq) => {
                     (ch.quet_ma && kq.loai_quet != Some(ch.loai_ma))
                         || (ch.quet_trang && kq.chi_so.is_none())
                         || (ch.quet_xoay && la_noi_dung(kq, ch) && kq.huong.is_none_or(|h| can_tang_2(&h, ch.tin_cay_xoay)))
+                        || (ch.quet_chu && la_noi_dung(kq, ch) && kq.chu_dau.is_none())
                 }
             };
             if thieu {
@@ -174,6 +189,7 @@ mod tests {
 
     fn ket_qua(dam: f32, ma_index: bool) -> KetQuaTrang {
         KetQuaTrang {
+            chu_dau: None,
             loai_quet: Some(LoaiMa::Code128),
             ma: if ma_index { vec![ma("NAMSAO-TACH", false)] } else { vec![] },
             chi_so: Some(ChiSoTrang { dam, mau: 0.0 }),

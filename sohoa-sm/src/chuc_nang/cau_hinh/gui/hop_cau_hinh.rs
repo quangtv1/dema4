@@ -148,6 +148,8 @@ pub fn mac_dinh_tach(c: &CauHinh) -> CauHinh {
         quet_trang: md.quet_trang,
         quet_ma: md.quet_ma,
         quet_xoay: md.quet_xoay,
+        quet_tach: md.quet_tach,
+        tu_nghi_tach: md.tu_nghi_tach,
         nguong_trang: md.nguong_trang,
         nguong_nghi: md.nguong_nghi,
         loai_ma: md.loai_ma,
@@ -185,6 +187,9 @@ pub fn uoc_toc_do(c: &CauHinh) -> (String, bool) {
     .to_string();
     if c.quet_xoay {
         s += " · chiều trang +~15 ms/trang";
+    }
+    if c.quet_tach {
+        s += " · nghi cắt +~200 ms/trang";
     }
     (s, !c.quet_trang || !ma)
 }
@@ -440,7 +445,7 @@ mod tests {
 
     #[test]
     fn uoc_toc_do_theo_to_hop() {
-        assert_eq!(uoc_toc_do(&CauHinh::default()), ("Quét cả hai: ~120 ms/trang/lõi (100.000 trang ≈ 25 phút trên 8 lõi) · chiều trang +~15 ms/trang".to_string(), false));
+        assert_eq!(uoc_toc_do(&CauHinh::default()), ("Quét cả hai: ~120 ms/trang/lõi (100.000 trang ≈ 25 phút trên 8 lõi) · chiều trang +~15 ms/trang · nghi cắt +~200 ms/trang".to_string(), false));
         let (s, thieu) = uoc_toc_do(&CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() });
         assert!(s.starts_with("Chỉ trang trắng") && thieu);
         assert!(!uoc_toc_do(&CauHinh { loai_ma: LoaiMa::Qr, ..Default::default() }).1, "QR đọc được như Code 128");

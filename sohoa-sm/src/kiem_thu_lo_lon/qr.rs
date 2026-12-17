@@ -609,7 +609,7 @@ pub(super) fn tach_qr_chay() {
         let mut ds = Vec::new();
         for k in 0..n {
             let trang = doc.load_page(k).map_err(|e| e.to_string())?;
-            let (kq, _) = phan_tich_trang(&trang, &ch, None)?;
+            let (kq, _) = phan_tich_trang(&trang, &ch, None, None)?;
             let nh = gan_nhan(&kq, &ch).nhan;
             ds.push((k as usize + 1, nh == Nhan::Index, doc_qr_thuan(&trang)?));
         }

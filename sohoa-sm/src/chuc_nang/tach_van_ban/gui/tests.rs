@@ -16,7 +16,7 @@ impl ManTach {
     /// Dựng sẵn 1 popup để chụp ảnh so prototype.
     pub(crate) fn mo_popup_mau(&mut self, ten: &str) {
         match ten {
-            "chua_tach" => self.chua_tach = Some((3, 2)),
+            "chua_tach" => self.chua_tach = Some((3, 2, 0)),
             "phan_tich_lai" => self.hoi_phan_tich_lai = true,
             "dang_tach" => self.tach = Some(nut_tach::DangTach::mau()),
             "het_luot" => self.hop_license = Some(crate::giao_dien::hop_license::HopLicense::moi(crate::chung::license::QuyetDinh::HetLuot(crate::chung::license::ChucNang::Tach))),
@@ -32,7 +32,7 @@ impl ManTach {
 fn nghi_trang_bam_dup_mo_hop_bam_s_chua_enter() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -74,7 +74,7 @@ fn nghi_trang_bam_dup_mo_hop_bam_s_chua_enter() {
 fn hop_phong_to_mo_bam_chuot_khong_duyet_trang_sau_lung() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -86,8 +86,8 @@ fn hop_phong_to_mo_bam_chuot_khong_duyet_trang_sau_lung() {
     h.run_steps(3);
     man.borrow_mut().lam(Viec::PhongTo(0), &mut CauHinh::default());
     h.run_steps(2);
-    // Bấm chuột khắp vùng ảnh của hộp (dưới hàng nút), mỗi lần nhấn + thả
-    for y in (130..640).step_by(9) {
+    // Bấm chuột khắp vùng ảnh của hộp (dưới hàng nút, trên thanh gán nhãn ở đáy), mỗi lần nhấn + thả
+    for y in (130..560).step_by(9) {
         for x in (80..1020).step_by(11) {
             let p = egui::pos2(x as f32, y as f32);
             h.event(egui::Event::PointerMoved(p));
@@ -107,7 +107,7 @@ fn hop_phong_to_mo_bam_chuot_khong_duyet_trang_sau_lung() {
 fn bam_dup_nhan_trang_hoi_mo_hop_khong_duyet() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=24).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -157,7 +157,7 @@ fn chup_thanh_hoi() {
     let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
     for (loc, ten) in [(Loc::NghiTrang, "nghi_trang"), (Loc::NghiXoay, "nghi_xoay")] {
         for hop in [false, true] {
-            let trang: Vec<TrangMeta> = (1..=8).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: if so % 2 == 1 { Some(90) } else { None } }), sua: Sua::default() }).collect();
+            let trang: Vec<TrangMeta> = (1..=8).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: if so % 2 == 1 { Some(90) } else { None }, nghi_tach: false }), sua: Sua::default() }).collect();
             let man = ManTach { bang: Some(BangTrang::moi(vec!["L1_05_13.pdf".into()], trang)), ten_hien: vec!["L1_05_13".into()], ten_cot: vec!["L1_05_13".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc, loc_menu: loc, ..Default::default() };
             let man = std::rc::Rc::new(std::cell::RefCell::new(man));
             let m2 = man.clone();
@@ -186,7 +186,7 @@ fn chup_thanh_hoi() {
 fn nghi_trang_luoi_bam_b_c_i_s_chua_enter() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
     let m2 = man.clone();
@@ -232,7 +232,7 @@ fn nghi_trang_luoi_bam_b_c_i_s_chua_enter() {
 fn doi_loc_lan_dau_ve_dau_lan_sau_nho_trang() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=8).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so == 3 || so == 7 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=8).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: if so == 3 || so == 7 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: so % 2 == 0, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], tab: Tab::HoSo, ..Default::default() };
     let mut cfg = CauHinh::default();
     man.cap_nhat_thu_tu();
@@ -257,7 +257,7 @@ fn chup_file_dang_xem() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
     let thu_muc = std::path::PathBuf::from(std::env::var("DEMA4_ANH").expect("DEMA4_ANH"));
-    let trang: Vec<TrangMeta> = (0..3u32).flat_map(|hs| (1..=6).map(move |so| TrangMeta { ho_so: hs, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: if so == 1 || so == 4 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() })).collect();
+    let trang: Vec<TrangMeta> = (0..3u32).flat_map(|hs| (1..=6).map(move |so| TrangMeta { ho_so: hs, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: if so == 1 || so == 4 { Nhan::Index } else { Nhan::NoiDung }, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() })).collect();
     let ten: Vec<String> = ["L1_05_13", "L1_06_14", "L1_07_15"].map(String::from).to_vec();
     let man = ManTach { bang: Some(BangTrang::moi(ten.iter().map(|t| format!("{t}.pdf")).collect(), trang)), ten_hien: ten.clone(), ten_cot: ten, thu_muc: "/x".into(), tab: Tab::HoSo, loc: Loc::Index, loc_menu: Loc::Index, ..Default::default() };
     let man = std::rc::Rc::new(std::cell::RefCell::new(man));
@@ -285,7 +285,7 @@ fn chup_file_dang_xem() {
 fn nghi_trang_luoi_duyet_co_thong_bao_noi() {
     use bang_trang::{BangTrang, Sua, TrangMeta};
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
-    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = (1..=6).map(|so| TrangMeta { ho_so: 0, so, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: so % 2 == 0, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], tab: Tab::HoSo, loc: Loc::NghiTrang, loc_menu: Loc::NghiTrang, ..Default::default() };
     let mut cfg = CauHinh::default();
     man.cap_nhat_thu_tu();

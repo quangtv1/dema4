@@ -48,6 +48,7 @@ pub enum BieuTuong {
     TrangTrong,
     TrangHoi,
     XoayMenu,
+    CatHoi,
     DanhSachSo,
     TangDan,
     GiamDan,
@@ -121,6 +122,7 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
         TrangTrong => (r#"<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>"#, 24, 1.8),
         TrangHoi => (r#"<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M10 13a2 2 0 1 1 3 1.7c-.6.3-1 .8-1 1.3"/><path d="M12 19h.01"/>"#, 24, 1.8),
         XoayMenu => (r#"<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>"#, 24, 1.8),
+        CatHoi => (r#"<path d="M5 3v3M5 9v3M5 15v3M5 21h.01"/><path d="M10 9a4 4 0 1 1 6 3.4c-1.2.7-2 1.6-2 2.6"/><path d="M14 19h.01"/>"#, 24, 1.8),
         DanhSachSo => (r#"<path d="M10 6h11M10 12h11M10 18h11"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/>"#, 24, 1.8),
         TangDan => (r#"<path d="m3 8 4-4 4 4"/><path d="M7 4v16"/><path d="M11 12h4"/><path d="M11 16h7"/><path d="M11 20h10"/>"#, 24, 1.8),
         GiamDan => (r#"<path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="M11 4h10"/><path d="M11 8h7"/><path d="M11 12h4"/>"#, 24, 1.8),
@@ -158,11 +160,11 @@ fn svg_cua(bt: BieuTuong) -> Option<(&'static str, u8, f32)> {
     })
 }
 
-const TAT_CA: [BieuTuong; 65] = {
+const TAT_CA: [BieuTuong; 66] = {
     use BieuTuong::*;
     [
         Dau, MuiTenXuong, HoanTac, LamLai, XoayPhai, Xoay180, ThongTin, CapNhat, HoiDap, TaiLieu, Keo, But, BocTach, ChuanTen, GoiAip, TraiChevron, PhaiChevron, Luoi, MotTrang, HaiTrang, BoKhoi, Dong, ChevronXuong, KinhTru, KinhCong, VuaCao, SapXep, MenuLuoi,
-        BanhRang, ChongTrang, MaVach, TrangTrong, TrangHoi, XoayMenu, DanhSachSo, TangDan, GiamDan, ThungRac, TrangGach, ThuGon, MoRong, KinhLup, AnDong, HienDong, PhongTo, BoNhan, ChonTat, BoChon, KhoiPhuc,
+        BanhRang, ChongTrang, MaVach, TrangTrong, TrangHoi, XoayMenu, CatHoi, DanhSachSo, TangDan, GiamDan, ThungRac, TrangGach, ThuGon, MoRong, KinhLup, AnDong, HienDong, PhongTo, BoNhan, ChonTat, BoChon, KhoiPhuc,
         TrangChu, ManHinh, Khien, DongHo, DongLenh, ThuMuc, MoHinhDoc, BangKetQua, MayChu, NccOpenAi, NccGemini, NccClaude, NccOpenRouter, GgDrive, DamMay, KhoS3,
     ]
 };

@@ -13,7 +13,7 @@ fn man_mau() -> ManTach {
     use crate::chuc_nang::tach_van_ban::core::phan_tich::NhanTuDong;
     use Nhan::*;
     let nhan = [Index, NoiDung, NoiDung, NoiDung, Split, NoiDung, Trang, NoiDung, Split, NoiDung];
-    let trang: Vec<TrangMeta> = nhan.iter().enumerate().map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan: n, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() }).collect();
+    let trang: Vec<TrangMeta> = nhan.iter().enumerate().map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: n, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }).collect();
     let mut man = ManTach { bang: Some(BangTrang::moi(vec!["a.pdf".into()], trang)), ten_hien: vec!["a".into()], ten_cot: vec!["a".into()], thu_muc: "/x".into(), tab: Tab::HoSo, ..Default::default() };
     man.cap_nhat_thu_tu();
     man

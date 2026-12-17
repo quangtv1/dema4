@@ -50,6 +50,9 @@ pub struct TrangMeta {
     /// Kích thước trang (pt, đã tính /Rotate gốc) — để tính Quy A4 và tỷ lệ ảnh.
     pub rong: f32,
     pub cao: f32,
+    /// Trang đã mở đầu một dải sẵn: đứng đầu hồ sơ hoặc ngay sau tờ Index theo thứ tự hiện tại → cắt thêm ở đây không
+    /// đổi kết quả tách. Bảng trang tự tính và giữ đúng khi đổi nhãn / đổi thứ tự; giá trị lúc dựng bị bỏ qua.
+    pub dau_dai: bool,
     /// `None` = chưa có kết quả phân tích.
     pub tu_dong: Option<NhanTuDong>,
     pub sua: Sua,
@@ -72,7 +75,20 @@ impl TrangMeta {
     /// Góc đề xuất khi cờ Nghi xoay còn hiệu lực (gán I/B chỉ ẩn cờ; gỡ nhãn → hiện lại).
     pub fn nghi_xoay(&self) -> Option<u16> {
         let goc = self.tu_dong.and_then(|t| t.nghi_xoay)?;
-        (matches!(self.nhan(), Nhan::NoiDung | Nhan::Split) && self.sua.co & CO_XAC_NHAN == 0).then_some(goc)
+        (matches!(self.nhan(), Nhan::NoiDung | Nhan::Split | Nhan::Dau) && self.sua.co & CO_XAC_NHAN == 0).then_some(goc)
+    }
+
+    /// Cờ Nghi cắt còn hiệu lực: đầu trang có cụm từ khoá, người chưa gán nhãn, chưa duyệt là không cắt. Trang đã là
+    /// đầu dải (đầu hồ sơ, ngay sau tờ Index) không tính: ở đó đã cắt sẵn.
+    pub fn nghi_tach(&self) -> bool {
+        !self.dau_dai && self.tu_dong.is_some_and(|t| t.nghi_tach) && self.sua.tay.is_none() && self.sua.co & CO_GIU_NOI_DUNG == 0
+    }
+
+    /// Phần sửa sau khi gán nhãn `dich`. Gán Nội dung cho trang Nghi cắt = duyệt là không cắt: ghi thêm cờ giữ nội dung
+    /// (nằm trong cache) để mở lại thư mục không bị hỏi lại.
+    fn gan_tay(&self, dich: Nhan) -> Sua {
+        let co = if dich == Nhan::NoiDung && self.nghi_tach() { self.sua.co | CO_GIU_NOI_DUNG } else { self.sua.co };
+        Sua { tay: Some(dich), co, ..self.sua }
     }
 
     pub fn da_chinh(&self) -> bool {
@@ -93,6 +109,7 @@ pub enum Loc {
     Trang,
     NghiTrang,
     NghiXoay,
+    NghiTach,
     DiemCat,
 }
 
@@ -107,7 +124,7 @@ impl Nhom {
     fn chi_so(self) -> usize {
         match self {
             Nhom::Loc(l) => l as usize,
-            Nhom::VanBan => 6,
+            Nhom::VanBan => 7,
         }
     }
 }
@@ -138,6 +155,7 @@ pub struct Dem {
     pub split: u32,
     pub nghi_trang: u32,
     pub nghi_xoay: u32,
+    pub nghi_tach: u32,
 }
 
 impl Dem {
@@ -154,6 +172,7 @@ impl Dem {
             split: (n == Nhan::Split) as u32,
             nghi_trang: t.nghi_trang() as u32,
             nghi_xoay: t.nghi_xoay().is_some() as u32,
+            nghi_tach: t.nghi_tach() as u32,
         }
     }
 
@@ -166,6 +185,7 @@ impl Dem {
             (&mut self.split, d.split),
             (&mut self.nghi_trang, d.nghi_trang),
             (&mut self.nghi_xoay, d.nghi_xoay),
+            (&mut self.nghi_tach, d.nghi_tach),
         ] {
             *a = (*a as i64 + dau * b as i64) as u32;
         }
@@ -178,6 +198,7 @@ impl Dem {
             Loc::Trang => self.trang,
             Loc::NghiTrang => self.nghi_trang,
             Loc::NghiXoay => self.nghi_xoay,
+            Loc::NghiTach => self.nghi_tach,
             Loc::DiemCat => self.split,
         }
     }
@@ -238,7 +259,7 @@ pub struct BangTrang {
     pub trang: Vec<TrangMeta>,
     dem_ho_so: Vec<Dem>,
     pub tong: Dem,
-    lich_su: [LichSu; 7],
+    lich_su: [LichSu; 8],
     pub chua_luu: bool,
     /// Chỉ số trang đầu của từng hồ sơ (+ phần tử cuối = tổng số trang).
     dau: Vec<u32>,
@@ -272,6 +293,9 @@ impl BangTrang {
         let xoa_ghim: Vec<Arc<Vec<LanXoa>>> = (0..ho_so.len()).map(|_| Arc::new(Vec::new())).collect();
         let ma_xoa = vec![0; trang.len()];
         let mut b = BangTrang { dem_ho_so: vec![Dem::default(); ho_so.len()], xoa_ghim, ma_xoa, ho_so, trang, tong: Dem::default(), lich_su: Default::default(), chua_luu: false, dau, hoan_vi, vi_tri, phien_ban: 0, cat: CatNangCao::default() };
+        for k in 0..b.trang.len() {
+            b.trang[k].dau_dai = b.la_dau_dai(k as u32);
+        }
         for t in &b.trang {
             let d = Dem::cua(t);
             b.dem_ho_so[t.ho_so as usize].cong(d, 1);
@@ -326,8 +350,18 @@ impl BangTrang {
         tinh_dai_theo_thu_tu(&thu_tu, &nhan, &xoay)
     }
 
-    /// Đổi 1 trang và cập nhật số đếm.
+    /// Đổi 1 trang và cập nhật số đếm. Trang thành / thôi là Index → trang đứng ngay sau đổi theo (đầu dải hay không).
     fn dat(&mut self, k: u32, f: impl FnOnce(&mut TrangMeta)) {
+        let index_truoc = self.trang[k as usize].nhan() == Nhan::Index;
+        self.dat_dem(k, f);
+        if (self.trang[k as usize].nhan() == Nhan::Index) != index_truoc {
+            if let Some(ke) = self.trang_ke(k) {
+                self.dat_dau_dai(ke);
+            }
+        }
+    }
+
+    fn dat_dem(&mut self, k: u32, f: impl FnOnce(&mut TrangMeta)) {
         self.phien_ban += 1;
         let t = &mut self.trang[k as usize];
         let truoc = Dem::cua(t);
@@ -339,6 +373,28 @@ impl BangTrang {
             self.dem_ho_so[h].cong(sau, 1);
             self.tong.cong(truoc, -1);
             self.tong.cong(sau, 1);
+        }
+    }
+
+    /// Trang đứng ngay sau trang `k` trong hồ sơ theo thứ tự hiện tại.
+    fn trang_ke(&self, k: u32) -> Option<u32> {
+        let h = self.trang[k as usize].ho_so as usize;
+        self.hoan_vi[h].get(self.vi_tri[k as usize] as usize).map(|&so| self.dau[h] + so - 1)
+    }
+
+    /// Trang `k` đã mở đầu một dải sẵn chưa: đứng đầu hồ sơ, hoặc trang ngay trước là tờ Index.
+    fn la_dau_dai(&self, k: u32) -> bool {
+        let h = self.trang[k as usize].ho_so as usize;
+        match self.vi_tri[k as usize] {
+            0 | 1 => true,
+            vt => self.trang[(self.dau[h] + self.hoan_vi[h][vt as usize - 2] - 1) as usize].nhan() == Nhan::Index,
+        }
+    }
+
+    fn dat_dau_dai(&mut self, k: u32) {
+        let moi = self.la_dau_dai(k);
+        if self.trang[k as usize].dau_dai != moi {
+            self.dat_dem(k, |t| t.dau_dai = moi);
         }
     }
 
@@ -432,6 +488,9 @@ impl BangTrang {
     /// Gán I / B / S kiểu bật/tắt: mọi trang áp dụng đã mang nhãn đó → về nội dung; còn lại → gán.
     /// S chỉ áp trang nội dung / Split. `Nhan::NoiDung` = phím C: bỏ mọi nhãn.
     pub fn gan(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32], nhan: Nhan) -> usize {
+        if nhan == Nhan::Dau {
+            return self.dat_diem_dau(nhom, ds, chon);
+        }
         let ap: Vec<u32> = if nhan == Nhan::Split { ds.iter().copied().filter(|&k| matches!(self.trang[k as usize].nhan(), Nhan::NoiDung | Nhan::Split)).collect() } else { ds.to_vec() };
         let tat = nhan != Nhan::NoiDung && !ap.is_empty() && ap.iter().all(|&k| self.trang[k as usize].nhan() == nhan);
         let (dich, mo_ta) = match (tat, nhan) {
@@ -439,15 +498,37 @@ impl BangTrang {
             (true, n) => (Nhan::NoiDung, format!("bỏ {}", ten_nhan(n))),
             (false, n) => (n, format!("gán {}", ten_nhan(n))),
         };
-        // Trang đã mang đúng nhãn đó giữ nguyên (trừ C trên trang Nghi trắng: bỏ cờ)
-        self.sua(nhom, &mo_ta, &ap, chon, |t| if t.nhan() == dich && !t.nghi_trang() { t.sua } else { Sua { tay: Some(dich), ..t.sua } })
+        // Trang đã mang đúng nhãn đó giữ nguyên (trừ C trên trang Nghi trắng / Nghi cắt: bỏ cờ)
+        self.sua(nhom, &mo_ta, &ap, chon, |t| if t.nhan() == dich && !t.nghi_trang() && !t.nghi_tach() { t.sua } else { t.gan_tay(dich) })
+    }
+
+    /// Vị trí (1-based, theo thứ tự hiện tại) của trang mang nhãn Điểm đầu trong hồ sơ `h`; `None` = chưa đặt, điểm đầu
+    /// là trang đầu tiên.
+    pub fn vi_tri_dau(&self, h: usize) -> Option<u32> {
+        self.hoan_vi[h].iter().position(|&so| self.trang[(self.dau[h] + so - 1) as usize].nhan() == Nhan::Dau).map(|i| i as u32 + 1)
+    }
+
+    /// Dời Điểm đầu của hồ sơ sang trang cuối trong `ds` (mỗi hồ sơ chỉ 1: trang đang là Điểm đầu của hồ sơ đó về Nội
+    /// dung, cùng 1 bước hoàn tác). Trang đã là Điểm đầu thì bỏ, điểm đầu về lại trang đầu tiên.
+    fn dat_diem_dau(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32]) -> usize {
+        let Some(&k) = ds.last() else { return 0 };
+        if self.trang[k as usize].nhan() == Nhan::Dau {
+            return self.sua(nhom, "bỏ Điểm đầu", &[k], chon, |t| t.gan_tay(Nhan::NoiDung));
+        }
+        let h = self.trang[k as usize].ho_so as usize;
+        let mut ap: Vec<u32> = (self.dau[h]..self.dau[h + 1]).filter(|&j| self.trang[j as usize].nhan() == Nhan::Dau).collect();
+        ap.push(k);
+        self.sua(nhom, "đặt Điểm đầu", &ap, chon, |t| t.gan_tay(if t.nhan() == Nhan::Dau { Nhan::NoiDung } else { Nhan::Dau }))
     }
 
     /// Đặt thẳng nhãn `nhan` cho các trang `ds` (không bật/tắt, không lọc theo nhãn cũ): hộp Xem lớn đổi được
     /// Index → Split trong 1 bước hoàn tác. Trang đã mang đúng nhãn đó giữ nguyên.
     pub fn dat_nhan(&mut self, nhom: Nhom, ds: &[u32], chon: &[u32], nhan: Nhan) -> usize {
+        if nhan == Nhan::Dau {
+            return self.dat_diem_dau(nhom, ds, chon);
+        }
         let mo_ta = if nhan == Nhan::NoiDung { "bỏ nhãn".to_string() } else { format!("gán {}", ten_nhan(nhan)) };
-        self.sua(nhom, &mo_ta, ds, chon, |t| if t.nhan() == nhan && !t.nghi_trang() { t.sua } else { Sua { tay: Some(nhan), ..t.sua } })
+        self.sua(nhom, &mo_ta, ds, chon, |t| if t.nhan() == nhan && !t.nghi_trang() && !t.nghi_tach() { t.sua } else { t.gan_tay(nhan) })
     }
 
     /// Xoá khỏi lưới: trang thành nội dung (bỏ nhãn, bỏ cờ Nghi trắng) + ẩn; vẫn có trong file tách.
@@ -552,6 +633,9 @@ impl BangTrang {
         }
         self.hoan_vi[h] = moi;
         self.phien_ban += 1;
+        for k in self.dau[h]..self.dau[h + 1] {
+            self.dat_dau_dai(k);
+        }
     }
 
     /// Nạp thứ tự đã lưu của hồ sơ `h` lúc mở thư mục (không ghi hoàn tác, không đặt cờ chưa lưu). Không phải hoán vị
@@ -725,6 +809,7 @@ impl BangTrang {
                 Loc::DiemCat => t.nhan() == Nhan::Split,
                 Loc::NghiTrang => t.nghi_trang(),
                 Loc::NghiXoay => t.nghi_xoay().is_some(),
+                Loc::NghiTach => t.nghi_tach(),
             }
     }
 
@@ -733,9 +818,9 @@ impl BangTrang {
         self.thu_tu_hien(l, ho_so, sap, HienThiTrang::default()).0
     }
 
-    /// Còn trang Nghi trắng / Nghi xoay (chưa xoá) → chưa cho Tách.
-    pub fn con_nghi(&self) -> (u32, u32) {
-        (self.tong.nghi_trang, self.tong.nghi_xoay)
+    /// Còn trang Nghi trắng / Nghi xoay / Nghi cắt (chưa xoá) → chưa cho Tách.
+    pub fn con_nghi(&self) -> (u32, u32, u32) {
+        (self.tong.nghi_trang, self.tong.nghi_xoay, self.tong.nghi_tach)
     }
 
     // ---- Lưu ----
@@ -812,7 +897,7 @@ impl BangTrang {
                 let x = xf.and_then(|m| m.get(&so));
                 let co = (tc.trang_thai & BIT_CACHE) | if x.is_some_and(|x| x.xac_nhan) { CO_XAC_NHAN } else { 0 };
                 let sua = Sua { tay, co, goc: x.map_or(0, |x| x.goc) };
-                trang.push(TrangMeta { ho_so: h as u32, so: so as u32, dung_luong: tc.thong_tin.dung_luong, rong: tc.thong_tin.rong, cao: tc.thong_tin.cao, tu_dong, sua });
+                trang.push(TrangMeta { ho_so: h as u32, so: so as u32, dung_luong: tc.thong_tin.dung_luong, rong: tc.thong_tin.rong, cao: tc.thong_tin.cao, dau_dai: false, tu_dong, sua });
             }
         }
         Self::moi(phien.ho_so.iter().map(|h| h.tuong_doi.clone()).collect(), trang)
@@ -852,6 +937,7 @@ pub fn ten_nhan(n: Nhan) -> &'static str {
         Nhan::Index => "Index",
         Nhan::Trang => "Trắng",
         Nhan::Split => "Split",
+        Nhan::Dau => "Điểm đầu",
     }
 }
 

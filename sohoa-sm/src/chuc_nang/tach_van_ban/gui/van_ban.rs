@@ -114,12 +114,12 @@ mod tests {
         let mut trang = Vec::new();
         for (h, n) in [(0u32, 6u32), (1, 3)] {
             for so in 1..=n {
-                let td = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None });
-                trang.push(TrangMeta { ho_so: h, so, dung_luong: 0, rong: 595.0, cao: 842.0, tu_dong: td, sua: Sua::default() });
+                let td = Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
+                trang.push(TrangMeta { ho_so: h, so, dung_luong: 0, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: td, sua: Sua::default() });
             }
         }
-        trang[1].tu_dong = Some(NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None });
-        trang[3].tu_dong = Some(NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None });
+        trang[1].tu_dong = Some(NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
+        trang[3].tu_dong = Some(NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
         (trang[7].rong, trang[7].cao) = (842.0, 1191.0);
         BangTrang::moi(vec!["x/a.pdf".into(), "b.pdf".into()], trang)
     }

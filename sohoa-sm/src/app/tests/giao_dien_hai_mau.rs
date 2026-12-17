@@ -269,6 +269,7 @@ fn man_lam_viec_hai_mau_co_vao_duoc_khi_co_thu_muc() {
             h.state_mut().cfg.quet_trang = false;
             h.state_mut().cfg.quet_ma = false;
             h.state_mut().cfg.quet_xoay = false;
+            h.state_mut().cfg.quet_tach = false;
             h.state_mut().tach.thu_muc = dir.0.display().to_string();
             h.run_steps(6);
             let t = Instant::now();

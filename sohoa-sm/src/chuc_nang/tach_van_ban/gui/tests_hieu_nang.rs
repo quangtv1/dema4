@@ -24,7 +24,7 @@ fn bang_lon(n: usize) -> BangTrang {
         .map(|i| {
             let (h, so) = ((i / 100) as u32, (i % 100) as u32 + 1);
             let nhan = if so % 25 == 0 { Nhan::Trang } else if so % 10 == 1 && so > 1 { Nhan::Index } else { Nhan::NoiDung };
-            TrangMeta { ho_so: h, so, dung_luong: 150_000, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() }
+            TrangMeta { ho_so: h, so, dung_luong: 150_000, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }
         })
         .collect();
     BangTrang::moi((0..n.div_ceil(100)).map(|h| format!("hs_{h:03}.pdf")).collect(), trang)

@@ -19,7 +19,7 @@ fn man_mau() -> ManTach {
     let trang: Vec<TrangMeta> = kich
         .iter()
         .enumerate()
-        .flat_map(|(h, &(n, w, c))| (1..=n).map(move |so| TrangMeta { ho_so: h as u32, so, dung_luong: 1, rong: w, cao: c, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() }))
+        .flat_map(|(h, &(n, w, c))| (1..=n).map(move |so| TrangMeta { ho_so: h as u32, so, dung_luong: 1, rong: w, cao: c, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }))
         .collect();
     let ten = ["ho_so_a.pdf", "Hồ sơ Đất.pdf", "c.pdf"];
     ManTach { bang: Some(BangTrang::moi(ten.iter().map(|t| t.to_string()).collect(), trang)), ten_hien: ten.iter().map(|t| t.trim_end_matches(".pdf").to_string()).collect(), ten_cot: ten.iter().map(|t| t.to_string()).collect(), thu_muc: "/x".into(), tab: Tab::HoSo, ..Default::default() }
@@ -196,7 +196,7 @@ fn man_mix() -> ManTach {
     let trang: Vec<TrangMeta> = ho_so
         .iter()
         .enumerate()
-        .flat_map(|(h, ds)| ds.iter().enumerate().map(move |(i, &(w, c))| TrangMeta { ho_so: h as u32, so: i as u32 + 1, dung_luong: 1, rong: w, cao: c, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None }), sua: Sua::default() }))
+        .flat_map(|(h, ds)| ds.iter().enumerate().map(move |(i, &(w, c))| TrangMeta { ho_so: h as u32, so: i as u32 + 1, dung_luong: 1, rong: w, cao: c, dau_dai: false, tu_dong: Some(NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }))
         .collect();
     let ten = ["a.pdf", "b.pdf"];
     ManTach { bang: Some(BangTrang::moi(ten.iter().map(|t| t.to_string()).collect(), trang)), ten_hien: vec!["a".into(), "b".into()], ten_cot: ten.iter().map(|t| t.to_string()).collect(), thu_muc: "/x".into(), tab: Tab::HoSo, ..Default::default() }

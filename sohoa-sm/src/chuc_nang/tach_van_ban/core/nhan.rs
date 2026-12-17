@@ -1,7 +1,8 @@
 //! Nhãn trang và dải văn bản: đọc/ghi `index_and_blank.txt`, `xoay_trang.txt`, tính các văn bản sẽ tách.
 //!
 //! Nhãn: `index` (tờ phân cách — điểm cắt, trang bị bỏ), `blank` (trang trắng — bị bỏ),
-//! `split` (cắt trước trang này, trang được giữ — khi lúc scan quên chèn tờ index); không nhãn = nội dung.
+//! `split` (cắt trước trang này, trang được giữ — khi lúc scan quên chèn tờ index), `start` (điểm đầu: bỏ mọi trang
+//! đứng trước, văn bản đầu tiên bắt đầu từ trang này); không nhãn = nội dung.
 //! `index_and_blank.txt` giữ đúng định dạng cũ `đường_dẫn;trang;index|blank` (+ `split`) để script Python dùng tiếp.
 //! Nhãn / góc xoay luôn khoá theo số trang **gốc**; thứ tự trang người dùng đã đổi nằm riêng (`thu_tu.rs`).
 
@@ -14,6 +15,9 @@ pub enum Nhan {
     Index,
     Trang,
     Split,
+    /// Điểm đầu: văn bản đầu tiên của hồ sơ bắt đầu từ trang này (trang được giữ), mọi trang đứng trước bị bỏ.
+    /// Hồ sơ không có nhãn này thì điểm đầu là trang đầu tiên. Mỗi hồ sơ tối đa 1.
+    Dau,
 }
 
 impl Nhan {
@@ -22,6 +26,7 @@ impl Nhan {
             "index" => Some(Nhan::Index),
             "blank" => Some(Nhan::Trang),
             "split" => Some(Nhan::Split),
+            "start" => Some(Nhan::Dau),
             _ => None,
         }
     }
@@ -32,6 +37,7 @@ impl Nhan {
             Nhan::Index => Some("index"),
             Nhan::Trang => Some("blank"),
             Nhan::Split => Some("split"),
+            Nhan::Dau => Some("start"),
             Nhan::NoiDung => None,
         }
     }
@@ -115,7 +121,7 @@ pub fn doc_file_nhan(noi_dung: &str, so_trang_cua: &dyn Fn(&str) -> Option<usize
         if cot.len() != 1 {
             return Err(format!("thừa cột: {cot:?}"));
         }
-        let nhan = Nhan::tu_chu(cot[0]).ok_or_else(|| format!("nhãn không hợp lệ: {:?} (cần index, blank hoặc split)", cot[0].trim()))?;
+        let nhan = Nhan::tu_chu(cot[0]).ok_or_else(|| format!("nhãn không hợp lệ: {:?} (cần index, blank, split hoặc start)", cot[0].trim()))?;
         if let Some(cu) = bang.entry(duong_dan.clone()).or_default().insert(trang, nhan) {
             if cu != nhan {
                 canh_bao.push(format!("dòng {so_dong}: {duong_dan} trang {trang} có 2 nhãn, dùng nhãn sau ({})", cot[0].trim()));
@@ -245,16 +251,61 @@ pub fn tinh_dai_theo_thu_tu(thu_tu: &[usize], nhan: &BTreeMap<usize, Nhan>, xoay
                 dong(tu, vi_tri - 1, &mut kq);
                 tu = vi_tri;
             }
+            // Điểm đầu: bỏ hết phần đứng trước (kể cả văn bản đã đóng), bắt đầu lại từ trang này
+            Some(Nhan::Dau) => {
+                kq.van_ban.clear();
+                kq.canh_bao.clear();
+                tu = vi_tri;
+            }
             _ => {}
         }
     }
     dong(tu, so_trang, &mut kq);
+    // Nhãn không làm đổi gì (chỉ có điểm cắt / Điểm đầu ở trang 1): một văn bản giữ đủ mọi trang, thứ tự gốc, không
+    // xoay → chép nguyên file như hồ sơ không nhãn (giữ từng byte, cả chữ ký số).
+    kq.nguyen_ven = !co_xoay && thu_tu_goc && kq.canh_bao.is_empty() && matches!(kq.van_ban.as_slice(), [vb] if vb.trang_giu.len() == so_trang);
     kq
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nhan_o_trang_1_khong_doi_gi_thi_van_chep_nguyen() {
+        let khong = BTreeMap::new();
+        for n in [Nhan::Split, Nhan::Dau] {
+            let dai = tinh_dai(5, &[(1, n)].into(), &khong);
+            assert!(dai.nguyen_ven, "{n:?} ở trang 1");
+            assert_eq!(dai.van_ban.len(), 1);
+            assert_eq!(dai.van_ban[0].trang_giu, (1..=5).map(|p| (p, 0)).collect::<Vec<_>>());
+        }
+        // Có thay đổi thật → không chép nguyên
+        assert!(!tinh_dai(5, &[(3, Nhan::Split)].into(), &khong).nguyen_ven, "cắt giữa file");
+        assert!(!tinh_dai(5, &[(2, Nhan::Dau)].into(), &khong).nguyen_ven, "bỏ trang 1");
+        assert!(!tinh_dai(5, &[(1, Nhan::Split), (4, Nhan::Trang)].into(), &khong).nguyen_ven, "bỏ trang trắng");
+        assert!(!tinh_dai(5, &[(1, Nhan::Index)].into(), &khong).nguyen_ven, "bỏ trang Index");
+        let xoay: BTreeMap<usize, Xoay> = [(2, Xoay { goc: 90, xac_nhan: true })].into();
+        assert!(!tinh_dai(5, &[(1, Nhan::Split)].into(), &xoay).nguyen_ven, "có trang xoay");
+        assert!(!tinh_dai_theo_thu_tu(&[2, 1, 3], &[(2, Nhan::Split)].into(), &khong).nguyen_ven, "đã đổi thứ tự");
+    }
+
+    #[test]
+    fn diem_dau_bo_phan_dung_truoc_va_mo_dau_van_ban() {
+        let xoay = BTreeMap::new();
+        // 8 trang: Index ở 2, Điểm đầu ở 4, Split ở 6 → bỏ trang 1–3, còn 4–5 và 6–8
+        let nhan: BTreeMap<usize, Nhan> = [(2, Nhan::Index), (4, Nhan::Dau), (6, Nhan::Split)].into();
+        let d = tinh_dai(8, &nhan, &xoay);
+        assert_eq!(d.van_ban.iter().map(|v| (v.so, v.tu, v.den)).collect::<Vec<_>>(), vec![(1, 4, 5), (2, 6, 8)]);
+        assert!(!d.nguyen_ven);
+        // Điểm đầu ở trang 1 = mặc định: không bỏ gì
+        let nhan: BTreeMap<usize, Nhan> = [(1, Nhan::Dau), (3, Nhan::Split)].into();
+        let d = tinh_dai(4, &nhan, &xoay);
+        assert_eq!(d.van_ban.iter().map(|v| (v.tu, v.den)).collect::<Vec<_>>(), vec![(1, 2), (3, 4)]);
+        // Đọc / ghi file nhãn giữ được nhãn
+        assert_eq!(Nhan::tu_chu("start"), Some(Nhan::Dau));
+        assert_eq!(Nhan::Dau.chu(), Some("start"));
+    }
 
     /// "Hải Dương" dạng NFD (Drive trên macOS) và NFC (Windows) phải ra cùng khoá.
     const NFD: &str = "Ha\u{0309}i Du\u{031b}o\u{031b}ng";

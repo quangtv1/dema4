@@ -3,7 +3,7 @@ use super::*;
 const TC: Nhom = Nhom::Loc(Loc::TatCa);
 
 fn td(nhan: Nhan, nghi_trang: bool, nghi_xoay: Option<u16>) -> Option<NhanTuDong> {
-    Some(NhanTuDong { nhan, nghi_trang, nghi_xoay })
+    Some(NhanTuDong { nhan, nghi_trang, nghi_xoay, nghi_tach: false })
 }
 
 /// 2 hồ sơ: a (6 trang), b (4 trang). a.2 Index, a.4 Trắng, a.5 Nghi trắng, a.6 Nghi xoay 180, b.2 Nghi xoay 90.
@@ -11,7 +11,7 @@ fn bang() -> BangTrang {
     let mut trang = Vec::new();
     for (h, n) in [(0u32, 6u32), (1, 4)] {
         for so in 1..=n {
-            trang.push(TrangMeta { ho_so: h, so, dung_luong: 1000 - so * 10 + h, rong: 595.0, cao: 842.0, tu_dong: td(Nhan::NoiDung, false, None), sua: Sua::default() });
+            trang.push(TrangMeta { ho_so: h, so, dung_luong: 1000 - so * 10 + h, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: td(Nhan::NoiDung, false, None), sua: Sua::default() });
         }
     }
     trang[1].tu_dong = td(Nhan::Index, false, None);
@@ -35,10 +35,10 @@ fn nhan_hai_lop_ket_qua_toi_muon_khong_de_sua_tay() {
     b.gan(TC, &[9], &[], Nhan::Index);
     assert_eq!(b.trang[9].nhan(), Nhan::Index);
     // Kết quả phân tích trang 9 tới sau: nhãn dùng vẫn là sửa tay
-    b.dat_tu_dong(9, NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None });
+    b.dat_tu_dong(9, NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
     assert_eq!(b.trang[9].nhan(), Nhan::Index);
     // Đổi ngưỡng chỉ đổi trang chưa sửa tay
-    b.dat_tu_dong(4, NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None });
+    b.dat_tu_dong(4, NhanTuDong { nhan: Nhan::Trang, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
     assert_eq!(b.trang[4].nhan(), Nhan::Trang);
     assert_eq!(b.tong, dem_lai(&b));
     assert_eq!(b.tong.trang, 2);
@@ -80,7 +80,7 @@ fn loc_sap_xoa_khoi_phuc() {
     assert_eq!(b.tong.hien, 7);
     assert!(!b.thu_tu(Loc::TatCa, None, Sap::ThuTu).contains(&1));
     // Kết quả phân tích tới sau không làm hiện lại trang đã xoá
-    b.dat_tu_dong(1, NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None });
+    b.dat_tu_dong(1, NhanTuDong { nhan: Nhan::Index, nghi_trang: false, nghi_xoay: None, nghi_tach: false });
     assert!(b.trang[1].da_xoa() && b.trang[1].nhan() == Nhan::NoiDung);
     // Khôi phục chỉ trong hồ sơ đang lọc
     assert_eq!(b.khoi_phuc(TC, Some(1), &[]), 1);
@@ -93,8 +93,8 @@ fn loc_sap_xoa_khoi_phuc() {
 #[test]
 fn duyet_nghi_trang_va_tu_sang_trang_ke() {
     let mut b = bang();
-    b.dat_tu_dong(0, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None });
-    b.dat_tu_dong(8, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None });
+    b.dat_tu_dong(0, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false });
+    b.dat_tu_dong(8, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false });
     let tt = b.thu_tu(Loc::NghiTrang, None, Sap::ThuTu);
     assert_eq!(tt, [0, 4, 8]);
     assert_eq!(b.duyet_nghi_trang(&[4], &[4], Nhan::Trang), 1);
@@ -105,7 +105,7 @@ fn duyet_nghi_trang_va_tu_sang_trang_ke() {
     assert_eq!(b.duyet_nghi_trang(&[0, 4], &[], Nhan::Index), 1, "a.5 đã duyệt → bỏ qua");
     assert_eq!(ke_tiep(&tt, 0, |k| b.trang[k as usize].nghi_trang()), None);
     // Đổi ngưỡng sau khi duyệt: trang đã giữ nội dung không gắn cờ lại
-    b.dat_tu_dong(8, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None });
+    b.dat_tu_dong(8, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: true, nghi_xoay: None, nghi_tach: false });
     assert!(!b.trang[8].nghi_trang());
     // Ctrl+Z trong nhóm Nghi trắng trả lại cờ + nhãn
     b.hoan_tac(Nhom::Loc(Loc::NghiTrang)).unwrap();
@@ -131,7 +131,7 @@ fn nghi_xoay_dat_de_xuat_chinh_xac_nhan() {
     b.xac_nhan_xoay(nx, &[5], &[5]);
     assert_eq!(b.trang[5].nghi_xoay(), None);
     // Xác nhận ở 0°: đổi độ tin cậy không gắn cờ lại; lưu dòng `;0;xac_nhan`
-    b.dat_tu_dong(5, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: Some(90) });
+    b.dat_tu_dong(5, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: false, nghi_xoay: Some(90), nghi_tach: false });
     assert_eq!(b.trang[5].nghi_xoay(), None);
     assert_eq!(b.bang_xoay()["a.pdf"][&6], Xoay { goc: 0, xac_nhan: true });
     // Lẫn trang có / không cờ: Enter chỉ xét trang có cờ, R áp mọi trang
@@ -147,7 +147,7 @@ fn nghi_xoay_dat_de_xuat_chinh_xac_nhan() {
     // Xoay ở tab Văn bản = chốt luôn
     b.xoay(Nhom::VanBan, &[7], &[], 90, true);
     assert_eq!(b.trang[7].nghi_xoay(), None);
-    assert_eq!(b.con_nghi(), (1, 0));
+    assert_eq!(b.con_nghi(), (1, 0, 0));
     assert_eq!(b.tong, dem_lai(&b));
 }
 
@@ -223,7 +223,7 @@ fn chuoi_thao_tac_ngau_nhien_dem_khop_va_hoan_tac_het_ve_ban_dau() {
                 7 => {
                     // nhóm khác ghi vào lịch sử riêng → không tính vào bước của Tất cả, nhưng đổi trạng thái
                     let k = ngau(10) as u32;
-                    b.dat_tu_dong(k, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: ngau(2) == 0, nghi_xoay: None });
+                    b.dat_tu_dong(k, NhanTuDong { nhan: Nhan::NoiDung, nghi_trang: ngau(2) == 0, nghi_xoay: None, nghi_tach: false });
                     0
                 }
                 _ => b.gan(TC, &ds, &[], Nhan::NoiDung),
@@ -485,7 +485,7 @@ fn xoa_ghim_nap_khong_ghi_hoan_tac_khong_dat_chua_luu() {
 
 /// Bảng 1 hồ sơ `nhan.len()` trang với nhãn tự động theo từng vị trí.
 fn bang_nhan_theo(nhan: &[Nhan]) -> BangTrang {
-    let trang = nhan.iter().enumerate().map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 100 + i as u32, rong: 595.0, cao: 842.0, tu_dong: td(n, false, None), sua: Sua::default() }).collect();
+    let trang = nhan.iter().enumerate().map(|(i, &n)| TrangMeta { ho_so: 0, so: i as u32 + 1, dung_luong: 100 + i as u32, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: td(n, false, None), sua: Sua::default() }).collect();
     BangTrang::moi(vec!["a.pdf".into()], trang)
 }
 

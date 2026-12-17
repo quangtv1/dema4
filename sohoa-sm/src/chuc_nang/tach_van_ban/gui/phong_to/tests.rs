@@ -9,7 +9,7 @@ fn bang(mau: &[(u32, Nhan, bool)], ten: &[&str]) -> BangTrang {
         .iter()
         .map(|&(h, nhan, nghi_trang)| {
             dem[h as usize] += 1;
-            TrangMeta { ho_so: h, so: dem[h as usize], dung_luong: 1, rong: 595.0, cao: 842.0, tu_dong: Some(NhanTuDong { nhan, nghi_trang, nghi_xoay: None }), sua: Sua::default() }
+            TrangMeta { ho_so: h, so: dem[h as usize], dung_luong: 1, rong: 595.0, cao: 842.0, dau_dai: false, tu_dong: Some(NhanTuDong { nhan, nghi_trang, nghi_xoay: None, nghi_tach: false }), sua: Sua::default() }
         })
         .collect();
     BangTrang::moi(ten.iter().map(|t| format!("{t}.pdf")).collect(), trang)
