@@ -9,7 +9,6 @@ use eframe::egui;
 
 use super::ManTach;
 use crate::chung::cau_hinh::CauHinh;
-use crate::chuc_nang::tach_van_ban::core::tach;
 use crate::chuc_nang::tach_van_ban::gui::bang_trang::Loc;
 use crate::giao_dien::chon_thu_muc::mo_bang_he_dieu_hanh;
 use crate::giao_dien::dinh_dang::{gio_phut_giay, so_nguyen, so_thuc, thoi_gian_phut_giay};
@@ -41,11 +40,20 @@ impl ManTach {
             return;
         };
         let (index, trang) = (b.tong.index as usize, b.tong.trang as usize);
-        let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
+        let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
+        let ghi_ra = cfg.ghi_ra;
         let noi_ghi = match &ra {
-            Ok(p) => format!("*{}*\nGiữ nguyên cấu trúc thư mục, mỗi hồ sơ một thư mục; file gốc không bị sửa.", p.display()),
+            Ok(_) if ghi_ra.canh_goc() => format!("*Cạnh file gốc* · {}\n{}.", ghi_ra.ten(), ghi_ra.mo_ta()),
+            Ok(p) => format!("*{}* · {}\n{}; file gốc không bị sửa.", p.display(), ghi_ra.ten(), ghi_ra.mo_ta()),
             Err(e) => e.clone(),
         };
+        let mut ten_vb = cfg.mau_ten.clone();
+        if cfg.so_bat_dau != 1 {
+            ten_vb += &format!(" · bắt đầu từ {}", cfg.so_bat_dau);
+        }
+        if cfg.giu_ten_1vb {
+            ten_vb += " · hồ sơ 1 văn bản giữ tên gốc";
+        }
         let mut hang = vec![
             ("Hồ sơ", format!("*{}* hồ sơ PDF", so_nguyen(b.ho_so.len()))),
             ("Văn bản tạo ra", format!("*{}* văn bản", so_nguyen(tong.so_van_ban))),
@@ -55,7 +63,7 @@ impl ManTach {
         if b.cat().co_chip() {
             hang.push(("Cắt nâng cao", format!("*{}* — mỗi văn bản chỉ lấy các trang này", b.cat().tom_tat())));
         }
-        hang.push(("Tên văn bản", cfg.mau_ten.clone()));
+        hang.push(("Tên văn bản", ten_vb));
         hang.push(("Lưu vào", noi_ghi));
         let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Tách", KieuNutHop::Chinh).icon("chay_net")];
         let kq = ht::hop(

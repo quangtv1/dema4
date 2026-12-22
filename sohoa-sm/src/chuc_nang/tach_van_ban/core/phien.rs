@@ -57,6 +57,8 @@ impl PhienPhanTich {
         chuyen_du_lieu_cu(goc);
         let mut pdf = Vec::new();
         duyet_pdf_theo_cay(goc, dung, |ds| pdf.extend(ds));
+        // Văn bản đã tách ghi cạnh file gốc không phải hồ sơ
+        let pdf = super::van_ban_da_tach::loc_pdf(goc, pdf);
         // Dừng giữa lúc duyệt: danh sách chưa đủ → không đụng kho (nhất là Phân tích lại), bên gọi bỏ phiên này
         if dung.load(std::sync::atomic::Ordering::Relaxed) {
             return Self { goc: goc.to_path_buf(), ho_so: Vec::new(), giu_nhan_trung: 0 };
@@ -124,7 +126,9 @@ impl PhienPhanTich {
     /// rồi số trang của các file đã có cache. Không mở PDF nào.
     pub fn xem_truoc(goc: &Path, dung: &AtomicBool, gui: &std::sync::mpsc::Sender<XemTruocSuKien>) {
         let mut tat_ca = Vec::new();
+        let bo = super::van_ban_da_tach::can_bo_qua(goc);
         duyet_pdf_theo_cay(goc, dung, |ds| {
+            let ds: Vec<PathBuf> = ds.into_iter().filter(|p| !bo.contains(&super::dau_ra::khoa(p))).collect();
             tat_ca.extend(ds.iter().cloned());
             let _ = gui.send(XemTruocSuKien::Them(ds));
         });

@@ -124,6 +124,12 @@ mod tests {
             tc_so_cot: _,
             // Ô tick ở hộp Kiểm tra cập nhật, không nằm ở trang Cấu hình
             tu_kiem_cap_nhat: _,
+            // Đầu ra Tách: sửa ở popup Kết quả tách của màn Tách, không nằm trong hộp Cấu hình
+            thu_muc_dich: _,
+            ghi_ra: _,
+            so_bat_dau: _,
+            giu_ten_1vb: _,
+            da_chon_dau_ra: _,
         } = CauHinh::default();
     }
 }

@@ -94,11 +94,33 @@ pub fn tu_o_so(chu: &str, tong: usize) -> Option<usize> {
 }
 
 /// Tên văn bản theo mẫu Cấu hình (không đuôi .pdf); tên hồ sơ = tên file PDF bỏ đuôi.
+#[cfg(test)]
 pub fn ten(mau: &str, duong_dan_ho_so: &str, so: usize) -> String {
     let file = duong_dan_ho_so.rsplit('/').next().unwrap_or(duong_dan_ho_so);
     let ho_so = file.rsplit_once('.').map_or(file, |(t, _)| t);
     let t = crate::chuc_nang::tach_van_ban::core::tach::ten_van_ban(mau, ho_so, so);
     t.strip_suffix(".pdf").unwrap_or(&t).to_string()
+}
+
+/// Tên văn bản (không đuôi) theo đầu ra đang áp: số bắt đầu, `{thumuc}`, hồ sơ 1 văn bản giữ tên gốc. `tong` = số văn
+/// bản của hồ sơ.
+pub fn ten_dau_ra(mau: &str, dr: &crate::chuc_nang::tach_van_ban::core::dau_ra::DauRa, duong_dan_ho_so: &str, so: usize, tong: usize) -> String {
+    let t = crate::chuc_nang::tach_van_ban::core::dau_ra::ten_file(mau, std::path::Path::new(duong_dan_ho_so), so, tong, dr);
+    match t.rsplit_once('.') {
+        Some((goc, duoi)) if duoi.eq_ignore_ascii_case("pdf") => goc.to_string(),
+        _ => t,
+    }
+}
+
+/// Số văn bản của từng hồ sơ trong danh sách.
+pub fn dem_theo_ho_so(ds: &[MucVanBan], so_ho_so: usize) -> Vec<usize> {
+    let mut dem = vec![0; so_ho_so];
+    for m in ds {
+        if let Some(d) = dem.get_mut(m.ho_so as usize) {
+            *d += 1;
+        }
+    }
+    dem
 }
 
 #[cfg(test)]

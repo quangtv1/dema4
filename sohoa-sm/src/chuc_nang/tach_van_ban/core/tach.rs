@@ -8,6 +8,7 @@ use crate::chung::pdf::cat::{cat_bang_ghep_nen, cat_bang_ghep_sua, BoSuaTrang};
 use super::xoa_ghim_trang::{self, LanXoa};
 use crate::chung::phan_tich::dung_luong::LOI_MAT_KHAU;
 use super::cat_nang_cao::CatNangCao;
+use super::dau_ra::{self, DauRa};
 use super::nhan::{tinh_dai_theo_thu_tu, Nhan, Xoay};
 use crate::chung::duong_dan::thu_muc_ra_hau_to;
 use rayon::prelude::*;
@@ -78,11 +79,15 @@ pub struct TuyChonTach {
     pub cat: CatNangCao,
     /// Nén ảnh scan sau khi xoá ghim (mặc định tắt: chép nguyên luồng ảnh).
     pub nen: CauHinhNen,
+    /// Nơi ghi, số bắt đầu, giữ tên gốc (mặc định: mỗi hồ sơ một thư mục trong thư mục ra, như các bản trước).
+    pub dau_ra: DauRa,
+    /// Người dùng đã đồng ý ghi đè file gốc khi văn bản trùng đúng file gốc (kiểu Ghi đè luôn được phép).
+    pub ghi_de_goc: bool,
 }
 
 impl Default for TuyChonTach {
     fn default() -> Self {
-        TuyChonTach { xoa_ghim: Vec::new(), cat: CatNangCao::default(), nen: CauHinhNen::TAT }
+        TuyChonTach { xoa_ghim: Vec::new(), cat: CatNangCao::default(), nen: CauHinhNen::TAT, dau_ra: DauRa::default(), ghi_de_goc: false }
     }
 }
 
@@ -167,8 +172,10 @@ pub fn ro_loi(e: String) -> String {
 /// Đuôi file tạm khi đang ghi 1 văn bản: ghi xong mới đổi tên thành `.pdf`, nên tắt app giữa chừng không để lại PDF cụt.
 const DUOI_TAM: &str = ".tmp";
 
-/// Tách 1 hồ sơ vào `thu_muc_ho_so` (= `<ra>/<thư mục con>/<hồ sơ>/`). Trả các dòng log + có chép nguyên không.
+/// Tách 1 hồ sơ vào `thu_muc_ho_so` (theo kiểu Ghi ra, xem `dau_ra::thu_muc_van_ban`). Trả các dòng log + có chép
+/// nguyên không.
 fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: &str, tuy: &TuyChonTach, chi_so: usize, bao: BaoTienDo) -> Result<KetQuaHoSo, String> {
+    let dr = &tuy.dau_ra;
     let ten_ho_so = ho_so.pdf.file_stem().ok_or("tên file không hợp lệ")?.to_string_lossy().into_owned();
     let so_trang = so_trang_pdf(&ho_so.pdf)?;
     if so_trang == 0 {
@@ -205,12 +212,26 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
     std::fs::create_dir_all(thu_muc_ho_so).map_err(|e| format!("không tạo được thư mục {}: {e}", thu_muc_ho_so.display()))?;
     let mut dong = Vec::new();
     let mut da_ghi = std::collections::HashSet::new();
+    let tong_vb = dai.van_ban.len();
     for vb in &dai.van_ban {
-        let ten = ten_van_ban(mau, &ten_ho_so, vb.so);
+        let ten = dau_ra::ten_file(mau, &ho_so.pdf, vb.so, tong_vb, dr);
         let ra = thu_muc_ho_so.join(&ten);
         let tam = thu_muc_ho_so.join(format!("{ten}{DUOI_TAM}"));
+        let la_goc = dau_ra::khoa(&ra) == dau_ra::khoa(&ho_so.pdf);
+        // Đích là chính file gốc: không đổi gì thì giữ nguyên; có đổi thì chỉ ghi khi kiểu Ghi đè / người dùng đã đồng ý
+        let giu_nguyen = la_goc && dai.nguyen_ven && !vb.trang_giu.iter().any(|&(so, _)| co_xoa(so));
+        if la_goc && !giu_nguyen && !(dr.ghi_ra == dau_ra::GhiRa::GhiDe || tuy.ghi_de_goc) {
+            return Err(format!("văn bản {} trùng đúng file gốc — chọn Ghi ra = Ghi đè hoặc đổi mẫu tên", ra.display()));
+        }
         bao(SuKienTach::BatDauVanBan { ho_so: chi_so, ten: ten.clone() });
-        let ghi = if vb.trang_giu.iter().any(|&(so, _)| co_xoa(so)) {
+        let ghi = if giu_nguyen {
+            // Đích là chính file gốc và không đổi gì: giữ nguyên, không ghi
+            let dung_luong = std::fs::metadata(&ra).map(|m| m.len()).unwrap_or(0);
+            bao(SuKienTach::XongVanBan { ho_so: chi_so, so_trang: vb.trang_giu.len(), dung_luong });
+            da_ghi.insert(ten);
+            dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, trang_dai: vb.trang_dai.clone(), file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
+            continue;
+        } else if vb.trang_giu.iter().any(|&(so, _)| co_xoa(so)) {
             co_van_ban_xoa = true;
             // Bộ nhớ dùng chung với Xóa ghim: mỗi trang đang sửa xin phần ước tính (ảnh cỡ trang 300 dpi × 3 bản) trước khi
             // giải mã, đợi khi tổng đang dùng của cả tiến trình vượt ngân sách theo RAM.
@@ -238,13 +259,16 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
         da_ghi.insert(ten);
         dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, trang_dai: vb.trang_dai.clone(), file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
     }
-    // Dọn văn bản cũ của lần tách trước không còn sinh ra (chỉ file khớp mẫu tên đang áp) và file tạm bỏ dở
+    // Dọn văn bản cũ của lần tách trước không còn sinh ra (chỉ file khớp mẫu tên đang áp) và file tạm bỏ dở. Thư mục
+    // dùng chung (cạnh gốc, theo hộp, dồn chung) chỉ dọn file tạm: file khớp mẫu ở đó có thể là của hồ sơ khác / file gốc.
     let mut khong_xoa = Vec::new();
+    let mau_hs = dau_ra::mau_cua(mau, &ho_so.pdf);
+    let don_thua = dr.ghi_ra.thu_muc_rieng();
     if let Ok(ds) = std::fs::read_dir(thu_muc_ho_so) {
         for muc in ds.flatten() {
             let ten = muc.file_name().to_string_lossy().into_owned();
-            let tam_cu = ten.strip_suffix(DUOI_TAM).is_some_and(|goc| khop_mau(mau, &ten_ho_so, goc));
-            let thua = !da_ghi.contains(&ten) && khop_mau(mau, &ten_ho_so, &ten);
+            let tam_cu = ten.strip_suffix(DUOI_TAM).is_some_and(|goc| da_ghi.contains(goc) || khop_mau(&mau_hs, &ten_ho_so, goc));
+            let thua = don_thua && !da_ghi.contains(&ten) && khop_mau(&mau_hs, &ten_ho_so, &ten) && dau_ra::khoa(&muc.path()) != dau_ra::khoa(&ho_so.pdf);
             if (tam_cu || thua) && std::fs::remove_file(muc.path()).is_err() {
                 khong_xoa.push(muc.path());
             }
@@ -297,10 +321,8 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
         .enumerate()
         .filter(|_| !dung.load(Ordering::Relaxed))
         .map(|(i, hs)| {
-            let con = hs.pdf.parent().and_then(|p| p.strip_prefix(nguon).ok()).unwrap_or(Path::new(""));
-            let ten = hs.pdf.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
             // Một hồ sơ gây panic (lỗi trong thư viện PDF) chỉ thành lỗi của hồ sơ đó, không làm hỏng cả lô
-            let thu_muc_hs = ra.join(con).join(ten);
+            let thu_muc_hs = dau_ra::thu_muc_van_ban(nguon, ra, &hs.pdf, tuy.dau_ra.ghi_ra);
             // Nhãn lấy theo nội dung file lúc mở: file bị thay bản khác (kể cả giữ thời điểm sửa) → không tách hồ sơ này
             if let Some((ma, n)) = hs.id {
                 let that = std::fs::metadata(&hs.pdf).ok().and_then(|m| Some((crate::chung::pdf::cache_trang::van_tay_file(&hs.pdf, m.len()).ok()?, m.len())));
@@ -322,6 +344,13 @@ pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, 
     let mut kq = KetQuaTach::default();
     let mut tung = tung;
     tung.sort_by_key(|x| x.0);
+    // Văn bản của từng hồ sơ tách xong: nhớ lại (bộ quét bỏ qua) và dọn văn bản cũ không còn sinh ra
+    let xong: Vec<(PathBuf, Vec<PathBuf>)> = tung.iter().filter_map(|(i, r)| r.as_ref().ok().map(|k| (ho_so[*i].pdf.clone(), k.0.iter().map(|d| d.file_ra.clone()).collect()))).collect();
+    let goc_lo: Vec<PathBuf> = ho_so.iter().map(|h| h.pdf.clone()).collect();
+    match super::van_ban_da_tach::cap_nhat(nguon, &goc_lo, &xong) {
+        Ok(cu) => kq.khong_xoa.extend(cu),
+        Err(e) => kq.canh_bao.push(e),
+    }
     for (i, r) in tung {
         match r {
             Ok((dong, nguyen, cb, khong_xoa)) => {

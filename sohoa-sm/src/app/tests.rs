@@ -201,7 +201,7 @@ fn chon_thu_muc_tach_bo_gioi_thieu() {
         h.run_steps(2); // đang đọc danh sách: app tự vẽ lại liên tục
     }
     assert!(h.query_by_label("Duyệt nhãn").is_none() && h.query_by_role_and_label(egui::accesskit::Role::Label, "Gần đây").is_none(), "đã chọn thư mục → bỏ màn đầu");
-    h.get_by_label("Thư mục hồ sơ PDF:");
+    h.get_by_label("Thư mục:");
     assert_eq!(h.get_all_by_label("Phân tích").count(), 2, "nút Phân tích ở thanh thư mục + ở khung gợi ý");
     let _ = std::fs::remove_dir_all(&goc);
 }
@@ -228,7 +228,7 @@ fn tep_tin_dong_thu_muc_tach_ve_man_dau() {
     h.run_steps(2);
     h.state_mut().tach.thu_muc = goc.display().to_string();
     let bat_dau = Instant::now();
-    while h.query_by_label("Thư mục hồ sơ PDF:").is_none() {
+    while h.query_by_label("Thư mục:").is_none() {
         assert!(bat_dau.elapsed() < Duration::from_secs(5), "không vào màn làm việc");
         std::thread::sleep(Duration::from_millis(20));
         h.run_steps(2);
@@ -259,7 +259,7 @@ fn menu_chuc_nang_doi_man_va_f1_mo_huong_dan() {
     assert_eq!(h.state().man, Man::Tach);
     h.get_by_role_and_label(egui::accesskit::Role::Label, "Gần đây");
     h.get_by_role_and_label(Role::Label, "Hướng dẫn");
-    assert!(h.query_by_label("Thư mục hồ sơ PDF:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
+    assert!(h.query_by_label("Thư mục:").is_none(), "màn đầu: chưa có ô đường dẫn của màn làm việc");
     h.key_press(egui::Key::F1);
     h.run();
     assert!(matches!(h.state().tro_giup, Some(crate::app::tro_giup::HopTroGiup::HuongDan(crate::app::tro_giup::TabHuongDan::Tach))));
@@ -586,7 +586,7 @@ fn dau_vao_tam(ten: &str) -> (PathBuf, PathBuf) {
 /// (Xóa ghim, không có ô đường dẫn). Bóc tách không có màn đầu (luôn là màn làm việc): nút Bắt đầu có ở cả hai trạng thái.
 const O_DUONG_DAN: [(Man, &str); 5] = [
     (Man::Dem, "Thư mục PDF:"),
-    (Man::Tach, "Thư mục hồ sơ PDF:"),
+    (Man::Tach, "Thư mục:"),
     (Man::MucLuc, "File biên mục:"),
     (Man::BocTach, "Bắt đầu"),
     (Man::XoaGhim, "Thu gọn / mở thanh công cụ"),

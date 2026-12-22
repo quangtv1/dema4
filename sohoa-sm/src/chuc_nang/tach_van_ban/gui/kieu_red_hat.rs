@@ -9,7 +9,6 @@ use eframe::egui::{self, Align, Color32, Margin, Rect, RichText, Sense, Stroke, 
 use super::{ManTach, Tab, Viec};
 use crate::chung::cau_hinh::CauHinh;
 use crate::chung::phan_tich::phan_tich_trang::CauHinhPhanTich;
-use crate::chuc_nang::tach_van_ban::core::tach;
 use crate::giao_dien::bang_kieu;
 use crate::giao_dien::chon_thu_muc::chon_thu_muc_nen;
 use crate::giao_dien::chu_de;
@@ -21,6 +20,11 @@ use crate::giao_dien::rh::{self, KieuNut};
 
 /// Chiều cao hàng tiêu đề (tab Hồ sơ | Văn bản ở cột trái, thanh công cụ / điều hướng ở vùng duyệt): hai bên bằng nhau.
 pub(super) const CAO_TIEU_DE: f32 = 36.0;
+
+/// Nút mở popup Đầu ra khi tách (bên phải nút Phân tích).
+const NHAN_KET_QUA: &str = "Vị trí lưu";
+/// Rộng ô Kiểu lưu ở hàng thư mục.
+const RONG_KIEU_LUU: f32 = 170.0;
 
 /// Che bốn góc ngoài của một khối bằng màu nền: nội dung vẽ tràn góc vuông (chân cột trái, lưới trang, thanh trạng thái)
 /// bị cắt theo cung bo `bo` của khối.
@@ -88,7 +92,7 @@ impl ManTach {
         if !cfg.an_dong_thu_muc {
             bang_kieu::tam(ui, bk, Margin::symmetric(16, 10), false, |ui| {
                 ui.spacing_mut().item_spacing = sp;
-                self.hang_thu_muc_rh(ui, ch);
+                self.hang_thu_muc_rh(ui, ch, cfg);
             });
             ui.add_space(khe);
         }
@@ -138,8 +142,9 @@ impl ManTach {
         });
     }
 
-    /// Hàng "Thư mục hồ sơ PDF": ô đường dẫn (có nút ✕ xoá), Chọn, Phân tích / Phân tích lại / Dừng.
-    fn hang_thu_muc_rh(&mut self, ui: &mut egui::Ui, ch: &CauHinhPhanTich) {
+    /// Hàng "Thư mục": ô đường dẫn (có nút ✕ xoá, giãn hết phần còn lại của hàng), Chọn, Phân tích / Phân tích lại /
+    /// Dừng, Kiểu lưu, Vị trí lưu.
+    fn hang_thu_muc_rh(&mut self, ui: &mut egui::Ui, ch: &CauHinhPhanTich, cfg: &mut CauHinh) {
         let dang_chay = self.chay.is_some();
         let khoa = dang_chay || self.tach.is_some();
         let da_pt = self.da_phan_tich();
@@ -147,13 +152,14 @@ impl ManTach {
         ui.horizontal(|ui| {
             ui.set_min_height(chu_de::khung(34.0));
             ui.spacing_mut().item_spacing.x = 10.0;
-            let nhan = ui.label(RichText::new("Thư mục hồ sơ PDF:").font(rh::chu(13.5)).color(rh::CHU));
+            let nhan = ui.label(RichText::new("Thư mục:").font(rh::chu(13.5)).color(rh::CHU));
             let f = rh::dam(13.0);
             let rong_nut = |chu: &str, p: &egui::Painter| rh::rong_nut(p, chu, &f, Some(15.0), 14.0);
             // Đã có thư mục: Chọn → Cập nhật (quét lại cây); muốn chọn thư mục khác thì bấm ✕ trong ô
             let cap_nhat = !self.thu_muc.trim().is_empty();
             let nhan_chon = if cap_nhat { "Cập nhật" } else { "Chọn" };
-            let rong_o = (ui.available_width() - rong_nut(nhan_chon, ui.painter()) - rong_nut(nhan_pt, ui.painter()) - 3.0 * 10.0).max(120.0);
+            let rong_nhan_kl = ui.painter().layout_no_wrap("Kiểu lưu".into(), rh::chu(13.5), rh::CHU).size().x;
+            let rong_o = (ui.available_width() - rong_nut(nhan_chon, ui.painter()) - rong_nut(nhan_pt, ui.painter()) - rong_nut(NHAN_KET_QUA, ui.painter()) - rong_nhan_kl - RONG_KIEU_LUU - 6.0 * 10.0 - 8.0).max(120.0);
             let (r, _) = ui.allocate_exact_size(egui::vec2(rong_o, chu_de::khung(34.0)), Sense::hover());
             let p = ui.painter();
             p.rect(r, 6.0, Color32::WHITE, Stroke::new(1.0, Color32::from_rgb(0xc7, 0xc7, 0xc7)), StrokeKind::Inside);
@@ -195,6 +201,18 @@ impl ManTach {
             };
             if bam {
                 self.bam_phan_tich(ch);
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new("Kiểu lưu").font(rh::chu(13.5)).color(rh::CHU));
+            let (o, _) = ui.allocate_exact_size(egui::vec2(RONG_KIEU_LUU, chu_de::khung(32.0)), Sense::hover());
+            if super::hop_dau_ra::o_kieu_luu(ui, o, &mut cfg.ghi_ra, &mut cfg.giu_ten_1vb, !khoa) {
+                cfg.da_chon_dau_ra = true;
+                self.cfg_doi = true;
+            }
+            let bat = !self.thu_muc.trim().is_empty() && !khoa;
+            let ph = rh::nut_xep(ui, NHAN_KET_QUA, Some("file_xuong"), KieuNut::VienXanh, bat, 32.0);
+            if (if bat { ph.on_hover_text("Thư mục đích, mẫu tên file; xem trước kết quả tách") } else { ph }).clicked() {
+                self.mo_dau_ra = true;
             }
         });
     }
@@ -256,7 +274,8 @@ impl ManTach {
         let tong = self.tong_thong_tin(&cfg.quy_tac());
         let so_hs = self.bang.as_ref().map_or(0, |b| b.ho_so.len());
         let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
-        let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
+        let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
+        let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
         let (chu_tt, _) = self.chu_trang_thai();
         ui.horizontal(|ui| {
             ui.set_min_height(chu_de::khung(44.0));
@@ -286,13 +305,14 @@ impl ManTach {
                     return;
                 }
                 let mut goi_y = match &ra {
-                    Ok(p) => format!("Ghi ra: {} (giữ cấu trúc thư mục gốc)", p.display()),
+                    Ok(_) if cfg.ghi_ra.canh_goc() => format!("Ghi ra: cạnh file gốc ({})", cfg.ghi_ra.mo_ta().to_lowercase()),
+                    Ok(p) => format!("Ghi ra: {} ({})", p.display(), cfg.ghi_ra.mo_ta().to_lowercase()),
                     Err(e) => e.clone(),
                 };
                 if nghi_trang + nghi_xoay + nghi_cat > 0 {
                     goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}), Nghi xoay ({nghi_xoay}) và Nghi cắt ({nghi_cat}) trước khi tách");
                 }
-                let khoa = super::nut_tach::ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
+                let khoa = super::nut_tach::ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi()).or(khoa_dau_ra);
                 let bat = khoa.is_none();
                 let f = rh::dam(14.5);
                 let rong = rh::rong_nut(ui.painter(), "Tách", &f, Some(16.0), 26.0);

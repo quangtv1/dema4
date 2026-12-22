@@ -107,6 +107,7 @@ impl ManTach {
         self.hop_cat_nang_cao(&ctx);
         self.ve_bao_noi(&ctx);
         self.hop_tach(&ctx, cfg);
+        self.hop_dau_ra_ve(&ctx, cfg);
     }
 
     /// Khung làm việc: hàng thư mục, hàng tab, cột trái + vùng duyệt, dòng Thông tin + nút Tách.
@@ -117,7 +118,7 @@ impl ManTach {
             return;
         }
         if !cfg.an_dong_thu_muc {
-            self.hang_thu_muc(ui, ch);
+            self.hang_thu_muc(ui, ch, cfg);
             ui.add_space(8.0);
         }
         // Dòng Thông tin + nút Tách: ngoài khung, sát đáy cửa sổ
@@ -181,12 +182,12 @@ impl ManTach {
         *self = ManTach { license: self.license.clone(), ..Default::default() };
     }
 
-    pub(super) fn hang_thu_muc(&mut self, ui: &mut egui::Ui, ch: &CauHinhPhanTich) {
+    pub(super) fn hang_thu_muc(&mut self, ui: &mut egui::Ui, ch: &CauHinhPhanTich, cfg: &mut CauHinh) {
         let dang_chay = self.chay.is_some();
         ui.horizontal(|ui| {
-            let nhan = ui.label("Thư mục hồ sơ PDF:");
+            let nhan = ui.label("Thư mục:");
             let khoa = dang_chay || self.tach.is_some();
-            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width(ui.available_width() - 2.0 * chu_de::co(86.0) - 12.0).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
+            let o = egui::TextEdit::singleline(&mut self.thu_muc).desired_width((ui.available_width() - 2.0 * chu_de::co(86.0) - chu_de::co(100.0) - chu_de::co(230.0) - 30.0).max(120.0)).margin(crate::giao_dien::widget::LE_O_CO_NUT_XOA);
             let r = ui.add_enabled(!khoa, o).labelled_by(nhan.id);
             if !khoa && !self.thu_muc.is_empty() && crate::giao_dien::widget::nut_xoa_trong_o(ui, r.rect, "Xoá thư mục") {
                 self.dat_lai();
@@ -214,6 +215,26 @@ impl ManTach {
             let bat = (dang_chay || !self.thu_muc.trim().is_empty()) && self.tach.is_none();
             if ui.add_enabled(bat, nut_mau(chu, mau)).on_disabled_hover_text("Chọn thư mục hồ sơ PDF trước").clicked() {
                 self.bam_phan_tich(ch);
+            }
+            let nhan_kl = ui.label("Kiểu lưu");
+            let mut ghi_ra = cfg.ghi_ra;
+            ui.add_enabled_ui(!khoa, |ui| {
+                egui::ComboBox::from_id_salt("tach_kieu_luu").width(chu_de::co(160.0)).selected_text(ghi_ra.ten()).show_ui(ui, |ui| {
+                    for g in crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::TAT_CA {
+                        ui.selectable_value(&mut ghi_ra, g, g.ten()).on_hover_text(g.mo_ta());
+                    }
+                })
+                .response
+                .labelled_by(nhan_kl.id);
+            });
+            if ghi_ra != cfg.ghi_ra {
+                cfg.giu_ten_1vb = ghi_ra == crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::GhiDe;
+                cfg.da_chon_dau_ra = true;
+                cfg.ghi_ra = ghi_ra;
+                self.cfg_doi = true;
+            }
+            if ui.add_enabled(!self.thu_muc.trim().is_empty() && !khoa, nut("Vị trí lưu")).on_hover_text("Thư mục đích, mẫu tên file; xem trước kết quả tách").clicked() {
+                self.mo_dau_ra = true;
             }
         });
     }

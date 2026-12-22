@@ -15,6 +15,7 @@ mod anh_ai;
 mod anh_da_sua;
 mod bang_ho_so;
 mod do_nhip;
+mod hop_dau_ra;
 mod du_lieu;
 mod kieu_red_hat;
 mod loc_ho_so;
@@ -35,6 +36,8 @@ mod tests_dem_thao_tac;
 mod tests_hieu_nang;
 #[cfg(test)]
 mod tests_cap_nhat_luu;
+#[cfg(test)]
+mod tests_vi_tri_luu;
 
 
 use bang_ho_so::cot_trai_panel;
@@ -320,6 +323,14 @@ pub struct ManTach {
     /// Red Hat: hộp xác nhận Tách đang mở / hộp tiến độ đã bị ẩn (✕) trong lúc đang tách.
     hop_xn_tach: bool,
     an_hop_dang_tach: bool,
+    /// Popup "Đầu ra khi tách" (bản nháp) và cờ mở ở khung sau (nút Kết quả tách không có cấu hình trong tay).
+    hop_dau_ra: Option<hop_dau_ra::HopDauRa>,
+    mo_dau_ra: bool,
+    /// Kế hoạch đầu ra nhớ theo khoá (thanh dưới + popup).
+    ke_hoach_nho: Vec<(u64, Arc<crate::chuc_nang::tach_van_ban::core::dau_ra::KeHoach>)>,
+    /// Hỏi trước khi tách: số văn bản trùng đúng file gốc sẽ ghi đè; người dùng đã đồng ý (dùng 1 lần).
+    hoi_ghi_de_goc: Option<usize>,
+    dong_y_ghi_de_goc: bool,
     /// License dùng chung với màn Đếm; popup "Liên hệ Sao Mai" khi hết lượt Tách.
     pub license: Arc<crate::chung::license::KiemTra>,
     hop_license: Option<crate::giao_dien::hop_license::HopLicense>,
@@ -470,6 +481,11 @@ impl Default for ManTach {
             hoi_luu_tach: false,
             hop_xn_tach: false,
             an_hop_dang_tach: false,
+            hop_dau_ra: None,
+            mo_dau_ra: false,
+            ke_hoach_nho: Vec::new(),
+            hoi_ghi_de_goc: None,
+            dong_y_ghi_de_goc: false,
             license: crate::chung::license::KiemTra::mac_dinh(),
             hop_license: None,
             tong_tt: None,

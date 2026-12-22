@@ -702,7 +702,7 @@ mod tests {
         // Tên bước là Label, khác nút cùng chữ
         t.h.get_by_role_and_label(Role::Label, "Chọn vùng · Crop");
         // Màn làm việc không lẫn vào
-        assert!(t.h.query_by_label("Thư mục hồ sơ PDF:").is_none());
+        assert!(t.h.query_by_label("Thư mục:").is_none());
         t.h.get_by_role_and_label(Role::Button, "Mở file PDF").click();
         t.h.run();
         assert_eq!(t.bam.borrow_mut().take(), Some(BamManDau::MoFile));

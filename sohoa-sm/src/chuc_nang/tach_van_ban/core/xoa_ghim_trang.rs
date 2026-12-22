@@ -786,7 +786,7 @@ mod tests_tach {
         let pdf = nguon.join("hs.pdf");
         std::fs::write(&pdf, pdf_scan_4_trang()).unwrap();
         let ds = vec![vung_vet(TapTrang::mot(2))];
-        let tc = TuyChonTach { xoa_ghim: vec![ds.clone()], cat: CatNangCao::moi(vec!["2-3".into()]), nen: CauHinhNen::default() };
+        let tc = TuyChonTach { xoa_ghim: vec![ds.clone()], cat: CatNangCao::moi(vec!["2-3".into()]), nen: CauHinhNen::default(), ..Default::default() };
         let kq = tach_thu_muc_voi(&nguon, &d.join("ra"), &[ho_so(&pdf, &[], &[])], MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tc).unwrap();
         assert!(kq.loi.is_empty(), "{:?}", kq.loi);
         assert_eq!(kq.sao_nguyen, 0, "có chip + lần xoá thì phải ghi lại file");

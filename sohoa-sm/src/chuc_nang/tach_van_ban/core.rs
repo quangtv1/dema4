@@ -1,12 +1,16 @@
 //! Tách văn bản: nhãn trang theo kết quả phân tích (`chung::phan_tich`), cắt PDF thành các văn bản.
 
 pub mod cat_nang_cao;
+pub mod dau_ra;
+#[cfg(test)]
+mod tests_dau_ra;
 pub mod chuyen_kho;
 pub mod dem_thao_tac;
 pub mod nhan;
 pub mod phan_tich;
 pub mod phien;
 pub mod tach;
+pub mod van_ban_da_tach;
 pub mod thu_tu;
 pub mod thong_ke_nguong;
 pub mod xoa_ghim_trang;

@@ -251,7 +251,17 @@ pub struct CauHinh {
     pub dpi_phan_tich: u32,
     /// Thư mục cha chứa `<nguồn>_vanban`; trống = cạnh thư mục nguồn.
     pub thu_muc_ra: String,
+    /// Thư mục đích đặt hẳn (không theo tên nguồn); trống = `<thu_muc_ra>/<nguồn>_vanban`.
+    pub thu_muc_dich: String,
     pub mau_ten: String,
+    /// Nơi ghi văn bản tách ra (popup Kết quả tách).
+    pub ghi_ra: crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa,
+    /// Số văn bản đầu tiên của mỗi hồ sơ.
+    pub so_bat_dau: usize,
+    /// Hồ sơ 1 văn bản giữ tên gốc.
+    pub giu_ten_1vb: bool,
+    /// Người dùng đã tự chọn và lưu Kiểu lưu (popup Vị trí lưu hoặc ô Kiểu lưu). Chưa thì luôn dùng Cạnh file gốc.
+    pub da_chon_dau_ra: bool,
     pub luu_nhan: LuuNhan,
     pub rong_cot_trai: f32,
     /// Nấc cỡ ảnh 0..SO_NAC_ANH.
@@ -812,7 +822,13 @@ impl Default for CauHinh {
             tin_cay_xoay: 0.8,
             dpi_phan_tich: DPI_PHAN_TICH_MAC_DINH,
             thu_muc_ra: String::new(),
+            thu_muc_dich: String::new(),
             mau_ten: MAU_TEN_MAC_DINH.into(),
+            // Mặc định ghi cạnh file gốc (mỗi hồ sơ một thư mục); đổi ở Kiểu lưu thì lưu lại
+            ghi_ra: crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::CanhGocThuMuc,
+            so_bat_dau: 1,
+            giu_ten_1vb: false,
+            da_chon_dau_ra: false,
             luu_nhan: LuuNhan::TuDong,
             rong_cot_trai: 290.0,
             co_anh_hs: NAC_ANH_MAC_DINH,
@@ -1074,6 +1090,11 @@ impl CauHinh {
                 "dpi_phan_tich" => c.dpi_phan_tich = v.parse().ok().filter(|d| DPI_PHAN_TICH.contains(d)).unwrap_or(DPI_PHAN_TICH_MAC_DINH),
                 "thu_muc_ra" => c.thu_muc_ra = v.to_string(),
                 "mau_ten" => c.mau_ten = if v == "{hoso}_part{n}" { MAU_TEN_MAC_DINH.to_string() } else { v.to_string() },
+                "thu_muc_dich" => c.thu_muc_dich = v.to_string(),
+                "ghi_ra" => c.ghi_ra = crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::tu_khoa(v).unwrap_or(c.ghi_ra),
+                "so_bat_dau" => c.so_bat_dau = v.trim().parse().ok().filter(|n| *n <= 999_999).unwrap_or(c.so_bat_dau),
+                "giu_ten_1vb" => c.giu_ten_1vb = bool_().unwrap_or(c.giu_ten_1vb),
+                "da_chon_dau_ra" => c.da_chon_dau_ra = bool_().unwrap_or(false),
                 "luu_nhan" => match v {
                     "tu_dong" => c.luu_nhan = LuuNhan::TuDong,
                     "bang_tay" => c.luu_nhan = LuuNhan::BangTay,
@@ -1175,6 +1196,11 @@ impl CauHinh {
             c.boc_tach.chuyen_cau_hinh_cu(co_cu);
         }
         c.boc_tach.chuyen_sheet_kho();
+        // Chưa từng tự chọn Kiểu lưu: bỏ giá trị ghi sẵn từ bản trước, dùng Cạnh file gốc
+        if !c.da_chon_dau_ra {
+            c.ghi_ra = crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::CanhGocThuMuc;
+            c.giu_ten_1vb = false;
+        }
         c
     }
 
@@ -1200,6 +1226,7 @@ impl CauHinh {
         );
         s += &format!("ma_index={}\ntin_cay_xoay={:.2}\ndpi_phan_tich={}\n", self.ma_index, self.tin_cay_xoay, self.dpi_phan_tich);
         s += &format!("thu_muc_ra={}\nmau_ten={}\n", self.thu_muc_ra, self.mau_ten);
+        s += &format!("thu_muc_dich={}\nghi_ra={}\nso_bat_dau={}\ngiu_ten_1vb={}\nda_chon_dau_ra={}\n", self.thu_muc_dich, self.ghi_ra.khoa(), self.so_bat_dau, bool_(self.giu_ten_1vb), bool_(self.da_chon_dau_ra));
         s += &format!("luu_nhan={}\n", if self.luu_nhan == LuuNhan::TuDong { "tu_dong" } else { "bang_tay" });
         s += &format!("rong_cot_trai={}\nnac_anh_hs={}\nnac_anh_vb={}\nty_le_vb={}\n", self.rong_cot_trai, self.co_anh_hs, self.co_anh_vb, self.ty_le_vb);
         s += &format!(
@@ -1258,6 +1285,16 @@ impl CauHinh {
     }
 
     /// Quy tắc xếp khổ / quy A4 cho màn Đếm và CLI đếm. Giá trị mặc định → đúng công thức cũ (kết quả giống hệt).
+    /// Đầu ra khi tách (kiểu Ghi ra, số bắt đầu, giữ tên gốc).
+    pub fn dau_ra(&self) -> crate::chuc_nang::tach_van_ban::core::dau_ra::DauRa {
+        crate::chuc_nang::tach_van_ban::core::dau_ra::DauRa { ghi_ra: self.ghi_ra, so_bat_dau: self.so_bat_dau, giu_ten: self.giu_ten_1vb }
+    }
+
+    /// Thư mục đích khi tách thư mục `nguon` (kiểu cạnh gốc: chính thư mục nguồn).
+    pub fn thu_muc_dich_tach(&self, nguon: &std::path::Path) -> Result<std::path::PathBuf, String> {
+        crate::chuc_nang::tach_van_ban::core::dau_ra::thu_muc_dich(nguon, &self.thu_muc_ra, &self.thu_muc_dich, self.ghi_ra)
+    }
+
     pub fn quy_tac(&self) -> crate::chung::pdf::dem::QuyTac {
         use crate::chung::pdf::dem::{A0Lon as A0, QuyTac, NGUONG_A0_THEO_DIEN_TICH, PT_MOI_MM};
         QuyTac {
@@ -1430,7 +1467,12 @@ mod tests {
             tin_cay_xoay: 0.95,
             dpi_phan_tich: 100,
             thu_muc_ra: r"D:\Kết quả".into(),
+            thu_muc_dich: r"E:\Văn bản tách".into(),
             mau_ten: "{hoso}-{n3}".into(),
+            ghi_ra: crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::CanhGocThuMuc,
+            so_bat_dau: 0,
+            giu_ten_1vb: true,
+            da_chon_dau_ra: true,
             luu_nhan: LuuNhan::BangTay,
             rong_cot_trai: 333.0,
             co_anh_hs: 6,

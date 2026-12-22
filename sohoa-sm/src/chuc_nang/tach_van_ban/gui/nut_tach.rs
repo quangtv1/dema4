@@ -202,7 +202,8 @@ impl ManTach {
         let tong = self.tong_thong_tin(&cfg.quy_tac());
         let so_hs = self.bang.as_ref().map_or(0, |b| b.ho_so.len());
         let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
-        let ra = tach::thu_muc_ra(Path::new(self.thu_muc.trim()), (!cfg.thu_muc_ra.trim().is_empty()).then(|| Path::new(cfg.thu_muc_ra.trim())));
+        let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
+        let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
         ui.horizontal(|ui| {
             if let Some(t) = tong {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
@@ -232,7 +233,7 @@ impl ManTach {
                 if nghi_trang + nghi_xoay + nghi_cat > 0 {
                     goi_y += &format!(" · Phải duyệt hết Nghi trắng ({nghi_trang}), Nghi xoay ({nghi_xoay}) và Nghi cắt ({nghi_cat}) trước khi tách");
                 }
-                let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi());
+                let khoa = ly_do_khoa_tach(self.da_phan_tich(), self.chay.is_some(), &ra).or_else(|| self.ly_do_chip_loi()).or(khoa_dau_ra);
                 let bat = khoa.is_none();
                 let nut = nut_mau("Tách", if bat { XANH_LA } else { Color32::from_rgb(0xB8, 0xB8, 0xB8) }).min_size(egui::vec2(chu_de::khung(110.0), chu_de::khung(28.0)));
                 if ui.add_enabled(bat, nut).on_hover_text(&goi_y).on_disabled_hover_text(khoa.as_deref().unwrap_or_default()).clicked() {
@@ -258,7 +259,16 @@ impl ManTach {
             self.chua_tach = Some((nt, nx, nc));
             return;
         }
-        if b.chua_luu && cfg.luu_nhan == LuuNhan::BangTay {
+        let chua_luu = b.chua_luu && cfg.luu_nhan == LuuNhan::BangTay;
+        // Văn bản trùng đúng file gốc mà chưa chọn kiểu Ghi đè: hỏi trước (Đầu ra hiện "Sẽ hỏi")
+        if !self.dong_y_ghi_de_goc {
+            let so = self.ke_hoach_cfg(cfg).map_or(0, |k| k.so_se_hoi);
+            if so > 0 {
+                self.hoi_ghi_de_goc = Some(so);
+                return;
+            }
+        }
+        if chua_luu {
             self.hoi_luu_tach = true;
             return;
         }
@@ -268,8 +278,8 @@ impl ManTach {
     fn bat_dau_tach(&mut self, cfg: &CauHinh) {
         let (Some(phien), Some(b)) = (&self.phien, &self.bang) else { return };
         let nguon = PathBuf::from(self.thu_muc.trim());
-        let cha = cfg.thu_muc_ra.trim();
-        let ra = match tach::thu_muc_ra(&nguon, (!cha.is_empty()).then(|| Path::new(cha))) {
+        let ghi_de_goc = std::mem::take(&mut self.dong_y_ghi_de_goc);
+        let ra = match cfg.thu_muc_dich_tach(&nguon) {
             Ok(r) => r,
             Err(e) => {
                 self.trang_thai = e;
@@ -284,7 +294,7 @@ impl ManTach {
             }
         };
         let ho_so = ho_so_tach(phien, b);
-        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone(), nen: cfg.nen };
+        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone(), nen: cfg.nen, dau_ra: cfg.dau_ra(), ghi_de_goc };
         let so_lieu = telegram::SoLieuTach { ho_so: ho_so.len(), bo_index: b.tong.index as usize, bo_trang: b.tong.trang as usize, split: b.tong.split as usize, ..Default::default() };
         let thong_ke = thong_ke_lo(phien, b, cfg);
         let nguong = (cfg.nguong_trang, cfg.nguong_nghi);
@@ -412,6 +422,7 @@ impl ManTach {
                 }
             }
         }
+        self.hop_ghi_de_goc(ctx, cfg);
         if crate::giao_dien::bang_kieu::bang(ctx).la_red_hat {
             self.hop_xac_nhan_tach_rh(ctx, cfg);
             self.hop_hoi_tach_rh(ctx, cfg);
@@ -419,6 +430,23 @@ impl ManTach {
             self.hop_hoi_tach_co_dien(ctx, cfg);
         }
         self.popup_tach_xong(ctx);
+    }
+
+    /// Hỏi trước khi tách khi có văn bản trùng đúng file gốc (ghi cạnh gốc, giữ tên gốc mà chưa chọn kiểu Ghi đè).
+    fn hop_ghi_de_goc(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
+        use crate::giao_dien::hop_thuc_hien::{self as ht, KetQuaHop, KieuBao, KieuNutHop, NutHop};
+        let Some(so) = self.hoi_ghi_de_goc else { return };
+        let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Ghi đè file gốc", KieuNutHop::Do)];
+        let noi_dung = format!("*{}* văn bản trùng đúng tên và chỗ của file gốc (hồ sơ 1 văn bản giữ tên gốc, ghi cạnh gốc). Tách sẽ thay file gốc bằng bản đã tách — không hoàn tác được.", so_nguyen(so));
+        match ht::hop(ctx, "tach_ghi_de_goc", "Ghi đè file gốc?", |ui| ht::bao(ui, KieuBao::Vang, &noi_dung), "Muốn giữ file gốc: Kết quả tách › bỏ ô Hồ sơ 1 văn bản giữ tên gốc", &nut) {
+            Some(KetQuaHop::Nut(1)) => {
+                self.hoi_ghi_de_goc = None;
+                self.dong_y_ghi_de_goc = true;
+                self.bam_tach(cfg);
+            }
+            Some(_) => self.hoi_ghi_de_goc = None,
+            None => {}
+        }
     }
 
     /// Hộp "Chưa tách được" (còn trang Nghi) và hỏi lưu nhãn trước khi tách, kiểu Cổ điển.
@@ -650,7 +678,8 @@ mod tests {
         let nguon = goc.join("nguon");
         std::fs::create_dir_all(&nguon).unwrap();
         crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 5);
-        let cfg = CauHinh { quet_ma: false, quet_xoay: false, ..Default::default() };
+        // Ghi vào thư mục `<nguồn>_vanban` (kiểu Theo hồ sơ) để kiểm đúng đường dẫn file tách
+        let cfg = CauHinh { quet_ma: false, quet_xoay: false, ghi_ra: crate::chuc_nang::tach_van_ban::core::dau_ra::GhiRa::TheoHoSo, ..Default::default() };
         let ch = cfg.cau_hinh_phan_tich();
         let mut man = ManTach { thu_muc: nguon.display().to_string(), ..Default::default() };
         man.bam_phan_tich(&ch);

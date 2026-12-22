@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>PA1 – Tách văn bản, Ghi ra kiểu Ký số</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&amp;family=Red+Hat+Text:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0;background:#f2f2f2}
+select,input[type=text],input[type=number]{font:inherit;font-size:13.5px;color:#151515;background:#fff;border:1px solid #c7c7c7;border-radius:6px;height:32px;box-sizing:border-box;padding:0 9px}
+select{appearance:none;-webkit-appearance:none;padding-right:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23151515' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 11px center;background-size:11px;cursor:pointer}
+select:focus,input:focus,button:focus-visible{outline:2px solid #0066cc;outline-offset:1px}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="min-height: 940px; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; background: #f2f2f2; font-family: 'Red Hat Text', system-ui, sans-serif; color: #151515; position: relative">
+  <div style="background: #151515; color: #fff; display: flex; align-items: center; gap: 28px; padding: 0 24px; height: 48px; flex: 0 0 auto">
+    <div style="font-family: 'Red Hat Display', sans-serif; font-weight: 700; font-size: 16px">sohoa-sm</div>
+    <div style="font-size: 14px; color: #c7c7c7">Đếm trang</div>
+    <div style="font-size: 14px; height: 48px; display: flex; align-items: center; border-bottom: 2px solid #ee0000; box-sizing: border-box">Tách văn bản</div>
+    <div style="font-size: 14px; color: #c7c7c7">Ký số</div>
+  </div>
+  <div style="margin: 0 4px; background: #fff; border-radius: 16px; flex: 1 1 auto; min-height: 780px; display: flex; align-items: center; justify-content: center; color: #8a8d90; font-size: 13.5px">Màn Tách văn bản (danh sách hồ sơ, xem trang) giữ như hiện tại</div>
+  <div style="margin: 0 4px; background: #fff; border-radius: 16px; min-height: 44px; padding: 6px 16px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; flex: 0 0 auto">
+    <span style="font-size: 13.5px; color: #4d4d4d"><b style="color: #151515">4</b> hồ sơ · <b style="color: #151515">7</b> văn bản</span>
+    <div style="flex-grow: 1"></div>
+    <button onClick="{{ moPopup }}" style="display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 16px; border: 1px solid #0066cc; border-radius: 999px; background: #fff; color: #0066cc; font-size: 13.5px; white-space: nowrap; flex: 0 0 auto"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0066cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg>Đầu ra: {{ tomTat }}</button>
+    <button disabled="{{ coLoi }}" style="{{ nutTachStyle }}">{{ chuTach }}</button>
+  </div>
+
+  <sc-if value="{{ mo }}" hint-placeholder-val="{{ true }}">
+    <div style="position: absolute; inset: 0; background: rgba(21,21,21,0.5); display: flex; justify-content: center; align-items: flex-start; padding: 56px 16px; box-sizing: border-box">
+      <div role="dialog" aria-label="Đầu ra khi tách" style="width: 100%; max-width: 1080px; background: #fff; border-radius: 16px; box-shadow: 0 16px 48px rgba(0,0,0,0.3); overflow: hidden; display: flex; flex-direction: column">
+        <div style="display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid #e0e0e0">
+          <div style="font-family: 'Red Hat Display', sans-serif; font-weight: 600; font-size: 17px">Đầu ra khi tách</div>
+          <div style="flex-grow: 1"></div>
+          <button aria-label="Đóng" onClick="{{ dongPopup }}" style="border: 0; background: transparent; width: 36px; height: 36px; border-radius: 999px; color: #6a6e73; font-size: 18px">×</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px 20px; border-bottom: 1px solid #e0e0e0; flex-wrap: wrap">
+          <span style="font-size: 13.5px; white-space: nowrap">Thư mục gốc</span>
+          <div title="Thư mục đang tách; đổi ở màn Tách" style="flex: 1 1 0; min-width: 140px; height: 34px; box-sizing: border-box; display: flex; align-items: center; gap: 8px; border: 1px solid #d2d2d2; border-radius: 6px; background: #f2f2f2; color: #6a6e73; padding: 0 9px; font-size: 13.5px">
+            <span style="flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">D:/SoHoa/mau2</span>
+            <span style="font-size: 12px; white-space: nowrap">4 PDF</span>
+          </div>
+          <span style="font-size: 13.5px; white-space: nowrap; margin-left: 8px">Thư mục đích</span>
+          <input type="text" aria-label="Thư mục đích" value="{{ oThuMuc }}" onChange="{{ doiCha }}" disabled="{{ laCanh }}" style="flex: 1 1 0; min-width: 140px; height: 34px">
+          <button disabled="{{ laCanh }}" style="{{ nutChonStyle }}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0066cc" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"></path></svg>Chọn</button>
+          <span style="font-size: 13.5px; white-space: nowrap; margin-left: 12px">Ghi ra</span>
+          <select aria-label="Ghi ra" title="{{ moGhiRa }}" value="{{ ghiRa }}" onChange="{{ doiGhiRa }}" style="width: 180px; flex: 0 0 auto">
+            <optgroup label="Vào thư mục đích">
+              <option value="thumuc">Theo hồ sơ</option>
+              <option value="hop">Theo hộp</option>
+              <option value="don">Dồn chung</option>
+            </optgroup>
+            <optgroup label="Cạnh file gốc">
+              <option value="canh">Cạnh gốc</option>
+              <option value="canhhs">Cạnh gốc + thư mục</option>
+              <option value="ghide">Ghi đè</option>
+            </optgroup>
+          </select>
+        </div>
+        <div style="display: grid; grid-template-columns: 330px minmax(0, 1fr); min-height: 0">
+    <div style="padding: 12px 16px 16px; border-right: 1px solid #e0e0e0; display: flex; flex-direction: column; gap: 10px; min-width: 0; background: #fafafa; overflow: auto">
+      <div style="display: flex; align-items: baseline">
+        <div style="font-family: 'Red Hat Display', sans-serif; font-weight: 600; font-size: 15px">Hay dùng</div>
+        <div style="flex-grow: 1"></div>
+        <div style="font-size: 12.5px; color: #6a6e73">{{ tenMauDung }}</div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+        <sc-for list="{{ dsSan }}" as="m" hint-placeholder-count="4">
+          <button onClick="{{ m.chon }}" style="{{ m.style }}">
+            <span style="font-weight: 600; font-size: 13.5px; color: #151515">{{ m.ten }}</span>
+            <span style="font-size: 12px; color: #6a6e73; line-height: 1.35">{{ m.mo }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+
+      <div style="font-family: 'Red Hat Display', sans-serif; font-weight: 600; font-size: 15px; border-top: 1px solid #e0e0e0; padding-top: 12px; margin-top: 4px">Đặt tên file</div>
+      <div style="display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 8px; align-items: center">
+        <label for="mt" style="font-size: 13.5px; color: #4d4d4d">Mẫu tên</label>
+        <div style="position: relative; min-width: 0">
+          <input id="mt" type="text" value="{{ mau }}" onChange="{{ doiMau }}" style="width: 100%; box-sizing: border-box; padding-right: 34px; font-family: ui-monospace, Menlo, monospace; font-size: 13px">
+          <button aria-label="Gợi ý mẫu tên" aria-expanded="{{ moMau }}" onClick="{{ batMoMau }}" style="position: absolute; right: 3px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: #4d4d4d; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          <sc-if value="{{ moMau }}" hint-placeholder-val="{{ false }}">
+            <div role="listbox" aria-label="Mẫu tên gợi ý" style="position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; background: #fff; border: 1px solid #c7c7c7; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,0.15); padding: 4px">
+              <sc-for list="{{ goiYMau }}" as="g" hint-placeholder-count="3">
+                <button role="option" onClick="{{ g.chon }}" style="width: 100%; display: flex; justify-content: space-between; gap: 10px; border: 0; background: transparent; border-radius: 6px; padding: 7px 9px; text-align: left; font-size: 13px">
+                  <span style="font-family: ui-monospace, Menlo, monospace; color: #151515">{{ g.mau }}</span>
+                  <span style="color: #6a6e73; white-space: nowrap">{{ g.viDu }}</span>
+                </button>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        <span></span>
+        <div style="display: flex; flex-wrap: wrap; gap: 5px; margin-top: -4px">
+          <sc-for list="{{ the }}" as="t" hint-placeholder-count="4">
+            <span style="{{ t.style }}"><button onClick="{{ t.xem }}" aria-pressed="{{ t.bat }}" title="{{ t.nghia }}" style="border: 0; background: transparent; padding: 0 4px 0 10px; height: 24px; font: inherit; color: inherit">{{ t.ten }}</button><button onClick="{{ t.chen }}" aria-label="Chèn vào mẫu" title="Chèn vào mẫu tên" style="border: 0; border-left: 1px solid rgba(0,0,0,0.12); background: transparent; padding: 0 8px; height: 24px; font: inherit; color: #0066cc; font-weight: 700">+</button></span>
+          </sc-for>
+        </div>
+        <label for="sb" style="font-size: 13.5px; color: #4d4d4d">Số bắt đầu</label>
+        <input id="sb" type="number" value="{{ batDau }}" onChange="{{ doiBatDau }}" min="0" style="width: 80px">
+        <span></span>
+        <label style="display: flex; gap: 7px; align-items: center; font-size: 13.5px; cursor: pointer"><input type="checkbox" checked="{{ giuTen }}" onChange="{{ doiGiuTen }}" style="width: 16px; height: 16px; margin: 0; accent-color: #0066cc">Hồ sơ 1 văn bản giữ tên gốc</label>
+      </div>
+    </div>
+    <div style="display: flex; flex-direction: column; min-width: 0"><div style="display: flex; flex-direction: column; min-width: 0">
+    <div style="display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid #e0e0e0; flex-wrap: wrap">
+      <div style="font-family: 'Red Hat Display', sans-serif; font-weight: 600; font-size: 13.5px; margin-right: 4px">Kết quả</div>
+      <span style="background: #f5f5f5; border-radius: 999px; padding: 3px 11px; font-size: 12.5px"><b>{{ soFile }}</b> file</span>
+      <span style="background: #f5f5f5; border-radius: 999px; padding: 3px 11px; font-size: 12.5px"><b>{{ soThuMuc }}</b> thư mục mới</span>
+      <button onClick="{{ doiLocLoi }}" aria-pressed="{{ chiLoi }}" title="{{ goiYLoc }}" style="{{ chipLoiStyle }}"><b>{{ soLoi }}</b> cần xem</button>
+      <div style="flex-grow: 1"></div>
+      <button onClick="{{ doiKieuXem }}" title="Đổi kiểu xem" style="height: 30px; padding: 0 14px; border: 1px solid #0066cc; border-radius: 999px; background: #fff; color: #0066cc; font-size: 13px; white-space: nowrap">{{ chuKieuXem }}</button>
+    </div>
+    <sc-for list="{{ canhBao }}" as="c" hint-placeholder-count="1">
+      <div style="margin: 10px 16px 0; background: #faeae8; border: 1px solid #f0b4ae; color: #7d1007; border-radius: 10px; padding: 9px 12px; font-size: 13.5px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+        <span style="flex: 1 1 260px">{{ c.chu }}</span>
+        <sc-if value="{{ c.coSua }}" hint-placeholder-val="{{ true }}"><button onClick="{{ c.sua }}" style="border: 1px solid #c9190b; background: #fff; color: #c9190b; border-radius: 999px; height: 30px; padding: 0 14px; font-size: 13px">{{ c.nutSua }}</button></sc-if>
+      </div>
+    </sc-for>
+    <sc-if value="{{ dayDu }}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1.2fr) 124px; gap: 0 8px; padding: 10px 28px 6px; font-size: 12px; font-weight: 600; color: #6a6e73">
+        <div>Gốc · đang mở</div><div></div><div>Đích · sau khi tách</div><div>Trạng thái</div>
+      </div>
+      <div style="margin: 0 16px 16px; border: 1px solid #e0e0e0; border-radius: 12px; overflow: auto; max-height: 470px">
+        <sc-for list="{{ cay }}" as="d" hint-placeholder-count="12">
+          <div style="{{ d.style }}">
+            <div style="{{ d.L.oStyle }}">
+              <sc-if value="{{ d.L.coThuMuc }}" hint-placeholder-val="{{ true }}"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="flex: 0 0 auto"><path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h5l2 2h10A1.5 1.5 0 0 1 22 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z" fill="{{ d.L.mau }}"></path></svg></sc-if>
+              <sc-if value="{{ d.L.coFile }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex: 0 0 auto"><path d="M6 2.5h8l4.5 4.5v14a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z" fill="#fff" stroke="{{ d.L.mau }}" stroke-width="1.5"></path></svg></sc-if>
+              <span style="{{ d.L.tenStyle }}">{{ d.L.ten }}</span>
+            </div>
+            <div style="color: #8a8d90; text-align: center">{{ d.mui }}</div>
+            <div style="{{ d.R.oStyle }}">
+              <sc-if value="{{ d.R.coThuMuc }}" hint-placeholder-val="{{ true }}"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style="flex: 0 0 auto"><path d="M2 6.5A1.5 1.5 0 0 1 3.5 5h5l2 2h10A1.5 1.5 0 0 1 22 8.5v10a1.5 1.5 0 0 1-1.5 1.5h-17A1.5 1.5 0 0 1 2 18.5z" fill="{{ d.R.mau }}"></path></svg></sc-if>
+              <sc-if value="{{ d.R.coFile }}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style="flex: 0 0 auto"><path d="M6 2.5h8l4.5 4.5v14a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5z" fill="#fff" stroke="{{ d.R.mau }}" stroke-width="1.5"></path></svg></sc-if>
+              <span style="{{ d.R.tenStyle }}">{{ d.R.ten }}</span>
+            </div>
+            <div><sc-if value="{{ d.coNhan }}" hint-placeholder-val="{{ true }}"><span style="{{ d.nhanStyle }}">{{ d.nhan }}</span></sc-if></div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ rutGon }}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 124px; gap: 0 10px; padding: 10px 28px 6px; font-size: 12px; font-weight: 600; color: #6a6e73">
+        <div>Hồ sơ gốc</div><div>File tạo ra</div><div>Trạng thái</div>
+      </div>
+      <div style="margin: 0 16px 16px; border: 1px solid #e0e0e0; border-radius: 12px; overflow: auto; max-height: 470px">
+        <sc-for list="{{ ds }}" as="d" hint-placeholder-count="7">
+          <div style="{{ d.style }}">
+            <span style="{{ d.gocStyle }}">{{ d.goc }}</span>
+            <span style="font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis"><span style="{{ d.tmStyle }}">{{ d.thuMuc }}</span><b style="{{ d.tenStyle }}">{{ d.ten }}</b></span>
+            <div><span style="{{ d.nhanStyle }}">{{ d.nhan }}</span></div>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+    </div>
+        </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid #e0e0e0">
+          <span style="font-size: 12.5px; color: #6a6e73">Cấu hình được nhớ cho các lần tách sau.</span>
+          <div style="flex-grow: 1"></div>
+          <button onClick="{{ dongPopup }}" style="height: 34px; padding: 0 18px; border: 1px solid #c7c7c7; border-radius: 999px; background: #fff; font-size: 13.5px">Huỷ</button>
+          <button onClick="{{ dongPopup }}" style="height: 34px; padding: 0 22px; border: 0; border-radius: 999px; background: #0066cc; color: #fff; font-size: 13.5px; font-weight: 600">Lưu</button>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1320,"height":940}}'>
+const GOC = 'D:/SoHoa', NGUON = GOC + '/mau2';
+const HS = [
+  { dir: 'Phong 01/HOP 462', ten: '4766', vb: 3 }, { dir: 'Phong 01/HOP 462', ten: '4767', vb: 1 },
+  { dir: 'Phong 01/HOP 463', ten: '4766', vb: 2 }, { dir: 'Phong 02/HOP 464', ten: '4770', vb: 1, nguyen: true }
+];
+const M1 = '{hoso}.{n}', M2 = '{hoso}_{n7}', M3 = '{thumuc}_{hoso}.{n}';
+// Mẫu hay dùng: một lần bấm đặt cả bộ cấu hình
+const SAN = [
+  { ten: 'Như hiện tại', mo: 'mau2_vanban / phông / hộp / hồ sơ', st: { noi: 'chiDinh', bcChiDinh: 'A', mau: M1, giuTen: false, trung: 'hoi' } },
+  { ten: 'Dồn một thư mục', mo: 'Tất cả vào mau2_vanban, tên kèm hộp', st: { noi: 'chiDinh', bcChiDinh: 'C', mau: M3, giuTen: false, trung: 'hoi' } },
+  { ten: 'Cạnh file gốc', mo: 'Mỗi hồ sơ một thư mục con cạnh file', st: { noi: 'canh', bcCanh: 'E', mau: M1, giuTen: false, trung: 'hoi' } },
+  { ten: 'Cạnh gốc, ghi đè', mo: 'Hồ sơ không tách thì ghi đè file gốc', st: { noi: 'canh', bcCanh: 'D', mau: M1, giuTen: true, trung: 'ghide' } }
+];
+// Ô Ghi ra trên cùng (kiểu Ký số): chọn một mục = đặt các trường vị trí lưu; ngược lại, mục hiện suy từ các trường đó
+const GHI = {
+  thumuc: { noi: 'chiDinh', bcChiDinh: 'A', giuTen: false, trung: 'hoi' },
+  hop: { noi: 'chiDinh', bcChiDinh: 'B', giuTen: false, trung: 'hoi' },
+  don: { noi: 'chiDinh', bcChiDinh: 'C', giuTen: false, trung: 'hoi' },
+  canhhs: { noi: 'canh', bcCanh: 'E', giuTen: false, trung: 'hoi' },
+  canh: { noi: 'canh', bcCanh: 'D', giuTen: false, trung: 'hoi' },
+  ghide: { noi: 'canh', bcCanh: 'D', giuTen: true, trung: 'ghide' }
+};
+const VIEN = (nen, chu, vien) => 'background:' + nen + ';color:' + chu + ';border:1px solid ' + vien + ';border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;white-space:nowrap';
+const KIEU = { moi: VIEN('#f3faf2', '#3e8635', '#bde2b9'), loi: VIEN('#faeae8', '#7d1007', '#f0b4ae'), xam: VIEN('#f5f5f5', '#4d4d4d', '#e0e0e0'), hs: VIEN('#e0f0ff', '#004080', '#b3d1f0'), vang: VIEN('#fdf7e7', '#795600', '#f4dc9a') };
+const XU_LY = { hoi: 'Sẽ hỏi', moi: 'Đặt tên mới', ghide: 'Ghi đè gốc', boqua: 'Bỏ qua' };
+const VANG = '#F2B84B', XANH = '#0066cc';
+
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    this.state = { noi: 'chiDinh', cha: GOC + '/mau2_vanban', bcChiDinh: 'A', bcCanh: 'E', trung: 'hoi', mau: M1, batDau: 1, giuTen: false, rutGon: false, chiLoi: false, mo: true, moMau: false, sang: '' };
+  }
+  renderVals() {
+    const s = this.state, chiDinh = s.noi === 'chiDinh', bc = chiDinh ? s.bcChiDinh : s.bcCanh, canh = !chiDinh;
+    const cha = (s.cha.trim() || GOC).replace(/[\\/]+$/, '');
+    const goc = chiDinh ? cha : NGUON;
+    const thuMuc = (h) => ({ A: goc + '/' + h.dir + '/' + h.ten, B: goc + '/' + h.dir, C: goc, D: goc + '/' + h.dir, E: goc + '/' + h.dir + '/' + h.ten })[bc];
+    const mau = s.mau;
+    const tenFile = (h, n) => {
+      if (s.giuTen && h.vb === 1) return h.ten;
+      const t = mau.split('{hoso}').join(h.ten).split('{thumuc}').join(h.dir.split('/').pop());
+      return t.replace(/\{n([1-9])\}/g, (_, k) => String(n).padStart(Number(k), '0')).split('{n}').join(String(n)).replace(/[\\/:*?"<>|]/g, '_');
+    };
+    const ra = [];
+    HS.forEach((h) => { for (let i = 0; i < h.vb; i++) ra.push({ h, p: thuMuc(h) + '/' + tenFile(h, Number(s.batDau || 0) + i) + '.pdf' }); });
+    const dem = {};
+    ra.forEach((r) => { const k = r.p.toLowerCase(); dem[k] = (dem[k] || 0) + 1; });
+    const nguonCua = (h) => (NGUON + '/' + h.dir + '/' + h.ten + '.pdf').toLowerCase();
+    const coSan = new Set([GOC, NGUON, ...HS.map((h) => NGUON + '/' + h.dir.split('/')[0]), ...HS.map((h) => NGUON + '/' + h.dir)].map((x) => x.toLowerCase()));
+    const moiSet = new Set();
+    ra.forEach((r) => { let d = r.p.slice(0, r.p.lastIndexOf('/')); while (d.includes('/') && !coSan.has(d.toLowerCase())) { moiSet.add(d.toLowerCase()); d = d.slice(0, d.lastIndexOf('/')); } });
+    let soTrung = 0;
+    const dsF = ra.map((r) => {
+      const k = r.p.toLowerCase(), h = r.h;
+      let nhan = 'Tạo mới', kieu = 'moi';
+      if (dem[k] > 1) { nhan = 'Trùng tên'; kieu = 'loi'; soTrung++; }
+      else if (k === nguonCua(h)) { if (h.nguyen) { nhan = 'Giữ nguyên'; kieu = 'xam'; } else { nhan = XU_LY[s.trung]; kieu = s.trung === 'ghide' ? 'vang' : 'xam'; } }
+      return { h, p: r.p, ten: r.p.split('/').pop(), nhan, kieu };
+    });
+    const loiHs = new Set(dsF.filter((f) => f.kieu === 'loi').map((f) => f.h));
+    const hsHien = s.chiLoi ? HS.filter((h) => loiHs.has(h)) : HS;
+
+    // Kiểu Đầy đủ: cây Gốc ↔ Đích, mỗi dòng một cấp ngang nhau
+    const O = (lv, loai, ten, mau, dam) => ({ coThuMuc: loai === 'tm', coFile: loai === 'f', ten, mau,
+      oStyle: 'display:flex;gap:7px;align-items:center;min-width:0;padding-left:' + (lv * 18) + 'px',
+      tenStyle: 'font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' + (dam ? ';font-weight:600' : '') });
+    const RONG = O(0, '', '', '', false);
+    const DONG = 'display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1.2fr) 124px;gap:0 8px;align-items:center;padding:6px 12px;border-bottom:1px solid #f0f0f0;';
+    const cay = [];
+    const them = (L, R, nhan, kieu, nen, mui, loai) => cay.push({ L, R, mui: mui || '', coNhan: !!nhan, nhan: nhan || '', nhanStyle: KIEU[kieu || 'moi'], style: DONG + (s.sang && s.sang === loai ? 'background:#fff1b8;box-shadow:inset 3px 0 0 #f0ab00' : (nen || '')) });
+    const laMoi = (d) => moiSet.has(d.toLowerCase());
+    const tenGoc = goc.split('/').pop(), tmHs = bc === 'A' || bc === 'E', giuCay = bc !== 'C';
+    them(O(0, 'tm', 'mau2', VANG, true), O(0, 'tm', tenGoc, VANG, true), laMoi(goc) ? 'thư mục mới' : '', 'moi', 'background:#fafafa');
+    const daCo = new Set();
+    hsHien.forEach((h) => {
+      const phan = h.dir.split('/');
+      phan.forEach((ten, k) => {
+        const key = phan.slice(0, k + 1).join('/');
+        if (daCo.has(key)) return;
+        daCo.add(key);
+        them(O(k + 1, 'tm', ten, VANG), giuCay ? O(k + 1, 'tm', ten, VANG) : RONG, giuCay && laMoi(goc + '/' + key) ? 'thư mục mới' : '', 'moi', '', '', k === phan.length - 1 ? 'hop' : '');
+      });
+      const lv = phan.length + 1, cuaHs = dsF.filter((f) => f.h === h);
+      const lvF = !giuCay ? 1 : tmHs ? lv + 1 : lv;
+      const dongFile = (f) => them(RONG, O(lvF, 'f', f.ten, f.kieu === 'xam' ? '#8a8d90' : '#c9190b'), f.nhan, f.kieu, f.kieu === 'loi' ? 'background:#fff7f6' : '', '', 'vb');
+      if (canh) {
+        // File gốc vẫn nằm trong thư mục đích: hiện cùng dòng bên phải; ghi đè / giữ nguyên gộp làm một dòng
+        const trungGoc = cuaHs.find((f) => f.p.toLowerCase() === nguonCua(h));
+        them(O(lv, 'f', h.ten + '.pdf', '#c9190b', true), O(lv, 'f', h.ten + '.pdf', '#8a8d90', true),
+          trungGoc ? trungGoc.nhan : 'file gốc · giữ', trungGoc ? trungGoc.kieu : 'xam', 'background:#f5f8ff', '→', 'hoso');
+        if (tmHs) them(RONG, O(lv, 'tm', h.ten, XANH, true), laMoi(thuMuc(h)) ? 'hồ sơ · mới' : 'hồ sơ', 'hs', 'background:#f5f8ff', '', 'hoso');
+        cuaHs.filter((f) => f !== trungGoc).forEach(dongFile);
+        return;
+      }
+      them(O(lv, 'f', h.ten + '.pdf', '#c9190b', true), tmHs ? O(lv, 'tm', h.ten, XANH, true) : RONG,
+        tmHs ? (laMoi(thuMuc(h)) ? 'hồ sơ · mới' : 'hồ sơ') : (h.nguyen ? 'chép nguyên' : h.vb + ' văn bản'), tmHs ? 'hs' : 'xam', 'background:#f5f8ff', tmHs ? '→' : '', 'hoso');
+      cuaHs.forEach(dongFile);
+    });
+
+    // Kiểu Rút gọn: mỗi file một dòng
+    const NOI = 'background:#fff1b8;color:#151515;border-radius:4px;padding:0 3px;box-shadow:0 0 0 1px #f0ab00';
+    const ds = dsF.filter((f) => !s.chiLoi || f.kieu === 'loi').map((f, i) => ({
+      goc: f.h.dir + '/' + f.h.ten + '.pdf',
+      thuMuc: tenGoc + f.p.slice(goc.length, f.p.lastIndexOf('/') + 1),
+      ten: f.ten, nhan: f.nhan, nhanStyle: KIEU[f.kieu],
+      gocStyle: 'font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (s.sang === 'hoso' ? NOI : 'color:#6a6e73'),
+      tmStyle: s.sang === 'hop' ? NOI : 'color:#6a6e73',
+      tenStyle: s.sang === 'vb' ? NOI : '',
+      style: 'display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 124px;gap:0 10px;align-items:center;padding:7px 12px;border-bottom:1px solid #f0f0f0;' + (f.kieu === 'loi' ? 'background:#fff7f6' : i % 2 ? 'background:#fafafa' : '')
+    }));
+
+    const canhBao = [];
+    if (!/\{n[1-9]?\}/.test(mau)) canhBao.push({ chu: 'Mẫu tên cần có {n} để các văn bản của một hồ sơ không trùng tên.', coSua: true, nutSua: 'Dùng 4766.1', sua: () => this.setState({ mau: M1 }) });
+    if (soTrung) canhBao.push({ chu: soTrung + ' file trùng tên vì có hồ sơ cùng tên 4766 ở hai hộp khác nhau.', coSua: true, nutSua: 'Dùng tên kèm hộp', sua: () => this.setState({ mau: M3 }) });
+    if (chiDinh && (goc.toLowerCase() + '/').startsWith(NGUON.toLowerCase() + '/')) canhBao.push({ chu: 'Thư mục lưu nằm trong thư mục nguồn: lần quét sau sẽ lẫn kết quả.', coSua: false, nutSua: '', sua: () => {} });
+    const coLoi = canhBao.length > 0;
+    const soFile = new Set(ra.map((r) => r.p.toLowerCase())).size;
+
+    const mauDung = SAN.find((m) => Object.keys(m.st).every((k) => s[k] === m.st[k]));
+    const ghiRa = canh ? (bc === 'E' ? 'canhhs' : s.giuTen && s.trung === 'ghide' ? 'ghide' : 'canh') : ({ A: 'thumuc', B: 'hop', C: 'don' })[bc];
+    const set = (k) => (e) => this.setState({ [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+    return {
+      mo: s.mo, moPopup: () => this.setState({ mo: true }), dongPopup: () => this.setState({ mo: false }),
+      oThuMuc: chiDinh ? s.cha : 'Thư mục chứa từng file gốc',
+      nutChonStyle: 'display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 16px;border-radius:999px;font-size:13.5px;white-space:nowrap;flex:0 0 auto;' + (chiDinh ? 'border:1px solid #0066cc;background:#fff;color:#0066cc' : 'border:1px solid #d2d2d2;background:#f2f2f2;color:#8a8d90'),
+      tomTat: chiDinh ? goc : 'cạnh file gốc',
+      ghiRa,
+      moGhiRa: ({ thumuc: 'Giữ phông / hộp, mỗi hồ sơ một thư mục', hop: 'Giữ phông / hộp, file của các hồ sơ chung thư mục hộp', don: 'Tất cả file vào một thư mục', canh: 'File tách nằm ngay cạnh file gốc', canhhs: 'Cạnh file gốc, mỗi hồ sơ một thư mục con', ghide: 'Hồ sơ 1 văn bản ghi đè file gốc, còn lại để cạnh gốc' })[ghiRa],
+      doiGhiRa: (e) => this.setState(GHI[e.target.value]),
+      dsSan: SAN.map((m) => ({ ten: m.ten, mo: m.mo, chon: () => this.setState(m.st),
+        style: 'display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;border-radius:12px;padding:8px 11px;min-height:58px;' +
+          (m === mauDung ? 'border:2px solid #0066cc;background:#e0f0ff' : 'border:2px solid #e0e0e0;background:#fff') })),
+      tenMauDung: mauDung ? 'Đang dùng: ' + mauDung.ten : 'Đang dùng: tuỳ chỉnh',
+      noi: s.noi, chiDinh, laCanh: canh, cha: s.cha,
+      bcChiDinh: s.bcChiDinh, bcCanh: s.bcCanh, trung: s.trung,
+      doiNoi: set('noi'), doiCha: set('cha'), doiBcChiDinh: set('bcChiDinh'), doiBcCanh: set('bcCanh'),
+      M1, M2, M3, mau: s.mau, doiMau: set('mau'),
+      // Mũi tên cuối ô: gợi ý mẫu để mồi, chọn xong vẫn sửa tiếp được trong ô
+      moMau: s.moMau, batMoMau: () => this.setState({ moMau: !s.moMau }),
+      goiYMau: [M1, M2, M3].map((m) => ({ mau: m,
+        viDu: m.split('{hoso}').join('4766').split('{thumuc}').join('HOP 462').replace(/\{n([1-9])\}/g, (_, k) => '1'.padStart(Number(k), '0')).split('{n}').join('1'),
+        chon: () => this.setState({ mau: m, moMau: false }) })),
+      // Bấm tên biến: làm nổi (bấm lại để tắt); nút + chèn biến vào mẫu. Biến làm nổi các hộp / hồ sơ / văn bản tương ứng trong Kết quả
+      the: [['{hoso}', 'hoso', 'Tên hồ sơ: 4766'], ['{n}', 'vb', 'Số văn bản: 1'], ['{n7}', 'vb', 'Số 7 chữ số: 0000001'], ['{thumuc}', 'hop', 'Tên hộp: HOP 462']].map(([m, loai, nghia]) => ({ ten: m, nghia: nghia + ' · bấm để xem trong Kết quả', bat: s.sang === loai,
+        xem: () => this.setState({ sang: s.sang === loai ? '' : loai }),
+        chen: () => this.setState({ mau: s.mau + m }),
+        style: 'display:inline-flex;align-items:center;border-radius:999px;font-size:12.5px;font-family:ui-monospace,Menlo,monospace;overflow:hidden;' + (s.sang === loai ? 'border:1px solid #f0ab00;background:#fff1b8;color:#151515;font-weight:600' : 'border:1px solid #ececec;background:#ececec;color:#4d4d4d') })),
+      batDau: s.batDau, doiBatDau: set('batDau'), giuTen: s.giuTen, doiGiuTen: set('giuTen'),
+      soFile, soThuMuc: moiSet.size, soLoi: loiHs.size, canhBao, coLoi,
+      doiLocLoi: () => this.setState({ chiLoi: !s.chiLoi }),
+      goiYLoc: s.chiLoi ? 'Bấm để hiện đủ' : 'Bấm để chỉ hiện chỗ cần xem',
+      chipLoiStyle: 'border-radius:999px;padding:0 11px;height:24px;font-size:12.5px;cursor:pointer;' +
+        (s.chiLoi ? 'border:1px solid #c9190b;background:#c9190b;color:#fff' : loiHs.size ? 'border:1px solid #f0b4ae;background:#faeae8;color:#7d1007' : 'border:1px solid #e0e0e0;background:#f5f5f5;color:#4d4d4d'),
+      chiLoi: s.chiLoi,
+      dayDu: !s.rutGon, rutGon: s.rutGon, chuKieuXem: s.rutGon ? 'Đầy đủ' : 'Rút gọn', doiKieuXem: () => this.setState({ rutGon: !s.rutGon }),
+      cay, ds,
+      chuTach: 'Tách (' + soFile + ')',
+      nutTachStyle: 'border:0;border-radius:999px;height:32px;padding:0 20px;font-size:13.5px;font-weight:600;' + (coLoi ? 'background:#d2d2d2;color:#6a6e73;cursor:not-allowed' : 'background:#0066cc;color:#fff')
+    };
+  }
+}
+</script>
+</body>
+</html>

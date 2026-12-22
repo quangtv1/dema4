@@ -248,7 +248,8 @@ impl ManTach {
             ui.ctx().request_repaint_after(Duration::from_millis(100));
         }
         // Cột trái: tên file văn bản sẽ ghi ra (luôn đuôi `.pdf` thường)
-        let ten_vb = |m: &MucVanBan| van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so) + ".pdf";
+        let (dr, dem_vb) = (cfg.dau_ra(), van_ban::dem_theo_ho_so(&self.ds_vb, b.ho_so.len()));
+        let ten_vb = |m: &MucVanBan| van_ban::ten_dau_ra(&cfg.mau_ten, &dr, &b.ho_so[m.ho_so as usize], m.so, dem_vb[m.ho_so as usize]) + ".pdf";
         // Văn bản hiện trong cột: khớp ô tìm theo tên
         let hien: Vec<usize> = (0..self.ds_vb.len()).filter(|&i| self.vb_con_trang(&self.ds_vb[i]) && super::cot_trai::khop_tim(&ten_vb(&self.ds_vb[i]), &self.tim_vb)).collect();
         let khong_thay = hien.is_empty() && !self.tim_vb.trim().is_empty();
@@ -330,7 +331,8 @@ impl ManTach {
         let n = self.ds_vb.len();
         let m = self.ds_vb[self.vb].clone();
         let Some(b) = &self.bang else { return };
-        let ten = van_ban::ten(&cfg.mau_ten, &b.ho_so[m.ho_so as usize], m.so);
+        let tong = self.ds_vb.iter().filter(|v| v.ho_so == m.ho_so).count();
+        let ten = van_ban::ten_dau_ra(&cfg.mau_ten, &cfg.dau_ra(), &b.ho_so[m.ho_so as usize], m.so, tong);
         let so_chon = self.chon_vb.so_luong();
         let bk = crate::giao_dien::bang_kieu::bang(ui.ctx());
         let thanh = egui::Frame::new().fill(if bk.la_red_hat { bk.tam } else { NEN_DIEU_HUONG }).inner_margin(Margin::symmetric(12, if bk.la_red_hat { 0 } else { 4 })).show(ui, |ui| {
