@@ -96,6 +96,7 @@ pub(crate) const DS: &[(&str, &str)] = ds_icon!(
     "mep_phai",
     "mep_trai",
     "mep_tren",
+    "hang_tren",
     "mo_dich",
     "mo_ds",
     "moi_trang",

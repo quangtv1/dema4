@@ -282,7 +282,7 @@ impl ManTach {
             ui.spacing_mut().item_spacing.x = 18.0;
             let (o, _) = ui.allocate_exact_size(egui::vec2(32.0, 32.0), Sense::hover());
             let an = cfg.an_dong_thu_muc;
-            if rh::nut_icon(ui, o, ui.scope_id().with("an_dong_tm"), "rh_thu_muc", if an { "Hiện dòng thư mục (Chọn · Phân tích)" } else { "Ẩn dòng thư mục — mở rộng vùng duyệt" }).clicked() {
+            if rh::nut_icon(ui, o, ui.scope_id().with("an_dong_tm"), "hang_tren", if an { "Hiện thanh Đầu vào (Thư mục · Chọn · Phân tích · Vị trí lưu)" } else { "Ẩn thanh Đầu vào — mở rộng vùng duyệt" }).clicked() {
                 cfg.an_dong_thu_muc = !an;
                 self.cfg_doi = true;
             }

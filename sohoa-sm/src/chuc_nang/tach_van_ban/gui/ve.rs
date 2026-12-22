@@ -289,7 +289,7 @@ impl ManTach {
             ui.painter().rect(nut_r, 3.0, Color32::from_rgb(0xE5, 0xF3, 0xFF), Stroke::new(1.0, Color32::from_rgb(0xCC, 0xE8, 0xFF)), StrokeKind::Inside);
         }
         bieu_tuong::ve(ui.painter(), Rect::from_center_size(nut_r.center(), egui::vec2(15.0, 15.0)), if an { BieuTuong::HienDong } else { BieuTuong::AnDong }, Color32::from_gray(0x44));
-        if nut_an.on_hover_text(if an { "Hiện dòng thư mục (Chọn · Phân tích)" } else { "Ẩn dòng thư mục — mở rộng vùng duyệt" }).clicked() {
+        if nut_an.on_hover_text(if an { "Hiện thanh Đầu vào (Thư mục · Chọn · Phân tích · Vị trí lưu)" } else { "Ẩn thanh Đầu vào — mở rộng vùng duyệt" }).clicked() {
             cfg.an_dong_thu_muc = !an;
             self.cfg_doi = true;
         }
