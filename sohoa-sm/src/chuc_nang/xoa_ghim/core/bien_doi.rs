@@ -9,6 +9,7 @@ use super::vung::{Hcn, Vung};
 use super::net_but::NetBut;
 use super::xu_ly::{xoa_ghim_trang_net, TuyChon};
 use crate::chung::pdf::anh::Anh;
+use crate::chung::pdf::duyet_anh::{nhan, Ma6, DONG_NHAT};
 use rayon::prelude::*;
 
 /// Điểm có xám dưới ngưỡng này (nền tối, mép đen của máy quét) không tham gia đo màu nền viền.
@@ -175,6 +176,32 @@ pub fn kho_ra(kho_goc: (f32, f32), bd: &BienDoiTrang) -> (f32, f32) {
         Some(k) => (r * k.rong as f32, c * k.cao as f32),
         None => (r, c),
     }
+}
+
+/// Ma trận toạ độ hiển thị của trang gốc (điểm, gốc trên-trái, y xuống; khổ `kho_goc`) → toạ độ PDF của trang ra
+/// (khổ `kho_ra`, gốc dưới-trái): cùng chuỗi `bien_hinh` làm trên ảnh — xoay 90° → nghiêng quanh tâm → cắt — rồi lật
+/// trục y. Dùng đặt lớp chữ gốc đúng chỗ trên ảnh mới.
+pub fn ma_tran_ra(kho_goc: (f32, f32), bd: &BienDoiTrang) -> Ma6 {
+    let (w, h) = (kho_goc.0 as f64, kho_goc.1 as f64);
+    // x' = a x + c y + e, y' = b x + d y + f (y xuống)
+    let mut m: Ma6 = match bd.xoay % 360 {
+        90 => [0.0, 1.0, -1.0, 0.0, h, 0.0],
+        180 => [-1.0, 0.0, 0.0, -1.0, w, h],
+        270 => [0.0, -1.0, 1.0, 0.0, 0.0, w],
+        _ => DONG_NHAT,
+    };
+    let (w, h) = khung_sau_xoay(w, h, bd.xoay);
+    if bd.nghieng != 0 {
+        // Như `xoay_nghieng`: theo kim đồng hồ trên màn hình (y xuống), quanh tâm trang
+        let (sin, cos) = (bd.nghieng as f64 / 10.0).to_radians().sin_cos();
+        let (cx, cy) = (w / 2.0, h / 2.0);
+        m = nhan(m, [cos, sin, -sin, cos, cx - cx * cos + cy * sin, cy - cx * sin - cy * cos]);
+    }
+    if let Some(k) = &bd.khung {
+        m = nhan(m, [1.0, 0.0, 0.0, 1.0, -k.x * w, -k.y * h]);
+    }
+    let cao = kho_ra(kho_goc, bd).1 as f64;
+    nhan(m, [1.0, 0.0, 0.0, -1.0, 0.0, cao])
 }
 
 /// Dựng ảnh trang ra từ ảnh vẽ `anh` (RGB, vẽ ở `dpi`): xoá ghim theo `vung` (toạ độ gốc; vùng cắt / khung giữ bị

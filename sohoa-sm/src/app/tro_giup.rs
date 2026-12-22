@@ -493,6 +493,7 @@ const HD_XOA_GHIM: &[Khoi] = &[
         ("Lưu vùng", "Tự lưu trên máy: vùng chung theo thư mục (đổi tên thư mục thì phải chọn lại vùng chung), vùng riêng theo nội dung từng PDF (đổi tên / di chuyển file vẫn còn). Mang sang máy khác bằng *Xuất / Nhập phiên làm việc*."),
         ("Thứ tự", "Nên *Xóa ghim trước* rồi mới gắn nhãn ở Tách: file kết quả là file mới, nhãn Tách gắn trên file gốc không theo sang."),
         ("Kết quả", "Ghi vào thư mục `<tên nguồn>_xoaghim` cạnh nguồn, giữ thư mục con và tên file; file gốc không bị sửa. Chạy lại cùng thư mục thì ghi đè kết quả cũ."),
+        ("PDF 2 lớp", "Lớp chữ OCR được giữ: trang vẽ lại để xoá ghim / nghiêng vẫn mang lớp chữ ẩn của trang gốc, đặt theo đúng xoay / nghiêng / cắt — tìm, chọn, chép chữ được như bản gốc (chữ nằm trong vùng xoá vẫn còn trong lớp chữ). Chỉ trang bị bỏ (Trắng) mới mất chữ."),
         ("Bảo mật", "Xóa ghim chỉ tô lại vùng ảnh có vết — không phải công cụ che thông tin."),
     ]),
 ];

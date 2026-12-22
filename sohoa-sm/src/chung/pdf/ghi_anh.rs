@@ -1,7 +1,8 @@
 //! Ghi ảnh thành trang PDF dùng chung (Xóa ghim, Scan Canon): trang mới phủ kín bằng một ảnh. Ảnh JPEG đưa vào
 //! bằng `mupdf::Image::from_bytes` giữ nguyên luồng DCT, không giải nén rồi nén lại.
 
-use mupdf::pdf::PdfDocument;
+use super::duyet_anh::Ma6;
+use mupdf::pdf::{PdfDocument, PdfObject};
 
 fn loi(e: mupdf::Error) -> String {
     e.to_string()
@@ -9,12 +10,23 @@ fn loi(e: mupdf::Error) -> String {
 
 /// Thêm trang mới khổ `rong` × `cao` điểm, phủ kín bằng `anh`, ở vị trí `thu_tu`.
 pub fn them_trang_anh(dst: &mut PdfDocument, thu_tu: usize, rong: f32, cao: f32, anh: &mupdf::Image) -> Result<(), String> {
+    them_trang_anh_chu(dst, thu_tu, rong, cao, anh, None)
+}
+
+/// Như `them_trang_anh`, phủ thêm lớp chữ `chu` = (Form XObject trong `dst`, ma trận Form → trang) lên trên ảnh, cắt
+/// theo khổ trang.
+pub fn them_trang_anh_chu(dst: &mut PdfDocument, thu_tu: usize, rong: f32, cao: f32, anh: &mupdf::Image, chu: Option<(PdfObject, Ma6)>) -> Result<(), String> {
     let anh_obj = dst.add_image(anh).map_err(loi)?;
     let mut xobject = dst.new_dict().map_err(loi)?;
     xobject.dict_put("Im0", anh_obj).map_err(loi)?;
+    let mut lenh = format!("q {rong} 0 0 {cao} 0 0 cm /Im0 Do Q");
+    if let Some((form, m)) = chu {
+        xobject.dict_put("Fm0", form).map_err(loi)?;
+        let [a, b, c, d, e, f] = m.map(|v| format!("{v:.6}"));
+        lenh.push_str(&format!("\nq 0 0 {rong} {cao} re W n {a} {b} {c} {d} {e} {f} cm /Fm0 Do Q"));
+    }
     let mut tai_nguyen = dst.new_dict().map_err(loi)?;
     tai_nguyen.dict_put("XObject", xobject).map_err(loi)?;
-    let lenh = format!("q {rong} 0 0 {cao} 0 0 cm /Im0 Do Q");
     let noi_dung = dst.add_stream(&mupdf::Buffer::from_bytes(lenh.as_bytes()).map_err(loi)?, None, false).map_err(loi)?;
     let mut khung = dst.new_array().map_err(loi)?;
     for v in [0.0, 0.0, rong, cao] {

@@ -81,6 +81,7 @@ Mở 1 file PDF hoặc cả thư mục (nút giữa màn, **Tệp tin › Mở�
 - **File đích**: **Thư mục mới** (`<nguồn>_xoaghim/` hoặc thư mục chọn bằng nút **Chọn**, giữ thư mục con và tên file), **Cạnh gốc** (`<tên>_xoaghim.pdf`), hoặc **Ghi đè file gốc** (Cấu hình, không hoàn tác được).
 - **Nhận diện layout** (AI, YOLOv12s-DocLayNet): không xoá vào khối chữ / bảng; tải mô hình 37,5 MB một lần ở **Cấu hình › Xóa ghim** (kiểm SHA-256), sau đó chạy ngoại tuyến.
 - **Trạng thái** cạnh từng file: ✓ đã xoá, ↻ đã đổi vùng / tuỳ chọn, ! kết quả mất, ○ chưa xoá; **Xóa ghim (n)** chỉ chạy file đã tick cần chạy, ▾ › **Chạy lại mọi file đã tick**. Hộp kết quả: **Mở thư mục**, **Mở ở Tách**.
+- **PDF 2 lớp**: trang vẽ lại (xoá ghim, nghiêng) giữ lớp chữ OCR ẩn của trang gốc, đặt theo đúng xoay / nghiêng / cắt; trang chỉ xoay / cắt hoặc không có vùng chép nguyên. Chỉ trang bị bỏ (Trắng) mất chữ. Chữ thật (trang chữ / vector) bị vẽ thành ảnh thì lớp chữ chuyển thành ẩn.
 - Vùng / tuỳ chọn theo thư mục lưu tự động (chung theo thư mục, riêng theo nội dung từng PDF); mang sang máy khác bằng **Tệp tin › Xuất / Nhập phiên làm việc**. Nên **Xóa ghim trước** rồi mới gắn nhãn ở Tách. Xóa ghim không phải công cụ che thông tin (ảnh trang gốc vẫn có thể còn trong bản lưu khác).
 
 ![Xóa ghim](anh/xoa-ghim.png)

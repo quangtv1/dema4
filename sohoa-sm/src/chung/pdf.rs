@@ -7,6 +7,7 @@ pub(crate) mod dem;
 pub(crate) mod duyet_anh;
 pub(crate) mod ghi_anh;
 pub(crate) mod kiem_tra;
+pub(crate) mod lop_chu;
 pub(crate) mod ma_anh;
 pub(crate) mod nen_anh;
 pub(crate) mod render;

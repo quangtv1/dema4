@@ -3,7 +3,9 @@
 //!
 //! Thao tác hình học theo trang (`thao_tac::giai_trang`): trang gán Trắng bị bỏ; chỉ xoay → chép + `/Rotate`;
 //! chỉ cắt (± xoay, không xoá, không nghiêng) → chép + `CropBox` / `MediaBox` (giữ ảnh / chữ vector, không vẽ lại);
-//! còn lại → vẽ, xoá ghim, xoay 90°, nghiêng, cắt (`bien_doi::xu_ly_anh`) rồi ghi thành trang ảnh mới.
+//! còn lại → vẽ, xoá ghim, xoay 90°, nghiêng, cắt (`bien_doi::xu_ly_anh`) rồi ghi thành trang ảnh mới; trang gốc có
+//! lớp chữ (PDF 2 lớp) thì lớp chữ được phủ lại lên ảnh mới, đặt theo cùng phép xoay / nghiêng / cắt (`lop_chu`).
+//! Chỉ trang bị bỏ mới mất chữ.
 //!
 //! Nghiêng: góc chỉnh tay (Mọi / Lẻ / Chẵn / Trang chọn) lưu là **tổng góc** của trang và thắng góc tự động
 //! (`giai_trang`); chỉ trang không có nghiêng tay mới dùng góc đo tự động (`nghieng_tu_dong`, bật bằng
@@ -20,7 +22,8 @@ use super::net_but::NetBut;
 use super::vung::Vung;
 use super::xu_ly::TuyChon;
 use crate::chung::pdf::anh::Anh;
-use crate::chung::pdf::ghi_anh::them_trang_anh;
+use crate::chung::pdf::ghi_anh::them_trang_anh_chu;
+use crate::chung::pdf::lop_chu;
 use crate::chung::kho::Id;
 use mupdf::pdf::{PdfDocument, PdfWriteOptions};
 use std::path::{Path, PathBuf};
@@ -176,6 +179,8 @@ struct TrangXong {
     anh: AnhMaHoa,
     dpi: u16,
     kho: (f32, f32),
+    /// Khổ hiển thị của trang gốc (điểm) — đặt lớp chữ gốc lên ảnh mới.
+    kho_goc: (f32, f32),
 }
 
 /// Vùng + thao tác áp dụng cho 1 file: phần chung của thư mục rồi phần riêng của file (đúng thứ tự `ma_cau_hinh`),
@@ -287,7 +292,7 @@ fn xu_ly_trang(doc: &PdfDocument, so: usize, vung: &[Vung], net: &[NetBut], bd: 
     let (anh, dpi, kho_goc) = ve_trang(doc, so, xuat.dpi)?;
     let ai = super::xu_ly::khung_ai(&anh, vung, net, so as u32, tc);
     let anh = bien_doi::xu_ly_anh(anh, dpi, vung, net, so as u32, bd, tc, &ai);
-    Ok(TrangXong { anh: ma_hoa_anh(&anh, xuat)?, dpi, kho: bien_doi::kho_ra(kho_goc, bd) })
+    Ok(TrangXong { anh: ma_hoa_anh(&anh, xuat)?, dpi, kho: bien_doi::kho_ra(kho_goc, bd), kho_goc })
 }
 
 /// Xoá ghim `nguon` → nội dung PDF kết quả (chưa ghi file). `vung`: vùng chung rồi vùng riêng của file, đúng thứ tự.
@@ -327,6 +332,21 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
     let bds: Vec<BienDoiTrang> = (0..so_trang).map(|so| vc.bien_doi(so, kho_goc(so))).collect();
     let ve: Vec<bool> = (0..so_trang).map(|so| co_vung_ve(&vung, &net, so) || bds[so].nghieng != 0).collect();
     let co_nghieng = (0..so_trang).any(|so| !bo(so) && bds[so].nghieng != 0);
+    // Lớp chữ (PDF 2 lớp) của mọi trang sẽ vẽ lại: tách trên bản mở riêng của nguồn (tách sửa tài liệu trong bộ nhớ).
+    // Tách hết trước rồi mới lập bảng ghép — bảng ghép MuPDF cố định cỡ theo số đối tượng nguồn lúc dùng lần đầu, mà
+    // mỗi lần tách lại sinh đối tượng mới.
+    let can_chu: Vec<usize> = (0..so_trang).filter(|&so| ve[so] && !bo(so) && lop_chu::co_chu(&src, so)).collect();
+    let doc_chu = if can_chu.is_empty() { None } else { Some(PdfDocument::open(ten).map_err(loi)?) };
+    let mut lop: Vec<Option<lop_chu::LopChu>> = (0..so_trang).map(|_| None).collect();
+    if let Some(dc) = &doc_chu {
+        for &so in &can_chu {
+            if dung.load(Ordering::Relaxed) {
+                return Err(super::lo::DA_DUNG.into());
+            }
+            lop[so] = lop_chu::tach(dc, so).map_err(|e| format!("trang {}: không giữ được lớp chữ — {e}", so + 1))?;
+        }
+    }
+    let mut ghep_chu = dst.new_graft_map().map_err(loi)?;
     let buoc = co_lo(chay.lo_10, co_nghieng);
     let mut thu_tu = 0usize;
     for dau in (0..so_trang).step_by(buoc) {
@@ -360,7 +380,14 @@ pub fn xoa_ghim_pdf_voi(nguon: &Path, vc: &VungChay, tc: &TuyChon, xuat: &CauHin
             let bd = &bds[so];
             if ve[so] {
                 let t = xong.next().ok_or("thiếu trang đã xử lý")??;
-                them_trang_anh(&mut dst, thu_tu, t.kho.0, t.kho.1, &thanh_anh_pdf(&t.anh)?)?;
+                let chu = match &lop[so] {
+                    Some(l) => {
+                        let form = lop_chu::tao_form(&mut dst, &mut ghep_chu, l).map_err(|e| format!("trang {}: không giữ được lớp chữ — {e}", so + 1))?;
+                        Some((form, lop_chu::ma_tran(l, bien_doi::ma_tran_ra(t.kho_goc, bd))))
+                    }
+                    None => None,
+                };
+                them_trang_anh_chu(&mut dst, thu_tu, t.kho.0, t.kho.1, &thanh_anh_pdf(&t.anh)?, chu)?;
                 kq.trang_xu_ly.push(so as u32);
                 kq.dpi = kq.dpi.max(t.dpi);
             } else if let Some(k) = &bd.khung {
@@ -677,6 +704,7 @@ mod tests {
     use super::super::vung::{ApTrang, LoaiVung, ViTri};
     use super::*;
     use crate::chung::kho::Kho;
+    use crate::chung::pdf::ghi_anh::them_trang_anh;
 
     fn tam(ten: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("dema4_xuat_xg_{ten}_{}", std::process::id()));
@@ -1181,5 +1209,83 @@ mod tests {
         let tat = TuyChon::default();
         let kq = xoa_ghim_file_voi(&kho, &bang(&kho), &nguon, id, &d.join("ra5.pdf"), &VungChay::default(), &tat, &xuat, TuyChonChay::default(), &dung).unwrap();
         assert_eq!(kq.so_nghieng, 0);
+    }
+
+    // ---- PDF 2 lớp ----
+
+    /// PDF 1 trang 144 × 203,76 điểm: ảnh scan JPEG xám (vết ghim góc trên trái) + lớp chữ OCR ẩn "SOHOA" tại
+    /// x = 20, đường chân chữ y = 150 (toạ độ PDF), cỡ 10.
+    fn tao_pdf_2_lop(p: &Path) {
+        let (w, h) = (200u16, 283u16);
+        let mut xam = vec![235u8; w as usize * h as usize];
+        for y in 8..20 {
+            for x in 8..30 {
+                xam[y * w as usize + x] = 140;
+            }
+        }
+        let mut jpeg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpeg, 95).encode(&xam, w, h, jpeg_encoder::ColorType::Luma).unwrap();
+        let mut t = crate::chung::pdf::pdf_mau::TaoPdf::moi();
+        let cha = t.cap();
+        let anh = t.luong(&format!("/Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /DCTDecode"), &jpeg);
+        let font = t.them("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+        let nd = t.luong("", b"q 144 0 0 203.76 0 0 cm /Im0 Do Q BT 3 Tr /F1 10 Tf 20 150 Td (SOHOA) Tj ET");
+        let trang = t.them(&format!("<< /Type /Page /Parent {cha} 0 R /MediaBox [0 0 144 203.76] /Resources << /XObject << /Im0 {anh} 0 R >> /Font << /F1 {font} 0 R >> >> /Contents {nd} 0 R >>"));
+        std::fs::write(p, t.ket_thuc(cha, &[trang], "")).unwrap();
+    }
+
+    /// Tâm hộp chữ `chu` trên trang 1 (toạ độ hiển thị, điểm).
+    fn tam_chu(doc: &PdfDocument, chu: &str) -> Option<(f32, f32)> {
+        let q = doc.load_page(0).unwrap().search(chu, 1).unwrap();
+        q.iter().next().map(|q| ((q.ul.x + q.lr.x) / 2.0, (q.ul.y + q.lr.y) / 2.0))
+    }
+
+    #[test]
+    fn pdf_2_lop_giu_lop_chu_khi_ve_lai_trang_o_dung_cho_ke_ca_xoay_nghieng_cat() {
+        let d = tam("hai_lop");
+        let nguon = d.join("a.pdf");
+        tao_pdf_2_lop(&nguon);
+        let goc = tam_chu(&PdfDocument::open(nguon.to_str().unwrap()).unwrap(), "SOHOA").expect("nguồn có chữ");
+        let vung = [Vung { ap_trang: ApTrang::TatCa, ..goc_tren_trai() }];
+        // Chỉ xoá
+        let (b, kq) = chay_vc(&nguon, &VungChay { chung: &vung, ..Default::default() }, &TuyChon::default(), false);
+        assert_eq!(kq.trang_xu_ly, vec![0], "trang được vẽ lại");
+        let ra = ghi(&d, "ra.pdf", &b);
+        let doc = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+        let c = tam_chu(&doc, "SOHOA").expect("lớp chữ còn sau xoá ghim");
+        assert!((c.0 - goc.0).abs() < 1.0 && (c.1 - goc.1).abs() < 1.0, "đúng chỗ: {c:?} ≠ {goc:?}");
+        assert_eq!(crate::chung::pdf::cat::hash_anh_trang(&ra, 1).len(), 1, "chỉ ảnh mới, không kéo ảnh gốc theo lớp chữ");
+        let fm = doc.find_page(0).unwrap().get_dict("Resources").unwrap().unwrap().get_dict("XObject").unwrap().unwrap().get_dict("Fm0").unwrap().expect("có Form lớp chữ");
+        let res_fm = fm.get_dict("Resources").unwrap().expect("Form có tài nguyên");
+        assert!(res_fm.get_dict("Font").unwrap().is_some(), "Form giữ font");
+        assert!(res_fm.get_dict("XObject").unwrap().is_none_or(|x| x.dict_len().unwrap() == 0), "Form không mang ảnh gốc");
+        // Chữ vẫn ẩn: vùng chữ trên ảnh vẽ ra không có nét đen
+        let anh = crate::chung::pdf::render::render_rgb(&doc.load_page(0).unwrap(), 72.0).unwrap();
+        let toi = (44..56).flat_map(|y| (20..50).map(move |x| (y, x))).filter(|&(y, x)| anh.du_lieu[(y * anh.rong + x) * 3] < 150).count();
+        assert_eq!(toi, 0, "chữ OCR phải ẩn");
+        // Xoay 90° + cắt: chữ theo đúng biến đổi của ảnh
+        let tt = [xoay(ApTrang::TatCa, 90)];
+        let (gx, gy, gr, gc) = super::super::thao_tac::khung_ve_goc((0.5, 0.0, 0.5, 1.0), 90);
+        let vung_cat = [vung[0].clone(), khung_giu(gx, gy, gr, gc)];
+        let (b, _) = chay_vc(&nguon, &VungChay { chung: &vung_cat, tt_chung: &tt, ..Default::default() }, &TuyChon::default(), false);
+        let doc = PdfDocument::open(ghi(&d, "xoay.pdf", &b).to_str().unwrap()).unwrap();
+        let c = tam_chu(&doc, "SOHOA").expect("lớp chữ còn sau xoay + cắt");
+        // Xoay 90° theo kim đồng hồ: (x, y) → (203,76 − y, x); cắt bỏ nửa trái (101,88 điểm)
+        let mong = (203.76 - goc.1 - 101.88, goc.0);
+        assert!((c.0 - mong.0).abs() < 1.5 && (c.1 - mong.1).abs() < 1.5, "xoay + cắt: {c:?} ≠ {mong:?}");
+        // Nghiêng: chữ còn, lệch theo góc quanh tâm
+        let tt = [nghieng(ApTrang::TatCa, 50)];
+        let (b, _) = chay_vc(&nguon, &VungChay { chung: &vung, tt_chung: &tt, ..Default::default() }, &TuyChon::default(), false);
+        let doc = PdfDocument::open(ghi(&d, "nghieng.pdf", &b).to_str().unwrap()).unwrap();
+        let c = tam_chu(&doc, "SOHOA").expect("lớp chữ còn sau nghiêng");
+        let (cx, cy, (sin, cos)) = (72.0f32, 101.88f32, 5f32.to_radians().sin_cos());
+        let mong = (cx + (goc.0 - cx) * cos - (goc.1 - cy) * sin, cy + (goc.0 - cx) * sin + (goc.1 - cy) * cos);
+        assert!((c.0 - mong.0).abs() < 1.5 && (c.1 - mong.1).abs() < 1.5, "nghiêng: {c:?} ≠ {mong:?}");
+    }
+
+    #[test]
+    fn ep_an_doi_moi_che_do_chu_thanh_an_giu_chuoi_nguyen() {
+        let ra = crate::chung::pdf::lop_chu::ep_an(b"BT 0 Tr /F1 9 Tf (a Tr \\) BT) Tj ET");
+        assert_eq!(ra, b"BT 3 Tr 3 Tr /F1 9 Tf (a Tr \\) BT) Tj ET");
     }
 }
