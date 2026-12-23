@@ -83,6 +83,22 @@ impl LopChuXem {
         hang.1.notify_all();
     }
 
+    /// Đưa trang `k` lên đầu hàng đợi quét (chưa có trong hàng thì thêm).
+    fn uu_tien(&mut self, ctx: &egui::Context, k: &Khoa) {
+        let hang = self.hang_doi(ctx).clone();
+        let mut q = hang.0.lock().unwrap_or_else(|e| e.into_inner());
+        if q.front() == Some(k) {
+            return;
+        }
+        if let Some(i) = q.iter().position(|x| x == k) {
+            q.remove(i);
+        } else if !self.cho.insert(k.clone()) {
+            return; // đang đọc dở ở luồng quét
+        }
+        q.push_front(k.clone());
+        hang.1.notify_all();
+    }
+
     fn hang_doi(&mut self, ctx: &egui::Context) -> &HangDoi {
         if self.hang.is_none() {
             let hang: HangDoi = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
@@ -150,10 +166,8 @@ impl LopChuXem {
         let mut lenh = None;
         match self.nho.get(&khoa).cloned() {
             None => {
-                // Góc xoay vừa đổi (khoá mới) → xin quét trang này trước
-                if !self.cho.contains(&khoa) {
-                    self.xep(&ctx, vec![khoa.clone()], false);
-                }
+                // Trang đang xem chưa có kết quả → lên đầu hàng đợi (kể cả góc xoay vừa đổi)
+                self.uu_tien(&ctx, &khoa);
                 nhan_goc(ui, anh, &format!("Đang đọc chữ…{}", self.chu_tien_do()));
             }
             Some(Err(e)) => nhan_goc(ui, anh, &format!("Không đọc được chữ: {e}")),

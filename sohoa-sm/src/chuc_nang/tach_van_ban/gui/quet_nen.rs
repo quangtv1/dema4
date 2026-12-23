@@ -9,6 +9,9 @@ use std::sync::Arc;
 
 use eframe::egui;
 
+/// Số trang đọc xong giữa 2 lần ghi bộ nhớ ra đĩa.
+const GHI_MOI: usize = 8;
+
 /// Việc của 1 file: đường dẫn + các trang cần xét (số 1-based, góc xoay thêm).
 pub type ViecFile = (PathBuf, Vec<(usize, u16)>);
 
@@ -72,6 +75,9 @@ fn chay(viec: &[ViecFile], ma: &str, tien_do: &[(AtomicUsize, usize)], dung: &At
     use rayon::prelude::*;
     use crate::chung::pdf::{lop_chu_ocr, nho_lop_chu};
     for (i, (pdf, ds)) in viec.iter().enumerate() {
+        // Đếm lại từ bộ nhớ: trang hộp Xem lớn / lệnh Tách đã đọc sau lúc bắt đầu cũng tính là xong
+        tien_do[i].0.store(nho_lop_chu::so_da_co(pdf, ma, ds), Ordering::Relaxed);
+        ctx.request_repaint();
         let can: Vec<(usize, u16)> = ds.iter().copied().filter(|&(so, goc)| nho_lop_chu::lay(pdf, so, goc, ma).is_none()).collect();
         if can.is_empty() {
             continue;
@@ -92,7 +98,10 @@ fn chay(viec: &[ViecFile], ma: &str, tien_do: &[(AtomicUsize, usize)], dung: &At
                         // Lỗi đọc 1 trang: bỏ qua (Tách sẽ thử lại và báo cảnh báo)
                         let _ = lop_chu_ocr::doc_trang_scan_nho(d, pdf, so - 1, goc, ma);
                     }
-                    tien_do[i].0.fetch_add(1, Ordering::Relaxed);
+                    // Ghi đĩa mỗi `GHI_MOI` trang: tắt app giữa chừng chỉ mất vài trang đang đọc
+                    if tien_do[i].0.fetch_add(1, Ordering::Relaxed) % GHI_MOI == GHI_MOI - 1 {
+                        nho_lop_chu::luu(pdf, ma);
+                    }
                     ctx.request_repaint_after(std::time::Duration::from_millis(500));
                 },
             )

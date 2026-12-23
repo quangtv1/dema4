@@ -84,6 +84,10 @@ fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSu
             }),
             None => Default::default(),
         };
+        // Ghi bộ nhớ đọc chữ sau mỗi lô: tắt app giữa lệnh Tách không mất trang đã đọc
+        if let Some(ma) = ocr {
+            super::nho_lop_chu::luu(nguon, ma);
+        }
         let can: Vec<usize> = bo.map_or_else(Vec::new, |bo| lo.iter().map(|&(so, _)| so).filter(|&so| (bo.can_sua)(so)).collect());
         let mut kq: std::collections::HashMap<usize, Result<super::sua_anh::KetQuaTrang, String>> = if let (false, Some(bo)) = (can.is_empty(), bo) {
             bo.pool.install(|| {

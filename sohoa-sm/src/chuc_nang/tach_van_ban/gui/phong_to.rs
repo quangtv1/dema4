@@ -62,42 +62,49 @@ pub(super) fn chu_dang_xem(vi_tri: usize, tong: usize) -> String {
     format!("Đang xem: {vi_tri}/{tong}")
 }
 
-/// Con lăn chuột trên vùng ảnh: gom đủ `NGUONG_CUON` điểm → lật 1 trang (xuống = trang sau), rồi nghỉ `NGHI_CUON` giây
-/// (trackpad / cuộn quán tính không lật vèo nhiều trang). Ảnh cao hơn khung (zoom lớn) thì con lăn để cuộn ảnh.
-const NGUONG_CUON: f32 = 40.0;
-const NGHI_CUON: f64 = 0.25;
+/// Con lăn chuột trên vùng ảnh lật trang như ← / →: mỗi nấc chuột (đơn vị dòng) = 1 trang ngay; trackpad / Magic Mouse
+/// (đơn vị điểm, có quán tính) gom đủ `NGUONG_VUOT` điểm → 1 trang, rồi khoá tới khi ngừng cuộn `NGHI_VUOT` giây (1 lần
+/// vuốt = 1 trang). Giữ ⌥ Option thì con lăn cuộn ảnh (ảnh zoom to hơn khung).
+const NGUONG_VUOT: f32 = 20.0;
+const NGHI_VUOT: f64 = 0.15;
 const ID_VUNG_CUON: &str = "phong_to_vung_anh_cuon";
 
 fn cuon_lat_trang(ctx: &egui::Context) -> i32 {
     let id = egui::Id::unique(ID_VUNG_CUON);
-    let Some((vung, cuon_anh)) = ctx.data(|d| d.get_temp::<(Rect, bool)>(id)) else { return 0 };
-    let (tro, dy, cmd, luc) = ctx.input(|i| {
-        // Tổng con lăn dọc của khung, quy về điểm (1 nấc dòng ≈ 40 điểm)
-        let dy: f32 = i
-            .events
-            .iter()
-            .filter_map(|e| match e {
-                egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
-                    egui::MouseWheelUnit::Point => delta.y,
-                    egui::MouseWheelUnit::Line => delta.y * NGUONG_CUON,
-                    egui::MouseWheelUnit::Page => delta.y * NGUONG_CUON * 10.0,
-                }),
-                _ => None,
-            })
-            .sum();
-        (i.pointer.hover_pos(), dy, i.modifiers.command, i.time)
+    let Some(vung) = ctx.data(|d| d.get_temp::<Rect>(id)) else { return 0 };
+    // (tổng đơn vị dòng, tổng điểm) của khung
+    let (tro, dong, diem, giu, luc) = ctx.input(|i| {
+        let (mut dong, mut diem) = (0.0f32, 0.0f32);
+        for e in &i.events {
+            if let egui::Event::MouseWheel { unit, delta, .. } = e {
+                match unit {
+                    egui::MouseWheelUnit::Point => diem += delta.y,
+                    _ => dong += delta.y,
+                }
+            }
+        }
+        (i.pointer.hover_pos(), dong, diem, i.modifiers.alt || i.modifiers.command, i.time)
     });
-    if cuon_anh || cmd || dy == 0.0 || !tro.is_some_and(|p| vung.contains(p)) {
+    if giu || !tro.is_some_and(|p| vung.contains(p)) {
         return 0;
     }
+    let huong = |y: f32| if y < 0.0 { 1 } else { -1 };
+    if dong != 0.0 {
+        return huong(dong);
+    }
+    // Trackpad: (điểm đang gom, lúc cuộn cuối, đã lật trong lần vuốt này)
     let id_dem = id.with("dem");
-    let (mut don, lat_cuoi) = ctx.data(|d| d.get_temp::<(f32, f64)>(id_dem)).unwrap_or((0.0, f64::NEG_INFINITY));
-    if luc - lat_cuoi < NGHI_CUON {
+    let (mut don, cuoi, mut da_lat) = ctx.data(|d| d.get_temp::<(f32, f64, bool)>(id_dem)).unwrap_or((0.0, f64::NEG_INFINITY, false));
+    if diem == 0.0 {
         return 0;
     }
-    don += dy;
-    let buoc = if don.abs() >= NGUONG_CUON { if don < 0.0 { 1 } else { -1 } } else { 0 };
-    ctx.data_mut(|d| d.insert_temp(id_dem, if buoc != 0 { (0.0, luc) } else { (don, lat_cuoi) }));
+    if luc - cuoi > NGHI_VUOT {
+        (don, da_lat) = (0.0, false);
+    }
+    don += diem;
+    let buoc = if !da_lat && don.abs() >= NGUONG_VUOT { huong(don) } else { 0 };
+    da_lat |= buoc != 0;
+    ctx.data_mut(|d| d.insert_temp(id_dem, (don, luc, da_lat)));
     buoc
 }
 
@@ -612,8 +619,8 @@ impl ManTach {
                     let k_ty = TY_LE[pt.nac] as f32 / 100.0;
                     let kich = egui::vec2(cao_100 * w / h.max(1.0) * k_ty, cao_100 * k_ty);
                     let px = (if t.sua.goc % 180 == 90 { kich.y } else { kich.x }) * ctx.pixels_per_point();
-                    // Vùng ảnh cho con lăn lật trang ở khung sau (ảnh cao hơn khung → con lăn cuộn ảnh)
-                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ID_VUNG_CUON), (vung_nen, kich.y > cao_100 + 1.0)));
+                    // Vùng ảnh cho con lăn lật trang ở khung sau
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ID_VUNG_CUON), vung_nen));
                     let bac = bac_cho(px);
                     // Ảnh lớn của trang đang xem lên đầu hàng đợi; ±2 trang lân cận (theo hướng duyệt) xếp sau cùng
                     let dau_hang = self.yeu_cau_anh.len();
@@ -657,7 +664,7 @@ impl ManTach {
                     }
                     let lech = if self.xg.huong < 0 { -LECH_CHUYEN } else { LECH_CHUYEN };
                     let (lech_moi, lech_cu) = if dang_chuyen { (lech * (1.0 - e_chuyen), -lech * e_chuyen) } else { (0.0, 0.0) };
-                    egui::ScrollArea::both().id_salt("phong_to_cuon").max_height(cao_100).min_scrolled_height(cao_100).auto_shrink([false, false]).show(ui, |ui| {
+                    egui::ScrollArea::both().id_salt("phong_to_cuon").scroll_source(egui::containers::scroll_area::ScrollSource { mouse_wheel: ctx.input(|i| i.modifiers.alt), ..Default::default() }).max_height(cao_100).min_scrolled_height(cao_100).auto_shrink([false, false]).show(ui, |ui| {
                         let rong_vung = ui.available_width().max(kich.x);
                         let (vung, _) = ui.allocate_exact_size(egui::vec2(rong_vung, kich.y.max(cao_100)), egui::Sense::hover());
                         let hop = Rect::from_center_size(vung.center(), kich).translate(egui::vec2(lech_moi, 0.0));
