@@ -1,4 +1,6 @@
 //! Đọc chữ in ở dải đầu trang scan bằng PP-OCRv6 tiny (2 mô hình ONNX nhúng trong exe: tìm dòng chữ, đọc chữ).
+//! Mô hình đọc chữ thay được bằng gói tải về cùng họ PaddleOCR CTC (`goi_mo_hinh_chu`): thông số khác nhau giữa các
+//! mô hình (thứ tự màu, cao dòng, rộng tối đa, lớp dấu cách) nằm ở `ThongSoDoc`. Nạp xong luôn đọc thử dòng mẫu.
 //!
 //! Chỉ đọc `DAI_DAU` chiều cao trang tính từ mép trên (nơi có quốc hiệu, ngày tháng, tên loại văn bản), lấy thẳng từ
 //! ảnh trang đã render cho các bước khác — không render thêm. Trang coi như đã đứng thẳng: mỗi dòng chữ là 1 hộp
@@ -12,14 +14,15 @@ use ort::value::Tensor;
 static MO_HINH_DO: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/chu_do_v6_tiny.onnx"));
 static MO_HINH_DOC: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/chu_doc_v6_tiny.onnx"));
 static TU_DIEN: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/chu_tu_dien_v6.txt"));
+/// Ảnh dòng "CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM" (PNG xám cao 48, font Google Sans Flex) để thử mô hình lúc nạp.
+static DONG_THU: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/chu_dong_thu.png"));
+const CHU_THU: &str = "CONGHOAXAHOICHUNGHIAVIETNAM";
 
 /// Phần chiều cao trang (từ mép trên) được đọc chữ.
 pub const DAI_DAU: f32 = 0.3;
 /// Bề rộng ảnh đưa vào mô hình tìm dòng chữ (trang A5 scan nhỏ cũng được phóng lên cỡ này).
 const RONG_DO: usize = 1024;
 const CAO_DO_TOI_DA: usize = 1536;
-const CAO_DONG: usize = 48;
-const RONG_DONG_TOI_DA: usize = 1280;
 const SO_DONG_TOI_DA: usize = 80;
 /// Điểm ảnh từ mức này là chữ; hộp có trung bình dưới `NGUONG_HOP` bị bỏ; hộp nới thêm `NOI_HOP` × diện tích / chu vi.
 const NGUONG_DIEM: f32 = 0.3;
@@ -28,27 +31,88 @@ const NOI_HOP: f32 = 1.6;
 /// Dòng đọc ra ngắn hơn bấy nhiêu ký tự (sau chuẩn hoá) là nhiễu, không giữ.
 const DONG_NGAN_NHAT: usize = 3;
 
+/// Thông số đưa ảnh dòng vào mô hình đọc chữ (khác nhau giữa các mô hình cùng họ).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub struct ThongSoDoc {
+    /// Kênh màu theo thứ tự B, G, R (mô hình huấn luyện bằng Paddle gốc) thay cho R, G, B.
+    pub bgr: bool,
+    /// Chiều cao ảnh dòng (điểm ảnh).
+    pub cao: usize,
+    /// Bề rộng ảnh dòng tối đa; dòng dài hơn bị bóp lại.
+    pub rong_toi_da: usize,
+    /// Lớp cuối của đầu ra là dấu cách (không có trong từ điển).
+    pub dau_cach_cuoi: bool,
+}
+
+impl ThongSoDoc {
+    /// Mô hình nhúng trong exe (PP-OCRv6 tiny).
+    pub const NHUNG: Self = Self { bgr: false, cao: 48, rong_toi_da: 1280, dau_cach_cuoi: true };
+}
+
 /// Phiên chạy 2 mô hình; mỗi luồng giữ 1 phiên riêng.
 pub struct MoHinhChu {
     tim: Session,
     doc: Session,
-    /// Ký tự theo lớp đầu ra: 0 = trống, cuối = dấu cách.
+    /// Ký tự theo lớp đầu ra: 0 = trống, cuối = dấu cách (nếu `ts.dau_cach_cuoi`).
     ky_tu: Vec<char>,
+    ts: ThongSoDoc,
+}
+
+fn phien(du_lieu: &[u8]) -> Result<Session, String> {
+    Session::builder()
+        .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
+        .and_then(|b| b.with_intra_threads(1))
+        .and_then(|b| b.commit_from_memory(du_lieu))
+        .map_err(|e| e.to_string())
 }
 
 impl MoHinhChu {
+    /// Mô hình nhúng trong exe.
     pub fn nap() -> Result<Self, String> {
-        let nap = |du_lieu: &[u8]| {
-            Session::builder()
-                .and_then(|b| b.with_optimization_level(GraphOptimizationLevel::Level3))
-                .and_then(|b| b.with_intra_threads(1))
-                .and_then(|b| b.commit_from_memory(du_lieu))
-                .map_err(|e| e.to_string())
-        };
+        Self::nap_tu(MO_HINH_DOC, TU_DIEN, ThongSoDoc::NHUNG)
+    }
+
+    /// Mô hình tìm dòng nhúng + mô hình đọc chữ `doc` (ONNX) với từ điển `tu_dien` (mỗi dòng 1 ký tự). Từ chối khi số
+    /// lớp đầu ra không khớp từ điển hoặc không đọc được dòng mẫu.
+    pub fn nap_tu(doc: &[u8], tu_dien: &str, ts: ThongSoDoc) -> Result<Self, String> {
+        if ts.cao < 16 || ts.rong_toi_da < ts.cao {
+            return Err(format!("thông số mô hình sai: cao {}, rộng tối đa {}", ts.cao, ts.rong_toi_da));
+        }
         let mut ky_tu = vec!['\0'];
-        ky_tu.extend(TU_DIEN.chars().filter(|c| !matches!(c, '\n' | '\r')));
-        ky_tu.push(' ');
-        Ok(Self { tim: nap(MO_HINH_DO)?, doc: nap(MO_HINH_DOC)?, ky_tu })
+        ky_tu.extend(tu_dien.lines().filter_map(|d| d.trim_end_matches(['\r', '\n']).chars().next()));
+        if ts.dau_cach_cuoi {
+            ky_tu.push(' ');
+        }
+        let doc = phien(doc)?;
+        if let Some(&so_lop) = doc.outputs.first().and_then(|o| o.output_type.tensor_shape()).and_then(|s| s.last()) {
+            if so_lop > 0 && so_lop as usize != ky_tu.len() {
+                return Err(format!("mô hình có {so_lop} lớp nhưng từ điển cho {} lớp", ky_tu.len()));
+            }
+        }
+        let mut mh = Self { tim: phien(MO_HINH_DO)?, doc, ky_tu, ts };
+        mh.thu()?;
+        Ok(mh)
+    }
+
+    /// Đọc dòng mẫu nhúng; sau khi bỏ dấu phải gần đúng "CONG HOA XA HOI CHU NGHIA VIET NAM" (sai ≤ 1/4 như so từ khoá).
+    fn thu(&mut self) -> Result<(), String> {
+        let (rgb, rong, cao) = giai_png_xam(DONG_THU)?;
+        let doc = chuan(&self.doc_dong(&rgb, rong, cao, [0.0, 0.0, rong as f32, cao as f32])?);
+        if super::khop_tu::tim_mo(CHU_THU.as_bytes(), doc.as_bytes()).is_none() {
+            return Err(format!("mô hình đọc sai dòng mẫu (ra \"{doc}\")"));
+        }
+        Ok(())
+    }
+
+    /// Đọc 1 dòng chữ ở vùng `v` `[x0, y0, x1, y1]` của ảnh RGB: chuỗi thô (giữ dấu, NFC theo từ điển).
+    fn doc_dong(&mut self, rgb: &[u8], rong: usize, cao: usize, v: [f32; 4]) -> Result<String, String> {
+        let (w, c) = (v[2] - v[0], v[3] - v[1]);
+        let cao_dong = self.ts.cao;
+        let rong_dong = ((cao_dong as f32 * w / c).ceil() as usize).clamp(16, self.ts.rong_toi_da);
+        let x = Tensor::from_array(([1usize, 3, cao_dong, rong_dong], lay_mau(rgb, rong, cao, v, rong_dong, cao_dong, self.ts.bgr))).map_err(|e| e.to_string())?;
+        let kq = self.doc.run(ort::inputs![x]).map_err(|e| e.to_string())?;
+        let (_, p) = kq[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+        Ok(giai_ma_ctc(p, &self.ky_tu))
     }
 
     /// Các dòng chữ ở dải đầu trang của ảnh RGB, đã chuẩn hoá để so từ khoá (`khop_tu::chuan`: bỏ dấu, chữ hoa, chỉ
@@ -60,7 +124,7 @@ impl MoHinhChu {
         }
         let h = (((cao_dai * RONG_DO) as f32 / rong as f32 / 32.0).round() as usize).max(1).min(CAO_DO_TOI_DA / 32) * 32;
         let vung = [0.0, 0.0, rong as f32, cao_dai as f32];
-        let x = Tensor::from_array(([1usize, 3, h, RONG_DO], lay_mau(rgb, rong, cao, vung, RONG_DO, h))).map_err(|e| e.to_string())?;
+        let x = Tensor::from_array(([1usize, 3, h, RONG_DO], lay_mau(rgb, rong, cao, vung, RONG_DO, h, false))).map_err(|e| e.to_string())?;
         let mut hop = {
             let ra = self.tim.run(ort::inputs![x]).map_err(|e| e.to_string())?;
             let (_, p) = ra[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
@@ -79,11 +143,7 @@ impl MoHinhChu {
             if w < 8.0 || c < 8.0 || c > w * 1.5 {
                 continue;
             }
-            let rong_dong = ((CAO_DONG as f32 * w / c).ceil() as usize).clamp(16, RONG_DONG_TOI_DA);
-            let x = Tensor::from_array(([1usize, 3, CAO_DONG, rong_dong], lay_mau(rgb, rong, cao, v, rong_dong, CAO_DONG))).map_err(|e| e.to_string())?;
-            let kq = self.doc.run(ort::inputs![x]).map_err(|e| e.to_string())?;
-            let (_, p) = kq[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-            let dong = chuan(&giai_ma_ctc(p, &self.ky_tu));
+            let dong = chuan(&self.doc_dong(rgb, rong, cao, v)?);
             if dong.len() >= DONG_NGAN_NHAT {
                 if !ra.is_empty() {
                     ra.push('\n');
@@ -96,8 +156,8 @@ impl MoHinhChu {
 }
 
 /// Lấy vùng `[x0, y0, x1, y1]` (điểm ảnh) của ảnh RGB thành tensor CHW `rong_ra` × `cao_ra`, nội suy song tuyến tính,
-/// chuẩn hoá (x/255 − 0,5)/0,5.
-fn lay_mau(rgb: &[u8], rong: usize, cao: usize, vung: [f32; 4], rong_ra: usize, cao_ra: usize) -> Vec<f32> {
+/// chuẩn hoá (x/255 − 0,5)/0,5; `bgr` = đảo kênh ra theo thứ tự B, G, R.
+fn lay_mau(rgb: &[u8], rong: usize, cao: usize, vung: [f32; 4], rong_ra: usize, cao_ra: usize, bgr: bool) -> Vec<f32> {
     let n = rong_ra * cao_ra;
     let mut ra = vec![0f32; 3 * n];
     let (bx, by) = ((vung[2] - vung[0]) / rong_ra as f32, (vung[3] - vung[1]) / cao_ra as f32);
@@ -118,7 +178,8 @@ fn lay_mau(rgb: &[u8], rong: usize, cao: usize, vung: [f32; 4], rong_ra: usize, 
             for k in 0..3 {
                 let tren = d0[a + k] as f32 * (1.0 - tx) + d0[b + k] as f32 * tx;
                 let duoi = d1[a + k] as f32 * (1.0 - tx) + d1[b + k] as f32 * tx;
-                ra[k * n + i * rong_ra + j] = (tren * (1.0 - ty) + duoi * ty) / 127.5 - 1.0;
+                let kenh = if bgr { 2 - k } else { k };
+                ra[kenh * n + i * rong_ra + j] = (tren * (1.0 - ty) + duoi * ty) / 127.5 - 1.0;
             }
         }
     }
@@ -169,6 +230,24 @@ fn tim_hop(p: &[f32], rong: usize, cao: usize) -> Vec<[f32; 4]> {
         ra.push([x0 as f32 - noi, y0 as f32 - noi, x0 as f32 + w + noi, y0 as f32 + h + noi]);
     }
     ra
+}
+
+/// Giải PNG xám (hoặc RGB) thành ảnh RGB 8 bit.
+fn giai_png_xam(du_lieu: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    let mut d = png::Decoder::new(std::io::Cursor::new(du_lieu));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut r = d.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0u8; r.output_buffer_size().ok_or("ảnh mẫu quá lớn")?];
+    let tt = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let (rong, cao) = (tt.width as usize, tt.height as usize);
+    let rgb = match tt.color_type {
+        png::ColorType::Grayscale => buf[..rong * cao].iter().flat_map(|&v| [v, v, v]).collect(),
+        png::ColorType::GrayscaleAlpha => buf[..rong * cao * 2].chunks_exact(2).flat_map(|v| [v[0], v[0], v[0]]).collect(),
+        png::ColorType::Rgb => buf[..rong * cao * 3].to_vec(),
+        png::ColorType::Rgba => buf[..rong * cao * 4].chunks_exact(4).flat_map(|v| [v[0], v[1], v[2]]).collect(),
+        c => return Err(format!("ảnh mẫu kiểu {c:?} chưa hỗ trợ")),
+    };
+    Ok((rgb, rong, cao))
 }
 
 /// Giải mã CTC tham lam: mỗi bước lấy lớp điểm cao nhất, gộp lớp lặp liền nhau, bỏ lớp trống (0).
@@ -227,9 +306,35 @@ mod tests {
     fn lay_mau_giu_gia_tri_va_chuan_hoa() {
         // Ảnh 2×2: trái đen, phải trắng → lấy đúng cỡ thì giữ nguyên, kênh nào cũng −1 / +1
         let rgb = [0u8, 0, 0, 255, 255, 255, 0, 0, 0, 255, 255, 255];
-        let x = lay_mau(&rgb, 2, 2, [0.0, 0.0, 2.0, 2.0], 2, 2);
+        let x = lay_mau(&rgb, 2, 2, [0.0, 0.0, 2.0, 2.0], 2, 2, false);
         assert_eq!(x, vec![-1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0]);
-        let giua = lay_mau(&rgb, 2, 2, [0.0, 0.0, 2.0, 2.0], 1, 1);
+        let giua = lay_mau(&rgb, 2, 2, [0.0, 0.0, 2.0, 2.0], 1, 1, false);
         assert!(giua.iter().all(|v| v.abs() < 1e-5), "điểm giữa là trung bình 2 bên");
+        // BGR: điểm đỏ thuần vào kênh cuối
+        let do_ = [255u8, 0, 0];
+        assert_eq!(lay_mau(&do_, 1, 1, [0.0, 0.0, 1.0, 1.0], 1, 1, true), vec![-1.0, -1.0, 1.0]);
+    }
+
+    #[test]
+    fn mo_hinh_nhung_doc_duoc_dong_mau() {
+        let mut mh = MoHinhChu::nap().unwrap();
+        let (rgb, rong, cao) = giai_png_xam(DONG_THU).unwrap();
+        assert_eq!(chuan(&mh.doc_dong(&rgb, rong, cao, [0.0, 0.0, rong as f32, cao as f32]).unwrap()), CHU_THU);
+    }
+
+    #[test]
+    fn tu_choi_tu_dien_lech_so_lop_va_thong_so_sai() {
+        let thieu: String = TU_DIEN.lines().skip(1).collect::<Vec<_>>().join("\n");
+        let e = MoHinhChu::nap_tu(MO_HINH_DOC, &thieu, ThongSoDoc::NHUNG).err().unwrap();
+        assert!(e.contains("lớp"), "{e}");
+        assert!(MoHinhChu::nap_tu(MO_HINH_DOC, TU_DIEN, ThongSoDoc { cao: 8, ..ThongSoDoc::NHUNG }).is_err());
+    }
+
+    #[test]
+    fn tu_choi_mo_hinh_doc_sai_dong_mau() {
+        // Từ điển đủ số lớp nhưng xáo ký tự → đọc ra rác → bị từ chối ở bước thử
+        let xao: String = TU_DIEN.lines().rev().collect::<Vec<_>>().join("\n");
+        let e = MoHinhChu::nap_tu(MO_HINH_DOC, &xao, ThongSoDoc::NHUNG).err().unwrap();
+        assert!(e.contains("dòng mẫu"), "{e}");
     }
 }

@@ -4,6 +4,7 @@
 pub(crate) mod chi_so_trang;
 pub(crate) mod doc_chu;
 pub(crate) mod doc_ma;
+pub(crate) mod goi_mo_hinh_chu;
 pub(crate) mod dung_luong;
 pub(crate) mod hang_doi;
 pub(crate) mod huong_trang;

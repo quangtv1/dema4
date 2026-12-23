@@ -68,7 +68,7 @@ impl TuKhoa {
 
 /// Tìm `k` trong `t` cho lệch (thêm / bớt / đổi ký tự) tối đa 1/4 độ dài `k`; trả vị trí ngay sau chỗ khớp ít lệch
 /// nhất (bằng nhau thì lấy chỗ sớm nhất).
-fn tim_mo(k: &[u8], t: &[u8]) -> Option<usize> {
+pub(super) fn tim_mo(k: &[u8], t: &[u8]) -> Option<usize> {
     let cho_phep = k.len() / 4;
     // cot[i] = lệch nhỏ nhất giữa k[..i] và một đoạn của t kết thúc ở ký tự đang xét
     let mut cot: Vec<usize> = (0..=k.len()).collect();
