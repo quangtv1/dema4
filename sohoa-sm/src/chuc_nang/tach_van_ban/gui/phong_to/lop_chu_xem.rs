@@ -18,7 +18,8 @@ use crate::giao_dien::chu_de;
 type Khoa = (usize, u32, u16);
 
 const SO_NHO: usize = 64;
-/// Khung dòng: xanh nhạt = lớp chữ sẵn có / vừa quét; cam = lớp chữ app này đã ghi (Tách PDF 2 lớp).
+/// Khung dòng: xanh nhạt = lớp chữ sẵn có của PDF; cam = chữ do mô hình của app đọc (quét ngay lúc xem, hoặc lớp chữ
+/// app đã ghi khi Tách PDF 2 lớp).
 const MAU_KHUNG: Color32 = Color32::from_rgb(110, 175, 235);
 const MAU_KHUNG_APP: Color32 = Color32::from_rgb(240, 140, 40);
 
@@ -141,7 +142,7 @@ impl LopChuXem {
                 if d.is_empty() {
                     nhan_goc(ui, anh, "Trang không có dòng chữ");
                 }
-                lenh = self.ve_dong(ui, anh, &d, MAU_KHUNG);
+                lenh = self.ve_dong(ui, anh, &d, MAU_KHUNG_APP);
             }
         }
         lenh
