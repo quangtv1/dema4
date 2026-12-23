@@ -39,7 +39,7 @@ impl ManTach {
             self.hop_xn_tach = false;
             return;
         };
-        let (index, trang) = (b.tong.index as usize, b.tong.trang as usize);
+        let (index, trang, da_xoa) = (b.tong.index as usize, b.tong.trang as usize, b.tong.da_xoa as usize);
         let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
         let ghi_ra = cfg.ghi_ra;
         let noi_ghi = match &ra {
@@ -57,7 +57,7 @@ impl ManTach {
         let mut hang = vec![
             ("Hồ sơ", format!("*{}* hồ sơ PDF", so_nguyen(b.ho_so.len()))),
             ("Văn bản tạo ra", format!("*{}* văn bản", so_nguyen(tong.so_van_ban))),
-            ("Trang", format!("giữ *{}* · bỏ *{}* ({} tờ index, {} trang trắng)", so_nguyen(tong.so_trang), so_nguyen(index + trang), so_nguyen(index), so_nguyen(trang))),
+            ("Trang", format!("giữ *{}* · bỏ *{}* ({} tờ index, {} trang trắng, {} trang đã xoá)", so_nguyen(tong.so_trang), so_nguyen(index + trang + da_xoa), so_nguyen(index), so_nguyen(trang), so_nguyen(da_xoa))),
         ];
         // Chip Cắt nâng cao không lưu: nhắc lại ngay trước khi tách để khỏi quên chip còn bật
         if b.cat().co_chip() {
