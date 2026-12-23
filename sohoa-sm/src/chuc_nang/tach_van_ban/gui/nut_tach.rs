@@ -35,7 +35,9 @@ pub(super) struct TienDoTach {
     hs_xong: AtomicUsize,
     vb_xong: AtomicUsize,
     loi: AtomicUsize,
-    /// Mọi văn bản đã ghi (kể cả hồ sơ đang dở) — để ước thời gian còn lại.
+    /// Trang đã xử lý (báo từng trang, kể cả văn bản đang ghi dở) — phần trăm và ước thời gian còn lại.
+    trang_xu_ly: AtomicUsize,
+    /// Mọi văn bản đã ghi (kể cả hồ sơ đang dở).
     trang_ghi: AtomicUsize,
     byte_ghi: AtomicU64,
     /// Chỉ các hồ sơ đã tách trọn — dòng "Đã xong".
@@ -49,6 +51,9 @@ impl TienDoTach {
     fn nhan(&self, sk: SuKienTach) {
         match sk {
             SuKienTach::BatDauVanBan { ten, .. } => *self.ten_dang.lock().unwrap_or_else(|e| e.into_inner()) = ten,
+            SuKienTach::XongTrang { so, .. } => {
+                self.trang_xu_ly.fetch_add(so, Ordering::Relaxed);
+            }
             SuKienTach::XongVanBan { so_trang, dung_luong, .. } => {
                 self.vb_xong.fetch_add(1, Ordering::Relaxed);
                 self.trang_ghi.fetch_add(so_trang, Ordering::Relaxed);
@@ -63,6 +68,30 @@ impl TienDoTach {
                 }
             }
         }
+    }
+}
+
+impl DangTach {
+    /// Phần đã xong (0..1): theo trang đã xử lý khi biết tổng trang, không thì theo văn bản / hồ sơ.
+    pub(super) fn phan_xong(&self) -> f32 {
+        let td = &self.tien_do;
+        if self.tong_trang > 0 {
+            (td.trang_xu_ly.load(Ordering::Relaxed) as f32 / self.tong_trang as f32).min(1.0)
+        } else if self.tong_vb > 0 {
+            td.vb_xong.load(Ordering::Relaxed) as f32 / self.tong_vb as f32
+        } else {
+            td.hs_xong.load(Ordering::Relaxed) as f32 / self.tong.max(1) as f32
+        }
+    }
+
+    /// Thời gian còn lại ước theo tốc độ trang đã xử lý; chưa xong trang nào → `None`.
+    pub(super) fn con_lai(&self) -> Option<(Duration, f64)> {
+        let xong = self.tien_do.trang_xu_ly.load(Ordering::Relaxed);
+        if xong == 0 || self.tong_trang == 0 {
+            return None;
+        }
+        let giay = self.bat_dau.elapsed().as_secs_f64().max(0.001);
+        Some((Duration::from_secs_f64(giay / xong as f64 * self.tong_trang.saturating_sub(xong) as f64), xong as f64 / giay))
     }
 }
 
@@ -372,19 +401,19 @@ impl ManTach {
         let (trang_ghi, byte_ghi) = (lay(&td.trang_ghi), td.byte_ghi.load(Ordering::Relaxed));
         let (trang_tron, byte_tron) = (lay(&td.trang_tron), td.byte_tron.load(Ordering::Relaxed));
         let mb = |b: u64| so_nguyen((b as f64 / 1_048_576.0).round() as usize);
-        let phan = if t.tong_vb > 0 { vb_xong as f32 / t.tong_vb as f32 } else { hs_xong as f32 / t.tong.max(1) as f32 };
+        let phan = t.phan_xong();
         let chu_thanh = format!("{}/{} hồ sơ · {}/{} văn bản · {}%", hs_xong, t.tong, so_nguyen(vb_xong), so_nguyen(t.tong_vb), (phan * 100.0) as u32);
         let ten_dang = td.ten_dang.lock().map(|s| s.clone()).unwrap_or_default();
         let ten_dang = if ten_dang.is_empty() { "…".to_string() } else { ten_dang };
         let da_xong = format!("{} hồ sơ · {} trang · {} MB", hs_xong, so_nguyen(trang_tron), mb(byte_tron));
         let tg = t.bat_dau.elapsed();
         let giay = tg.as_secs_f64().max(0.001);
-        let (thoi_gian, toc_do) = if trang_ghi > 0 {
-            let con = Duration::from_secs_f64(giay / trang_ghi as f64 * t.tong_trang.saturating_sub(trang_ghi) as f64);
+        let _ = trang_ghi;
+        let (thoi_gian, toc_do) = if let Some((con, toc)) = t.con_lai() {
             let xong_luc = (chrono::Local::now() + chrono::Duration::from_std(con).unwrap_or_default()).format("%H:%M");
             (
                 format!("Đã chạy {} · còn ~{} (xong {xong_luc})", crate::giao_dien::dinh_dang::gio_phut_giay(tg), crate::giao_dien::dinh_dang::gio_phut_giay(con)),
-                format!("{} trang/giây · {} MB/giây", (trang_ghi as f64 / giay).round() as usize, so_thuc(byte_ghi as f64 / 1_048_576.0 / giay)),
+                format!("{} trang/giây · {} MB/giây", so_thuc(toc), so_thuc(byte_ghi as f64 / 1_048_576.0 / giay)),
             )
         } else {
             (format!("Đã chạy {} · còn: đang tính…", crate::giao_dien::dinh_dang::gio_phut_giay(tg)), "—".to_string())

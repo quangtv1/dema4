@@ -124,11 +124,7 @@ fn ty_le_phu(ctm: Ma6, hop: [f32; 4]) -> f64 {
 /// Trang `so` (từ 0) là trang scan: 1 ảnh phủ ≥ 90 % khung trang và chữ nhìn thấy < 2 % diện tích (chữ ẩn của lớp OCR
 /// cũ không tính). Trang có chữ: **gỡ chữ trang đó trong `doc`** để so (dùng bản mở riêng).
 pub fn la_trang_scan(doc: &PdfDocument, so: usize) -> Result<bool, String> {
-    let obj = doc.find_page(so as i32).map_err(loi)?;
-    let hop = super::cat::hop_hien_thi(&obj)?;
-    let q = super::duyet_anh::quet_trang(doc, &obj)?;
-    let phu = q.anh.iter().map(|l| l.ctm).chain(q.inline.iter().copied()).map(|m| ty_le_phu(m, hop)).fold(0.0, f64::max);
-    if phu < PHU_TOI_THIEU {
+    if !co_anh_phu_kin(doc, so)? {
         return Ok(false);
     }
     if !super::lop_chu::co_chu(doc, so) {
@@ -144,11 +140,20 @@ pub fn la_trang_scan(doc: &PdfDocument, so: usize) -> Result<bool, String> {
     Ok((doi as f64) < CHU_THAY_TOI_DA * (truoc.rong * truoc.cao) as f64)
 }
 
-/// File có ít nhất 1 trang scan (để quyết có phải dựng lại file thay vì chép nguyên).
+/// Trang `so` (từ 0) có 1 ảnh phủ ≥ 90 % khung trang — chỉ đọc nội dung trang, không dựng hình.
+fn co_anh_phu_kin(doc: &PdfDocument, so: usize) -> Result<bool, String> {
+    let obj = doc.find_page(so as i32).map_err(loi)?;
+    let hop = super::cat::hop_hien_thi(&obj)?;
+    let q = super::duyet_anh::quet_trang(doc, &obj)?;
+    Ok(q.anh.iter().map(|l| l.ctm).chain(q.inline.iter().copied()).map(|m| ty_le_phu(m, hop)).fold(0.0, f64::max) >= PHU_TOI_THIEU)
+}
+
+/// File có thể có trang scan (trang có ảnh phủ kín) — để quyết dựng lại file thay vì chép nguyên. Chỉ xét ảnh, không
+/// dựng hình (nhanh cả với file nghìn trang); trang ảnh phủ kín mà chữ máy nhiều vẫn được giữ nguyên lúc ghi.
 pub fn co_trang_scan(pdf: &Path) -> bool {
     let Some(doc) = pdf.to_str().and_then(|p| PdfDocument::open(p).ok()) else { return false };
     let n = doc.page_count().unwrap_or(0).max(0) as usize;
-    (0..n).any(|so| la_trang_scan(&doc, so).unwrap_or(false))
+    (0..n).any(|so| co_anh_phu_kin(&doc, so).unwrap_or(false))
 }
 
 /// Kết quả đọc chữ 1 trang scan: dòng (điểm ảnh của ảnh đúng chiều hiển thị) + cỡ ảnh đó.
@@ -235,11 +240,12 @@ pub fn thay_lop_chu(dst: &mut PdfDocument, thu_tu: usize, font: &FontLopChu, kq:
     trang.dict_put("Contents", moi).map_err(loi)
 }
 
-/// Pool đọc chữ khi ghi PDF 2 lớp: ít luồng (mỗi luồng giữ 1 mô hình trong RAM).
+/// Pool đọc chữ khi ghi PDF 2 lớp: số lõi trừ 2 (chừa cho giao diện + ghi file), tối đa 8 — mỗi luồng giữ 1 mô hình
+/// trong RAM và chạy mô hình 1 luồng (đọc dòng là phần tốn nhất, ~50 ms/dòng, nên chia trang ra nhiều lõi).
 pub fn pool_doc_chu() -> &'static rayon::ThreadPool {
     static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
     POOL.get_or_init(|| {
-        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).div_ceil(2).clamp(1, 4);
+        let n = std::thread::available_parallelism().map_or(2, |n| n.get()).saturating_sub(2).clamp(1, 8);
         rayon::ThreadPoolBuilder::new().num_threads(n).thread_name(|i| format!("doc-chu-{i}")).build().expect("tạo luồng đọc chữ")
     })
 }
@@ -347,7 +353,7 @@ mod tests {
         assert!(co_trang_scan(&nguon));
 
         let ra = thu.join("ra.pdf");
-        let (cb, so_doc) = super::super::cat::cat_bang_ghep_2_lop(&nguon, &[(1, 0), (2, 0), (3, 90)], &ra, None, &crate::chung::cau_hinh::CauHinhNen::TAT, "").unwrap();
+        let (cb, so_doc) = super::super::cat::cat_bang_ghep_2_lop(&nguon, &[(1, 0), (2, 0), (3, 90)], &ra, None, &crate::chung::cau_hinh::CauHinhNen::TAT, "", &|| {}).unwrap();
         assert!(cb.is_empty(), "{cb:?}");
         assert_eq!(so_doc, 2);
         let d = mupdf::Document::open(ra.to_str().unwrap()).unwrap();

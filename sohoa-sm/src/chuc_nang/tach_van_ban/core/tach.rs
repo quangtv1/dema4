@@ -120,6 +120,9 @@ pub struct DongLog {
 pub enum SuKienTach {
     /// Bắt đầu ghi 1 văn bản (`ten` = tên file ra).
     BatDauVanBan { ho_so: usize, ten: String },
+    /// Xong thêm `so` trang của văn bản đang ghi (báo từng trang khi ghép lại, cả văn bản khi chép nguyên). Tổng các lần
+    /// báo của 1 văn bản = số trang của nó.
+    XongTrang { ho_so: usize, so: usize },
     /// Ghi xong 1 văn bản.
     XongVanBan { ho_so: usize, so_trang: usize, dung_luong: u64 },
     /// Hồ sơ xong (kể cả lỗi): tổng trang / byte đã ghi của hồ sơ đó.
@@ -232,9 +235,17 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
             return Err(format!("văn bản {} trùng đúng file gốc — chọn Ghi ra = Ghi đè hoặc đổi mẫu tên", ra.display()));
         }
         bao(SuKienTach::BatDauVanBan { ho_so: chi_so, ten: ten.clone() });
+        // Trang đã báo của văn bản này: phần còn lại báo nốt khi văn bản xong
+        let da_bao = std::sync::atomic::AtomicUsize::new(0);
+        let bao_trang = || {
+            da_bao.fetch_add(1, Ordering::Relaxed);
+            bao(SuKienTach::XongTrang { ho_so: chi_so, so: 1 });
+        };
+        let bao_not = || bao(SuKienTach::XongTrang { ho_so: chi_so, so: vb.trang_giu.len().saturating_sub(da_bao.load(Ordering::Relaxed)) });
         let ghi = if giu_nguyen {
             // Đích là chính file gốc và không đổi gì: giữ nguyên, không ghi
             let dung_luong = std::fs::metadata(&ra).map(|m| m.len()).unwrap_or(0);
+            bao_not();
             bao(SuKienTach::XongVanBan { ho_so: chi_so, so_trang: vb.trang_giu.len(), dung_luong });
             da_ghi.insert(ten);
             dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, trang_dai: vb.trang_dai.clone(), file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
@@ -250,12 +261,12 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
             };
             let bo = BoSuaTrang { pool: crate::chuc_nang::xoa_ghim::core::xuat::pool(), can_sua: &co_xoa, sua: &sua };
             let kq = match ocr {
-                Some(ma) => crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, Some(&bo), &tuy.nen, ma),
-                None => cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen).map(|cb| (cb, 0)),
+                Some(ma) => crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, Some(&bo), &tuy.nen, ma, &bao_trang),
+                None => cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen, &bao_trang).map(|cb| (cb, 0)),
             };
             ghi_lop_chu(kq, &mut canh_bao_xoa).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         } else if let Some(ma) = ocr {
-            let kq = crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, None, &tuy.nen, ma);
+            let kq = crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, None, &tuy.nen, ma, &bao_trang);
             ghi_lop_chu(kq, &mut canh_bao_xoa).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         } else if dai.nguyen_ven {
             // Không nhãn, không xoay: chép từng byte (giữ cả chữ ký số), không ghi lại bằng MuPDF
@@ -268,6 +279,7 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
             return Err(e);
         }
         let dung_luong = std::fs::metadata(&ra).map(|m| m.len()).unwrap_or(0);
+        bao_not();
         bao(SuKienTach::XongVanBan { ho_so: chi_so, so_trang: vb.trang_giu.len(), dung_luong });
         da_ghi.insert(ten);
         dong.push(DongLog { file_vao: ho_so.pdf.clone(), tu: vb.tu, den: vb.den, trang_dai: vb.trang_dai.clone(), file_ra: ra, trang_bo: vb.bo.clone(), so_trang: vb.trang_giu.len(), dung_luong });
@@ -614,6 +626,11 @@ pub(crate) mod tests {
         assert_eq!(kq.dong.len(), 4, "a: 1 | 3 | 4-5; b: nguyên");
         assert_eq!(dem(&|s| matches!(s, SuKienTach::BatDauVanBan { .. })), 4);
         assert_eq!(dem(&|s| matches!(s, SuKienTach::XongVanBan { .. })), 4);
+        // Tiến độ theo trang: tổng các lần báo = tổng trang ghi ra (thanh tiến độ tới đúng 100 %)
+        let tong = |f: &dyn Fn(&SuKienTach) -> usize| sk.iter().map(f).sum::<usize>();
+        let trang_bao = tong(&|s| if let SuKienTach::XongTrang { so, .. } = s { *so } else { 0 });
+        assert_eq!(trang_bao, tong(&|s| if let SuKienTach::XongVanBan { so_trang, .. } = s { *so_trang } else { 0 }));
+        assert_eq!(trang_bao, 6);
         let xong_hs: Vec<_> = sk.iter().filter_map(|s| if let SuKienTach::XongHoSo { ho_so, so_trang, dung_luong, loi } = s { Some((*ho_so, *so_trang, *dung_luong, *loi)) } else { None }).collect();
         assert_eq!(xong_hs.len(), 2);
         assert!(xong_hs.iter().any(|&(h, t, d, l)| h == 0 && t == 4 && d > 0 && !l), "{xong_hs:?}");

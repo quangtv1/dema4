@@ -24,8 +24,9 @@ pub const DAI_DAU: f32 = 0.3;
 const RONG_DO: usize = 1024;
 const CAO_DO_TOI_DA: usize = 1536;
 const SO_DONG_TOI_DA: usize = 80;
-/// Đọc cả trang: ảnh vào mô hình tìm dòng rộng hơn (chữ nhỏ trang A4), tối đa bấy nhiêu dòng.
-const RONG_DO_CA_TRANG: usize = 1600;
+/// Đọc cả trang: ảnh vào mô hình tìm dòng rộng hơn (chữ nhỏ trang A4), tối đa bấy nhiêu dòng. 1280 tìm đủ dòng như
+/// 1600 mà nhanh hơn ~40 % (đo trang A4 200 dpi 35 dòng: 0,43 s so với 0,70 s); phần lớn thời gian là đọc dòng.
+const RONG_DO_CA_TRANG: usize = 1280;
 const CAO_DO_CA_TRANG_TOI_DA: usize = 2560;
 const SO_DONG_CA_TRANG_TOI_DA: usize = 400;
 /// Điểm ảnh từ mức này là chữ; hộp có trung bình dưới `NGUONG_HOP` bị bỏ; hộp nới thêm `NOI_HOP` × diện tích / chu vi.
@@ -360,6 +361,39 @@ mod tests {
         // BGR: điểm đỏ thuần vào kênh cuối
         let do_ = [255u8, 0, 0];
         assert_eq!(lay_mau(&do_, 1, 1, [0.0, 0.0, 1.0, 1.0], 1, 1, true), vec![-1.0, -1.0, 1.0]);
+    }
+
+    /// Đo thời gian đọc cả trang A4 200 dpi 35 dòng: tìm dòng theo vài bề rộng + đọc dòng (gói `DEMA4_MO_HINH_VI`).
+    #[test]
+    #[ignore = "đo thời gian, cần gói tiếng Việt"]
+    fn do_thoi_gian_doc_ca_trang() {
+        let (dong, rd, cd) = giai_png_xam(DONG_THU).unwrap();
+        let (rong, cao) = (1654, 2339);
+        let mut rgb = vec![255u8; rong * cao * 3];
+        for k in 0..35 {
+            for y in 0..cd {
+                let o = ((150 + k * 60 + y) * rong + 150) * 3;
+                rgb[o..o + rd * 3].copy_from_slice(&dong[y * rd * 3..(y + 1) * rd * 3]);
+            }
+        }
+        let goc = std::path::PathBuf::from(std::env::var("DEMA4_MO_HINH_VI").expect("đặt DEMA4_MO_HINH_VI"));
+        let mut m = super::super::goi_mo_hinh_chu::nap_goi_trong(&goc, super::super::goi_mo_hinh_chu::GOI_PDF_2_LOP).unwrap();
+        for r in [1600usize, 1280, 960] {
+            let t = std::time::Instant::now();
+            let h = m.tim_dong(&rgb, rong, cao, cao, r, CAO_DO_CA_TRANG_TOI_DA).unwrap();
+            eprintln!("tìm dòng rộng {r}: {} dòng, {:?}", h.len(), t.elapsed());
+        }
+        let h = m.tim_dong(&rgb, rong, cao, cao, 960, CAO_DO_CA_TRANG_TOI_DA).unwrap();
+        let t = std::time::Instant::now();
+        let mut dung = 0;
+        for v in &h {
+            if chuan(&m.doc_dong(&rgb, rong, cao, *v).unwrap()) == CHU_THU {
+                dung += 1;
+            }
+        }
+        eprintln!("đọc {} dòng: {:?} ({dung} dòng đúng)", h.len(), t.elapsed());
+        let t = std::time::Instant::now();
+        eprintln!("doc_ca_trang: {} dòng, {:?}", m.doc_ca_trang(&rgb, rong, cao).unwrap().len(), t.elapsed());
     }
 
     #[test]

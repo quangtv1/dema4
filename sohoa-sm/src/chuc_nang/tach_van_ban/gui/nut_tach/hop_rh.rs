@@ -187,23 +187,17 @@ impl ManTach {
         let (trang_ghi, byte_ghi) = (lay(&td.trang_ghi), td.byte_ghi.load(Ordering::Relaxed));
         let (trang_tron, byte_tron) = (lay(&td.trang_tron), td.byte_tron.load(Ordering::Relaxed));
         let mb = |b: u64| so_nguyen((b as f64 / 1_048_576.0).round() as usize);
-        let phan = if t.tong_vb > 0 { vb_xong as f32 / t.tong_vb as f32 } else { hs_xong as f32 / t.tong.max(1) as f32 };
+        let phan = t.phan_xong();
         let so_phu = format!("{}/{} hồ sơ · {}/{} văn bản", hs_xong, t.tong, so_nguyen(vb_xong), so_nguyen(t.tong_vb));
         let ten_dang = td.ten_dang.lock().map(|s| s.clone()).unwrap_or_default();
         let ten_dang = if ten_dang.is_empty() { "…".to_string() } else { ten_dang };
         let da_xong = format!("Đã xong: {hs_xong} hồ sơ · {} trang · {} MB · lỗi: {loi}", so_nguyen(trang_tron), mb(byte_tron));
         let tg = t.bat_dau.elapsed();
         let giay = tg.as_secs_f64().max(0.001);
-        let thoi_gian = if trang_ghi > 0 {
-            let con = Duration::from_secs_f64(giay / trang_ghi as f64 * t.tong_trang.saturating_sub(trang_ghi) as f64);
+        let _ = trang_ghi;
+        let thoi_gian = if let Some((con, toc)) = t.con_lai() {
             let xong_luc = (chrono::Local::now() + chrono::Duration::from_std(con).unwrap_or_default()).format("%H:%M");
-            format!(
-                "Đã chạy {} · còn ~{} (xong {xong_luc}) · {} trang/giây · {} MB/giây",
-                gio_phut_giay(tg),
-                gio_phut_giay(con),
-                (trang_ghi as f64 / giay).round() as usize,
-                so_thuc(byte_ghi as f64 / 1_048_576.0 / giay)
-            )
+            format!("Đã chạy {} · còn ~{} (xong {xong_luc}) · {} trang/giây · {} MB/giây", gio_phut_giay(tg), gio_phut_giay(con), so_thuc(toc), so_thuc(byte_ghi as f64 / 1_048_576.0 / giay))
         } else {
             format!("Đã chạy {} · còn: đang tính…", gio_phut_giay(tg))
         };
