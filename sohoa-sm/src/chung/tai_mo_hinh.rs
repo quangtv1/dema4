@@ -69,7 +69,8 @@ fn chep_kiem(vao: &mut dyn Read, ra: &mut dyn Write, co: u64, sha: &str, tien_do
     Ok(())
 }
 
-pub fn tai_kiem(url: &str, dich: &Path, co: u64, sha: &str, tien_do: &dyn Fn(u64, u64), dung: &AtomicBool) -> Result<(), String> {
+/// GET `url`, trả thân trả lời khi mã 200 (lỗi mạng / mã khác → thông báo gọn).
+fn goi_get(url: &str) -> Result<ureq::Body, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
@@ -82,12 +83,25 @@ pub fn tai_kiem(url: &str, dich: &Path, co: u64, sha: &str, tien_do: &dyn Fn(u64
         _ => "Không kết nối được máy chủ tải mô hình (kiểm tra mạng)".to_string(),
     })?;
     match tl.status().as_u16() {
-        200 => {}
-        404 => return Err("Chưa có tệp mô hình trên máy chủ (mã 404)".into()),
-        m => return Err(format!("Máy chủ trả mã {m}")),
+        200 => Ok(tl.into_body()),
+        404 => Err("Chưa có tệp mô hình trên máy chủ (mã 404)".into()),
+        m => Err(format!("Máy chủ trả mã {m}")),
     }
-    let mut than = tl.into_body().into_reader();
+}
+
+pub fn tai_kiem(url: &str, dich: &Path, co: u64, sha: &str, tien_do: &dyn Fn(u64, u64), dung: &AtomicBool) -> Result<(), String> {
+    let mut than = goi_get(url)?.into_reader();
     ghi_an_toan(dich, |f| chep_kiem(&mut than, f, co, sha, tien_do, dung, "Mất kết nối khi đang tải"))
+}
+
+/// Tải file nhỏ (danh sách gói) vào bộ nhớ, tối đa `gioi_han` byte.
+pub fn tai_ve_bo_nho(url: &str, gioi_han: u64) -> Result<Vec<u8>, String> {
+    let mut b = Vec::new();
+    goi_get(url)?.into_reader().take(gioi_han + 1).read_to_end(&mut b).map_err(|_| "Mất kết nối khi đang tải".to_string())?;
+    if b.len() as u64 > gioi_han {
+        return Err("Tệp trên máy chủ quá lớn".into());
+    }
+    Ok(b)
 }
 
 pub fn nhap_kiem(nguon: &Path, dich: &Path, co: u64, sha: &str, dung: &AtomicBool) -> Result<(), String> {

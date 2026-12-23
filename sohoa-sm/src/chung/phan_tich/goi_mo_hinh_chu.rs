@@ -138,6 +138,153 @@ pub fn nap_theo_ma(ma: &str) -> Result<(MoHinhChu, Option<String>), String> {
     }
 }
 
+/// Danh sách gói trên kho công khai (cùng kho với mô hình Xoá ghim).
+pub const DIA_CHI_DANH_SACH: &str = "https://raw.githubusercontent.com/quangtv1/xoaghim/main/resources/models/chu/danh_sach_goi_chu.json";
+/// Gói lớn nhất nhận (mô hình + từ điển).
+const CO_TOI_DA: u64 = 200 << 20;
+
+/// 1 mục danh sách gói: mô tả + URL thư mục chứa các file của gói.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MucDanhSach {
+    #[serde(flatten)]
+    pub mo_ta: MoTaGoi,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DanhSachGoi {
+    pub goi: Vec<MucDanhSach>,
+}
+
+/// Đọc danh sách gói từ máy chủ.
+pub fn tai_danh_sach() -> Result<DanhSachGoi, String> {
+    phan_tich_danh_sach(&crate::chung::tai_mo_hinh::tai_ve_bo_nho(DIA_CHI_DANH_SACH, 1 << 20)?)
+}
+
+fn phan_tich_danh_sach(b: &[u8]) -> Result<DanhSachGoi, String> {
+    let ds: DanhSachGoi = serde_json::from_slice(b).map_err(|e| format!("danh sách gói sai cấu trúc: {e}"))?;
+    for m in &ds.goi {
+        m.mo_ta.kiem()?;
+        if !m.url.starts_with("https://") {
+            return Err(format!("gói {}: địa chỉ tải phải là https", m.mo_ta.ma));
+        }
+    }
+    Ok(ds)
+}
+
+/// Ghi gói vào `<goc>/.tai/<mã>/` bằng `ghi` (chép đủ file + `mo_ta.json`), nạp thử, đạt mới thay gói cũ `<goc>/<mã>/`.
+fn cai_qua_cho_tam(goc: &Path, mt: &MoTaGoi, ghi: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
+    mt.kiem()?;
+    if mt.doc.co + mt.tu_dien.co > CO_TOI_DA {
+        return Err("gói quá lớn".into());
+    }
+    let tam_goc = goc.join(".tai");
+    let tam = tam_goc.join(&mt.ma);
+    let _ = std::fs::remove_dir_all(&tam);
+    std::fs::create_dir_all(&tam).map_err(|e| format!("không tạo được thư mục gói: {e}"))?;
+    let kq = ghi(&tam)
+        .and_then(|_| std::fs::write(tam.join(FILE_MO_TA), serde_json::to_string_pretty(mt).unwrap_or_default()).map_err(|e| format!("không ghi được {FILE_MO_TA}: {e}")))
+        .and_then(|_| nap_goi_trong(&tam_goc, &mt.ma).map(|_| ()))
+        .and_then(|_| {
+            let dich = goc.join(&mt.ma);
+            let _ = std::fs::remove_dir_all(&dich);
+            std::fs::rename(&tam, &dich).map_err(|e| format!("không đổi tên thư mục gói: {e}"))
+        });
+    if kq.is_err() {
+        let _ = std::fs::remove_dir_all(&tam);
+    }
+    kq
+}
+
+/// Tải gói `ma` theo danh sách trên máy chủ về `goc`; `tien_do(đã, tổng)` theo tổng byte các file.
+fn tai_goi_ve(goc: &Path, ma: &str, tien_do: &dyn Fn(u64, u64), dung: &std::sync::atomic::AtomicBool) -> Result<(), String> {
+    let ds = tai_danh_sach()?;
+    let muc = ds.goi.into_iter().find(|m| m.mo_ta.ma == ma).ok_or_else(|| format!("máy chủ chưa có gói \"{ma}\""))?;
+    let mt = muc.mo_ta;
+    let tong = mt.doc.co + mt.tu_dien.co;
+    cai_qua_cho_tam(goc, &mt.clone(), |tam| {
+        let mut da = 0;
+        for f in [&mt.doc, &mt.tu_dien] {
+            let url = format!("{}/{}", muc.url.trim_end_matches('/'), f.file);
+            crate::chung::tai_mo_hinh::tai_kiem(&url, &tam.join(&f.file), f.co, &f.sha256, &|a, _| tien_do(da + a, tong), dung)?;
+            da += f.co;
+        }
+        Ok(())
+    })
+}
+
+/// Nhập gói từ file `.zip` phẳng (`mo_ta.json` + các file nó ghi); chỉ lấy đúng các file đó, kiểm cỡ + SHA-256.
+fn nhap_zip_vao(goc: &Path, zip: &Path) -> Result<String, String> {
+    use std::io::Read;
+    let f = std::fs::File::open(zip).map_err(|e| format!("không mở được tệp: {e}"))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|_| "không phải tệp .zip gói mô hình".to_string())?;
+    let mut doc_muc = |ten: &str, gioi_han: u64| -> Result<Vec<u8>, String> {
+        let mut m = z.by_name(ten).map_err(|_| format!("gói thiếu {ten}"))?;
+        let mut b = Vec::new();
+        m.by_ref().take(gioi_han + 1).read_to_end(&mut b).map_err(|_| format!("không đọc được {ten} trong gói"))?;
+        if b.len() as u64 > gioi_han {
+            return Err(format!("{ten} quá lớn"));
+        }
+        Ok(b)
+    };
+    let mt: MoTaGoi = serde_json::from_slice(&doc_muc(FILE_MO_TA, 1 << 20)?).map_err(|e| format!("{FILE_MO_TA} sai cấu trúc: {e}"))?;
+    mt.kiem()?;
+    let doc = doc_muc(&mt.doc.file, mt.doc.co.min(CO_TOI_DA))?;
+    let tu_dien = doc_muc(&mt.tu_dien.file, mt.tu_dien.co.min(CO_TOI_DA))?;
+    cai_qua_cho_tam(goc, &mt, |tam| {
+        std::fs::write(tam.join(&mt.doc.file), &doc).and_then(|_| std::fs::write(tam.join(&mt.tu_dien.file), &tu_dien)).map_err(|e| format!("không ghi được gói: {e}"))
+    })?;
+    Ok(mt.ma)
+}
+
+/// Lượt tải / nhập gói đang chạy — một lượt cho cả app (Cấu hình Tách, hộp xác nhận, hộp Xem lớn cùng thấy).
+static VIEC: std::sync::Mutex<Option<(String, crate::chung::tai_mo_hinh::TaiMoHinh)>> = std::sync::Mutex::new(None);
+
+fn khoa_viec() -> std::sync::MutexGuard<'static, Option<(String, crate::chung::tai_mo_hinh::TaiMoHinh)>> {
+    VIEC.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Bắt đầu tải gói `ma` ở nền (đang có lượt chạy dở thì giữ lượt đó).
+pub fn bat_dau_tai(ma: &str) {
+    let mut v = khoa_viec();
+    if v.as_ref().is_some_and(|(_, t)| !t.xong()) {
+        return;
+    }
+    let (ma2, goc) = (ma.to_string(), thu_muc_goc());
+    let t = crate::chung::tai_mo_hinh::TaiMoHinh::chay_nen(crate::chung::tai_mo_hinh::TrangThaiMoHinh::DangTai { da: 0, tong: 0 }, || {}, move |tien_do, dung| tai_goi_ve(&goc, &ma2, tien_do, dung));
+    *v = Some((ma.to_string(), t));
+}
+
+/// Bắt đầu nhập gói từ file `.zip` ở nền; `ma` = gói đang chờ (để biết trạng thái hiển thị cho gói nào).
+pub fn bat_dau_nhap(ma: &str, zip: PathBuf) {
+    let mut v = khoa_viec();
+    if v.as_ref().is_some_and(|(_, t)| !t.xong()) {
+        return;
+    }
+    let goc = thu_muc_goc();
+    let t = crate::chung::tai_mo_hinh::TaiMoHinh::chay_nen(crate::chung::tai_mo_hinh::TrangThaiMoHinh::KiemTra, || {}, move |_, _| nhap_zip_vao(&goc, &zip).map(|_| ()));
+    *v = Some((ma.to_string(), t));
+}
+
+/// Huỷ lượt đang chạy (xoá phần dở).
+pub fn huy_tai() {
+    if let Some((_, t)) = khoa_viec().as_ref() {
+        t.huy();
+    }
+}
+
+/// Trạng thái gói `ma` để hiển thị: lượt đang chạy / vừa xong cho gói này, không thì theo đĩa.
+pub fn trang_thai_goi(ma: &str) -> crate::chung::tai_mo_hinh::TrangThaiMoHinh {
+    use crate::chung::tai_mo_hinh::TrangThaiMoHinh as T;
+    match khoa_viec().as_ref() {
+        Some((m, t)) if m == ma => match t.trang_thai() {
+            T::SanSang | T::ChuaCo => T::theo(co_goi(ma)),
+            k => k,
+        },
+        _ => T::theo(co_goi(ma)),
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -230,6 +377,63 @@ pub(crate) mod tests {
         let (_, cb) = nap_theo_ma("goi-khong-ton-tai-xyz").unwrap();
         assert!(cb.unwrap().contains("dùng mô hình có sẵn"));
     }
+    #[test]
+    fn danh_sach_doc_dung_va_tu_choi_url_khong_https() {
+        let goc = thu_muc("ds");
+        let mt = tao_goi(&goc, "a", DOC_NHUNG, TU_DIEN_NHUNG, ThongSoDoc::NHUNG);
+        let ds = DanhSachGoi { goi: vec![MucDanhSach { mo_ta: mt.clone(), url: "https://x/a".into() }] };
+        let b = serde_json::to_vec(&ds).unwrap();
+        assert_eq!(phan_tich_danh_sach(&b).unwrap(), ds);
+        let sai = DanhSachGoi { goi: vec![MucDanhSach { mo_ta: mt, url: "http://x/a".into() }] };
+        assert!(phan_tich_danh_sach(&serde_json::to_vec(&sai).unwrap()).is_err());
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
+    fn nhap_zip_dung_thay_goi_cu_va_tu_choi_zip_hong() {
+        use std::io::Write;
+        let goc = thu_muc("zip");
+        let nguon = thu_muc("zip_nguon");
+        let mt = tao_goi(&nguon, "z", DOC_NHUNG, TU_DIEN_NHUNG, ThongSoDoc::NHUNG);
+        let tao_zip = |p: &Path, bo_tu_dien: bool| {
+            let mut z = zip::ZipWriter::new(std::fs::File::create(p).unwrap());
+            let o = zip::write::SimpleFileOptions::default();
+            for ten in [FILE_MO_TA, "doc.onnx", "tu_dien.txt"] {
+                if bo_tu_dien && ten == "tu_dien.txt" {
+                    continue;
+                }
+                z.start_file(ten, o).unwrap();
+                z.write_all(&std::fs::read(nguon.join("z").join(ten)).unwrap()).unwrap();
+            }
+            z.finish().unwrap();
+        };
+        let zp = nguon.join("z.zip");
+        tao_zip(&zp, false);
+        assert_eq!(nhap_zip_vao(&goc, &zp).unwrap(), "z");
+        assert!(co_goi_trong(&goc, "z") && !goc.join(".tai").join("z").exists());
+        assert_eq!(doc_mo_ta(&goc.join("z")).unwrap(), mt);
+        // Nhập lại (thay gói cũ) vẫn được
+        nhap_zip_vao(&goc, &zp).unwrap();
+        // Thiếu từ điển → từ chối, gói cũ còn nguyên
+        let zp2 = nguon.join("thieu.zip");
+        tao_zip(&zp2, true);
+        assert!(nhap_zip_vao(&goc, &zp2).err().unwrap().contains("thiếu"));
+        assert!(co_goi_trong(&goc, "z"));
+        assert!(nhap_zip_vao(&goc, &nguon.join("z").join("doc.onnx")).is_err(), "không phải zip");
+        let _ = std::fs::remove_dir_all(&goc);
+        let _ = std::fs::remove_dir_all(&nguon);
+    }
+
+    /// Tải thật gói tiếng Việt từ kho công khai (cần mạng).
+    #[test]
+    #[ignore = "cần mạng"]
+    fn tai_that_goi_tieng_viet() {
+        let goc = thu_muc("tai_that");
+        tai_goi_ve(&goc, GOI_PDF_2_LOP, &|_, _| {}, &std::sync::atomic::AtomicBool::new(false)).unwrap();
+        nap_goi_trong(&goc, GOI_PDF_2_LOP).unwrap();
+        let _ = std::fs::remove_dir_all(&goc);
+    }
+
     /// Gói tiếng Việt thật: `DEMA4_MO_HINH_VI` = thư mục có `ppocrv5_vi_rec.onnx` + `vi_dict.txt` (dekthedev).
     #[test]
     #[ignore = "cần DEMA4_MO_HINH_VI"]
