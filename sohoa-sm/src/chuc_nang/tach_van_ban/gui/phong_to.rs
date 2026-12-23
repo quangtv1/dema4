@@ -350,8 +350,10 @@ impl ManTach {
         }
         let mut lenh_xg: Vec<LenhXg> = Vec::new();
         let mut lenh_lop: Option<lop_chu_xem::LenhLop> = None;
-        // Cầm lại công cụ Xóa ghim (phím P, nút bút…) thì thôi chế độ chọn chữ
-        if self.lop_chu.bat && self.xg.cong_cu != xoa_ghim::CongCu::Tat {
+        // Cầm lại công cụ Xóa ghim (phím P, nút bút…) hoặc sang trang khác thì thôi chế độ chọn chữ (bấm lại thì hiện ngay
+        // từ kết quả đã quét); kết quả quét nền vẫn nhận khi nút tắt
+        self.lop_chu.nhan_ket_qua();
+        if self.lop_chu.bat && (self.xg.cong_cu != xoa_ghim::CongCu::Tat || self.lop_chu.trang_bat != Some(k)) {
             self.lop_chu.tat();
         }
         // Nghi xoay: S / I / B áp ngay, C về chiều gốc. Còn lại chỉ chọn nhãn, Enter / Xong mới áp.
@@ -524,9 +526,10 @@ impl ManTach {
                     if ui.add(egui::Button::selectable(self.lop_chu.bat, "PDF/A")).on_hover_text(goi_y).clicked() {
                         if self.lop_chu.bat {
                             self.lop_chu.tat();
-                        } else {
-                            // Chế độ chọn chữ: bỏ công cụ Xóa ghim đang cầm
-                            self.lop_chu.bat = true;
+                        } else if let Some(pdf) = self.phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()) {
+                            // Chế độ chọn chữ: bỏ công cụ Xóa ghim đang cầm; quét nền cả file của trang này
+                            let ca_file = b.trang.iter().filter(|x| x.ho_so == t.ho_so).map(|x| (pdf.clone(), x.so, x.sua.goc)).collect();
+                            self.lop_chu.bat_cho(ctx, k, (pdf, t.so, t.sua.goc), ca_file);
                             self.xg.cong_cu = xoa_ghim::CongCu::Tat;
                             self.xg.keo = None;
                         }
@@ -636,9 +639,9 @@ impl ManTach {
                             super::ve_dau_tich(p, anh.center(), 38.0, ((luc_nay - t0) / super::HIEN_DAU_TICH) as f32);
                         }
                         ve_dau_xoa(p, anh, &at);
-                        if self.lop_chu.bat {
-                            let phien = &self.phien;
-                            lenh_lop = self.lop_chu.ve(ui, anh, (t.ho_so as usize, t.so, t.sua.goc), || phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()));
+                        let pdf_k = if self.lop_chu.bat { self.phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()) } else { None };
+                        if let Some(pdf) = pdf_k {
+                            lenh_lop = self.lop_chu.ve(ui, anh, (pdf, t.so, t.sua.goc));
                         } else {
                             ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
                         }

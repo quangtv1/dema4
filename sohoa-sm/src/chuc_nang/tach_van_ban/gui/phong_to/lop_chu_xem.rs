@@ -1,46 +1,50 @@
 //! Nút PDF/A trong hộp Xem lớn: bật thì bỏ công cụ Xóa ghim, hiện khung các dòng chữ của trang đang xem (lớp chữ có
-//! sẵn của PDF, không có thì đọc ảnh bằng gói mô hình tiếng Việt) bằng nét mảnh xanh nhạt; bấm / kéo để chọn dòng,
-//! Ctrl/Cmd+C hoặc chuột phải → Chép để chép chữ. Sang trang khác thì làm lại cho trang đó.
+//! sẵn của PDF, không có thì đọc ảnh bằng gói mô hình tiếng Việt); bấm / kéo để chọn dòng, Ctrl/Cmd+C hoặc chuột phải →
+//! Chép để chép chữ.
 //!
-//! Đọc chữ chạy ở 1 luồng nền (giữ mô hình đã nạp); chỉ trả kết quả cho yêu cầu mới nhất. Chưa có gói mô hình: dải
-//! báo không chặn trên ảnh với Tải / Chọn file…, tiến độ, Huỷ, Thử lại — dùng chung lượt tải của cả app.
+//! Bật là quét nền **cả file** của trang đang xem (trang đang xem trước); kết quả giữ trong bộ nhớ theo (file, trang,
+//! góc xoay). Sang trang khác thì nút tự tắt (mặc định tắt); bấm lại thì hiện ngay từ kết quả đã có. Chưa có gói mô
+//! hình: dải báo không chặn trên ảnh với Tải / Chọn file…, tiến độ, Huỷ, Thử lại — dùng chung lượt tải của cả app.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver};
+use std::sync::{Arc, Condvar, Mutex};
 
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, StrokeKind};
 
 use crate::chung::phan_tich::lop_chu_trang::{dong_cua_trang, DongHien, KetQuaLop};
 use crate::giao_dien::chu_de;
 
-/// Trang: (hồ sơ, số trang 1-based, góc xoay hiển thị).
-type Khoa = (usize, u32, u16);
+/// Trang: (file PDF, số trang 1-based, góc xoay hiển thị).
+pub type Khoa = (PathBuf, u32, u16);
 
-const SO_NHO: usize = 64;
+/// Số luồng quét nền (mỗi luồng giữ 1 mô hình; chừa lõi cho giao diện).
+const SO_LUONG: usize = 2;
 /// Khung dòng: xanh nhạt = lớp chữ sẵn có của PDF; cam = chữ do mô hình của app đọc (quét ngay lúc xem, hoặc lớp chữ
 /// app đã ghi khi Tách PDF 2 lớp).
 const MAU_KHUNG: Color32 = Color32::from_rgb(110, 175, 235);
 const MAU_KHUNG_APP: Color32 = Color32::from_rgb(240, 140, 40);
 
-struct YeuCau {
-    khoa: Khoa,
-    pdf: PathBuf,
-}
-
+type HangDoi = Arc<(Mutex<VecDeque<Khoa>>, Condvar)>;
 type KetQua = (Khoa, Result<KetQuaLop, String>);
 
 #[derive(Default)]
 pub struct LopChuXem {
     pub bat: bool,
-    gui: Option<Sender<YeuCau>>,
+    /// Trang (chỉ số trong bảng) lúc bật nút — sang trang khác thì tắt.
+    pub trang_bat: Option<u32>,
+    hang: Option<HangDoi>,
     nhan: Option<Receiver<KetQua>>,
-    nho: HashMap<Khoa, KetQuaLop>,
-    thu_tu_nho: Vec<Khoa>,
-    /// Trang đang hiện + kết quả của nó (`None` = đang đọc).
-    dang: Option<(Khoa, Option<Result<KetQuaLop, String>>)>,
+    nho: HashMap<Khoa, Result<KetQuaLop, String>>,
+    /// Đã xếp hàng, chưa có kết quả.
+    cho: HashSet<Khoa>,
+    /// Các trang của file đang quét (tiến độ, xếp lại sau khi tải gói).
+    quet: Vec<Khoa>,
     chon: BTreeSet<usize>,
     keo_tu: Option<egui::Pos2>,
+    /// Trang đang vẽ (đổi trang thì bỏ chọn dòng).
+    dang: Option<Khoa>,
 }
 
 /// Lệnh trả về cho hộp (chép xong → thông báo nổi).
@@ -51,101 +55,145 @@ pub enum LenhLop {
 impl LopChuXem {
     pub fn tat(&mut self) {
         self.bat = false;
+        self.trang_bat = None;
         self.chon.clear();
         self.keo_tu = None;
     }
 
-    fn luong(&mut self, ctx: &egui::Context) -> &Sender<YeuCau> {
-        if self.gui.is_none() {
-            let (gui, nhan_yc) = channel::<YeuCau>();
-            let (gui_kq, nhan) = channel::<KetQua>();
-            let ctx = ctx.clone();
-            std::thread::spawn(move || {
-                let mut mo_hinh = None;
-                while let Ok(mut yc) = nhan_yc.recv() {
-                    // Chỉ làm yêu cầu mới nhất (lật trang nhanh bỏ qua trang giữa)
-                    while let Ok(moi) = nhan_yc.try_recv() {
-                        yc = moi;
+    /// Bật nút ở trang `k` (`hien` = trang đang xem) và quét nền cả file `ca_file` (bỏ trang đã có kết quả).
+    pub fn bat_cho(&mut self, ctx: &egui::Context, k: u32, hien: Khoa, ca_file: Vec<Khoa>) {
+        self.bat = true;
+        self.trang_bat = Some(k);
+        self.quet = ca_file;
+        let mut ds = vec![hien];
+        ds.extend(self.quet.iter().cloned());
+        self.xep(ctx, ds, true);
+    }
+
+    /// Xếp `ds` vào hàng quét (bỏ trang đã có / đang chờ); `thay` = bỏ việc cũ chưa làm (đổi file).
+    fn xep(&mut self, ctx: &egui::Context, ds: Vec<Khoa>, thay: bool) {
+        let hang = self.hang_doi(ctx).clone();
+        let mut q = hang.0.lock().unwrap_or_else(|e| e.into_inner());
+        if thay {
+            for k in q.drain(..) {
+                self.cho.remove(&k);
+            }
+        }
+        for k in ds {
+            if !self.nho.contains_key(&k) && self.cho.insert(k.clone()) {
+                q.push_back(k);
+            }
+        }
+        hang.1.notify_all();
+    }
+
+    fn hang_doi(&mut self, ctx: &egui::Context) -> &HangDoi {
+        if self.hang.is_none() {
+            let hang: HangDoi = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+            let (gui, nhan) = channel::<KetQua>();
+            for i in 0..SO_LUONG {
+                let (hang, gui, ctx) = (hang.clone(), gui.clone(), ctx.clone());
+                let _ = std::thread::Builder::new().name(format!("pdfa-{i}")).spawn(move || {
+                    let mut mo_hinh = None;
+                    loop {
+                        let khoa = {
+                            let mut q = hang.0.lock().unwrap_or_else(|e| e.into_inner());
+                            loop {
+                                if let Some(k) = q.pop_front() {
+                                    break k;
+                                }
+                                q = hang.1.wait(q).unwrap_or_else(|e| e.into_inner());
+                            }
+                        };
+                        let kq = dong_cua_trang(&khoa.0, khoa.1, khoa.2, &mut mo_hinh);
+                        // Chưa có gói: trang khác cũng vậy → bỏ phần còn lại, tải xong xếp lại
+                        if matches!(kq, Ok(KetQuaLop::CanTaiGoi)) {
+                            let bo: Vec<Khoa> = hang.0.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();
+                            for k in bo {
+                                let _ = gui.send((k, Ok(KetQuaLop::CanTaiGoi)));
+                            }
+                        }
+                        if gui.send((khoa, kq)).is_err() {
+                            break;
+                        }
+                        ctx.request_repaint();
                     }
-                    let (_, so, goc) = yc.khoa;
-                    let kq = dong_cua_trang(&yc.pdf, so, goc, &mut mo_hinh);
-                    if gui_kq.send((yc.khoa, kq)).is_err() {
-                        break;
-                    }
-                    ctx.request_repaint();
-                }
-            });
-            self.gui = Some(gui);
+                });
+            }
+            self.hang = Some(hang);
             self.nhan = Some(nhan);
         }
-        self.gui.as_ref().expect("vừa tạo")
+        self.hang.as_ref().expect("vừa tạo")
     }
 
-    fn nhan_ket_qua(&mut self) {
+    /// Nhận kết quả quét nền (gọi mỗi khung, kể cả khi nút đang tắt).
+    pub fn nhan_ket_qua(&mut self) {
         let Some(nhan) = &self.nhan else { return };
         while let Ok((khoa, kq)) = nhan.try_recv() {
-            if let Ok(k @ (KetQuaLop::CoSan { .. } | KetQuaLop::DocMoi(_))) = &kq {
-                if self.nho.insert(khoa, k.clone()).is_none() {
-                    self.thu_tu_nho.push(khoa);
-                    if self.thu_tu_nho.len() > SO_NHO {
-                        let cu = self.thu_tu_nho.remove(0);
-                        self.nho.remove(&cu);
-                    }
-                }
-            }
-            if let Some((k, r)) = &mut self.dang {
-                if *k == khoa {
-                    *r = Some(kq);
-                }
+            self.cho.remove(&khoa);
+            // Chưa có gói: không giữ (tải xong quét lại)
+            if !matches!(kq, Ok(KetQuaLop::CanTaiGoi)) || self.dang.as_ref() == Some(&khoa) {
+                self.nho.insert(khoa, kq);
             }
         }
     }
 
-    /// Đặt trang đang xem; trang khác trang trước thì bỏ chọn và xin đọc (có sẵn trong bộ nhớ thì dùng ngay).
-    fn dat_trang(&mut self, ctx: &egui::Context, khoa: Khoa, pdf: Option<PathBuf>) {
-        self.chon.clear();
-        self.keo_tu = None;
-        if let Some(k) = self.nho.get(&khoa) {
-            self.dang = Some((khoa, Some(Ok(k.clone()))));
-            return;
-        }
-        let Some(pdf) = pdf else {
-            self.dang = Some((khoa, Some(Err("không tìm thấy file PDF của trang".into()))));
-            return;
-        };
-        self.dang = Some((khoa, None));
-        let _ = self.luong(ctx).send(YeuCau { khoa, pdf });
-    }
-
-    /// Vẽ lớp chữ lên khung ảnh `anh` của trang `khoa` (`pdf` = file của trang) và xử lý chọn / chép.
-    pub fn ve(&mut self, ui: &mut egui::Ui, anh: Rect, khoa: Khoa, pdf: impl FnOnce() -> Option<PathBuf>) -> Option<LenhLop> {
+    /// Vẽ lớp chữ lên khung ảnh `anh` của trang `khoa` và xử lý chọn / chép.
+    pub fn ve(&mut self, ui: &mut egui::Ui, anh: Rect, khoa: Khoa) -> Option<LenhLop> {
         let ctx = ui.ctx().clone();
         self.nhan_ket_qua();
-        let doi = self.dang.as_ref().is_none_or(|(k, _)| *k != khoa);
-        if doi {
-            self.dat_trang(&ctx, khoa, pdf());
+        if self.dang.as_ref() != Some(&khoa) {
+            self.chon.clear();
+            self.keo_tu = None;
+            self.dang = Some(khoa.clone());
         }
         let mut lenh = None;
-        let ket_qua = self.dang.as_ref().and_then(|(_, r)| r.clone());
-        match ket_qua {
-            None => nhan_goc(ui, anh, "Đang đọc chữ…"),
+        match self.nho.get(&khoa).cloned() {
+            None => {
+                // Góc xoay vừa đổi (khoá mới) → xin quét trang này trước
+                if !self.cho.contains(&khoa) {
+                    self.xep(&ctx, vec![khoa.clone()], false);
+                }
+                nhan_goc(ui, anh, &format!("Đang đọc chữ…{}", self.chu_tien_do()));
+            }
             Some(Err(e)) => nhan_goc(ui, anh, &format!("Không đọc được chữ: {e}")),
             Some(Ok(KetQuaLop::CanTaiGoi)) => {
                 if self.dai_tai_goi(ui, anh) {
-                    // Gói vừa sẵn sàng: khung sau đọc lại trang này
-                    self.dang = None;
+                    // Gói vừa sẵn sàng: quét lại trang này rồi cả file
+                    self.nho.retain(|_, v| !matches!(v, Ok(KetQuaLop::CanTaiGoi)));
+                    let mut ds = vec![khoa.clone()];
+                    ds.extend(self.quet.iter().cloned());
+                    self.xep(&ctx, ds, true);
                     ctx.request_repaint();
                 }
             }
-            Some(Ok(KetQuaLop::CoSan { dong, cua_app })) => lenh = self.ve_dong(ui, anh, &dong, if cua_app { MAU_KHUNG_APP } else { MAU_KHUNG }),
+            Some(Ok(KetQuaLop::CoSan { dong, cua_app })) => {
+                lenh = self.ve_dong(ui, anh, &dong, if cua_app { MAU_KHUNG_APP } else { MAU_KHUNG });
+                self.nhan_tien_do(ui, anh);
+            }
             Some(Ok(KetQuaLop::DocMoi(d))) => {
                 if d.is_empty() {
-                    nhan_goc(ui, anh, "Trang không có dòng chữ");
+                    nhan_goc(ui, anh, &format!("Trang không có dòng chữ{}", self.chu_tien_do()));
+                } else {
+                    self.nhan_tien_do(ui, anh);
                 }
                 lenh = self.ve_dong(ui, anh, &d, MAU_KHUNG_APP);
             }
         }
         lenh
+    }
+
+    /// `· quét file x/y trang` khi file còn trang chưa quét xong; xong hết → rỗng.
+    fn chu_tien_do(&self) -> String {
+        let xong = self.quet.iter().filter(|k| self.nho.contains_key(*k)).count();
+        if self.quet.is_empty() || xong == self.quet.len() { String::new() } else { format!(" · quét file {xong}/{} trang", self.quet.len()) }
+    }
+
+    fn nhan_tien_do(&self, ui: &egui::Ui, anh: Rect) {
+        let c = self.chu_tien_do();
+        if !c.is_empty() {
+            nhan_goc(ui, anh, c.trim_start_matches(" · "));
+        }
     }
 
     fn ve_dong(&mut self, ui: &mut egui::Ui, anh: Rect, dong: &[DongHien], mau: Color32) -> Option<LenhLop> {
@@ -250,4 +298,40 @@ fn nhan_goc(ui: &egui::Ui, anh: Rect, chu: &str) {
     let o = Rect::from_min_size(anh.left_top() + egui::vec2(8.0, 8.0), g.size() + egui::vec2(12.0, 6.0));
     p.rect_filled(o, 4.0, Color32::from_rgba_unmultiplied(40, 90, 150, 200));
     p.galley(o.min + egui::vec2(6.0, 3.0), g, Color32::WHITE);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bat_quet_nen_ca_file_va_bam_lai_dung_ket_qua_cu() {
+        let p = std::env::temp_dir().join(format!("dema4_pdfa_ca_file_{}.pdf", std::process::id()));
+        crate::chung::thu_nghiem::tao_pdf(&p, 3);
+        let ctx = egui::Context::default();
+        let ca_file: Vec<Khoa> = (1..=3).map(|so| (p.clone(), so, 0)).collect();
+        let mut l = LopChuXem::default();
+        l.bat_cho(&ctx, 0, ca_file[0].clone(), ca_file.clone());
+        assert!(l.bat && l.trang_bat == Some(0));
+        for _ in 0..300 {
+            l.nhan_ket_qua();
+            if ca_file.iter().all(|k| l.nho.contains_key(k)) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        for (i, k) in ca_file.iter().enumerate() {
+            match l.nho.get(k) {
+                Some(Ok(KetQuaLop::CoSan { dong, cua_app: false })) => assert_eq!(dong[0].chu, format!("Trang {}", i + 1)),
+                x => panic!("trang {}: {x:?}", i + 1),
+            }
+        }
+        assert!(l.cho.is_empty() && l.chu_tien_do().is_empty());
+        // Tắt (sang trang khác) rồi bật lại ở trang 2: đã có hết → không xếp quét lại
+        l.tat();
+        assert!(!l.bat);
+        l.bat_cho(&ctx, 1, ca_file[1].clone(), ca_file.clone());
+        assert!(l.cho.is_empty());
+        let _ = std::fs::remove_file(&p);
+    }
 }
