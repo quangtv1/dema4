@@ -262,6 +262,8 @@ pub struct CauHinh {
     pub giu_ten_1vb: bool,
     /// Tách ra PDF 2 lớp: trang scan bỏ lớp chữ cũ, đọc lại bằng gói đọc chữ tiếng Việt; trang sinh từ máy giữ nguyên.
     pub tao_pdf_2_lop: bool,
+    /// Nút PDF/A ở hộp Xem lớn đang bật (giữ cho mọi trang, mọi file, qua các lần mở app; tắt khi bấm lại).
+    pub xem_pdfa: bool,
     /// Người dùng đã tự chọn và lưu Kiểu lưu (popup Vị trí lưu hoặc ô Kiểu lưu). Chưa thì luôn dùng Cạnh file gốc.
     pub da_chon_dau_ra: bool,
     pub luu_nhan: LuuNhan,
@@ -831,6 +833,7 @@ impl Default for CauHinh {
             so_bat_dau: 1,
             giu_ten_1vb: false,
             tao_pdf_2_lop: false,
+            xem_pdfa: false,
             da_chon_dau_ra: false,
             luu_nhan: LuuNhan::TuDong,
             rong_cot_trai: 290.0,
@@ -1098,6 +1101,7 @@ impl CauHinh {
                 "so_bat_dau" => c.so_bat_dau = v.trim().parse().ok().filter(|n| *n <= 999_999).unwrap_or(c.so_bat_dau),
                 "giu_ten_1vb" => c.giu_ten_1vb = bool_().unwrap_or(c.giu_ten_1vb),
                 "tao_pdf_2_lop" => c.tao_pdf_2_lop = bool_().unwrap_or(c.tao_pdf_2_lop),
+                "xem_pdfa" => c.xem_pdfa = bool_().unwrap_or(c.xem_pdfa),
                 "da_chon_dau_ra" => c.da_chon_dau_ra = bool_().unwrap_or(false),
                 "luu_nhan" => match v {
                     "tu_dong" => c.luu_nhan = LuuNhan::TuDong,
@@ -1230,7 +1234,7 @@ impl CauHinh {
         );
         s += &format!("ma_index={}\ntin_cay_xoay={:.2}\ndpi_phan_tich={}\n", self.ma_index, self.tin_cay_xoay, self.dpi_phan_tich);
         s += &format!("thu_muc_ra={}\nmau_ten={}\n", self.thu_muc_ra, self.mau_ten);
-        s += &format!("thu_muc_dich={}\nghi_ra={}\nso_bat_dau={}\ngiu_ten_1vb={}\nda_chon_dau_ra={}\ntao_pdf_2_lop={}\n", self.thu_muc_dich, self.ghi_ra.khoa(), self.so_bat_dau, bool_(self.giu_ten_1vb), bool_(self.da_chon_dau_ra), bool_(self.tao_pdf_2_lop));
+        s += &format!("thu_muc_dich={}\nghi_ra={}\nso_bat_dau={}\ngiu_ten_1vb={}\nda_chon_dau_ra={}\ntao_pdf_2_lop={}\nxem_pdfa={}\n", self.thu_muc_dich, self.ghi_ra.khoa(), self.so_bat_dau, bool_(self.giu_ten_1vb), bool_(self.da_chon_dau_ra), bool_(self.tao_pdf_2_lop), bool_(self.xem_pdfa));
         s += &format!("luu_nhan={}\n", if self.luu_nhan == LuuNhan::TuDong { "tu_dong" } else { "bang_tay" });
         s += &format!("rong_cot_trai={}\nnac_anh_hs={}\nnac_anh_vb={}\nty_le_vb={}\n", self.rong_cot_trai, self.co_anh_hs, self.co_anh_vb, self.ty_le_vb);
         s += &format!(
@@ -1477,6 +1481,7 @@ mod tests {
             so_bat_dau: 0,
             giu_ten_1vb: true,
             tao_pdf_2_lop: true,
+            xem_pdfa: true,
             da_chon_dau_ra: true,
             luu_nhan: LuuNhan::BangTay,
             rong_cot_trai: 333.0,

@@ -2,9 +2,10 @@
 //! sẵn của PDF, không có thì đọc ảnh bằng gói mô hình tiếng Việt); bấm / kéo để chọn dòng, Ctrl/Cmd+C hoặc chuột phải →
 //! Chép để chép chữ.
 //!
-//! Bật là quét nền **cả file** của trang đang xem (trang đang xem trước); kết quả giữ trong bộ nhớ theo (file, trang,
-//! góc xoay). Sang trang khác thì nút tự tắt (mặc định tắt); bấm lại thì hiện ngay từ kết quả đã có. Chưa có gói mô
-//! hình: dải báo không chặn trên ảnh với Tải / Chọn file…, tiến độ, Huỷ, Thử lại — dùng chung lượt tải của cả app.
+//! Nút giữ trạng thái cho mọi trang, mọi file (lưu ở cấu hình), chỉ tắt khi bấm lại. Đang bật thì mỗi file được xem
+//! quét nền **cả file** (trang đang xem trước); kết quả giữ trong bộ nhớ theo (file, trang, góc xoay) nên quay lại là
+//! hiện ngay. Chưa có gói mô hình: dải báo không chặn trên ảnh với Tải / Chọn file…, tiến độ, Huỷ, Thử lại — dùng chung
+//! lượt tải của cả app.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -32,8 +33,6 @@ type KetQua = (Khoa, Result<KetQuaLop, String>);
 #[derive(Default)]
 pub struct LopChuXem {
     pub bat: bool,
-    /// Trang (chỉ số trong bảng) lúc bật nút — sang trang khác thì tắt.
-    pub trang_bat: Option<u32>,
     hang: Option<HangDoi>,
     nhan: Option<Receiver<KetQua>>,
     nho: HashMap<Khoa, Result<KetQuaLop, String>>,
@@ -55,15 +54,12 @@ pub enum LenhLop {
 impl LopChuXem {
     pub fn tat(&mut self) {
         self.bat = false;
-        self.trang_bat = None;
         self.chon.clear();
         self.keo_tu = None;
     }
 
-    /// Bật nút ở trang `k` (`hien` = trang đang xem) và quét nền cả file `ca_file` (bỏ trang đã có kết quả).
-    pub fn bat_cho(&mut self, ctx: &egui::Context, k: u32, hien: Khoa, ca_file: Vec<Khoa>) {
-        self.bat = true;
-        self.trang_bat = Some(k);
+    /// Quét nền cả file `ca_file` của trang đang xem `hien` (trang đang xem trước; bỏ trang đã có kết quả).
+    fn quet_file(&mut self, ctx: &egui::Context, hien: Khoa, ca_file: Vec<Khoa>) {
         self.quet = ca_file;
         let mut ds = vec![hien];
         ds.extend(self.quet.iter().cloned());
@@ -138,14 +134,18 @@ impl LopChuXem {
         }
     }
 
-    /// Vẽ lớp chữ lên khung ảnh `anh` của trang `khoa` và xử lý chọn / chép.
-    pub fn ve(&mut self, ui: &mut egui::Ui, anh: Rect, khoa: Khoa) -> Option<LenhLop> {
+    /// Vẽ lớp chữ lên khung ảnh `anh` của trang `khoa` và xử lý chọn / chép. Trang thuộc file chưa quét → quét nền cả
+    /// file (`ca_file` = mọi trang của file đó, chỉ gọi khi đổi file).
+    pub fn ve(&mut self, ui: &mut egui::Ui, anh: Rect, khoa: Khoa, ca_file: impl FnOnce() -> Vec<Khoa>) -> Option<LenhLop> {
         let ctx = ui.ctx().clone();
         self.nhan_ket_qua();
         if self.dang.as_ref() != Some(&khoa) {
             self.chon.clear();
             self.keo_tu = None;
             self.dang = Some(khoa.clone());
+            if self.quet.first().is_none_or(|k| k.0 != khoa.0) {
+                self.quet_file(&ctx, khoa.clone(), ca_file());
+            }
         }
         let mut lenh = None;
         match self.nho.get(&khoa).cloned() {
@@ -305,14 +305,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bat_quet_nen_ca_file_va_bam_lai_dung_ket_qua_cu() {
+    fn quet_nen_ca_file_va_quay_lai_dung_ket_qua_cu() {
         let p = std::env::temp_dir().join(format!("dema4_pdfa_ca_file_{}.pdf", std::process::id()));
         crate::chung::thu_nghiem::tao_pdf(&p, 3);
         let ctx = egui::Context::default();
         let ca_file: Vec<Khoa> = (1..=3).map(|so| (p.clone(), so, 0)).collect();
         let mut l = LopChuXem::default();
-        l.bat_cho(&ctx, 0, ca_file[0].clone(), ca_file.clone());
-        assert!(l.bat && l.trang_bat == Some(0));
+        l.quet_file(&ctx, ca_file[0].clone(), ca_file.clone());
         for _ in 0..300 {
             l.nhan_ket_qua();
             if ca_file.iter().all(|k| l.nho.contains_key(k)) {
@@ -327,10 +326,8 @@ mod tests {
             }
         }
         assert!(l.cho.is_empty() && l.chu_tien_do().is_empty());
-        // Tắt (sang trang khác) rồi bật lại ở trang 2: đã có hết → không xếp quét lại
-        l.tat();
-        assert!(!l.bat);
-        l.bat_cho(&ctx, 1, ca_file[1].clone(), ca_file.clone());
+        // Quay lại file (vd sau khi xem file khác): đã có hết → không xếp quét lại
+        l.quet_file(&ctx, ca_file[1].clone(), ca_file.clone());
         assert!(l.cho.is_empty());
         let _ = std::fs::remove_file(&p);
     }

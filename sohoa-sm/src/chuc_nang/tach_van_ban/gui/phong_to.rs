@@ -62,6 +62,45 @@ pub(super) fn chu_dang_xem(vi_tri: usize, tong: usize) -> String {
     format!("Đang xem: {vi_tri}/{tong}")
 }
 
+/// Con lăn chuột trên vùng ảnh: gom đủ `NGUONG_CUON` điểm → lật 1 trang (xuống = trang sau), rồi nghỉ `NGHI_CUON` giây
+/// (trackpad / cuộn quán tính không lật vèo nhiều trang). Ảnh cao hơn khung (zoom lớn) thì con lăn để cuộn ảnh.
+const NGUONG_CUON: f32 = 40.0;
+const NGHI_CUON: f64 = 0.25;
+const ID_VUNG_CUON: &str = "phong_to_vung_anh_cuon";
+
+fn cuon_lat_trang(ctx: &egui::Context) -> i32 {
+    let id = egui::Id::unique(ID_VUNG_CUON);
+    let Some((vung, cuon_anh)) = ctx.data(|d| d.get_temp::<(Rect, bool)>(id)) else { return 0 };
+    let (tro, dy, cmd, luc) = ctx.input(|i| {
+        // Tổng con lăn dọc của khung, quy về điểm (1 nấc dòng ≈ 40 điểm)
+        let dy: f32 = i
+            .events
+            .iter()
+            .filter_map(|e| match e {
+                egui::Event::MouseWheel { unit, delta, .. } => Some(match unit {
+                    egui::MouseWheelUnit::Point => delta.y,
+                    egui::MouseWheelUnit::Line => delta.y * NGUONG_CUON,
+                    egui::MouseWheelUnit::Page => delta.y * NGUONG_CUON * 10.0,
+                }),
+                _ => None,
+            })
+            .sum();
+        (i.pointer.hover_pos(), dy, i.modifiers.command, i.time)
+    });
+    if cuon_anh || cmd || dy == 0.0 || !tro.is_some_and(|p| vung.contains(p)) {
+        return 0;
+    }
+    let id_dem = id.with("dem");
+    let (mut don, lat_cuoi) = ctx.data(|d| d.get_temp::<(f32, f64)>(id_dem)).unwrap_or((0.0, f64::NEG_INFINITY));
+    if luc - lat_cuoi < NGHI_CUON {
+        return 0;
+    }
+    don += dy;
+    let buoc = if don.abs() >= NGUONG_CUON { if don < 0.0 { 1 } else { -1 } } else { 0 };
+    ctx.data_mut(|d| d.insert_temp(id_dem, if buoc != 0 { (0.0, luc) } else { (don, lat_cuoi) }));
+    buoc
+}
+
 /// ← / →: sang trang đang hiện kế trước / sau (bỏ qua trang ẩn theo Hiển thị), đứng yên ở đầu / cuối.
 fn di_hien(pt: &mut PhongTo, hien: &[usize], toi: bool) {
     let j = if toi { hien.iter().copied().find(|&j| j > pt.i) } else { hien.iter().rev().copied().find(|&j| j < pt.i) };
@@ -278,9 +317,13 @@ impl ManTach {
             }
             return;
         }
-        // Hộp vừa mở: bút Xóa ghim bật sẵn, phạm vi Trang chọn
+        // Hộp vừa mở: bút Xóa ghim bật sẵn, phạm vi Trang chọn — trừ khi PDF/A đang bật (chế độ chọn chữ)
+        self.lop_chu.bat = cfg.xem_pdfa;
         if !self.xg.dang_mo {
             self.xg.mo_hop();
+            if self.lop_chu.bat {
+                self.xg.cong_cu = xoa_ghim::CongCu::Tat;
+            }
         }
         let la_vb = self.tab == Tab::VanBan;
         let loc = if la_vb { Loc::TatCa } else { self.loc };
@@ -350,12 +393,8 @@ impl ManTach {
         }
         let mut lenh_xg: Vec<LenhXg> = Vec::new();
         let mut lenh_lop: Option<lop_chu_xem::LenhLop> = None;
-        // Cầm lại công cụ Xóa ghim (phím P, nút bút…) hoặc sang trang khác thì thôi chế độ chọn chữ (bấm lại thì hiện ngay
-        // từ kết quả đã quét); kết quả quét nền vẫn nhận khi nút tắt
+        // Kết quả quét nền vẫn nhận khi lớp chữ đang ẩn
         self.lop_chu.nhan_ket_qua();
-        if self.lop_chu.bat && (self.xg.cong_cu != xoa_ghim::CongCu::Tat || self.lop_chu.trang_bat != Some(k)) {
-            self.lop_chu.tat();
-        }
         // Nghi xoay: S / I / B áp ngay, C về chiều gốc. Còn lại chỉ chọn nhãn, Enter / Xong mới áp.
         // Nghi cắt: S (và phím cách) bật / tắt lựa chọn Điểm cắt — đang chọn Điểm cắt thì về Nội dung.
         let gan = |n: Nhan| match (loc, n) {
@@ -372,8 +411,9 @@ impl ManTach {
                 lenh_xg.push(LenhXg::XoaBaoVeChon);
             }
         }
-        if phim.trang != 0 {
-            di_hien(pt, &hien, phim.trang > 0);
+        let buoc = if phim.trang != 0 { phim.trang } else { cuon_lat_trang(ctx) };
+        if buoc != 0 {
+            di_hien(pt, &hien, buoc > 0);
         }
         if phim.zoom > 0 {
             pt.nac = (pt.nac + 1).min(TY_LE.len() - 1);
@@ -524,15 +564,17 @@ impl ManTach {
                     ui.add_space(8.0);
                     let goi_y = "Lớp chữ: hiện khung các dòng chữ của trang (lớp chữ có sẵn, không có thì quét bằng mô hình tiếng Việt); bấm / kéo chọn dòng, Ctrl/Cmd+C chép";
                     if ui.add(egui::Button::selectable(self.lop_chu.bat, "PDF/A")).on_hover_text(goi_y).clicked() {
+                        // Bật / tắt cho mọi trang, mọi file; lưu vào cấu hình
                         if self.lop_chu.bat {
                             self.lop_chu.tat();
-                        } else if let Some(pdf) = self.phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()) {
-                            // Chế độ chọn chữ: bỏ công cụ Xóa ghim đang cầm; quét nền cả file của trang này
-                            let ca_file = b.trang.iter().filter(|x| x.ho_so == t.ho_so).map(|x| (pdf.clone(), x.so, x.sua.goc)).collect();
-                            self.lop_chu.bat_cho(ctx, k, (pdf, t.so, t.sua.goc), ca_file);
+                        } else {
+                            // Chế độ chọn chữ: bỏ công cụ Xóa ghim đang cầm
+                            self.lop_chu.bat = true;
                             self.xg.cong_cu = xoa_ghim::CongCu::Tat;
                             self.xg.keo = None;
                         }
+                        cfg.xem_pdfa = self.lop_chu.bat;
+                        let _ = crate::chung::cau_hinh::ghi(cfg);
                     }
                 });
             });
@@ -570,6 +612,8 @@ impl ManTach {
                     let k_ty = TY_LE[pt.nac] as f32 / 100.0;
                     let kich = egui::vec2(cao_100 * w / h.max(1.0) * k_ty, cao_100 * k_ty);
                     let px = (if t.sua.goc % 180 == 90 { kich.y } else { kich.x }) * ctx.pixels_per_point();
+                    // Vùng ảnh cho con lăn lật trang ở khung sau (ảnh cao hơn khung → con lăn cuộn ảnh)
+                    ctx.data_mut(|d| d.insert_temp(egui::Id::unique(ID_VUNG_CUON), (vung_nen, kich.y > cao_100 + 1.0)));
                     let bac = bac_cho(px);
                     // Ảnh lớn của trang đang xem lên đầu hàng đợi; ±2 trang lân cận (theo hướng duyệt) xếp sau cùng
                     let dau_hang = self.yeu_cau_anh.len();
@@ -639,9 +683,12 @@ impl ManTach {
                             super::ve_dau_tich(p, anh.center(), 38.0, ((luc_nay - t0) / super::HIEN_DAU_TICH) as f32);
                         }
                         ve_dau_xoa(p, anh, &at);
-                        let pdf_k = if self.lop_chu.bat { self.phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()) } else { None };
+                        // Đang cầm công cụ Xóa ghim: lớp chữ tạm ẩn (PDF/A vẫn bật), bỏ công cụ là hiện lại
+                        let hien_lop = self.lop_chu.bat && self.xg.cong_cu == xoa_ghim::CongCu::Tat;
+                        let pdf_k = if hien_lop { self.phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()) } else { None };
                         if let Some(pdf) = pdf_k {
-                            lenh_lop = self.lop_chu.ve(ui, anh, (pdf, t.so, t.sua.goc));
+                            let ca_file = || b.trang.iter().filter(|x| x.ho_so == t.ho_so).map(|x| (pdf.clone(), x.so, x.sua.goc)).collect();
+                            lenh_lop = self.lop_chu.ve(ui, anh, (pdf.clone(), t.so, t.sua.goc), ca_file);
                         } else {
                             ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
                         }

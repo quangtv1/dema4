@@ -131,6 +131,8 @@ mod tests {
             so_bat_dau: _,
             giu_ten_1vb: _,
             tao_pdf_2_lop: _,
+            // Trạng thái nút PDF/A của hộp Xem lớn — màn Tách tự nhớ
+            xem_pdfa: _,
             da_chon_dau_ra: _,
         } = CauHinh::default();
     }
