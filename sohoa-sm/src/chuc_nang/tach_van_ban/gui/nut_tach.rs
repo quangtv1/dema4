@@ -277,6 +277,10 @@ impl ManTach {
 
     fn bat_dau_tach(&mut self, cfg: &CauHinh) {
         let (Some(phien), Some(b)) = (&self.phien, &self.bang) else { return };
+        if cfg.tao_pdf_2_lop && !crate::giao_dien::goi_doc_chu::co_goi() {
+            self.trang_thai = "PDF 2 lớp cần mô hình tiếng Việt: tải ở Cấu hình Tách → 4. PDF 2 lớp (hoặc tắt ô Tạo PDF 2 lớp) rồi tách lại".into();
+            return;
+        }
         let nguon = PathBuf::from(self.thu_muc.trim());
         let ghi_de_goc = std::mem::take(&mut self.dong_y_ghi_de_goc);
         let ra = match cfg.thu_muc_dich_tach(&nguon) {
@@ -294,7 +298,7 @@ impl ManTach {
             }
         };
         let ho_so = ho_so_tach(phien, b);
-        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone(), nen: cfg.nen, dau_ra: cfg.dau_ra(), ghi_de_goc };
+        let tuy_chon = tach::TuyChonTach { xoa_ghim: (0..ho_so.len()).map(|i| b.xoa_ghim(i).to_vec()).collect(), cat: b.cat().clone(), nen: cfg.nen, dau_ra: cfg.dau_ra(), ghi_de_goc, pdf_2_lop: cfg.tao_pdf_2_lop.then(|| crate::chung::phan_tich::goi_mo_hinh_chu::GOI_PDF_2_LOP.to_string()) };
         let so_lieu = telegram::SoLieuTach { ho_so: ho_so.len(), bo_index: b.tong.index as usize, bo_trang: b.tong.trang as usize, split: b.tong.split as usize, ..Default::default() };
         let thong_ke = thong_ke_lo(phien, b, cfg);
         let nguong = (cfg.nguong_trang, cfg.nguong_nghi);
@@ -409,7 +413,7 @@ impl ManTach {
     }
 
     /// Hộp "Chưa tách được" (còn trang Nghi) + hỏi lưu trước khi tách + popup "Đang tách" / "Đã tách xong".
-    pub(super) fn hop_tach(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
+    pub(super) fn hop_tach(&mut self, ctx: &egui::Context, cfg: &mut CauHinh) {
         self.popup_dang_tach(ctx);
         if let Some(h) = &mut self.hop_license {
             use crate::giao_dien::hop_license::KetQuaHop;

@@ -11,9 +11,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 
 use eframe::egui::{self, Color32, Rect, RichText, Stroke, StrokeKind};
 
-use crate::chung::phan_tich::goi_mo_hinh_chu::{self, GOI_PDF_2_LOP};
 use crate::chung::phan_tich::lop_chu_trang::{dong_cua_trang, DongHien, KetQuaLop};
-use crate::chung::tai_mo_hinh::TrangThaiMoHinh;
 use crate::giao_dien::chu_de;
 
 /// Trang: (hồ sơ, số trang 1-based, góc xoay hiển thị).
@@ -151,7 +149,7 @@ impl LopChuXem {
             .iter()
             .map(|d| Rect::from_min_max(egui::pos2(anh.left() + d.hop[0] * anh.width(), anh.top() + d.hop[1] * anh.height()), egui::pos2(anh.left() + d.hop[2] * anh.width(), anh.top() + d.hop[3] * anh.height())))
             .collect();
-        let r = ui.interact(anh, egui::Id::new("phong_to_lop_chu_xem"), egui::Sense::click_and_drag());
+        let r = ui.interact(anh, egui::Id::unique("phong_to_lop_chu_xem"), egui::Sense::click_and_drag());
         let tai = |p: egui::Pos2| hop.iter().position(|h| h.expand(2.0).contains(p));
         if r.hovered() && r.hover_pos().and_then(tai).is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Text);
@@ -223,48 +221,20 @@ impl LopChuXem {
 
     /// Dải báo chưa có gói mô hình (không chặn). Trả `true` khi gói vừa sẵn sàng.
     fn dai_tai_goi(&mut self, ui: &mut egui::Ui, anh: Rect) -> bool {
-        let tt = goi_mo_hinh_chu::trang_thai_goi(GOI_PDF_2_LOP);
-        if matches!(tt, TrangThaiMoHinh::SanSang) {
-            return true;
-        }
-        if matches!(tt, TrangThaiMoHinh::DangTai { .. } | TrangThaiMoHinh::KiemTra) {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
-        }
         let rong = (anh.width() - 24.0).clamp(200.0, 520.0);
         let o = Rect::from_min_size(egui::pos2(anh.center().x - rong / 2.0, anh.top() + 12.0), egui::vec2(rong, chu_de::khung(64.0)));
         let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(o));
-        egui::Frame::new().fill(Color32::from_rgb(0xFF, 0xF8, 0xE1)).stroke(Stroke::new(1.0, Color32::from_rgb(0xE0, 0xB0, 0x40))).corner_radius(6.0).inner_margin(8.0).show(&mut ui, |ui| {
-            ui.set_width(rong - 16.0);
-            ui.label(RichText::new("Trang chưa có lớp chữ. Cần gói đọc chữ tiếng Việt (~8 MB) để quét dòng.").size(chu_de::co(12.5)));
-            ui.horizontal(|ui| match &tt {
-                TrangThaiMoHinh::DangTai { da, tong } => {
-                    let ti = if *tong > 0 { *da as f32 / *tong as f32 } else { 0.0 };
-                    ui.add(egui::ProgressBar::new(ti).desired_width(rong - 110.0).text(format!("{:.1} / {:.1} MB", *da as f64 / 1e6, *tong as f64 / 1e6)));
-                    if ui.button("Huỷ").clicked() {
-                        goi_mo_hinh_chu::huy_tai();
-                    }
-                }
-                TrangThaiMoHinh::KiemTra => {
-                    ui.spinner();
-                    ui.label("Đang kiểm tra gói…");
-                }
-                k => {
-                    if let TrangThaiMoHinh::Loi(e) = k {
-                        ui.label(RichText::new(e).color(Color32::from_rgb(0xB0, 0x30, 0x20)).size(chu_de::co(12.0)));
-                    }
-                    let chu_tai = if matches!(k, TrangThaiMoHinh::Loi(_)) { "Thử lại" } else { "Tải" };
-                    if ui.button(chu_tai).clicked() {
-                        goi_mo_hinh_chu::bat_dau_tai(GOI_PDF_2_LOP);
-                    }
-                    if ui.button("Chọn file…").on_hover_text("Nhập gói .zip đã tải sẵn").clicked() {
-                        if let Some(p) = rfd::FileDialog::new().set_title("Chọn gói đọc chữ (.zip)").add_filter("Gói mô hình", &["zip"]).pick_file() {
-                            goi_mo_hinh_chu::bat_dau_nhap(GOI_PDF_2_LOP, p);
-                        }
-                    }
-                }
-            });
-        });
-        false
+        egui::Frame::new()
+            .fill(Color32::from_rgb(0xFF, 0xF8, 0xE1))
+            .stroke(Stroke::new(1.0, Color32::from_rgb(0xE0, 0xB0, 0x40)))
+            .corner_radius(6.0)
+            .inner_margin(8.0)
+            .show(&mut ui, |ui| {
+                ui.set_width(rong - 16.0);
+                ui.label(RichText::new("Trang chưa có lớp chữ. Cần gói đọc chữ tiếng Việt (~8 MB) để quét dòng.").size(chu_de::co(12.5)));
+                crate::giao_dien::goi_doc_chu::hang_tai(ui, rong - 110.0)
+            })
+            .inner
     }
 }
 

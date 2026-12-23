@@ -25,6 +25,7 @@ pub fn chi_phan(tab: TabCauHinh, c: &CauHinh) -> CauHinh {
             mau_ten: c.mau_ten.clone(),
             luu_nhan: c.luu_nhan,
             nen: c.nen,
+            tao_pdf_2_lop: c.tao_pdf_2_lop,
             ..md
         },
         TabCauHinh::MucLuc => {
@@ -129,6 +130,7 @@ mod tests {
             ghi_ra: _,
             so_bat_dau: _,
             giu_ten_1vb: _,
+            tao_pdf_2_lop: _,
             da_chon_dau_ra: _,
         } = CauHinh::default();
     }

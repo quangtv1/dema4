@@ -29,7 +29,7 @@ pub fn cat_bang_ghep(nguon: &Path, trang: &[(usize, u16)], dich: &Path) -> Resul
 
 /// Như `cat_bang_ghep`, sau khi ghép xong áp `nen` cho ảnh scan (xem `nen_anh`). `nen` tắt → giống hệt `cat_bang_ghep`.
 pub fn cat_bang_ghep_nen(nguon: &Path, trang: &[(usize, u16)], dich: &Path, nen: &CauHinhNen) -> Result<(), String> {
-    cat_chung(nguon, trang, dich, None, nen).map(|_| ())
+    cat_chung(nguon, trang, dich, None, nen, None).map(|_| ())
 }
 
 /// Cách sửa ảnh trang khi cắt: `can_sua(so)` cho biết trang gốc `so` (1-based) có cần sửa không; `sua` tính luồng ảnh mới
@@ -47,11 +47,17 @@ const LO_TRANG_SUA: usize = 10;
 /// rồi mới áp `nen` (ảnh đã xoá được nén tiếp, ảnh gốc đã bị loại khỏi file nên không sống lại).
 /// Trả cảnh báo `(trang gốc, nội dung)` cho trang không sửa được (hoặc chỉ sửa một phần); trang đó vẫn được ghép nguyên.
 pub fn cat_bang_ghep_sua(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: &BoSuaTrang, nen: &CauHinhNen) -> Result<Vec<(usize, String)>, String> {
-    cat_chung(nguon, trang, dich, Some(bo), nen)
+    cat_chung(nguon, trang, dich, Some(bo), nen, None).map(|(cb, _)| cb)
+}
+
+/// PDF 2 lớp: như `cat_bang_ghep_sua` (`bo` = `None` → không sửa ảnh), thêm: trang scan bỏ lớp chữ cũ, đọc lại bằng gói
+/// mô hình `ma_goi` và phủ lớp chữ ẩn mới; trang sinh từ máy giữ nguyên. Trả (cảnh báo, số trang đã đọc chữ).
+pub fn cat_bang_ghep_2_lop(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSuaTrang>, nen: &CauHinhNen, ma_goi: &str) -> Result<(Vec<(usize, String)>, usize), String> {
+    cat_chung(nguon, trang, dich, bo, nen, Some(ma_goi))
 }
 
 /// Đường cắt duy nhất: ghép trang → (nếu có `bo`) sửa ảnh → áp nén → lưu (dọn đối tượng thừa khi có sửa).
-fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSuaTrang>, nen: &CauHinhNen) -> Result<Vec<(usize, String)>, String> {
+fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSuaTrang>, nen: &CauHinhNen, ocr: Option<&str>) -> Result<(Vec<(usize, String)>, usize), String> {
     use rayon::prelude::*;
     let duong = nguon.to_str().ok_or("đường dẫn không hợp lệ")?;
     let src = PdfDocument::open(duong).map_err(loi)?;
@@ -59,7 +65,21 @@ fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSu
     let mut ghep = dst.new_graft_map().map_err(loi)?;
     let mut canh_bao = Vec::new();
     let mut thu_tu = 0usize;
+    let font = ocr.map(|_| super::lop_chu_ocr::FontLopChu::them(&mut dst)).transpose()?;
+    let mut so_doc = 0usize;
     for lo in trang.chunks(LO_TRANG_SUA) {
+        // Đọc chữ trang scan của lô song song (mỗi luồng mở PDF nguồn riêng, giữ mô hình riêng)
+        let mut doc_chu: std::collections::HashMap<usize, Result<Option<super::lop_chu_ocr::DocTrang>, String>> = match ocr {
+            Some(ma) => super::lop_chu_ocr::pool_doc_chu().install(|| {
+                lo.par_iter()
+                    .map_init(
+                        || PdfDocument::open(duong).map_err(loi),
+                        |doc, &(so, goc)| (so, doc.as_ref().map_err(Clone::clone).and_then(|d| super::lop_chu_ocr::doc_trang_scan(d, so - 1, goc, ma))),
+                    )
+                    .collect()
+            }),
+            None => Default::default(),
+        };
         let can: Vec<usize> = bo.map_or_else(Vec::new, |bo| lo.iter().map(|&(so, _)| so).filter(|&so| (bo.can_sua)(so)).collect());
         let mut kq: std::collections::HashMap<usize, Result<super::sua_anh::KetQuaTrang, String>> = if let (false, Some(bo)) = (can.is_empty(), bo) {
             bo.pool.install(|| {
@@ -85,17 +105,25 @@ fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSu
                 Some(Err(e)) => canh_bao.push((so, format!("không xoá được: {e}"))),
                 None => {}
             }
+            match (doc_chu.remove(&so), &font) {
+                (Some(Ok(Some(d))), Some(f)) => match super::lop_chu_ocr::thay_lop_chu(&mut dst, thu_tu, f, &d) {
+                    Ok(()) => so_doc += 1,
+                    Err(e) => canh_bao.push((so, format!("không ghi được lớp chữ mới: {e}"))),
+                },
+                (Some(Err(e)), _) => canh_bao.push((so, format!("không đọc được chữ: {e}"))),
+                _ => {}
+            }
             thu_tu += 1;
         }
     }
     super::nen_anh::ap_nen_tai_lieu(&mut dst, nen)?;
     // Dọn đối tượng không còn ai trỏ tới: ảnh gốc (có vết ghim) đã ghép vào trước khi thay không được ở lại trong file
     let mut tuy_chon = PdfWriteOptions::default();
-    if bo.is_some() {
+    if bo.is_some() || ocr.is_some() {
         tuy_chon.set_garbage_level(1);
     }
     dst.save_with_options(dich.to_str().ok_or("đường dẫn không hợp lệ")?, tuy_chon).map_err(loi)?;
-    Ok(canh_bao)
+    Ok((canh_bao, so_doc))
 }
 
 /// Chép nguyên trang `so` (từ 0) của `src` vào vị trí `thu_tu` của `dst` qua bảng ghép `ghep` (tài nguyên dùng chung

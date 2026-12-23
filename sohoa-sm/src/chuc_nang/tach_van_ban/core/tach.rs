@@ -83,11 +83,14 @@ pub struct TuyChonTach {
     pub dau_ra: DauRa,
     /// Người dùng đã đồng ý ghi đè file gốc khi văn bản trùng đúng file gốc (kiểu Ghi đè luôn được phép).
     pub ghi_de_goc: bool,
+    /// PDF 2 lớp: mã gói mô hình đọc chữ (rỗng = mô hình nhúng). Trang scan bỏ lớp chữ cũ, đọc lại và phủ lớp chữ mới;
+    /// trang sinh từ máy giữ nguyên. `None` = tắt (giữ lớp chữ sẵn có).
+    pub pdf_2_lop: Option<String>,
 }
 
 impl Default for TuyChonTach {
     fn default() -> Self {
-        TuyChonTach { xoa_ghim: Vec::new(), cat: CatNangCao::default(), nen: CauHinhNen::TAT, dau_ra: DauRa::default(), ghi_de_goc: false }
+        TuyChonTach { xoa_ghim: Vec::new(), cat: CatNangCao::default(), nen: CauHinhNen::TAT, dau_ra: DauRa::default(), ghi_de_goc: false, pdf_2_lop: None }
     }
 }
 
@@ -213,13 +216,18 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
     let mut dong = Vec::new();
     let mut da_ghi = std::collections::HashSet::new();
     let tong_vb = dai.van_ban.len();
+    // PDF 2 lớp: hồ sơ nguyên vẹn chỉ toàn trang sinh từ máy vẫn chép nguyên như khi tắt
+    let ocr = tuy.pdf_2_lop.as_deref().filter(|_| !dai.nguyen_ven || crate::chung::pdf::lop_chu_ocr::co_trang_scan(&ho_so.pdf));
+    let ghi_lop_chu = |kq: Result<(Vec<(usize, String)>, usize), String>, canh_bao_xoa: &mut Vec<String>| {
+        kq.map(|(cb, _)| canh_bao_xoa.extend(cb.into_iter().map(|(so, nd)| format!("{}: trang {so}: {nd}", ho_so.pdf.display()))))
+    };
     for vb in &dai.van_ban {
         let ten = dau_ra::ten_file(mau, &ho_so.pdf, vb.so, tong_vb, dr);
         let ra = thu_muc_ho_so.join(&ten);
         let tam = thu_muc_ho_so.join(format!("{ten}{DUOI_TAM}"));
         let la_goc = dau_ra::khoa(&ra) == dau_ra::khoa(&ho_so.pdf);
         // Đích là chính file gốc: không đổi gì thì giữ nguyên; có đổi thì chỉ ghi khi kiểu Ghi đè / người dùng đã đồng ý
-        let giu_nguyen = la_goc && dai.nguyen_ven && !vb.trang_giu.iter().any(|&(so, _)| co_xoa(so));
+        let giu_nguyen = la_goc && dai.nguyen_ven && ocr.is_none() && !vb.trang_giu.iter().any(|&(so, _)| co_xoa(so));
         if la_goc && !giu_nguyen && !(dr.ghi_ra == dau_ra::GhiRa::GhiDe || tuy.ghi_de_goc) {
             return Err(format!("văn bản {} trùng đúng file gốc — chọn Ghi ra = Ghi đè hoặc đổi mẫu tên", ra.display()));
         }
@@ -241,9 +249,14 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
                 xoa_ghim_trang::sua_trang(doc, so, &xoa)
             };
             let bo = BoSuaTrang { pool: crate::chuc_nang::xoa_ghim::core::xuat::pool(), can_sua: &co_xoa, sua: &sua };
-            cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen)
-                .map(|cb| canh_bao_xoa.extend(cb.into_iter().map(|(so, nd)| format!("{}: trang {so}: {nd}", ho_so.pdf.display()))))
-                .map_err(|e| format!("không ghi được {}: {e}", ra.display()))
+            let kq = match ocr {
+                Some(ma) => crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, Some(&bo), &tuy.nen, ma),
+                None => cat_bang_ghep_sua(&ho_so.pdf, &vb.trang_giu, &tam, &bo, &tuy.nen).map(|cb| (cb, 0)),
+            };
+            ghi_lop_chu(kq, &mut canh_bao_xoa).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
+        } else if let Some(ma) = ocr {
+            let kq = crate::chung::pdf::cat::cat_bang_ghep_2_lop(&ho_so.pdf, &vb.trang_giu, &tam, None, &tuy.nen, ma);
+            ghi_lop_chu(kq, &mut canh_bao_xoa).map_err(|e| format!("không ghi được {}: {e}", ra.display()))
         } else if dai.nguyen_ven {
             // Không nhãn, không xoay: chép từng byte (giữ cả chữ ký số), không ghi lại bằng MuPDF
             std::fs::copy(&ho_so.pdf, &tam).map(|_| ()).map_err(|e| format!("không chép được {}: {e}", ra.display()))
@@ -278,7 +291,7 @@ fn tach_ho_so(ho_so: &HoSoTach, xoa_ghim: &[LanXoa], thu_muc_ho_so: &Path, mau: 
     let mut canh_bao = canh_bao_thu_tu;
     canh_bao.extend(dai.canh_bao.iter().map(|c| format!("{}: {c}", ho_so.pdf.display())));
     canh_bao.extend(canh_bao_xoa);
-    Ok((dong, dai.nguyen_ven && !co_van_ban_xoa, canh_bao, khong_xoa))
+    Ok((dong, dai.nguyen_ven && !co_van_ban_xoa && ocr.is_none(), canh_bao, khong_xoa))
 }
 
 /// Mỗi hồ sơ đang tách ước giữ trong RAM chừng này lần dung lượng file (PDF đích + luồng ảnh đọc ra để nén).

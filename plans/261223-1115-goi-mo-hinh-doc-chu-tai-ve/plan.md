@@ -1,6 +1,6 @@
 # Gói mô hình đọc chữ tải về + PDF 2 lớp trong Tách văn bản
 
-- Trạng thái: kế hoạch đã chốt (23/12/2026), chưa code
+- Trạng thái: phase 1, 2, 4, 5, 6, 7 xong (23/12/2026); còn phase 3 (chọn mô hình trong Cấu hình Tách)
 - Phiên bản nền: sohoa-sm 2.15.18
 - Nghiên cứu: `reports/so-sanh-mo-hinh-ocr-tieng-viet-261223-0926-pdf-2-lop-report.md` (bộ thử: `plans/reports/ocr-tieng-viet-bo-thu/`)
 
@@ -22,13 +22,13 @@
 
 | # | Phase | Phụ thuộc | Trạng thái |
 |---|---|---|---|
-| 1 | [Tách phần tải + kiểm file ra `chung/`](phase-01-tai-kiem-dung-chung.md) | — | chưa làm |
-| 2 | [Gói mô hình + thông số trong `doc_chu.rs`](phase-02-goi-mo-hinh-doc-chu.md) | 1 | chưa làm |
+| 1 | [Tách phần tải + kiểm file ra `chung/`](phase-01-tai-kiem-dung-chung.md) | — | xong |
+| 2 | [Gói mô hình + thông số trong `doc_chu.rs`](phase-02-goi-mo-hinh-doc-chu.md) | 1 | xong |
 | 3 | [Chọn mô hình trong Cấu hình Tách](phase-03-chon-mo-hinh-cau-hinh-tach.md) | 2 | chưa làm |
-| 4 | [Danh sách gói trên GitHub + gói tiếng Việt đầu tiên](phase-04-danh-sach-goi-phat-hanh.md) | 2 | chưa làm |
-| 5 | [Đọc cả trang + ghi lớp chữ ẩn tiếng Việt](phase-05-doc-ca-trang-ghi-lop-chu.md) | 2, 4 | chưa làm |
-| 6 | [Ô "Tạo PDF 2 lớp" khi Tách](phase-06-tach-tao-pdf-2-lop.md) | 5 | chưa làm |
-| 7 | [Nút PDF/A ở hộp Xem lớn: khung dòng + chọn / chép chữ](phase-07-xem-lon-pdfa-chon-chu.md) | 5 | chưa làm |
+| 4 | [Danh sách gói trên GitHub + gói tiếng Việt đầu tiên](phase-04-danh-sach-goi-phat-hanh.md) | 2 | xong |
+| 5 | [Đọc cả trang + ghi lớp chữ ẩn tiếng Việt](phase-05-doc-ca-trang-ghi-lop-chu.md) | 2, 4 | xong |
+| 6 | [Ô "Tạo PDF 2 lớp" khi Tách](phase-06-tach-tao-pdf-2-lop.md) | 5 | xong |
+| 7 | [Nút PDF/A ở hộp Xem lớn: khung dòng + chọn / chép chữ](phase-07-xem-lon-pdfa-chon-chu.md) | 5 | xong |
 
 Thứ tự đề xuất: 1 → 2 → 4 → 5 → 7 → 6 → 3 (7 trước 6 để soát chất lượng đọc bằng mắt trước khi ghi ra file; 3 cuối vì
 chỉ là lựa chọn thêm cho Nghi cắt).

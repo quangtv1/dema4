@@ -27,8 +27,17 @@ impl ManTach {
     }
 
     /// Hộp xác nhận: tóm tắt việc sắp làm (hồ sơ, văn bản, trang giữ / bỏ, tên file, nơi lưu).
-    pub(super) fn hop_xac_nhan_tach_rh(&mut self, ctx: &egui::Context, cfg: &CauHinh) {
+    pub(super) fn hop_xac_nhan_tach_rh(&mut self, ctx: &egui::Context, cfg: &mut CauHinh) {
         if !self.hop_xn_tach {
+            self.cho_goi_roi_tach = false;
+            return;
+        }
+        let co_goi = crate::giao_dien::goi_doc_chu::co_goi();
+        // Bấm "Tải mô hình rồi tách": gói vừa sẵn sàng → tách luôn
+        if self.cho_goi_roi_tach && co_goi && cfg.tao_pdf_2_lop {
+            self.cho_goi_roi_tach = false;
+            self.hop_xn_tach = false;
+            self.bam_tach(cfg);
             return;
         }
         let Some(tong) = self.tong_thong_tin(&cfg.quy_tac()) else {
@@ -65,7 +74,14 @@ impl ManTach {
         }
         hang.push(("Tên văn bản", ten_vb));
         hang.push(("Lưu vào", noi_ghi));
-        let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi("Tách", KieuNutHop::Chinh).icon("chay_net")];
+        if cfg.tao_pdf_2_lop {
+            hang.push(("PDF 2 lớp", "*xoá lớp chữ cũ, đọc lại toàn bộ trang scan* bằng mô hình tiếng Việt (~1–2 giây mỗi trang scan); trang sinh từ máy giữ nguyên".to_string()));
+        }
+        let can_tai = cfg.tao_pdf_2_lop && !co_goi;
+        let chu_tach = if !can_tai { "Tách" } else if self.cho_goi_roi_tach { "Đang tải mô hình…" } else { "Tải mô hình rồi tách" };
+        let nut = [NutHop::moi("Huỷ", KieuNutHop::Vien), NutHop::moi(chu_tach, KieuNutHop::Chinh).icon("chay_net")];
+        // Ô liên kết 2 chiều với Cấu hình Tách: đổi ở đây là đổi và lưu cấu hình
+        let mut hai_lop = cfg.tao_pdf_2_lop;
         let kq = ht::hop(
             ctx,
             "tach_xac_nhan_rh",
@@ -73,16 +89,34 @@ impl ManTach {
             |ui| {
                 ht::bao(ui, KieuBao::Xanh, "Đã duyệt hết trang *Nghi trắng* và *Nghi xoay*.");
                 ht::kv(ui, &hang);
+                ui.add_space(6.0);
+                ui.checkbox(&mut hai_lop, "Tạo PDF 2 lớp").on_hover_text("Bật: trang scan xoá hết lớp chữ cũ, đọc lại từ đầu bằng mô hình tiếng Việt và ghi lớp chữ ẩn mới. Tắt: tách như hiện tại (giữ lớp chữ sẵn có). Cùng ô với Cấu hình Tách → 4. PDF 2 lớp.");
+                if can_tai {
+                    ui.label("Cần tải mô hình tiếng Việt (~8 MB) một lần trước khi tách.");
+                    crate::giao_dien::goi_doc_chu::hang_tai(ui, 220.0);
+                }
             },
             "",
             &nut,
         );
+        if hai_lop != cfg.tao_pdf_2_lop {
+            cfg.tao_pdf_2_lop = hai_lop;
+            let _ = crate::chung::cau_hinh::ghi(cfg);
+        }
         match kq {
+            Some(KetQuaHop::Nut(1)) if can_tai => {
+                // Tải xong tự tách (xem đầu hàm); hộp vẫn mở để thấy tiến độ
+                crate::chung::phan_tich::goi_mo_hinh_chu::bat_dau_tai(crate::chung::phan_tich::goi_mo_hinh_chu::GOI_PDF_2_LOP);
+                self.cho_goi_roi_tach = true;
+            }
             Some(KetQuaHop::Nut(1)) => {
                 self.hop_xn_tach = false;
                 self.bam_tach(cfg);
             }
-            Some(_) => self.hop_xn_tach = false,
+            Some(_) => {
+                self.hop_xn_tach = false;
+                self.cho_goi_roi_tach = false;
+            }
             None => {}
         }
     }

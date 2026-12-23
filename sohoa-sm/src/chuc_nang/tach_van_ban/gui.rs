@@ -324,6 +324,8 @@ pub struct ManTach {
     hoi_luu_tach: bool,
     /// Red Hat: hộp xác nhận Tách đang mở / hộp tiến độ đã bị ẩn (✕) trong lúc đang tách.
     hop_xn_tach: bool,
+    /// Hộp xác nhận đã bấm "Tải mô hình rồi tách": gói PDF 2 lớp tải xong thì tách luôn.
+    cho_goi_roi_tach: bool,
     an_hop_dang_tach: bool,
     /// Popup "Đầu ra khi tách" (bản nháp) và cờ mở ở khung sau (nút Kết quả tách không có cấu hình trong tay).
     hop_dau_ra: Option<hop_dau_ra::HopDauRa>,
@@ -483,6 +485,7 @@ impl Default for ManTach {
             chua_tach: None,
             hoi_luu_tach: false,
             hop_xn_tach: false,
+            cho_goi_roi_tach: false,
             an_hop_dang_tach: false,
             hop_dau_ra: None,
             mo_dau_ra: false,

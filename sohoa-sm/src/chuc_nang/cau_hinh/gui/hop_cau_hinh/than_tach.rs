@@ -270,6 +270,30 @@ impl HopCauHinh {
                 },
             );
         });
+        the(ui, "4. PDF 2 lớp", Some("Chỉ áp cho trang scan (1 ảnh phủ kín trang); trang sinh từ máy giữ nguyên."), None, |ui| {
+            // Cột phải đọc giá trị khung trước (bấm ô thì khung sau vẽ lại)
+            let bat = self.nhap.tao_pdf_2_lop;
+            dong(
+                ui,
+                false,
+                |ui| {
+                    kh::o_tick(ui, &mut self.nhap.tao_pdf_2_lop, "Tạo PDF 2 lớp");
+                    thong_tin(ui, "Trang scan: xoá lớp chữ cũ (nếu có), đọc lại cả trang bằng mô hình tiếng Việt (PP-OCRv5 mobile tiếng Việt) và ghi lớp chữ ẩn mới — file ra tìm / chọn / chép được chữ có dấu. Trang sinh từ máy giữ nguyên. Chậm hơn khoảng 1–2 giây mỗi trang scan.");
+                },
+                |ui| {
+                    if !bat {
+                        ui.label(RichText::new("Tắt: giữ lớp chữ sẵn có").color(CHU_PHU));
+                    } else if crate::giao_dien::goi_doc_chu::co_goi() {
+                        ui.label(RichText::new("Mô hình tiếng Việt đã có").color(CHU_PHU));
+                    } else {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new("Cần tải mô hình tiếng Việt (~8 MB) trước khi tách").color(CHU_PHU));
+                            crate::giao_dien::goi_doc_chu::hang_tai(ui, 180.0);
+                        });
+                    }
+                },
+            );
+        });
     }
 
     /// Thanh khoảng ngưỡng của Tách.
