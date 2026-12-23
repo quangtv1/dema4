@@ -34,8 +34,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macos-14 (chip Apple M1): nhóm máy riêng, đỡ tắc hơn macos-latest lúc GitHub thiếu máy macOS arm64
-          - os: macos-14
+          # macos-26 (chip Apple): nhóm máy riêng, đỡ tắc hơn macos-latest lúc GitHub thiếu máy macOS arm64
+          - os: macos-26
             ten: macOS-arm64
             file_chay: sohoa-sm
             artifact: sohoa-sm
