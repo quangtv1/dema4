@@ -117,7 +117,11 @@ impl LopChuXem {
                                 q = hang.1.wait(q).unwrap_or_else(|e| e.into_inner());
                             }
                         };
-                        let kq = dong_cua_trang(&khoa.0, khoa.1, khoa.2, &mut mo_hinh);
+                        // Trang làm mô hình / MuPDF panic: báo lỗi trang đó, luồng đọc vẫn sống (bỏ mô hình có thể hỏng)
+                        let kq = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dong_cua_trang(&khoa.0, khoa.1, khoa.2, &mut mo_hinh))).unwrap_or_else(|_| {
+                            mo_hinh = None;
+                            Err("lỗi bất thường khi đọc trang này".into())
+                        });
                         // Chưa có gói: trang khác cũng vậy → bỏ phần còn lại, tải xong xếp lại
                         if matches!(kq, Ok(KetQuaLop::CanTaiGoi)) {
                             let bo: Vec<Khoa> = hang.0.lock().unwrap_or_else(|e| e.into_inner()).drain(..).collect();

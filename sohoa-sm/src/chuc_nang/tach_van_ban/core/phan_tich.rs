@@ -334,7 +334,33 @@ mod hang_doi_mau {
             let ra = ra_goc.join(format!("ra-{thu}"));
             let _ = std::fs::remove_dir_all(&ra);
             let bd = std::time::Instant::now();
-            let kq = match tach_thu_muc(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}) {
+            // `DEMA4_PDF_2_LOP=1`: tách kèm PDF 2 lớp (bộ nhớ đọc chữ tạm của test), tách 2 lần để đo phần dùng lại bộ nhớ
+            let hai_lop = std::env::var_os("DEMA4_PDF_2_LOP").is_some();
+            let tuy = crate::chuc_nang::tach_van_ban::core::tach::TuyChonTach {
+                pdf_2_lop: hai_lop.then(|| crate::chung::phan_tich::goi_mo_hinh_chu::GOI_PDF_2_LOP.to_string()),
+                ..Default::default()
+            };
+            if hai_lop {
+                crate::chung::pdf::nho_lop_chu::dung_thu_muc_thu();
+                // Test có thư mục dữ liệu tạm riêng: chép gói đọc chữ đã cài trên máy vào đó
+                let ma = crate::chung::phan_tich::goi_mo_hinh_chu::GOI_PDF_2_LOP;
+                let that = PathBuf::from(std::env::var_os("HOME").unwrap()).join("Library/Application Support/sohoa-sm/mo_hinh/chu").join(ma);
+                let dich = crate::chung::phan_tich::goi_mo_hinh_chu::thu_muc_goc().join(ma);
+                std::fs::create_dir_all(&dich).unwrap();
+                for f in std::fs::read_dir(&that).expect("chưa cài gói đọc chữ trên máy") {
+                    let f = f.unwrap().path();
+                    std::fs::copy(&f, dich.join(f.file_name().unwrap())).unwrap();
+                }
+                let ra1 = ra_goc.join(format!("ra-{thu}-lan1"));
+                let _ = std::fs::remove_dir_all(&ra1);
+                let bd1 = std::time::Instant::now();
+                let kq1 = crate::chuc_nang::tach_van_ban::core::tach::tach_thu_muc_voi(&nguon, &ra1, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy);
+                eprintln!("  tách 2 lớp lần 1 (đọc chữ): {:.0} s, {}", bd1.elapsed().as_secs_f64(), kq1.as_ref().map_or_else(|e| format!("LỖI {e}"), |k| format!("{} văn bản, hồ sơ lỗi {}, cảnh báo {}", k.dong.len(), k.loi.len(), k.canh_bao.len())));
+                let _ = std::fs::remove_dir_all(&ra1);
+            }
+            // Đo riêng lần tách này (lần 2 khi PDF 2 lớp: dùng lại bộ nhớ đọc chữ)
+            let bd = std::time::Instant::now();
+            let kq = match crate::chuc_nang::tach_van_ban::core::tach::tach_thu_muc_voi(&nguon, &ra, &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy) {
                 Ok(kq) => kq,
                 Err(e) => {
                     eprintln!("  TÁCH DỪNG CẢ LÔ: {e}");
@@ -351,11 +377,20 @@ mod hang_doi_mau {
             let mut ra_theo_file: HashMap<&PathBuf, usize> = HashMap::new();
             let mut ten_ra = std::collections::HashSet::new();
             let mut hong = 0;
+            let (mut trang_ra, mut trang_co_chu, mut trang_app) = (0usize, 0usize, 0usize);
             for d in &kq.dong {
                 *ra_theo_file.entry(&d.file_vao).or_default() += d.so_trang;
                 if !ten_ra.insert(&d.file_ra) {
                     hong += 1;
                     eprintln!("  TRÙNG TÊN FILE RA {}", d.file_ra.display());
+                }
+                if hai_lop {
+                    if let Ok(x) = mupdf::pdf::PdfDocument::open(d.file_ra.to_str().unwrap()) {
+                        let n = x.page_count().unwrap_or(0).max(0) as usize;
+                        trang_ra += n;
+                        trang_co_chu += (0..n).filter(|&i| crate::chung::pdf::lop_chu::co_chu(&x, i)).count();
+                        trang_app += (0..n).filter(|&i| crate::chung::pdf::lop_chu_ocr::la_lop_chu_cua_app(&x, i)).count();
+                    }
                 }
                 match mupdf::Document::open(d.file_ra.to_str().unwrap()).and_then(|x| x.page_count()) {
                     Ok(n) if n as usize == d.so_trang && d.so_trang > 0 => {}
@@ -375,6 +410,9 @@ mod hang_doi_mau {
                 }
             }
             eprintln!("  tách {:.0} s: {} văn bản, chép nguyên {}, hồ sơ lỗi {}, cảnh báo {}, file ra sai {hong}, hồ sơ lệch số trang {lech}", bd.elapsed().as_secs_f64(), kq.dong.len(), kq.sao_nguyen, kq.loi.len(), kq.canh_bao.len());
+            if hai_lop {
+                eprintln!("  PDF 2 lớp: {trang_ra} trang ra, có lớp chữ {trang_co_chu}, lớp chữ do app ghi {trang_app}");
+            }
             bat_thuong += kq.loi.len() + hong + lech;
             let _ = std::fs::remove_dir_all(&ra);
         }

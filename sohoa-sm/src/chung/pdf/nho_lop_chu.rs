@@ -87,6 +87,9 @@ pub fn dat(pdf: &Path, so: usize, goc: u16, ma: &str, kq: Option<&DocTrang>) {
 
 /// Ghi tệp nhớ của (`pdf`, `ma`) ra đĩa nếu có thay đổi.
 pub fn luu(pdf: &Path, ma: &str) {
+    // Ghi lần lượt (quét nền, hộp Xem lớn, Tách cùng gọi): chung tệp `.part`, và bản chụp sau không bị bản trước ghi đè
+    static GHI: Mutex<()> = Mutex::new(());
+    let _khoa = GHI.lock().unwrap_or_else(|e| e.into_inner());
     let du_lieu = voi(pdf, ma, |t, ban| std::mem::take(ban).then(|| serde_json::to_vec(t).unwrap_or_default())).flatten();
     if let Some(b) = du_lieu {
         let _ = crate::chung::tai_mo_hinh::ghi_an_toan(&tep(pdf, ma), |f| std::io::Write::write_all(f, &b).map_err(|e| e.to_string()));
@@ -127,3 +130,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&goc);
     }
 }
+

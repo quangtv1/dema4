@@ -53,9 +53,16 @@ impl QuetNen {
         std::thread::Builder::new()
             .name("quet-nen".into())
             .spawn(move || {
+                // Báo xong cả khi luồng panic (thanh đáy không treo "đang quét nền")
+                struct BaoXong(Arc<AtomicBool>, egui::Context);
+                impl Drop for BaoXong {
+                    fn drop(&mut self) {
+                        self.0.store(true, Ordering::Relaxed);
+                        self.1.request_repaint();
+                    }
+                }
+                let _bao = BaoXong(xong, ctx.clone());
                 chay(&viec, &ma, &tien_do, &dung, &ctx);
-                xong.store(true, Ordering::Relaxed);
-                ctx.request_repaint();
             })
             .ok();
     }
@@ -96,7 +103,7 @@ fn chay(viec: &[ViecFile], ma: &str, tien_do: &[(AtomicUsize, usize)], dung: &At
                     }
                     if let Some(d) = doc.as_ref() {
                         // Lỗi đọc 1 trang: bỏ qua (Tách sẽ thử lại và báo cảnh báo)
-                        let _ = lop_chu_ocr::doc_trang_scan_nho(d, pdf, so - 1, goc, ma);
+                        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| lop_chu_ocr::doc_trang_scan_nho(d, pdf, so - 1, goc, ma)));
                     }
                     // Ghi đĩa mỗi `GHI_MOI` trang: tắt app giữa chừng chỉ mất vài trang đang đọc
                     if tien_do[i].0.fetch_add(1, Ordering::Relaxed) % GHI_MOI == GHI_MOI - 1 {
