@@ -24,6 +24,10 @@ pub const DAI_DAU: f32 = 0.3;
 const RONG_DO: usize = 1024;
 const CAO_DO_TOI_DA: usize = 1536;
 const SO_DONG_TOI_DA: usize = 80;
+/// Đọc cả trang: ảnh vào mô hình tìm dòng rộng hơn (chữ nhỏ trang A4), tối đa bấy nhiêu dòng.
+const RONG_DO_CA_TRANG: usize = 1600;
+const CAO_DO_CA_TRANG_TOI_DA: usize = 2560;
+const SO_DONG_CA_TRANG_TOI_DA: usize = 400;
 /// Điểm ảnh từ mức này là chữ; hộp có trung bình dưới `NGUONG_HOP` bị bỏ; hộp nới thêm `NOI_HOP` × diện tích / chu vi.
 const NGUONG_DIEM: f32 = 0.3;
 const NGUONG_HOP: f32 = 0.5;
@@ -119,30 +123,10 @@ impl MoHinhChu {
     /// A–Z và 0–9), mỗi dòng cách nhau `\n`, theo thứ tự trên xuống rồi trái sang phải.
     pub fn doc_dai_dau(&mut self, rgb: &[u8], rong: usize, cao: usize) -> Result<String, String> {
         let cao_dai = ((cao as f32 * DAI_DAU).round() as usize).min(cao);
-        if rong < 32 || cao_dai < 16 || rgb.len() < rong * cao * 3 {
-            return Ok(String::new());
-        }
-        let h = (((cao_dai * RONG_DO) as f32 / rong as f32 / 32.0).round() as usize).max(1).min(CAO_DO_TOI_DA / 32) * 32;
-        let vung = [0.0, 0.0, rong as f32, cao_dai as f32];
-        let x = Tensor::from_array(([1usize, 3, h, RONG_DO], lay_mau(rgb, rong, cao, vung, RONG_DO, h, false))).map_err(|e| e.to_string())?;
-        let mut hop = {
-            let ra = self.tim.run(ort::inputs![x]).map_err(|e| e.to_string())?;
-            let (_, p) = ra[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
-            if p.len() != RONG_DO * h {
-                return Err(format!("mô hình tìm chữ trả {} điểm, cần {}", p.len(), RONG_DO * h));
-            }
-            tim_hop(p, RONG_DO, h)
-        };
+        let mut hop = self.tim_dong(rgb, rong, cao, cao_dai, RONG_DO, CAO_DO_TOI_DA)?;
         hop.sort_by(|a, b| a[1].total_cmp(&b[1]).then(a[0].total_cmp(&b[0])));
-        let (sx, sy) = (rong as f32 / RONG_DO as f32, cao_dai as f32 / h as f32);
         let mut ra = String::new();
-        for b in hop.into_iter().take(SO_DONG_TOI_DA) {
-            let v = [(b[0] * sx).floor().max(0.0), (b[1] * sy).floor().max(0.0), (b[2] * sx).ceil().min(rong as f32), (b[3] * sy).ceil().min(cao_dai as f32)];
-            let (w, c) = (v[2] - v[0], v[3] - v[1]);
-            // Hộp quá nhỏ hoặc dựng đứng (vết bẩn, nét kẻ dọc, chữ in dọc lề) không phải dòng chữ ngang
-            if w < 8.0 || c < 8.0 || c > w * 1.5 {
-                continue;
-            }
+        for v in hop.into_iter().take(SO_DONG_TOI_DA) {
             let dong = chuan(&self.doc_dong(rgb, rong, cao, v)?);
             if dong.len() >= DONG_NGAN_NHAT {
                 if !ra.is_empty() {
@@ -152,6 +136,80 @@ impl MoHinhChu {
             }
         }
         Ok(ra)
+    }
+
+    /// Mọi dòng chữ của cả trang (ảnh RGB), giữ dấu, theo thứ tự đọc (hàng trên xuống, trong hàng trái sang phải).
+    /// Dùng cho lớp chữ PDF 2 lớp và lớp chữ ở hộp Xem lớn; trang coi như đã đứng thẳng.
+    pub fn doc_ca_trang(&mut self, rgb: &[u8], rong: usize, cao: usize) -> Result<Vec<DongChu>, String> {
+        let mut hop = self.tim_dong(rgb, rong, cao, cao, RONG_DO_CA_TRANG, CAO_DO_CA_TRANG_TOI_DA)?;
+        thu_tu_doc(&mut hop);
+        let mut ra = Vec::new();
+        for v in hop.into_iter().take(SO_DONG_CA_TRANG_TOI_DA) {
+            let chu = self.doc_dong(rgb, rong, cao, v)?;
+            let chu = chu.split_whitespace().collect::<Vec<_>>().join(" ");
+            if chu.chars().any(|c| c.is_alphanumeric()) {
+                ra.push(DongChu { hop: v, chu });
+            }
+        }
+        Ok(ra)
+    }
+
+    /// Hộp các dòng chữ ngang (điểm ảnh của ảnh gốc) trong dải `cao_vung` từ mép trên; ảnh đưa vào mô hình tìm dòng rộng
+    /// `rong_do`, cao theo tỷ lệ (bội 32, tối đa `cao_toi_da`). Bỏ hộp quá nhỏ / dựng đứng.
+    fn tim_dong(&mut self, rgb: &[u8], rong: usize, cao: usize, cao_vung: usize, rong_do: usize, cao_toi_da: usize) -> Result<Vec<[f32; 4]>, String> {
+        if rong < 32 || cao_vung < 16 || rgb.len() < rong * cao * 3 {
+            return Ok(Vec::new());
+        }
+        let h = (((cao_vung * rong_do) as f32 / rong as f32 / 32.0).round() as usize).max(1).min(cao_toi_da / 32) * 32;
+        let vung = [0.0, 0.0, rong as f32, cao_vung as f32];
+        let x = Tensor::from_array(([1usize, 3, h, rong_do], lay_mau(rgb, rong, cao, vung, rong_do, h, false))).map_err(|e| e.to_string())?;
+        let hop = {
+            let ra = self.tim.run(ort::inputs![x]).map_err(|e| e.to_string())?;
+            let (_, p) = ra[0].try_extract_tensor::<f32>().map_err(|e| e.to_string())?;
+            if p.len() != rong_do * h {
+                return Err(format!("mô hình tìm chữ trả {} điểm, cần {}", p.len(), rong_do * h));
+            }
+            tim_hop(p, rong_do, h)
+        };
+        let (sx, sy) = (rong as f32 / rong_do as f32, cao_vung as f32 / h as f32);
+        Ok(hop
+            .into_iter()
+            .map(|b| [(b[0] * sx).floor().max(0.0), (b[1] * sy).floor().max(0.0), (b[2] * sx).ceil().min(rong as f32), (b[3] * sy).ceil().min(cao_vung as f32)])
+            // Hộp quá nhỏ hoặc dựng đứng (vết bẩn, nét kẻ dọc, chữ in dọc lề) không phải dòng chữ ngang
+            .filter(|v| {
+                let (w, c) = (v[2] - v[0], v[3] - v[1]);
+                w >= 8.0 && c >= 8.0 && c <= w * 1.5
+            })
+            .collect())
+    }
+}
+
+/// 1 dòng chữ đọc được: hộp `[x0, y0, x1, y1]` (điểm ảnh của ảnh đưa vào) + chữ (giữ dấu, khoảng trắng gọn).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DongChu {
+    pub hop: [f32; 4],
+    pub chu: String,
+}
+
+/// Xếp hộp theo thứ tự đọc: gom thành hàng (chồng nhau ≥ 1/2 chiều cao hộp thấp hơn), hàng trên xuống, trong hàng trái sang phải.
+fn thu_tu_doc(hop: &mut Vec<[f32; 4]>) {
+    hop.sort_by(|a, b| (a[1] + a[3]).total_cmp(&(b[1] + b[3])));
+    let mut hang: Vec<Vec<[f32; 4]>> = Vec::new();
+    for h in hop.drain(..) {
+        let cung = hang.last().is_some_and(|r| {
+            r.iter().any(|o| {
+                let chong = h[3].min(o[3]) - h[1].max(o[1]);
+                chong >= 0.5 * (h[3] - h[1]).min(o[3] - o[1])
+            })
+        });
+        match hang.last_mut() {
+            Some(r) if cung => r.push(h),
+            _ => hang.push(vec![h]),
+        }
+    }
+    for mut r in hang {
+        r.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        hop.extend(r);
     }
 }
 
@@ -313,6 +371,31 @@ mod tests {
         // BGR: điểm đỏ thuần vào kênh cuối
         let do_ = [255u8, 0, 0];
         assert_eq!(lay_mau(&do_, 1, 1, [0.0, 0.0, 1.0, 1.0], 1, 1, true), vec![-1.0, -1.0, 1.0]);
+    }
+
+    #[test]
+    fn thu_tu_doc_gom_hang_roi_trai_sang_phai() {
+        // Hàng 1: 2 hộp lệch nhau chút theo dọc (cột phải cao hơn); hàng 2 bên dưới
+        let mut h = vec![[300.0, 12.0, 500.0, 40.0], [10.0, 100.0, 200.0, 130.0], [10.0, 10.0, 200.0, 42.0]];
+        thu_tu_doc(&mut h);
+        assert_eq!(h, vec![[10.0, 10.0, 200.0, 42.0], [300.0, 12.0, 500.0, 40.0], [10.0, 100.0, 200.0, 130.0]]);
+    }
+
+    #[test]
+    fn doc_ca_trang_anh_mau_ra_dong_co_dau() {
+        // Dán dòng mẫu vào giữa trang trắng 1000 × 700
+        let (dong, rd, cd) = giai_png_xam(DONG_THU).unwrap();
+        let (rong, cao) = (1000, 700);
+        let mut rgb = vec![255u8; rong * cao * 3];
+        for y in 0..cd {
+            let o = ((300 + y) * rong + 100) * 3;
+            rgb[o..o + rd * 3].copy_from_slice(&dong[y * rd * 3..(y + 1) * rd * 3]);
+        }
+        let ds = MoHinhChu::nap().unwrap().doc_ca_trang(&rgb, rong, cao).unwrap();
+        assert_eq!(ds.len(), 1, "{ds:?}");
+        assert_eq!(chuan(&ds[0].chu), CHU_THU);
+        let h = ds[0].hop;
+        assert!(h[0] < 110.0 && h[2] > 100.0 + rd as f32 - 20.0 && h[1] < 310.0 && h[3] > 300.0 + cd as f32 - 10.0, "{h:?}");
     }
 
     #[test]
