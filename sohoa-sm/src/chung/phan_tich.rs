@@ -9,4 +9,5 @@ pub(crate) mod dung_luong;
 pub(crate) mod hang_doi;
 pub(crate) mod huong_trang;
 pub(crate) mod khop_tu;
+pub(crate) mod lop_chu_trang;
 pub(crate) mod phan_tich_trang;

@@ -12,6 +12,7 @@
 //! văn bản, hộp bám theo văn bản chứa trang đang xem. Bộ lọc Nghi trắng / Nghi xoay giữ thanh hỏi duyệt riêng.
 
 mod cot_anh_nho;
+pub(super) mod lop_chu_xem;
 pub mod nen_loai_trang;
 mod phim;
 pub(super) mod xoa_ghim;
@@ -268,6 +269,7 @@ impl ManTach {
     pub(super) fn hop_phong_to(&mut self, ctx: &egui::Context, cfg: &mut CauHinh) {
         if self.phong_to.is_none() {
             // Hộp vừa đóng: ghi ngay các lần xoá đang chờ gom, rồi bỏ trạng thái dở dang của công cụ
+            self.lop_chu.tat();
             if self.xg.dang_mo {
                 self.xg.dong_hop();
                 if self.luu_cho.take().is_some() {
@@ -347,6 +349,11 @@ impl ManTach {
             self.xg.doi_co(phim.co_but > 0, phim.co_but_lon);
         }
         let mut lenh_xg: Vec<LenhXg> = Vec::new();
+        let mut lenh_lop: Option<lop_chu_xem::LenhLop> = None;
+        // Cầm lại công cụ Xóa ghim (phím P, nút bút…) thì thôi chế độ chọn chữ
+        if self.lop_chu.bat && self.xg.cong_cu != xoa_ghim::CongCu::Tat {
+            self.lop_chu.tat();
+        }
         // Nghi xoay: S / I / B áp ngay, C về chiều gốc. Còn lại chỉ chọn nhãn, Enter / Xong mới áp.
         // Nghi cắt: S (và phím cách) bật / tắt lựa chọn Điểm cắt — đang chọn Điểm cắt thì về Nội dung.
         let gan = |n: Nhan| match (loc, n) {
@@ -512,6 +519,18 @@ impl ManTach {
                     if ui.add_enabled(pt.nac > 0, egui::Button::new("−")).on_hover_text("Thu nhỏ (−)").clicked() {
                         pt.nac -= 1;
                     }
+                    ui.add_space(8.0);
+                    let goi_y = "Lớp chữ: hiện khung các dòng chữ của trang (lớp chữ có sẵn, không có thì quét bằng mô hình tiếng Việt); bấm / kéo chọn dòng, Ctrl/Cmd+C chép";
+                    if ui.add(egui::Button::selectable(self.lop_chu.bat, "PDF/A")).on_hover_text(goi_y).clicked() {
+                        if self.lop_chu.bat {
+                            self.lop_chu.tat();
+                        } else {
+                            // Chế độ chọn chữ: bỏ công cụ Xóa ghim đang cầm
+                            self.lop_chu.bat = true;
+                            self.xg.cong_cu = xoa_ghim::CongCu::Tat;
+                            self.xg.keo = None;
+                        }
+                    }
                 });
             });
             ve_menu_hien_thi(ctx, &mut ht, &mut ht_mo, b, &pt.ds, nut_hien);
@@ -617,7 +636,12 @@ impl ManTach {
                             super::ve_dau_tich(p, anh.center(), 38.0, ((luc_nay - t0) / super::HIEN_DAU_TICH) as f32);
                         }
                         ve_dau_xoa(p, anh, &at);
-                        ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
+                        if self.lop_chu.bat {
+                            let phien = &self.phien;
+                            lenh_lop = self.lop_chu.ve(ui, anh, (t.ho_so as usize, t.so, t.sua.goc), || phien.as_ref().and_then(|p| p.duong_dan_pdf().get(t.ho_so as usize).cloned()));
+                        } else {
+                            ve_xoa_ghim::ve_lop(ui, &mut self.xg, DauVaoLop { b, k, anh, goc: t.sua.goc, rong_pt: t.rong, cu: at.cu, ly_do: ly_do_k.clone(), ai_chan: &ai_chan }, &mut lenh_xg);
+                        }
                     });
                     self.xg.anh_hien = tex.map(|tex| xoa_ghim::AnhChuyen { tex, goc: t.sua.goc, kich });
                 });
@@ -689,6 +713,9 @@ impl ManTach {
             }
             ctx.memory_mut(|m| m.surrender_focus(sink));
             return;
+        }
+        if let Some(lop_chu_xem::LenhLop::DaChep(n)) = lenh_lop {
+            self.bao_thay_doi(format!("Đã chép {n} dòng chữ"));
         }
         for l in lenh_xg {
             self.ap_lenh_xg(l, k, cfg);

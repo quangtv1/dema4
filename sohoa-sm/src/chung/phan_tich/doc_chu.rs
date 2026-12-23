@@ -290,22 +290,11 @@ fn tim_hop(p: &[f32], rong: usize, cao: usize) -> Vec<[f32; 4]> {
     ra
 }
 
-/// Giải PNG xám (hoặc RGB) thành ảnh RGB 8 bit.
+/// Giải ảnh PNG (xám / RGB / có kênh alpha) thành ảnh RGB 8 bit.
 fn giai_png_xam(du_lieu: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
-    let mut d = png::Decoder::new(std::io::Cursor::new(du_lieu));
-    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut r = d.read_info().map_err(|e| e.to_string())?;
-    let mut buf = vec![0u8; r.output_buffer_size().ok_or("ảnh mẫu quá lớn")?];
-    let tt = r.next_frame(&mut buf).map_err(|e| e.to_string())?;
-    let (rong, cao) = (tt.width as usize, tt.height as usize);
-    let rgb = match tt.color_type {
-        png::ColorType::Grayscale => buf[..rong * cao].iter().flat_map(|&v| [v, v, v]).collect(),
-        png::ColorType::GrayscaleAlpha => buf[..rong * cao * 2].chunks_exact(2).flat_map(|v| [v[0], v[0], v[0]]).collect(),
-        png::ColorType::Rgb => buf[..rong * cao * 3].to_vec(),
-        png::ColorType::Rgba => buf[..rong * cao * 4].chunks_exact(4).flat_map(|v| [v[0], v[1], v[2]]).collect(),
-        c => return Err(format!("ảnh mẫu kiểu {c:?} chưa hỗ trợ")),
-    };
-    Ok((rgb, rong, cao))
+    let anh = image::load_from_memory_with_format(du_lieu, image::ImageFormat::Png).map_err(|e| e.to_string())?.into_rgb8();
+    let (rong, cao) = (anh.width() as usize, anh.height() as usize);
+    Ok((anh.into_raw(), rong, cao))
 }
 
 /// Giải mã CTC tham lam: mỗi bước lấy lớp điểm cao nhất, gộp lớp lặp liền nhau, bỏ lớp trống (0).

@@ -298,6 +298,8 @@ pub struct ManTach {
     ai_trang: Option<anh_ai::AiTrang>,
     /// Công cụ Xóa ghim của hộp Xem lớn (công cụ, độ to bút, phạm vi, vùng bảo vệ, lớp phủ tạm).
     xg: phong_to::xoa_ghim::XoaGhimHop,
+    /// Nút PDF/A của hộp Xem lớn: lớp chữ của trang đang xem.
+    lop_chu: phong_to::lop_chu_xem::LopChuXem,
     /// Có lần xoá chưa ghi kho (lưu tự động gom ~1 s sau lần xoá cuối).
     luu_cho: Option<Instant>,
     /// Đo nhịp ẩn (biến môi trường `SOHOA_DO_NHIP=1`).
@@ -461,6 +463,7 @@ impl Default for ManTach {
             anh_sua: None,
             ai_trang: None,
             xg: Default::default(),
+            lop_chu: Default::default(),
             luu_cho: None,
             do_nhip: Default::default(),
             ds_vb: Vec::new(),
