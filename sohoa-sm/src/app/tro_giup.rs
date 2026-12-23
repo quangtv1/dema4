@@ -399,6 +399,7 @@ const HD_TACH: &[Khoi] = &[
         "Tab *Văn bản*: xem trước từng văn bản (Lưới · 1 trang · 2 trang); xoay hoặc *Bỏ khỏi văn bản* nếu cần.",
         "*Tách* → `<gốc>_vanban`, giữ nguyên cấu trúc thư mục; mỗi hồ sơ một thư mục chứa `<hồ sơ>.1.pdf`…",
     ]),
+    Khoi::Ghi("PDF 2 lớp: *Cấu hình › Tách văn bản › Tạo PDF 2 lớp* (tắt sẵn). Trang scan được đọc chữ tiếng Việt và ghi lớp chữ ẩn khi tách — tìm, chọn, chép được. Ô bật thì app quét nền sau khi phân tích, lưu kết quả để Tách nhanh hơn; thanh đáy hiện *PDF/A: x/y file*. Hộp Xem lớn: nút *PDF/A* hiện khung dòng chữ (cam: do app đọc), con lăn chuột lật trang."),
     Khoi::Ghi("Dung lượng file ra: *Cấu hình › Tách văn bản › Nén ảnh scan*. *Tối ưu không mất* (bật sẵn) mã lại JPEG nhỏ hơn mà điểm ảnh giữ nguyên từng bit. *Tự nhận xám / đen trắng* (tắt sẵn, có mất) đổi trang không màu sang JPEG xám hoặc CCITT G4; trang có dấu đỏ, chữ ký xanh giữ màu. Số điểm ảnh và dpi không đổi."),
     Khoi::Muc("Nhãn trang"),
     Khoi::Bang(&[
