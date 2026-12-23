@@ -346,7 +346,7 @@ impl ManXoaGhim {
 impl ManXoaGhim {
     /// Hộp "AI layout" khi chưa có mô hình: tải ngay tại chỗ (không nhảy sang Cấu hình); có mô hình thì bật AI layout.
     pub(super) fn hop_ai_layout(&mut self, ctx: &egui::Context) {
-        use crate::chuc_nang::xoa_ghim::core::mo_hinh::{self, TaiMoHinh, TrangThaiMoHinh};
+        use crate::chuc_nang::xoa_ghim::core::mo_hinh::{self, TrangThaiMoHinh};
         if !self.loc_nghi.hop_ai {
             return;
         }
@@ -389,7 +389,7 @@ impl ManXoaGhim {
         });
         if tai {
             let c = ctx.clone();
-            self.mo_hinh = Some(TaiMoHinh::tai(move || c.request_repaint()));
+            self.mo_hinh = Some(mo_hinh::tai_nen(move || c.request_repaint()));
         }
         if huy || ph.should_close() {
             if let Some(m) = &self.mo_hinh {

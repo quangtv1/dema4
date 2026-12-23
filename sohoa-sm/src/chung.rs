@@ -21,6 +21,7 @@ pub(crate) mod may_tinh;
 pub(crate) mod moc_sua;
 pub(crate) mod pdf;
 pub(crate) mod phan_tich;
+pub(crate) mod tai_mo_hinh;
 pub(crate) mod telegram;
 #[cfg(test)]
 pub(crate) mod thu_nghiem;

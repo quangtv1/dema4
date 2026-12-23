@@ -112,7 +112,7 @@ impl ManXoaGhim {
 fn trang_thai(m: &Option<TaiMoHinh>) -> TrangThaiMoHinh {
     match m {
         Some(t) => t.trang_thai(),
-        None => TrangThaiMoHinh::hien_tai(),
+        None => mo_hinh::trang_thai_hien_tai(),
     }
 }
 
@@ -309,10 +309,10 @@ impl TabXoaGhim {
         }
         let ctx = ui.ctx().clone();
         if tai {
-            self.mo_hinh = Some(TaiMoHinh::tai(move || ctx.request_repaint()));
+            self.mo_hinh = Some(mo_hinh::tai_nen(move || ctx.request_repaint()));
         } else if nhap {
             if let Some(p) = rfd::FileDialog::new().set_title("Chọn file mô hình yolov12s-doclaynet.onnx").add_filter("ONNX", &["onnx"]).pick_file() {
-                self.mo_hinh = Some(TaiMoHinh::nhap(p, move || ctx.request_repaint()));
+                self.mo_hinh = Some(mo_hinh::nhap_nen(p, move || ctx.request_repaint()));
             }
         } else if huy {
             if let Some(m) = &self.mo_hinh {
