@@ -97,10 +97,21 @@ pub fn dong_cua_trang(pdf: &Path, so: u32, goc: u16, mo_hinh: &mut Option<MoHinh
         let cua_app = crate::chung::pdf::lop_chu_ocr::la_lop_chu_cua_app(&doc, so as usize - 1);
         return Ok(KetQuaLop::CoSan { dong: co_san.into_iter().map(|d| DongHien { hop: xoay_hop(d.hop, goc), chu: d.chu }).collect(), cua_app });
     }
-    if mo_hinh.is_none() {
-        if !co_goi(GOI_PDF_2_LOP) {
-            return Ok(KetQuaLop::CanTaiGoi);
+    // Trang scan: dùng / ghi chung bộ nhớ đọc chữ với quét nền và lệnh Tách (cùng cách đọc, cùng gói)
+    if let Some(Some(d)) = crate::chung::pdf::nho_lop_chu::lay(pdf, so as usize, goc, GOI_PDF_2_LOP) {
+        return Ok(KetQuaLop::DocMoi(chuan_hoa(d)));
+    }
+    if !co_goi(GOI_PDF_2_LOP) {
+        return Ok(KetQuaLop::CanTaiGoi);
+    }
+    if crate::chung::pdf::lop_chu_ocr::la_trang_scan(&doc, so as usize - 1)? {
+        let d = crate::chung::pdf::lop_chu_ocr::doc_trang_scan_nho(&doc, pdf, so as usize - 1, goc, GOI_PDF_2_LOP)?;
+        crate::chung::pdf::nho_lop_chu::luu(pdf, GOI_PDF_2_LOP);
+        if let Some(d) = d {
+            return Ok(KetQuaLop::DocMoi(chuan_hoa(d)));
         }
+    }
+    if mo_hinh.is_none() {
         *mo_hinh = Some(nap_goi(GOI_PDF_2_LOP)?);
     }
     let anh = crate::chung::pdf::render::render_rgb(&trang, DPI_DOC)?;
@@ -108,6 +119,12 @@ pub fn dong_cua_trang(pdf: &Path, so: u32, goc: u16, mo_hinh: &mut Option<MoHinh
     let dong = mo_hinh.as_mut().map(|m| m.doc_ca_trang(&rgb, rong, cao)).transpose()?.unwrap_or_default();
     let (w, h) = (rong as f32, cao as f32);
     Ok(KetQuaLop::DocMoi(dong.into_iter().map(|d| DongHien { hop: [d.hop[0] / w, d.hop[1] / h, d.hop[2] / w, d.hop[3] / h], chu: d.chu }).collect()))
+}
+
+/// Kết quả đọc (điểm ảnh của ảnh đúng chiều hiển thị) → dòng hiển thị chuẩn hoá 0..1.
+fn chuan_hoa(d: crate::chung::pdf::lop_chu_ocr::DocTrang) -> Vec<DongHien> {
+    let (w, h) = (d.anh_px.0.max(1.0), d.anh_px.1.max(1.0));
+    d.dong.into_iter().map(|x| DongHien { hop: [x.hop[0] / w, x.hop[1] / h, x.hop[2] / w, x.hop[3] / h], chu: x.chu }).collect()
 }
 
 #[cfg(test)]

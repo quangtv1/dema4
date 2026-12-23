@@ -78,7 +78,7 @@ fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSu
                 lo.par_iter()
                     .map_init(
                         || PdfDocument::open(duong).map_err(loi),
-                        |doc, &(so, goc)| (so, doc.as_ref().map_err(Clone::clone).and_then(|d| super::lop_chu_ocr::doc_trang_scan(d, so - 1, goc, ma))),
+                        |doc, &(so, goc)| (so, doc.as_ref().map_err(Clone::clone).and_then(|d| super::lop_chu_ocr::doc_trang_scan_nho(d, nguon, so - 1, goc, ma))),
                     )
                     .collect()
             }),
@@ -120,6 +120,9 @@ fn cat_chung(nguon: &Path, trang: &[(usize, u16)], dich: &Path, bo: Option<&BoSu
             thu_tu += 1;
             bao_trang();
         }
+    }
+    if let Some(ma) = ocr {
+        super::nho_lop_chu::luu(nguon, ma);
     }
     super::nen_anh::ap_nen_tai_lieu(&mut dst, nen)?;
     // Dọn đối tượng không còn ai trỏ tới: ảnh gốc (có vết ghim) đã ghép vào trước khi thay không được ở lại trong file

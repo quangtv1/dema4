@@ -59,6 +59,13 @@ impl DemLopChu {
     }
 }
 
+impl DemLopChu {
+    /// File thứ `i` đã đếm xong và mọi trang có lớp chữ.
+    pub fn du_lop(&self, i: usize) -> bool {
+        self.kq.lock().ok().and_then(|v| v.get(i).copied().flatten()).is_some_and(|(co, tong)| tong > 0 && co == tong)
+    }
+}
+
 fn dem_file(p: &std::path::Path) -> Option<(usize, usize)> {
     let doc = mupdf::pdf::PdfDocument::open(p.to_str()?).ok()?;
     let n = doc.page_count().ok()?.max(0) as usize;

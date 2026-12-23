@@ -157,6 +157,7 @@ pub fn co_trang_scan(pdf: &Path) -> bool {
 }
 
 /// Kết quả đọc chữ 1 trang scan: dòng (điểm ảnh của ảnh đúng chiều hiển thị) + cỡ ảnh đó.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DocTrang {
     pub dong: Vec<DongChu>,
     pub anh_px: (f32, f32),
@@ -168,9 +169,9 @@ thread_local! {
 }
 
 /// Đọc chữ trang `so` (từ 0) của `doc` (bản mở riêng: có thể bị gỡ chữ) nếu là trang scan; `goc` = xoay thêm khi ghi
-/// ra; `ma_goi` rỗng = mô hình nhúng. Trang không phải scan → `None`.
+/// ra; `ma_goi` rỗng = mô hình nhúng. Trang không phải scan, hoặc đã có lớp chữ do app ghi (giữ nguyên) → `None`.
 pub fn doc_trang_scan(doc: &PdfDocument, so: usize, goc: u16, ma_goi: &str) -> Result<Option<DocTrang>, String> {
-    if !la_trang_scan(doc, so)? {
+    if la_lop_chu_cua_app(doc, so) || !la_trang_scan(doc, so)? {
         return Ok(None);
     }
     let trang = doc.load_page(so as i32).map_err(loi)?;
@@ -188,6 +189,29 @@ pub fn doc_trang_scan(doc: &PdfDocument, so: usize, goc: u16, ma_goi: &str) -> R
         o.as_mut().expect("vừa nạp").1.doc_ca_trang(&rgb, rong, cao)
     })?;
     Ok(Some(DocTrang { dong, anh_px: (rong as f32, cao as f32) }))
+}
+
+/// Như `doc_trang_scan`, dùng / ghi bộ nhớ kết quả (`nho_lop_chu`) của file `pdf`: trang đã đọc lần trước (quét nền,
+/// hộp Xem lớn, lần tách trước) lấy lại ngay. Lỗi đọc không nhớ.
+pub fn doc_trang_scan_nho(doc: &PdfDocument, pdf: &Path, so: usize, goc: u16, ma_goi: &str) -> Result<Option<DocTrang>, String> {
+    if let Some(kq) = super::nho_lop_chu::lay(pdf, so + 1, goc, ma_goi) {
+        return Ok(kq);
+    }
+    let kq = doc_trang_scan(doc, so, goc, ma_goi)?;
+    super::nho_lop_chu::dat(pdf, so + 1, goc, ma_goi, kq.as_ref());
+    Ok(kq)
+}
+
+/// Số lệnh Tách đang chạy: > 0 thì quét nền tạm dừng (nhường lõi cho Tách).
+pub static SO_TACH_DANG_CHAY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Pool quét nền lúc mở app: nửa số lõi (tối đa 8), chừa lõi cho thao tác khác.
+pub fn pool_quet_nen() -> &'static rayon::ThreadPool {
+    static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let n = (std::thread::available_parallelism().map_or(2, |n| n.get()) / 2).clamp(1, 8);
+        rayon::ThreadPoolBuilder::new().num_threads(n).thread_name(|i| format!("quet-nen-{i}")).build().expect("tạo luồng quét nền")
+    })
 }
 
 /// Thay lớp chữ trang `thu_tu` (từ 0) của `dst`: gỡ mọi chữ cũ (giữ ảnh, nét vẽ), phủ lớp chữ ẩn mới từ `kq`.
@@ -345,6 +369,7 @@ mod tests {
     fn pdf_2_lop_thay_lop_chu_trang_scan_giu_trang_may_va_xoay() {
         let thu = std::env::temp_dir().join(format!("dema4_2lop_{}", std::process::id()));
         std::fs::create_dir_all(&thu).unwrap();
+        super::super::nho_lop_chu::dung_thu_muc_thu();
         let nguon = thu.join("vao.pdf");
         let mut doc = PdfDocument::new();
         // Trang 1: scan đứng + lớp chữ OCR cũ "ABC XYZ" (ẩn)
@@ -371,6 +396,12 @@ mod tests {
         let (c1, c2, c3) = (chu(0), chu(1), chu(2));
         assert!(!c1.contains("ABC") && c1.contains("NAM"), "trang 1: {c1}");
         assert!(c2.contains("Trang may in"), "trang 2: {c2}");
+        // Tách 2 lớp lại file app đã làm: giữ lớp chữ của app, không đọc lại trang nào
+        let ra2 = thu.join("ra2.pdf");
+        let (_, so_doc2) = super::super::cat::cat_bang_ghep_2_lop(&ra, &[(1, 0), (2, 0), (3, 0)], &ra2, None, &crate::chung::cau_hinh::CauHinhNen::TAT, "", &|| {}).unwrap();
+        assert_eq!(so_doc2, 0);
+        let d2 = mupdf::Document::open(ra2.to_str().unwrap()).unwrap();
+        assert!(d2.load_page(2).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap().to_text().unwrap().contains("NAM"));
         let pd = PdfDocument::open(ra.to_str().unwrap()).unwrap();
         assert!(la_lop_chu_cua_app(&pd, 0) && !la_lop_chu_cua_app(&pd, 1) && la_lop_chu_cua_app(&pd, 2));
         assert!(!la_lop_chu_cua_app(&src, 0), "lớp chữ cũ (Fm0) không phải của bước Tách 2 lớp");

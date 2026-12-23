@@ -277,7 +277,7 @@ impl ManTach {
         let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
         let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
         let (chu_tt, _) = self.chu_trang_thai();
-        let pdfa = self.chu_pdfa(ui.ctx());
+        let pdfa = self.chu_pdfa(ui.ctx(), cfg);
         ui.horizontal(|ui| {
             ui.set_min_height(chu_de::khung(44.0));
             ui.spacing_mut().item_spacing.x = 18.0;

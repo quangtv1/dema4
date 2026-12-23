@@ -186,7 +186,7 @@ impl MoHinhChu {
 }
 
 /// 1 dòng chữ đọc được: hộp `[x0, y0, x1, y1]` (điểm ảnh của ảnh đưa vào) + chữ (giữ dấu, khoảng trắng gọn).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DongChu {
     pub hop: [f32; 4],
     pub chu: String,

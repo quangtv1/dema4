@@ -11,6 +11,7 @@ pub(crate) mod lop_chu;
 pub(crate) mod lop_chu_ocr;
 pub(crate) mod ma_anh;
 pub(crate) mod nen_anh;
+pub(crate) mod nho_lop_chu;
 pub(crate) mod render;
 pub(crate) mod sua_anh;
 pub(crate) mod sua_anh_jpeg;

@@ -336,6 +336,15 @@ pub fn tach_thu_muc(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung
 
 /// Như `tach_thu_muc`, thêm `tuy` (lần xoá ghim theo hồ sơ, cắt nâng cao).
 pub fn tach_thu_muc_voi(nguon: &Path, ra: &Path, ho_so: &[HoSoTach], mau: &str, dung: &AtomicBool, bao: BaoTienDo, tuy: &TuyChonTach) -> Result<KetQuaTach, String> {
+    // Quét nền đọc chữ nhường lõi cho Tách tới khi lệnh này xong (kể cả lỗi / panic)
+    struct NhuongQuetNen;
+    impl Drop for NhuongQuetNen {
+        fn drop(&mut self) {
+            crate::chung::pdf::lop_chu_ocr::SO_TACH_DANG_CHAY.fetch_sub(1, Ordering::Relaxed);
+        }
+    }
+    crate::chung::pdf::lop_chu_ocr::SO_TACH_DANG_CHAY.fetch_add(1, Ordering::Relaxed);
+    let _nhuong = NhuongQuetNen;
     if let Some(e) = tuy.cat.loi() {
         return Err(format!("Cắt nâng cao còn chip lỗi: {e}"));
     }

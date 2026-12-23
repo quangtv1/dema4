@@ -217,11 +217,48 @@ impl ManTach {
 
     /// Giá trị mục PDF/A ở thanh đáy: chọn "Tất cả" → số file mọi trang có lớp chữ / tổng file; chọn 1 hồ sơ → số trang có
     /// lớp chữ / tổng trang của hồ sơ đó.
-    pub(super) fn chu_pdfa(&mut self, ctx: &egui::Context) -> String {
-        if let Some(p) = &self.phien {
-            self.dem_lop_chu.dat(p.duong_dan_pdf(), ctx);
+    /// Khi quét nền (Tạo PDF 2 lớp) đang có cho bộ hồ sơ: file tính là xong khi mọi trang có lớp chữ hoặc đã quét nền
+    /// hết; 1 hồ sơ → số trang đã quét nền / số trang cần xét (bỏ Trắng, Index); kèm "quét nền …" khi còn chạy.
+    pub(super) fn chu_pdfa(&mut self, ctx: &egui::Context, cfg: &CauHinh) -> String {
+        let Some(pdf) = self.phien.as_ref().map(|p| p.duong_dan_pdf()) else { return "—".into() };
+        self.dem_lop_chu.dat(pdf.clone(), ctx);
+        self.cap_nhat_quet_nen(&pdf, cfg, ctx);
+        let dang = self.quet_nen.dang_quet();
+        if !self.quet_nen.cung_bo(&pdf) {
+            return self.dem_lop_chu.chu(self.ho_so_loc).unwrap_or_else(|| "đang đếm…".into());
         }
-        self.dem_lop_chu.chu(self.ho_so_loc).unwrap_or_else(|| "đang đếm…".into())
+        let duoi = if dang { " · đang quét nền" } else { "" };
+        match self.ho_so_loc {
+            Some(h) => self.quet_nen.file(h as usize).map_or_else(String::new, |(d, t)| format!("{}/{t} trang{duoi}", d.min(t))),
+            None => {
+                let xong = (0..pdf.len()).filter(|&i| self.dem_lop_chu.du_lop(i) || self.quet_nen.file(i).is_some_and(|(d, t)| d >= t)).count();
+                format!("{xong}/{} file{duoi}", pdf.len())
+            }
+        }
+    }
+
+    /// Bật Tạo PDF 2 lớp + có gói + phân tích xong → quét nền bộ hồ sơ (1 lần mỗi bộ); tắt ô → dừng.
+    fn cap_nhat_quet_nen(&mut self, pdf: &[PathBuf], cfg: &CauHinh, ctx: &egui::Context) {
+        let can = cfg.tao_pdf_2_lop && self.chay.is_none() && crate::giao_dien::goi_doc_chu::co_goi();
+        if !can {
+            if !cfg.tao_pdf_2_lop && self.quet_nen.dang_quet() {
+                self.quet_nen.dung();
+            }
+            return;
+        }
+        let Some(b) = &self.bang else { return };
+        if self.quet_nen.cung_bo(pdf) {
+            return;
+        }
+        let viec = pdf
+            .iter()
+            .enumerate()
+            .map(|(h, p)| {
+                let ds = b.trang.iter().filter(|t| t.ho_so as usize == h && !matches!(t.nhan_khi_tach(), Nhan::Trang | Nhan::Index)).map(|t| (t.so as usize, t.sua.goc)).collect();
+                (p.clone(), ds)
+            })
+            .collect();
+        self.quet_nen.bat_dau(viec, crate::chung::phan_tich::goi_mo_hinh_chu::GOI_PDF_2_LOP.to_string(), ctx);
     }
 
     pub fn dang_tach(&self) -> bool {
@@ -242,7 +279,7 @@ impl ManTach {
         let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
         let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
         let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
-        let pdfa = self.chu_pdfa(ui.ctx());
+        let pdfa = self.chu_pdfa(ui.ctx(), cfg);
         ui.horizontal(|ui| {
             if let Some(t) = tong {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
