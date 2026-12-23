@@ -215,6 +215,15 @@ impl ManTach {
         }
     }
 
+    /// Giá trị mục PDF/A ở thanh đáy: chọn "Tất cả" → số file mọi trang có lớp chữ / tổng file; chọn 1 hồ sơ → số trang có
+    /// lớp chữ / tổng trang của hồ sơ đó.
+    pub(super) fn chu_pdfa(&mut self, ctx: &egui::Context) -> String {
+        if let Some(p) = &self.phien {
+            self.dem_lop_chu.dat(p.duong_dan_pdf(), ctx);
+        }
+        self.dem_lop_chu.chu(self.ho_so_loc).unwrap_or_else(|| "đang đếm…".into())
+    }
+
     pub fn dang_tach(&self) -> bool {
         self.tach.is_some()
     }
@@ -233,13 +242,14 @@ impl ManTach {
         let (nghi_trang, nghi_xoay, nghi_cat) = self.bang.as_ref().map_or((0, 0, 0), |b| b.con_nghi());
         let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
         let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
+        let pdfa = self.chu_pdfa(ui.ctx());
         ui.horizontal(|ui| {
             if let Some(t) = tong {
                 let (r, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
                 crate::giao_dien::bieu_tuong::ve(ui.painter(), r, crate::giao_dien::bieu_tuong::BieuTuong::ThongTin, CHU_PHU);
                 let mut job = egui::text::LayoutJob::default();
                 let (thuong, dam) = (crate::giao_dien::widget::chu_dong(CHU_PHU, false), crate::giao_dien::widget::chu_dong(CHU, true));
-                let muc = [("Số hồ sơ", so_nguyen(so_hs)), ("Số văn bản", so_nguyen(t.so_van_ban)), ("Tổng số trang", so_nguyen(t.so_trang)), ("Số trang (Quy A4)", so_thuc(t.quy_a4))];
+                let muc = [("Số hồ sơ", so_nguyen(so_hs)), ("Số văn bản", so_nguyen(t.so_van_ban)), ("Tổng số trang", so_nguyen(t.so_trang)), ("Số trang (Quy A4)", so_thuc(t.quy_a4)), ("PDF/A", pdfa.clone())];
                 for (i, (ten, gia_tri)) in muc.into_iter().enumerate() {
                     job.append(&format!("{}{ten}: ", if i == 0 { "" } else { "; " }), 0.0, thuong.clone());
                     job.append(&gia_tri, 0.0, dam.clone());

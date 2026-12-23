@@ -21,8 +21,8 @@ pub struct DongHien {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum KetQuaLop {
-    /// Lớp chữ có sẵn trong PDF.
-    CoSan(Vec<DongHien>),
+    /// Lớp chữ có sẵn trong PDF; `cua_app` = lớp chữ do app này ghi (Tách PDF 2 lớp).
+    CoSan { dong: Vec<DongHien>, cua_app: bool },
     /// Vừa đọc bằng mô hình.
     DocMoi(Vec<DongHien>),
     /// Trang không có lớp chữ và chưa có gói mô hình tiếng Việt.
@@ -90,11 +90,12 @@ fn lop_co_san(trang: &mupdf::Page) -> Result<Vec<DongHien>, String> {
 /// Dòng chữ trang `so` (1-based) của `pdf`, hiển thị xoay `goc`. `mo_hinh` = mô hình tiếng Việt đã nạp (nạp lần đầu
 /// cần, giữ lại cho trang sau).
 pub fn dong_cua_trang(pdf: &Path, so: u32, goc: u16, mo_hinh: &mut Option<MoHinhChu>) -> Result<KetQuaLop, String> {
-    let doc = mupdf::Document::open(pdf.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(|e| e.to_string())?;
+    let doc = mupdf::pdf::PdfDocument::open(pdf.to_str().ok_or("đường dẫn không hợp lệ")?).map_err(|e| e.to_string())?;
     let trang = doc.load_page(so as i32 - 1).map_err(|e| e.to_string())?;
     let co_san = lop_co_san(&trang)?;
     if !co_san.is_empty() {
-        return Ok(KetQuaLop::CoSan(co_san.into_iter().map(|d| DongHien { hop: xoay_hop(d.hop, goc), chu: d.chu }).collect()));
+        let cua_app = crate::chung::pdf::lop_chu_ocr::la_lop_chu_cua_app(&doc, so as usize - 1);
+        return Ok(KetQuaLop::CoSan { dong: co_san.into_iter().map(|d| DongHien { hop: xoay_hop(d.hop, goc), chu: d.chu }).collect(), cua_app });
     }
     if mo_hinh.is_none() {
         if !co_goi(GOI_PDF_2_LOP) {
@@ -147,7 +148,8 @@ mod tests {
         crate::chung::thu_nghiem::tao_pdf(&p, 2);
         let mut khong = None;
         match dong_cua_trang(&p, 2, 0, &mut khong).unwrap() {
-            KetQuaLop::CoSan(d) => {
+            KetQuaLop::CoSan { dong: d, cua_app } => {
+                assert!(!cua_app);
                 assert_eq!(d.iter().map(|x| x.chu.as_str()).collect::<Vec<_>>(), ["Trang 2"]);
                 assert!(d[0].hop.iter().all(|v| (0.0..=1.0).contains(v)) && d[0].hop[0] < d[0].hop[2]);
             }

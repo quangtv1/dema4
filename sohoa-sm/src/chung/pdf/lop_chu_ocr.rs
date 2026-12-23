@@ -216,7 +216,7 @@ pub fn thay_lop_chu(dst: &mut PdfDocument, thu_tu: usize, font: &FontLopChu, kq:
         Some(x) => x.copy_dict().map_err(loi)?,
         None => dst.new_dict().map_err(loi)?,
     };
-    let ten = (0..).map(|i| format!("FmOcr{i}")).find(|t| xo.get_dict(t.as_str()).ok().flatten().is_none()).expect("tên trống");
+    let ten = (0..).map(|i| format!("{}{i}", String::from_utf8_lossy(TIEN_TO_FORM))).find(|t| xo.get_dict(t.as_str()).ok().flatten().is_none()).expect("tên trống");
     xo.dict_put(ten.as_str(), form).map_err(loi)?;
     res.dict_put("XObject", xo).map_err(loi)?;
     trang.dict_put("Resources", res).map_err(loi)?;
@@ -238,6 +238,15 @@ pub fn thay_lop_chu(dst: &mut PdfDocument, thu_tu: usize, font: &FontLopChu, kq:
     let [a, bb, c, d, e, f] = dat.map(|v| format!("{v:.6}"));
     moi.array_push(luong(dst, &format!("\nQ\nq {a} {bb} {c} {d} {e} {f} cm /{ten} Do Q\n"))?).map_err(loi)?;
     trang.dict_put("Contents", moi).map_err(loi)
+}
+
+/// Tên Form lớp chữ app ghi (`FmOcr0`, `FmOcr1`…) — dấu để nhận trang đã làm PDF 2 lớp bằng app này.
+const TIEN_TO_FORM: &[u8] = b"FmOcr";
+
+/// Trang `so` (từ 0) có lớp chữ do app này ghi (Tách với PDF 2 lớp).
+pub fn la_lop_chu_cua_app(doc: &PdfDocument, so: usize) -> bool {
+    let Some(xo) = doc.find_page(so as i32).ok().and_then(|t| t.get_dict_inheritable("Resources").ok().flatten()).and_then(|r| r.get_dict("XObject").ok().flatten()) else { return false };
+    xo.dict_iter().is_ok_and(|mut it| it.any(|m| m.is_ok_and(|(ten, _)| ten.as_name().is_ok_and(|n| n.starts_with(TIEN_TO_FORM)))))
 }
 
 /// Pool đọc chữ khi ghi PDF 2 lớp: số lõi trừ 2 (chừa cho giao diện + ghi file), tối đa 8 — mỗi luồng giữ 1 mô hình
@@ -362,6 +371,9 @@ mod tests {
         let (c1, c2, c3) = (chu(0), chu(1), chu(2));
         assert!(!c1.contains("ABC") && c1.contains("NAM"), "trang 1: {c1}");
         assert!(c2.contains("Trang may in"), "trang 2: {c2}");
+        let pd = PdfDocument::open(ra.to_str().unwrap()).unwrap();
+        assert!(la_lop_chu_cua_app(&pd, 0) && !la_lop_chu_cua_app(&pd, 1) && la_lop_chu_cua_app(&pd, 2));
+        assert!(!la_lop_chu_cua_app(&src, 0), "lớp chữ cũ (Fm0) không phải của bước Tách 2 lớp");
         assert!(c3.contains("NAM"), "trang 3: {c3}");
         // Trang 3 hiển thị đứng (842 cao) và dòng chữ nằm ngang đúng chỗ dòng trong ảnh (~ x 96..400, y 145..170 điểm)
         let t3 = d.load_page(2).unwrap();

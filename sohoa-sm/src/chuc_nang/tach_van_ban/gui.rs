@@ -4,6 +4,7 @@
 //! File này giữ trạng thái màn (`ManTach`, `Viec`, hằng số lưới); phần xử lý / vẽ chia theo vùng màn ở các file con.
 
 pub mod bang_trang;
+mod dem_lop_chu;
 mod cat_nang_cao;
 pub mod nut_tach;
 pub mod phong_to;
@@ -300,6 +301,8 @@ pub struct ManTach {
     xg: phong_to::xoa_ghim::XoaGhimHop,
     /// Nút PDF/A của hộp Xem lớn: lớp chữ của trang đang xem.
     lop_chu: phong_to::lop_chu_xem::LopChuXem,
+    /// Đếm trang có lớp chữ của các hồ sơ (mục PDF/A ở thanh đáy).
+    dem_lop_chu: dem_lop_chu::DemLopChu,
     /// Có lần xoá chưa ghi kho (lưu tự động gom ~1 s sau lần xoá cuối).
     luu_cho: Option<Instant>,
     /// Đo nhịp ẩn (biến môi trường `SOHOA_DO_NHIP=1`).
@@ -466,6 +469,7 @@ impl Default for ManTach {
             ai_trang: None,
             xg: Default::default(),
             lop_chu: Default::default(),
+            dem_lop_chu: Default::default(),
             luu_cho: None,
             do_nhip: Default::default(),
             ds_vb: Vec::new(),

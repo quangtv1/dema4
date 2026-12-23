@@ -18,7 +18,9 @@ use crate::giao_dien::chu_de;
 type Khoa = (usize, u32, u16);
 
 const SO_NHO: usize = 64;
+/// Khung dòng: xanh nhạt = lớp chữ sẵn có / vừa quét; cam = lớp chữ app này đã ghi (Tách PDF 2 lớp).
 const MAU_KHUNG: Color32 = Color32::from_rgb(110, 175, 235);
+const MAU_KHUNG_APP: Color32 = Color32::from_rgb(240, 140, 40);
 
 struct YeuCau {
     khoa: Khoa,
@@ -81,7 +83,7 @@ impl LopChuXem {
     fn nhan_ket_qua(&mut self) {
         let Some(nhan) = &self.nhan else { return };
         while let Ok((khoa, kq)) = nhan.try_recv() {
-            if let Ok(k @ (KetQuaLop::CoSan(_) | KetQuaLop::DocMoi(_))) = &kq {
+            if let Ok(k @ (KetQuaLop::CoSan { .. } | KetQuaLop::DocMoi(_))) = &kq {
                 if self.nho.insert(khoa, k.clone()).is_none() {
                     self.thu_tu_nho.push(khoa);
                     if self.thu_tu_nho.len() > SO_NHO {
@@ -134,17 +136,18 @@ impl LopChuXem {
                     ctx.request_repaint();
                 }
             }
-            Some(Ok(KetQuaLop::CoSan(d) | KetQuaLop::DocMoi(d))) => {
+            Some(Ok(KetQuaLop::CoSan { dong, cua_app })) => lenh = self.ve_dong(ui, anh, &dong, if cua_app { MAU_KHUNG_APP } else { MAU_KHUNG }),
+            Some(Ok(KetQuaLop::DocMoi(d))) => {
                 if d.is_empty() {
                     nhan_goc(ui, anh, "Trang không có dòng chữ");
                 }
-                lenh = self.ve_dong(ui, anh, &d);
+                lenh = self.ve_dong(ui, anh, &d, MAU_KHUNG);
             }
         }
         lenh
     }
 
-    fn ve_dong(&mut self, ui: &mut egui::Ui, anh: Rect, dong: &[DongHien]) -> Option<LenhLop> {
+    fn ve_dong(&mut self, ui: &mut egui::Ui, anh: Rect, dong: &[DongHien], mau: Color32) -> Option<LenhLop> {
         let hop: Vec<Rect> = dong
             .iter()
             .map(|d| Rect::from_min_max(egui::pos2(anh.left() + d.hop[0] * anh.width(), anh.top() + d.hop[1] * anh.height()), egui::pos2(anh.left() + d.hop[2] * anh.width(), anh.top() + d.hop[3] * anh.height())))
@@ -165,7 +168,7 @@ impl LopChuXem {
                     self.chon.clear();
                 }
                 self.chon.extend(hop.iter().enumerate().filter(|(_, h)| h.intersects(vung)).map(|(i, _)| i));
-                ui.painter().rect_stroke(vung, 0.0, Stroke::new(1.0, MAU_KHUNG), StrokeKind::Inside);
+                ui.painter().rect_stroke(vung, 0.0, Stroke::new(1.0, mau), StrokeKind::Inside);
             }
         }
         if r.drag_stopped() {
@@ -192,9 +195,9 @@ impl LopChuXem {
         let p = ui.painter();
         for (i, h) in hop.iter().enumerate() {
             if self.chon.contains(&i) {
-                p.rect_filled(*h, 1.0, Color32::from_rgba_unmultiplied(110, 175, 235, 70));
+                p.rect_filled(*h, 1.0, Color32::from_rgba_unmultiplied(mau.r(), mau.g(), mau.b(), 70));
             }
-            p.rect_stroke(*h, 1.0, Stroke::new(1.0, MAU_KHUNG), StrokeKind::Outside);
+            p.rect_stroke(*h, 1.0, Stroke::new(1.0, mau), StrokeKind::Outside);
         }
         let chep = |chon: &BTreeSet<usize>| chon.iter().filter_map(|&i| dong.get(i)).map(|d| d.chu.as_str()).collect::<Vec<_>>().join("\n");
         let mut lenh = None;

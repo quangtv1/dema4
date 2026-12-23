@@ -277,6 +277,7 @@ impl ManTach {
         let ra = cfg.thu_muc_dich_tach(Path::new(self.thu_muc.trim()));
         let khoa_dau_ra = if self.da_phan_tich() { self.ly_do_khoa_dau_ra(cfg) } else { None };
         let (chu_tt, _) = self.chu_trang_thai();
+        let pdfa = self.chu_pdfa(ui.ctx());
         ui.horizontal(|ui| {
             ui.set_min_height(chu_de::khung(44.0));
             ui.spacing_mut().item_spacing.x = 18.0;
@@ -289,7 +290,7 @@ impl ManTach {
             if let Some(t) = tong {
                 let dinh_dang = |mau: Color32| egui::TextFormat { font_id: rh::chu(13.5), color: mau, ..Default::default() };
                 let mut job = egui::text::LayoutJob::default();
-                let muc = [("Số hồ sơ", so_nguyen(so_hs)), ("Số văn bản", so_nguyen(t.so_van_ban)), ("Tổng số trang", so_nguyen(t.so_trang)), ("Quy A4", so_thuc(t.quy_a4))];
+                let muc = [("Số hồ sơ", so_nguyen(so_hs)), ("Số văn bản", so_nguyen(t.so_van_ban)), ("Tổng số trang", so_nguyen(t.so_trang)), ("Quy A4", so_thuc(t.quy_a4)), ("PDF/A", pdfa.clone())];
                 for (i, (ten, gia_tri)) in muc.into_iter().enumerate() {
                     job.append(&format!("{}{ten}: ", if i == 0 { "" } else { "     " }), 0.0, dinh_dang(rh::CHU_VUA));
                     job.append(&gia_tri, 0.0, dinh_dang(rh::CHU));
