@@ -674,3 +674,37 @@ fn lat_van_ban_1000_trang_tinh_bo_cuc_nhanh() {
     assert!(!r.is_empty() && r.len() < 80, "vẽ {} ô", r.len());
     assert!(tot_nhat.as_secs_f64() * 1e3 <= 5.0, "bố cục 1000 trang mất {tot_nhat:?} (> 5 ms)");
 }
+
+/// Đường thật của nút Tách: thao tác trên lưới (gán Trắng, gán Index, Xoá, xoay) → `ho_so_tach` → file ra.
+#[test]
+fn nut_tach_ap_trang_index_xoa_va_xoay_tu_luoi() {
+    use crate::chung::pdf::cache_trang::TrangCache;
+    use crate::chuc_nang::tach_van_ban::core::phien::HoSoPhanTich;
+    use crate::chuc_nang::tach_van_ban::core::tach::{tach_thu_muc_voi, TuyChonTach, MAU_TEN_MAC_DINH};
+    let goc = std::env::temp_dir().join(format!("dema4_nut_tach_luoi_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&goc);
+    let nguon = goc.join("nguon");
+    std::fs::create_dir_all(&nguon).unwrap();
+    crate::chung::thu_nghiem::tao_pdf(&nguon.join("a.pdf"), 7);
+    let trang: Vec<TrangCache> = (0..7).map(|_| TrangCache::default()).collect();
+    let phien = PhienPhanTich { goc: nguon.clone(), ho_so: vec![HoSoPhanTich { pdf: nguon.join("a.pdf"), tuong_doi: "a.pdf".into(), id: None, doi: false, trang, loi: None }], giu_nhan_trung: 0 };
+    let mut b = BangTrang::tu_phien(&phien, &CauHinhPhanTich::default(), &Default::default(), &Default::default());
+    // Trắng trang 2, Index trang 4, Xoá trang 6, xoay trang 7 → văn bản [1, 3] và [5, 7↻90]
+    b.gan(TC, &[1], &[], Nhan::Trang);
+    b.gan(TC, &[3], &[], Nhan::Index);
+    b.xoa(TC, &[5], &[]);
+    b.xoay(TC, &[6], &[], 90, false);
+    let hs = crate::chuc_nang::tach_van_ban::gui::nut_tach::ho_so_tach(&phien, &b);
+    let kq = tach_thu_muc_voi(&nguon, &goc.join("ra"), &hs, MAU_TEN_MAC_DINH, &std::sync::atomic::AtomicBool::new(false), &|_| {}, &TuyChonTach::default()).unwrap();
+    let chu = |p: &std::path::Path| {
+        let d = mupdf::Document::open(p.to_str().unwrap()).unwrap();
+        (0..d.page_count().unwrap()).map(|i| d.load_page(i).unwrap().text(Default::default()).unwrap().trim().to_string()).collect::<Vec<_>>()
+    };
+    let ra: Vec<Vec<String>> = kq.dong.iter().map(|d| chu(&d.file_ra)).collect();
+    assert_eq!(ra, vec![vec!["Trang 1", "Trang 3"], vec!["Trang 5", "Trang 7"]]);
+    let doc = mupdf::pdf::PdfDocument::open(kq.dong[1].file_ra.to_str().unwrap()).unwrap();
+    assert_eq!(doc.find_page(1).unwrap().get_dict("Rotate").unwrap().unwrap().as_int().unwrap(), 90, "trang 7 xoay 90");
+    // Tab Văn bản / số đếm dùng cùng dải: văn bản 2 bỏ trang 6 đã xoá
+    assert_eq!(b.van_ban(0).van_ban[1].trang_giu.iter().map(|t| t.0).collect::<Vec<_>>(), [5, 7]);
+    let _ = std::fs::remove_dir_all(&goc);
+}

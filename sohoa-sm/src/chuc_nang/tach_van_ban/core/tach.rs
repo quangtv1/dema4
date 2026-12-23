@@ -910,6 +910,29 @@ pub(crate) mod tests {
         let _ = std::fs::remove_dir_all(&ra);
     }
 
+    /// Mọi kiểu lưu: trang Trắng bị bỏ, Index cắt + bỏ, trang xoay mang /Rotate — đúng như nhãn trên giao diện.
+    #[test]
+    fn moi_kieu_luu_bo_trang_trang_index_va_ap_xoay() {
+        for (i, ghi_ra) in super::dau_ra::GhiRa::TAT_CA.into_iter().enumerate() {
+            let goc = thu_muc_tam(&format!("kieu_luu_{i}"));
+            let nguon = goc.join("nguon");
+            std::fs::create_dir_all(&nguon).unwrap();
+            tao_pdf(&nguon.join("a.pdf"), 6);
+            // Trắng 2 và 5, Index 3, xoay 6 → văn bản [1] và [4, 6]
+            let nhan: BTreeMap<usize, Nhan> = [(2, Nhan::Trang), (3, Nhan::Index), (5, Nhan::Trang)].into_iter().collect();
+            let xoay: BTreeMap<usize, Xoay> = [(6, Xoay { goc: 90, xac_nhan: false })].into_iter().collect();
+            let ho_so = vec![HoSoTach { pdf: nguon.join("a.pdf"), nhan, xoay, thu_tu: Vec::new(), id: None }];
+            let tuy = TuyChonTach { dau_ra: DauRa { ghi_ra, ..DauRa::default() }, ghi_de_goc: true, ..Default::default() };
+            let kq = tach_thu_muc_voi(&nguon, &goc.join("ra"), &ho_so, MAU_TEN_MAC_DINH, &AtomicBool::new(false), &|_| {}, &tuy).unwrap();
+            assert!(kq.loi.is_empty(), "{ghi_ra:?}: {:?}", kq.loi);
+            let ra: Vec<Vec<String>> = kq.dong.iter().map(|d| chu_cac_trang(&d.file_ra)).collect();
+            assert_eq!(ra, vec![vec!["Trang 1".to_string()], vec!["Trang 4".to_string(), "Trang 6".to_string()]], "{ghi_ra:?}");
+            let doc = PdfDocument::open(kq.dong[1].file_ra.to_str().unwrap()).unwrap();
+            assert_eq!(doc.find_page(1).unwrap().get_dict("Rotate").unwrap().unwrap().as_int().unwrap(), 90, "{ghi_ra:?}");
+            let _ = std::fs::remove_dir_all(&goc);
+        }
+    }
+
     fn walk_pdf(d: &Path) -> usize {
         std::fs::read_dir(d).unwrap().flatten().map(|m| if m.path().is_dir() { walk_pdf(&m.path()) } else { (m.path().extension().is_some_and(|e| e == "pdf")) as usize }).sum()
     }

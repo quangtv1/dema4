@@ -63,6 +63,11 @@ impl TrangMeta {
         self.sua.tay.or(self.tu_dong.map(|t| t.nhan)).unwrap_or(Nhan::NoiDung)
     }
 
+    /// Nhãn đưa vào lệnh tách: trang đã Xoá khỏi lưới không có trong file tách, như trang Trắng.
+    pub fn nhan_khi_tach(&self) -> Nhan {
+        if self.da_xoa() { Nhan::Trang } else { self.nhan() }
+    }
+
     pub fn da_xoa(&self) -> bool {
         self.sua.co & CO_DA_XOA != 0
     }
@@ -338,7 +343,7 @@ impl BangTrang {
     pub fn van_ban_theo_nhan(&self, h: usize) -> DaiVanBan {
         let (mut nhan, mut xoay) = (BTreeMap::new(), BTreeMap::new());
         for t in &self.trang[self.dau[h] as usize..self.dau[h + 1] as usize] {
-            let n = t.nhan();
+            let n = t.nhan_khi_tach();
             if n != Nhan::NoiDung {
                 nhan.insert(t.so as usize, n);
             }

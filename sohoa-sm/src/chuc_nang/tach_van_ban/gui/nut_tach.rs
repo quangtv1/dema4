@@ -129,7 +129,7 @@ pub fn ho_so_tach(phien: &PhienPhanTich, b: &BangTrang) -> Vec<HoSoTach> {
     let mut ds: Vec<HoSoTach> = phien.ho_so.iter().enumerate().map(|(i, h)| HoSoTach { pdf: h.pdf.clone(), nhan: Default::default(), xoay: Default::default(), thu_tu: b.thu_tu_luu(i).into_iter().map(|p| p as usize).collect(), id: h.id }).collect();
     for t in &b.trang {
         let hs = &mut ds[t.ho_so as usize];
-        let n = t.nhan();
+        let n = t.nhan_khi_tach();
         if n != Nhan::NoiDung {
             hs.nhan.insert(t.so as usize, n);
         }
@@ -701,13 +701,13 @@ mod tests {
         man.chua_tach = None;
         man.mo_duyet(Loc::NghiTrang);
         assert_eq!((man.tab, man.loc, man.chon.theo_thu_tu(&man.thu_tu.clone())), (Tab::HoSo, Loc::NghiTrang, vec![3]));
-        // Xoá trang Nghi khỏi lưới → không còn chặn (trang vẫn nằm trong file tách)
+        // Xoá trang Nghi khỏi lưới → không còn chặn, trang cũng không có trong file tách
         man.bang.as_mut().unwrap().xoa(tc, &[3], &[]);
         man.bam_tach(&cfg);
         assert!(man.chua_tach.is_none());
         cho_xong(&mut man, &ch);
         let x = man.xong_tach.as_ref().expect("có popup Đã tách xong");
-        assert_eq!((x.so_lieu.ho_so, x.so_lieu.van_ban, x.so_lieu.so_trang, x.so_lieu.bo_index), (1, 2, 4, 1));
+        assert_eq!((x.so_lieu.ho_so, x.so_lieu.van_ban, x.so_lieu.so_trang, x.so_lieu.bo_index), (1, 2, 3, 1));
         assert!(x.khong_xoa.is_empty() && x.loi.is_empty());
         assert!(man.trang_thai.starts_with("Đã tách xong ("), "nhãn góc phải sau khi tách: {}", man.trang_thai);
         assert!(ra.join("a").join("a.1.pdf").exists() && ra.join("a").join("a.2.pdf").exists());
