@@ -1,7 +1,8 @@
 name: Build sohoa-sm
 
-# Build bản Rust cho macOS và Windows.
-# - Push lên main (hoặc bấm tay): dựng trên hai hệ điều hành, tải lên artifact chứa file chạy.
+# Build bản Rust cho Windows. Bản macOS tạm TẮT (GitHub thiếu máy macOS chip Apple, job bị huỷ vì không cấp được máy);
+# bật lại: bỏ dấu # ở mục macOS trong matrix và ở 2 dòng file sohoa-sm của bước phát hành.
+# - Push lên main (hoặc bấm tay): dựng, tải lên artifact chứa file chạy.
 # - Push tag v*: KHÔNG dựng lại. Lấy artifact của lượt dựng thành công trên main của đúng commit đó rồi tạo Release
 #   (khoảng 1 phút). Vì vậy phải chờ lượt main xanh rồi mới gắn tag.
 # - Workflow này KHÔNG có bước test. Test nằm ở workflow riêng "Test sohoa-sm" (test.yml), chỉ chạy khi bấm tay.
@@ -34,11 +35,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # macos-26 (chip Apple): nhóm máy riêng, đỡ tắc hơn macos-latest lúc GitHub thiếu máy macOS arm64
-          - os: macos-26
-            ten: macOS-arm64
-            file_chay: sohoa-sm
-            artifact: sohoa-sm
+          # Tạm tắt bản macOS (chip Apple). Bật lại: bỏ dấu # của 4 dòng dưới (macos-latest hoặc macos-26)
+          # - os: macos-26
+          #   ten: macOS-arm64
+          #   file_chay: sohoa-sm
+          #   artifact: sohoa-sm
           - os: windows-latest
             ten: Windows-x64
             file_chay: sohoa-sm.exe
@@ -97,13 +98,13 @@ jobs:
           fi
           echo "Lấy artifact của lượt $run_id"
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --dir tai
-          # Mỗi artifact về một thư mục cùng tên: tai/sohoa-sm/sohoa-sm, tai/sohoa-sm.exe/sohoa-sm.exe
-          test -s tai/sohoa-sm/sohoa-sm && test -s tai/sohoa-sm.exe/sohoa-sm.exe
+          # Mỗi artifact về một thư mục cùng tên: tai/sohoa-sm.exe/sohoa-sm.exe (bản macOS tạm tắt: tai/sohoa-sm/sohoa-sm)
+          test -s tai/sohoa-sm.exe/sohoa-sm.exe
           ls -l tai/*
 
       - name: Tạo/cập nhật Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            tai/sohoa-sm/sohoa-sm
             tai/sohoa-sm.exe/sohoa-sm.exe
+          # Bản macOS tạm tắt — bật lại thì thêm dòng: tai/sohoa-sm/sohoa-sm

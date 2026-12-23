@@ -25,8 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            ten: macOS-arm64
+          # Tạm tắt macOS (GitHub thiếu máy chip Apple). Bật lại: bỏ dấu # 2 dòng dưới
+          # - os: macos-latest
+          #   ten: macOS-arm64
           - os: windows-latest
             ten: Windows-x64
     steps:
